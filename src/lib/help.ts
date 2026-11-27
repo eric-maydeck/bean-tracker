@@ -1,0 +1,45 @@
+import { Marked } from 'marked';
+import { parse } from 'yaml';
+
+// The user guide (docs/guide/*.md): parsing and rendering. Pure, so tests and scripts can use it; the files are loaded in src/routes/help/guides.ts.
+export type Guide = { slug: string; title: string; covers: string[]; body: string };
+
+export function parseGuide(slug: string, src: string): Guide {
+  const m = /^---\n([\s\S]*?)\n---\n?([\s\S]*)$/.exec(src);
+  const meta = (m ? parse(m[1]) : {}) as { title?: string; covers?: string[] };
+  return { slug, title: meta.title ?? slug, covers: meta.covers ?? [], body: m ? m[2] : src };
+}
+
+// The one place an in-app path in the guide becomes a URL. Identity today; change it here when per-user pages move under /users/<username>.
+export const appHref = (path: string): string => path;
+
+const GUIDE_LINK = /^([\w-]+)\.md(#.*)?$/;
+
+// Every link in a guide body, as written.
+export function guideLinks(body: string): string[] {
+  const hrefs: string[] = [];
+  new Marked({ walkTokens: (t) => { if (t.type === 'link') hrefs.push(t.href); } }).parse(body);
+  return hrefs;
+}
+
+// `recipes.md` (works on GitHub) becomes /help/recipes; app paths go through appHref.
+export function renderGuide(body: string): string {
+  return new Marked({
+    walkTokens: (t) => {
+      if (t.type !== 'link') return;
+      const g = GUIDE_LINK.exec(t.href);
+      t.href = g ? `/help/${g[1]}${g[2] ?? ''}` : t.href.startsWith('/') ? appHref(t.href) : t.href;
+    }
+  }).parse(body, { async: false });
+}
+
+// /help/<page>: the slug names a guide page other than the index (that is /help itself). Case-insensitive like other hand-built URLs.
+export const pageFor = (guides: Guide[], slug: string): Guide | undefined =>
+  slug.toLowerCase() === 'index' ? undefined : guides.find((g) => g.slug === slug.toLowerCase());
+
+// Index first, then the pages in the order the index lists them.
+export function navOrder(guides: Guide[]): Guide[] {
+  const index = guides.find((g) => g.slug === 'index');
+  const listed = guideLinks(index?.body ?? '').flatMap((h) => GUIDE_LINK.exec(h)?.[1] ?? []);
+  return [...(index ? [index] : []), ...listed.flatMap((s) => guides.find((g) => g.slug === s) ?? [])];
+}

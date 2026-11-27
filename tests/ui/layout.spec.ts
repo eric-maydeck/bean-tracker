@@ -2323,6 +2323,27 @@ export const STATES: State[] = [
     }
   },
   {
+    // The guide: the page list marks the current page, links between pages work, an unknown page is a 404, and Help is current in the nav.
+    name: 'help',
+    path: () => '/help',
+    act: async (page) => {
+      const list = page.getByRole('navigation', { name: 'Guide pages' });
+      await expect(list.getByRole('link', { name: 'Guide' })).toHaveAttribute('aria-current', 'page');
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Bean Tracker guide');
+      await page.getByRole('main').getByRole('link', { name: 'Recipes' }).first().click();
+      await expect(page).toHaveURL(/\/help\/recipes$/);
+      await expect(list.getByRole('link', { name: 'Recipes' })).toHaveAttribute('aria-current', 'page');
+      expect((await page.goto('/help/nope'))?.status()).toBe(404);
+    }
+  },
+  {
+    name: 'help-page', viewports: 'two',
+    path: () => '/help/stats',
+    act: async (page) => {
+      await expect(page.locator('.help-nav a[aria-current]')).toHaveText('Stats');
+      await expect(page.locator('.nav-foot a.nav-row[aria-current="page"]').first()).toHaveText('Help');    }
+  },
+  {
     // The section headings link to themselves; changing the volume rewrites the query and keeps the hash and the scroll.
     name: 'water-heading-links', viewports: 'two',
     path: () => '/water#hardness',
@@ -14402,7 +14423,7 @@ navTest('nav-desktop-expanded', async ({ page }) => {
   expect((await main.locator('.nav-row').allTextContents()).map((t) => t.trim())).toEqual(ROW_LABELS);
   await expect(main.getByRole('link', { name: 'Coffees' })).toHaveAttribute('aria-current', 'page');
   await expect(main.locator('[aria-current]')).toHaveCount(1);
-  for (const n of ['Account', 'Sign out', 'Alerts', 'Dark mode']) await expect(side.locator('.nav-foot').getByText(n).first()).toBeVisible();
+  for (const n of ['Account', 'Sign out', 'Alerts', 'Help', 'Dark mode']) await expect(side.locator('.nav-foot').getByText(n).first()).toBeVisible();
   await expect(page.locator('nav.phone-bar')).toBeHidden();
   await checkLayout(page);
 });

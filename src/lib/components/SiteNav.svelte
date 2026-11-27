@@ -28,6 +28,7 @@
   const groups = $derived(statsGroups(recapsTab || shownTab === 'recaps'));
   const onLogin = $derived(pathname === '/login');
   const onAccount = $derived(isCurrent('/account', pathname));
+  const onHelp = $derived(isCurrent('/help', pathname));
   const viewHref = (t: Tab) => (onStats && page.data.explicit ? statsTabHref(page.data.explicit, t) : statsViewHref(t, null));
   const here = (r: { href: string }) => isCurrent(r.href, pathname);
 
@@ -172,6 +173,9 @@
     {:else}
       <a class="nav-row" class:on={onLogin} href="/login" data-tip="Sign in" aria-current={onLogin ? 'page' : undefined} onclick={signInHere}><Icon name="sign-in" /><span class="lbl">Sign in</span></a>
     {/if}
+    <a class="nav-row" class:on={onHelp} href="/help" data-tip="Help" aria-current={onHelp ? 'page' : undefined} onclick={nav}>
+      <Icon name="question" /><span class="lbl">Help</span>
+    </a>
     <button class="nav-row" type="button" onclick={onTheme} data-tip={theme === 'light' ? 'Dark mode' : 'Light mode'}
       aria-label={theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}>
       <Icon name={theme === 'light' ? 'moon' : 'sun'} /><span class="lbl">{theme === 'light' ? 'Dark mode' : 'Light mode'}</span>

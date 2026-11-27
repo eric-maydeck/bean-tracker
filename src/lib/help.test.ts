@@ -1,0 +1,71 @@
+import { describe, it, expect } from 'vitest';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { guideLinks, navOrder, pageFor, parseGuide, renderGuide } from './help.ts';
+import { TABS } from './insightsUrl.ts';
+
+const guides = readdirSync('docs/guide').filter((f) => f.endsWith('.md')).map((f) => parseGuide(f.slice(0, -3), readFileSync(`docs/guide/${f}`, 'utf8')));
+
+// A route exists when its folder chain under src/routes (a [param] folder matches any segment) holds a page or endpoint.
+function routeExists(path: string, dir = 'src/routes'): boolean {
+  const [seg, ...rest] = path.split('/').filter(Boolean);
+  if (seg === undefined) return readdirSync(dir).some((f) => /^\+(page|server)\./.test(f));
+  const next = readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory() && (e.name === seg || /^\[.+\]$/.test(e.name)));
+  return next.some((e) => routeExists(`/${rest.join('/')}`, `${dir}/${e.name}`));
+}
+
+describe('guide pages', () => {
+  it('have a title and every covers: route exists', () => {
+    for (const g of guides) {
+      expect(g.title, g.slug).not.toBe(g.slug);
+      for (const c of g.covers) expect(routeExists(c), `${g.slug} covers ${c}`).toBe(true);
+    }
+  });
+
+  it('every link resolves: guide pages exist, app links reach a route, ?tab= names a Stats tab', () => {
+    const slugs = guides.map((g) => g.slug);
+    for (const g of guides) {
+      for (const href of guideLinks(g.body)) {
+        const where = `${g.slug}: ${href}`;
+        if (/^https?:/.test(href)) continue;
+        if (href.startsWith('#')) continue;
+        if (href.endsWith('.md') || href.includes('.md#')) {
+          expect(slugs, where).toContain(href.split('#')[0].replace(/\.md$/, ''));
+          continue;
+        }
+        const u = new URL(href, 'http://x');
+        expect(href.startsWith('/'), where).toBe(true);
+        expect(routeExists(u.pathname), where).toBe(true);
+        if (u.pathname === '/stats' && u.searchParams.has('tab')) expect(TABS as readonly string[], where).toContain(u.searchParams.get('tab'));
+      }
+    }
+  });
+
+  it('every page is reachable from the index', () => {
+    expect(navOrder(guides).map((g) => g.slug).sort()).toEqual(guides.map((g) => g.slug).sort());
+  });
+});
+
+describe('/help/[page] slug', () => {
+  it('accepts a guide slug, case-insensitively', () => {
+    expect(pageFor(guides, 'coffees')?.slug).toBe('coffees');
+    expect(pageFor(guides, 'Recipes')?.slug).toBe('recipes');
+  });
+  it('rejects unknown slugs and the index (that is /help)', () => {
+    expect(pageFor(guides, 'nope')).toBeUndefined();
+    expect(pageFor(guides, 'index')).toBeUndefined();
+  });
+});
+
+describe('renderGuide', () => {
+  it('rewrites guide links to /help and leaves app links alone', () => {
+    const html = renderGuide('[a](recipes.md) [b](recipes.md#x) [c](/stats?tab=habits) [d](https://example.com)');
+    expect(html).toContain('href="/help/recipes"');
+    expect(html).toContain('href="/help/recipes#x"');
+    expect(html).toContain('href="/stats?tab=habits"');
+    expect(html).toContain('href="https://example.com"');
+  });
+  it('parseGuide strips the frontmatter', () => {
+    const g = parseGuide('x', '---\ntitle: T\ncovers:\n  - /a/[b]\n---\n# Hi\n');
+    expect(g).toEqual({ slug: 'x', title: 'T', covers: ['/a/[b]'], body: '# Hi\n' });
+  });
+});
