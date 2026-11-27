@@ -1,0 +1,6 @@
+{
+  // Guide pages are read on GitHub and on /help: keep them plain. Long lines are fine (one paragraph per line).
+  // The frontmatter `title:` is the nav label, not a second h1.
+  "globs": ["docs/guide/**/*.md"],
+  "config": { "default": true, "MD013": false, "MD025": { "front_matter_title": "" } }
+}
