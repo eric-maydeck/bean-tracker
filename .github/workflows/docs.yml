@@ -1,0 +1,28 @@
+name: Docs
+
+# Its own light workflow, with `edited`, so adding a `docs: none` line to the PR description re-runs only this check.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+jobs:
+  docs:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '26'
+          cache: 'npm'
+
+      - run: npm ci --ignore-scripts
+      - run: npm run lint:docs
+      # The PR body only ever reaches the script through env, never the shell command line.
+      - run: node scripts/docs-coverage.ts -- $(git diff --name-only origin/${{ github.base_ref }}...HEAD)
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
