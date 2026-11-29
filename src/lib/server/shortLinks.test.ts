@@ -25,6 +25,8 @@ describe('isShareablePath', () => {
       '/coffees/2026-h-s-some-coffee',
       '/stats?tab=leaderboards&rank=grams',
       '/on-deck?show=decaf',
+      '/pick',
+      '/pick?game=d20&rules=default',
       '/subscriptions?view=list'
     ])
       expect(isShareablePath(u)).toBe(true);
@@ -36,6 +38,7 @@ describe('isShareablePath', () => {
       '/login',
       '/api/coffees/commit-batch',
       '/s/abc',
+      '/pickx',
       '/coffees/a/b',
       'coffees',
       '',

@@ -7,7 +7,7 @@ covers:
 
 # Change your account settings
 
-Everything below is on [Account](/account). Selects save as soon as you change them, with a toast that has **Undo**.
+Everything below is on [Account](/account) (on a phone, open **Menu**, then **Account**). Selects save as soon as you change them, with a toast that has **Undo**.
 
 - **Doses and ratios:** under **Brew now**, add or remove (the x) the doses and ratios offered on [Brew now](how-brew-now.md), up to 6 of each. Until you edit the list, ratios come from your own most common ones.
 - **Household:** the number of people you share coffee with. Per-person stats divide your totals evenly by it.

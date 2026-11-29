@@ -30,7 +30,7 @@ inline on the same pages once the site owner signs in — there is no
 separate "Manage" destination.
 
 - **Public** — `/` (Coffees), `/coffees/[slug]`, `/on-deck`,
-  `/subscriptions`. Read-only for anonymous visitors.
+  `/pick` (Pick for me), `/subscriptions`. Read-only for anonymous visitors.
 - **`/help`** — the user guide (`docs/guide/*.md`), public.
 - **`/login`** — the site owner signs in with a single shared password;
   repeated failed attempts from the same IP (5) trigger a 15-minute lockout

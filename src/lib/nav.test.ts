@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAIN_ROWS, isCurrent, panelFor, pendingStatsTab, statsGroups, statsTabOf, statsViewHref, icon } from './nav';
+import { MAIN_ROWS, PHONE_BAR, isCurrent, panelFor, pendingStatsTab, statsGroups, statsTabOf, statsViewHref, icon } from './nav';
 
 describe('nav model', () => {
   it('statsTabOf reads the view case-insensitively; none or unknown is Overview', () => {
@@ -38,7 +38,8 @@ describe('nav model', () => {
     expect(statsGroups(true).at(-1)?.label).toBe('Recaps');
   });
   it('MAIN_ROWS order and children', () => {
-    expect(MAIN_ROWS.map((r) => r.label)).toEqual(['Coffees', 'On Deck', 'Subscriptions', 'Stats', 'Gear', 'Water', 'Recipes']);
+    expect(MAIN_ROWS.map((r) => r.label)).toEqual(['Coffees', 'On Deck', 'Pick for me', 'Subscriptions', 'Stats', 'Gear', 'Water', 'Recipes']);
+    expect(PHONE_BAR.map((h) => MAIN_ROWS.find((r) => r.href === h)!).map((r) => r.bar ?? r.label)).toEqual(['Coffees', 'On Deck', 'Pick', 'Stats']);
     expect(MAIN_ROWS.filter((r) => r.children).map((r) => r.label)).toEqual(['Stats']);
   });
   it('icon picks the fill variant when current', () => {

@@ -2,14 +2,14 @@
 title: Spin or roll for a coffee
 group: how-to
 covers:
-  - /on-deck
+  - /pick
 ---
 
 # Spin or roll for a coffee
 
 Cannot decide what to brew? Let chance choose.
 
-1. Open [Pick for me](/on-deck?view=pick) (the **Pick for me** view on On Deck).
+1. Open [Pick for me](/pick). It is in the menu, and on the bottom bar on a phone.
 2. Choose a game with the **Game** buttons: **Wheel** or **D20**.
 3. Wheel: press **SPIN**. D20: press **Roll** (the 3D die needs WebGL; if it cannot run, use the wheel, or type a number someone else rolled under "Someone rolled for me").
 4. A result card appears. Press **Brew** to go to its Brew now page, **Open coffee** to read about it, or **Discard** to put it out for today.

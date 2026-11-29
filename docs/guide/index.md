@@ -42,4 +42,4 @@ Anyone can look around. Signing in unlocks adding, editing and the alerts bell.
 - [Water](water.md): the Lotus drop calculator.
 - [Gear](gear.md): your drippers, grinders and other gear.
 
-Two more pages sit in the menu: [On Deck](/on-deck) (what is open and what is next) and [Subscriptions](/subscriptions) (your coffee plans).
+More pages sit in the menu: [On Deck](/on-deck) (what is open and what is next), [Pick for me](/pick) (let chance choose) and [Subscriptions](/subscriptions) (your coffee plans).
