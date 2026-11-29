@@ -7,9 +7,9 @@
   import { TAB_LABEL, statsTabHref, type Tab } from '#lib/insightsUrl.ts';
   import { INSIGHTS_STORAGE_KEY, loadInsightsState, withoutDeepLinks } from '#lib/insightsMemory.ts';
 
-  let { isAdmin, unread, theme, navPref, recapsTab, onTheme, onAlerts }: {
+  let { isAdmin, unread, theme, navPref, recapsTab, helpNav, onTheme, onAlerts }: {
     isAdmin: boolean; unread: number; theme: 'light' | 'dark'; navPref: 'collapsed' | 'expanded' | null;
-    recapsTab: boolean; onTheme: () => void; onAlerts: () => void;
+    recapsTab: boolean; helpNav: { label: string; pages: { slug: string; title: string }[] }[]; onTheme: () => void; onAlerts: () => void;
   } = $props();
 
   // The collapse choice is a cookie so the server renders the right width; unset = CSS decides by width (641-1100px collapsed).
@@ -21,13 +21,17 @@
 
   const pathname = $derived(page.url.pathname); // a derived dedupes: query-only changes don't re-run the effect below
   const onStats = $derived(pathname === '/stats');
-  let drilled = $state(panelFor(page.url.pathname) === 'stats');
-  $effect(() => { drilled = panelFor(pathname) === 'stats'; });
+  // The second panel slides in over the main one; `sub` is which list it holds (kept while it slides away).
+  let drilled = $state(panelFor(page.url.pathname) !== 'main');
+  let sub = $state<'stats' | 'help'>(panelFor(page.url.pathname) === 'help' ? 'help' : 'stats');
+  $effect(() => { const p = panelFor(pathname); drilled = p !== 'main'; if (p !== 'main') sub = p; });
 
   const shownTab = $derived(pendingStatsTab(navigating.to?.url) ?? (onStats ? statsTabOf(page.url) : null));
   const groups = $derived(statsGroups(recapsTab || shownTab === 'recaps'));
   const onLogin = $derived(pathname === '/login');
   const onAccount = $derived(isCurrent('/account', pathname));
+  const onHelp = $derived(isCurrent('/help', pathname));
+  const helpSlug = $derived(pathname.replace(/\/$/, '').split('/')[2]?.toLowerCase() ?? 'index');
   const viewHref = (t: Tab) => (onStats && page.data.explicit ? statsTabHref(page.data.explicit, t) : statsViewHref(t, null));
   const here = (r: { href: string }) => isCurrent(r.href, pathname);
 
@@ -62,9 +66,10 @@
     document.cookie = `nav=${v}; Path=/; Max-Age=31536000; SameSite=Lax`;
   }
   const rootOf = (el: Element) => el.closest('.nav-shell')!;
-  async function drill(e: MouseEvent & { currentTarget: HTMLElement }) { // drills only, never navigates
+  async function drill(e: MouseEvent & { currentTarget: HTMLElement }, kind: 'stats' | 'help') { // drills only, never navigates
     const root = rootOf(e.currentTarget);
     if (collapsed && root.classList.contains('site-sidebar')) setPref('expanded'); // the phone drawer never touches the cookie
+    sub = kind;
     drilled = true;
     await tick();
     root.querySelector<HTMLElement>('.nav-back')?.focus({ preventScroll: true });
@@ -73,7 +78,7 @@
     const root = rootOf(e.currentTarget);
     drilled = false;
     await tick();
-    root.querySelector<HTMLElement>('.nav-drill')?.focus({ preventScroll: true });
+    root.querySelector<HTMLElement>(`[data-drill=${sub}]`)?.focus({ preventScroll: true });
   }
 
   // Phone drawer: a modal dialog holding the same panel. Closing mirrors opening.
@@ -83,7 +88,7 @@
   let shown = $state(false);
   const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   async function openDrawer() {
-    drilled = panelFor(pathname) === 'stats';
+    drilled = panelFor(pathname) !== 'main';
     drawerMounted = true;
     await tick();
     dlg!.showModal();
@@ -116,7 +121,7 @@
 
 {#snippet inner(drawer: boolean)}
   <div class="head">
-    <span class="brand">Coffee Tracker</span>
+    <span class="brand">Bean Tracker</span>
     {#if drawer}
       <button class="icon-btn" type="button" onclick={() => closeDrawer()} aria-label="Close menu"><Icon name="x" /></button>
     {:else}
@@ -133,8 +138,8 @@
         {#each MAIN_ROWS as row (row.href)}
           {@const on = here(row)}
           {#if row.children}
-            <button type="button" class="nav-row nav-drill" class:contains-current={on} data-tip={row.label}
-              aria-expanded={drilled && (drawer || !collapsed)} onclick={drill}>
+            <button type="button" class="nav-row nav-drill" data-drill="stats" class:contains-current={on} data-tip={row.label}
+              aria-expanded={drilled && sub === 'stats' && (drawer || !collapsed)} onclick={(e) => drill(e, 'stats')}>
               <Icon name={icon(row, on)} /><span class="lbl">{row.label}</span><span class="chev"><Icon name="caret-right" /></span>
             </button>
           {:else}
@@ -145,16 +150,26 @@
         {/each}
       </div>
 
-      <div class="nav-panel panel-stats" data-panel="stats" role="group" aria-label="Stats views" inert={!drilled}>
+      <div class="nav-panel panel-sub" data-panel={sub} role="group" aria-label={sub === 'help' ? 'Help pages' : 'Stats views'} inert={!drilled}>
         <button class="nav-row nav-back" type="button" onclick={back}><Icon name="caret-left" /><span class="lbl">Main menu</span></button>
-        {#each groups as g (g.label)}
-          <div class="group">{g.label}</div>
-          {#each g.tabs as t (t)}
-            <a class="nav-row sub" class:on={shownTab === t} href={viewHref(t)} aria-current={shownTab === t ? 'page' : undefined}
-              data-sveltekit-replacestate={onStats ? '' : undefined} data-sveltekit-reset={onStats ? 'false' : undefined}
-              onclick={(e) => viewClick(e, t)}><span class="lbl">{TAB_LABEL[t]}</span></a>
+        {#if sub === 'help'}
+          {#each helpNav as g (g.label)}
+            <div class="group">{g.label}</div>
+            {#each g.pages as p (p.slug)}
+              {@const on = onHelp && helpSlug === p.slug}
+              <a class="nav-row sub" class:on href={p.slug === 'index' ? '/help' : `/help/${p.slug}`} aria-current={on ? 'page' : undefined} onclick={nav}><span class="lbl">{p.title}</span></a>
+            {/each}
           {/each}
-        {/each}
+        {:else}
+          {#each groups as g (g.label)}
+            <div class="group">{g.label}</div>
+            {#each g.tabs as t (t)}
+              <a class="nav-row sub" class:on={shownTab === t} href={viewHref(t)} aria-current={shownTab === t ? 'page' : undefined}
+                data-sveltekit-replacestate={onStats ? '' : undefined} data-sveltekit-reset={onStats ? 'false' : undefined}
+                onclick={(e) => viewClick(e, t)}><span class="lbl">{TAB_LABEL[t]}</span></a>
+            {/each}
+          {/each}
+        {/if}
       </div>
     </div>
   </div>
@@ -174,6 +189,10 @@
     {:else}
       <a class="nav-row" class:on={onLogin} href="/login" data-tip="Sign in" aria-current={onLogin ? 'page' : undefined} onclick={signInHere}><Icon name="sign-in" /><span class="lbl">Sign in</span></a>
     {/if}
+    <button type="button" class="nav-row nav-drill" data-drill="help" class:contains-current={onHelp} data-tip="Help"
+      aria-expanded={drilled && sub === 'help' && (drawer || !collapsed)} onclick={(e) => drill(e, 'help')}>
+      <Icon name="question" /><span class="lbl">Help</span><span class="chev"><Icon name="caret-right" /></span>
+    </button>
     <button class="nav-row" type="button" onclick={onTheme} data-tip={theme === 'light' ? 'Dark mode' : 'Light mode'}
       aria-label={theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode'}>
       <Icon name={theme === 'light' ? 'moon' : 'sun'} /><span class="lbl">{theme === 'light' ? 'Dark mode' : 'Light mode'}</span>
@@ -263,9 +282,9 @@
   .track.drilled { transform: translateX(var(--drill-x)); }
   .nav-panel { pointer-events: auto; width: 50%; flex: none; box-sizing: border-box; padding: 4px 8px; overflow-y: var(--panel-oy, auto); display: flex; flex-direction: column; gap: 2px; }
   .anim .nav-panel { transition: visibility 0.24s; }
-  .panel-stats { visibility: hidden; }
+  .panel-sub { visibility: hidden; }
   .drilled .panel-main { visibility: var(--main-vis); }
-  .drilled .panel-stats { visibility: var(--stats-vis); }
+  .drilled .panel-sub { visibility: var(--stats-vis); }
   .nav-foot { padding: 8px; border-top: 1px solid var(--color-border); display: flex; flex-direction: column; gap: 2px; }
   .nav-foot form { display: contents; }
 
@@ -325,6 +344,7 @@
     .drawer-panel .nav-row.on::before { left: -8px; }
   }
   @media (max-height: 450px) { /* landscape phone: slimmer bar */
+    .nav-foot { display: grid; grid-template-columns: 1fr 1fr; } /* two columns: the page list above keeps room to scroll */
     .phone-bar > * { height: 44px; flex-direction: row; gap: 6px; padding: 4px 2px; }
     .phone-bar :global(.icon) { width: 20px; height: 20px; }
     .phone-bar > .on::after { display: none; }

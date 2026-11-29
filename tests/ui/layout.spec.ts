@@ -61,7 +61,7 @@ async function pickTab(page: Page, tab: string) {
   if (phone) await page.locator('button.phone-menu').click();
   const scope = phone ? page.locator('dialog.nav-drawer') : page.locator('nav.site-sidebar');
   const panel = scope.locator('.nav-panel[data-panel="stats"]');
-  if (!(await panel.isVisible())) await scope.locator('button.nav-drill').click();
+  if (!(await panel.isVisible())) await scope.locator('button[data-drill="stats"]').click();
   await panel.locator('a.nav-row').evaluateAll((as, t) => (as as HTMLAnchorElement[]).find((a) => (new URL(a.href).searchParams.get('tab') ?? 'overview') === t)!.click(), tab);
 }
 
@@ -2323,6 +2323,73 @@ export const STATES: State[] = [
       await expect(page.getByRole('listitem', { name: '9 Potassium' })).toBeVisible();
       await page.getByLabel('Water (mL)').fill('5');
       await expect(page.getByText('Enter 100-2000mL.')).toBeVisible();
+    }
+  },
+  {
+    // The guide's front page links to the other pages; an unknown page is a 404. (The page list is the Help panel in the menu: nav-help-* tests.)
+    name: 'help',
+    path: () => '/help',
+    act: async (page) => {
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Bean Tracker guide');
+      await expect(page.getByRole('main').getByRole('link', { name: 'Recipes' }).first()).toBeVisible();
+      await page.getByRole('main').getByRole('link', { name: 'Recipes' }).first().click();
+      await expect(page).toHaveURL(/\/help\/recipes$/);
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Recipes');
+      // Previous / Next at the foot: equal boxes on one row, previous left, next right; the front page has Next only.
+      const pager = page.getByRole('navigation', { name: 'Guide pages' });
+      await expect(pager.getByRole('link', { name: /Previous/ })).toBeVisible();
+      const [a, b] = await Promise.all([pager.getByRole('link', { name: /Previous/ }).boundingBox(), pager.getByRole('link', { name: /Next/ }).boundingBox()]);
+      expect(a!.x).toBeLessThan(b!.x); expect(Math.abs(a!.y - b!.y)).toBeLessThan(2); expect(Math.abs(a!.height - b!.height)).toBeLessThan(2); expect(Math.abs(a!.width - b!.width)).toBeLessThan(2);
+      expect(a!.height).toBeGreaterThanOrEqual(44);
+      expect((await pager.locator('svg').first().boundingBox())!.width, 'pager caret stays icon-sized').toBeLessThanOrEqual(24);
+      // The small label and the title line up on the same edge (Previous: left, Next: right), for short and wrapping titles.
+      const edges = async () => pager.evaluate((nav) => {
+        const edge = (el: Element, side: 'left' | 'right') => { const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect()[side]; };
+        return [...nav.querySelectorAll('.pager-link')].map((l) => { const side = l.classList.contains('next') ? 'right' : 'left'; return [edge(l.querySelector('.pl-label')!, side), edge(l.querySelector('.pl-title')!, side)]; });
+      });
+      for (const slug of ['recipes', 'how-upload-flow', 'how-add-from-subscription', 'water']) {
+        await page.goto(`/help/${slug}`);
+        for (const [l, t] of await edges()) expect(Math.abs(l - t), `${slug}: label and title edges`).toBeLessThanOrEqual(1);
+      }
+      await page.goto('/help/recipes');
+      // Next's text hugs its arrow, mirroring Previous.
+      const next = pager.getByRole('link', { name: /Next/ });
+      const [text, arrow] = await Promise.all([next.locator('.pl-text').boundingBox(), next.locator('svg').boundingBox()]);
+      expect(arrow!.x - (text!.x + text!.width), 'gap between Next text and its arrow').toBeLessThanOrEqual(16);
+      await pager.getByRole('link', { name: /Next/ }).click();
+      await expect(page).toHaveURL(/\/help\/[^/]+$/);
+      await page.goto('/help');
+      await expect(page.getByRole('navigation', { name: 'Guide pages' }).getByRole('link', { name: /Previous/ })).toHaveCount(0);
+      expect((await page.goto('/help/nope'))?.status()).toBe(404);
+    }
+  },
+  {
+    // The FAQ opens with a generated contents list; its links land on the heading, a direct load of /help/faq#slug does too, and Back to top shows after scrolling.
+    name: 'help-faq',
+    path: () => '/help/faq',
+    act: async (page) => {
+      const toc = page.getByRole('navigation', { name: 'On this page' });
+      const links = toc.getByRole('link');
+      expect(await links.count()).toBeGreaterThanOrEqual(10);
+      const btt = page.getByRole('button', { name: 'Back to top' });
+      await expect(btt).toHaveCount(0);
+      const last = links.last();
+      const id = (await last.getAttribute('href'))!.slice(1);
+      await last.click();
+      await expect(page).toHaveURL(new RegExp(`#${id}$`));
+      const inView = async (sel: string) => page.locator(sel).evaluate((e) => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; });
+      await expect.poll(() => inView(`#${id}`)).toBe(true);
+      // Back to top shows once a screenful is scrolled (a page shorter than two screens never gets one).
+      const tall = await page.evaluate(() => { scrollTo(0, document.body.scrollHeight); return document.documentElement.scrollHeight > innerHeight * 2; });
+      if (!tall) return;
+      await expect(btt).toBeVisible();
+      const [bb, vp] = [await btt.boundingBox(), page.viewportSize()!];
+      expect(bb!.x + bb!.width, 'bottom right').toBeGreaterThan(vp.width * 0.8);
+      await btt.click();
+      await expect.poll(() => page.evaluate(() => scrollY)).toBeLessThan(2);
+      await expect(btt).toHaveCount(0);
+      await page.goto(`/help/faq#${id}`);
+      await expect.poll(() => inView(`#${id}`)).toBe(true);
     }
   },
   {
@@ -14421,7 +14488,7 @@ navTest('nav-desktop-expanded', async ({ page }) => {
   expect((await main.locator('.nav-row').allTextContents()).map((t) => t.trim())).toEqual(ROW_LABELS);
   await expect(main.getByRole('link', { name: 'Coffees' })).toHaveAttribute('aria-current', 'page');
   await expect(main.locator('[aria-current]')).toHaveCount(1);
-  for (const n of ['Account', 'Sign out', 'Alerts', 'Dark mode']) await expect(side.locator('.nav-foot').getByText(n).first()).toBeVisible();
+  for (const n of ['Account', 'Sign out', 'Alerts', 'Help', 'Dark mode']) await expect(side.locator('.nav-foot').getByText(n).first()).toBeVisible();
   await expect(page.locator('nav.phone-bar')).toBeHidden();
   await checkLayout(page);
 });
@@ -14431,10 +14498,10 @@ navTest('nav-drill-from-coffees', async ({ page }) => {
   await gotoReady(page, '/coffees');
   const side = page.locator(SIDEBAR), url = page.url();
   const stats = side.locator('.nav-panel[data-panel="stats"]'), main = side.locator('.nav-panel[data-panel="main"]');
-  await side.locator('button.nav-drill').click();
+  await side.locator('button[data-drill="stats"]').click();
   expect(page.url(), 'drilling does not navigate').toBe(url);
   await expect(stats).toBeVisible();
-  await expect(side.locator('button.nav-drill')).toHaveAttribute('aria-expanded', 'true');
+  await expect(side.locator('button[data-drill="stats"]')).toHaveAttribute('aria-expanded', 'true');
   await expect.poll(async () => Math.abs((await rect(stats)).x - (await rect(side)).x), 'the panel starts at the sidebar edge').toBeLessThan(1); // after the slide
   expect(await stats.locator('a.nav-row').count()).toBeGreaterThan(0);
   expect((await stats.locator('.group').allTextContents()).map((t) => t.trim()).slice(0, 4)).toEqual(['Summary', 'Habits', 'Highlights', 'Lab']);
@@ -14465,13 +14532,13 @@ navTest('nav-collapse', async ({ page }) => {
   await expect.poll(async () => (await rect(side)).w).toBeLessThan(wide / 2);
   await expect(side.locator('.nav-panel[data-panel="main"]')).toBeVisible();
   await expect(side.locator('.nav-panel[data-panel="stats"]')).toBeHidden();
-  await expect(side.locator('button.nav-drill')).toHaveClass(/contains-current/);
+  await expect(side.locator('button[data-drill="stats"]')).toHaveClass(/contains-current/);
   await reloadReady(page);
   await expect(side).toHaveAttribute('data-collapsed', '');
   await side.getByRole('button', { name: 'Expand sidebar' }).click();
   await expect(side.locator('.nav-panel[data-panel="stats"]')).toBeVisible();
   await side.getByRole('button', { name: 'Collapse sidebar' }).click();
-  await side.locator('button.nav-drill').click();
+  await side.locator('button[data-drill="stats"]').click();
   await expect(side).not.toHaveAttribute('data-collapsed', /.*/);
   await expect(side.locator('.nav-panel[data-panel="stats"]')).toBeVisible();
 });
@@ -14579,6 +14646,51 @@ test.describe('nav signed out', () => {
       await expect(page).toHaveURL(/\/login\?redirectTo=%2Fpick$/);
     });
   }
+});
+
+// Help drills into the guide's page list like Stats does: a panel under three group headings, the current page marked (#161).
+navTest('nav-help-drill', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await gotoReady(page, '/coffees');
+  const side = page.locator(SIDEBAR), url = page.url();
+  const help = side.locator('.nav-panel[data-panel="help"]'), main = side.locator('.nav-panel[data-panel="main"]');
+  await side.locator('.nav-foot button[data-drill="help"]').click();
+  expect(page.url(), 'drilling does not navigate').toBe(url);
+  await expect(help).toBeVisible();
+  await expect.poll(async () => Math.abs((await rect(help)).x - (await rect(side)).x)).toBeLessThan(1);
+  expect((await help.locator('.group').allTextContents()).map((t) => t.trim())).toEqual(['Start here', 'How to', 'Pages']);
+  await help.getByRole('link', { name: 'Recipes', exact: true }).click();
+  await expect(page).toHaveURL(/\/help\/recipes$/);
+  await expect(help).toBeVisible();
+  await expect(help.getByRole('link', { name: 'Recipes', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(help.locator('[aria-current]')).toHaveCount(1);
+  await expect(side.locator('.nav-foot button[data-drill="help"]')).toHaveClass(/contains-current/);
+  await expect(page.locator('main nav:not([aria-label="Guide pages"])')).toHaveCount(0); // no page list in the pages, only the Previous / Next pager
+  await side.locator('button.nav-back').click();
+  await expect(main).toBeVisible();
+  await expect(help).toBeHidden();
+  await checkLayout(page);
+});
+
+// Landing on a /help URL opens the Help panel; on a phone the Menu drawer does too, and a long list scrolls inside the panel (landscape is 333px tall).
+navTest('nav-help-phone', async ({ page }) => {
+  for (const [width, height] of [[480, 909], [1003, 333]]) {
+    await page.setViewportSize({ width, height });
+    await gotoReady(page, '/help/stats');
+    const drawer = page.locator('dialog.nav-drawer'), help = drawer.locator('.nav-panel[data-panel="help"]');
+    await page.locator('button.phone-menu').click();
+    await expect(help).toBeVisible();
+    await expect(help.getByRole('link', { name: 'Stats', exact: true })).toHaveAttribute('aria-current', 'page');
+    const last = help.locator('a.nav-row').last();
+    await last.scrollIntoViewIfNeeded();
+    const [b, foot] = [(await last.boundingBox())!, (await drawer.locator('.nav-foot').boundingBox())!];
+    expect(b.y + b.height, `${height}px: the last page is reachable above the footer`).toBeLessThanOrEqual(foot.y + 1);
+    expect(foot.y + foot.height, 'the menu stays inside the window').toBeLessThanOrEqual(height + 1);
+    await help.getByRole('link', { name: 'Guide', exact: true }).click();
+    await expect(page).toHaveURL(/\/help$/);
+    await expect(drawer).toBeHidden();
+  }
+  expect(await page.locator('nav.phone-bar > *').allTextContents().then((t) => t.map((x) => x.trim()))).toEqual(['Coffees', 'On Deck', 'Pick', 'Stats', 'Menu']);
 });
 
 navTest('nav-recap-no-chrome', async ({ page }) => {

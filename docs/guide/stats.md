@@ -1,0 +1,41 @@
+---
+title: Stats
+group: pages
+covers:
+  - /stats
+  - /recaps/[year]
+---
+
+# Stats
+
+The [Stats page](/stats) turns your brews and purchases into charts. Pick a view from the Stats menu (on a phone, open Menu, then Stats). Most views share a period selector, so you can look at the last week, the last year or all time.
+
+## Summary
+
+- [Overview](/stats?tab=overview): the headline numbers.
+- [On hand](/stats?tab=onhand): what is in the cupboard and how long it will last.
+- [Leaderboards](/stats?tab=leaderboards): your top coffees, roasters and more.
+
+## Habits
+
+- [Habits](/stats?tab=habits): when you brew, by hour, weekday and calendar.
+- [Consumption](/stats?tab=consumption): grams or bags over time.
+- [Spend](/stats?tab=spend): what you pay, one-off against subscriptions.
+
+## Highlights
+
+- [Records](/stats?tab=records): your best brews.
+- [Milestones](/stats?tab=milestones): counts worth celebrating.
+- [Insights](/stats?tab=insights): patterns found in your data.
+
+## Lab
+
+Dig into what drives your ratings: [Sweet spots](/stats?tab=sweetspots), [Brewing](/stats?tab=brewing), [Pours](/stats?tab=pours), [Water](/stats?tab=water) and [Gear](/stats?tab=gear).
+
+## Recaps
+
+[Recaps](/stats?tab=recaps) lists a tile for each year with brews. Open one for a story-style summary of that year. The current year's recap is visible once you sign in.
+
+## Sharing a view
+
+Every choice you make (view, period, filters) is in the address bar. Copy it, or use **Share**, to send someone the exact same view.

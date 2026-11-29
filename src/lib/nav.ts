@@ -20,7 +20,8 @@ export const PHONE_BAR: readonly ('/coffees' | '/on-deck' | '/pick' | '/stats')[
 
 export const isCurrent = (href: string, pathname: string): boolean => pathname === href || pathname.startsWith(`${href}/`);
 
-export const panelFor = (pathname: string): 'main' | 'stats' => (pathname === '/stats' ? 'stats' : 'main');
+// The panel a URL shows: Stats and Help drill into their own page lists.
+export const panelFor = (pathname: string): 'main' | 'stats' | 'help' => (pathname === '/stats' ? 'stats' : isCurrent('/help', pathname) ? 'help' : 'main');
 
 // The /stats view a URL names (case-insensitive; none or unknown = Overview, as the page renders it).
 type UrlLike = { pathname: string; searchParams: { get(k: string): string | null } }; // URL, or page.url's read-only one

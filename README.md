@@ -31,6 +31,7 @@ separate "Manage" destination.
 
 - **Public** — `/` (Coffees), `/coffees/[slug]`, `/on-deck`,
   `/pick` (Pick for me), `/subscriptions`. Read-only for anonymous visitors.
+- **`/help`** — the user guide (`docs/guide/*.md`), public.
 - **`/login`** — the site owner signs in with a single shared password;
   repeated failed attempts from the same IP (5) trigger a 15-minute lockout
   ("Too many attempts. Try again later.").
@@ -91,8 +92,10 @@ Mount a persistent volume for the data directory (the database and the
 
 | Command | What it does |
 |---|---|
+| `node scripts/docs-coverage.ts -- <changed files>` | The CI docs check: fails when a changed `.svelte` file sits under a route a guide page `covers:` and that page is not in the list (`PR_BODY` env with a `docs: none` line opts out) |
 | `npm run build` | Production build (`adapter-node`) |
 | `npm run dev` | Local dev server |
+| `npm run lint:docs` | markdownlint on `docs/guide/` |
 | `npm run migrate -- --file "<path>" --dry-run` | Parse an xlsx export and print row counts without writing |
 | `npm run migrate -- --file "<path>" [--db <path>] [--clear]` | Import coffees/subscriptions from an xlsx export into the SQLite database |
 | `npm run preview` | Preview a production build locally |
@@ -117,6 +120,12 @@ existing coffees/subscriptions first:
 ```bash
 npm run migrate -- --file "/path/to/export.xlsx" --db data/bean-tracker.db --clear
 ```
+
+## User guide
+
+The guide is markdown in [`docs/guide/`](docs/guide/index.md), readable on GitHub and rendered at `/help`. The pages are listed in the Help panel of the site menu (it drills in like Stats), under three groups, in the order `index.md` links them. Each page starts with frontmatter: `title:` (its menu label), `group:` (`start`, `how-to` or `pages`) and `covers:` (the site routes it documents, written like the `src/routes` folders, e.g. `/coffees/[slug]`). Links between pages are plain `recipes.md`; links into the app are paths such as `/stats?tab=habits`, rewritten by `appHref` in `src/lib/help.ts`.
+
+Checks: `src/lib/help.test.ts` (every link and `covers:` route exists) and the `Docs` workflow (`npm run lint:docs`, plus `scripts/docs-coverage.ts`: a PR that changes a `.svelte` file under a covered route must update that guide page, or say `docs: none` in the PR description).
 
 ## Testing
 
