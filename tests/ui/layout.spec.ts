@@ -2339,11 +2339,50 @@ export const STATES: State[] = [
       expect(a!.x).toBeLessThan(b!.x); expect(Math.abs(a!.y - b!.y)).toBeLessThan(2); expect(Math.abs(a!.height - b!.height)).toBeLessThan(2); expect(Math.abs(a!.width - b!.width)).toBeLessThan(2);
       expect(a!.height).toBeGreaterThanOrEqual(44);
       expect((await pager.locator('svg').first().boundingBox())!.width, 'pager caret stays icon-sized').toBeLessThanOrEqual(24);
+      // The small label and the title line up on the same edge (Previous: left, Next: right), for short and wrapping titles.
+      const edges = async () => pager.evaluate((nav) => {
+        const edge = (el: Element, side: 'left' | 'right') => { const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect()[side]; };
+        return [...nav.querySelectorAll('.pager-link')].map((l) => { const side = l.classList.contains('next') ? 'right' : 'left'; return [edge(l.querySelector('.pl-label')!, side), edge(l.querySelector('.pl-title')!, side)]; });
+      });
+      for (const slug of ['recipes', 'how-upload-flow', 'how-add-from-subscription', 'water']) {
+        await page.goto(`/help/${slug}`);
+        for (const [l, t] of await edges()) expect(Math.abs(l - t), `${slug}: label and title edges`).toBeLessThanOrEqual(1);
+      }
+      await page.goto('/help/recipes');
       await pager.getByRole('link', { name: /Next/ }).click();
       await expect(page).toHaveURL(/\/help\/[^/]+$/);
       await page.goto('/help');
       await expect(page.getByRole('navigation', { name: 'Guide pages' }).getByRole('link', { name: /Previous/ })).toHaveCount(0);
       expect((await page.goto('/help/nope'))?.status()).toBe(404);
+    }
+  },
+  {
+    // The FAQ opens with a generated contents list; its links land on the heading, a direct load of /help/faq#slug does too, and Back to top shows after scrolling.
+    name: 'help-faq',
+    path: () => '/help/faq',
+    act: async (page) => {
+      const toc = page.getByRole('navigation', { name: 'On this page' });
+      const links = toc.getByRole('link');
+      expect(await links.count()).toBeGreaterThanOrEqual(10);
+      const btt = page.getByRole('button', { name: 'Back to top' });
+      await expect(btt).toHaveCount(0);
+      const last = links.last();
+      const id = (await last.getAttribute('href'))!.slice(1);
+      await last.click();
+      await expect(page).toHaveURL(new RegExp(`#${id}$`));
+      const inView = async (sel: string) => page.locator(sel).evaluate((e) => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; });
+      await expect.poll(() => inView(`#${id}`)).toBe(true);
+      // Back to top shows once a screenful is scrolled (a page shorter than two screens never gets one).
+      const tall = await page.evaluate(() => { scrollTo(0, document.body.scrollHeight); return document.documentElement.scrollHeight > innerHeight * 2; });
+      if (!tall) return;
+      await expect(btt).toBeVisible();
+      const [bb, vp] = [await btt.boundingBox(), page.viewportSize()!];
+      expect(bb!.x + bb!.width, 'bottom right').toBeGreaterThan(vp.width * 0.8);
+      await btt.click();
+      await expect.poll(() => page.evaluate(() => scrollY)).toBeLessThan(2);
+      await expect(btt).toHaveCount(0);
+      await page.goto(`/help/faq#${id}`);
+      await expect.poll(() => inView(`#${id}`)).toBe(true);
     }
   },
   {

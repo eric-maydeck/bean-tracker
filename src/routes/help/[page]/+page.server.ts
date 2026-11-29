@@ -6,5 +6,5 @@ import { guides } from '#lib/server/guides.ts';
 export const load: PageServerLoad = ({ params }) => {
   const g = pageFor(guides, params.page);
   if (!g) error(404, 'Not found');
-  return { html: renderGuide(g.body), pager: neighbours(guides, g.slug) };
+  return { html: renderGuide(g.body, g.toc), pager: neighbours(guides, g.slug) };
 };

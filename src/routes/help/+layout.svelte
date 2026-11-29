@@ -13,8 +13,8 @@
 <article class="help-body">{@render children()}</article>
 {#if pager}
   <nav class="pager" aria-label="Guide pages">
-    {#if pager.prev}<a class="card pager-link" href="/help/{pager.prev.slug}" rel="prev"><Icon name="caret-left" /><span><small>Previous</small>{pager.prev.title}</span></a>{:else}<span></span>{/if}
-    {#if pager.next}<a class="card pager-link next" href={pager.next.slug === 'index' ? '/help' : `/help/${pager.next.slug}`} rel="next"><span><small>Next</small>{pager.next.title}</span><Icon name="caret-right" /></a>{/if}
+    {#if pager.prev}<a class="card pager-link" href="/help/{pager.prev.slug}" rel="prev"><Icon name="caret-left" /><span class="pl-text"><span class="pl-label">Previous</span><span class="pl-title">{pager.prev.title}</span></span></a>{:else}<span></span>{/if}
+    {#if pager.next}<a class="card pager-link next" href={pager.next.slug === 'index' ? '/help' : `/help/${pager.next.slug}`} rel="next"><span class="pl-text"><span class="pl-label">Next</span><span class="pl-title">{pager.next.title}</span></span><Icon name="caret-right" /></a>{/if}
   </nav>
 {/if}
 
@@ -23,8 +23,14 @@
   .pager-link { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; text-decoration: none; color: inherit; min-width: 0; }
   .pager-link.next { grid-column: 2; justify-content: space-between; text-align: right; }
   .pager-link :global(svg) { width: 1.1rem; height: 1.1rem; flex: none; }
-  .pager-link small { display: block; color: var(--color-text-muted); }
-  .pager-link span { min-width: 0; overflow-wrap: anywhere; }
+  .pl-text { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
+  .next .pl-text { align-items: flex-end; }
+  .pl-label { color: var(--color-text-muted); font-size: var(--font-size-sm, 0.875rem); }
+  .pl-title { overflow-wrap: anywhere; }
+  .help-body :global(.toc) { margin: var(--space-3) 0; }
+  .help-body :global(.toc ul) { margin: 0; padding-left: var(--space-5); }
+  .help-body :global(.toc a) { display: inline-block; padding: var(--space-1) 0; }
+  .help-body :global(h2) { scroll-margin-top: var(--space-4); }
   .help-body { max-width: 46rem; min-width: 0; }
   .help-body :global(h1) { margin-top: 0; }
   .help-body :global(h2) { margin-top: var(--space-5); }

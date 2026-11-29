@@ -1,6 +1,7 @@
 ---
 title: FAQ
 group: start
+toc: true
 covers:
   - /account
   - /recipes

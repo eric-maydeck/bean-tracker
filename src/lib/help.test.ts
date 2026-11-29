@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { GROUPS, guideLinks, helpGroups, navOrder, neighbours, pageFor, parseGuide, renderGuide } from './help.ts';
+import { GROUPS, guideLinks, headingIds, helpGroups, navOrder, neighbours, pageFor, parseGuide, renderGuide } from './help.ts';
 import { TABS } from './insightsUrl.ts';
 
 const guides = readdirSync('docs/guide').filter((f) => f.endsWith('.md')).map((f) => parseGuide(f.slice(0, -3), readFileSync(`docs/guide/${f}`, 'utf8')));
@@ -61,6 +61,20 @@ describe('helpGroups', () => {
   });
 });
 
+describe('heading ids and contents', () => {
+  it('slugs like GitHub, repeats get a suffix, and the contents list matches the ids', () => {
+    const md = '# T\n\n## Why is it, "so"?\n\n## Why is it so\n\n## Why is it so\n';
+    expect(headingIds(md).map((h) => h.id)).toEqual(['why-is-it-so', 'why-is-it-so-1', 'why-is-it-so-2']);
+    const html = renderGuide(md, true);
+    for (const h of headingIds(md)) { expect(html).toContain(`<h2 id="${h.id}">`); expect(html).toContain(`href="#${h.id}"`); }
+    expect(renderGuide(md)).not.toContain('class="toc"');
+  });
+  it('every faq heading id is unique', () => {
+    const ids = headingIds(guides.find((g) => g.slug === 'faq')!.body).map((h) => h.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+});
+
 describe('neighbours', () => {
   it('runs in nav order: the front page has only next, the last page only previous', () => {
     const o = navOrder(guides);
@@ -93,6 +107,6 @@ describe('renderGuide', () => {
   });
   it('parseGuide strips the frontmatter', () => {
     const g = parseGuide('x', '---\ntitle: T\ngroup: how-to\ncovers:\n  - /a/[b]\n---\n# Hi\n');
-    expect(g).toEqual({ slug: 'x', title: 'T', group: 'how-to', covers: ['/a/[b]'], body: '# Hi\n' });
+    expect(g).toEqual({ slug: 'x', title: 'T', group: 'how-to', covers: ['/a/[b]'], toc: false, body: '# Hi\n' });
   });
 });
