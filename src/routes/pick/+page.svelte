@@ -82,7 +82,7 @@
   <ShareButton path={sharePath} />
 </div>
 
-<div class="search-row controls">
+<div class="search-row">
   <button class="button button-secondary" type="button" onclick={() => refreshTracked()}>Refresh</button>
 </div>
 
