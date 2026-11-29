@@ -16,6 +16,9 @@ describe('nav model', () => {
     expect(panelFor('/stats')).toBe('stats');
     expect(panelFor('/coffees')).toBe('main');
     expect(panelFor('/statsx')).toBe('main');
+    expect(panelFor('/help')).toBe('help');
+    expect(panelFor('/help/stats')).toBe('help');
+    expect(panelFor('/helpful')).toBe('main');
   });
   it('isCurrent counts a recipe page as Recipes', () => {
     expect(isCurrent('/recipes', '/recipes/v60-hoffmann')).toBe(true);

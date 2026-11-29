@@ -123,7 +123,7 @@ npm run migrate -- --file "/path/to/export.xlsx" --db data/bean-tracker.db --cle
 
 ## User guide
 
-The guide is markdown in [`docs/guide/`](docs/guide/index.md), readable on GitHub and rendered at `/help`. Each page starts with frontmatter: `title:` (its menu label) and `covers:` (the site routes it documents, written like the `src/routes` folders, e.g. `/coffees/[slug]`). Links between pages are plain `recipes.md`; links into the app are paths such as `/stats?tab=habits`, rewritten by `appHref` in `src/lib/help.ts`.
+The guide is markdown in [`docs/guide/`](docs/guide/index.md), readable on GitHub and rendered at `/help`. The pages are listed in the Help panel of the site menu (it drills in like Stats), under three groups, in the order `index.md` links them. Each page starts with frontmatter: `title:` (its menu label), `group:` (`start`, `how-to` or `pages`) and `covers:` (the site routes it documents, written like the `src/routes` folders, e.g. `/coffees/[slug]`). Links between pages are plain `recipes.md`; links into the app are paths such as `/stats?tab=habits`, rewritten by `appHref` in `src/lib/help.ts`.
 
 Checks: `src/lib/help.test.ts` (every link and `covers:` route exists) and the `Docs` workflow (`npm run lint:docs`, plus `scripts/docs-coverage.ts`: a PR that changes a `.svelte` file under a covered route must update that guide page, or say `docs: none` in the PR description).
 

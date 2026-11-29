@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { GROUPS, guideLinks, navOrder, pageFor, parseGuide, renderGuide } from './help.ts';
+import { GROUPS, guideLinks, helpGroups, navOrder, pageFor, parseGuide, renderGuide } from './help.ts';
 import { TABS } from './insightsUrl.ts';
 
 const guides = readdirSync('docs/guide').filter((f) => f.endsWith('.md')).map((f) => parseGuide(f.slice(0, -3), readFileSync(`docs/guide/${f}`, 'utf8')));
@@ -49,6 +49,15 @@ describe('guide pages', () => {
 
   it('every page is reachable from the index', () => {
     expect(navOrder(guides).map((g) => g.slug).sort()).toEqual(guides.map((g) => g.slug).sort());
+  });
+});
+
+describe('helpGroups', () => {
+  it('lists every page once, under its group, the index first', () => {
+    const groups = helpGroups(guides);
+    expect(groups.map((g) => g.label)).toEqual(['Start here', 'How to', 'Pages']);
+    expect(groups[0].pages[0].slug).toBe('index');
+    expect(groups.flatMap((g) => g.pages).length).toBe(guides.length);
   });
 });
 

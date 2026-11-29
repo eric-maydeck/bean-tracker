@@ -1,7 +1,7 @@
 import { error } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
 import { pageFor, renderGuide } from '#lib/help.ts';
-import { guides } from '../guides.ts';
+import { guides } from '#lib/server/guides.ts';
 
 export const load: PageServerLoad = ({ params }) => {
   const g = pageFor(guides, params.page);

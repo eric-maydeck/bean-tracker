@@ -40,6 +40,12 @@ export function renderGuide(body: string): string {
 export const pageFor = (guides: Guide[], slug: string): Guide | undefined =>
   slug.toLowerCase() === 'index' ? undefined : guides.find((g) => g.slug === slug.toLowerCase());
 
+// The nav panel's page list: the pages under their group headings, each group in index order.
+export function helpGroups(guides: Guide[]): { label: string; pages: { slug: string; title: string }[] }[] {
+  const ordered = navOrder(guides);
+  return GROUPS.map((g) => ({ label: GROUP_LABEL[g], pages: ordered.filter((p) => p.group === g).map(({ slug, title }) => ({ slug, title })) })).filter((g) => g.pages.length);
+}
+
 // Index first, then the pages in the order the index lists them.
 export function navOrder(guides: Guide[]): Guide[] {
   const index = guides.find((g) => g.slug === 'index');

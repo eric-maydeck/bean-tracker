@@ -9,6 +9,8 @@ import { localToday } from '#lib/server/localToday.ts';
 import { ensureRecapAlerts, recapReadyYear } from '#lib/server/recaps/store.ts';
 import { coverTone } from '#lib/server/recaps/select.ts';
 import { hasRecaps } from '#lib/server/recaps/recap.ts';
+import { helpGroups } from '#lib/help.ts';
+import { guides } from '#lib/server/guides.ts';
 import { version } from '../../package.json';
 
 export const load: LayoutServerLoad = ({ locals, url, cookies }) => {
@@ -36,5 +38,6 @@ export const load: LayoutServerLoad = ({ locals, url, cookies }) => {
     displayZone: resolveDisplayZone({ signedIn: locals.isAdmin, setting: getDisplayZone(db), cookie: cookies.get('tz') ?? null }), dateFormat: locals.isAdmin ? getDateFormat(db) : DEFAULT_DATE_FORMAT, recapTone: recapReady ? coverTone(recapReady) : null,
     // The sidebar's remembered collapse (cookie, so the first render has the right width); null = CSS decides by width.
     nav: ((v): 'collapsed' | 'expanded' | null => (v === 'collapsed' || v === 'expanded' ? v : null))(cookies.get('nav')),
-    recapsTab: hasRecaps(db, localToday(), locals.isAdmin) };
+    recapsTab: hasRecaps(db, localToday(), locals.isAdmin),
+    helpNav: helpGroups(guides) }; // the Help panel's page list
 };
