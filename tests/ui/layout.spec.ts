@@ -2338,6 +2338,7 @@ export const STATES: State[] = [
       const [a, b] = await Promise.all([pager.getByRole('link', { name: /Previous/ }).boundingBox(), pager.getByRole('link', { name: /Next/ }).boundingBox()]);
       expect(a!.x).toBeLessThan(b!.x); expect(Math.abs(a!.y - b!.y)).toBeLessThan(2); expect(Math.abs(a!.height - b!.height)).toBeLessThan(2); expect(Math.abs(a!.width - b!.width)).toBeLessThan(2);
       expect(a!.height).toBeGreaterThanOrEqual(44);
+      expect((await pager.locator('svg').first().boundingBox())!.width, 'pager caret stays icon-sized').toBeLessThanOrEqual(24);
       await pager.getByRole('link', { name: /Next/ }).click();
       await expect(page).toHaveURL(/\/help\/[^/]+$/);
       await page.goto('/help');

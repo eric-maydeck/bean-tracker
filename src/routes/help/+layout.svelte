@@ -22,6 +22,7 @@
   .pager { max-width: 46rem; display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); margin-top: var(--space-5); }
   .pager-link { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; text-decoration: none; color: inherit; min-width: 0; }
   .pager-link.next { grid-column: 2; justify-content: space-between; text-align: right; }
+  .pager-link :global(svg) { width: 1.1rem; height: 1.1rem; flex: none; }
   .pager-link small { display: block; color: var(--color-text-muted); }
   .pager-link span { min-width: 0; overflow-wrap: anywhere; }
   .help-body { max-width: 46rem; min-width: 0; }
