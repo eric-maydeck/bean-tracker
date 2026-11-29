@@ -1,3 +1,19 @@
+# [2.11.0](https://github.com/eric-maydeck/bean-tracker/compare/v2.10.0...v2.11.0) (2026-11-29)
+
+
+### Bug Fixes
+
+* milestones ruler clears the landscape phone bar; tip probes and waits race-free ([#217](https://github.com/eric-maydeck/bean-tracker/issues/217)) ([4bec727](https://github.com/eric-maydeck/bean-tracker/commit/4bec727cd211715517a62c98e13f2db5cd54ca43))
+* nav link drops a kept query once you leave the page ([#221](https://github.com/eric-maydeck/bean-tracker/issues/221)) ([ad32030](https://github.com/eric-maydeck/bean-tracker/commit/ad320302887567a13143e7bc9d35c9a2b0eeecc6))
+* pick mounts with the remembered coffee list ([#221](https://github.com/eric-maydeck/bean-tracker/issues/221)) ([16db23c](https://github.com/eric-maydeck/bean-tracker/commit/16db23cba91701999fe6579ffde9f5c76b5eaf97))
+* pick result card fits the narrow beside layout without truncation ([#216](https://github.com/eric-maydeck/bean-tracker/issues/216)) ([92932c3](https://github.com/eric-maydeck/bean-tracker/commit/92932c398444b1104fe65e452909bf5f6f3a7f20))
+
+
+### Features
+
+* pick for me gets its own page at /pick ([#221](https://github.com/eric-maydeck/bean-tracker/issues/221)) ([b4399fa](https://github.com/eric-maydeck/bean-tracker/commit/b4399fa01589a6f998af555129b3b76c25834727))
+* pick for me in the sidebar and phone bar ([#221](https://github.com/eric-maydeck/bean-tracker/issues/221)) ([30e7aad](https://github.com/eric-maydeck/bean-tracker/commit/30e7aade5101ac3d9dc1c0dad57617b26ba3b893))
+
 # [2.10.0](https://github.com/eric-maydeck/bean-tracker/compare/v2.9.0...v2.10.0) (2026-11-25)
 
 
