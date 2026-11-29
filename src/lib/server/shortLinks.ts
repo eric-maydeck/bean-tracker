@@ -9,7 +9,7 @@ export const SHORT_LINK_TTL_DAYS = 365;
 export const SHORT_LINK_MAX_ROWS = 10_000;
 export const SHORT_LINK_MAX_LENGTH = 2048;
 
-const SHAREABLE_PATH = /^\/(coffees(\/[a-z0-9-]+)?|stats|on-deck|subscriptions)$/;
+const SHAREABLE_PATH = /^\/(coffees(\/[a-z0-9-]+)?|stats|on-deck|pick|subscriptions)$/;
 const ALPHABET = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
