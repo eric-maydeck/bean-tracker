@@ -47,7 +47,8 @@
   }
   // Already on the row's own page (Stats, Pick), the link keeps the current URL: a bare path would swap in the remembered state.
   function keepUrl(e: MouseEvent & { currentTarget: HTMLAnchorElement }) {
-    if (location.pathname === e.currentTarget.pathname) e.currentTarget.href = location.pathname + location.search;
+    const a = e.currentTarget; // the path never changes, only the kept query comes and goes
+    a.href = location.pathname === a.pathname ? location.pathname + location.search : a.pathname;
   }
   const keepsUrl = (href: string) => href === '/stats' || href === '/pick';
   function signInHere(event: MouseEvent & { currentTarget: HTMLAnchorElement }) {
