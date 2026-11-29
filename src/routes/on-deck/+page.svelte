@@ -6,8 +6,6 @@
   import { labelTip } from '#lib/components/labelTip.ts';
   import { coffeeToast, commitChanges, restoreStates } from '#lib/coffeeToast.ts';
   import type { CoffeeRow } from '#lib/types.ts';
-  import type { Game } from '#lib/pick/types.ts';
-  import type { SharedLink } from '#lib/pick/shared.ts';
   import { afterNavigate } from '$app/navigation';
   import { page } from '$app/state';
   import { urgencyColorStyle } from '#lib/urgencyColor.ts';
@@ -20,9 +18,8 @@
   import ShareButton from '#lib/components/ShareButton.svelte';
   import PreviewMeta from '#lib/components/PreviewMeta.svelte';
   import HeadingAnchor from '#lib/components/HeadingAnchor.svelte';
-  import { onDeckPreview, pickPreview } from '#lib/linkPreview.ts';
-  import PickForMe from './pick/PickForMe.svelte';
-  import { onDeckParams, parseCoffees, parseDefaultRules, parseGame, parseOnDeckView, parseProfile, parseRoll, parseCoffeeParam, parseCrit, parseName, parseRulesCode, VIEWS, VIEW_LABEL, type OnDeckView } from './onDeckUrl';
+  import { onDeckPreview } from '#lib/linkPreview.ts';
+  import { onDeckParams, parseOnDeckView, VIEWS, VIEW_LABEL, type OnDeckView } from './onDeckUrl';
 
   let { data } = $props();
 
@@ -38,36 +35,8 @@
   // before afterNavigate has had a chance to restore it.
   let explicit = $state<Show | undefined>(pickOne(currentParams(page.url), 'show', SHOW_VALUES));
   // The Currently open / Next up view: URL only (never remembered), and only `next` is explicit.
-  let explicitView = $state<'next' | 'pick' | undefined>(parseOnDeckView(currentParams(page.url)));
-  // The Pick for me game: `wheel` or `d20` once chosen; none = today's last game, else the wheel.
-  let explicitGame = $state<Game | undefined>(parseGame(currentParams(page.url)));
-  // A shared link's rules: `profile=<name>` or `rules=default` (only while that is what is being played; Use my rules drops it).
-  let explicitProfile = $state<string | undefined>(parseProfile(currentParams(page.url)));
-  let explicitDefaults = $state(parseDefaultRules(currentParams(page.url)));
-  let explicitCode = $state<string | undefined>(parseRulesCode(currentParams(page.url)));
-  // Pick for me with the visitor's own list: `coffees=custom` in the URL, else the choice remembered 12h ('site' remembers an explicit switch back). A share link with rules shows the site's coffees.
-  const COFFEES_KEY = 'bean-tracker-on-deck-coffees';
-  const COFFEES_VALUES = ['custom', 'site'] as const;
-  let coffeesChoice = $state<'custom' | 'site' | undefined>(parseCoffees(currentParams(page.url)));
-  // A shared result to replay (view only, see PickForMe): `roll=<n>` and a crit's `c=<coffee id>`; dropped when the visitor leaves it.
-  const parseLink = (p: URLSearchParams): SharedLink | undefined => { const l = { roll: parseRoll(p), c: parseCoffeeParam(p), name: parseName(p), crit: parseCrit(p) }; return l.roll || l.c || l.name ? l : undefined; };
-  let explicitLink = $state<SharedLink | undefined>(parseLink(currentParams(page.url)));
-  const leaveRoll = () => { explicitLink = undefined; };
-  let enterList = $state(false); // the switch was just turned on: PickForMe opens the Enter coffees pop-up when no list is saved
-  const custom = $derived(coffeesChoice === 'custom');
-  function setCustom(on: boolean) {
-    coffeesChoice = on ? 'custom' : 'site';
-    enterList = on;
-    leaveRoll();
-    if (on) { explicitProfile = undefined; explicitCode = undefined; explicitDefaults = false; }
-  }
-  // What the Share button adds on the Pick view: the loaded profile, or the default rules (set by PickForMe once it is ready).
-  let shareRules = $state<{ profile?: string; rulesCode?: string; defaultRules?: boolean }>();
+  let explicitView = $state<'next' | undefined>(parseOnDeckView(currentParams(page.url)));
   let view = $derived<OnDeckView>(explicitView ?? 'open');
-  const sharePath = $derived(view === 'pick' && (shareRules || custom) ? `/on-deck?${onDeckParams({ show: explicit, view: 'pick', game: explicitGame, ...(custom ? {} : shareRules) })}` : undefined);
-  // The link that replays a result: the page's share link plus the result (a custom list shares `coffees=custom`, its own list deciding the coffee).
-  const resultPath = (game: Game, link: SharedLink) =>
-    shareRules || custom ? `/on-deck?${onDeckParams({ show: explicit, view: 'pick', game, ...(custom ? { coffees: 'custom' } : shareRules), ...link })}` : undefined;
   let loaded = $state(false);
   let filter = $derived(explicit ?? 'all');
   let current = $derived(data[filter]);
@@ -81,19 +50,7 @@
       // ignore — localStorage may be unavailable (private browsing, etc.)
       explicit = fromUrl;
     }
-    // a shared result's coffee (`c`) is a site coffee: the visitor's remembered custom list never takes over that link
-    const sharedLink = parseProfile(currentParams(page.url)) || parseRulesCode(currentParams(page.url)) || parseDefaultRules(currentParams(page.url)) || parseCoffeeParam(currentParams(page.url)) !== undefined;
-    try {
-      coffeesChoice = sharedLink ? undefined : (parseCoffees(currentParams(page.url)) ?? loadChoice(localStorage.getItem(COFFEES_KEY), COFFEES_VALUES, Date.now()));
-    } catch {
-      coffeesChoice = sharedLink ? undefined : parseCoffees(currentParams(page.url));
-    }
     explicitView = parseOnDeckView(currentParams(page.url));
-    explicitGame = parseGame(currentParams(page.url));
-    explicitProfile = parseProfile(currentParams(page.url));
-    explicitDefaults = parseDefaultRules(currentParams(page.url));
-    explicitCode = parseRulesCode(currentParams(page.url));
-    if (type !== 'enter') explicitLink = parseLink(currentParams(page.url)); // not on the first load: the view may already have dropped an unusable link
     loaded = true;
   });
 
@@ -103,10 +60,9 @@
 
   $effect(() => {
     if (!loaded) return;
-    writeUrlParams(onDeckParams({ show: explicit, view: explicitView, game: explicitGame, profile: explicitProfile, rulesCode: explicitCode, defaultRules: explicitDefaults, coffees: custom ? 'custom' : undefined, ...explicitLink }));
+    writeUrlParams(onDeckParams({ show: explicit, view: explicitView }));
     try {
       if (explicit) localStorage.setItem(STORAGE_KEY, serializeChoice(explicit, Date.now()));
-      if (coffeesChoice) localStorage.setItem(COFFEES_KEY, serializeChoice(coffeesChoice, Date.now()));
     } catch {
       // ignore — the choice still works for this visit, it just isn't remembered
     }
@@ -134,11 +90,11 @@
 <svelte:head>
   <title>Bean Tracker - On Deck</title>
 </svelte:head>
-<PreviewMeta preview={view === 'pick' ? pickPreview() : onDeckPreview(view === 'next' ? 'next' : 'open', filter, view === 'next' ? current.nextUp : current.open)} />
+<PreviewMeta preview={onDeckPreview(view, filter, view === 'next' ? current.nextUp : current.open)} />
 
 <div class="toolbar">
   <h1>On Deck</h1>
-  <ShareButton path={sharePath} />
+  <ShareButton />
 </div>
 
 <div class="search-row controls">
@@ -258,13 +214,6 @@
         {/each}
       </section>
     {/if}
-  </section>
-{:else}
-  <section class="detail-section">
-    <HeadingAnchor id="pick-for-me">Pick for me</HeadingAnchor>
-    {#key custom}
-    <PickForMe pick={data.pick} admin={page.data.isAdmin} {custom} oncustom={setCustom} enter={enterList} shared={!custom && (explicitProfile || explicitCode || explicitDefaults) ? data.pick.shared : null} onunshare={() => { explicitProfile = undefined; explicitCode = undefined; explicitDefaults = false; }} bind:shareRules link={explicitLink} onleaveroll={leaveRoll} pathFor={resultPath} game={explicitGame} ongame={(g) => (explicitGame = g)} />
-    {/key}
   </section>
 {/if}
 

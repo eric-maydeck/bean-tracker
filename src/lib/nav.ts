@@ -1,12 +1,13 @@
 // Plain tsc can't read types from .svelte files; svelte-check still checks these names against Icon's.
-type NavIcon = 'coffee' | 'list-checks' | 'arrows-clockwise' | 'chart-bar' | 'gear' | 'drop' | 'book-open';
+type NavIcon = 'coffee' | 'list-checks' | 'arrows-clockwise' | 'chart-bar' | 'gear' | 'drop' | 'book-open' | 'dice';
 import { TAB_GROUPS, TABS, type Tab } from '#lib/insightsUrl.ts';
 
-export type NavRow = { href: string; label: string; icon: NavIcon; children?: 'stats' };
+export type NavRow = { href: string; label: string; icon: NavIcon; bar?: string; children?: 'stats' };
 
 export const MAIN_ROWS: readonly NavRow[] = [
   { href: '/coffees', label: 'Coffees', icon: 'coffee' },
   { href: '/on-deck', label: 'On Deck', icon: 'list-checks' },
+  { href: '/pick', label: 'Pick for me', bar: 'Pick', icon: 'dice' },
   { href: '/subscriptions', label: 'Subscriptions', icon: 'arrows-clockwise' },
   { href: '/stats', label: 'Stats', icon: 'chart-bar', children: 'stats' },
   { href: '/gear', label: 'Gear', icon: 'gear' },
@@ -14,8 +15,8 @@ export const MAIN_ROWS: readonly NavRow[] = [
   { href: '/recipes', label: 'Recipes', icon: 'book-open' }
 ];
 
-// The phone bottom bar's page slots (the account slot and Menu are rendered separately).
-export const PHONE_BAR: readonly ('/coffees' | '/on-deck' | '/stats')[] = ['/coffees', '/on-deck', '/stats'];
+// The phone bottom bar's page slots (Menu is rendered separately; Account and Sign in live in the drawer).
+export const PHONE_BAR: readonly ('/coffees' | '/on-deck' | '/pick' | '/stats')[] = ['/coffees', '/on-deck', '/pick', '/stats'];
 
 export const isCurrent = (href: string, pathname: string): boolean => pathname === href || pathname.startsWith(`${href}/`);
 

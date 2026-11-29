@@ -13,7 +13,7 @@
   import { sliceAt, wheelSlices } from '#lib/pick/wheel.ts';
   import { linkFor, resolveShared, type SharedLink } from '#lib/pick/shared.ts';
   import type { Game, PickCoffee, PickResult, PickRules, PickToday, Slot, WheelSlice } from '#lib/pick/types.ts';
-  import { encodeRulesLink } from '../onDeckUrl';
+  import { encodeRulesLink } from './pickUrl';
   import CustomList from './CustomList.svelte';
   import PickBoard from './PickBoard.svelte';
   import PickCard from './PickCard.svelte';

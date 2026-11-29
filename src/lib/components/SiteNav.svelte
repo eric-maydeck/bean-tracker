@@ -45,10 +45,12 @@
       if (saved) e.currentTarget.href = statsViewHref(t, withoutDeepLinks(saved));
     } catch { /* storage unavailable: the plain link */ }
   }
-  // Already on /stats, the bar's Stats tab stays where it is: a bare /stats would swap in the remembered state.
-  function statsBarClick(e: MouseEvent & { currentTarget: HTMLAnchorElement }) {
-    if (location.pathname === '/stats') e.currentTarget.href = location.pathname + location.search;
+  // Already on the row's own page (Stats, Pick), the link keeps the current URL: a bare path would swap in the remembered state.
+  function keepUrl(e: MouseEvent & { currentTarget: HTMLAnchorElement }) {
+    const a = e.currentTarget; // the path never changes, only the kept query comes and goes
+    a.href = location.pathname === a.pathname ? location.pathname + location.search : a.pathname;
   }
+  const keepsUrl = (href: string) => href === '/stats' || href === '/pick';
   function signInHere(event: MouseEvent & { currentTarget: HTMLAnchorElement }) {
     nav();
     if (location.pathname === '/login') return;
@@ -136,7 +138,7 @@
               <Icon name={icon(row, on)} /><span class="lbl">{row.label}</span><span class="chev"><Icon name="caret-right" /></span>
             </button>
           {:else}
-            <a class="nav-row" class:on href={row.href} data-tip={row.label} aria-current={on ? 'page' : undefined} onclick={nav}>
+            <a class="nav-row" class:on href={row.href} data-tip={row.label} aria-current={on ? 'page' : undefined} onclick={(e) => { nav(); if (keepsUrl(row.href)) keepUrl(e); }}>
               <Icon name={icon(row, on)} /><span class="lbl">{row.label}</span>
             </a>
           {/if}
@@ -188,15 +190,8 @@
   {#each PHONE_BAR as href (href)}
     {@const row = MAIN_ROWS.find((r) => r.href === href)!}
     {@const on = here(row)}
-    <a {href} class:on aria-current={on ? 'page' : undefined} onclick={href === '/stats' ? statsBarClick : undefined}><Icon name={icon(row, on)} /><span>{row.label}</span></a>
+    <a {href} class:on aria-current={on ? 'page' : undefined} onclick={keepsUrl(href) ? keepUrl : undefined}><Icon name={icon(row, on)} /><span>{row.bar ?? row.label}</span></a>
   {/each}
-  {#if isAdmin}
-    <a href="/account" class:on={onAccount} aria-current={onAccount ? 'page' : undefined}>
-      <Icon name={onAccount ? 'user-circle-fill' : 'user-circle'} /><span>Account</span>
-    </a>
-  {:else}
-    <a href="/login" class:on={onLogin} aria-current={onLogin ? 'page' : undefined} onclick={signInHere}><Icon name="sign-in" /><span>Sign in</span></a>
-  {/if}
   <button class="phone-menu" class:on={drawerOpen} type="button" aria-haspopup="dialog" aria-expanded={drawerOpen} onclick={openDrawer}>
     <Icon name="list" /><span>Menu</span>
   </button>
