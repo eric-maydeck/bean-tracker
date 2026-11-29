@@ -5,7 +5,7 @@ import { waitReady } from './ready';
 // Every page route on a brand-new empty database (second webServer in playwright.config.ts): signed out
 // and signed in, nothing may crash or hit the error page. /api, /img, /s and /preview.png are not pages.
 const PAGES = [
-  '/', '/coffees', '/recaps', '/recipes', '/water', '/account', '/on-deck', '/subscriptions', '/insights', '/login',
+  '/', '/coffees', '/recaps', '/recipes', '/water', '/account', '/on-deck', '/pick', '/subscriptions', '/insights', '/login',
   ...TABS.map((t) => `/stats?tab=${t}`)
 ];
 

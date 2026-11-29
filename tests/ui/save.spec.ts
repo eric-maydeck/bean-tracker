@@ -927,10 +927,10 @@ test.describe('coffee form data standards', { tag: '@coffees' }, () => {
 
 // The selected Pick for me profile is remembered with the last rules and survives Close, a reload and unsaved edits.
 // Stores the rules and selection for real (today's state is stubbed), so it lives here and ends on the defaults.
-test('pick: the selected profile is remembered', { tag: '@on-deck' }, async ({ page }) => {
+test('pick: the selected profile is remembered', { tag: '@pick' }, async ({ page }) => {
   await page.route('**/api/pick**', (route) => route.request().method() === 'PUT' && route.request().postData()?.includes('"pick.today"') ? route.fulfill({ status: 204 }) : route.continue());
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await gotoReady(page, '/on-deck?view=pick&game=d20');
+  await gotoReady(page, '/pick?game=d20');
   const panel = page.getByRole('dialog', { name: 'Rules' });
   const profile = panel.getByLabel('Profile', { exact: true });
   const opener = page.getByRole('button', { name: 'Rules', exact: true });
