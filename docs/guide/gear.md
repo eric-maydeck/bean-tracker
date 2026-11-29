@@ -1,5 +1,6 @@
 ---
 title: Gear
+group: pages
 covers:
   - /gear
 ---

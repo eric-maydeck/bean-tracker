@@ -1,5 +1,6 @@
 ---
 title: Stats
+group: pages
 covers:
   - /stats
   - /recaps/[year]

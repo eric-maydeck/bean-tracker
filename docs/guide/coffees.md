@@ -1,5 +1,6 @@
 ---
 title: Coffees
+group: pages
 covers:
   - /coffees
   - /coffees/[slug]
@@ -7,31 +8,22 @@ covers:
 
 # Coffees
 
-The [Coffees page](/coffees) holds every bag you track. Each coffee has a status: Backlog (bought, not opened), Open, or Archive (finished). Adding, cloning and editing need you to be signed in.
+The [Coffees page](/coffees) holds every bag you track, in three stages: Backlog, Open and Archive ([Coffee stages](stages.md)). Each coffee shows as a card, a list row or a compact row, and has its own page with every detail.
 
-## Add a coffee
+## What is on the page
 
-1. Open [Coffees](/coffees) and press **+ Add Coffee**.
-2. Fill in the roaster, the coffee name and the other fields, or use Fill from a page (below).
-3. Save. A toast offers **Undo** if you added it by mistake.
+- **Show** and **View** buttons, a search box, **+ Filter**, **Sort by**, **Refresh** and **Reset**: see [Search and filters](search.md).
+- Per coffee: urgency, rest window, roast date, frozen dates and badges for the stage, Decaf and Frozen.
+- Signed in: **+ Add Coffee**, **Edit** and the stage buttons.
+- Per coffee icons: Open coffee page, **Brew now** (open coffees), Import into Bean Conqueror (BQ), Clone and Edit.
 
-The form groups fields as Origin, Bag and Timing (roast date, rest window and freezer dates).
+## On a coffee's own page
 
-## Clone a coffee
+Back, the stage buttons, **Import into Bean Conqueror**, **Brew now**, **+ Add Coffee**, **Clone**, **Edit** and **Share**. It also lists the BQ bean it is linked to, and your brews of it.
 
-Buying the same coffee again? Press the clone icon on its card or row (or **Clone** on its own page). The form opens pre-filled from that coffee, so you only change what differs, such as the roast date, then save.
+## How to
 
-## Edit a coffee
-
-- **One coffee:** open it with the page icon, press **Edit**, change fields and save.
-- **Several at once:** press **Edit** at the top of the [Coffees](/coffees) page, change cells in place, then **Save changes** (or **Discard changes**).
-
-Status buttons move a coffee along: **Open** and **Unopen**, **Freeze** and **Thaw**, **Archive** and **Unarchive**, and **Delete**.
-
-## Fill from a page
-
-Paste the roaster's product page into **Product page URL** and press **Fill from page**. Roaster, name, origin, price and more are filled in for you; check them before saving. If the page offers several bag sizes, pick one from the size chips that appear. Anything it could not read is left blank.
-
-## Brew now
-
-An open coffee has a **Brew now** button that suggests a dose, ratio and recipe from your own past brews. See [Recipes](recipes.md).
+- [Add a coffee](how-add-coffee.md) and [fill it from a page](how-fill-from-url.md)
+- [Edit a coffee and change its stage](how-edit-coffee.md)
+- [Add a coffee from a subscription](how-add-from-subscription.md)
+- [Send a coffee to BQ](how-export-to-bq.md)

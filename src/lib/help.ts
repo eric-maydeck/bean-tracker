@@ -2,12 +2,15 @@ import { Marked } from 'marked';
 import { parse } from 'yaml';
 
 // The user guide (docs/guide/*.md): parsing and rendering. Pure, so tests and scripts can use it; the files are loaded in src/routes/help/guides.ts.
-export type Guide = { slug: string; title: string; covers: string[]; body: string };
+export const GROUPS = ['start', 'how-to', 'pages'] as const;
+export const GROUP_LABEL: Record<(typeof GROUPS)[number], string> = { start: 'Start here', 'how-to': 'How to', pages: 'Pages' };
+export type Guide = { slug: string; title: string; group: (typeof GROUPS)[number]; covers: string[]; body: string };
 
 export function parseGuide(slug: string, src: string): Guide {
   const m = /^---\n([\s\S]*?)\n---\n?([\s\S]*)$/.exec(src);
-  const meta = (m ? parse(m[1]) : {}) as { title?: string; covers?: string[] };
-  return { slug, title: meta.title ?? slug, covers: meta.covers ?? [], body: m ? m[2] : src };
+  const meta = (m ? parse(m[1]) : {}) as { title?: string; group?: string; covers?: string[] };
+  const group = GROUPS.find((g) => g === meta.group) ?? 'pages';
+  return { slug, title: meta.title ?? slug, group, covers: meta.covers ?? [], body: m ? m[2] : src };
 }
 
 // The one place an in-app path in the guide becomes a URL. Identity today; change it here when per-user pages move under /users/<username>.

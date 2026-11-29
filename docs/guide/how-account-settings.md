@@ -1,0 +1,16 @@
+---
+title: Change your account settings
+group: how-to
+covers:
+  - /account
+---
+
+# Change your account settings
+
+Everything below is on [Account](/account). Selects save as soon as you change them, with a toast that has **Undo**.
+
+- **Doses and ratios:** under **Brew now**, add or remove (the x) the doses and ratios offered on [Brew now](how-brew-now.md), up to 6 of each. Until you edit the list, ratios come from your own most common ones.
+- **Household:** the number of people you share coffee with. Per-person stats divide your totals evenly by it.
+- **Time:** the brewing timezone (where the day and hour lines fall in stats), the display timezone and the date format.
+- **Stats:** the default Caffeine filter, used when the Stats Caffeine filter is on Default.
+- **Recipes:** a count of saved and found recipes, with a link to [Recipes](/recipes).

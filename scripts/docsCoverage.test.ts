@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { missingDocs } from './docsCoverage.ts';
 
-const g = (slug: string, covers: string[]) => ({ slug, title: slug, covers, body: '' });
+const g = (slug: string, covers: string[]) => ({ slug, title: slug, group: 'pages' as const, covers, body: '' });
 const guides = [g('coffees', ['/coffees', '/coffees/[slug]']), g('recipes', ['/recipes/[slug]']), g('index', ['/help'])];
 
 describe('missingDocs', () => {

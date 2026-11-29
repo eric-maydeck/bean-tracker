@@ -1,5 +1,6 @@
 ---
 title: Water
+group: pages
 covers:
   - /water
 ---

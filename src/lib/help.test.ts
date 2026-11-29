@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { guideLinks, navOrder, pageFor, parseGuide, renderGuide } from './help.ts';
+import { GROUPS, guideLinks, navOrder, pageFor, parseGuide, renderGuide } from './help.ts';
 import { TABS } from './insightsUrl.ts';
 
 const guides = readdirSync('docs/guide').filter((f) => f.endsWith('.md')).map((f) => parseGuide(f.slice(0, -3), readFileSync(`docs/guide/${f}`, 'utf8')));
@@ -40,6 +40,13 @@ describe('guide pages', () => {
     }
   });
 
+  it('every page names a valid group in its frontmatter', () => {
+    for (const f of readdirSync('docs/guide')) {
+      const group = /^group: (.+)$/m.exec(readFileSync(`docs/guide/${f}`, 'utf8'))?.[1];
+      expect(GROUPS as readonly string[], f).toContain(group);
+    }
+  });
+
   it('every page is reachable from the index', () => {
     expect(navOrder(guides).map((g) => g.slug).sort()).toEqual(guides.map((g) => g.slug).sort());
   });
@@ -65,7 +72,7 @@ describe('renderGuide', () => {
     expect(html).toContain('href="https://example.com"');
   });
   it('parseGuide strips the frontmatter', () => {
-    const g = parseGuide('x', '---\ntitle: T\ncovers:\n  - /a/[b]\n---\n# Hi\n');
-    expect(g).toEqual({ slug: 'x', title: 'T', covers: ['/a/[b]'], body: '# Hi\n' });
+    const g = parseGuide('x', '---\ntitle: T\ngroup: how-to\ncovers:\n  - /a/[b]\n---\n# Hi\n');
+    expect(g).toEqual({ slug: 'x', title: 'T', group: 'how-to', covers: ['/a/[b]'], body: '# Hi\n' });
   });
 });
