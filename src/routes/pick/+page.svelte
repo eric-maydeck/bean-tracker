@@ -1,3 +1,7 @@
+<script module lang="ts">
+  let booted = false; // client only: set once the first Pick page instance exists, so later ones are client-side navigations
+</script>
+
 <script lang="ts">
   import type { Game } from '#lib/pick/types.ts';
   import type { SharedLink } from '#lib/pick/shared.ts';
@@ -23,7 +27,22 @@
   // Pick for me with the visitor's own list: `coffees=custom` in the URL, else the choice remembered 12h ('site' remembers an explicit switch back). A share link with rules shows the site's coffees.
   const COFFEES_KEY = 'bean-tracker-on-deck-coffees';
   const COFFEES_VALUES = ['custom', 'site'] as const;
-  let coffeesChoice = $state<'custom' | 'site' | undefined>(parseCoffees(currentParams(page.url)));
+  // The remembered choice, resolved before anything mounts: a share link never takes it, `coffees=` in the URL wins.
+  function resolveCoffees(): 'custom' | 'site' | undefined {
+    const p = currentParams(page.url);
+    if (parseProfile(p) || parseRulesCode(p) || parseDefaultRules(p) || parseCoffeeParam(p) !== undefined) return undefined; // a shared result's coffee (`c`) is a site coffee
+    try {
+      return parseCoffees(p) ?? loadChoice(localStorage.getItem(COFFEES_KEY), COFFEES_VALUES, Date.now());
+    } catch {
+      return parseCoffees(p);
+    }
+  }
+  // A client-side navigation resolves it at once. A direct load must hydrate the server's HTML (site coffees), so a remembered custom list holds PickForMe back until afterNavigate.
+  const browser = !import.meta.env.SSR;
+  const fresh = browser && booted;
+  const holdFirst = browser && !booted && resolveCoffees() === 'custom';
+  booted ||= browser;
+  let coffeesChoice = $state<'custom' | 'site' | undefined>(fresh ? resolveCoffees() : parseCoffees(currentParams(page.url)));
   // A shared result to replay (view only, see PickForMe): `roll=<n>` and a crit's `c=<coffee id>`; dropped when the visitor leaves it.
   const parseLink = (p: URLSearchParams): SharedLink | undefined => { const l = { roll: parseRoll(p), c: parseCoffeeParam(p), name: parseName(p), crit: parseCrit(p) }; return l.roll || l.c || l.name ? l : undefined; };
   let explicitLink = $state<SharedLink | undefined>(parseLink(currentParams(page.url)));
@@ -46,13 +65,7 @@
 
   afterNavigate(({ shallow, type }) => {
     if (shallow && type === 'goto') return;
-    // a shared result's coffee (`c`) is a site coffee: the visitor's remembered custom list never takes over that link
-    const sharedLink = parseProfile(currentParams(page.url)) || parseRulesCode(currentParams(page.url)) || parseDefaultRules(currentParams(page.url)) || parseCoffeeParam(currentParams(page.url)) !== undefined;
-    try {
-      coffeesChoice = sharedLink ? undefined : (parseCoffees(currentParams(page.url)) ?? loadChoice(localStorage.getItem(COFFEES_KEY), COFFEES_VALUES, Date.now()));
-    } catch {
-      coffeesChoice = sharedLink ? undefined : parseCoffees(currentParams(page.url));
-    }
+    coffeesChoice = resolveCoffees();
     explicitGame = parseGame(currentParams(page.url));
     explicitProfile = parseProfile(currentParams(page.url));
     explicitDefaults = parseDefaultRules(currentParams(page.url));
@@ -87,7 +100,9 @@
 </div>
 
 <section class="detail-section">
+  {#if loaded || !holdFirst}
   {#key custom}
   <PickForMe pick={data.pick} admin={page.data.isAdmin} {custom} oncustom={setCustom} enter={enterList} shared={!custom && (explicitProfile || explicitCode || explicitDefaults) ? data.pick.shared : null} onunshare={() => { explicitProfile = undefined; explicitCode = undefined; explicitDefaults = false; }} bind:shareRules link={explicitLink} onleaveroll={leaveRoll} pathFor={resultPath} game={explicitGame} ongame={(g) => (explicitGame = g)} />
   {/key}
+  {/if}
 </section>

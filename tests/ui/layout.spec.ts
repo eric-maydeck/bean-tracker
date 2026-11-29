@@ -14703,3 +14703,39 @@ for (const [label, w, h] of [['desktop', 1280, 800], ['phone', 480, 909], ['phon
     await expect(page).toHaveURL(/\/pick$/);
   });
 }
+
+// A remembered custom list (#221): tapping Pick in the nav mounts Pick for me with that list at once. The site's today (last game d20) must never run first and
+// override the custom list's own last game (the wheel), on a client-side navigation or a direct load.
+for (const [label, w, h] of [['desktop', 1280, 800], ['phone', 480, 909]] as const) {
+  for (const how of ['nav', 'direct'] as const) {
+    navTest(`pick-remembered-custom-${how}-${label}`, async ({ browser }, info) => {
+      const ctx = await browser.newContext({ viewport: { width: w, height: h }, baseURL: info.project.use.baseURL }); // a visitor: today's state is in localStorage
+      const page = await ctx.newPage();
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await gotoReady(page, '/coffees');
+      await page.evaluate(() => {
+        const date = new Intl.DateTimeFormat('en-CA').format(new Date());
+        const t = (game: string) => ({ v: 1, date, out: [], brewed: [], game, board: null, result: null, wheelAngle: 0, d20Pose: null });
+        localStorage.setItem('bean-tracker-on-deck-coffees', JSON.stringify({ value: 'custom', lastUsed: Date.now() }));
+        localStorage.setItem('pick.custom.list', JSON.stringify(['Kenya AA', 'Brazil Santos', 'Peru']));
+        localStorage.setItem('pick.custom.today', JSON.stringify(t('wheel')));
+        localStorage.setItem('pick.today', JSON.stringify(t('d20')));
+      });
+      // after the first load (the server's HTML is the site's coffees): the switch must never show off, i.e. no site instance ever mounts
+      await page.evaluate(() => {
+        const w = window as unknown as { __siteSeen: boolean };
+        w.__siteSeen = false;
+        const set = Element.prototype.setAttribute;
+        Element.prototype.setAttribute = function (n: string, v: string) { if (n === 'aria-pressed' && String(v) === 'false' && this.textContent?.includes('Use custom coffees')) w.__siteSeen = true; return set.call(this, n, v); };
+      });
+      if (how === 'direct') await gotoReady(page, '/pick');
+      else await page.locator(w === 1280 ? SIDEBAR : 'nav.phone-bar').getByRole('link', { name: w === 1280 ? 'Pick for me' : 'Pick' }).click();
+      await expect(page.getByRole('button', { name: 'Use custom coffees' })).toHaveAttribute('aria-pressed', 'true');
+      await page.waitForTimeout(1500); // a site instance's d20 restore would land by now
+      expect(page.url(), 'the custom list last played the wheel').not.toMatch(/game=d20/);
+      await expect(page.locator('table.board')).toHaveCount(0);
+      if (how === 'nav') expect(await page.evaluate(() => (window as unknown as { __siteSeen: boolean }).__siteSeen), 'no site-coffee instance mounted first').toBe(false);
+      await ctx.close();
+    });
+  }
+}
