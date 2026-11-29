@@ -2349,6 +2349,10 @@ export const STATES: State[] = [
         for (const [l, t] of await edges()) expect(Math.abs(l - t), `${slug}: label and title edges`).toBeLessThanOrEqual(1);
       }
       await page.goto('/help/recipes');
+      // Next's text hugs its arrow, mirroring Previous.
+      const next = pager.getByRole('link', { name: /Next/ });
+      const [text, arrow] = await Promise.all([next.locator('.pl-text').boundingBox(), next.locator('svg').boundingBox()]);
+      expect(arrow!.x - (text!.x + text!.width), 'gap between Next text and its arrow').toBeLessThanOrEqual(16);
       await pager.getByRole('link', { name: /Next/ }).click();
       await expect(page).toHaveURL(/\/help\/[^/]+$/);
       await page.goto('/help');
