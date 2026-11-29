@@ -46,6 +46,13 @@ export function helpGroups(guides: Guide[]): { label: string; pages: { slug: str
   return GROUPS.map((g) => ({ label: GROUP_LABEL[g], pages: ordered.filter((p) => p.group === g).map(({ slug, title }) => ({ slug, title })) })).filter((g) => g.pages.length);
 }
 
+// The links under a page: the neighbours in nav order (index first), running across groups.
+export function neighbours(guides: Guide[], slug: string): { prev?: { slug: string; title: string }; next?: { slug: string; title: string } } {
+  const o = navOrder(guides), i = o.findIndex((g) => g.slug === slug);
+  const pick = (g?: Guide) => (g ? { slug: g.slug, title: g.title } : undefined);
+  return i < 0 ? {} : { prev: pick(o[i - 1]), next: pick(o[i + 1]) };
+}
+
 // Index first, then the pages in the order the index lists them.
 export function navOrder(guides: Guide[]): Guide[] {
   const index = guides.find((g) => g.slug === 'index');

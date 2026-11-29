@@ -2332,6 +2332,16 @@ export const STATES: State[] = [
       await page.getByRole('main').getByRole('link', { name: 'Recipes' }).first().click();
       await expect(page).toHaveURL(/\/help\/recipes$/);
       await expect(page.getByRole('heading', { level: 1 })).toHaveText('Recipes');
+      // Previous / Next at the foot: equal boxes on one row, previous left, next right; the front page has Next only.
+      const pager = page.getByRole('navigation', { name: 'Guide pages' });
+      await expect(pager.getByRole('link', { name: /Previous/ })).toBeVisible();
+      const [a, b] = await Promise.all([pager.getByRole('link', { name: /Previous/ }).boundingBox(), pager.getByRole('link', { name: /Next/ }).boundingBox()]);
+      expect(a!.x).toBeLessThan(b!.x); expect(Math.abs(a!.y - b!.y)).toBeLessThan(2); expect(Math.abs(a!.height - b!.height)).toBeLessThan(2); expect(Math.abs(a!.width - b!.width)).toBeLessThan(2);
+      expect(a!.height).toBeGreaterThanOrEqual(44);
+      await pager.getByRole('link', { name: /Next/ }).click();
+      await expect(page).toHaveURL(/\/help\/[^/]+$/);
+      await page.goto('/help');
+      await expect(page.getByRole('navigation', { name: 'Guide pages' }).getByRole('link', { name: /Previous/ })).toHaveCount(0);
       expect((await page.goto('/help/nope'))?.status()).toBe(404);
     }
   },
@@ -14581,7 +14591,7 @@ navTest('nav-help-drill', async ({ page }) => {
   await expect(help.getByRole('link', { name: 'Recipes', exact: true })).toHaveAttribute('aria-current', 'page');
   await expect(help.locator('[aria-current]')).toHaveCount(1);
   await expect(side.locator('.nav-foot button[data-drill="help"]')).toHaveClass(/contains-current/);
-  await expect(page.locator('main nav')).toHaveCount(0); // the pages carry no list of their own
+  await expect(page.locator('main nav:not([aria-label="Guide pages"])')).toHaveCount(0); // no page list in the pages, only the Previous / Next pager
   await side.locator('button.nav-back').click();
   await expect(main).toBeVisible();
   await expect(help).toBeHidden();

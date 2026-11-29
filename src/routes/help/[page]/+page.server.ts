@@ -1,10 +1,10 @@
 import { error } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
-import { pageFor, renderGuide } from '#lib/help.ts';
+import { neighbours, pageFor, renderGuide } from '#lib/help.ts';
 import { guides } from '#lib/server/guides.ts';
 
 export const load: PageServerLoad = ({ params }) => {
   const g = pageFor(guides, params.page);
   if (!g) error(404, 'Not found');
-  return { html: renderGuide(g.body) };
+  return { html: renderGuide(g.body), pager: neighbours(guides, g.slug) };
 };

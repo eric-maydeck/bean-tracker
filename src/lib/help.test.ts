@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { GROUPS, guideLinks, helpGroups, navOrder, pageFor, parseGuide, renderGuide } from './help.ts';
+import { GROUPS, guideLinks, helpGroups, navOrder, neighbours, pageFor, parseGuide, renderGuide } from './help.ts';
 import { TABS } from './insightsUrl.ts';
 
 const guides = readdirSync('docs/guide').filter((f) => f.endsWith('.md')).map((f) => parseGuide(f.slice(0, -3), readFileSync(`docs/guide/${f}`, 'utf8')));
@@ -58,6 +58,17 @@ describe('helpGroups', () => {
     expect(groups.map((g) => g.label)).toEqual(['Start here', 'How to', 'Pages']);
     expect(groups[0].pages[0].slug).toBe('index');
     expect(groups.flatMap((g) => g.pages).length).toBe(guides.length);
+  });
+});
+
+describe('neighbours', () => {
+  it('runs in nav order: the front page has only next, the last page only previous', () => {
+    const o = navOrder(guides);
+    expect(neighbours(guides, 'index')).toEqual({ prev: undefined, next: { slug: o[1].slug, title: o[1].title } });
+    expect(neighbours(guides, o[1].slug).prev?.slug).toBe('index');
+    expect(neighbours(guides, o[1].slug).next?.slug).toBe(o[2].slug);
+    expect(neighbours(guides, o.at(-1)!.slug).next).toBeUndefined();
+    expect(neighbours(guides, o.at(-1)!.slug).prev?.slug).toBe(o.at(-2)!.slug);
   });
 });
 
