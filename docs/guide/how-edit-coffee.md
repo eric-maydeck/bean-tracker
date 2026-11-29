@@ -1,12 +1,12 @@
 ---
-title: Edit a coffee and change its stage
+title: Edit a coffee or its stage
 group: how-to
 covers:
   - /coffees
   - /coffees/[slug]
 ---
 
-# Edit a coffee and change its stage
+# Edit a coffee or its stage
 
 You need to be signed in.
 

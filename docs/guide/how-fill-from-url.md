@@ -1,12 +1,12 @@
 ---
-title: Fill a coffee from a product page
+title: Fill from a product page
 group: how-to
 covers:
   - /coffees
   - /coffees/[slug]
 ---
 
-# Fill a coffee from a product page
+# Fill from a product page
 
 Instead of typing a bag's details, let the roaster's page fill them in.
 

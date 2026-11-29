@@ -1,12 +1,12 @@
 ---
-title: Add a coffee from a subscription
+title: Add from a subscription
 group: how-to
 covers:
   - /subscriptions
   - /coffees
 ---
 
-# Add a coffee from a subscription
+# Add from a subscription
 
 You need to be signed in.
 

@@ -1,11 +1,11 @@
 ---
-title: Pick a coffee with the wheel or the D20
+title: Spin or roll for a coffee
 group: how-to
 covers:
   - /on-deck
 ---
 
-# Pick a coffee with the wheel or the D20
+# Spin or roll for a coffee
 
 Cannot decide what to brew? Let chance choose.
 

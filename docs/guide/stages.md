@@ -34,4 +34,4 @@ The buttons are on each coffee's card or row and on its own page (signed in):
 - **Archive** finishes a coffee from any stage. **Unarchive** returns it to Open if it had been opened, otherwise to the backlog.
 - **Delete** removes the coffee entirely.
 
-To see a stage on the list, use the Show buttons: [try it on Coffees](/coffees). More in [Edit a coffee and change its stage](how-edit-coffee.md).
+To see a stage on the list, use the Show buttons: [try it on Coffees](/coffees). More in [Edit a coffee or its stage](how-edit-coffee.md).

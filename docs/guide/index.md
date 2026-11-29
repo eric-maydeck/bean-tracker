@@ -21,15 +21,15 @@ Anyone can look around. Signing in unlocks adding, editing and the alerts bell.
 
 - [Search for a coffee](how-search.md)
 - [Add a coffee](how-add-coffee.md)
-- [Fill a coffee from a product page](how-fill-from-url.md)
-- [Edit a coffee and change its stage](how-edit-coffee.md)
-- [Add a coffee from a subscription](how-add-from-subscription.md)
+- [Fill from a product page](how-fill-from-url.md)
+- [Edit a coffee or its stage](how-edit-coffee.md)
+- [Add from a subscription](how-add-from-subscription.md)
 - [Send a coffee to BQ](how-export-to-bq.md)
 - [Import your BQ brews](how-import-bq.md)
 - [Upload brew flow data from BQ](how-upload-flow.md)
 - [Link BQ beans to your coffees](how-link-coffees.md)
 - [Brew now](how-brew-now.md)
-- [Pick a coffee with the wheel or the D20](how-pick-a-coffee.md)
+- [Spin or roll for a coffee](how-pick-a-coffee.md)
 - [Change your account settings](how-account-settings.md)
 
 ## Pages

@@ -24,6 +24,6 @@ Back, the stage buttons, **Import into Bean Conqueror**, **Brew now**, **+ Add C
 ## How to
 
 - [Add a coffee](how-add-coffee.md) and [fill it from a page](how-fill-from-url.md)
-- [Edit a coffee and change its stage](how-edit-coffee.md)
-- [Add a coffee from a subscription](how-add-from-subscription.md)
+- [Edit a coffee or its stage](how-edit-coffee.md)
+- [Add from a subscription](how-add-from-subscription.md)
 - [Send a coffee to BQ](how-export-to-bq.md)
