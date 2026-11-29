@@ -115,7 +115,7 @@
 
 {#snippet inner(drawer: boolean)}
   <div class="head">
-    <span class="brand">Coffee Tracker</span>
+    <span class="brand">Bean Tracker</span>
     {#if drawer}
       <button class="icon-btn" type="button" onclick={() => closeDrawer()} aria-label="Close menu"><Icon name="x" /></button>
     {:else}
