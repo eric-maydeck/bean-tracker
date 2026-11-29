@@ -12,7 +12,7 @@ A recipe here is a pour structure: how many pours, when you bloom, how fast you 
 
 ## How patterns are found
 
-Brews recorded with a scale (see [flow data](how-upload-flow.md)) are read automatically for their pours: bloom, fast or slow pours, swirls. Brews that share the same number of blooms, the same fast and slow pattern and about the same ratio count as one structure.
+Without flow data nothing is found. Brews recorded with a scale (see [flow data](how-upload-flow.md)) are read automatically for their pours: bloom, fast or slow pours, swirls. Brews that share the same number of blooms, the same fast and slow pattern and about the same ratio count as one structure.
 
 Once 10 or more of your brews share a structure, it appears under **Found in your brews** with its brew count and average rating. Structures with fewer than 10 are only counted ("other structures with fewer than 10 brews"). Brews the reader was unsure about are left out, and so is a structure that saved recipes already cover for at least half its brews.
 

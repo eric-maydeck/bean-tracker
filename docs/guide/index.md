@@ -16,6 +16,7 @@ Anyone can look around. Signing in unlocks adding, editing and the alerts bell.
 ## Start here
 
 - [Coffee stages](stages.md): backlog, open, frozen, decaf, archived and how a coffee moves between them.
+- [FAQ](faq.md): short answers to common questions.
 
 ## How to
 
