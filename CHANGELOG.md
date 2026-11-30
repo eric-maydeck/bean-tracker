@@ -1,3 +1,16 @@
+# [2.13.0](https://github.com/eric-maydeck/bean-tracker/compare/v2.12.0...v2.13.0) (2026-11-30)
+
+
+### Bug Fixes
+
+* build the bq share link on the server so the csp holds (p4) ([56427c1](https://github.com/eric-maydeck/bean-tracker/commit/56427c138e5b26f9c4506d946808f0946d509c1a))
+
+
+### Features
+
+* enforce the csp (p4) ([eae4d38](https://github.com/eric-maydeck/bean-tracker/commit/eae4d38d24497bbd23d1fceae8a0cdcdae802b2e))
+* pick for me opens on the d20 and lists it first ([#221](https://github.com/eric-maydeck/bean-tracker/issues/221)) ([804e43f](https://github.com/eric-maydeck/bean-tracker/commit/804e43ff501029e0ad9e6fa3bb3f640246d05b73))
+
 # [2.12.0](https://github.com/eric-maydeck/bean-tracker/compare/v2.11.0...v2.12.0) (2026-11-30)
 
 
