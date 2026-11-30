@@ -11,11 +11,11 @@ export default defineConfig({
       // '*' turns off the built-in form-origin check; src/lib/server/csrf.ts re-implements
       // it in the hook with one exempt path (the Basic-auth visualizer upload).
       csrf: { trustedOrigins: ['*'] },
-      // Report-only for now (enforce in a later release); frame-ancestors stays enforced via csrf.ts.
+      // Enforced; violations still reach /csp-report. Non-page responses get frame-ancestors from csrf.ts.
       // 'auto' lets SvelteKit add a nonce to its inline scripts.
       csp: {
         mode: 'auto',
-        reportOnly: {
+        directives: {
           'default-src': ['self'],
           // Cloudflare Web Analytics injects its beacon script on prod pages.
           'script-src': ['self', 'https://static.cloudflareinsights.com'],

@@ -77,7 +77,8 @@ function bytesToBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
-export async function buildShareUrl(coffee: CoffeeRow, roastLevels: RoastLevelRow[]): Promise<string> {
+// Server-only in practice: protobufjs compiles encoders with `new Function`, which the page CSP blocks.
+export function buildShareUrl(coffee: CoffeeRow, roastLevels: RoastLevelRow[]): string {
   const root = loadRoot();
   const BeanProto = root.lookupType('beanconqueror.BeanProto');
 
