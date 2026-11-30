@@ -108,15 +108,10 @@
   let shareRoastDegrees = $derived(data.roastLevels.find((r) => r.roast_level === data.coffee.roast_level)?.degrees_of_roast ?? null);
 
   async function shareToBeanConqueror() {
-    // Imported here rather than at the top of the module on purpose:
-    // protobufjs and qrcode together are ~160KB of JS that every visitor to
-    // every coffee page would otherwise download, for a button most of them
-    // never press. Dynamic import moves both into a chunk fetched on click.
-    const [{ buildShareUrl }, { default: QRCode }] = await Promise.all([
-      import('#lib/beanConquerorShare.ts'),
-      import('qrcode')
-    ]);
-    const url = await buildShareUrl(data.coffee, data.roastLevels);
+    // The share URL comes from the server load (protobufjs needs eval, blocked by the CSP).
+    // qrcode is imported on click so every visitor doesn't download it for a button most never press.
+    const { default: QRCode } = await import('qrcode');
+    const url = data.bqShareUrl;
     shareUrl = url;
     const margin = 4;
     shareQrSquares = QRCode.create(url).modules.size + 2 * margin;

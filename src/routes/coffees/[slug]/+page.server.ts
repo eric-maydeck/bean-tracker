@@ -8,6 +8,7 @@ import { getRoasterWebsite } from '#lib/server/roasterWebsites.ts';
 import { creditFor } from '#lib/imageCredit.ts';
 import { getRoasterImages } from '#lib/server/roasterImages.ts';
 import { getRoastLevels } from '#lib/server/roastLevels.ts';
+import { buildShareUrl } from '#lib/beanConquerorShare.ts';
 import { withComputedFields } from '#lib/server/urgency.ts';
 import { requireAdmin } from '#lib/server/auth.ts';
 import { handleCoffeeCreate } from '#lib/server/coffeeFormActions.ts';
@@ -34,10 +35,13 @@ export const load: PageServerLoad = ({ params, url, setHeaders, locals }) => {
   const likeView = parseLikeView(url.searchParams);
   const r = coffeeLike(db, coffee.id, likeView);
   const like = r && 'like' in r ? r.like : null;
+  const roastLevels = getRoastLevels(db);
   return {
     coffee: withComputedFields(coffee, localTodayDate()),
     credit: creditFor(coffee, getRoasterWebsite(db, coffee.roaster), coffee.roaster_image_url ?? null),
-    roastLevels: getRoastLevels(db),
+    roastLevels,
+    // Built here, not in the browser: protobufjs's runtime codegen needs eval, which the CSP blocks.
+    bqShareUrl: buildShareUrl(coffee, roastLevels),
     roasters: getDistinctFieldValues(db, 'roaster'),
     origins: getDistinctFieldValues(db, 'origin'),
     processingMethods: getDistinctFieldValues(db, 'processing'),
