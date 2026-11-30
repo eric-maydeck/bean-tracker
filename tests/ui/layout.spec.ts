@@ -14805,18 +14805,18 @@ navTest('nav-phone-bar-stats-stays', async ({ page }) => {
 for (const [label, w, h] of [['desktop', 1280, 800], ['phone', 480, 909], ['phone-landscape', 1003, 333]] as const) {
   navTest(`pick-nav-current-${label}`, async ({ page }) => {
     await page.setViewportSize({ width: w, height: h });
-    await gotoReady(page, '/pick?game=d20');
+    await gotoReady(page, '/pick?game=d20&rules=default');
     const nav = page.locator(w === 1280 ? SIDEBAR : 'nav.phone-bar');
     const pick = nav.getByRole('link', { name: w === 1280 ? 'Pick for me' : 'Pick' });
     await expect(pick).toHaveAttribute('aria-current', 'page');
     await pick.click();
     await page.waitForTimeout(300);
-    expect(page.url()).toMatch(/\/pick\?game=d20$/);
+    expect(page.url()).toMatch(/\/pick\?game=d20&rules=default$/);
     await expect(pick).toHaveAttribute('aria-current', 'page');
     await nav.getByRole('link', { name: 'Coffees' }).click();
     await expect(page).toHaveURL(/\/coffees/);
     await pick.click();
-    await expect(page).toHaveURL(/\/pick$/);
+    await expect(page).toHaveURL(/\/pick(\?game=(d20|wheel))?$/); // no kept rules: bare, or today's restored game (the shared test DB may hold one)
   });
 }
 
