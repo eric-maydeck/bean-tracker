@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { POST, underLogCap } from './+server';
+import { POST } from './+server';
 
 const post = (body: string) => POST({ request: new Request('http://localhost/csp-report', { method: 'POST', body }) } as never);
 
@@ -23,10 +23,16 @@ describe('csp-report', () => {
     warn.mockRestore();
   });
 
-  it('caps logging at 60 lines a minute', () => {
-    const t = Date.now() + 120_000; // fresh window after the tests above
-    for (let i = 0; i < 60; i++) expect(underLogCap(t)).toBe(true);
-    expect(underLogCap(t + 1)).toBe(false);
-    expect(underLogCap(t + 60_000)).toBe(true);
+  it('caps logging at 60 lines a minute', async () => {
+    vi.useFakeTimers({ now: Date.now() + 120_000, toFake: ['Date'] }); // fresh window after the tests above
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const report = JSON.stringify({ 'csp-report': { 'violated-directive': 'img-src' } });
+    for (let i = 0; i < 61; i++) expect((await post(report)).status).toBe(204);
+    expect(warn).toHaveBeenCalledTimes(60);
+    vi.advanceTimersByTime(60_000);
+    await post(report);
+    expect(warn).toHaveBeenCalledTimes(61);
+    warn.mockRestore();
+    vi.useRealTimers();
   });
 });

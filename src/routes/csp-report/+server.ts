@@ -8,7 +8,7 @@ const clip = (v: unknown) => String(v ?? '').slice(0, 200);
 const MAX_PER_MIN = 60;
 let windowStart = 0;
 let logged = 0;
-export function underLogCap(now: number): boolean {
+function underLogCap(now: number): boolean {
   if (now - windowStart >= 60_000) [windowStart, logged] = [now, 0];
   return ++logged <= MAX_PER_MIN;
 }
