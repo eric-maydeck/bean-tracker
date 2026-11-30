@@ -18,7 +18,7 @@
 
   let { data } = $props();
 
-  // The Pick for me game: `wheel` or `d20` once chosen; none = today's last game, else the wheel.
+  // The Pick for me game: `wheel` or `d20` once chosen; none = today's last game, else the D20.
   let explicitGame = $state<Game | undefined>(parseGame(currentParams(page.url)));
   // A shared link's rules: `profile=<name>` or `rules=default` (only while that is what is being played; Use my rules drops it).
   let explicitProfile = $state<string | undefined>(parseProfile(currentParams(page.url)));
@@ -63,10 +63,11 @@
     shareRules || custom ? pickHref(pickParams({ game, ...(custom ? { coffees: 'custom' } : shareRules), ...link })) : undefined;
   let loaded = $state(false);
 
-  afterNavigate(({ shallow, type }) => {
+  afterNavigate(({ shallow, type, from }) => {
     if (shallow && type === 'goto') return;
     coffeesChoice = resolveCoffees();
-    explicitGame = parseGame(currentParams(page.url));
+    // Only within /pick (back/forward, the nav link): arriving, the mount already read it, and today's restored game may have landed since.
+    if (from?.url.pathname === page.url.pathname) explicitGame = parseGame(currentParams(page.url));
     explicitProfile = parseProfile(currentParams(page.url));
     explicitDefaults = parseDefaultRules(currentParams(page.url));
     explicitCode = parseRulesCode(currentParams(page.url));
