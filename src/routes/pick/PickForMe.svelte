@@ -128,7 +128,8 @@
     const g = game;
     untrack(() => {
       if (!restored) {
-        restored = true;        if (!urlGame && today.game === 'wheel') return void tick().then(() => ongame('wheel'));
+        restored = true;
+        if (!urlGame && today.game === 'wheel') return void tick().then(() => ongame('wheel'));
       }
       if (today.game !== g) today.game = g;
     });
