@@ -11,7 +11,6 @@ export default defineConfig({
       // '*' turns off the built-in form-origin check; src/lib/server/csrf.ts re-implements
       // it in the hook with one exempt path (the Basic-auth visualizer upload).
       csrf: { trustedOrigins: ['*'] },
-      // Sets updated.current once a new build is live; the root layout then shows a Reload toast.
       // Report-only for now (enforce in a later release); frame-ancestors stays enforced via csrf.ts.
       // 'auto' lets SvelteKit add a nonce to its inline scripts.
       csp: {
@@ -32,6 +31,7 @@ export default defineConfig({
           'report-uri': ['/csp-report']
         }
       },
+      // Sets updated.current once a new build is live; the root layout then shows a Reload toast.
       version: { pollInterval: 60_000 }
     })
   ],
