@@ -5,7 +5,7 @@ import { DEFAULT_RULES } from './rules';
 describe('pick today state', () => {
 	it('freshToday defaults', () => {
 		const t = freshToday('2026-11-18');
-		expect(t).toMatchObject({ v: 1, date: '2026-11-18', out: [], brewed: [], game: 'wheel', board: null, result: null, d20Pose: null });
+		expect(t).toMatchObject({ v: 1, date: '2026-11-18', out: [], brewed: [], game: 'd20', board: null, result: null, d20Pose: null });
 	});
 	it('parseToday rejects bad shape and wrong v', () => {
 		expect(parseToday({ v: 2 })).toBeNull();
@@ -20,8 +20,8 @@ describe('pick today state', () => {
 		const p = parseToday({ ...t, board: 'bad', result: { coffeeId: 'x' }, d20Pose: { pos: 1 } });
 		expect(p).toMatchObject({ board: null, result: null, d20Pose: null, out: [1] });
 	});
-	it('todayFor: same date unchanged, a new day resets but keeps the game', () => {
-		const old = { ...freshToday('2026-11-17', 'd20'), out: [1], brewed: [2] };
+	it('todayFor: same date unchanged, a new day resets to the D20', () => {
+		const old = { ...freshToday('2026-11-17', 'wheel'), out: [1], brewed: [2] };
 		expect(todayFor(old, '2026-11-17')).toEqual(old);
 		const n = todayFor(old, '2026-11-18');
 		expect(n).toMatchObject({ date: '2026-11-18', out: [], brewed: [], game: 'd20' });

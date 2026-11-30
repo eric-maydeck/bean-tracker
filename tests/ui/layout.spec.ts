@@ -6546,12 +6546,16 @@ export const STATES: State[] = [
     }
   },
   {
-    // Pick for me: wheel by default, the rules panel opens and closes, nothing about Pick but view/game in the URL.
+    // Pick for me: the D20 by default and first; then the wheel, the rules panel opens and closes, nothing about Pick but the game in the URL.
     name: 'pick-wheel', viewports: 'two',
     path: () => '/pick',
     act: async (page) => {
       await expect(page.getByRole('heading', { name: 'Pick for me' })).toBeVisible();
       await expect(page.getByRole('group', { name: 'View' })).toHaveCount(0); // its own page: no View tabs
+      const games = page.getByRole('group', { name: 'Game' }).getByRole('button');
+      await expect(games).toHaveText(['D20', 'Wheel']);
+      await expect(games.first()).toHaveAttribute('aria-pressed', 'true'); // a bare /pick opens the D20
+      await games.nth(1).click();
       await expect(page.getByRole('button', { name: 'Spin', exact: true })).toBeEnabled();
       expect((await page.locator('.wheel').boundingBox())!.width).toBeLessThanOrEqual(561);
       if ((page.viewportSize()?.width ?? 0) > 640) {
@@ -6571,14 +6575,14 @@ export const STATES: State[] = [
       await expect(page.getByRole('button', { name: 'Reset to defaults' })).toBeVisible();
       await page.keyboard.press('Escape');
       await expect(page.getByRole('button', { name: 'Reset to defaults' })).toHaveCount(0);
-      await expect(page).toHaveURL(/\/pick$/);
+      await expect(page).toHaveURL(/\/pick\?game=wheel$/);
     }
   },
   {
     // The wheel runs one animation loop: after several spins at most one animation frame is pending at rest, and leaving the wheel leaves none.
     // Counts every requestAnimationFrame (callback names don't survive the production build); transitions are over before sampling.
     name: 'pick-wheel-one-loop', viewports: 'two',
-    path: () => '/pick',
+    path: () => '/pick?game=wheel',
     act: async (page) => {
       await page.emulateMedia({ reducedMotion: 'reduce' }); // short spins; the loop is the same
       await page.evaluate(() => {
@@ -6612,7 +6616,7 @@ export const STATES: State[] = [
   {
     // Rules: a left side bar on desktop (the game does not move), the shared modal on a phone; Close and Escape dismiss it.
     name: 'pick-rules-sidebar', viewports: 'two',
-    path: () => '/pick',
+    path: () => '/pick?game=wheel',
     act: async (page) => {
       const stage = page.locator('.stage');
       const before = (await stage.boundingBox())!;
@@ -6809,7 +6813,7 @@ export const STATES: State[] = [
     // Discard: the name is struck through with an "Out for today" badge, Brew and Discard are disabled, Open stays enabled;
     // the card does not move or resize.
     name: 'pick-discard', viewports: 'two',
-    path: () => '/pick',
+    path: () => '/pick?game=wheel',
     act: async (page) => {
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await page.getByRole('button', { name: 'Spin', exact: true }).click();
@@ -6842,7 +6846,7 @@ export const STATES: State[] = [
     // The result card (desktop): the /coffees card's width, the coffee page's picture size, three equal buttons on one row,
     // and the Out for today row still on screen with a result showing.
     name: 'pick-card', viewports: 'two',
-    path: () => '/pick',
+    path: () => '/pick?game=wheel',
     act: async (page) => {
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await page.getByRole('button', { name: 'Spin', exact: true }).click();
@@ -6906,7 +6910,7 @@ export const STATES: State[] = [
   {
     // The result shows in a focused overlay at every width (Close, Escape and Brew work); the inline card stays when it is closed.
     name: 'pick-overlay', viewports: 'two',
-    path: () => '/pick',
+    path: () => '/pick?game=wheel',
     act: async (page) => {
       await page.emulateMedia({ reducedMotion: 'reduce' });
       const spin = page.getByRole('button', { name: 'Spin', exact: true });
@@ -6958,7 +6962,7 @@ export const STATES: State[] = [
   {
     // Changing rules with something out opens the dialog; Cancel puts the control back on its old value and applies nothing.
     name: 'pick-dialog', viewports: 'two',
-    path: () => '/pick',
+    path: () => '/pick?game=wheel',
     act: async (page) => {
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await page.getByRole('button', { name: 'Spin', exact: true }).click();
@@ -7079,7 +7083,7 @@ export const STATES: State[] = [
   {
     // No coffee in play: a message replaces the wheel; changing rules with nothing out needs no dialog.
     name: 'pick-empty', viewports: 'two',
-    path: () => '/pick',
+    path: () => '/pick?game=wheel',
     act: async (page) => {
       await page.getByRole('button', { name: 'Rules', exact: true }).click();
       await page.getByLabel('Open', { exact: true }).uncheck();
@@ -7094,7 +7098,7 @@ export const STATES: State[] = [
     // Custom coffees (#137): the switch opens the Enter coffees pop-up; Reset today stays put; a spin lands on the simple card;
     // nothing reaches /api/pick; switching off puts the site's coffees back.
     name: 'pick-custom', viewports: 'two',
-    path: () => '/pick',
+    path: () => '/pick?game=wheel',
     act: async (page) => {
       await page.emulateMedia({ reducedMotion: 'reduce' });
       const puts: string[] = [];
@@ -7117,7 +7121,7 @@ export const STATES: State[] = [
       await expect(save).toBeDisabled();
       await pop.getByRole('button', { name: 'Close' }).click();
       await expect(pop).toBeHidden();
-      await expect(page).toHaveURL(/\/pick\?coffees=custom$/);
+      await expect(page).toHaveURL(/\/pick\?game=wheel&coffees=custom$/);
       await expect(page.getByRole('button', { name: 'Enter coffees' })).toBeVisible();
       await expect(page.locator('.shared-note')).toHaveText('Playing with your custom coffees and their own rules.');
       const [r1, t1] = [(await reset.boundingBox())!, (await toggle.boundingBox())!];
@@ -7156,7 +7160,7 @@ export const STATES: State[] = [
       await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
       expect(puts, 'custom mode never writes to /api/pick').toEqual([]);
       await toggle.click();
-      await expect(page).toHaveURL(/\/pick$/);
+      await expect(page).toHaveURL(/\/pick\?game=wheel$/);
       await expect(page.locator('.out-row s')).toHaveCount(0);
       await page.getByRole('button', { name: 'Spin', exact: true }).click();
       await expect(page.locator('.pick-card').getByRole('button', { name: 'Brew', exact: true })).toBeVisible({ timeout: 15000 });
@@ -14111,7 +14115,7 @@ for (const width of [1280, 1440]) {
     await page.setViewportSize({ width, height: 800 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await stubPickApi(page);
-    await gotoReady(page, '/pick');
+    await gotoReady(page, '/pick?game=wheel');
     await page.getByRole('button', { name: 'Spin', exact: true }).click();
     await expect(page.getByRole('dialog', { name: 'Pick result' }).getByRole('button', { name: 'Close' })).toBeVisible();
     await dismissPickOverlay(page);
@@ -14801,23 +14805,45 @@ navTest('nav-phone-bar-stats-stays', async ({ page }) => {
 for (const [label, w, h] of [['desktop', 1280, 800], ['phone', 480, 909], ['phone-landscape', 1003, 333]] as const) {
   navTest(`pick-nav-current-${label}`, async ({ page }) => {
     await page.setViewportSize({ width: w, height: h });
-    await gotoReady(page, '/pick?game=d20');
+    await gotoReady(page, '/pick?game=d20&rules=default');
     const nav = page.locator(w === 1280 ? SIDEBAR : 'nav.phone-bar');
     const pick = nav.getByRole('link', { name: w === 1280 ? 'Pick for me' : 'Pick' });
     await expect(pick).toHaveAttribute('aria-current', 'page');
     await pick.click();
     await page.waitForTimeout(300);
-    expect(page.url()).toMatch(/\/pick\?game=d20$/);
+    expect(page.url()).toMatch(/\/pick\?game=d20&rules=default$/);
     await expect(pick).toHaveAttribute('aria-current', 'page');
     await nav.getByRole('link', { name: 'Coffees' }).click();
     await expect(page).toHaveURL(/\/coffees/);
     await pick.click();
-    await expect(page).toHaveURL(/\/pick$/);
+    await expect(page).toHaveURL(/\/pick(\?game=(d20|wheel))?$/); // no kept rules: bare, or today's restored game (the shared test DB may hold one)
   });
 }
 
-// A remembered custom list (#221): tapping Pick in the nav mounts Pick for me with that list at once. The site's today (last game d20) must never run first and
-// override the custom list's own last game (the wheel), on a client-side navigation or a direct load.
+// The D20 is the default, but whatever game was chosen last today comes back on a bare /pick, directly or through the nav link.
+// Seeded through a remembered custom list: its today lives in localStorage for everyone and takes the same restore path as the site's.
+navTest('pick-today-wheel-returns', async ({ browser }, info) => {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, baseURL: info.project.use.baseURL });
+  const page = await ctx.newPage();
+  await gotoReady(page, '/coffees');
+  await page.evaluate(() => {
+    const date = new Intl.DateTimeFormat('en-CA').format(new Date());
+    localStorage.setItem('bean-tracker-on-deck-coffees', JSON.stringify({ value: 'custom', lastUsed: Date.now() }));
+    localStorage.setItem('pick.custom.list', JSON.stringify(['Kenya AA', 'Brazil Santos', 'Peru']));
+    localStorage.setItem('pick.custom.today', JSON.stringify({ v: 1, date, out: [], brewed: [], game: 'wheel', board: null, result: null, wheelAngle: 0, d20Pose: null }));
+  });
+  await gotoReady(page, '/pick');
+  await expect(page).toHaveURL(/\/pick\?game=wheel&coffees=custom$/);
+  await expect(page.getByRole('group', { name: 'Game' }).getByRole('button', { name: 'Wheel' })).toHaveAttribute('aria-pressed', 'true');
+  await page.locator(SIDEBAR).getByRole('link', { name: 'Coffees' }).click();
+  await expect(page).toHaveURL(/\/coffees/);
+  await page.locator(SIDEBAR).getByRole('link', { name: 'Pick for me' }).click();
+  await expect(page).toHaveURL(/\/pick\?game=wheel&coffees=custom$/);
+  await ctx.close();
+});
+
+// A remembered custom list (#221): tapping Pick in the nav mounts Pick for me with that list at once. The site's today (last game the wheel) must never run first and
+// override the custom list's own last game (the D20, the default), on a client-side navigation or a direct load.
 for (const [label, w, h] of [['desktop', 1280, 800], ['phone', 480, 909]] as const) {
   for (const how of ['nav', 'direct'] as const) {
     navTest(`pick-remembered-custom-${how}-${label}`, async ({ browser }, info) => {
@@ -14830,8 +14856,8 @@ for (const [label, w, h] of [['desktop', 1280, 800], ['phone', 480, 909]] as con
         const t = (game: string) => ({ v: 1, date, out: [], brewed: [], game, board: null, result: null, wheelAngle: 0, d20Pose: null });
         localStorage.setItem('bean-tracker-on-deck-coffees', JSON.stringify({ value: 'custom', lastUsed: Date.now() }));
         localStorage.setItem('pick.custom.list', JSON.stringify(['Kenya AA', 'Brazil Santos', 'Peru']));
-        localStorage.setItem('pick.custom.today', JSON.stringify(t('wheel')));
-        localStorage.setItem('pick.today', JSON.stringify(t('d20')));
+        localStorage.setItem('pick.custom.today', JSON.stringify(t('d20')));
+        localStorage.setItem('pick.today', JSON.stringify(t('wheel')));
       });
       // after the first load (the server's HTML is the site's coffees): the switch must never show off, i.e. no site instance ever mounts
       await page.evaluate(() => {
@@ -14843,9 +14869,9 @@ for (const [label, w, h] of [['desktop', 1280, 800], ['phone', 480, 909]] as con
       if (how === 'direct') await gotoReady(page, '/pick');
       else await page.locator(w === 1280 ? SIDEBAR : 'nav.phone-bar').getByRole('link', { name: w === 1280 ? 'Pick for me' : 'Pick' }).click();
       await expect(page.getByRole('button', { name: 'Use custom coffees' })).toHaveAttribute('aria-pressed', 'true');
-      await page.waitForTimeout(1500); // a site instance's d20 restore would land by now
-      expect(page.url(), 'the custom list last played the wheel').not.toMatch(/game=d20/);
-      await expect(page.locator('table.board')).toHaveCount(0);
+      await page.waitForTimeout(1500); // a site instance's wheel restore would land by now
+      expect(page.url(), 'the custom list last played the D20').not.toMatch(/game=wheel/);
+      await expect(page.locator('.wheel')).toHaveCount(0);
       if (how === 'nav') expect(await page.evaluate(() => (window as unknown as { __siteSeen: boolean }).__siteSeen), 'no site-coffee instance mounted first').toBe(false);
       await ctx.close();
     });

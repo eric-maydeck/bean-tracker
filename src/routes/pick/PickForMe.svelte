@@ -35,8 +35,8 @@
     pick: { coffees: PickCoffee[]; today: string; rulesLast: unknown; profiles: unknown; savedRules: unknown; todayState: unknown; selectedProfile: unknown };
     admin: boolean; custom: boolean; oncustom: (on: boolean) => void; enter: boolean; game: Game | undefined; ongame: (g: Game) => void; shared: Shared; onunshare: () => void; shareRules?: { profile?: string; rulesCode?: string; defaultRules?: boolean };
   } = $props();
-  // The URL's game (none in a bare link); the game in play falls back to the wheel until today's last game is restored.
-  const game = $derived(urlGame ?? 'wheel');
+  // The URL's game (none in a bare link); the game in play falls back to the D20 until today's last game is restored.
+  const game = $derived(urlGame ?? 'd20');
   // Who the shared rules are: a change of it (another profile=, or none) re-seeds the rules; a missing profile plays the visitor's own.
   const sharedKey = $derived(shared && 'rules' in shared ? `${shared.code ? 'c' : 'p'}:${shared.code ?? shared.name}` : shared && 'defaults' in shared ? 'defaults' : '');
   const sharedRules = $derived(shared && 'rules' in shared ? shared.rules : shared && 'defaults' in shared ? DEFAULT_RULES : null);
@@ -129,7 +129,7 @@
     untrack(() => {
       if (!restored) {
         restored = true;
-        if (!urlGame && today.game === 'd20') return void tick().then(() => ongame('d20'));
+        if (!urlGame && today.game === 'wheel') return void tick().then(() => ongame('wheel'));
       }
       if (today.game !== g) today.game = g;
     });
@@ -447,8 +447,8 @@
     <div class="form-field group-field">
       <span>Game</span>
       <div class="tab-group" role="group" aria-label="Game">
-        <button type="button" aria-pressed={game === 'wheel'} onclick={() => setGame('wheel')}>Wheel</button>
         <button type="button" aria-pressed={game === 'd20'} onclick={() => setGame('d20')}>D20</button>
+        <button type="button" aria-pressed={game === 'wheel'} onclick={() => setGame('wheel')}>Wheel</button>
       </div>
     </div>
     {#key rev}

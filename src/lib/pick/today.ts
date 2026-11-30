@@ -1,6 +1,6 @@
 import type { D20Pose, Game, PickResult, PickRules, PickToday, Slot } from './types';
 
-export function freshToday(date: string, game: Game = 'wheel'): PickToday {
+export function freshToday(date: string, game: Game = 'd20'): PickToday {
 	return { v: 1, date, out: [], brewed: [], game, board: null, result: null, wheelAngle: 0, d20Pose: null };
 }
 
@@ -44,7 +44,7 @@ export function parseToday(raw: unknown): PickToday | null {
 export function todayFor(raw: unknown, date: string): PickToday {
 	const p = parseToday(raw);
 	if (p?.date === date) return p;
-	return freshToday(date, p?.game);
+	return freshToday(date); // a new day starts on the D20; only today's own choice comes back
 }
 
 const add = (a: number[], id: number) => (a.includes(id) ? a : [...a, id]);
