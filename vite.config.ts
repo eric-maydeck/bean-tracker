@@ -12,7 +12,8 @@ export default defineConfig({
       // it in the hook with one exempt path (the Basic-auth visualizer upload).
       csrf: { trustedOrigins: ['*'] },
       // Sets updated.current once a new build is live; the root layout then shows a Reload toast.
-      version: { pollInterval: 60_000 }
+      // 5 min: a tab left open all night was ~2/3 of origin requests at 1/min (Cloudflare logs, 2026-11-30).
+      version: { pollInterval: 300_000 }
     })
   ],
   test: {
