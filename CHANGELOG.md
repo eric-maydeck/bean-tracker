@@ -1,3 +1,25 @@
+# [2.12.0](https://github.com/eric-maydeck/bean-tracker/compare/v2.11.0...v2.12.0) (2026-11-30)
+
+
+### Bug Fixes
+
+* block meta ai crawler in robots.txt, poll version every 5 min ([a4a4f59](https://github.com/eric-maydeck/bean-tracker/commit/a4a4f5994690bf58050fe388e5a419bfab84a0c4))
+* cap csp-report logging, allow the cloudflare beacon (p4) ([b96dc32](https://github.com/eric-maydeck/bean-tracker/commit/b96dc321e918268dcced0afcc830a29fe304649e))
+* keep csp-report helper private so the build passes (p4) ([b719d28](https://github.com/eric-maydeck/bean-tracker/commit/b719d285be3bef5680b01f0e3cac82a6119ecaec))
+* keep the previous and next carets icon-sized ([#161](https://github.com/eric-maydeck/bean-tracker/issues/161)) ([24d2cdc](https://github.com/eric-maydeck/bean-tracker/commit/24d2cdc9dfc2ecef0fcd316aa037d6d185ad86df))
+* keep the version comment on its line (p4) ([f02a44a](https://github.com/eric-maydeck/bean-tracker/commit/f02a44aa89f440295bcf0d46ed29077e1d59b120))
+* next pager text sits against its arrow ([#161](https://github.com/eric-maydeck/bean-tracker/issues/161)) ([d8ca635](https://github.com/eric-maydeck/bean-tracker/commit/d8ca635a6c3d1902ab0f71ce1d7d5ea12415151c))
+* sidebar brand reads Bean Tracker ([#161](https://github.com/eric-maydeck/bean-tracker/issues/161)) ([38585c7](https://github.com/eric-maydeck/bean-tracker/commit/38585c7fa2b0b0bf1e06686ddaad2ff29462fbbd))
+
+
+### Features
+
+* csp in report-only mode (p4) ([4fe0389](https://github.com/eric-maydeck/bean-tracker/commit/4fe0389c595adc9b75dd38d885329ed3c73f6738))
+* faq contents list, heading ids and aligned pager text ([#161](https://github.com/eric-maydeck/bean-tracker/issues/161)) ([f3617b1](https://github.com/eric-maydeck/bean-tracker/commit/f3617b1c91dde9c64c904f3fce03a10d81e14ee9))
+* help drills into the guide page list like stats ([#161](https://github.com/eric-maydeck/bean-tracker/issues/161)) ([718a1aa](https://github.com/eric-maydeck/bean-tracker/commit/718a1aab2e2d2014b3a2aaae296c719762090184))
+* previous and next links at the foot of every guide page ([#161](https://github.com/eric-maydeck/bean-tracker/issues/161)) ([fdfa4fc](https://github.com/eric-maydeck/bean-tracker/commit/fdfa4fcbf3f077e2b57631d3a6caaafcc2b35886))
+* render the guide at /help with a Help row in the menu ([#161](https://github.com/eric-maydeck/bean-tracker/issues/161)) ([10c6d07](https://github.com/eric-maydeck/bean-tracker/commit/10c6d07d8c4a0fc347417a249bde315bcd969d67))
+
 # [2.11.0](https://github.com/eric-maydeck/bean-tracker/compare/v2.10.0...v2.11.0) (2026-11-29)
 
 
