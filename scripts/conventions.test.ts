@@ -46,4 +46,11 @@ describe('conventions', () => {
     );
     expect(hits).toEqual([]);
   });
+
+  it('every GitHub Action is pinned to a full commit SHA', () => {
+    const hits = walk('.github/workflows', (f) => f.endsWith('.yml')).flatMap((f) =>
+      readFileSync(f, 'utf8').split('\n').flatMap((l, i) =>
+        /^\s*(- )?uses:/.test(l) && !/@[0-9a-f]{40}(\s|$)/.test(l) ? [`${f}:${i + 1}`] : []));
+    expect(hits).toEqual([]);
+  });
 });
