@@ -67,11 +67,17 @@ describe('handle: origin check', () => {
     expect((await send({ 'content-length': '70000' })).status).toBe(413); // body cap still applies
   });
 
-  it('configures a Report-Only CSP and a nonce slot for the inline script', async () => {
+  it('keeps a page\'s own CSP over the fallback', async () => {
+    const url = new URL('http://localhost/stats');
+    const res = await handle({ event: { request: new Request(url), url, cookies: { get: () => undefined }, locals: {} }, resolve: async () => new Response('ok', { headers: { 'content-security-policy': "default-src 'self'" } }) } as never);
+    expect(res.headers.get('content-security-policy')).toBe("default-src 'self'");
+  });
+
+  it('configures an enforced CSP and a nonce slot for the inline script', async () => {
     const { readFileSync } = await import('node:fs');
     expect(readFileSync('src/app.html', 'utf8')).toContain('<script nonce="%sveltekit.nonce%">');
     const cfg = readFileSync('vite.config.ts', 'utf8');
-    expect(cfg).toMatch(/mode: 'auto',\s*reportOnly: \{/);
+    expect(cfg).toMatch(/mode: 'auto',\s*directives: \{/);
     expect(cfg).toContain("'report-uri': ['/csp-report']");
   });
 

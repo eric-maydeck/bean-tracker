@@ -18,7 +18,8 @@ export const init: ServerInit = () => {
 };
 
 const secured = (res: Response) => {
-  for (const [k, v] of Object.entries(SECURITY_HEADERS)) res.headers.set(k, v);
+  // Pages already carry SvelteKit's full CSP (vite.config.ts); keep it, the fallback covers everything else.
+  for (const [k, v] of Object.entries(SECURITY_HEADERS)) if (!res.headers.has(k)) res.headers.set(k, v);
   return res;
 };
 
