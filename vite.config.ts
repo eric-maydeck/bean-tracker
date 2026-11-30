@@ -17,7 +17,8 @@ export default defineConfig({
         mode: 'auto',
         reportOnly: {
           'default-src': ['self'],
-          'script-src': ['self'],
+          // Cloudflare Web Analytics injects its beacon script on prod pages.
+          'script-src': ['self', 'https://static.cloudflareinsights.com'],
           // Inline style attributes and Svelte transitions need 'unsafe-inline'.
           'style-src': ['self', 'unsafe-inline', 'https://fonts.googleapis.com'],
           'font-src': ['self', 'https://fonts.gstatic.com'],
