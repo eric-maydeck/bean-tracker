@@ -12,6 +12,26 @@ export default defineConfig({
       // it in the hook with one exempt path (the Basic-auth visualizer upload).
       csrf: { trustedOrigins: ['*'] },
       // Sets updated.current once a new build is live; the root layout then shows a Reload toast.
+      // Report-only for now (enforce in a later release); frame-ancestors stays enforced via csrf.ts.
+      // 'auto' lets SvelteKit add a nonce to its inline scripts.
+      csp: {
+        mode: 'auto',
+        reportOnly: {
+          'default-src': ['self'],
+          'script-src': ['self'],
+          // Inline style attributes and Svelte transitions need 'unsafe-inline'.
+          'style-src': ['self', 'unsafe-inline', 'https://fonts.googleapis.com'],
+          'font-src': ['self', 'https://fonts.gstatic.com'],
+          // Remote candidate images (ImageSuggest, BeanBaseSearch).
+          'img-src': ['self', 'data:', 'blob:', 'https:'],
+          'connect-src': ['self'],
+          'form-action': ['self'],
+          'object-src': ['none'],
+          'base-uri': ['self'],
+          'frame-ancestors': ['none'],
+          'report-uri': ['/csp-report']
+        }
+      },
       version: { pollInterval: 60_000 }
     })
   ],

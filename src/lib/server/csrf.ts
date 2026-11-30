@@ -3,9 +3,11 @@
 const UNSAFE = ['POST', 'PUT', 'PATCH', 'DELETE'];
 // Bean Conqueror's native POST may carry no Origin; this route uses HTTP Basic, never cookies.
 const EXEMPT_PATH = '/api/shots/upload';
+// CSP reports come from the browser itself, often with no Origin or `Origin: null`; the route only logs.
+const CSP_REPORT_PATH = '/csp-report';
 
 export function crossSiteBlocked(request: Request, url: URL): boolean {
-  if (url.pathname === EXEMPT_PATH) return false;
+  if (url.pathname === EXEMPT_PATH || url.pathname === CSP_REPORT_PATH) return false;
   return UNSAFE.includes(request.method) && request.headers.get('origin') !== url.origin;
 }
 

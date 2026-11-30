@@ -59,6 +59,22 @@ describe('handle: origin check', () => {
     }
   });
 
+  it('lets a CSP report through without an Origin', async () => {
+    const url = new URL('http://localhost/csp-report');
+    const send = (headers: Record<string, string>) => handle({ event: { request: new Request(url, { method: 'POST', body: '{}', headers: { 'content-type': 'application/csp-report', ...headers } }), url, cookies: { get: () => undefined }, locals: {} }, resolve: async () => new Response(null, { status: 204 }) } as never);
+    expect((await send({ 'content-length': '2' })).status).toBe(204);
+    expect((await send({ origin: 'null', 'content-length': '2' })).status).toBe(204);
+    expect((await send({ 'content-length': '70000' })).status).toBe(413); // body cap still applies
+  });
+
+  it('configures a Report-Only CSP and a nonce slot for the inline script', async () => {
+    const { readFileSync } = await import('node:fs');
+    expect(readFileSync('src/app.html', 'utf8')).toContain('<script nonce="%sveltekit.nonce%">');
+    const cfg = readFileSync('vite.config.ts', 'utf8');
+    expect(cfg).toMatch(/mode: 'auto',\s*reportOnly: \{/);
+    expect(cfg).toContain("'report-uri': ['/csp-report']");
+  });
+
   it('lets the Bean Conqueror upload through without an Origin', async () => {
     const { res, resolve } = run('/api/shots/upload');
     expect((await res).status).toBe(200);
