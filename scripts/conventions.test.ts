@@ -2,6 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { RESERVED_USERNAMES } from '../src/lib/server/accounts.ts';
 
 function walk(dir: string, match: (f: string) => boolean): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
@@ -18,6 +19,17 @@ function uiTestHits(re: RegExp): string[] {
 }
 
 describe('conventions', () => {
+  it('every top-level route is a reserved username', () => {
+    // Route groups are transparent; names failing the username rule (robots.txt, s) can never be usernames.
+    const top = (dir: string): string[] =>
+      readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+        !e.isDirectory() || e.name.startsWith('[') ? [] : /^\(.*\)$/.test(e.name) ? top(join(dir, e.name)) : [e.name]);
+    const missing = top('src/routes').filter((n) => /^[a-z0-9_-]{3,30}$/.test(n) && !RESERVED_USERNAMES.includes(n));
+    expect(missing).toEqual([]);
+    for (const n of ['owner', 'root', 'administrator', 'support', 'users', 'admin', 'api', 'login', 'logout', 'signup', 'invite', 'reset'])
+      expect(RESERVED_USERNAMES).toContain(n);
+  });
+
   it('no networkidle in tests/ui (use gotoReady/reloadReady)', () => {
     expect(uiTestHits(/networkidle/)).toEqual([]);
   });

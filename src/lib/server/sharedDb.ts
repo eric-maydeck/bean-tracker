@@ -1,0 +1,102 @@
+import { DatabaseSync } from 'node:sqlite';
+import { mkdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+
+// Timestamps are epoch milliseconds (INTEGER).
+const schema = `
+CREATE TABLE IF NOT EXISTS accounts (
+  id INTEGER PRIMARY KEY,
+  username TEXT NOT NULL UNIQUE,
+  display_name TEXT,
+  role TEXT NOT NULL CHECK (role IN ('owner', 'admin', 'user')),
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'disabled')),
+  discord_id TEXT UNIQUE,
+  password_hash TEXT,
+  totp_secret TEXT,
+  totp_last_step INTEGER,
+  upload_key_hash TEXT,
+  created_at INTEGER NOT NULL,
+  last_active_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS recovery_codes (
+  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  code_hash TEXT NOT NULL,
+  used_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS recovery_codes_account ON recovery_codes(account_id);
+CREATE TABLE IF NOT EXISTS sessions (
+  id INTEGER PRIMARY KEY,
+  token_hash TEXT UNIQUE NOT NULL,
+  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  last_seen_at INTEGER NOT NULL,
+  method TEXT NOT NULL CHECK (method IN ('password', 'discord', 'reset', 'invite')),
+  ip TEXT,
+  location TEXT,
+  user_agent TEXT
+);
+CREATE INDEX IF NOT EXISTS sessions_account ON sessions(account_id);
+CREATE TABLE IF NOT EXISTS trusted_devices (
+  token_hash TEXT PRIMARY KEY,
+  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS links (
+  token_hash TEXT PRIMARY KEY,
+  kind TEXT NOT NULL CHECK (kind IN ('invite', 'reset')),
+  account_id INTEGER REFERENCES accounts(id) ON DELETE CASCADE,
+  role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('owner', 'admin', 'user')),
+  created_by INTEGER,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  used_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS site_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+`;
+
+export type Role = 'owner' | 'admin' | 'user';
+type SettingKey = 'signup_mode' | 'discord_guild_id' | 'owner_username';
+
+export function getSetting(db: DatabaseSync, key: SettingKey): string | null {
+  const row = db.prepare(`SELECT value FROM site_settings WHERE key = ?`).get(key) as { value: string } | undefined;
+  return row?.value ?? null;
+}
+
+export function setSetting(db: DatabaseSync, key: SettingKey, value: string): void {
+  db.prepare(`INSERT INTO site_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`).run(key, value);
+}
+
+export function signupMode(db: DatabaseSync): 'invite' | 'discord_server' | 'open' {
+  const v = getSetting(db, 'signup_mode');
+  return v === 'discord_server' || v === 'open' ? v : 'invite';
+}
+
+export function bootstrapOwner(db: DatabaseSync, env: Record<string, string | undefined> = process.env): void {
+  const { ADMIN_PASSWORD_HASH: hash, OWNER_USERNAME: name } = env;
+  if (!hash || !name || db.prepare(`SELECT 1 FROM accounts WHERE role = 'owner'`).get()) return;
+  const username = name.toLowerCase();
+  db.prepare(`INSERT INTO accounts (username, role, password_hash, created_at) VALUES (?, 'owner', ?, ?)`).run(username, hash, Date.now());
+  setSetting(db, 'owner_username', username);
+}
+
+let singleton: DatabaseSync | undefined;
+
+export function getSharedDb(): DatabaseSync {
+  if (singleton) return singleton;
+  const dbPath = process.env.DB_PATH;
+  const path = dbPath === ':memory:' ? ':memory:' : join(dirname(dbPath ?? 'data/bean-tracker.db'), 'shared.db');
+  if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
+  const db = new DatabaseSync(path);
+  db.exec(`PRAGMA foreign_keys = ON`);
+  db.exec(`PRAGMA busy_timeout = 5000`);
+  db.exec(schema);
+  bootstrapOwner(db);
+  return (singleton = db);
+}
+
+export function resetSharedDbForTests(): void {
+  singleton?.close();
+  singleton = undefined;
+}
