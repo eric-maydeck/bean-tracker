@@ -36,6 +36,10 @@ describe('sharedDb', () => {
     expect(() => checkBootConfig(db, { TOTP_KEY: key })).not.toThrow(); // an owner row exists: the env pair is not needed
   });
 
+  it('checkBootConfig refuses a stale DB_PATH', () => {
+    expect(() => checkBootConfig(getSharedDb(), { TOTP_KEY: 'a'.repeat(64), DB_PATH: '/x/bean-tracker.db' })).toThrow(/DB_PATH is no longer used: set DATA_DIR/);
+  });
+
   it('getSharedDb bootstraps from process.env', () => {
     process.env.ADMIN_PASSWORD_HASH = 'h';
     process.env.OWNER_USERNAME = 'fuhnoo';

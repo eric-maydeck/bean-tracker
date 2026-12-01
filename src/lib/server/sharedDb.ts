@@ -88,6 +88,7 @@ export function bootstrapOwner(db: DatabaseSync, env: Record<string, string | un
 
 /** Boot-time checks (hooks init): fail loudly rather than serve a site nobody can sign in to or whose TOTP secrets can't be sealed. */
 export function checkBootConfig(db: DatabaseSync, env: Record<string, string | undefined> = process.env): void {
+  if (env.DB_PATH) throw new Error('DB_PATH is no longer used: set DATA_DIR (the folder that holds shared.db and users/)');
   if (!/^[0-9a-f]{64}$/i.test(env.TOTP_KEY ?? '')) throw new Error('TOTP_KEY must be 64 hex characters');
   if (db.prepare(`SELECT 1 FROM accounts WHERE role = 'owner'`).get()) return;
   for (const k of ['OWNER_USERNAME', 'ADMIN_PASSWORD_HASH']) if (!env[k]) throw new Error(`No owner account yet: set ${k}`);
