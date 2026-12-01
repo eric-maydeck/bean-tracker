@@ -1,6 +1,6 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { DatabaseSync } from 'node:sqlite';
-import { rewriteStoredPaths } from './legacyPaths';
+import { rewriteStoredPaths, rewriteStoredPathsAtBoot } from './legacyPaths';
 import { getSetting } from './sharedDb';
 
 const mk = (urls: string[]) => {
@@ -18,5 +18,20 @@ describe('rewriteStoredPaths', () => {
     expect(urls(db)).toEqual(['/users/owner1/stats?tab=gear', '/users/x/pick', '/users/owner1/coffees/a-b']);
     expect(getSetting(db, 'paths_rewritten')).toBe('1');
     expect(rewriteStoredPaths(db, 'owner1')).toBe(0);
+  });
+
+  it('keeps both rows when the new form already exists, and still sets the marker', () => {
+    const db = mk(['/stats', '/users/owner1/stats', '/pick']);
+    expect(rewriteStoredPaths(db, 'owner1')).toBe(1);
+    expect(urls(db)).toEqual(['/stats', '/users/owner1/stats', '/users/owner1/pick']);
+    expect(getSetting(db, 'paths_rewritten')).toBe('1');
+  });
+
+  it('boot step does not throw without an owner', () => {
+    const db = mk(['/stats']);
+    db.exec('CREATE TABLE accounts (username TEXT, role TEXT)');
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(() => rewriteStoredPathsAtBoot(db)).not.toThrow();
+    expect(urls(db)).toEqual(['/stats']);
   });
 });

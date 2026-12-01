@@ -13,7 +13,7 @@ import { migrateToPerAccount } from '#lib/server/migratePerAccount.ts';
 import { signPreviewUrls } from '#lib/server/previewCard.ts';
 import { queueFillMissing } from '#lib/server/imageFills.ts';
 import { queueReadings } from '#lib/server/pourReadings.ts';
-import { rewriteStoredPaths } from '#lib/server/legacyPaths.ts';
+import { rewriteStoredPathsAtBoot } from '#lib/server/legacyPaths.ts';
 import { backfillRoasterWebsites } from '#lib/server/roasterWebsites.ts';
 
 // Backdrop fills for images that have none yet (saved before fills existed,
@@ -23,8 +23,7 @@ export const init: ServerInit = () => {
   checkBootConfig(shared);
   // Before anything opens an account file; a throw (missing legacy markers, half-moved layout) fails the boot.
   migrateToPerAccount(dataDir());
-  const owner = ownerUsername(shared);
-  if (owner) rewriteStoredPaths(shared, owner);
+  rewriteStoredPathsAtBoot(shared);
   recordDeploy();
   const ids = shared.prepare(`SELECT id FROM accounts WHERE status = 'active' ORDER BY id`).all() as { id: number }[];
   // ponytail: sequential at boot; stagger when p215 says boot time matters
