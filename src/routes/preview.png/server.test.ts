@@ -62,6 +62,11 @@ describe('/preview.png', () => {
     rmSync(dir, { recursive: true });
   });
 
+  it.each(['https://x.example/a.webp', `/img/coffees/../${'a'.repeat(64)}.webp`, '/img/coffees'])('a signed card whose photo src is malformed (%s) is a 404, never a 500', async (src) => {
+    const html = signPreviewUrls(`<meta content="http://x/preview.png?c=${encodeCard({ big: 'A', label: 'B', coffee: { photo: { src, fill: '#e6ddd2' } } })}">`);
+    await expect(get(html.match(/\?(.*)"/)![1].replace('&amp;', '&'))).rejects.toMatchObject({ status: 404 });
+  });
+
   it('404s unsigned or tampered text', async () => {
     const c = encodeCard({ big: 'Anything', label: '' });
     await expect(get(`c=${c}`)).rejects.toMatchObject({ status: 404 });
