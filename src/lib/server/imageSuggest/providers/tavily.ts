@@ -10,7 +10,6 @@ const ENDPOINT = 'https://api.tavily.com/search';
 const WINDOW_MS = 31 * 86_400_000; // rolling, so it holds whatever day the billing month starts
 export const BUDGET_NOTE = 'tavily monthly budget used';
 export const ACCOUNT_CAP_NOTE = 'your monthly search allowance is used up';
-const DEFAULT_ACCOUNT_CAP = 20;
 const REASONS: Record<number, string> = { 401: 'bad API key', 429: 'rate limited', 432: 'monthly limit reached' };
 
 const limit = () => loadSiteConfig().tavily.monthlyLimit ?? 1400;
@@ -34,7 +33,7 @@ function budgetNote(now: Date): true | string {
   if (tavilyCallsInWindow(db, now) >= limit()) return BUDGET_NOTE;
   const id = currentAccountId();
   if (isOwner(id)) return true;
-  const cap = (db.prepare(`SELECT search_cap AS cap FROM accounts WHERE id = ?`).get(id) as { cap: number | null } | undefined)?.cap ?? DEFAULT_ACCOUNT_CAP;
+  const cap = (db.prepare(`SELECT search_cap AS cap FROM accounts WHERE id = ?`).get(id) as { cap: number }).cap;
   return tavilyCallsInWindow(db, now, id) >= cap ? ACCOUNT_CAP_NOTE : true;
 }
 

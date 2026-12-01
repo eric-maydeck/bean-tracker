@@ -156,6 +156,13 @@ describe('per-account cap', () => {
     expect(tavilyAvailable(NOW)).toBe(true);
   });
 
+  it('search_cap defaults to 20 and is never NULL', () => {
+    shared().prepare(`INSERT INTO accounts (id, username, role, created_at) VALUES (74, 'cap-c', 'user', 0)`).run();
+    expect(shared().prepare(`SELECT search_cap AS c FROM accounts WHERE id = 74`).get()).toEqual({ c: 20 });
+    expect(() => shared().prepare(`UPDATE accounts SET search_cap = NULL WHERE id = 74`).run()).toThrow();
+    shared().exec(`DELETE FROM accounts WHERE id = 74`);
+  });
+
   it('the shared monthly limit blocks everyone', () => {
     stubConfig('tavily:\n  monthlyLimit: 3\n');
     addUsage(72, 3);

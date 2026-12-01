@@ -108,9 +108,9 @@ export function getSharedDb(): DatabaseSync {
   // dev DBs created before this column existed
   if (!db.prepare(`SELECT 1 FROM pragma_table_info('sessions') WHERE name = 'needs_totp_setup'`).get())
     db.exec(`ALTER TABLE sessions ADD COLUMN needs_totp_setup INTEGER NOT NULL DEFAULT 0`);
-  // Monthly Tavily search cap per account; NULL = the default (Task 4 reads it).
+  // Monthly Tavily search cap per account (tavily.ts).
   if (!db.prepare(`SELECT 1 FROM pragma_table_info('accounts') WHERE name = 'search_cap'`).get())
-    db.exec(`ALTER TABLE accounts ADD COLUMN search_cap INTEGER`);
+    db.exec(`ALTER TABLE accounts ADD COLUMN search_cap INTEGER NOT NULL DEFAULT 20`);
   bootstrapOwner(db);
   singletonPath = path;
   return (singleton = db);
