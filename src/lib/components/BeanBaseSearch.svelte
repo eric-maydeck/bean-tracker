@@ -5,12 +5,12 @@
 
 <script lang="ts">
   import { page } from '$app/state';
-  const home = $derived(page.data.home);
   import { tick } from 'svelte';
   import type { BeanCard, BeanSearch } from '#lib/server/beanBase.ts';
   import { formatDate } from '#lib/formatDate.ts';
   import SuggestSheet from './SuggestSheet.svelte';
   import Icon from './Icon.svelte';
+  const home = $derived(page.data.home);
 
   // "Search Loffee Labs": the Bean Base twin of ImageSuggest (same dialog shell, same flow). The parent owns the
   // fields: body() reads the roaster and coffee name when a search starts, matching() describes them as typed,

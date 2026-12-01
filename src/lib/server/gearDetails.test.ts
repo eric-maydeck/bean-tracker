@@ -15,7 +15,7 @@ describe('gear details', () => {
       imageCopy: null, imageFill: null, createdAt: '2026-10-01T10:00:00.000Z', updatedAt: '2026-10-05T10:00:00.000Z' }]);
   });
   it('image copy URL is /users/<name>/img for a named account, /img when it has no username', () => {
-    const acct = createAccount(getSharedDb(), { username: 'owner1', role: 'owner' });
+    const acct = createAccount(getSharedDb(), { username: 'owner1', role: 'user' });
     const copyIn = (id: number) => withAccount(id, () => {
       const adb = getDb();
       saveGearDetails(adb, d);

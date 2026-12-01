@@ -1,5 +1,4 @@
 <script lang="ts">
-  const home = $derived(page.data.home);
   import { COFFEE_ORIGIN_LABELS, type CoffeeOriginField } from '#lib/types.ts';
   import HeadingAnchor from '#lib/components/HeadingAnchor.svelte';
   import Usd from '#lib/components/Usd.svelte';
@@ -44,6 +43,7 @@
   import FavoriteGrind from './FavoriteGrind.svelte';
   import TextTip from '#lib/components/TextTip.svelte';
   import { DIAL_LABEL, RATINGS_LABEL, insightsParams, type LikeView } from '#lib/insightsUrl.ts';
+  const home = $derived(page.data.home);
 
   let { data, form } = $props();
 

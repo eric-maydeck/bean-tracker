@@ -1,10 +1,10 @@
 <script lang="ts">
   import { page } from '$app/state';
-  const home = $derived(page.data.home);
   // "Your <year> recap is ready", admin only. A full-bleed strip at the very top of the page, above the nav, in the recap's cover tone; never takes focus.
   import { goto } from '$app/navigation';
   import { refreshTracked } from '#lib/urlState.ts';
   import type { Tone } from '#lib/server/recaps/types.ts';
+  const home = $derived(page.data.home);
   let { year, tone }: { year: number; tone: Tone } = $props();
   // The year's cover tone, with the ink the recap slides use on it.
   const ink = $derived(['sun', 'amber', 'cream'].includes(tone) ? '#2b211b' : '#faf7f2');

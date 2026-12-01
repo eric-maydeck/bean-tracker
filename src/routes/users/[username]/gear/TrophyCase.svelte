@@ -1,5 +1,4 @@
 <script lang="ts">
-  const home = $derived(page.data.home);
   import { at } from '#lib/paths.ts';
   import HeadingAnchor from '#lib/components/HeadingAnchor.svelte';
   import Icon from '#lib/components/Icon.svelte';
@@ -15,6 +14,7 @@
   import type { Snippet } from 'svelte';
   import { page } from '$app/state';
   import GearForm from './GearForm.svelte';
+  const home = $derived(page.data.home);
 
   let { list, links, s, choose }: {
     list: Trophy[]; s: GearUrlState;
@@ -175,7 +175,7 @@
         {@const t = current}
         <div class="trophy-sheet">
           {#if !editing}{@render topbar()}{/if}
-          <!-- The coffee page's language (routes/coffees/[slug]): .detail media + body, h-title with badges, .stat-grid facts. -->
+          <!-- The coffee page's language (routes/users/[username]/coffees/[slug]): .detail media + body, h-title with badges, .stat-grid facts. -->
           {#if editing}
             <!-- The edit form replaces the whole article: the photo (showing the preview), the fields and the image row share one grid. -->
             {#key t.key}

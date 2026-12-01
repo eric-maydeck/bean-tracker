@@ -10,7 +10,7 @@ describe('pick store', () => {
     const boom = () => { throw new Error('blocked'); };
     vi.stubGlobal('localStorage', { getItem: boom, setItem: boom });
     expect(loadToday(false, null, '2026-11-18')).toEqual(freshToday('2026-11-18'));
-    expect(() => saveToday(false, freshToday('2026-11-18'))).not.toThrow();
+    expect(() => saveToday(false, freshToday('2026-11-18'), '')).not.toThrow();
     expect(loadRules(false, null)).toEqual(DEFAULT_RULES);
   });
 
@@ -21,7 +21,7 @@ describe('pick store', () => {
 
   it('saveProfiles rejects when the server says no', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 401 })));
-    await expect(saveProfiles(true, { A: DEFAULT_RULES })).rejects.toThrow();
+    await expect(saveProfiles(true, { A: DEFAULT_RULES }, '')).rejects.toThrow();
   });
 
   it('loadProfiles: admin migrates the old saved copy; a blocked localStorage gives none', () => {
@@ -29,7 +29,7 @@ describe('pick store', () => {
     const boom = () => { throw new Error('blocked'); };
     vi.stubGlobal('localStorage', { getItem: boom, setItem: boom });
     expect(loadProfiles(false, null, null)).toEqual({});
-    expect(() => saveProfiles(false, {})).not.toThrow();
+    expect(() => saveProfiles(false, {}, '')).not.toThrow();
   });
 
   it('the selected profile: admin through the server, visitor through localStorage, never throws', async () => {
@@ -39,15 +39,15 @@ describe('pick store', () => {
     vi.stubGlobal('fetch', fetchMock);
     expect(loadSelected(true, 'Mine')).toBe('Mine');
     expect(loadSelected(false, 'ignored')).toBeNull();
-    await saveSelected(false, 'Mine');
+    await saveSelected(false, 'Mine', '');
     expect(loadSelected(false, null)).toBe('Mine');
     expect(fetchMock).not.toHaveBeenCalled();
-    await saveSelected(true, 'Other');
+    await saveSelected(true, 'Other', '');
     expect(JSON.parse((fetchMock.mock.calls[0] as unknown as [string, { body: string }])[1].body)).toEqual({ key: 'pick.profile.selected', value: 'Other' });
     const boom = () => { throw new Error('blocked'); };
     vi.stubGlobal('localStorage', { getItem: boom, setItem: boom });
     expect(loadSelected(false, null)).toBeNull();
-    await expect(saveSelected(false, 'x')).resolves.toBeUndefined();
+    await expect(saveSelected(false, 'x', '')).resolves.toBeUndefined();
   });
 
   it('custom mode keeps to its own keys, never the site keys or the server', () => {

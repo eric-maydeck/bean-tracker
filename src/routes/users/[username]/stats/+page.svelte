@@ -1,5 +1,4 @@
 <script lang="ts">
-  const home = $derived(page.data.home);
   import { R, at } from '#lib/paths.ts';
   import { mirrorUrl } from '#lib/urlState.ts';
   import Stamp from '#lib/components/Stamp.svelte';
@@ -56,6 +55,7 @@
   import type { Delta } from '#lib/server/insights/overview.ts';
   import type { PageData } from './$types';
   import { toParams, type StatusTab } from '#lib/coffeeViewState.ts';
+  const home = $derived(page.data.home);
 
   let { data }: { data: PageData } = $props();
   // Show all and the Over time / expand switches change nothing the server computes, so they are applied here and written

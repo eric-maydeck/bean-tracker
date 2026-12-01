@@ -16,7 +16,6 @@
 
 <script lang="ts">
   import { page } from '$app/state';
-  const home = $derived(page.data.home);
   import { at } from '#lib/paths.ts';
   import { useEmptyLine } from './coffeeNote';
   import { bottomInView } from '#lib/scrollToBottom.ts';
@@ -36,6 +35,7 @@
   import UsageChart, { ERA_VIEW_OPTIONS } from './UsageChart.svelte';
   import { inkOf, nameColors } from './multiLine';
   import { fitPairs } from './fitPairs';
+  const home = $derived(page.data.home);
 
   let { t, s, placeTip, choose }: {
     t: WaterTab; s: InsightsView;

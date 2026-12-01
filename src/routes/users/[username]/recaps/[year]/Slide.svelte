@@ -1,6 +1,5 @@
 <script lang="ts">
   import { page } from '$app/state';
-  const home = $derived(page.data.home);
   import { at } from '#lib/paths.ts';
   import type { Slide, Tone } from '#lib/server/recaps/types.ts';
   import { recapHref } from '#lib/recapsUrl.ts';
@@ -8,6 +7,7 @@
   import ShareButton from '#lib/components/ShareButton.svelte';
   import RecapViz from './RecapViz.svelte';
   import { unitGap, glue } from '#lib/unitGap.ts';
+  const home = $derived(page.data.home);
 
   // One fact: a full-screen story slide (`section`), or a tile on the poster (`tile`).
   let { slide, year, preview, index, total, tile = false, spans = [1, 1, 1], cover = false, shareHref }: {

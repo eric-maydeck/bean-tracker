@@ -21,11 +21,7 @@ const write = (key: string, value: unknown) => {
   }
 };
 
-// ponytail: module state; PickForMe sets it once on mount (one account per page view)
-let home = '';
-export const useHome = (h: string) => { home = h; };
-
-const put = async (key: string, value: unknown) => {
+const put = async (home: string, key: string, value: unknown) => {
   const res = await fetch(`${home}/api/pick`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key, value }), keepalive: true });
   if (!res.ok) throw new Error(`Save failed (${res.status})`);
 };
@@ -35,8 +31,8 @@ export function loadRules(admin: boolean, serverLast: unknown): PickRules {
   return parseRules(admin ? serverLast : read('pick.rules.last'));
 }
 
-export async function saveRules(admin: boolean, key: RulesKey, r: PickRules): Promise<void> {
-  if (admin) await put(key, r);
+export async function saveRules(admin: boolean, key: RulesKey, r: PickRules, home: string): Promise<void> {
+  if (admin) await put(home, key, r);
   else write(key, r);
 }
 
@@ -49,21 +45,21 @@ export function loadToday(admin: boolean, serverToday: unknown, date: string): P
 }
 
 let timer: ReturnType<typeof setTimeout> | undefined;
-let pending: PickToday | undefined;
+let pending: { t: PickToday; home: string } | undefined;
 
 /** Send the pending admin write now (leaving the page, Brew). */
 export function flushToday(): void {
   clearTimeout(timer);
   if (!pending) return;
-  const t = pending;
+  const { t, home } = pending;
   pending = undefined;
-  put('pick.today', t).catch(() => {});
+  put(home, 'pick.today', t).catch(() => {});
 }
 
 /** Admins: debounced 300ms PUT. Visitors: localStorage at once. */
-export function saveToday(admin: boolean, t: PickToday): void {
+export function saveToday(admin: boolean, t: PickToday, home: string): void {
   if (!admin) return write('pick.today', t);
-  pending = t;
+  pending = { t, home };
   clearTimeout(timer);
   timer = setTimeout(flushToday, 300);
 }
@@ -74,16 +70,16 @@ export function loadProfiles(admin: boolean, serverProfiles: unknown, serverSave
 }
 
 /** Writes the whole map; rejects when the server refuses. */
-export async function saveProfiles(admin: boolean, profiles: Profiles): Promise<void> {
-  if (admin) await put('pick.profiles', profiles);
+export async function saveProfiles(admin: boolean, profiles: Profiles, home: string): Promise<void> {
+  if (admin) await put(home, 'pick.profiles', profiles);
   else write('pick.profiles', profiles);
 }
 
 /** The remembered profile name next to the last rules (a raw value: `restoreSelected` decides whether it still holds). */
 export const loadSelected = (admin: boolean, serverValue: unknown): unknown => (admin ? serverValue : read('pick.profile.selected'));
 
-export async function saveSelected(admin: boolean, name: string): Promise<void> {
-  if (admin) await put('pick.profile.selected', name);
+export async function saveSelected(admin: boolean, name: string, home: string): Promise<void> {
+  if (admin) await put(home, 'pick.profile.selected', name);
   else write('pick.profile.selected', name);
 }
 

@@ -1,6 +1,5 @@
 <script lang="ts">
   import { page } from '$app/state';
-  const home = $derived(page.data.home);
   import { afterNavigate } from '$app/navigation';
   import PreviewMeta from '#lib/components/PreviewMeta.svelte';
   import { gearPreview, gearsPreview } from '#lib/linkPreview.ts';
@@ -8,6 +7,7 @@
   import { currentParams } from '#lib/pageUrlState.ts';
   import { writeUrlParams } from '#lib/urlState.ts';
   import TrophyCase from './TrophyCase.svelte';
+  const home = $derived(page.data.home);
 
   let { data } = $props();
 

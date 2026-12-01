@@ -1,6 +1,5 @@
 <script lang="ts">
   import { page } from '$app/state';
-  const home = $derived(page.data.home);
   import { at } from '#lib/paths.ts';
   import { goto } from '$app/navigation';
   import { recipeFollow } from '#lib/recipeNav.ts';
@@ -15,6 +14,7 @@
   import { placeTip } from '#lib/components/modeTip.ts';
   import { convertAmounts, defaultLength, describeRecipe, LENGTH_CHIP_SECONDS, lengthChip, parseDuration, formatDuration, parseRatioTarget, flowNote, recipeTimeline, type RecipeDef, type Length } from '#lib/recipes.ts';
   import { stepsText } from '#lib/recipeSteps.ts';
+  const home = $derived(page.data.home);
 
   let {
     name,

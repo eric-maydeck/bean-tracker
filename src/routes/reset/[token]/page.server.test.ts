@@ -28,7 +28,7 @@ const post = async (token: string, fields: Record<string, string>) => {
 };
 const setup = (role: 'user' | 'owner' = 'user') => {
   const db = getSharedDb();
-  const a = createAccount(db, { username: 'eric', role, passwordHash: hashPassword('old') });
+  const a = createAccount(db, { username: 'sam', role, passwordHash: hashPassword('old') });
   return { db, a, token: createLink(db, { kind: 'reset', accountId: a.id, createdBy: null }) };
 };
 
@@ -69,7 +69,7 @@ describe('reset page', () => {
   });
   it('an owner lands on TOTP setup', async () => {
     const { token } = setup('owner');
-    expect((await post(token, { password: GOOD, password2: GOOD })).result).toMatchObject({ location: '/users/eric/account/security/totp?next=%2Fusers%2Feric%2Fcoffees' });
+    expect((await post(token, { password: GOOD, password2: GOOD })).result).toMatchObject({ location: '/users/sam/account/security/totp?next=%2Fusers%2Fsam%2Fcoffees' });
   });
   it('a disabled account is refused', async () => {
     const { db, a, token } = setup();

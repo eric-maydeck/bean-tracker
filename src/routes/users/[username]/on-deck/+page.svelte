@@ -1,6 +1,5 @@
 <script lang="ts">
   import { at } from '#lib/paths.ts';
-  const home = $derived(page.data.home);
   import { formatDate } from '#lib/formatDate.ts';
   import { showToast } from '#lib/toast.svelte.ts';
   import Icon from '#lib/components/Icon.svelte';
@@ -22,6 +21,7 @@
   import HeadingAnchor from '#lib/components/HeadingAnchor.svelte';
   import { onDeckPreview } from '#lib/linkPreview.ts';
   import { onDeckParams, parseOnDeckView, VIEWS, VIEW_LABEL, type OnDeckView } from './onDeckUrl';
+  const home = $derived(page.data.home);
 
   let { data } = $props();
 

@@ -1,8 +1,8 @@
 <script lang="ts">
   import { page } from '$app/state';
-  const home = $derived(page.data.home);
   import { truncTip } from '#lib/components/labelTip.ts';
   import type { PickCoffee, Slot } from '#lib/pick/types.ts';
+  const home = $derived(page.data.home);
 
   let { custom = false, board, byId, success, fail, rolled }: { custom?: boolean; board: Slot[]; byId: Map<number, PickCoffee>; success: PickCoffee[]; fail: PickCoffee[]; rolled: number | null } = $props();
 

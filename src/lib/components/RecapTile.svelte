@@ -1,10 +1,10 @@
 <script lang="ts">
   import { page } from '$app/state';
-  const home = $derived(page.data.home);
   import { at } from '#lib/paths.ts';
   import type { RecapTileData } from '#lib/server/recaps/recap.ts';
   import { glue } from '#lib/unitGap.ts';
   import CoffeeName from '#lib/components/CoffeeName.svelte';
+  const home = $derived(page.data.home);
 
   let { tile }: { tile: RecapTileData } = $props();
   // Dark ink on the light tones (as Slide.svelte), cream text on the rest.

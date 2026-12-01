@@ -1,4 +1,3 @@
-  import { at } from '#lib/paths.ts';
 import type { LayoutServerLoad } from './$types';
 import { getDb, getLastDeployed, getDisplayZone, getDateFormat } from '#lib/server/db.ts';
 import { getActiveAlerts } from '#lib/server/alerts.ts';

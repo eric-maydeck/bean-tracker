@@ -1,5 +1,4 @@
 <script lang="ts">
-  const home = $derived(page.data.home);
   import Stamp from '#lib/components/Stamp.svelte';
   import { enhance } from '$app/forms';
   import { refreshTracked } from '#lib/urlState.ts';
@@ -16,6 +15,7 @@
   import { importSummary } from '#lib/importSummary.ts';
   import { loadChoice, serializeChoice } from '#lib/rememberedChoice.ts';
   import SecurityBlock from './SecurityBlock.svelte';
+  const home = $derived(page.data.home);
   let { data: all, form } = $props();
   // Non-owner accounts get only the security block; the owner-only sections below render behind all.owner.
   const data = $derived(all as Extract<typeof all, { owner: true }>);

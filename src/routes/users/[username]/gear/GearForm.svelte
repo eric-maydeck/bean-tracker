@@ -1,6 +1,5 @@
 <script lang="ts">
   import { page } from '$app/state';
-  const home = $derived(page.data.home);
   import { refreshTracked } from '#lib/urlState.ts';
   import { showToast } from '#lib/toast.svelte.ts';
   import { CONVERT_KEYS, KIND_LABEL, fieldsFor, isWebUrl, type GearKind } from '#lib/gear.ts';
@@ -12,6 +11,7 @@
   import { backdrop } from '#lib/imageBackdrop.ts';
   import type { Snippet } from 'svelte';
   import type { Trophy } from '#lib/server/insights/trophies.ts';
+  const home = $derived(page.data.home);
 
   // Replaces the dialog's article: `head` is the title, `photo` the picture (showing the previewed image, `preview`).
   let { trophy, onclose, head, photo, top, preview = $bindable(null) }: {

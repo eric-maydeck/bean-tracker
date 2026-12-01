@@ -1,6 +1,5 @@
 <script lang="ts">
   import { at } from '#lib/paths.ts';
-  const home = $derived(page.data.home);
   import { formatDate } from '#lib/formatDate.ts';
   import { enhance } from '$app/forms';
   import { showToast } from '#lib/toast.svelte.ts';
@@ -27,6 +26,7 @@
   import { writeUrlParams, refreshTracked } from '#lib/urlState.ts';
   import { coffeeToast, commitChanges, restoreStates, type States } from '#lib/coffeeToast.ts';
   import type { Timeline } from '#lib/pours.ts';
+  const home = $derived(page.data.home);
   let { data, form } = $props();
   const canEdit = $derived(!!page.data.canEdit);
   // The legend lists the bloom colors and the steady-rate fill only when a chart on the page draws them.

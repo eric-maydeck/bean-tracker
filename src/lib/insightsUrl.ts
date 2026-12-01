@@ -556,11 +556,11 @@ const PAGE_WIDE = ['range', 'compare', 'people', 'ratings', 'dial', 'caffeine', 
 // A /coffees list link instead takes the page's Coffees filter (`coffees`, as /coffees filters); its own column wins.
 export function withPageWide(href: string, s: InsightsUrlState, coffees: Filter[] = []): string {
   const u = new URL(href, 'http://x');
-  if (u.origin === 'http://x' && u.pathname === `${R.coffees}`) {
+  if (u.origin === 'http://x' && u.pathname === R.coffees) {
     const own = fromParams(u.searchParams);
     return `${R.coffees}?${toParams({ ...own, filters: own.filters.reduce(upsertFilter, coffees) })}${u.hash}`;
   }
-  if (u.origin !== 'http://x' || u.pathname !== `${R.stats}`) return href;
+  if (u.origin !== 'http://x' || u.pathname !== R.stats) return href;
   const p = insightsParams(s), out = new URLSearchParams();
   for (const k of PAGE_WIDE) if (p.has(k)) out.set(k, p.get(k)!);
   for (const [k, v] of u.searchParams) out.set(k, v);

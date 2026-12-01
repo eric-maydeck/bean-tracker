@@ -1,4 +1,4 @@
-import { R, at } from '#lib/paths.ts';
+import { R } from '#lib/paths.ts';
 import type { CoffeeRow, SubscriptionRow } from './types';
 import { TIP_LABEL, type Drops, type Mode, type Tip } from './lotus';
 import type { StatusTab } from './coffeeViewState';
@@ -151,7 +151,7 @@ export function coffeesPreview(v: { count: number; grams: number; status: Status
 
 // A recap link: the cover (bare URL, an unknown slide) or one slide, with its card image (server/recaps/card.ts).
 // The card URL carries, for an admin's preview year, preview=1 (the card endpoint 404s it otherwise).
-export function recapPreview(r: Recap, slideId: string | undefined, home = ''): Preview {
+export function recapPreview(r: Recap, slideId: string | undefined, home: string): Preview {
   const s = r.slides.find((x) => x.id === slideId);
   const id = s ? s.id : slideId === 'poster' ? 'poster' : 'cover';
   const head = `${r.year} in coffee`;

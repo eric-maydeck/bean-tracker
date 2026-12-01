@@ -3,7 +3,6 @@
 </script>
 
 <script lang="ts">
-  const home = $derived(page.data.home);
   import { at } from '#lib/paths.ts';
   import type { Game } from '#lib/pick/types.ts';
   import type { SharedLink } from '#lib/pick/shared.ts';
@@ -17,6 +16,7 @@
   import { pickPreview } from '#lib/linkPreview.ts';
   import PickForMe from './PickForMe.svelte';
   import { pickHref, pickParams, parseCoffees, parseDefaultRules, parseGame, parseProfile, parseRoll, parseCoffeeParam, parseCrit, parseName, parseRulesCode } from './pickUrl';
+  const home = $derived(page.data.home);
 
   let { data } = $props();
 

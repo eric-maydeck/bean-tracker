@@ -1,6 +1,5 @@
 <script lang="ts">
   import { page } from '$app/state';
-  const home = $derived(page.data.home);
   import { at } from '#lib/paths.ts';
   import LikeLine from './LikeLine.svelte';
   import { useEmptyLine } from './coffeeNote';
@@ -19,6 +18,7 @@
   import TipBody, { tipText, type Tip } from '#lib/components/TipBody.svelte';
   import TextTip from '#lib/components/TextTip.svelte';
   import CoffeeName from '#lib/components/CoffeeName.svelte';
+  const home = $derived(page.data.home);
 
   let { t, lab, s, placeTip, choose, part }: {
     part?: 'bar'; // 'bar': only the Bag / Grinder controls (rendered inside the sticky bar), else the tab

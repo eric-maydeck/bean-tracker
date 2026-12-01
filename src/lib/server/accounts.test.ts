@@ -31,7 +31,7 @@ describe('usernameProblem', () => {
 });
 
 describe('suggestUsername', () => {
-  it('strips to allowed characters', () => expect(suggestUsername('Eric M.!')).toBe('ericm'));
+  it('strips to allowed characters', () => expect(suggestUsername('Sam M.!')).toBe('samm'));
   it('falls back when nothing is left', () => {
     const s = suggestUsername('ü');
     expect(s.length).toBeGreaterThanOrEqual(3);

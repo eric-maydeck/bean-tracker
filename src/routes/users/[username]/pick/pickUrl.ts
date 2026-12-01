@@ -84,4 +84,4 @@ export function pickParams(s: { game?: Game; coffees?: 'custom'; profile?: strin
   return p;
 }
 
-export const pickHref = (p?: URLSearchParams): string => (p?.size ? `${R.pick}?${p}` : `${R.pick}`);
+export const pickHref = (p?: URLSearchParams): string => (p?.size ? `${R.pick}?${p}` : R.pick);

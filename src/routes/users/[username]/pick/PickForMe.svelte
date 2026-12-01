@@ -1,6 +1,5 @@
 <script lang="ts">
   import { page } from '$app/state';
-  const home = $derived(page.data.home);
   import { onDestroy, onMount, tick, untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import { labelTip } from '#lib/components/labelTip.ts';
@@ -23,7 +22,8 @@
   import PickRulesPanel from './PickRules.svelte';
   import PickWheel from './PickWheel.svelte';
   import ShareButton from '#lib/components/ShareButton.svelte';
-  import { useHome, flushToday, loadCustomRules, loadCustomToday, loadList, loadProfiles, loadRules, loadSelected, loadToday, saveCustomRules, saveCustomToday, saveList, saveProfiles, saveRules, saveSelected, saveToday } from './store';
+  import { flushToday, loadCustomRules, loadCustomToday, loadList, loadProfiles, loadRules, loadSelected, loadToday, saveCustomRules, saveCustomToday, saveList, saveProfiles, saveRules, saveSelected, saveToday } from './store';
+  const home = $derived(page.data.home);
 
   type Shared = { name: string; rules: PickRules; code?: string } | { name: string; missing: true } | { unreadable: true } | { defaults: true } | null;
   // `shared`: a share link's rules (a saved profile, or the defaults) or a profile that was not found; `onunshare` drops them from the URL.
@@ -37,7 +37,6 @@
     pick: { coffees: PickCoffee[]; today: string; rulesLast: unknown; profiles: unknown; savedRules: unknown; todayState: unknown; selectedProfile: unknown };
     admin: boolean; custom: boolean; oncustom: (on: boolean) => void; enter: boolean; game: Game | undefined; ongame: (g: Game) => void; shared: Shared; onunshare: () => void; shareRules?: { profile?: string; rulesCode?: string; defaultRules?: boolean };
   } = $props();
-  $effect.pre(() => useHome(home));
   // The URL's game (none in a bare link); the game in play falls back to the D20 until today's last game is restored.
   const game = $derived(urlGame ?? 'd20');
   // Who the shared rules are: a change of it (another profile=, or none) re-seeds the rules; a missing profile plays the visitor's own.
@@ -159,7 +158,7 @@
   $effect(() => {
     const sel = selected;
     if (!ready || sharedKey) return;
-    untrack(() => { if (sel !== storedSel) { storedSel = sel; saveSelected(admin, sel).catch(() => {}); } });
+    untrack(() => { if (sel !== storedSel) { storedSel = sel; saveSelected(admin, sel, home).catch(() => {}); } });
   });
   const visitorCode = (name: string) => { const code = encodeRulesLink(name, profiles[name]); return code ? { rulesCode: code } : { defaultRules: true }; }; // too many picks for a link: the defaults
   // Share carries the loaded profile (its saved version), else the default rules; visitors have no saved profiles of the owner's.
@@ -178,7 +177,7 @@
     const snap = $state.snapshot(today);
     const json = JSON.stringify({ ...snap, board: null }); // the board snapshot alone is not a change worth a write
     if (saved === '') return void (saved = json);
-    if (json !== saved) { saved = json; if (custom) saveCustomToday(snap); else saveToday(admin, snap); }
+    if (json !== saved) { saved = json; if (custom) saveCustomToday(snap); else saveToday(admin, snap, home); }
   });
 
   const out = $derived(new Set(today.out));
@@ -367,7 +366,7 @@
   function brew() {
     if (!resultCoffee) return;
     today = markBrewed(today, resultCoffee.id, rules);
-    saveToday(admin, $state.snapshot(today));
+    saveToday(admin, $state.snapshot(today), home);
     flushToday();
     goto(`${home}/coffees/${resultCoffee.slug}/brew`);
   }
@@ -379,7 +378,7 @@
     rules = next;
     today = reset ? resetDay(today) : { ...today, board: null };
     if (custom) saveCustomRules(next);
-    else if (!sharedRules || leftShared) saveRules(admin, 'pick.rules.last', next).catch(() => {});
+    else if (!sharedRules || leftShared) saveRules(admin, 'pick.rules.last', next, home).catch(() => {});
   }
   function edit(next: PickRules) {
     if (!rulesDiffer(rules, next)) { if (leaving) { leaving = false; leaveShared(); } return; }
@@ -409,7 +408,7 @@
   // Write the whole map; the local copy changes only when the save went through.
   async function storeProfiles(next: Profiles, msg: string, sel = selected): Promise<boolean> {
     try {
-      await saveProfiles(admin, next);
+      await saveProfiles(admin, next, home);
       profiles = next;
       selected = sel;
       if (sel) leaveShared();

@@ -26,7 +26,7 @@ describe('accountRoute', () => {
   });
   it('basicUsername', () => {
     const h = (s: string) => 'Basic ' + Buffer.from(s).toString('base64');
-    expect(basicUsername(h('eric:key'))).toBe('eric');
+    expect(basicUsername(h('sam:key'))).toBe('sam');
     expect(basicUsername(h('nocolon'))).toBeNull();
     expect(basicUsername(null)).toBeNull();
   });

@@ -1,6 +1,5 @@
 <script lang="ts">
   import { at } from '#lib/paths.ts';
-  const home = $derived(page.data.home);
   import { formatDate } from '#lib/formatDate.ts';
   import { labelTip } from '#lib/components/labelTip.ts';
   import { bqImportHref } from '#lib/bqImportUrl.ts';
@@ -61,6 +60,7 @@
   import { writeUrlParams, refreshTracked } from '#lib/urlState.ts';
   import { formatBag, formatGrams } from '#lib/grams.ts';
   import { sortDirLabel, sortDirTip } from '#lib/sortDirLabels.ts';
+  const home = $derived(page.data.home);
 
   let { data, form } = $props();
 

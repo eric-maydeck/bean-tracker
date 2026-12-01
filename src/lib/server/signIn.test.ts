@@ -47,16 +47,16 @@ const nextCode = () => totpAt(raw, currentStep() + 1);
 
 describe('mfa step', () => {
   it('password sign-in with TOTP goes to /login/mfa without a session', async () => {
-    mk('eric', 'user', true);
+    mk('sam', 'user', true);
     const jar = new Map();
-    const r = await run(() => loginActions.login(ev(jar, { username: 'eric', password: 'pw', redirectTo: '/stats' })));
+    const r = await run(() => loginActions.login(ev(jar, { username: 'sam', password: 'pw', redirectTo: '/stats' })));
     expect(r).toMatchObject({ status: 303, location: '/login/mfa' });
     expect(jar.get('bt_mfa')).toBeTruthy();
     expect(jar.get('bt_session')).toBeUndefined();
   });
 
   it('right code starts the session; "trust this device" sets bt_trusted', async () => {
-    const a = mk('eric', 'user', true);
+    const a = mk('sam', 'user', true);
     const jar = new Map([['bt_mfa', pending(a.id)]]);
     const r = await run(() => mfaActions.default(ev(jar, { code: nextCode(), trust: 'on' })));
     expect(r).toMatchObject({ status: 303, location: '/stats' });
@@ -66,31 +66,31 @@ describe('mfa step', () => {
   });
 
   it('a wrong code is a 400 and starts nothing', async () => {
-    const a = mk('eric', 'user', true);
+    const a = mk('sam', 'user', true);
     const jar = new Map([['bt_mfa', pending(a.id)]]);
     expect(await run(() => mfaActions.default(ev(jar, { code: '000000' })))).toMatchObject({ status: 400 });
     expect(jar.has('bt_session')).toBe(false);
   });
 
   it('trusted device skips the step for the same account only', async () => {
-    const a = mk('eric', 'user', true);
+    const a = mk('sam', 'user', true);
     mk('bob', 'user', true);
     const jar = new Map([['bt_trusted', trustDevice(getSharedDb(), a.id)]]);
-    expect(await run(() => loginActions.login(ev(jar, { username: 'eric', password: 'pw' })))).toMatchObject({ location: '/users/eric/coffees' });
+    expect(await run(() => loginActions.login(ev(jar, { username: 'sam', password: 'pw' })))).toMatchObject({ location: '/users/sam/coffees' });
     expect(jar.get('bt_session')).toBeTruthy();
     jar.delete('bt_session');
     expect(await run(() => loginActions.login(ev(jar, { username: 'bob', password: 'pw' })))).toMatchObject({ location: '/login/mfa' });
   });
 
   it('expired bt_mfa goes back to /login', async () => {
-    const a = mk('eric', 'user', true);
+    const a = mk('sam', 'user', true);
     const jar = new Map([['bt_mfa', signValue({ accountId: a.id, method: 'password', remember: false, redirectTo: '' }, -1)]]);
     expect(await run(() => mfaLoad(ev(jar)))).toMatchObject({ status: 303, location: '/login' });
     expect(await run(() => mfaActions.default(ev(jar, { code: nextCode() })))).toMatchObject({ location: '/login' });
   });
 
   it('code step is rate limited', async () => {
-    const a = mk('eric', 'user', true);
+    const a = mk('sam', 'user', true);
     const jar = new Map([['bt_mfa', pending(a.id)]]);
     for (let i = 0; i < 5; i++) await run(() => mfaActions.default(ev(jar, { code: '000000' })));
     expect(await run(() => mfaActions.default(ev(jar, { code: nextCode() })))).toMatchObject({ status: 429 });

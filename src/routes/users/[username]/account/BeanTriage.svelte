@@ -1,6 +1,5 @@
 <script lang="ts">
   import { page } from '$app/state';
-  const home = $derived(page.data.home);
   import { asDateFormat } from '#lib/localDate.ts';
   import { formatDate } from '#lib/formatDate.ts';
   import { enhance } from '$app/forms';
@@ -19,6 +18,7 @@
   import type { UnmatchedBean } from '#lib/server/beanconqueror.ts';
   import type { CoffeeRow } from '#lib/types.ts';
   import type { ComponentProps } from 'svelte';
+  const home = $derived(page.data.home);
 
   type FormProps = ComponentProps<typeof CoffeeForm>;
   let { unmatched, linkable, roastLevels, roasters, roasterImages, origins, processingMethods, restHistory, subscriptions, showAll = false, formError = null }: {

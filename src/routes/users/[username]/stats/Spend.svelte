@@ -177,7 +177,7 @@
     {#if t.plans.rows.length}
       <PlanPanel p={t.plans} {link} />
     {:else}
-      <p class="hl-empty">{emptyLine('No subscriptions yet.')} <a href={link(`${R.subscriptions}`)}>Manage plans</a></p>
+      <p class="hl-empty">{emptyLine('No subscriptions yet.')} <a href={link(R.subscriptions)}>Manage plans</a></p>
     {/if}
   </section>
 {/if}

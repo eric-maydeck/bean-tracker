@@ -62,7 +62,7 @@
     {#if p.total.bags > 0}{@render vs(p.total)}{/if}
   </li>
 </ul>
-<p class="chart-note">Bags counted by roast date. <a href={link(`${R.subscriptions}`)}>Manage plans</a></p>
+<p class="chart-note">Bags counted by roast date. <a href={link(R.subscriptions)}>Manage plans</a></p>
 
 <style>
   .plans {

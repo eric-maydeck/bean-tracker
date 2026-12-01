@@ -1,6 +1,5 @@
 <script lang="ts">
   import { page } from '$app/state';
-  const home = $derived(page.data.home);
   import { formatDate } from '#lib/formatDate.ts';
   import { RATING_MAX } from '#lib/rating.ts';
   import WholeNote from './WholeNote.svelte';
@@ -10,6 +9,7 @@
   import CoffeeName from '#lib/components/CoffeeName.svelte';
   import ShowMore from './ShowMore.svelte';
   import HeadingAnchor from '#lib/components/HeadingAnchor.svelte';
+  const home = $derived(page.data.home);
 
   let { brews, bags, n, nc, choose, wholeKeys }: {
     wholeKeys: BrewFilterKey[]; brews: RecentBrew[]; bags: RecentBag[]; n: Top | undefined; nc: Top | undefined; choose: (c: InsightsUrlState) => void;

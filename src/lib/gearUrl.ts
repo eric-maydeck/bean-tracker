@@ -34,7 +34,7 @@ export function gearRedirect(url: URL): string | null {
   const p = url.searchParams;
   if (p.get('tab') !== 'gear' || !['gear', 'retired', 'card'].some((k) => p.has(k))) return null;
   const q = serializeGear(parseGear(p)).toString();
-  return q ? `${R.gear}?${q}` : `${R.gear}`;
+  return q ? `${R.gear}?${q}` : R.gear;
 }
 
 // A gear card's link to its stats: the Overview filtered to it (dripper and filter by name, grinder by slug: the key minus "grinder-").

@@ -1,6 +1,5 @@
 <script lang="ts">
   import { at } from '#lib/paths.ts';
-  const home = $derived(page.data.home);
   import { mirrorUrl } from '#lib/urlState.ts';
   import { onMount } from 'svelte';
   import { afterNavigate } from '$app/navigation';
@@ -11,6 +10,7 @@
   import { recapPreview } from '#lib/linkPreview.ts';
   import Slide from './Slide.svelte';
   import Poster from './Poster.svelte';
+  const home = $derived(page.data.home);
 
   let { data } = $props();
   const r = $derived(data.recap);

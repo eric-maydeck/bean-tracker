@@ -28,7 +28,7 @@ describe('invite page load', () => {
     expect(jar.has('bt_signup')).toBe(false);
   });
   it('a reset token is not a live invite', () => {
-    const a = createAccount(getSharedDb(), { username: 'eric', role: 'user' });
+    const a = createAccount(getSharedDb(), { username: 'sam', role: 'user' });
     const t = createLink(getSharedDb(), { kind: 'reset', accountId: a.id, createdBy: null });
     expect(run(t).live).toBe(false);
   });

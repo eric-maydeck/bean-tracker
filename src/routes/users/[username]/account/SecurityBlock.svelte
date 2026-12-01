@@ -1,9 +1,9 @@
 <script lang="ts">
   import { page } from '$app/state';
-  const home = $derived(page.data.home);
   import { enhance } from '$app/forms';
   import Stamp from '#lib/components/Stamp.svelte';
   import HeadingAnchor from '#lib/components/HeadingAnchor.svelte';
+  const home = $derived(page.data.home);
 
   type Device = { id: number; device: string; method: string; ip: string | null; location: string | null; lastSeenAt: string; current: boolean };
   type Security = {

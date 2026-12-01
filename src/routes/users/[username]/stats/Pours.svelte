@@ -27,7 +27,6 @@
 
 <script lang="ts">
   import { page } from '$app/state';
-  const home = $derived(page.data.home);
   import { labelTip } from '#lib/components/labelTip.ts';
   import { assignCols, sortAgitation, sortContact } from './pourCols';
   import SampleNote from '#lib/components/SampleNote.svelte';
@@ -41,6 +40,7 @@
   import LabHead from './LabHead.svelte';
   import LabHeatmap from './LabHeatmap.svelte';
   import Heatmap from '#lib/components/Heatmap.svelte';
+  const home = $derived(page.data.home);
 
   let { t, s, explicit, placeTip, choose }: {
     t: PoursTab | null; s: InsightsView; explicit: InsightsUrlState; placeTip: (e: ToggleEvent) => void; choose: (c: InsightsUrlState) => void;

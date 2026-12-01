@@ -1,6 +1,5 @@
 <script lang="ts">
   import { page } from '$app/state';
-  const home = $derived(page.data.home);
   import { usd } from '#lib/money.ts';
   import { costAfterPlanChange, type CostMemo, type SubscriptionOption } from '#lib/planBagCost.ts';
   import { onMount, tick } from 'svelte';
@@ -20,6 +19,7 @@
   import StandardsDialog from './StandardsDialog.svelte';
   import { CHECKED_FIELDS, needsDialog, resolve, type Decision, type StdRow } from '#lib/standardsDialog.ts';
   import { toParams } from '#lib/coffeeViewState.ts';
+  const home = $derived(page.data.home);
 
   let {
     coffee = null,

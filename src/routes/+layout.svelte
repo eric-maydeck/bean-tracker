@@ -1,5 +1,4 @@
 <script lang="ts">
-  const home = $derived(page.data.home);
   import '../app.css';
   import { page, updated } from '$app/state';
   import { browser } from '$app/env';
@@ -19,6 +18,7 @@
   import { captionItems } from '#lib/capItems.ts';
   import { tipOver, tipOut, tipClick } from '#lib/components/modeTip.ts';
   import { scrollBehavior } from '#lib/scrollToBottom.ts';
+  const home = $derived(page.data.home);
   let { children, data } = $props();
   // The brewing zone, applied before anything renders so the client's local dates match the server's.
   setBrewingZone(data.brewingZone);

@@ -18,7 +18,7 @@ const payload = (over: Record<string, unknown> = {}) => ({
   brewFlow: bbs,
   ...over
 });
-const basic = (pw: string) => 'Basic ' + Buffer.from(`eric:${pw}`).toString('base64');
+const basic = (pw: string) => 'Basic ' + Buffer.from(`sam:${pw}`).toString('base64');
 const pw = 'upload-key';
 const call = (body: unknown, { auth = basic(pw), ip = '1.1.1.1', headers = {} as Record<string, string> } = {}) => {
   const form = new FormData();
@@ -38,7 +38,7 @@ describe('POST /api/shots/upload', () => {
   beforeEach(() => {
     h.db = createDb(':memory:');
     resetSharedDbForTests();
-    const acct = createAccount(getSharedDb(), { username: 'eric', role: 'owner' });
+    const acct = createAccount(getSharedDb(), { username: 'sam', role: 'owner' });
     getSharedDb().prepare(`UPDATE accounts SET upload_key_hash = ? WHERE id = ?`).run(hashToken(pw), acct.id);
     _resetForTests();
   });

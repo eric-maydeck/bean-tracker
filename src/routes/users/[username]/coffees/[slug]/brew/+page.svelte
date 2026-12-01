@@ -1,6 +1,5 @@
 <script lang="ts">
   import { at } from '#lib/paths.ts';
-  const home = $derived(page.data.home);
   import { enhance, deserialize } from '$app/forms';
   import { goto } from '$app/navigation';
   import HeadingAnchor from '#lib/components/HeadingAnchor.svelte';
@@ -22,6 +21,7 @@
   import PourTimeline from '#lib/components/PourTimeline.svelte';
   import { labelTip } from '#lib/components/labelTip.ts';
   import TipBody from '#lib/components/TipBody.svelte';
+  const home = $derived(page.data.home);
 
   let { data, form } = $props();
   const recipeError = $derived((form as { recipeError?: string } | null)?.recipeError);

@@ -6,7 +6,7 @@ import type { ActionResult } from '$app/forms';
 export function recipeFollow(result: ActionResult, focusId: number | null): string | null {
   if (focusId == null || result.type !== 'success') return null;
   const d = result.data as { saved?: number; slug?: string; deleted?: number } | undefined;
-  if (d?.deleted === focusId) return `${R.recipes}`;
+  if (d?.deleted === focusId) return R.recipes;
   if (d?.saved === focusId && d.slug) return `${R.recipes}/${d.slug}`;
   return null;
 }

@@ -1,6 +1,5 @@
 <script lang="ts">
   import { page } from '$app/state';
-  const home = $derived(page.data.home);
   import { at } from '#lib/paths.ts';
   import { unitGap } from '#lib/unitGap.ts';
   import { labelTip } from '#lib/components/labelTip.ts';
@@ -16,6 +15,7 @@
   import WholeNote from './WholeNote.svelte';
   import TileCaption from './TileCaption.svelte';
   import { rulerTicks, tickAt, rulerToFeed, feedToRuler, type Section } from './ruler';
+  const home = $derived(page.data.home);
 
   let { m, wholeKeys }: { m: MilestonesTab; wholeKeys: BrewFilterKey[] } = $props();
 

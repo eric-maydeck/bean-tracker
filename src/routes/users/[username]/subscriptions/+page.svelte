@@ -1,5 +1,4 @@
 <script lang="ts">
-  const home = $derived(page.data.home);
   import { formatDate } from '#lib/formatDate.ts';
   import Usd from '#lib/components/Usd.svelte';
   import TextTip from '#lib/components/TextTip.svelte';
@@ -323,6 +322,7 @@
   let priceWhole = $derived(wholeUsd([...data.subscriptions.map((s) => s.price), totals.price]));
   import PreviewMeta from '#lib/components/PreviewMeta.svelte';
   import { subscriptionsPreview } from '#lib/linkPreview.ts';
+  const home = $derived(page.data.home);
 </script>
 
 <svelte:head>

@@ -24,7 +24,7 @@ const evt = (cookies = jar(), headers: Record<string, string> = { 'user-agent': 
 let id: number;
 beforeEach(() => {
   resetSharedDbForTests();
-  id = createAccount(getSharedDb(), { username: 'eric', role: 'owner', passwordHash: hashPassword('pw') }).id;
+  id = createAccount(getSharedDb(), { username: 'sam', role: 'owner', passwordHash: hashPassword('pw') }).id;
 });
 afterEach(() => vi.useRealTimers());
 
@@ -59,7 +59,7 @@ describe('resolveSession', () => {
   it('returns the account and session id', () => {
     const token = start();
     expect(resolveSession(getSharedDb(), token)).toEqual({
-      account: { id, username: 'eric', displayName: null, role: 'owner' },
+      account: { id, username: 'sam', displayName: null, role: 'owner' },
       sessionId: rows()[0].id,
       needsTotpSetup: true
     });
@@ -172,8 +172,8 @@ describe('passwordSignIn', () => {
   beforeEach(() => { vi.mocked(verifyPassword).mockClear(); });
 
   it('returns the account for the right password, null for the wrong one', async () => {
-    expect((await passwordSignIn('Eric', 'pw'))?.id).toBe(id);
-    expect(await passwordSignIn('eric', 'bad')).toBeNull();
+    expect((await passwordSignIn('Sam', 'pw'))?.id).toBe(id);
+    expect(await passwordSignIn('sam', 'bad')).toBeNull();
   });
 
   it('an unknown user still runs scrypt once', async () => {
@@ -183,7 +183,7 @@ describe('passwordSignIn', () => {
 
   it('a disabled account or one without a password is null', async () => {
     updateAccount(getSharedDb(), id, { status: 'disabled' });
-    expect(await passwordSignIn('eric', 'pw')).toBeNull();
+    expect(await passwordSignIn('sam', 'pw')).toBeNull();
     createAccount(getSharedDb(), { username: 'nopw', role: 'user' });
     expect(await passwordSignIn('nopw', 'pw')).toBeNull();
   });
