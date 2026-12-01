@@ -21,9 +21,9 @@ import { actions, load } from './+page.server';
 
 vi.mock('#lib/server/brewNow/outcome.ts', () => ({ linkMarks: vi.fn(() => 0) }));
 
-const eric = () => findByUsername(getSharedDb(), 'eric') ?? createAccount(getSharedDb(), { username: 'eric', role: 'owner' });
+const user2 = () => findByUsername(getSharedDb(), 'user2') ?? createAccount(getSharedDb(), { username: 'user2', role: 'owner' });
 const event = (canEdit: boolean) =>
-  ({ locals: { canEdit, account: canEdit ? eric() : null }, url: new URL('https://beans.example/account'), request: new Request('http://localhost/account', { method: 'POST', body: new FormData() }) }) as never;
+  ({ locals: { canEdit, account: canEdit ? user2() : null }, url: new URL('https://beans.example/account'), request: new Request('http://localhost/account', { method: 'POST', body: new FormData() }) }) as never;
 
 describe('account load', () => {
   it('redirects a signed-out visitor to sign in', () => {
@@ -57,13 +57,13 @@ describe('account action: newUploadKey', () => {
   it('401s signed out; the owner gets a key once, and it replaces the old one', async () => {
     expect(() => actions.newUploadKey(event(false))).toThrow(expect.objectContaining({ status: 401 }));
     const shared = getSharedDb();
-    setSetting(shared, 'owner_username', 'eric');
+    setSetting(shared, 'owner_username', 'user2');
     const a = (await actions.newUploadKey(event(true))) as { uploadKey: string };
-    expect(findByUsername(shared, 'eric')!.uploadKeyHash).toBe(hashToken(a.uploadKey));
-    expect((load(event(true)) as { username: string; hasUploadKey: boolean })).toMatchObject({ username: 'eric', hasUploadKey: true });
+    expect(findByUsername(shared, 'user2')!.uploadKeyHash).toBe(hashToken(a.uploadKey));
+    expect((load(event(true)) as { username: string; hasUploadKey: boolean })).toMatchObject({ username: 'user2', hasUploadKey: true });
     const b = (await actions.newUploadKey(event(true))) as { uploadKey: string };
     expect(b.uploadKey).not.toBe(a.uploadKey);
-    expect(findByUsername(shared, 'eric')!.uploadKeyHash).toBe(hashToken(b.uploadKey));
+    expect(findByUsername(shared, 'user2')!.uploadKeyHash).toBe(hashToken(b.uploadKey));
   });
 });
 
