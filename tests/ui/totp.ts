@@ -5,7 +5,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { base32Decode, currentStep, totpAt } from '../../src/lib/server/totp';
 
 // Main server's recovery codes; the empty-DB server keeps its own file.
-export const RECOVERY = '.ui-test/recovery.json';
+export const RECOVERY = '.ui-test/main/recovery.json';
 export const EMPTY_RECOVERY = '.ui-test/empty/recovery.json';
 
 // Sign in as tester/test. A fresh account lands on the TOTP setup page (set it up, save the
