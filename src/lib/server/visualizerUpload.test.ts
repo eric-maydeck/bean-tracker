@@ -7,7 +7,7 @@ import { importBeanConquerorData } from './beanconqueror';
 import { compactFlow } from './bcFlow';
 import { hashPassword } from './auth';
 import { getSharedDb, resetSharedDbForTests } from './sharedDb';
-import { createAccount, findByUsername, newToken, updateAccount } from './accounts';
+import { createAccount, findByUsername, newToken, renameAccount, updateAccount } from './accounts';
 import {
   verifyUploadAuth,
   parseShot,
@@ -130,6 +130,12 @@ describe('verifyUploadAuth', () => {
     expect(await verifyUploadAuth(basic('ivy', key))).toBe(true);
     expect(await verifyUploadAuth(basic('IVY', key))).toBe(true);
     expect(await verifyUploadAuth(basic('u', key).replace('Basic', 'basic'))).toBe(false);
+  });
+
+  it('the old username still works after a rename; a wrong key still fails', async () => {
+    renameAccount(getSharedDb(), findByUsername(getSharedDb(), 'ivy')!.id, 'ivy2');
+    expect(await verifyUploadAuth(basic('ivy', key))).toBe(true);
+    expect(await verifyUploadAuth(basic('ivy', 'wrong'))).toBe(false);
   });
 
   it('wrong key, other username, disabled owner, non-owner account, malformed header → false', async () => {

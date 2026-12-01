@@ -59,6 +59,11 @@ CREATE TABLE IF NOT EXISTS links (
   used_at INTEGER
 );
 CREATE TABLE IF NOT EXISTS site_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS held_usernames (
+  name TEXT PRIMARY KEY,
+  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  held_at INTEGER NOT NULL
+);
 `;
 
 export type Role = 'owner' | 'admin' | 'user';

@@ -426,6 +426,37 @@ describe('account security block', () => {
   });
 });
 
+describe('?/rename', () => {
+  const session = (acct: { id: number }, createdAt = Date.now()) =>
+    Number(getSharedDb().prepare(
+      `INSERT INTO sessions (token_hash, account_id, created_at, expires_at, last_seen_at, method, user_agent, needs_totp_setup) VALUES (?, ?, ?, ?, 1, 'password', 'x', 0)`
+    ).run(`h${Math.random()}`, acct.id, createdAt, Date.now() + 1e6).lastInsertRowid);
+  const rn = (name: string, acct = user2(), sessionId = session(acct)) => {
+    const body = new FormData();
+    body.append('username', name);
+    return { locals: { canEdit: true, account: acct, sessionId }, request: new Request('http://localhost/account', { method: 'POST', body }) } as never;
+  };
+
+  it('renames, redirects to the new account page, keeps the account id (sessions key on it)', async () => {
+    const acct = user2();
+    await expect(actions.rename(rn('Renamed-One'))).rejects.toMatchObject({ status: 303, location: '/users/renamed-one/account' });
+    expect(getAccount(getSharedDb(), acct.id)!.username).toBe('renamed-one');
+    await expect(actions.rename(rn('user2', acct))).rejects.toMatchObject({ status: 303 }); // taking the old name back
+    expect(getAccount(getSharedDb(), acct.id)!.username).toBe('user2');
+  });
+
+  it('needs a recent sign-in', async () => {
+    const acct = user2();
+    expect(failure(await actions.rename(rn('fresh-name', acct, session(acct, 1))))).toMatchObject({ status: 400, data: { renameError: 'For your security, sign in again to do this.' } });
+    expect(getAccount(getSharedDb(), acct.id)!.username).toBe('user2');
+  });
+
+  it('fails with the problem for a reserved name, and is 401 signed out', async () => {
+    expect(failure(await actions.rename(rn('stats')))).toMatchObject({ status: 400, data: { renameError: 'That name is reserved' } });
+    await expect(actions.rename({ locals: { account: null } } as never)).rejects.toMatchObject({ status: 401 });
+  });
+});
+
 describe('?/visibility', () => {
   const vis = (fields: [string, string][], acct = user2(), canEdit = true) => {
     const body = new FormData();

@@ -6,7 +6,7 @@ import { dirname, join, relative } from 'node:path';
 import { handle } from './hooks.server';
 import { getSharedDb } from '#lib/server/sharedDb.ts';
 import { setVisibility } from '#lib/server/visibility.ts';
-import { createAccount } from '#lib/server/accounts.ts';
+import { createAccount, renameAccount } from '#lib/server/accounts.ts';
 import { startSession } from '#lib/server/sessions.ts';
 import { currentAccountId, setTestAccount } from '#lib/server/db.ts';
 
@@ -129,6 +129,19 @@ describe('handle: sessions', () => {
     expect(r.res.status).toBe(404);
     expect(r.res.headers.get('location')).toBeNull();
     expect((await go('/users/U-Gone/coffees')).res.status).toBe(404); // no redirect chain to a disabled name
+  });
+
+  it('a held (renamed-away) name redirects (302, never cacheable) to the current name, query kept; 307 for writes; disabled holder is 404', async () => {
+    const id = createAccount(getSharedDb(), { username: 'u-old1', role: 'user' }).id;
+    expect(renameAccount(getSharedDb(), id, 'u-old2')).toBeNull();
+    getSharedDb().prepare(`UPDATE held_usernames SET held_at = 0`).run();
+    expect(renameAccount(getSharedDb(), id, 'u-old3')).toBeNull();
+    const r = await go('/users/u-old1/stats?x=1');
+    expect([r.res.status, r.res.headers.get('location')]).toEqual([302, '/users/u-old3/stats?x=1']);
+    expect((await go('/users/U-Old2', { method: 'POST' })).res.status).toBe(307);
+    getSharedDb().prepare(`UPDATE accounts SET status = 'disabled' WHERE id = ?`).run(id);
+    const d = await go('/users/u-old1/stats');
+    expect([d.res.status, d.res.headers.get('location')]).toEqual([404, null]);
   });
 
   it('a mixed-case name 301s to the lowercase path, query kept; 308 for writes', async () => {

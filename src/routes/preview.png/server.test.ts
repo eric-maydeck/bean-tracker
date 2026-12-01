@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { encodeCard } from '#lib/linkPreview.ts';
 import { signPreviewUrls } from '#lib/server/previewCard.ts';
-import { createAccount } from '#lib/server/accounts.ts';
+import { createAccount, renameAccount } from '#lib/server/accounts.ts';
 import { accountImagesRoot } from '#lib/server/imageCopies.ts';
 import { getSharedDb } from '#lib/server/sharedDb.ts';
 import { GET } from './+server';
@@ -72,6 +72,18 @@ describe('/preview.png', () => {
     mkdirSync(root, { recursive: true });
     writeFileSync(join(root, file), await sharp({ create: { width: 300, height: 500, channels: 3, background: '#336699' } }).webp({ lossless: true }).toBuffer());
     const html = signPreviewUrls(`<meta content="http://x/preview.png?c=${encodeCard({ big: 'K', label: 'S', coffee: { photo: { src: `/users/owner1/img/coffees/${file}`, fill: '#e6ddd2' } } })}">`);
+    const img = sharp(Buffer.from(await (await get(html.match(/\?(.*)"/)![1].replace('&amp;', '&'))).arrayBuffer()));
+    expect([...(await img.extract({ left: 928, top: 240, width: 1, height: 1 }).raw().toBuffer())].slice(0, 3)).toEqual([0x33, 0x66, 0x99]);
+  });
+
+  it('a photo under an old account name still draws after a rename', async () => {
+    const acct = createAccount(getSharedDb(), { username: 'oldpic', role: 'owner' });
+    const file = `${'e'.repeat(64)}.webp`;
+    const root = join(accountImagesRoot(acct.id), 'coffees');
+    mkdirSync(root, { recursive: true });
+    writeFileSync(join(root, file), await sharp({ create: { width: 300, height: 500, channels: 3, background: '#336699' } }).webp({ lossless: true }).toBuffer());
+    renameAccount(getSharedDb(), acct.id, 'newpic');
+    const html = signPreviewUrls(`<meta content="http://x/preview.png?c=${encodeCard({ big: 'K', label: 'S', coffee: { photo: { src: `/users/oldpic/img/coffees/${file}`, fill: '#e6ddd2' } } })}">`);
     const img = sharp(Buffer.from(await (await get(html.match(/\?(.*)"/)![1].replace('&amp;', '&'))).arrayBuffer()));
     expect([...(await img.extract({ left: 928, top: 240, width: 1, height: 1 }).raw().toBuffer())].slice(0, 3)).toEqual([0x33, 0x66, 0x99]);
   });

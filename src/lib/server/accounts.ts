@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { createHash, randomBytes } from 'node:crypto';
-import { getSharedDb, type Role } from './sharedDb.ts';
+import { getSharedDb, setSetting, type Role } from './sharedDb.ts';
 
 export type { Role };
 export type Account = {
@@ -25,10 +25,44 @@ export const RESERVED_USERNAMES: readonly string[] = [
   'subscriptions', 'support', 'users', 'water'
 ];
 
-export function usernameProblem(name: string): string | null {
+/** The name's holder (an account that renamed away from it), or null. */
+export const heldBy = (db: DatabaseSync, name: string) =>
+  (db.prepare(`SELECT account_id FROM held_usernames WHERE name = ?`).get(name.toLowerCase()) as { account_id: number } | undefined)?.account_id ?? null;
+
+/** `self`: the account asking, who may take back a name it holds. */
+export function usernameProblem(name: string, self?: number, db: DatabaseSync = getSharedDb()): string | null {
   if (!/^[a-z0-9_-]{3,30}$/.test(name)) return '3 to 30 characters: lowercase letters, numbers, - and _';
   if (RESERVED_USERNAMES.includes(name)) return 'That name is reserved';
-  if (findByUsername(getSharedDb(), name)) return 'That name is taken';
+  if (findByUsername(db, name)) return 'That name is taken';
+  const holder = heldBy(db, name);
+  if (holder !== null && holder !== self) return 'That name is taken';
+  return null;
+}
+
+/** Renames in one transaction: the old name is held for this account (its old links keep redirecting). Returns the problem or null. */
+export function renameAccount(db: DatabaseSync, id: number, next: string): string | null {
+  const name = next.trim().toLowerCase();
+  const cur = getAccount(db, id);
+  if (!cur) return 'No such account';
+  if (name === cur.username) return null;
+  const problem = usernameProblem(name, id, db);
+  if (problem) return problem;
+  const RENAME_COOLDOWN_MS = 30 * 86_400_000;
+  if (heldBy(db, name) !== id) {
+    const last = db.prepare(`SELECT MAX(held_at) AS t FROM held_usernames WHERE account_id = ?`).get(id) as { t: number | null };
+    if (last.t !== null && Date.now() - last.t < RENAME_COOLDOWN_MS) return 'You can change your username once every 30 days';
+  }
+  db.exec('BEGIN');
+  try {
+    db.prepare(`DELETE FROM held_usernames WHERE name = ?`).run(name); // taking an old name back releases the hold
+    db.prepare(`INSERT INTO held_usernames (name, account_id, held_at) VALUES (?, ?, ?)`).run(cur.username, id, Date.now());
+    db.prepare(`UPDATE accounts SET username = ? WHERE id = ?`).run(name, id);
+    if (cur.role === 'owner') setSetting(db, 'owner_username', name);
+    db.exec('COMMIT');
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  }
   return null;
 }
 
@@ -67,6 +101,11 @@ export const getAccount = (db: DatabaseSync, id: number) =>
   toAccount(db.prepare(`SELECT * FROM accounts WHERE id = ?`).get(id) as Row | undefined);
 export const findByUsername = (db: DatabaseSync, name: string) =>
   toAccount(db.prepare(`SELECT * FROM accounts WHERE username = ?`).get(name.toLowerCase()) as Row | undefined);
+/** The account with this username, or the one that renamed away from it (old links and Bean Conqueror keep working). */
+export function findByUsernameOrHeld(db: DatabaseSync, name: string) {
+  const held = heldBy(db, name);
+  return findByUsername(db, name) ?? (held === null ? null : getAccount(db, held));
+}
 export function ownerUsername(db: DatabaseSync): string {
   const r = db.prepare(`SELECT username FROM accounts WHERE role = 'owner'`).get() as { username: string } | undefined;
   if (!r) throw new Error('no owner account');

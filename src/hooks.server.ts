@@ -2,7 +2,7 @@ import type { RequestEvent } from '@sveltejs/kit';
 import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
 import { R } from '#lib/paths.ts';
 import { basicUsername, legacyTarget, parseAccountPath, sectionOf } from '#lib/server/accountRoute.ts';
-import { findByUsername, ownerUsername } from '#lib/server/accounts.ts';
+import { findByUsername, findByUsernameOrHeld, getAccount, heldBy, ownerUsername } from '#lib/server/accounts.ts';
 import { bodyTooLarge, crossSiteBlocked, SECURITY_HEADERS } from '#lib/server/csrf.ts';
 import { SESSION_COOKIE_NAME } from '#lib/server/auth.ts';
 import { resolveClientIp } from '#lib/server/loginRateLimit.ts';
@@ -100,6 +100,14 @@ export const handle: Handle = async ({ event, resolve }) => {
   const parsed = parseAccountPath(pathname);
   if (parsed) {
     const found = findByUsername(shared, parsed.username);
+    if (!found) {
+      // A renamed-away name: the hold points at the account id, so any old name lands on the current one.
+      const holder = heldBy(shared, parsed.username);
+      const current = holder === null ? null : getAccount(shared, holder);
+      // Temporary (never a cacheable 301): the hold can end and the name go to someone else.
+      if (current?.status === 'active')
+        return secured(new Response(null, { status: READ.includes(event.request.method) ? 302 : 307, headers: { location: `/users/${current.username}${parsed.rest === '/' ? '' : encode(parsed.rest)}${event.url.search}` } }));
+    }
     if (!found || found.status !== 'active') return secured(new Response('Not found', { status: 404 }));
     if (found.username !== parsed.username)
       return moved(event, `/users/${found.username}${parsed.rest === '/' ? '' : encode(parsed.rest)}${event.url.search}`);
@@ -140,7 +148,7 @@ export const handle: Handle = async ({ event, resolve }) => {
     // Bean Conqueror's calls name their account in the Basic username; the route still checks the key.
     if (UPLOAD_PATHS.includes(pathname)) {
       const name = basicUsername(event.request.headers.get('authorization'));
-      const acct = name ? findByUsername(shared, name) : null;
+      const acct = name ? findByUsernameOrHeld(shared, name) : null;
       if (acct?.status === 'active') accountId = acct.id;
     }
   }

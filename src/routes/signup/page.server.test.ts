@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 process.env.SESSION_SECRET = 'test-secret';
 
 import { getSharedDb, resetSharedDbForTests, setSetting } from '#lib/server/sharedDb.ts';
-import { createAccount, findByUsername } from '#lib/server/accounts.ts';
+import { createAccount, findByUsername, renameAccount } from '#lib/server/accounts.ts';
 import { consumeLink, createLink } from '#lib/server/links.ts';
 import { signValue } from '#lib/server/signedCookie.ts';
 import { actions, load } from './+page.server';
@@ -59,6 +59,11 @@ describe('password signup with an invite', () => {
     expect((await post({ invite: t, username: 'login', password: GOOD, password2: GOOD })).result).toMatchObject({
       data: { error: 'That name is reserved' }
     });
+  });
+  it('refuses a name another account holds after a rename', async () => {
+    const db = getSharedDb();
+    renameAccount(db, createAccount(db, { username: 'oldname', role: 'user' }).id, 'newname');
+    expect((await post({ invite: invite(), username: 'oldname', password: GOOD, password2: GOOD })).result).toMatchObject({ data: { error: 'That name is taken' } });
   });
   it('refuses a short or mismatched password', async () => {
     const t = invite();
