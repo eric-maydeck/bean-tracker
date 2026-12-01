@@ -203,6 +203,14 @@ describe('handle: sessions', () => {
     expect(await refused('/users/u-priv/account')).toBe(403);
   });
 
+  it('endpoints that skip the layout load refuse a blocked section themselves', async () => {
+    const routes = 'src/routes/users/[username]';
+    for (const [file, params] of [['recaps/[year]/card/[slide].png', { year: '2020', slide: 'x' }], ['coffees/[slug]/go', { slug: 'x' }], ['shots/[id]', { id: 'x' }]] as const) {
+      const { GET } = await import(/* @vite-ignore */ `./routes/users/[username]/${file}/+server.ts`);
+      await expect(Promise.resolve().then(() => GET({ params, url: new URL('http://localhost/'), locals: { sectionBlocked: true } })), `${routes}/${file}`).rejects.toMatchObject({ status: 403 });
+    }
+  });
+
   it('runs inside the url account; account-less pages run with none; uploads use the Basic username', async () => {
     seen.length = 0;
     setTestAccount(null);

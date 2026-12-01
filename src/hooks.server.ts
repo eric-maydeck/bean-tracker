@@ -115,6 +115,7 @@ export const handle: Handle = async ({ event, resolve }) => {
     if (READ.includes(event.request.method)) {
       const section = sectionOf(parsed.rest.replace(/\/__data\.json$/, ''));
       if (section === 'owner-only' ? !event.locals.canEdit : section !== 'public' && !visible.has(section)) {
+        // A client-side nav to a hidden section gets a refused __data.json, so the browser does a full reload to the 403 page: intentional (fail closed).
         // A page document is refused by the layout load (error(403)) so the site's error page renders; data and API requests are refused here.
         if (/\/__data\.json$|^\/api\//.test(parsed.rest)) return refuse(event, 'This section is private');
         event.locals.sectionBlocked = true;

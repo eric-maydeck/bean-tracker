@@ -31,6 +31,13 @@ describe('conventions', () => {
       expect(RESERVED_USERNAMES).toContain(n);
   });
 
+  it('page endpoints under users/[username] refuse a blocked section (they skip the layout load)', () => {
+    const root = 'src/routes/users/[username]';
+    const missing = walk(root, (f) => f.endsWith('/+server.ts') && !f.startsWith(`${root}/api/`) && !f.startsWith(`${root}/img/`))
+      .filter((f) => !readFileSync(f, 'utf8').includes('sectionBlocked'));
+    expect(missing).toEqual([]);
+  });
+
   it('no root-absolute per-account path literals in src (use at(home, path))', () => {
     const re = new RegExp(`['"\`]/(${MOVED.join('|')})(\\b|/|\\?)`);
     const skip = ['accountRoute.ts', 'paths.ts'];
