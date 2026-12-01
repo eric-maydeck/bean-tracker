@@ -1,7 +1,9 @@
 // Husky pre-push gate: typecheck + unit tests for the pushed diff. Docs-only pushes run nothing.
 // UI tests are not run here: CI runs them per PR and gates releases (ui-full).
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
+import { parseGuide } from '../src/lib/help.ts';
+import { missingDocs } from './docsCoverage.ts';
 
 const ZERO = /^0+$/;
 const lines = (stdin: string) => stdin.split('\n').map((l) => l.trim().split(/\s+/)).filter((p) => p.length === 4);
@@ -39,4 +41,9 @@ if (import.meta.main) {
       process.exit(code);
     }
   }
+  // The CI docs check needs the PR body, which a push can't see: warn here, so the PR is opened with the line already in it.
+  const branch = spawnSync('git', ['diff', '--name-only', 'origin/main...HEAD'], { encoding: 'utf8' }).stdout.split('\n').filter(Boolean);
+  const guides = readdirSync('docs/guide').filter((f) => f.endsWith('.md')).map((f) => parseGuide(f.slice(0, -3), readFileSync(`docs/guide/${f}`, 'utf8')));
+  for (const m of missingDocs(branch, guides))
+    console.warn(`\npre-push: ${m.page} covers ${m.files.join(', ')}. Update it, or the PR body needs a line starting "docs: none" (a reason after it is fine).`);
 }

@@ -3,7 +3,8 @@
 // covers `src/routes/coffees/[slug]/+page.svelte` too. #153 (pages moving under /users/[username]) must update the covers entries.
 import type { Guide } from '../src/lib/help.ts';
 
-export const NO_DOCS = /^docs: none\s*$/m; // a line in the PR body opts out
+// A line in the PR body opts out, bare or with a reason after a dash, colon or paren (`docs: none (bug fix)`).
+export const NO_DOCS = /^docs: none\s*(?:[-—:(].*)?$/m;
 
 // The guide pages that should have changed but did not, each with the .svelte files that call for it.
 export function missingDocs(changed: string[], guides: Guide[], prBody = ''): { page: string; files: string[] }[] {
