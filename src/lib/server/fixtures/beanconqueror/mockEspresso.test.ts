@@ -418,11 +418,13 @@ describe('mock espresso export, determinism and reader', () => {
     expect(JSON.stringify(a)).toBe(JSON.stringify(b));
     expect(JSON.stringify(a)).not.toBe(JSON.stringify(c));
   });
-  it('is read and imported by the current reader (Beans_N beans are #186)', async () => {
+  it('is read and imported by the current reader', async () => {
     const zip = await zipOf(small.out.zipFiles);
     const parsed = parseBeanConquerorJson(await readBeanConquerorZip(zip));
     expect(parsed.brews.length).toBe(330);
-    expect(parsed.beans.length).toBe(100);
+    expect(parsed.beans.length).toBe(small.beans.length);
+    const ids = new Set(parsed.beans.map((b) => b.id));
+    expect(parsed.brews.filter((b) => b.beanId == null && small.brews.some((r) => r.config.uuid === b.bcUuid && ids.has(r.bean))).length).toBe(0);
     const db = createDb(':memory:');
     importBeanConquerorData(db, parsed);
     expect((db.prepare('SELECT COUNT(*) n FROM beanconqueror_brews').get() as { n: number }).n).toBe(330);
