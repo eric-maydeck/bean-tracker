@@ -2,7 +2,9 @@ import { test, expect, type Page } from '@playwright/test';
 import { u } from './fixtures';
 import { TABS } from '../../src/lib/insightsUrl';
 import { waitReady } from './ready';
-import { EMPTY_RECOVERY, signIn } from './totp';
+import { EMPTY_RECOVERY, signIn, uiSharedDbPath } from './totp';
+import { checkLayout } from './checkLayout';
+import { DatabaseSync } from 'node:sqlite';
 
 // Every page route on a brand-new empty database (second webServer in playwright.config.ts): signed out
 // and signed in, nothing may crash or hit the error page. /api, /img, /s and /preview.png are not pages.
@@ -33,4 +35,21 @@ test('every page renders on an empty database, signed out', async ({ page }) => 
 test('every page renders on an empty database, signed in', async ({ page }) => {
   await signIn(page, EMPTY_RECOVERY);
   await visitAll(page);
+});
+
+// A new account is Private: a signed-out visit to any of its sections says so (403), and the page still has the site shell.
+test('private account section is hidden from a visitor', async ({ page }) => {
+  const db = new DatabaseSync(uiSharedDbPath('empty'));
+  try {
+    db.prepare(`INSERT OR IGNORE INTO accounts (username, role, created_at) VALUES ('hush', 'user', ?)`).run(Date.now());
+  } finally {
+    db.close();
+  }
+  for (const path of ['/users/hush/coffees', '/users/hush/stats?tab=gear']) {
+    const res = await page.goto(path, { waitUntil: 'load' });
+    expect(res?.status(), path).toBe(403);
+    await waitReady(page);
+    await expect(page.getByRole('heading', { name: 'This section is private' })).toBeVisible();
+    await checkLayout(page);
+  }
 });

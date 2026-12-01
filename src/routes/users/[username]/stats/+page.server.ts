@@ -244,7 +244,7 @@ export const load: PageServerLoad = ({ url, locals, params }) => {
       }) : null,
     // The Your gear panel: the same all-time call as /gear, so it agrees with that page whatever the Period.
     gearPanel: s.tab === 'gear' ? gearPanel(trophyCase(everyBrew, gearArchive(db), today, { ratings: 'current', scored: onceDialed(everyBrew, dialIn) }, getGearDetails(db))) : null,
-    recaps: s.tab === 'recaps' ? recapTiles(db, today, canSeePrivate, period) : null,
+    recaps: s.tab === 'recaps' && (locals?.target?.visible.has('recaps') ?? true) ? recapTiles(db, today, canSeePrivate, period) : null,
     // The last-brews and finished-bags lists show every coffee and its rating, whatever the Caffeine filter says.
     recent: s.tab === 'overview' ? recent(ownBrews, cafBags, 50, { all: everyBrew, dialIn, day: (d) => formatDay(d, canEdit ? getDateFormat(db) : DEFAULT_DATE_FORMAT), extra: (b, g) => recentExtra(db, b, g) }) : null,
     rightNow: now,

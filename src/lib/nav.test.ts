@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAIN_ROWS, PHONE_BAR, isCurrent, panelFor, pendingStatsTab, statsGroups, statsTabOf, statsViewHref, icon } from './nav';
+import { MAIN_ROWS, rowsFor, PHONE_BAR, isCurrent, panelFor, pendingStatsTab, statsGroups, statsTabOf, statsViewHref, icon } from './nav';
 
 describe('nav model', () => {
   it('statsTabOf reads the view case-insensitively; none or unknown is Overview', () => {
@@ -47,4 +47,12 @@ describe('nav model', () => {
     expect(icon(gear, true)).toBe('gear-fill');
     expect(icon(gear, false)).toBe('gear');
   });
+});
+
+describe('rowsFor', () => {
+  it('drops rows of hidden sections, Coffees section takes On Deck and Subscriptions along', () => {
+    const labels = rowsFor(['stats', 'water']).map((r) => r.label);
+    expect(labels).toEqual(['Stats', 'Water']);
+  });
+  it('keeps every row when visible is absent', () => expect(rowsFor(undefined)).toEqual(MAIN_ROWS));
 });

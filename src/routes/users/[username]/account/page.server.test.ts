@@ -425,3 +425,31 @@ describe('account security block', () => {
     expect((e as unknown as { deleted: string[] }).deleted).toEqual(['bt_session']);
   });
 });
+
+describe('?/visibility', () => {
+  const vis = (fields: [string, string][], acct = user2(), canEdit = true) => {
+    const body = new FormData();
+    for (const [k, v] of fields) body.append(k, v);
+    return { locals: { canEdit, account: acct }, request: new Request('http://localhost/account', { method: 'POST', body }) } as never;
+  };
+  const saved = () => getAccount(getSharedDb(), user2().id)!;
+
+  it('saves visibility and the checked sections, kept while Private', async () => {
+    expect(await actions.visibility(vis([['visibility', 'public'], ['section', 'stats'], ['section', 'gear']]))).toEqual({ visSaved: true });
+    expect(saved()).toMatchObject({ visibility: 'public', publicSections: 'stats,gear' });
+    await actions.visibility(vis([['visibility', 'private'], ['section', 'stats'], ['section', 'gear']]));
+    expect(saved()).toMatchObject({ visibility: 'private', publicSections: 'stats,gear' });
+    expect((load(event(true)) as unknown as { visibility: string; publicSections: string[] })).toMatchObject({ visibility: 'private', publicSections: ['stats', 'gear'] });
+  });
+
+  it('rejects unknown keys and a bad visibility, keeping the old values', async () => {
+    for (const f of [[['visibility', 'public'], ['section', 'admin']], [['visibility', 'friends']]] as [string, string][][]) {
+      expect(failure(await actions.visibility(vis(f)))?.status).toBe(400);
+    }
+    expect(saved()).toMatchObject({ visibility: 'private', publicSections: 'stats,gear' });
+  });
+
+  it('is 401 signed out', async () => {
+    await expect(actions.visibility(vis([['visibility', 'public']], null as never, false))).rejects.toMatchObject({ status: 401 });
+  });
+});

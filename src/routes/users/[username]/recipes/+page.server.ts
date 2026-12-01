@@ -117,12 +117,12 @@ export function _loadRecipes({ locals, url, params }: { locals: App.Locals; url:
       };
   }
 
-  // ?brewnow=<recipe slug>: the open coffees to brew it with (an unknown slug is ignored). Counts only, never brew notes.
+  // ?brewnow=<recipe slug>: the open coffees to brew it with (an unknown slug is ignored; none while the Coffees section is hidden from the viewer). Counts only, never brew notes.
   let brewNow: {
     slug: string; name: string; description: string; timeline: ReturnType<typeof recipeTimeline>;
     coffees: { slug: string; name: string; roaster: string; image: ReturnType<typeof coffeeImage>; brews: number; avg: number | null; best: boolean; status: string; gramsLeft: number | null; id: number; urgency: number | null }[];
   } | null = null;
-  const pick = view.brewnow ? recipes.find((r) => r.slug === view.brewnow) : undefined;
+  const pick = view.brewnow && (locals.target?.visible.has('coffees') ?? true) ? recipes.find((r) => r.slug === view.brewnow) : undefined;
   if (pick) {
     const key = (roaster: string, name: string) => `${roaster.trim().toLowerCase()}\n${name.trim().toLowerCase()}`;
     const mine = new Map<string, { n: number; rated: number[]; best: boolean }>();

@@ -123,6 +123,8 @@ describe('recipes page', () => {
     expect(backlog.brewNow.coffees.map((c: { name: string; status: string }) => [c.name, c.status])).toEqual([['Backlog One', 'backlog']]); // only when asked
     expect(backlog.view).toMatchObject({ bnstatus: 'backlog', bnq: 'x' });
     expect((load(event(false, '?brewnow=gone')) as Data).brewNow).toBeNull();
+    const hidden = { ...(event(false, `?brewnow=${slug}`) as object), locals: { canEdit: false, target: { visible: new Set(['recipes']) } } } as never;
+    expect((load(hidden) as Data).brewNow, 'no picker while coffees are hidden').toBeNull();
     expect((load(event(false)) as Data).brewNow).toBeNull();
     db.prepare(`DELETE FROM brew_recipe_matches WHERE recipe_id = ?`).run(id);
     db.prepare(`DELETE FROM beanconqueror_brews WHERE bean_id LIKE 'pb%'`).run();

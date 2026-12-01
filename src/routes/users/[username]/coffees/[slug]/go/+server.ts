@@ -7,7 +7,8 @@ import { creditFor } from '#lib/imageCredit.ts';
 import { goTarget } from '#lib/server/goLink.ts';
 
 // Public, like the coffee page. Only ever redirects to a URL stored on this coffee (or its roaster's website).
-export const GET: RequestHandler = async ({ params, url }) => {
+export const GET: RequestHandler = async ({ params, url, locals }) => {
+  if (locals?.sectionBlocked) error(403, 'This section is private'); // endpoints skip the layout load, so each checks the hook's flag
   const db = getDb();
   const coffee = getCoffeeBySlug(db, params.slug);
   if (!coffee) error(404, 'Coffee not found');

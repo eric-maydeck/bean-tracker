@@ -1,30 +1,31 @@
 <script lang="ts">
   import { page } from '$app/state';
-  import { at } from '#lib/paths.ts';
+  import { at, linkable } from '#lib/paths.ts';
   import type { RecapTileData } from '#lib/server/recaps/recap.ts';
   import { glue } from '#lib/unitGap.ts';
   import CoffeeName from '#lib/components/CoffeeName.svelte';
   const home = $derived(page.data.home);
 
   let { tile }: { tile: RecapTileData } = $props();
+  const open = $derived(linkable(page.data.visible, tile.href)); // a hidden Recaps section: the tile shows, without the link
   // Dark ink on the light tones (as Slide.svelte), cream text on the rest.
   const ink = $derived(['sun', 'amber', 'cream'].includes(tile.tone) ? '#2b211b' : '#faf7f2');
 </script>
 
-<a class="recap-tile" href={at(home, tile.href)} style:--bg="var(--t-{tile.tone})" style:--fg={ink}>
+<svelte:element this={open ? 'a' : 'div'} class="recap-tile" class:static={!open} href={open ? at(home, tile.href) : undefined} style:--bg="var(--t-{tile.tone})" style:--fg={ink}>
   <header><h2>{tile.year}</h2>{#if tile.preview}<span class="badge">Preview</span>{/if}</header>
   <ul>
     {#each tile.headlines as h (h.label)}
       <li><b class:long={h.big.length > 7}><span class="fit" style:--w={Math.max(1, ...h.big.split(/\s+/).map((w) => w.length))}><CoffeeName text={glue(h.big)} /></span></b><span>{h.label}</span></li>
     {/each}
   </ul>
-  <span class="open">Open the recap <span aria-hidden="true">→</span></span>
-</a>
+  {#if open}<span class="open">Open the recap <span aria-hidden="true">→</span></span>{/if}
+</svelte:element>
 
 <style>
   .recap-tile { display: flex; flex-direction: column; justify-content: space-between; gap: 18px; padding: 20px; min-height: 260px; border-radius: 16px;
     background: var(--bg); color: var(--fg); text-decoration: none; box-sizing: border-box; }
-  .recap-tile:hover { filter: brightness(1.08); }
+  .recap-tile:not(.static):hover { filter: brightness(1.08); }
   .recap-tile:focus-visible { outline: 3px solid var(--color-accent); outline-offset: 2px; }
   header { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
   h2 { font-family: var(--font-display); font-size: clamp(2.4rem, 8cqi, 3.6rem); line-height: 0.9; letter-spacing: -0.035em; margin: 0; }

@@ -61,6 +61,8 @@ describe('/stats load', () => {
     expect(hasRecaps(getDb(), today, false)).toBe(true);
     expect(run('?tab=recaps&range=all')).toMatchObject({ recaps: [{ year: 2020, preview: false }] });
     expect(run('?tab=recaps&range=2024-01-01..2024-02-01')).toMatchObject({ recaps: [] });
+    const hidden = load({ url: new URL('http://localhost/stats?tab=recaps&range=all'), params: { username: 'tester' }, locals: { target: { visible: new Set(['stats']) } } } as never) as any;
+    expect(hidden.recaps, 'recaps hidden: the Stats tab carries no recap data').toBeNull();
   });
 
   it('reads the URL and counts the period', () => {

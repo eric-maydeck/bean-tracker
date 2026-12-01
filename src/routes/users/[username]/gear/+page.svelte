@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { R, linkable } from '#lib/paths.ts';
   import { page } from '$app/state';
   import { afterNavigate } from '$app/navigation';
   import PreviewMeta from '#lib/components/PreviewMeta.svelte';
@@ -31,7 +32,7 @@
 <PreviewMeta preview={current ? gearPreview(current) : gearsPreview(data.trophies)} />
 
 <h1>Gear</h1>
-<p><a href="{home}/stats?tab=gear">Charts and ratings for your gear on Stats →</a></p>
+{#if linkable(page.data.visible, R.stats)}<p><a href="{home}/stats?tab=gear">Charts and ratings for your gear on Stats →</a></p>{/if}
 
 {#if data.doubleFilter}
   <p class="text-muted">{data.doubleFilter.brews} {data.doubleFilter.brews === 1 ? 'brew has' : 'brews have'} two filters ticked{#if data.doubleFilter.firstKey}: <a href="{home}/gear?card={data.doubleFilter.firstKey}">check each tool's kind</a>{/if}</p>

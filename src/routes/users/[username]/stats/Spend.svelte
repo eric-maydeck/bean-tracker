@@ -8,7 +8,8 @@
 </script>
 
 <script lang="ts">
-  import { R } from '#lib/paths.ts';
+  import { page } from '$app/state';
+  import { R, linkable } from '#lib/paths.ts';
   import type { Snippet } from 'svelte';
   import { useEmptyLine } from './coffeeNote';
   import type { InsightsUrlState, RcCol, SpendSeries, Top } from '#lib/insightsUrl.ts';
@@ -130,7 +131,7 @@
                 <li class="board-row">
                   <span class="rank">{i + 1}</span>
                   <span class="who">
-                    {#if p.slug}<a href={link(`${R.coffees}/${p.slug}`)}><CoffeeName text={p.name} /></a>{:else}<span class="name"><CoffeeName text={p.name} /></span>{/if}
+                    {#if p.slug && linkable(page.data.visible, R.coffees)}<a href={link(`${R.coffees}/${p.slug}`)}><CoffeeName text={p.name} /></a>{:else}<span class="name"><CoffeeName text={p.name} /></span>{/if}
                     <small>{p.roaster}</small>
                   </span>
                   <span class="val">{usd(p.ppg)}/g · {p.mean.toFixed(1)}</span>
@@ -177,7 +178,7 @@
     {#if t.plans.rows.length}
       <PlanPanel p={t.plans} {link} />
     {:else}
-      <p class="hl-empty">{emptyLine('No subscriptions yet.')} <a href={link(R.subscriptions)}>Manage plans</a></p>
+      <p class="hl-empty">{emptyLine('No subscriptions yet.')} {#if linkable(page.data.visible, R.subscriptions)}<a href={link(R.subscriptions)}>Manage plans</a>{/if}</p>
     {/if}
   </section>
 {/if}

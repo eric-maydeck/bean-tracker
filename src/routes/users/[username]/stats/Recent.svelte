@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { R, linkable } from '#lib/paths.ts';
   import { page } from '$app/state';
   import { formatDate } from '#lib/formatDate.ts';
   import { RATING_MAX } from '#lib/rating.ts';
@@ -24,7 +25,7 @@
 
 {#snippet who(name: string, slug: string | null, sub: string)}
   <span class="who" use:truncTip={`${name} · ${sub}`}>
-    {#if slug}<a href="{home}/coffees/{slug}"><CoffeeName {name} /></a>{:else}<span class="name"><CoffeeName {name} /></span>{/if}
+    {#if slug && linkable(page.data.visible, R.coffees)}<a href="{home}/coffees/{slug}"><CoffeeName {name} /></a>{:else}<span class="name"><CoffeeName {name} /></span>{/if}
     <small>{sub}</small>
   </span>
 {/snippet}

@@ -20,6 +20,8 @@
 </script>
 
 <script lang="ts">
+  import { page } from '$app/state';
+  import { linkable } from '#lib/paths.ts';
   import { formatDate } from '#lib/formatDate.ts';
   import { unitGap } from '#lib/unitGap.ts';
   import WholeNote from './WholeNote.svelte';
@@ -117,7 +119,7 @@
 {/snippet}
 
 <!-- Holders are coffees, brews, roasters, gear or dates: `text` colors only the coffee names in them. -->
-{#snippet link(h: Holder)}{#if h.href}<a href={into(h.href)}><CoffeeName text={name(h)} /></a>{:else}<CoffeeName text={name(h)} />{/if}{/snippet}
+{#snippet link(h: Holder)}{#if h.href && linkable(page.data.visible, h.href)}<a href={into(h.href)}><CoffeeName text={name(h)} /></a>{:else}<CoffeeName text={name(h)} />{/if}{/snippet}
 
 {#snippet holderLine(q: string, p: RecordPick, fmt: Fmt)}
   <span class="hl-line" use:full>{q}: {plain(p, fmt)} · {@render link(p.holder)}</span>
@@ -127,7 +129,7 @@
 {#snippet tipList(id: string, head: string | null, rows: { name: string; side: string; href?: string }[])}
   <div class="mode-tip tip-list" id={id} popover onbeforetoggle={placeTip}>
     {#if head}<strong class="tip-title"><CoffeeName text={head} /></strong>{/if}
-    <ul>{#each rows as row, i (i)}<li><span>{#if row.href}<a href={into(row.href)}><CoffeeName text={row.name} /></a>{:else}<CoffeeName text={row.name} />{/if}</span>{#if row.side}<small>{row.side}</small>{/if}</li>{/each}</ul>
+    <ul>{#each rows as row, i (i)}<li><span>{#if row.href && linkable(page.data.visible, row.href)}<a href={into(row.href)}><CoffeeName text={row.name} /></a>{:else}<CoffeeName text={row.name} />{/if}</span>{#if row.side}<small>{row.side}</small>{/if}</li>{/each}</ul>
   </div>
 {/snippet}
 
@@ -192,7 +194,7 @@
         <span class="rank">{i + 1}</span>
         <span class="top-rating">{row.score.toFixed(1)}</span>
         <span class="who">
-          {#if row.holder.href}<a href={into(row.holder.href)} use:fit><CoffeeName text={row.holder.label} /></a>{:else}<span use:fit><CoffeeName text={row.holder.label} /></span>{/if}
+          {#if row.holder.href && linkable(page.data.visible, row.holder.href)}<a href={into(row.holder.href)} use:fit><CoffeeName text={row.holder.label} /></a>{:else}<span use:fit><CoffeeName text={row.holder.label} /></span>{/if}
           <small use:fit><CoffeeName text={row.line} /></small>
 
           {#if row.like}<LikeLine like={row.like} />{/if}

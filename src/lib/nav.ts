@@ -1,6 +1,6 @@
 // Plain tsc can't read types from .svelte files; svelte-check still checks these names against Icon's.
 type NavIcon = 'coffee' | 'list-checks' | 'arrows-clockwise' | 'chart-bar' | 'gear' | 'drop' | 'book-open' | 'dice';
-import { R, inAccount } from '#lib/paths.ts';
+import { R, inAccount, linkable } from '#lib/paths.ts';
 import { TAB_GROUPS, TABS, type Tab } from '#lib/insightsUrl.ts';
 
 export type NavRow = { href: string; label: string; icon: NavIcon; bar?: string; children?: 'stats' };
@@ -15,6 +15,9 @@ export const MAIN_ROWS: readonly NavRow[] = [
   { href: R.water, label: 'Water', icon: 'drop' },
   { href: R.recipes, label: 'Recipes', icon: 'book-open' }
 ];
+
+// The rows a viewer can open: a hidden section's row is dropped (visible absent = all, off /users pages).
+export const rowsFor = (visible: readonly string[] | undefined): NavRow[] => MAIN_ROWS.filter((r) => linkable(visible, r.href));
 
 // The phone bottom bar's page slots (Menu is rendered separately; Account and Sign in live in the drawer).
 export const PHONE_BAR: readonly string[] = [R.coffees, R.onDeck, R.pick, R.stats];

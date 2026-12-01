@@ -1,6 +1,6 @@
 <script lang="ts">
   import { page } from '$app/state';
-  import { at } from '#lib/paths.ts';
+  import { at, linkable } from '#lib/paths.ts';
   import LikeLine from './LikeLine.svelte';
   import { useEmptyLine } from './coffeeNote';
   import type { InsightsUrlState, InsightsView } from '#lib/insightsUrl.ts';
@@ -300,7 +300,7 @@
           <li class="board-row" class:liked={r.like} class:small-sample={r.sample.small}>
             <span class="rank">{i + 1}</span>
             <span class="who">
-              {#if r.href}<a href={at(home, r.href)}><CoffeeName text={r.label} /></a>{:else}<span class="name"><CoffeeName text={r.label} /></span>{/if}
+              {#if r.href && linkable(page.data.visible, r.href)}<a href={at(home, r.href)}><CoffeeName text={r.label} /></a>{:else}<span class="name"><CoffeeName text={r.label} /></span>{/if}
 
               <!-- A twin's tag ("roasted May 5") leads the sub line, so the ellipsis never hides it. -->
               <span class="who-line"><small>{[r.tag, r.sub, r.usual].filter(Boolean).join(' · ')}</small>{#if r.sample.small}<SampleNote s={r.sample} />{/if}</span>

@@ -20,3 +20,18 @@ export function inAccount(pathname: string): string {
   const m = /^\/users\/[^/]+(\/.*)?$/.exec(pathname);
   return m ? (m[1] ?? '/') : pathname;
 }
+
+export type Section = 'coffees' | 'stats' | 'recaps' | 'recipes' | 'water' | 'gear' | 'pick';
+
+/** The section each first path segment belongs to (also `api/<seg>`); segments not listed are owner-only or public. */
+export const SECTION_OF: Record<string, Section> = {
+  coffees: 'coffees', 'on-deck': 'coffees', subscriptions: 'coffees', shots: 'coffees',
+  stats: 'stats', recaps: 'recaps', recipes: 'recipes', water: 'water', gear: 'gear', pick: 'pick'
+};
+
+/** Whether a link to `path` (account-relative or under /users/<name>) may be shown: `visible` absent (off /users pages) means all. */
+export function linkable(visible: readonly string[] | undefined, path: string | null | undefined): boolean {
+  if (!visible || !path) return true;
+  const section = SECTION_OF[inAccount(path).split(/[/?#]/).filter(Boolean)[0]];
+  return !section || visible.includes(section);
+}

@@ -3,9 +3,9 @@
   import { enhance } from '$app/forms';
   import { onMount, tick, untrack } from 'svelte';
   import Icon from '#lib/components/Icon.svelte';
-  import { MAIN_ROWS, PHONE_BAR, isCurrent, panelFor, pendingStatsTab, statsGroups, statsTabOf, statsViewHref, icon } from '#lib/nav.ts';
+  import { MAIN_ROWS, PHONE_BAR, rowsFor, isCurrent, panelFor, pendingStatsTab, statsGroups, statsTabOf, statsViewHref, icon } from '#lib/nav.ts';
   import { TAB_LABEL, statsTabHref, type Tab } from '#lib/insightsUrl.ts';
-  import { R, at, inAccount } from '#lib/paths.ts';
+  import { R, at, inAccount, linkable } from '#lib/paths.ts';
   import { INSIGHTS_STORAGE_KEY, loadInsightsState, withoutDeepLinks } from '#lib/insightsMemory.ts';
 
   let { canEdit, signedIn, unread, theme, navPref, recapsTab, helpNav, onTheme, onAlerts }: {
@@ -21,6 +21,7 @@
   let ready = $state(false); // motion only after first paint, so landing on /stats doesn't animate
 
   const home = $derived(page.data.home);
+  const rows = $derived(rowsFor(page.data.visible));
   // The path below the account (/users/<name>/stats -> /stats); a derived dedupes: query-only changes don't re-run the effect below.
   const pathname = $derived(inAccount(page.url.pathname));
   const onStats = $derived(pathname === R.stats);
@@ -30,7 +31,7 @@
   $effect(() => { const p = panelFor(pathname); drilled = p !== 'main'; if (p !== 'main') sub = p; });
 
   const shownTab = $derived(pendingStatsTab(navigating.to?.url) ?? (onStats ? statsTabOf(page.url) : null));
-  const groups = $derived(statsGroups(recapsTab || shownTab === 'recaps'));
+  const groups = $derived(statsGroups((recapsTab || shownTab === 'recaps') && linkable(page.data.visible, R.recaps)));
   const onLogin = $derived(pathname === '/login');
   const onAccount = $derived(isCurrent(R.account, pathname));
   const onHelp = $derived(isCurrent('/help', pathname));
@@ -138,7 +139,7 @@
   <div class="clip">
     <div class="track" class:drilled class:anim={ready}>
       <div class="nav-panel panel-main" data-panel="main" role="group" aria-label="Main menu">
-        {#each MAIN_ROWS as row (row.href)}
+        {#each rows as row (row.href)}
           {@const on = here(row)}
           {#if row.children}
             <button type="button" class="nav-row nav-drill" data-drill="stats" class:contains-current={on} data-tip={row.label}
@@ -212,7 +213,7 @@
 </nav>
 
 <nav class="phone-bar" aria-label="Primary">
-  {#each PHONE_BAR as href (href)}
+  {#each PHONE_BAR.filter((h) => rows.some((r) => r.href === h)) as href (href)}
     {@const row = MAIN_ROWS.find((r) => r.href === href)!}
     {@const on = here(row)}
     <a href={at(home, href)} class:on aria-current={on ? 'page' : undefined} onclick={keepsUrl(href) ? keepUrl : undefined}><Icon name={icon(row, on)} /><span>{row.bar ?? row.label}</span></a>

@@ -1,7 +1,7 @@
 import type { RequestEvent } from '@sveltejs/kit';
 import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
 import { R } from '#lib/paths.ts';
-import { basicUsername, legacyTarget, parseAccountPath } from '#lib/server/accountRoute.ts';
+import { basicUsername, legacyTarget, parseAccountPath, sectionOf } from '#lib/server/accountRoute.ts';
 import { findByUsername, ownerUsername } from '#lib/server/accounts.ts';
 import { bodyTooLarge, crossSiteBlocked, SECURITY_HEADERS } from '#lib/server/csrf.ts';
 import { SESSION_COOKIE_NAME } from '#lib/server/auth.ts';
@@ -14,6 +14,7 @@ import { signPreviewUrls } from '#lib/server/previewCard.ts';
 import { queueFillMissing } from '#lib/server/imageFills.ts';
 import { queueReadings } from '#lib/server/pourReadings.ts';
 import { rewriteStoredPathsAtBoot } from '#lib/server/legacyPaths.ts';
+import { visibleSections } from '#lib/server/visibility.ts';
 import { backfillRoasterWebsites } from '#lib/server/roasterWebsites.ts';
 
 // Backdrop fills for images that have none yet (saved before fills existed,
@@ -104,11 +105,25 @@ export const handle: Handle = async ({ event, resolve }) => {
       return moved(event, `/users/${found.username}${parsed.rest === '/' ? '' : encode(parsed.rest)}${event.url.search}`);
     const mine = event.locals.account?.id === found.id;
     const role = event.locals.account?.role;
-    event.locals.target = { id: found.id, username: found.username };
     event.locals.canEdit = mine;
     event.locals.canSeePrivate = mine || role === 'owner' || role === 'admin';
+    const visible = visibleSections(found, event.locals);
+    event.locals.target = { id: found.id, username: found.username, visible };
     // Write gate: every non-read method under /users/<x>/ needs the target's own session, before anything resolves.
     if (!READ.includes(event.request.method) && !event.locals.canEdit) return refuse(event, 'Sign in as this account to make changes');
+    // Read gate: the one place a section's visibility is enforced. __data.json is gated by its page's path; anything unknown fails closed.
+    if (READ.includes(event.request.method)) {
+      const section = sectionOf(parsed.rest.replace(/\/__data\.json$/, ''));
+      if (section === 'owner-only' ? !event.locals.canEdit : section !== 'public' && !visible.has(section)) {
+        // A client-side nav to a hidden section gets a refused __data.json, so the browser does a full reload to the 403 page: intentional (fail closed).
+        // A page document is refused by the layout load (error(403)) so the site's error page renders; data and API requests are refused here.
+        if (/\/__data\.json$|^\/api\//.test(parsed.rest)) return refuse(event, 'This section is private');
+        // Signed out on an owner-only page (account): sign in first, then come back.
+        if (/^\/account(\/|$)/.test(parsed.rest) && !event.locals.account)
+          return secured(new Response(null, { status: 303, headers: { location: `/login?redirectTo=${encodeURIComponent(pathname + event.url.search)}` } }));
+        event.locals.sectionBlocked = true;
+      }
+    }
     accountId = found.id;
   } else {
     // Old /account(/...) depends on who is signed in, so it never gets a cacheable 301: signed in → your own (302/307),

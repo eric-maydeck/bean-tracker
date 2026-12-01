@@ -32,6 +32,8 @@ import { discoverGroups, listRecipes } from '#lib/server/recipes.ts';
 import { uploadStatus } from '#lib/server/visualizerUpload.ts';
 import { getSharedDb } from '#lib/server/sharedDb.ts';
 import { getAccount, newToken, updateAccount } from '#lib/server/accounts.ts';
+import { SECTIONS, setVisibility } from '#lib/server/visibility.ts';
+import type { Section } from '#lib/server/accountRoute.ts';
 
 // Matches the "Showing top N of M" treatment elsewhere: a real export can have a couple hundred
 // unmatched beans, and rendering every one buries the rest of the page.
@@ -66,6 +68,7 @@ export const load: PageServerLoad = ({ locals, url, params }) => {
   const owner = getAccount(getSharedDb(), locals.account.id); // canEdit: the signed-in account is the page's account
   // Without ORIGIN, adapter-node builds url.origin from the Host header, so each domain shows its own URL.
   return { owner: true as const, security, status: uploadStatus(db), recipes: { saved: listRecipes(db).length, groups: discoverGroups(db).length }, lastImportedAt: lastImportedAt(db), doses: getBrewDoses(db), ratios: getBrewRatios(db), uploadUrl: url.origin + '/', username: owner?.username ?? null, hasUploadKey: !!owner?.uploadKeyHash,
+    visibility: owner?.visibility ?? 'private', publicSections: (owner?.publicSections ?? '').split(',').filter(Boolean),
     householdSize: getHouseholdSize(db),
     settings: { brewingZone: getBrewingZone(db), displayZone: getDisplayZone(db), dateFormat: getDateFormat(db), defaultCaffeine: getDefaultCaffeine(db) },
     zones: timeZones(getBrewingZone(db), getDisplayZone(db)), // a stored zone Node doesn't list still shows
@@ -115,6 +118,15 @@ export const actions: Actions = {
     if (!a.discordId) return bad('Link Discord before removing the password');
     updateAccount(getSharedDb(), a.id, { passwordHash: null });
     return { secDone: 'Password removed' };
+  },
+  visibility: async ({ request, locals }) => {
+    const a = me(locals);
+    const f = await request.formData();
+    const v = String(f.get('visibility'));
+    const sections = f.getAll('section').map(String);
+    if ((v !== 'public' && v !== 'private') || sections.some((s) => !SECTIONS.includes(s as Section))) return fail(400, { visError: 'Could not save visibility' });
+    setVisibility(getSharedDb(), a.id, v, sections as Section[]);
+    return { visSaved: true as const };
   },
   unlinkDiscord: ({ locals }) => {
     const a = me(locals);

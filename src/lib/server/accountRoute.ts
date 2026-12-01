@@ -1,7 +1,8 @@
 import { getSharedDb } from './sharedDb.ts';
 import { ownerUsername } from './accounts.ts';
+import { SECTION_OF, type Section } from '../paths.ts';
+export type { Section };
 // URL shapes for per-account pages (#153): /users/<name>/…, the old root paths that moved there, and which section a path belongs to.
-export type Section = 'coffees' | 'stats' | 'recaps' | 'recipes' | 'water' | 'gear' | 'pick';
 
 /** First segments (and `api/<x>` forms) that moved under /users/<name>/. */
 export const MOVED: readonly string[] = [
@@ -19,11 +20,6 @@ export function legacyTarget(pathname: string, search: string, owner: string): s
   const hit = MOVED.some((p) => pathname === `/${p}` || pathname.startsWith(`/${p}/`));
   return hit ? `/users/${owner}${pathname}${search}` : null;
 }
-
-const SECTION_OF: Record<string, Section> = {
-  coffees: 'coffees', 'on-deck': 'coffees', subscriptions: 'coffees', shots: 'coffees',
-  stats: 'stats', recaps: 'recaps', recipes: 'recipes', water: 'water', gear: 'gear', pick: 'pick'
-};
 
 /** `rest` is the path below /users/<name>. 'owner-only' = visible only to canEdit; unknown names fail closed. */
 export function sectionOf(rest: string): Section | 'owner-only' | 'public' {

@@ -70,3 +70,10 @@ describe('AiNote footer', () => {
     expect(src).toMatch(/\{#if email\}<span class="fi lk"><a href="mailto:/);
   });
 });
+
+describe('root layout load: blocked section', () => {
+  it('carries none of the account\'s data, only the visible list', async () => {
+    const r = (await (load as any)({ params: {}, locals: { canEdit: false, sectionBlocked: true, target: { id: 1, username: 'a', visible: new Set(['stats']) } }, url: new URL('https://a.test/'), cookies: { get: () => undefined } })) as Record<string, unknown>;
+    expect(r).toMatchObject({ coloredNames: [], recapsTab: false, recapReady: null, alerts: [], visible: ['stats'] });
+  });
+});

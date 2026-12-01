@@ -26,6 +26,7 @@
 </script>
 
 <script lang="ts">
+  import { R, linkable } from '#lib/paths.ts';
   import { page } from '$app/state';
   import { labelTip } from '#lib/components/labelTip.ts';
   import { assignCols, sortAgitation, sortContact } from './pourCols';
@@ -187,7 +188,7 @@
           {@const d = r.stat?.delta ?? null}
           <li>
             <span class="name">
-              {#if r.slug}<a class="nm" href="{home}/recipes/{r.slug}" use:cutTip={r.name}>{r.name}</a>{:else}<span class="nm" use:cutTip={r.name}>{r.name}</span>{/if}
+              {#if r.slug && linkable(page.data.visible, R.recipes)}<a class="nm" href="{home}/recipes/{r.slug}" use:cutTip={r.name}>{r.name}</a>{:else}<span class="nm" use:cutTip={r.name}>{r.name}</span>{/if}
               {#if r.dripper}<span class="sub" use:cutTip={r.dripper}>{r.dripper}</span>{:else}<span class="sub"></span>{/if}
             </span>
             <span class="num">{plural(r.rated, 'rated brew')}</span>

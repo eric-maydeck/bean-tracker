@@ -27,9 +27,9 @@ export const load: LayoutServerLoad = ({ locals, url, cookies, params }) => {
     // The signed-in account's own page (the Account link), whatever account the page shows.
     accountHome: locals.account ? `/users/${locals.account.username}` : null
   };
-  // Pages off /users/<name> have no account: nothing to read, safe defaults.
-  if (!locals.target)
-    return { ...base, lastUpdated: lastDeployed, alerts: [], coloredNames: [] as string[], recapReady: null, recapTone: null, recapsTab: false,
+  // Pages off /users/<name> have no account, and a blocked section (the 403 page) must not ship the account's data: safe defaults.
+  if (!locals.target || locals.sectionBlocked)
+    return { ...base, visible: locals.target ? [...locals.target.visible] : undefined, lastUpdated: lastDeployed, alerts: [], coloredNames: [] as string[], recapReady: null, recapTone: null, recapsTab: false,
       displayZone: resolveDisplayZone({ signedIn: false, setting: 'browser', cookie: cookies.get('tz') ?? null }), dateFormat: DEFAULT_DATE_FORMAT };
   const db = getDb();
   const row = db

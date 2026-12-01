@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { R, linkable } from '#lib/paths.ts';
   import { page as route } from '$app/state';
   const home = $derived(route.data.home);
   import Icon from '#lib/components/Icon.svelte';
@@ -111,7 +112,7 @@
         </div>
         {#if open === c.key && anchors[c.key]}
           <FloatTip anchor={anchors[c.key]!} onclose={st.close}>
-            <StickyTipBody sticky={st} values href="{home}/gear?card={c.key}" linkText="See details on the Gear page"><TipBody tip={tip(c)} /></StickyTipBody>
+            <StickyTipBody sticky={st} values href={linkable(route.data.visible, R.gear) ? `${home}/gear?card=${c.key}` : undefined} linkText="See details on the Gear page"><TipBody tip={tip(c)} /></StickyTipBody>
           </FloatTip>
         {/if}
       </div>
@@ -121,7 +122,7 @@
   </div>
   <div class="go-row">
     <p class="blurb">Browse your drippers, grinders and filters, and see or edit their details, on the Gear page.</p>
-    <a class="button go" href="{home}/gear">Open the Gear page →</a>
+    {#if linkable(route.data.visible, R.gear)}<a class="button go" href="{home}/gear">Open the Gear page →</a>{/if}
   </div>
 </section>
 

@@ -7,7 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { truncate, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ALL_VIEWPORTS, VIEWPORTS } from './viewports';
+import { ALL_VIEWPORTS, TWO_VIEWPORTS, VIEWPORTS } from './viewports';
 import { checkLayout, expectStatRowsFull, expectTipInView } from './checkLayout';
 
 // Saves for real, so it runs last (playwright.config.ts: after perf, which runs
@@ -584,6 +584,47 @@ test('account household: save toasts, Undo restores', { tag: '@stats' }, async (
   await expect.poll(read(`SELECT value FROM app_meta WHERE key = 'household_size'`)).toEqual({ value: size });
 });
 
+// Visibility on Account: Private disables the checkboxes (still checked), a save survives a reload, and the block fits each viewport.
+test('visibility settings: switch, disabled boxes, save keeps values', { tag: '@account' }, async ({ page }) => {
+  const q = readShared(`SELECT visibility, public_sections FROM accounts WHERE username = 'tester'`);
+  const before = (await q()) as { visibility: string; public_sections: string };
+  try {
+    for (const v of VIEWPORTS) {
+      await page.setViewportSize(v.viewport);
+      await gotoReady(page, u('/account'));
+      const panel = page.locator('[data-section="visibility"]');
+      await panel.getByLabel('Public', { exact: true }).check();
+      for (const n of ['Coffees and backlog', 'Stats', 'Recaps', 'Recipes', 'Water', 'Gear', 'Pick for me']) await expect(panel.getByLabel(n)).toBeEnabled();
+      await panel.getByLabel('Coffees and backlog').check();
+      await panel.getByLabel('Stats').check();
+      await panel.getByLabel('Gear').uncheck();
+      await panel.getByLabel('Private', { exact: true }).check();
+      await expect(panel.getByLabel('Stats')).toBeDisabled();
+      await expect(panel.getByLabel('Stats')).toBeChecked();
+      await checkLayout(page);
+      await panel.getByRole('button', { name: 'Save' }).click();
+      await expect.poll(q).toEqual({ visibility: 'private', public_sections: expect.stringContaining('stats') });
+      await reloadReady(page);
+      await expect(panel.getByLabel('Private', { exact: true })).toBeChecked();
+      await expect(panel.getByLabel('Stats')).toBeDisabled();
+      await expect(panel.getByLabel('Stats')).toBeChecked();
+      await expect(panel.getByLabel('Gear')).not.toBeChecked();
+      await panel.getByLabel('Public', { exact: true }).check();
+      await expect(panel.getByLabel('Stats')).toBeEnabled();
+      await panel.getByRole('button', { name: 'Save' }).click();
+      await expect.poll(q).toEqual({ visibility: 'public', public_sections: 'coffees,stats,recaps,recipes,water,pick' }); // everything but the unchecked Gear
+      await reloadReady(page);
+      await expect(panel.getByLabel('Public', { exact: true })).toBeChecked();
+      await expect(panel.getByLabel('Coffees and backlog')).toBeChecked();
+      await checkLayout(page);
+    }
+  } finally {
+    const db = new DatabaseSync(uiSharedDbPath('main'), { timeout: 5000 });
+    db.prepare(`UPDATE accounts SET visibility = ?, public_sections = ? WHERE username = 'tester'`).run(before.visibility, before.public_sections);
+    db.close();
+  }
+});
+
 // Kit 3's enhance navigates to the action URL minus `?/name`, which drops the page's own query: every form passes navigate: false.
 test('enhanced form on a URL with a query stays put: same URL, no history entry', { tag: '@stats' }, async ({ page }) => {
   await gotoReady(page, u('/account?untracked=all'));
@@ -599,6 +640,45 @@ test('enhanced form on a URL with a query stays put: same URL, no history entry'
   await expect(page.getByRole('status').filter({ hasText: 'Undone.' })).toBeVisible();
   await expect(page).toHaveURL(/\/account\?untracked=all$/);
   expect(await page.evaluate(() => history.length)).toBe(entries);
+});
+
+// Links into a hidden section are off for a visitor (#153). Here, not in layout.spec: it flips the account's visibility, so it runs in the last project.
+test('hidden coffees: a visitor gets no links into Coffees, the owner keeps them', { tag: '@account' }, async ({ page, browser }) => {
+  const q = readShared(`SELECT visibility, public_sections FROM accounts WHERE username = 'tester'`);
+  const before = (await q()) as { visibility: string; public_sections: string };
+  const INTO_COFFEES = 'a[href*="/coffees"], a[href*="/on-deck"], a[href*="/subscriptions"]';
+  const set = (v: string, sections: string) => {
+    const db = new DatabaseSync(uiSharedDbPath('main'), { timeout: 5000 });
+    db.prepare(`UPDATE accounts SET visibility = ?, public_sections = ? WHERE username = 'tester'`).run(v, sections);
+    db.close();
+  };
+  const visitor = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+  const vpage = await visitor.newPage();
+  try {
+    set('public', 'stats,recaps,recipes,water,gear,pick');
+    for (const v of VIEWPORTS.filter((x) => TWO_VIEWPORTS.includes(x.name))) {
+      for (const pg of [page, vpage]) await pg.setViewportSize(v.viewport);
+      for (const path of ['/stats?tab=onhand', '/stats?tab=overview', '/recipes', '/pick']) {
+        await gotoReady(vpage, u(path));
+        await expect(vpage.locator(INTO_COFFEES), `visitor ${path} at ${v.name}`).toHaveCount(0);
+        await checkLayout(vpage);
+      }
+      await gotoReady(page, u('/recipes'));
+      const slug = (await page.locator('a.recipe-link').first().getAttribute('href'))!.split('/').pop();
+      await gotoReady(page, u(`/recipes?brewnow=${slug}`));
+      await expect(page.locator('.modal.picker'), 'the owner gets the picker').toHaveCount(1);
+      await gotoReady(vpage, u(`/recipes?brewnow=${slug}`));
+      await expect(vpage.locator('.modal.picker'), 'no Brew now picker while coffees are hidden').toHaveCount(0);
+      const nav = v.viewport.width > 640 ? 'nav.site-sidebar .nav-panel[data-panel="main"] .nav-row .lbl' : 'nav.phone-bar > *';
+      expect((await vpage.locator(nav).allTextContents()).map((t) => t.trim())).toEqual(
+        v.viewport.width > 640 ? ['Pick for me', 'Stats', 'Gear', 'Water', 'Recipes'] : ['Pick', 'Stats', 'Menu']);
+      await gotoReady(page, u('/stats?tab=onhand'));
+      expect(await page.locator(INTO_COFFEES).count(), `owner keeps links at ${v.name}`).toBeGreaterThan(0);
+    }
+  } finally {
+    set(before.visibility, before.public_sections);
+    await visitor.close();
+  }
 });
 
 test.describe('signed out', () => {

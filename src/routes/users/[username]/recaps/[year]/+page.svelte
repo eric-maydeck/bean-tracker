@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { R, linkable } from '#lib/paths.ts';
   import { mirrorUrl } from '#lib/urlState.ts';
   import { onMount } from 'svelte';
   import { afterNavigate } from '$app/navigation';
@@ -84,8 +85,10 @@
 </nav>
 
 <nav class="recap-nav" class:solid={onPoster()} style:--pfg={pfg || undefined} aria-label="Recaps">
-  <a href="{home}/stats?tab=recaps" onclick={back}>Back</a>
-  <a href="{home}/stats?tab=recaps">All recaps</a>
+  {#if linkable(page.data.visible, R.stats)}
+    <a href="{home}/stats?tab=recaps" onclick={back}>Back</a>
+    <a href="{home}/stats?tab=recaps">All recaps</a>
+  {/if}
 </nav>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
