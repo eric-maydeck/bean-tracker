@@ -36,7 +36,19 @@ export async function signIn(page: Page, file = RECOVERY) {
       const codes = await page.locator('.recovery-codes code').allTextContents();
       writeFileSync(file, JSON.stringify(codes));
       await checkLayout(page);
-      await page.getByRole('link', { name: 'Continue' }).click();
+      const dl = page.getByRole('link', { name: 'Download codes' });
+      if (decodeURIComponent((await dl.getAttribute('href'))!).split('\n').filter((l) => codes.includes(l)).length !== codes.length) throw new Error('download is missing recovery codes');
+      // Continue asks for one code: a wrong one offers the codes again, a right one goes on.
+      await page.getByRole('button', { name: 'Continue' }).click();
+      await page.locator('#confirm-code').fill('nope-nope-nope');
+      await page.locator('#confirm-code').press('Enter');
+      await page.getByRole('alert').filter({ hasText: "That isn't one of your codes." }).waitFor();
+      await checkLayout(page);
+      await page.getByRole('button', { name: 'Show codes again' }).click();
+      await page.locator('.recovery-codes code').first().waitFor();
+      await page.getByRole('button', { name: 'Continue' }).click();
+      await page.locator('#confirm-code').fill(codes[codes.length - 1].toUpperCase());
+      await page.locator('#confirm-code').press('Enter');
     } else if (page.url().includes('/login/mfa')) {
       const codes: string[] = JSON.parse(readFileSync(file, 'utf8'));
       await page.locator('#code').fill(codes.shift()!);
