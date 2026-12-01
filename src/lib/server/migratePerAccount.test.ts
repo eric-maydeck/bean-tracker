@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DatabaseSync } from 'node:sqlite';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, chmodSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { accountDir, getDb, ownerId, withAccount } from './db';
@@ -203,6 +204,20 @@ describe('reruns and live databases', () => {
     writeFileSync(`${legacy}-journal`, 'x'); // a non-empty one SQLite would not delete on its own
     expect(() => stepsForTests[3](legacy, dir)).toThrow('-journal');
     expect(existsSync(accountPath())).toBe(false);
+  });
+
+  it('recovers a real hot journal (a process killed mid-transaction) before moving', () => {
+    makeLegacy();
+    const legacy = join(dir, 'bean-tracker.db');
+    const child = `const {DatabaseSync}=require('node:sqlite');const d=new DatabaseSync(${JSON.stringify(legacy)});
+      d.exec("BEGIN; DROP TABLE image_fills; CREATE TABLE junk(x); INSERT INTO junk SELECT randomblob(1000) FROM roast_levels, roast_levels, roast_levels, roast_levels;");
+      process.kill(process.pid, 'SIGKILL');`;
+    expect(spawnSync(process.execPath, ['-e', child]).signal).toBe('SIGKILL');
+    expect(existsSync(`${legacy}-journal`)).toBe(true);
+    expect(migrateToPerAccount(dir)).toBe('migrated');
+    expect(sharedCounts()).toEqual(EXPECTED_SHARED); // image_fills came back and moved
+    expect(existsSync(`${legacy}-journal`)).toBe(false);
+    expect(readdirSync(dir).filter((f) => /^pre-move-.*\.db$/.test(f))).toHaveLength(1);
   });
 
   it('a rolled-back move (legacy file unstripped again) gets a fresh backup, not skipped', () => {
