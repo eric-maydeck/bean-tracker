@@ -393,6 +393,7 @@ export function ownerId(): number {
 export function imgBase(): string {
   const id = currentAccount()?.id;
   const r = id && getSharedDb().prepare(`SELECT username FROM accounts WHERE id = ?`).get(id) as { username: string } | undefined;
+  if (r && !/^[a-z0-9_-]{1,30}$/.test(r.username)) throw new Error('unsafe username'); // inlined into SQL by callers
   return r ? `/users/${r.username}/img` : '/img';
 }
 

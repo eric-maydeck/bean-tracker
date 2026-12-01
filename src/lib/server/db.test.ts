@@ -650,3 +650,15 @@ describe('override views name their columns', () => {
     getSharedDb().exec(`DELETE FROM gear_details WHERE name = 'ordertest'`);
   });
 });
+
+describe('imgBase', () => {
+  it('is /users/<name>/img for a safe name and refuses one that could break out of SQL', async () => {
+    const { imgBase } = await import('./db');
+    const { createAccount } = await import('./accounts');
+    const { getSharedDb } = await import('./sharedDb');
+    const ok = createAccount(getSharedDb(), { username: 'owner1', role: 'owner' });
+    const bad = createAccount(getSharedDb(), { username: "o'wner", role: 'user' });
+    expect(withAccount(ok.id, imgBase)).toBe('/users/owner1/img');
+    expect(() => withAccount(bad.id, imgBase)).toThrow('unsafe username');
+  });
+});
