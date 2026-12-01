@@ -9,7 +9,7 @@ import type { RequestHandler } from './$types';
 // canonical (parsed) path/search is what gets stored, not the raw input --
 // see canonicalSharePath.
 export const POST: RequestHandler = async ({ request, locals, getClientAddress }) => {
-  if (!locals.isAdmin && !allowShortLinkCreate(resolveClientIp(request, getClientAddress), Date.now()))
+  if (!locals.account && !allowShortLinkCreate(resolveClientIp(request, getClientAddress), Date.now()))
     error(429, 'Too many short links; try again later');
   const body = await request.json().catch(() => null);
   const canonical = canonicalSharePath(body?.url);

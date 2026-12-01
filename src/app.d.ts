@@ -8,7 +8,13 @@ declare global {
       sessionId: number | null;
       // owner/admin without TOTP: fenced to /account/security/totp until set up
       needsTotpSetup: boolean;
-      // role owner until #153 (requireOwner)
+      // the /users/<name> account this request is about, null off those paths
+      target: { id: number; username: string } | null;
+      // signed in as the target account
+      canEdit: boolean;
+      // canEdit, or role owner/admin
+      canSeePrivate: boolean;
+      // alias of canEdit until #153 task 3 removes it
       isAdmin: boolean;
     }
     // interface PageData {}

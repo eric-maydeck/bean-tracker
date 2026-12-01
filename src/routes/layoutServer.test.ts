@@ -38,6 +38,13 @@ describe('root layout load: signedIn', () => {
   it('signed out is not signedIn', async () => expect(await run({ isAdmin: false, account: null })).toMatchObject({ signedIn: false }));
 });
 
+describe('root layout load: no target account', () => {
+  it('returns safe defaults and a home without touching the account db', async () => {
+    const r = (await (load as any)({ locals: { isAdmin: false, target: null, account: { id: 2, username: 'sam', role: 'user' } }, url: new URL('https://a.test/'), cookies: { get: () => undefined } })) as Record<string, unknown>;
+    expect(r).toMatchObject({ home: '/users/sam', alerts: [], coloredNames: [], recapReady: null, recapsTab: false, lastUpdated: r.lastDeployed });
+  });
+});
+
 describe('AiNote footer', () => {
   it('the separator before Contact lives inside the {#if email} block', () => {
     const src = readFileSync('src/lib/components/AiNote.svelte', 'utf8');

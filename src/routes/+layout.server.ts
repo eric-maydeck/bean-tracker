@@ -11,9 +11,32 @@ import { coverTone } from '#lib/server/recaps/select.ts';
 import { hasRecaps } from '#lib/server/recaps/recap.ts';
 import { helpGroups } from '#lib/help.ts';
 import { guides } from '#lib/server/guides.ts';
+import { getSharedDb } from '#lib/server/sharedDb.ts';
+import { ownerUsername } from '#lib/server/accounts.ts';
 import { version } from '../../package.json';
 
+function homeFor(locals: App.Locals): string {
+  try {
+    return `/users/${locals.target?.username ?? locals.account?.username ?? ownerUsername(getSharedDb())}`;
+  } catch {
+    return '/'; // no owner account yet (first-run setup)
+  }
+}
+
 export const load: LayoutServerLoad = ({ locals, url, cookies }) => {
+  const lastDeployed = getLastDeployed();
+  const base = {
+    isAdmin: locals.isAdmin, signedIn: !!locals.account, version, site: siteFor(url.host), brewingZone: brewingZone(), lastDeployed,
+    // The sidebar's remembered collapse (cookie, so the first render has the right width); null = CSS decides by width.
+    nav: ((v): 'collapsed' | 'expanded' | null => (v === 'collapsed' || v === 'expanded' ? v : null))(cookies.get('nav')),
+    helpNav: helpGroups(guides), // the Help panel's page list
+    // Where "home" goes: the page's account, else the signed-in account's, else the owner's.
+    home: homeFor(locals)
+  };
+  // Pages off /users/<name> have no account: nothing to read, safe defaults.
+  if (!locals.target)
+    return { ...base, lastUpdated: lastDeployed, alerts: [], coloredNames: [] as string[], recapReady: null, recapTone: null, recapsTab: false,
+      displayZone: resolveDisplayZone({ signedIn: false, setting: 'browser', cookie: cookies.get('tz') ?? null }), dateFormat: DEFAULT_DATE_FORMAT };
   const db = getDb();
   const row = db
     .prepare(
@@ -24,7 +47,6 @@ export const load: LayoutServerLoad = ({ locals, url, cookies }) => {
       )`
     )
     .get() as { dataUpdated: string | null };
-  const lastDeployed = getLastDeployed();
   const lastUpdated = [row.dataUpdated, lastDeployed].filter((v): v is string => v != null).sort().at(-1) ?? null;
   ensureRecapAlerts(db, localToday(), locals.isAdmin);
   const alerts = locals.isAdmin ? getActiveAlerts(db) : [];
@@ -33,11 +55,7 @@ export const load: LayoutServerLoad = ({ locals, url, cookies }) => {
   const names = db.prepare('SELECT coffee_name AS n FROM coffees UNION SELECT name FROM beanconqueror_beans').all() as { n: string }[];
   const coloredNames = names.map((r) => r.n).filter((n) => nameColor(n));
   const recapReady = recapReadyYear(db, localToday(), locals.isAdmin);
-  return { lastUpdated, lastDeployed, isAdmin: locals.isAdmin, signedIn: !!locals.account, version, alerts, coloredNames, site: siteFor(url.host),
-    recapReady, brewingZone: brewingZone(),
-    displayZone: resolveDisplayZone({ signedIn: locals.isAdmin, setting: getDisplayZone(db), cookie: cookies.get('tz') ?? null }), dateFormat: locals.isAdmin ? getDateFormat(db) : DEFAULT_DATE_FORMAT, recapTone: recapReady ? coverTone(recapReady) : null,
-    // The sidebar's remembered collapse (cookie, so the first render has the right width); null = CSS decides by width.
-    nav: ((v): 'collapsed' | 'expanded' | null => (v === 'collapsed' || v === 'expanded' ? v : null))(cookies.get('nav')),
-    recapsTab: hasRecaps(db, localToday(), locals.isAdmin),
-    helpNav: helpGroups(guides) }; // the Help panel's page list
+  return { ...base, lastUpdated, alerts, coloredNames, recapReady, recapTone: recapReady ? coverTone(recapReady) : null,
+    displayZone: resolveDisplayZone({ signedIn: locals.isAdmin, setting: getDisplayZone(db), cookie: cookies.get('tz') ?? null }),
+    dateFormat: locals.isAdmin ? getDateFormat(db) : DEFAULT_DATE_FORMAT, recapsTab: hasRecaps(db, localToday(), locals.isAdmin) };
 };

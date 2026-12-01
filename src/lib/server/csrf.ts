@@ -14,9 +14,9 @@ export function crossSiteBlocked(request: Request, url: URL): boolean {
 // Anonymous callers never legitimately send more than a short JSON body; the upload path has its own gate.
 const MAX_ANON_BODY_BYTES = 64 * 1024;
 
-/** True when a non-admin request carries a body over 64KB, or one of unknown size (chunked). */
-export function bodyTooLarge(request: Request, url: URL, isAdmin: boolean): boolean {
-  if (isAdmin || url.pathname === EXEMPT_PATH || request.body === null) return false;
+/** True when a signed-out request carries a body over 64KB, or one of unknown size (chunked). */
+export function bodyTooLarge(request: Request, url: URL, signedIn: boolean): boolean {
+  if (signedIn || url.pathname === EXEMPT_PATH || request.body === null) return false;
   const length = request.headers.get('content-length');
   return length === null || !(Number(length) <= MAX_ANON_BODY_BYTES);
 }

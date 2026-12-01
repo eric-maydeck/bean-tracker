@@ -123,19 +123,19 @@ describe('forced setup', () => {
   });
 
   it('fence lets the setup page through with ?next=', async () => {
-    expect((await fenced('/account/security/totp?next=%2Fcoffees')).status).toBe(200);
+    expect((await fenced('/users/owner1/account/security/totp?next=%2Fcoffees')).status).toBe(200);
   });
 
   it('owner without TOTP is fenced to setup', async () => {
     const r = await fenced('/coffees');
     expect(r.status).toBe(303);
-    expect(r.headers.get('location')).toBe('/account/security/totp');
+    expect(r.headers.get('location')).toBe('/users/owner1/account/security/totp');
   });
 
   it('fence: api and data endpoints stay closed; setup page, its data, logout action and _app pass', async () => {
     for (const [path, method, status] of [
       ['/api/me', 'GET', 403], ['/api/x.json', 'GET', 403], ['/coffees/__data.json', 'GET', 303], ['/login?/login', 'POST', 403], ['/logout', 'POST', 403],
-      ['/account/security/totp', 'GET', 200], ['/account/security/totp/__data.json', 'GET', 200], ['/login?/logout', 'POST', 200], ['/_app/immutable/x.js', 'GET', 200]
+      ['/users/owner1/account/security/totp', 'GET', 200], ['/users/owner1/account/security/totp/__data.json', 'GET', 200], ['/account/security/totp', 'GET', 303], ['/login?/logout', 'POST', 200], ['/_app/immutable/x.js', 'GET', 200]
     ] as const) {
       resetSharedDbForTests();
       expect((await fenced(path, method)).status, `${method} ${path}`).toBe(status);
