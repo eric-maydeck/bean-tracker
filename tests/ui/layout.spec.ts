@@ -5022,7 +5022,7 @@ export const STATES: State[] = [
       const choose = page.locator('.bq-choose');
       const go = page.getByRole('button', { name: 'Import', exact: true });
       await expect(go).toBeDisabled();
-      for (const el of [choose, go]) expect((await el.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      for (const el of [choose, go]) expect((await el.boundingBox())!.height).toBeGreaterThanOrEqual(43.5); // sub-pixel rounding at DPR 3, as checkLayout allows
       await expect(page.locator('input[name="file"]')).toBeAttached();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     }

@@ -99,6 +99,7 @@
   .sec-devices { list-style: none; padding: 0; margin: 0 0 var(--space-3); }
   .sec-devices li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) 0; border-bottom: 1px solid var(--color-border); }
   .sec-devices li:last-child { border-bottom: 0; }
+  .sec-devices form { flex-shrink: 0; } /* the device text wraps; the Sign out button never does */
   .action-buttons { margin-top: var(--space-4); }
   .sec-what { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
   .sec-what .text-muted { font-size: 0.85rem; }
