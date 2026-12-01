@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import type { DatabaseSync } from 'node:sqlite';
-import { createDb } from './db';
+import { createDb, withAccount } from './db';
 import { compactFlow } from './bcFlow';
 import { saveShot } from './visualizerUpload';
 import { importBeanConquerorData } from './beanconqueror';
@@ -91,6 +91,19 @@ describe('pour readings', () => {
     expect(log).toHaveBeenCalledTimes(1);
     log.mockRestore();
     expect(await pr.queueReadings(db)).toBe(0);
+  });
+
+  it("a run in one account is not handed to another account's call", async () => {
+    const a = createDb(':memory:'), b = createDb(':memory:');
+    addBrew(a, 1); a.prepare(`INSERT INTO beanconqueror_brew_flows VALUES (?, 1, 50, ?, ?, 't')`).run(uuid(1), flow.w.length, JSON.stringify(flow.w));
+    addBrew(b, 1); b.prepare(`INSERT INTO beanconqueror_brew_flows VALUES (?, 1, 50, ?, ?, 't')`).run(uuid(1), flow.w.length, JSON.stringify(flow.w));
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const runA = withAccount(11, () => pr.queueReadings(a));
+    const runB = withAccount(12, () => pr.queueReadings(b));
+    expect(runB).not.toBe(runA);
+    expect(await Promise.all([runA, runB])).toEqual([1, 1]);
+    expect(readings(b)).toHaveLength(1);
+    log.mockRestore();
   });
 
   it('createDb twice keeps the readings', () => {

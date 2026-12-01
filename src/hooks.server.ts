@@ -4,7 +4,7 @@ import { SESSION_COOKIE_NAME } from '#lib/server/auth.ts';
 import { resolveClientIp } from '#lib/server/loginRateLimit.ts';
 import { locationFrom, resolveSession } from '#lib/server/sessions.ts';
 import { checkBootConfig, getSharedDb } from '#lib/server/sharedDb.ts';
-import { curationDb, getDb, withOwner } from '#lib/server/db.ts';
+import { curationDb, getDb, recordDeploy, withOwner } from '#lib/server/db.ts';
 import { signPreviewUrls } from '#lib/server/previewCard.ts';
 import { queueFillMissing } from '#lib/server/imageFills.ts';
 import { queueReadings } from '#lib/server/pourReadings.ts';
@@ -14,6 +14,7 @@ import { backfillRoasterWebsites } from '#lib/server/roasterWebsites.ts';
 // or failed on the last run). Not awaited: boot never waits on the network.
 export const init: ServerInit = () => {
   checkBootConfig(getSharedDb());
+  recordDeploy();
   // Until hooks run every request as its account (Task 3), boot work runs as the owner.
   withOwner(() => {
     const db = getDb();

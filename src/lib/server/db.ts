@@ -4,9 +4,9 @@ import { dirname, join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { schema, sharedTablesSchema } from './schema.ts';
-import { dataDir, getSharedDb } from './sharedDb.ts';
+import { dataDir, getSharedDb, getSetting, setSetting } from './sharedDb.ts';
 import { canonicalZone } from '../displayZone.ts';
-import { STORE_ZONE, setBrewingZone as setProcessZone, DATE_FORMATS, DEFAULT_DATE_FORMAT, type DateFormat } from '../localDate.ts';
+import { STORE_ZONE, setBrewingZone as setProcessZone, setZoneResolver, DATE_FORMATS, DEFAULT_DATE_FORMAT, type DateFormat } from '../localDate.ts';
 import { COFFEE_ORIGIN_FIELDS } from '../types.ts';
 import { backfillBeanConquerorLinks } from './beanConquerorLinks.ts';
 import { applyLegacyFixes } from './legacyFixes.ts';
@@ -164,22 +164,13 @@ export function applySchema(db: DatabaseSync): void {
   db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_coffees_slug ON coffees(slug)`);
 }
 
-// Called once per process start (createDb runs once via the getDb() singleton),
-// so this timestamp tracks "when this server process booted" — which, since the
-// container is recreated on every real deploy, doubles as "last deployed" without
-// needing any CI/build-time wiring.
-function recordDeploy(db: DatabaseSync): void {
-  const now = new Date().toISOString();
-  db.prepare(`INSERT INTO app_meta (key, value) VALUES ('last_deployed', ?)
-    ON CONFLICT(key) DO UPDATE SET value = excluded.value`).run(now);
+// Called once per process start (hooks init). Since the container is recreated on every real deploy, the boot
+// time doubles as "last deployed" without CI wiring. Site-wide, so it lives in shared.db.
+export function recordDeploy(): void {
+  setSetting(getSharedDb(), 'last_deployed', new Date().toISOString());
 }
 
-export function getLastDeployed(db: DatabaseSync): string | null {
-  const row = db.prepare(`SELECT value FROM app_meta WHERE key = 'last_deployed'`).get() as
-    | { value: string }
-    | undefined;
-  return row?.value ?? null;
-}
+export const getLastDeployed = (): string | null => getSetting(getSharedDb(), 'last_deployed');
 
 export class InvalidHouseholdSizeError extends Error {}
 
@@ -223,13 +214,19 @@ export function getBrewingZone(db: DatabaseSync): string {
 }
 
 
-// Saves the zone and applies it to this process.
+// Saves the zone and applies it to the current account (the process zone outside a request: tests, scripts).
 export function setBrewingZone(db: DatabaseSync, input: string): void {
   const z = canonicalZone(input);
   if (!z) throw new InvalidTimeZoneError(`unknown time zone: ${input}`);
-  db.prepare(`INSERT INTO app_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`).run(BREWING_ZONE_KEY, z);
-  setProcessZone(z);
+  storeBrewingZone(db, z);
+  const e = currentAccount();
+  if (!e) setProcessZone(z);
+  else if (e.db === db) e.zone = z;
 }
+
+const storeBrewingZone = (db: DatabaseSync, z: string): void => {
+  db.prepare(`INSERT INTO app_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`).run(BREWING_ZONE_KEY, z);
+};
 
 const DISPLAY_ZONE_KEY = 'display_time_zone';
 
@@ -278,11 +275,10 @@ export function setDefaultCaffeine(db: DatabaseSync, c: string): void {
 
 // First boot with the setting absent: an account that already has brews or bags was America/Denver before the setting
 // existed (it keeps its numbers); an empty one starts on UTC. Either way the choice is stored, so it never flips later.
-function bootBrewingZone(db: DatabaseSync): void {
+export function bootBrewingZone(db: DatabaseSync): void {
   const has = (t: string) => db.prepare(`SELECT 1 FROM ${t} LIMIT 1`).get() !== undefined;
   if (!db.prepare(`SELECT 1 FROM app_meta WHERE key = ?`).get(BREWING_ZONE_KEY))
-    setBrewingZone(db, has('beanconqueror_brews') || has('coffees') ? STORE_ZONE : 'UTC');
-  setProcessZone(getBrewingZone(db));
+    storeBrewingZone(db, has('beanconqueror_brews') || has('coffees') ? STORE_ZONE : 'UTC');
 }
 
 // The four tables an account can override. The temp views below shadow them: reads (unqualified) see the account's own row
@@ -310,8 +306,6 @@ export function createDb(path: string, sharedPath?: string): DatabaseSync {
   // Outside readers (test read(), external tools) can hold a lock; wait instead of SQLITE_BUSY.
   db.exec(`PRAGMA busy_timeout = 5000`);
   applySchema(db);
-  recordDeploy(db);
-  bootBrewingZone(db);
   if (path === ':memory:') {
     db.exec(`ATTACH ':memory:' AS shared`);
     db.exec(`PRAGMA shared.foreign_keys = ON`);
@@ -345,6 +339,7 @@ export function openAccount(id: number): AccountEntry {
   let e = accounts.get(id);
   if (!e) {
     const db = createDb(join(accountDir(id), 'account.db'));
+    bootBrewingZone(db);
     e = { id, db, zone: getBrewingZone(db) };
     accounts.set(id, e);
   }
@@ -359,6 +354,7 @@ export function withAccount<T>(id: number, fn: () => T): T {
 }
 
 export const currentAccount = (): AccountEntry | undefined => als.getStore();
+setZoneResolver(() => currentAccount()?.zone);
 
 // The request's account, else the test fallback (tests have no request).
 const effective = (): AccountEntry | undefined => currentAccount() ?? (testAccount === null ? undefined : openAccount(testAccount));
@@ -386,7 +382,7 @@ export function ownerId(): number {
   return row.id;
 }
 
-export const isOwner = (id: number): boolean => ownerId() === id;
+export const isOwner = (id: number): boolean => getSharedDb().prepare(`SELECT 1 FROM accounts WHERE id = ? AND role = 'owner'`).get(id) !== undefined;
 
 // Where curated defaults (roaster images, gear details, websites, image copies) are written: the owner edits the
 // shared default, everyone else their own override.

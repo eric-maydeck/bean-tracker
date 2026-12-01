@@ -3,10 +3,12 @@ export const STORE_ZONE = 'America/Denver';
 
 // The account's brewing zone: every day and hour line, server and client. The layout sends it and the
 // client applies it, so both compute the same local dates.
-// ponytail: one process-wide zone; per-request zone when there are several accounts
+// Server: the resolver answers with the request's account zone; client and scripts use the process zone.
 let zone = 'UTC';
+let resolver: (() => string | undefined) | undefined;
 export function setBrewingZone(z: string): void { zone = z; }
-export const brewingZone = (): string => zone;
+export function setZoneResolver(fn: () => string | undefined): void { resolver = fn; }
+export const brewingZone = (): string => resolver?.() ?? zone;
 
 const dayFmts = new Map<string, Intl.DateTimeFormat>();
 
@@ -16,6 +18,7 @@ const dayFmts = new Map<string, Intl.DateTimeFormat>();
 export function localDate(value: string): string {
   const d = new Date(value);
   if (value.length === 10 || Number.isNaN(d.getTime())) return value;
+  const zone = brewingZone();
   let f = dayFmts.get(zone);
   if (!f) dayFmts.set(zone, f = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }));
   return f.format(d);
@@ -23,7 +26,7 @@ export function localDate(value: string): string {
 
 const stampFmts = new Map<string, Intl.DateTimeFormat>();
 // An ISO instant as wall time 'YYYY-MM-DDTHH:mm:ss' in a zone (default: the brewing zone).
-export function localStamp(iso: string, z: string = zone): string {
+export function localStamp(iso: string, z: string = brewingZone()): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
   let f = stampFmts.get(z);

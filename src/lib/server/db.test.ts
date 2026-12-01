@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { createDb, applySchema, lastImportedAt, getHouseholdSize, setHouseholdSize, InvalidHouseholdSizeError, getBrewingZone, setBrewingZone, InvalidTimeZoneError, getDisplayZone, setDisplayZone, getDateFormat, setDateFormat, getDefaultCaffeine, setDefaultCaffeine, InvalidSettingError } from './db';
+import { createDb, applySchema, bootBrewingZone, withAccount, getDb, recordDeploy, getLastDeployed, lastImportedAt, getHouseholdSize, setHouseholdSize, InvalidHouseholdSizeError, getBrewingZone, setBrewingZone, InvalidTimeZoneError, getDisplayZone, setDisplayZone, getDateFormat, setDateFormat, getDefaultCaffeine, setDefaultCaffeine, InvalidSettingError } from './db';
 import { canonicalZone } from '../displayZone';
 import { brewingZone, setBrewingZone as setProcessZone } from '../localDate';
 import { schema, sharedTablesSchema } from './schema';
@@ -79,7 +79,7 @@ describe('fresh database', () => {
     const filled = tables.filter((t) => (db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get() as { n: number }).n > 0).sort();
     expect(filled).toEqual(['app_meta']);
     const keys = (db.prepare(`SELECT key FROM app_meta ORDER BY key`).all() as { key: string }[]).map((r) => r.key);
-    expect(keys).toEqual(['brewing_time_zone', 'fresh_db', 'last_deployed']);
+    expect(keys).toEqual(['fresh_db']); // the zone is stored when an account first opens, the deploy stamp lives in shared.db
   });
 
   it('a second boot still skips the owner fixes; a legacy db (no fresh_db) runs them', () => {
@@ -90,7 +90,7 @@ describe('fresh database', () => {
       old.exec(sharedTablesSchema); // a database from before the split holds these tables itself
       old.close();
       const again = createDb(file);
-      expect((again.prepare(`SELECT COUNT(*) AS n FROM app_meta`).get() as { n: number }).n).toBe(3);
+      expect((again.prepare(`SELECT COUNT(*) AS n FROM app_meta`).get() as { n: number }).n).toBe(1);
       again.exec(`DELETE FROM app_meta WHERE key = 'fresh_db'`);
       again.close();
       const legacy = createDb(file);
@@ -504,10 +504,12 @@ describe('brewing zone', () => {
       first.close();
       setProcessZone('UTC');
       const again = createDb(join(dir, 'a.db'));
+      bootBrewingZone(again);
       expect(getBrewingZone(again)).toBe('America/Denver');
-      expect(brewingZone()).toBe('America/Denver');
       setBrewingZone(again, 'Asia/Tokyo');
-      expect(getBrewingZone(createDb(join(dir, 'a.db')))).toBe('Asia/Tokyo'); // a set zone is not overwritten
+      const third = createDb(join(dir, 'a.db'));
+      bootBrewingZone(third);
+      expect(getBrewingZone(third)).toBe('Asia/Tokyo'); // a set zone is not overwritten
       again.close();
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
@@ -515,10 +517,12 @@ describe('brewing zone', () => {
     const dir = mkdtempSync(join(tmpdir(), 'zone-'));
     try {
       const first = createDb(join(dir, 'b.db'));
+      bootBrewingZone(first);
       expect(getBrewingZone(first)).toBe('UTC');
       first.prepare(`INSERT INTO coffees (roaster, coffee_name, slug, created_at, updated_at) VALUES ('R', 'C', 'c', 'x', 'x')`).run();
       first.close();
       const again = createDb(join(dir, 'b.db'));
+      bootBrewingZone(again);
       expect(getBrewingZone(again)).toBe('UTC');
       again.close();
     } finally { rmSync(dir, { recursive: true, force: true }); }
@@ -570,5 +574,26 @@ describe('date format and default caffeine', () => {
     expect(() => setDefaultCaffeine(db, 'zz')).toThrow(InvalidSettingError);
     db.prepare(`UPDATE app_meta SET value = 'zz' WHERE key IN ('date_format', 'default_caffeine')`).run();
     expect([getDateFormat(db), getDefaultCaffeine(db)]).toEqual(['iso12', 'caffeinated']);
+  });
+});
+
+describe('per-account zone and deploy stamp', () => {
+  it('concurrent accounts each see their own zone; setBrewingZone changes only the current one', async () => {
+    withAccount(41, () => setBrewingZone(getDb(), 'UTC'));
+    withAccount(42, () => setBrewingZone(getDb(), 'America/Denver'));
+    const tick = () => new Promise((r) => setTimeout(r, 5));
+    const zoneAfterTick = async () => { await tick(); return brewingZone(); };
+    expect(await Promise.all([withAccount(41, zoneAfterTick), withAccount(42, zoneAfterTick)])).toEqual(['UTC', 'America/Denver']);
+    withAccount(41, () => setBrewingZone(getDb(), 'Europe/Paris'));
+    expect(withAccount(41, () => brewingZone())).toBe('Europe/Paris');
+    expect(withAccount(42, () => brewingZone())).toBe('America/Denver');
+    expect(brewingZone()).toBe('America/Denver'); // outside any request: the process zone, untouched
+  });
+
+  it('createDb writes no deploy stamp; recordDeploy stamps shared.db', () => {
+    const db = createDb(':memory:');
+    expect(db.prepare(`SELECT 1 FROM app_meta WHERE key = 'last_deployed'`).get()).toBeUndefined();
+    recordDeploy();
+    expect(getLastDeployed()).toMatch(/^\d{4}-\d\d-\d\dT/);
   });
 });
