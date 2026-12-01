@@ -33,7 +33,7 @@ export const load: LayoutServerLoad = ({ locals, url, cookies }) => {
   const names = db.prepare('SELECT coffee_name AS n FROM coffees UNION SELECT name FROM beanconqueror_beans').all() as { n: string }[];
   const coloredNames = names.map((r) => r.n).filter((n) => nameColor(n));
   const recapReady = recapReadyYear(db, localToday(), locals.isAdmin);
-  return { lastUpdated, lastDeployed, isAdmin: locals.isAdmin, version, alerts, coloredNames, site: siteFor(url.host),
+  return { lastUpdated, lastDeployed, isAdmin: locals.isAdmin, signedIn: !!locals.account, version, alerts, coloredNames, site: siteFor(url.host),
     recapReady, brewingZone: brewingZone(),
     displayZone: resolveDisplayZone({ signedIn: locals.isAdmin, setting: getDisplayZone(db), cookie: cookies.get('tz') ?? null }), dateFormat: locals.isAdmin ? getDateFormat(db) : DEFAULT_DATE_FORMAT, recapTone: recapReady ? coverTone(recapReady) : null,
     // The sidebar's remembered collapse (cookie, so the first render has the right width); null = CSS decides by width.

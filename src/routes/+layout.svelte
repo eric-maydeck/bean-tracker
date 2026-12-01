@@ -122,7 +122,7 @@
 <NavProgress />
 <div class="site-shell">
 {#if !recapPage}
-  <SiteNav isAdmin={data.isAdmin} unread={unreadAlertCount} {theme} navPref={data.nav} recapsTab={data.recapsTab} helpNav={data.helpNav} onTheme={toggleTheme} onAlerts={() => (showAlerts = true)} />
+  <SiteNav isAdmin={data.isAdmin} signedIn={data.signedIn} unread={unreadAlertCount} {theme} navPref={data.nav} recapsTab={data.recapsTab} helpNav={data.helpNav} onTheme={toggleTheme} onAlerts={() => (showAlerts = true)} />
 {/if}
 <div class="site-content">
 {#if data.recapReady && !recapPage}<RecapBanner year={data.recapReady} tone={data.recapTone!} />{/if}
