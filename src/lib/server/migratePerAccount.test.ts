@@ -163,7 +163,7 @@ describe('migrateToPerAccount', () => {
 });
 
 describe('legacy marker guard', () => {
-  it.each(['image_fills_recompute_2026_10_06', 'shoebox_logo_fill_2026_10_08', MARKERS[MARKERS.length - 1]])('refuses when %s is missing, changing nothing', (m) => {
+  it.each(['image_fills_recompute_2026_10_06', 'shoebox_logo_fill_2026_10_08', ROASTER_IMAGE_DEFAULTS_MARKER, ROASTER_IMAGE_DEFAULTS_2026_10B_MARKER, MARKERS[MARKERS.length - 1]])('refuses when %s is missing, changing nothing', (m) => {
     makeLegacy(MARKERS.filter((x) => x !== m));
     const legacy = join(dir, 'bean-tracker.db');
     const before = readFileSync(legacy);
@@ -194,5 +194,27 @@ describe('reruns and live databases', () => {
     expect(() => migrateToPerAccount(dir)).toThrow('-wal');
     expect(existsSync(join(dir, 'bean-tracker.db'))).toBe(true);
     expect(existsSync(accountPath())).toBe(false);
+  });
+
+  it('refuses to rename while a -journal file sits beside the legacy file', () => {
+    makeLegacy();
+    const legacy = join(dir, 'bean-tracker.db');
+    for (const step of stepsForTests.slice(0, 3)) step(legacy, dir);
+    writeFileSync(`${legacy}-journal`, 'x'); // a non-empty one SQLite would not delete on its own
+    expect(() => stepsForTests[3](legacy, dir)).toThrow('-journal');
+    expect(existsSync(accountPath())).toBe(false);
+  });
+
+  it('a rolled-back move (legacy file unstripped again) gets a fresh backup, not skipped', () => {
+    makeLegacy();
+    const legacy = join(dir, 'bean-tracker.db');
+    stepsForTests[0](legacy, dir);
+    writeFileSync(join(dir, 'pre-move-old.db'), 'stale'); // earlier backup still on disk
+    expect(readdirSync(dir).filter((f) => f.startsWith('pre-move-'))).toHaveLength(2);
+    // ISO timestamps differ per ms; wait out the clash window
+    const t = Date.now() + 5;
+    while (Date.now() < t);
+    stepsForTests[0](legacy, dir);
+    expect(readdirSync(dir).filter((f) => f.startsWith('pre-move-'))).toHaveLength(3);
   });
 });
