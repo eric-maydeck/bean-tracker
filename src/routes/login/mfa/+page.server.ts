@@ -1,11 +1,10 @@
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getAccount } from '#lib/server/accounts.ts';
-import { safeRedirectTarget } from '#lib/server/auth.ts';
 import { attemptLogin, resolveClientIp } from '#lib/server/loginRateLimit.ts';
-import { mustSetUpTotp, trustDevice, verifyCode } from '#lib/server/mfa.ts';
+import { trustDevice, verifyCode } from '#lib/server/mfa.ts';
 import { startSession } from '#lib/server/sessions.ts';
-import { MFA_COOKIE, TRUSTED_COOKIE, TRUST_COOKIE_OPTS, type MfaPending } from '#lib/server/signIn.ts';
+import { afterSignIn, MFA_COOKIE, TRUSTED_COOKIE, TRUST_COOKIE_OPTS, type MfaPending } from '#lib/server/signIn.ts';
 import { readSigned } from '#lib/server/signedCookie.ts';
 import { getSharedDb } from '#lib/server/sharedDb.ts';
 
@@ -30,6 +29,6 @@ export const actions: Actions = {
     if (form.get('trust') != null) event.cookies.set(TRUSTED_COOKIE, trustDevice(db, account.id), TRUST_COOKIE_OPTS);
     event.cookies.delete(MFA_COOKIE, { path: '/' });
     startSession(event, account.id, p.method, p.remember);
-    redirect(303, mustSetUpTotp(account, p.method) ? '/account/security/totp' : safeRedirectTarget(p.redirectTo));
+    redirect(303, afterSignIn(account, p.method, p.redirectTo));
   }
 };

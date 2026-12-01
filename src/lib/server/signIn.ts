@@ -14,6 +14,12 @@ export const MFA_COOKIE = 'bt_mfa';
 export const TRUSTED_COOKIE = 'bt_trusted';
 export const TRUST_COOKIE_OPTS = { path: '/', secure: !dev, httpOnly: true, sameSite: 'lax', maxAge: 30 * 24 * 3600 } as const;
 
+/** Where to send an account that must set up TOTP first, carrying its original target. */
+export function afterSignIn(account: Account, method: SignInMethod, redirectTo: string): string {
+  const target = safeRedirectTarget(redirectTo);
+  return mustSetUpTotp(account, method) ? `/account/security/totp?next=${encodeURIComponent(target)}` : target;
+}
+
 /** Every sign-in method ends here; the caller has already refused disabled accounts. */
 export function completeSignIn(
   event: RequestEvent, account: Account, method: SignInMethod, opts: { remember: boolean; redirectTo: string }
@@ -24,5 +30,5 @@ export function completeSignIn(
     redirect(303, '/login/mfa');
   }
   startSession(event, account.id, method, opts.remember);
-  redirect(303, mustSetUpTotp(account, method) ? '/account/security/totp' : safeRedirectTarget(opts.redirectTo));
+  redirect(303, afterSignIn(account, method, opts.redirectTo));
 }

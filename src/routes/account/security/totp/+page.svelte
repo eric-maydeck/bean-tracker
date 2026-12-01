@@ -11,7 +11,7 @@
   const norm = (c: string) => c.toLowerCase().replace(/[^a-z0-9]/g, '');
   function confirmSaved(e: SubmitEvent) {
     e.preventDefault();
-    if (form?.codes?.some((c: string) => norm(c) === norm(typed))) goto('/coffees');
+    if (form?.codes?.some((c: string) => norm(c) === norm(typed))) goto(data.next);
     else wrong = true;
   }
 </script>

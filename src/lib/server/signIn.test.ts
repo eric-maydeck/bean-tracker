@@ -114,7 +114,17 @@ describe('forced setup', () => {
 
   it('owner without TOTP signs in to the setup page', async () => {
     mk('owner1', 'owner');
-    expect(await run(() => loginActions.login(ev(new Map(), { username: 'owner1', password: 'pw' })))).toMatchObject({ location: '/account/security/totp' });
+    expect(await run(() => loginActions.login(ev(new Map(), { username: 'owner1', password: 'pw' })))).toMatchObject({ location: '/account/security/totp?next=%2Fcoffees' });
+  });
+
+  it('the setup redirect carries the original target', async () => {
+    mk('owner1', 'owner');
+    const e = ev(new Map(), { username: 'owner1', password: 'pw', redirectTo: '/stats?tab=gear' });
+    expect(await run(() => loginActions.login(e))).toMatchObject({ location: '/account/security/totp?next=%2Fstats%3Ftab%3Dgear' });
+  });
+
+  it('fence lets the setup page through with ?next=', async () => {
+    expect((await fenced('/account/security/totp?next=%2Fcoffees')).status).toBe(200);
   });
 
   it('owner without TOTP is fenced to setup', async () => {
@@ -138,7 +148,7 @@ describe('forced setup', () => {
     const jar = new Map<string, string>();
     await run(() => loginActions.login(ev(jar, { username: 'owner1', password: 'pw' })));
     const locals = { account: a, needsTotpSetup: true };
-    const call = (fields: Record<string, string>) => ({ ...(ev(jar, fields) as object), locals }) as never;
+    const call = (fields: Record<string, string>) => ({ ...(ev(jar, fields) as object), locals, url: new URL('http://localhost/account/security/totp') }) as never;
     const loaded = (await setupLoad(call({}))) as { secret: string };
     expect(loaded.secret).toMatch(/^[A-Z2-7]+$/);
     expect(await run(() => setupActions.default(call({ code: '000000' })))).toMatchObject({ status: 400 });

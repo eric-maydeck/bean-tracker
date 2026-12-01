@@ -16,7 +16,11 @@ const ev = (jar: Map<string, string>, id: number) =>
     locals: { account: { id, username: `u${id}` } },
     cookies: { get: (k: string) => jar.get(k), set: (k: string, v: string) => void jar.set(k, v), delete: (k: string) => void jar.delete(k) }
   }) as never;
-const loadAs = (jar: Map<string, string>, id: number) => (load as (e: unknown) => Promise<{ secret: string; qr: string }>)(ev(jar, id));
+const loadAs = (jar: Map<string, string>, id: number, next?: string) =>
+  (load as (e: unknown) => Promise<{ secret: string; qr: string; next: string }>)({
+    ...(ev(jar, id) as object),
+    url: new URL('http://x/account/security/totp' + (next === undefined ? '' : `?next=${encodeURIComponent(next)}`))
+  });
 const secret = async (jar: Map<string, string>, id: number) => (await loadAs(jar, id)).secret;
 
 beforeEach(() => resetSharedDbForTests());
@@ -30,6 +34,12 @@ describe('totp setup secret cookie', () => {
     const jar = new Map<string, string>();
     const a = await secret(jar, 1);
     expect(await secret(jar, 2)).not.toBe(a);
+  });
+  it('next defaults to /coffees, keeps a same-site target, and rejects off-site', async () => {
+    expect((await loadAs(new Map(), 1)).next).toBe('/coffees');
+    expect((await loadAs(new Map(), 1, '/stats?tab=gear')).next).toBe('/stats?tab=gear');
+    expect((await loadAs(new Map(), 1, '//evil.com')).next).toBe('/coffees');
+    expect((await loadAs(new Map(), 1, 'https://evil.com')).next).toBe('/coffees');
   });
   it('comes with a QR code image of the otpauth link', async () => {
     expect((await loadAs(new Map(), 1)).qr).toMatch(/^data:image\/png;base64,/);
