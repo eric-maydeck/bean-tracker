@@ -121,6 +121,7 @@ export const actions: Actions = {
   },
   rename: async ({ request, locals }) => {
     const a = me(locals);
+    if (!isRecentSignIn(getSharedDb(), locals.sessionId)) return fail(400, { renameError: REAUTH_MESSAGE });
     const name = String((await request.formData()).get('username') ?? '').trim().toLowerCase();
     const problem = renameAccount(getSharedDb(), a.id, name);
     if (problem) return fail(400, { renameError: problem });

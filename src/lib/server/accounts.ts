@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { createHash, randomBytes } from 'node:crypto';
-import { getSharedDb, type Role } from './sharedDb.ts';
+import { getSharedDb, setSetting, type Role } from './sharedDb.ts';
 
 export type { Role };
 export type Account = {
@@ -47,11 +47,17 @@ export function renameAccount(db: DatabaseSync, id: number, next: string): strin
   if (name === cur.username) return null;
   const problem = usernameProblem(name, id, db);
   if (problem) return problem;
+  const RENAME_COOLDOWN_MS = 30 * 86_400_000;
+  if (heldBy(db, name) !== id) {
+    const last = db.prepare(`SELECT MAX(held_at) AS t FROM held_usernames WHERE account_id = ?`).get(id) as { t: number | null };
+    if (last.t !== null && Date.now() - last.t < RENAME_COOLDOWN_MS) return 'You can change your username once every 30 days';
+  }
   db.exec('BEGIN');
   try {
     db.prepare(`DELETE FROM held_usernames WHERE name = ?`).run(name); // taking an old name back releases the hold
     db.prepare(`INSERT INTO held_usernames (name, account_id, held_at) VALUES (?, ?, ?)`).run(cur.username, id, Date.now());
     db.prepare(`UPDATE accounts SET username = ? WHERE id = ?`).run(name, id);
+    if (cur.role === 'owner') setSetting(db, 'owner_username', name);
     db.exec('COMMIT');
   } catch (e) {
     db.exec('ROLLBACK');

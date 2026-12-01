@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { getSharedDb, resetSharedDbForTests } from './sharedDb.ts';
+import { getSetting, getSharedDb, resetSharedDbForTests } from './sharedDb.ts';
 import { createAccount, getAccount, heldBy, renameAccount } from './accounts.ts';
 
 beforeEach(() => {
@@ -38,9 +38,24 @@ describe('renameAccount', () => {
     expect(heldBy(db(), 'ren-b')).toBe(a.id);
   });
 
+  it('once per 30 days; taking your own held name back is always allowed', () => {
+    const a = mk('ren-a');
+    renameAccount(db(), a.id, 'ren-b');
+    expect(renameAccount(db(), a.id, 'ren-c')).toBe('You can change your username once every 30 days');
+    expect(renameAccount(db(), a.id, 'ren-a')).toBeNull();
+  });
+
+  it('the owner rename updates the owner_username setting', () => {
+    const o = createAccount(db(), { username: 'ren-own', role: 'owner' });
+    renameAccount(db(), o.id, 'ren-own2');
+    expect(getSetting(db(), 'owner_username')).toBe('ren-own2');
+  });
+
   it('after two renames both old names point at the account', () => {
     const a = mk('ren-a');
     renameAccount(db(), a.id, 'ren-b');
+    expect(renameAccount(db(), a.id, 'ren-c')).toBe('You can change your username once every 30 days');
+    db().prepare(`UPDATE held_usernames SET held_at = 0`).run();
     renameAccount(db(), a.id, 'ren-c');
     expect([heldBy(db(), 'ren-a'), heldBy(db(), 'ren-b')]).toEqual([a.id, a.id]);
   });

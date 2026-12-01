@@ -104,7 +104,9 @@ export const handle: Handle = async ({ event, resolve }) => {
       // A renamed-away name: the hold points at the account id, so any old name lands on the current one.
       const holder = heldBy(shared, parsed.username);
       const current = holder === null ? null : getAccount(shared, holder);
-      if (current?.status === 'active') return moved(event, `/users/${current.username}${parsed.rest === '/' ? '' : encode(parsed.rest)}${event.url.search}`);
+      // Temporary (never a cacheable 301): the hold can end and the name go to someone else.
+      if (current?.status === 'active')
+        return secured(new Response(null, { status: READ.includes(event.request.method) ? 302 : 307, headers: { location: `/users/${current.username}${parsed.rest === '/' ? '' : encode(parsed.rest)}${event.url.search}` } }));
     }
     if (!found || found.status !== 'active') return secured(new Response('Not found', { status: 404 }));
     if (found.username !== parsed.username)

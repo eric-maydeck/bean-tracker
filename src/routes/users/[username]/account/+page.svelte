@@ -30,7 +30,7 @@
   };
   const saveRename: import('$app/forms').SubmitFunction = () => async ({ result, update }) => {
     await update();
-    if (result.type === 'success' || result.type === 'redirect') showToast('Username changed');
+    if (result.type === 'success' || result.type === 'redirect') showToast('Username changed. Sign in with your new name from now on.');
   };
   // A short toast when a dose/ratio add or remove saved, with Undo (the opposite action on the same value).
   const toasting = (say: (v: string) => string, reverse: string): import('$app/forms').SubmitFunction => ({ formData }) => {
