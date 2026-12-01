@@ -1,5 +1,6 @@
 import { test, expect, type Page, type Locator } from '@playwright/test';
 import { gotoReady, reloadReady, waitReady } from './ready';
+import { takeRecoveryCode } from './totp';
 import { localToday } from '../../src/lib/server/localToday';
 import { DatabaseSync } from 'node:sqlite';
 import { truncate, writeFile, rm } from 'node:fs/promises';
@@ -599,12 +600,16 @@ test.describe('signed out', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
   test('a wrong password keeps redirectTo, so the right one lands on /account', { tag: '@account' }, async ({ page }) => {
     await gotoReady(page, '/login?redirectTo=%2Faccount');
+    await page.locator('#username').fill('tester');
     await page.locator('#password').fill('wrong');
     await page.locator('#password').press('Enter');
-    await expect(page.getByText('Incorrect password')).toBeVisible();
+    await expect(page.getByText('Incorrect username or password')).toBeVisible();
     await expect(page).toHaveURL(/redirectTo=%2Faccount/);
+    await page.locator('#username').fill('tester');
     await page.locator('#password').fill('test');
     await page.locator('#password').press('Enter');
+    await page.locator('#code').fill(await takeRecoveryCode());
+    await page.locator('#code').press('Enter');
     await page.waitForURL('**/account');
   });
 });

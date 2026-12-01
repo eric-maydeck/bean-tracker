@@ -43,3 +43,19 @@ export async function signIn(page: Page, file = RECOVERY) {
     rmSync(lock, { recursive: true, force: true });
   }
 }
+
+// Spend one saved recovery code (single-use), under the same lock as signIn.
+export async function takeRecoveryCode(file = RECOVERY): Promise<string> {
+  const lock = `${file}.lock`;
+  for (;;) {
+    try { mkdirSync(lock); break; } catch { await sleep(200); }
+  }
+  try {
+    const codes: string[] = JSON.parse(readFileSync(file, 'utf8'));
+    const code = codes.shift()!;
+    writeFileSync(file, JSON.stringify(codes));
+    return code;
+  } finally {
+    rmSync(lock, { recursive: true, force: true });
+  }
+}
