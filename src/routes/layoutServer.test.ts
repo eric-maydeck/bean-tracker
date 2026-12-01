@@ -45,6 +45,13 @@ describe('root layout load: no target account', () => {
   });
 });
 
+describe('root layout load: canSeePrivate without canEdit', () => {
+  it('no recap banner (its action is canEdit-only)', async () => {
+    const r = (await (load as any)({ locals: { canEdit: false, canSeePrivate: true, target: { id: 1, username: 'u' }, account: { id: 2, username: 'adm', role: 'admin' } }, url: new URL('https://a.test/'), cookies: { get: () => undefined } })) as Record<string, unknown>;
+    expect(r).toMatchObject({ recapReady: null, recapTone: null, alerts: [] });
+  });
+});
+
 describe('AiNote footer', () => {
   it('the separator before Contact lives inside the {#if email} block', () => {
     const src = readFileSync('src/lib/components/AiNote.svelte', 'utf8');

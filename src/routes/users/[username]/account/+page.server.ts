@@ -37,12 +37,6 @@ import { findByUsername, getAccount, newToken, updateAccount } from '#lib/server
 // unmatched beans, and rendering every one buries the rest of the page.
 const UNMATCHED_BEAN_LIMIT = 20;
 
-const ownerAccount = () => {
-  const shared = getSharedDb();
-  const name = getSetting(shared, 'owner_username');
-  return { shared, owner: name ? findByUsername(shared, name) : null };
-};
-
 // The browser's list of zones is not the server's: the page renders this one (UTC is always offered).
 const timeZones = (...extra: string[]) => [...new Set(['UTC', ...Intl.supportedValuesOf('timeZone'), ...extra].filter((z) => z !== 'browser'))];
 
@@ -64,11 +58,11 @@ function securityData(locals: App.Locals, url: URL) {
 }
 
 export const load: PageServerLoad = ({ locals, url }) => {
-  if (!locals.canEdit && !locals.account) redirect(303, '/login?redirectTo=%2Faccount');
+  if (!locals.account) redirect(303, `/login?redirectTo=${encodeURIComponent(url.pathname + url.search)}`);
+  if (!locals.canEdit) error(403, 'This section is private');
   const security = securityData(locals, url);
-  if (!locals.canEdit) return { owner: false as const, security };
   const db = getDb();
-  const { owner } = ownerAccount();
+  const owner = getAccount(getSharedDb(), locals.account.id); // canEdit: the signed-in account is the page's account
   // Without ORIGIN, adapter-node builds url.origin from the Host header, so each domain shows its own URL.
   return { owner: true as const, security, status: uploadStatus(db), recipes: { saved: listRecipes(db).length, groups: discoverGroups(db).length }, lastImportedAt: lastImportedAt(db), doses: getBrewDoses(db), ratios: getBrewRatios(db), uploadUrl: url.origin + '/', username: owner?.username ?? null, hasUploadKey: !!owner?.uploadKeyHash,
     householdSize: getHouseholdSize(db),
@@ -159,10 +153,9 @@ export const actions: Actions = {
   },
   newUploadKey: ({ locals }) => {
     requireOwner(locals);
-    const { shared, owner } = ownerAccount();
-    if (!owner) return fail(400, { uploadKeyError: 'No owner account to attach a key to' });
+    if (!locals.account) return fail(400, { uploadKeyError: 'No account to attach a key to' });
     const { token, hash } = newToken();
-    updateAccount(shared, owner.id, { uploadKeyHash: hash });
+    updateAccount(getSharedDb(), locals.account.id, { uploadKeyHash: hash });
     return { uploadKey: token };
   },
   importBeanConqueror: async ({ request, locals }) => {

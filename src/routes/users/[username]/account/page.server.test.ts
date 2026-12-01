@@ -21,8 +21,9 @@ import { actions, load } from './+page.server';
 
 vi.mock('#lib/server/brewNow/outcome.ts', () => ({ linkMarks: vi.fn(() => 0) }));
 
+const eric = () => findByUsername(getSharedDb(), 'eric') ?? createAccount(getSharedDb(), { username: 'eric', role: 'owner' });
 const event = (canEdit: boolean) =>
-  ({ locals: { canEdit }, url: new URL('https://beans.example/account'), request: new Request('http://localhost/account', { method: 'POST', body: new FormData() }) }) as never;
+  ({ locals: { canEdit, account: canEdit ? eric() : null }, url: new URL('https://beans.example/account'), request: new Request('http://localhost/account', { method: 'POST', body: new FormData() }) }) as never;
 
 describe('account load', () => {
   it('redirects a signed-out visitor to sign in', () => {
@@ -56,7 +57,6 @@ describe('account action: newUploadKey', () => {
   it('401s signed out; the owner gets a key once, and it replaces the old one', async () => {
     expect(() => actions.newUploadKey(event(false))).toThrow(expect.objectContaining({ status: 401 }));
     const shared = getSharedDb();
-    createAccount(shared, { username: 'eric', role: 'owner' });
     setSetting(shared, 'owner_username', 'eric');
     const a = (await actions.newUploadKey(event(true))) as { uploadKey: string };
     expect(findByUsername(shared, 'eric')!.uploadKeyHash).toBe(hashToken(a.uploadKey));
@@ -298,24 +298,32 @@ describe('account security block', () => {
     Number(shared.prepare(
       `INSERT INTO sessions (token_hash, account_id, created_at, expires_at, last_seen_at, method, user_agent, needs_totp_setup) VALUES (?, ?, ?, ?, 1, 'password', ?, 0)`
     ).run(`h${Math.random()}`, accountId, createdAt, Date.now() + 1e6, ua).lastInsertRowid);
-  const ev = (a: { id: number; role: string } | null, sessionId: number | null, fields: Record<string, string> = {}, search = '') => {
+  const ev = (a: { id: number; role: string } | null, sessionId: number | null, fields: Record<string, string> = {}, search = '', edit = a !== null) => {
     const body = new FormData();
     for (const [k, v] of Object.entries(fields)) body.set(k, v);
     const deleted: string[] = [];
     return {
-      locals: { canEdit: a?.role === 'owner', account: a, sessionId },
+      locals: { canEdit: edit, account: a, sessionId },
       url: new URL(`https://beans.example/account${search}`), request: new Request('http://localhost/account', { method: 'POST', body }),
       cookies: { get: () => 'tok', delete: (k: string) => deleted.push(k) }, getClientAddress: () => '1.2.3.4', deleted
     } as never;
   };
   const sessionCount = (id: number) => (shared.prepare(`SELECT COUNT(*) n FROM sessions WHERE account_id = ?`).get(id) as { n: number }).n;
 
-  it('non-owner sees only the security block; existing actions 401', async () => {
+  it('load: signed out redirects with the current path, another account gets 403, own account loads', async () => {
     const u = mkAccount('user', { password: true });
-    const data = (await load(ev(u, mkSession(u.id)))) as Record<string, unknown>;
-    expect(Object.keys(data).sort()).toEqual(['owner', 'security']);
-    expect(data.owner).toBe(false);
-    expect(() => actions.newUploadKey(ev(u, null))).toThrow(expect.objectContaining({ status: 401 }));
+    expect(() => load(ev(null, null, {}, '?x=1', false))).toThrow(expect.objectContaining({ status: 303, location: '/login?redirectTo=' + encodeURIComponent('/account?x=1') }));
+    expect(() => load(ev(u, mkSession(u.id), {}, '', false))).toThrow(expect.objectContaining({ status: 403 }));
+    expect(await load(ev(u, mkSession(u.id)))).toMatchObject({ owner: true, username: u.username });
+  });
+
+  it('newUploadKey on a role-user account changes that account, not the site owner', async () => {
+    const o = mkAccount('owner'), u = mkAccount('user');
+    setSetting(shared, 'owner_username', o.username);
+    expect(() => actions.newUploadKey(ev(u, null, {}, '', false))).toThrow(expect.objectContaining({ status: 401 }));
+    await actions.newUploadKey(ev(u, null));
+    expect(getAccount(shared, u.id)!.uploadKeyHash).toBeTruthy();
+    expect(getAccount(shared, o.id)!.uploadKeyHash).toBeFalsy();
   });
 
   it('devices list marks This device and links outcomes', async () => {

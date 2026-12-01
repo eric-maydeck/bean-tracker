@@ -55,6 +55,11 @@ describe('brew now load', () => {
     expect(admin.thisCoffee[0].notes).toBe('try finer next');
     expect(admin.suggestion.lastNote).toContain('try finer');
   });
+  it('canSeePrivate without canEdit: notes visible, canEdit false in the data', async () => {
+    const d = await (load({ params: { slug: brewed.slug }, url: new URL('http://x/'), setHeaders: () => {}, locals: { canSeePrivate: true, canEdit: false } } as never) as Promise<any>);
+    expect(d.thisCoffee[0].notes).toBe('try finer next');
+    expect(d.canEdit).toBe(false);
+  });
   it('treats www.x.com and x.com as one site, and survives a malformed stored recipe URL', async () => {
     setRoasterWebsite(db, 'Sey', 'https://www.sey.example');
     const put = (url: string) => getSharedDb().prepare(`INSERT INTO roaster_recipes (roaster, url, title, snippet, searched_at) VALUES ('Sey', ?, 't', NULL, 'x')

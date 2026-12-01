@@ -54,7 +54,7 @@ export const load: LayoutServerLoad = ({ locals, url, cookies }) => {
   // ponytail: scans every name per request (a few hundred rows); filter in SQL if that ever shows up in timings.
   const names = db.prepare('SELECT coffee_name AS n FROM coffees UNION SELECT name FROM beanconqueror_beans').all() as { n: string }[];
   const coloredNames = names.map((r) => r.n).filter((n) => nameColor(n));
-  const recapReady = recapReadyYear(db, localToday(), locals.canSeePrivate);
+  const recapReady = recapReadyYear(db, localToday(), locals.canEdit); // canEdit: the banner posts to a canEdit-only endpoint
   return { ...base, lastUpdated, alerts, coloredNames, recapReady, recapTone: recapReady ? coverTone(recapReady) : null,
     displayZone: resolveDisplayZone({ signedIn: locals.canEdit, setting: getDisplayZone(db), cookie: cookies.get('tz') ?? null }),
     dateFormat: locals.canEdit ? getDateFormat(db) : DEFAULT_DATE_FORMAT, recapsTab: hasRecaps(db, localToday(), locals.canSeePrivate) };
