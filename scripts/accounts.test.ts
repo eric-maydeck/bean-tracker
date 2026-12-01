@@ -91,9 +91,13 @@ describe('accounts cli', () => {
   });
 
   it('list prints one line per account', () => {
-    createAccount(getSharedDb(), { username: 'amy', role: 'user' });
+    const db = getSharedDb();
+    const amy = createAccount(db, { username: 'amy', role: 'user', passwordHash: 'h' });
+    db.prepare(`UPDATE accounts SET discord_id = 'd1', last_active_at = ? WHERE id = ?`).run(Date.UTC(2026, 10, 30, 12, 0), amy.id);
+    createAccount(db, { username: 'bob', role: 'user' });
     expect(run('list')).toBe(0);
-    expect(out.join('\n')).toContain('amy');
+    expect(out).toContain('amy\tuser\tactive\tdiscord,password\t2026-11-30T12:00:00.000Z');
+    expect(out).toContain('bob\tuser\tactive\t-\tnever');
   });
 
   it('bad input exits 1 with one line', () => {

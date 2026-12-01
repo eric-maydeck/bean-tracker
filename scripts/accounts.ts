@@ -61,8 +61,11 @@ function run(argv: string[], env: Record<string, string | undefined>): void {
       return;
     }
     case 'list':
-      for (const r of db.prepare(`SELECT username, role, status FROM accounts ORDER BY id`).all() as { username: string; role: string; status: string }[])
-        console.log(`${r.username}\t${r.role}\t${r.status}`);
+      for (const r of db.prepare(`SELECT username, role, status, discord_id, password_hash, last_active_at FROM accounts ORDER BY id`).all() as
+        { username: string; role: string; status: string; discord_id: string | null; password_hash: string | null; last_active_at: number | null }[]) {
+        const methods = [r.discord_id && 'discord', r.password_hash && 'password'].filter(Boolean).join(',') || '-';
+        console.log(`${r.username}\t${r.role}\t${r.status}\t${methods}\t${r.last_active_at ? new Date(r.last_active_at).toISOString() : 'never'}`);
+      }
       return;
     case 'disable':
     case 'enable': {
