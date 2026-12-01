@@ -47,6 +47,11 @@ describe('GET /login/discord', () => {
     expect(c!.verifier).toBeTruthy();
   });
 
+  it('stores the remember choice in bt_oauth', async () => {
+    expect(readSigned<{ remember: boolean }>((await run('remember=1')).jar.get('bt_oauth'))!.remember).toBe(true);
+    expect(readSigned<{ remember: boolean }>((await run('')).jar.get('bt_oauth'))!.remember).toBe(false);
+  });
+
   it('scope includes guilds only for discord_server sign-up intents', async () => {
     expect(scope(await run('intent=signin'))).toBe('identify');
     setSetting(getSharedDb(), 'signup_mode', 'discord_server');

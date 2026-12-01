@@ -3,7 +3,8 @@
   import { stay } from '#lib/stay.ts';
   import { page } from '$app/state';
   let { form, data } = $props();
-  const discordHref = $derived(`/login/discord?intent=signin&redirectTo=${encodeURIComponent(page.url.searchParams.get('redirectTo') ?? '')}`);
+  let remember = $state(false);
+  const discordHref = $derived(`/login/discord?intent=signin${remember ? '&remember=1' : ''}&redirectTo=${encodeURIComponent(page.url.searchParams.get('redirectTo') ?? '')}`);
 </script>
 
 <svelte:head>
@@ -32,7 +33,7 @@
   </div>
   <div class="form-field form-field-checkbox">
     <label for="remember">
-      <input id="remember" name="remember" type="checkbox" />
+      <input id="remember" name="remember" type="checkbox" bind:checked={remember} />
       Stay signed in
     </label>
   </div>

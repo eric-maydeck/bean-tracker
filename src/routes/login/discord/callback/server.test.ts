@@ -8,7 +8,7 @@ import { getSharedDb, resetSharedDbForTests, setSetting } from '#lib/server/shar
 import { readSigned, signValue } from '#lib/server/signedCookie.ts';
 import { GET } from './+server';
 
-type Oauth = { state: string; verifier: string; intent: string; redirectTo: string; accountId?: number };
+type Oauth = { state: string; verifier: string; intent: string; redirectTo: string; accountId?: number; remember?: boolean };
 const oauth = (o: Partial<Oauth> = {}): Oauth => ({ state: 'st', verifier: 'ver', intent: 'signin', redirectTo: '/stats', ...o });
 
 let fetchMock: ReturnType<typeof vi.fn>;
@@ -79,6 +79,13 @@ describe('GET /login/discord/callback', () => {
     expect(result).toMatchObject({ status: 303, location: '/stats' });
     expect(jar.get('bt_session')).toBeTruthy();
     expect(a.id).toBeTruthy();
+  });
+
+  it('the remember choice carried in bt_oauth makes a long session', async () => {
+    mk('bob', '777');
+    await run({ cookie: oauth({ remember: true }) });
+    const r = getSharedDb().prepare(`SELECT expires_at - created_at AS ttl FROM sessions`).get() as { ttl: number };
+    expect(r.ttl).toBe(30 * 24 * 3600 * 1000);
   });
 
   it('a known user with TOTP on goes to /login/mfa', async () => {

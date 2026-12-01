@@ -15,7 +15,7 @@ export const GET: RequestHandler = ({ url, cookies, locals }) => {
   const { verifier, challenge } = pkce();
   const state = randomBytes(16).toString('base64url');
   const redirectTo = safeRedirectTarget(url.searchParams.get('redirectTo'));
-  cookies.set(OAUTH_COOKIE, signValue({ state, verifier, intent, redirectTo, ...(intent === 'link' && { accountId: locals.account!.id }) }, 600_000), COOKIE_OPTS);
+  cookies.set(OAUTH_COOKIE, signValue({ state, verifier, intent, redirectTo, remember: url.searchParams.get('remember') === '1', ...(intent === 'link' && { accountId: locals.account!.id }) }, 600_000), COOKIE_OPTS);
   // The server list is only needed to decide a sign-up, never to link.
   const scopes = intent !== 'link' && signupMode(getSharedDb()) === 'discord_server' ? ['identify', 'guilds'] : ['identify'];
   redirect(303, authorizeUrl(url.origin, state, challenge, scopes), { external: true });

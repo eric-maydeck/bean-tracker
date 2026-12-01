@@ -8,7 +8,7 @@ import { completeSignIn } from '#lib/server/signIn.ts';
 import { getSetting, getSharedDb, signupMode } from '#lib/server/sharedDb.ts';
 import { readSigned, signValue } from '#lib/server/signedCookie.ts';
 
-type Oauth = { state: string; verifier: string; intent: string; redirectTo: string; accountId?: number };
+type Oauth = { state: string; verifier: string; intent: string; redirectTo: string; accountId?: number; remember?: boolean };
 
 export const GET: RequestHandler = async (event) => {
   if (!discordConfigured()) error(404);
@@ -52,7 +52,7 @@ export const GET: RequestHandler = async (event) => {
   const known = findByDiscordId(db, user.id);
   if (known) {
     if (known.status !== 'active') redirect(303, '/login?discord=none');
-    completeSignIn(event, known, 'discord', { remember: false, redirectTo: saved.redirectTo });
+    completeSignIn(event, known, 'discord', { remember: !!saved.remember, redirectTo: saved.redirectTo });
   }
 
   const invited = !!inviteToken && !!findLiveLink(db, inviteToken, 'invite');
