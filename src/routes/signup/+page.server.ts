@@ -11,9 +11,10 @@ import { completeSignIn } from '#lib/server/signIn.ts';
 type DiscordSignup = { discordId: string; discordName: string; inviteToken: string | null };
 
 /** Where this visitor signs up from: a live invite (form field or query) and/or the Discord handoff cookie. */
-function source(event: RequestEvent, inviteParam: string | null) {
+function source(event: RequestEvent, inviteParam: string | null, passwordForm = false) {
   const db = getSharedDb();
-  const discord = readSigned<DiscordSignup>(event.cookies.get('bt_signup'));
+  // The Discord form has no password field, so a posted password means a password signup: ignore a stale handoff cookie.
+  const discord = passwordForm ? null : readSigned<DiscordSignup>(event.cookies.get('bt_signup'));
   const invite = inviteParam ?? discord?.inviteToken ?? null;
   const link = invite ? findLiveLink(db, invite, 'invite') : null;
   // Invite mode needs a live invite either way; the other modes are Discord only.
@@ -35,7 +36,7 @@ export const actions: Actions = {
   default: async (event) => {
     const db = getSharedDb();
     const f = await event.request.formData();
-    const s = source(event, String(f.get('invite') ?? '') || null);
+    const s = source(event, String(f.get('invite') ?? '') || null, f.has('password'));
     if (!s.ok) redirect(303, '/login');
     const username = String(f.get('username') ?? '').trim().toLowerCase();
     const displayName = String(f.get('displayName') ?? '').trim() || null;

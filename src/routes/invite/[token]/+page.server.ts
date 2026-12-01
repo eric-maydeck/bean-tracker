@@ -3,7 +3,10 @@ import { findLiveLink } from '#lib/server/links.ts';
 import { discordConfigured } from '#lib/server/discord.ts';
 import { getSharedDb } from '#lib/server/sharedDb.ts';
 
-export const load: PageServerLoad = ({ params }) => ({
+export const load: PageServerLoad = ({ params, cookies }) => {
+  cookies.delete('bt_signup', { path: '/' }); // a fresh invite visit drops any stale Discord signup handoff
+  return {
   live: !!findLiveLink(getSharedDb(), params.token, 'invite'),
   discord: discordConfigured()
-});
+  };
+};

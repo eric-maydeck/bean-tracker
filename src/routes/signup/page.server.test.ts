@@ -75,6 +75,12 @@ describe('password signup with an invite', () => {
     expect(jar.get('bt_session')).toBeTruthy();
     expect(consumeLink(getSharedDb(), t, 'invite')).toBe(false);
   });
+  it('ignores a leftover bt_signup cookie: password account, no Discord link', async () => {
+    const t = invite();
+    await post({ invite: t, username: 'pwuser', password: GOOD, password2: GOOD }, discordJar());
+    expect(findByUsername(getSharedDb(), 'pwuser')).toMatchObject({ discordId: null });
+    expect(findByUsername(getSharedDb(), 'pwuser')!.passwordHash).toBeTruthy();
+  });
   it('invite consumed only once under double submit', async () => {
     const t = invite();
     const [a, b] = await Promise.all([
