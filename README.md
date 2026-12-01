@@ -63,8 +63,13 @@ Environment variables (secrets and the data path; never commit real values):
 | `ADMIN_PASSWORD_HASH` | Required. `<saltHex>:<hashHex>`, produced by `node scripts/hash-password.ts <password>` |
 | `CONFIG_PATH` | Config file path (default `./config.yaml`) |
 | `DB_PATH` | SQLite file path (default `data/bean-tracker.db`) |
+| `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` | Optional. Enables Discord sign-in |
+| `OWNER_USERNAME` | Required with `ADMIN_PASSWORD_HASH`. Username of the owner account created on first start |
 | `SESSION_SECRET` | Required. A long random string, generated once, e.g. `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
 | `TAVILY_API_KEY` | Optional. Tavily web search for the coffee form's image Suggest; without it Suggest searches only the roaster's Shopify store |
+| `TOTP_KEY` | Required. 64 hex characters (`openssl rand -hex 32`); encrypts two-step sign-in secrets |
+
+Owner commands until the admin page exists (invites, reset links, sign-up mode, disable, role, two-step off): `node scripts/accounts.ts` with no arguments prints the usage. In a container: `docker exec <container> node scripts/accounts.ts invite --role admin`.
 
 Everything else is in an optional `config.yaml`. Without it the site is named
 "Bean Tracker" and shows no contact email.
