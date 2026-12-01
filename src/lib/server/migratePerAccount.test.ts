@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, chmodSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { accountDir, createDb, getDb, ownerId, withAccount } from './db';
+import { accountDir, getDb, ownerId, withAccount } from './db';
 import { getSharedDb, resetSharedDbForTests } from './sharedDb';
 import { migrateToPerAccount, stepsForTests } from './migratePerAccount';
 import { PAIRS_2026_10B_MARKER, PAIRS_2026_11_MARKER } from './beanConquerorPairs';
@@ -162,12 +162,37 @@ describe('migrateToPerAccount', () => {
   });
 });
 
-// If this fails, a legacy fix not yet marked done on the moved file breaks boot: see the task report.
-describe('moved file with a missing marker', () => {
-  it('reports what happens when image_fills_recompute is not marked', () => {
-    makeLegacy(MARKERS.filter((m) => m !== 'image_fills_recompute_2026_10_06'));
+describe('legacy marker guard', () => {
+  it.each(['image_fills_recompute_2026_10_06', 'shoebox_logo_fill_2026_10_08', MARKERS[MARKERS.length - 1]])('refuses when %s is missing, changing nothing', (m) => {
+    makeLegacy(MARKERS.filter((x) => x !== m));
+    const legacy = join(dir, 'bean-tracker.db');
+    const before = readFileSync(legacy);
+    expect(() => migrateToPerAccount(dir)).toThrow(m);
+    expect(readFileSync(legacy).equals(before)).toBe(true);
+    expect(count(getSharedDb(), 'image_fills')).toBe(0);
+    expect(readdirSync(dir).filter((f) => f.startsWith('pre-move-'))).toHaveLength(0);
+    expect(existsSync(accountPath())).toBe(false);
+  });
+});
+
+describe('reruns and live databases', () => {
+  it('does not back up the stripped file on a rerun', () => {
+    makeLegacy();
+    const legacy = join(dir, 'bean-tracker.db');
+    for (const step of stepsForTests.slice(0, 3)) step(legacy, dir);
     migrateToPerAccount(dir);
-    // createDb directly: openAccount caches connections per process.
-    expect(() => createDb(accountPath(), join(dir, 'shared.db'))).toThrow(/image_fills/);
+    const backups = readdirSync(dir).filter((f) => f.startsWith('pre-move-'));
+    expect(backups).toHaveLength(1);
+    const b = new DatabaseSync(join(dir, backups[0]));
+    expect(count(b, 'search_usage')).toBe(3);
+    b.close();
+  });
+
+  it('refuses to rename while a -wal file sits beside the legacy file', () => {
+    makeLegacy();
+    writeFileSync(join(dir, 'bean-tracker.db-wal'), '');
+    expect(() => migrateToPerAccount(dir)).toThrow('-wal');
+    expect(existsSync(join(dir, 'bean-tracker.db'))).toBe(true);
+    expect(existsSync(accountPath())).toBe(false);
   });
 });

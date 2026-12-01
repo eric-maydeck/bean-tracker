@@ -2,10 +2,14 @@
 // Each step is safe to rerun, so a crash anywhere leaves a state the next run finishes. Nothing here deletes the
 // pre-move-<ts>.db backup.
 import { DatabaseSync } from 'node:sqlite';
-import { existsSync, mkdirSync, renameSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { accountDir, ownerId } from './db.ts';
 import { dataDir, getSharedDb } from './sharedDb.ts';
+import { PRODUCT_PAGE_BACKFILLS } from './productPageBackfill.ts';
+import { BEAN_DATA_BACKFILLS } from './beanDataBackfill.ts';
+import { BEAN_BASE_BACKFILLS } from './beanBaseBackfill.ts';
+import { COFFEE_CORRECTIONS } from './coffeeCorrections.ts';
 
 // Tables copied into shared.db. roaster_images, gear_details, roaster_websites and image_copies stay (emptied) in the account file.
 const COPIED = ['image_fills', 'image_copies', 'roast_levels', 'roaster_images', 'gear_details', 'roaster_websites', 'roaster_recipes', 'short_links', 'search_usage'];
@@ -15,7 +19,29 @@ const OVERRIDES = ['roaster_images', 'gear_details', 'roaster_websites', 'image_
 const cols = (db: DatabaseSync, schema: string, t: string): string[] =>
   (db.prepare(`SELECT name FROM pragma_table_info(?, ?)`).all(t, schema) as { name: string }[]).map((r) => r.name);
 
+// Legacy fixes that touch a table the move drops (image_fills, search_usage) are gated by these app_meta markers. The moved
+// file only boots if every one is already set, so refuse up front rather than leave an owner file that throws at boot.
+const REQUIRED_MARKERS = [
+  'image_fills_recompute_2026_10_06',
+  'shoebox_logo_fill_2026_10_08',
+  ...[...PRODUCT_PAGE_BACKFILLS, ...BEAN_DATA_BACKFILLS, ...BEAN_BASE_BACKFILLS, ...COFFEE_CORRECTIONS].map((b) => b.marker) // applyCoffeeFixes prepares a search_usage insert
+];
+
+function checkMarkers(legacy: string): void {
+  const db = new DatabaseSync(legacy, { readOnly: true });
+  try {
+    const has = (k: string) => !!db.prepare(`SELECT 1 FROM app_meta WHERE key = ?`).get(k);
+    if (has('fresh_db')) return; // never ran the owner's legacy fixes
+    const missing = REQUIRED_MARKERS.find((m) => !has(m));
+    if (missing) throw new Error(`Legacy fix marker missing from app_meta: ${missing}. Boot the old version once so it applies, then retry.`);
+  } finally {
+    db.close();
+  }
+}
+
 function backup(legacy: string, dir: string): void {
+  // A rerun after the strip would back up the stripped file; the first pre-move-*.db is the real one.
+  if (readdirSync(dir).some((f) => /^pre-move-.*\.db$/.test(f))) return;
   const db = new DatabaseSync(legacy);
   try {
     // VACUUM INTO refuses an existing file, so a clash throws before anything changes.
@@ -65,6 +91,7 @@ function stripLegacy(legacy: string): void {
 }
 
 function place(legacy: string, dir: string): void {
+  if (existsSync(`${legacy}-wal`)) throw new Error('bean-tracker.db-wal exists: stop the app that has the old database open');
   const dest = accountDir(ownerId());
   mkdirSync(dest, { recursive: true });
   rmSync(join(dir, 'recap-cards'), { recursive: true, force: true }); // a cache; before the rename so a rerun still finishes it
@@ -84,6 +111,7 @@ export function migrateToPerAccount(dir: string): 'migrated' | 'none' {
   const legacy = join(dir, 'bean-tracker.db');
   if (!existsSync(legacy)) return 'none';
   if (existsSync(join(accountDir(ownerId()), 'account.db'))) throw new Error('Both layouts present');
+  checkMarkers(legacy);
   for (const step of stepsForTests) step(legacy, dir);
   return 'migrated';
 }
