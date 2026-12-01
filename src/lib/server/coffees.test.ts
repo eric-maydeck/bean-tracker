@@ -556,13 +556,13 @@ describe('applyCoffeeFixes (product page backfill)', () => {
     marker: M, fixes: [], websites: [], tavilyCalls: [], ...over
   });
   const marker = () => db.prepare(`SELECT 1 FROM app_meta WHERE key = ?`).get(M);
-  // Usage rows go to shared.db; websites to curationDb() (account 1 is not the owner: its own account file).
+  // Usage rows go to shared.db; a non-owner's websites to the passed db's main.
   const usage = () =>
     (getSharedDb().prepare(`SELECT at FROM search_usage WHERE provider = 'tavily' ORDER BY at`).all() as { at: string }[]).map((r) => r.at);
-  const sites = () => getDb().prepare(`SELECT roaster, url FROM main.roaster_websites ORDER BY roaster`).all();
+  const sites = () => db.prepare(`SELECT roaster, url FROM main.roaster_websites ORDER BY roaster`).all();
   beforeEach(() => {
     getSharedDb().exec(`DELETE FROM search_usage; DELETE FROM roaster_websites`);
-    getDb().exec(`DELETE FROM main.roaster_websites`);
+    db.exec(`DELETE FROM main.roaster_websites`);
   });
   const add = () => createCoffee(db, sampleInput({ roaster: 'Sey', coffee_name: 'Kiambu' }));
 
@@ -714,7 +714,7 @@ describe('applyCoffeeFixes (product page backfill)', () => {
 
   it('never replaces a stored website (roaster case ignored)', () => {
     add();
-    getDb().prepare(`INSERT INTO main.roaster_websites (roaster, url) VALUES ('sey', 'https://old.sey.coffee')`).run();
+    db.prepare(`INSERT INTO main.roaster_websites (roaster, url) VALUES ('sey', 'https://old.sey.coffee')`).run();
     expect(applyCoffeeFixes(db, batch({ websites: [{ roaster: 'Sey', url: page }] }))?.websites).toBe(0);
     expect(sites()).toEqual([{ roaster: 'sey', url: 'https://old.sey.coffee' }]);
   });

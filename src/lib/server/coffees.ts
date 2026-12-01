@@ -7,7 +7,7 @@ import { hostMatchesRoaster } from '../imageSuggest.ts';
 import { localToday } from './localToday.ts';
 import { formatOriginField } from '../originFormat.ts';
 import { formatLocked } from './standards.ts';
-import { curationDb, currentAccountId } from './db.ts';
+import { currentAccountId, isOwner } from './db.ts';
 import { getSharedDb } from './sharedDb.ts';
 
 export interface NewCoffeeInput extends CoffeeOriginFields {
@@ -359,7 +359,7 @@ export function applyCoffeeFixes(
   // holds a read lock on the attached shared.db would block. ponytail: a crash between COMMIT and here loses them
   // (the marker is already set); acceptable for one-off budget/website hints.
   if (sites.length) {
-    const addSite = curationDb().prepare(`INSERT OR IGNORE INTO main.roaster_websites (roaster, url) VALUES (?, ?)`);
+    const addSite = (isOwner(currentAccountId()) ? getSharedDb() : db).prepare(`INSERT OR IGNORE INTO main.roaster_websites (roaster, url) VALUES (?, ?)`);
     for (const w of sites) websites += Number(addSite.run(w.roaster, w.url).changes);
   }
   if (batch.tavilyCalls?.length) {

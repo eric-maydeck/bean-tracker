@@ -615,3 +615,19 @@ describe('openAccount on an unmoved data dir', () => {
     }
   });
 });
+
+describe('openAccount on a non-owner legacy-style file', () => {
+  it('applies pending website fixes to its own main without touching the placeholder store', async () => {
+    const { accountDir } = await import('./db');
+    const { mkdirSync } = await import('node:fs');
+    mkdirSync(accountDir(77), { recursive: true });
+    const path = join(accountDir(77), 'account.db');
+    const d = createDb(path);
+    d.exec(`INSERT INTO coffees (roaster, coffee_name, slug, origin, roast_level, processing, amount_g, cost, roast_date, status, created_at, updated_at)
+      VALUES ('Z', 'Z', 'z', 'x', 'Light', 'Washed', 1, 1, '2026-01-01', 'resting', 0, 0)`);
+    d.exec(`DELETE FROM app_meta WHERE key = 'fresh_db'; CREATE TABLE IF NOT EXISTS image_fills (url TEXT PRIMARY KEY, fill TEXT NOT NULL)`); // a legacy file still has it
+    d.close();
+    const e = openAccount(77);
+    expect((e.db.prepare(`SELECT COUNT(*) AS n FROM main.roaster_websites`).get() as { n: number }).n).toBeGreaterThan(0);
+  });
+});

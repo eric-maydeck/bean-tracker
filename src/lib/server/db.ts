@@ -342,7 +342,7 @@ export function openAccount(id: number): AccountEntry {
     if (existsSync(join(dataDir(), 'bean-tracker.db'))) throw new Error('Data dir not moved yet: boot the app once (it moves bean-tracker.db)');
     // Schema-time fixes (applyCoffeeFixes) call curationDb()/currentAccountId(), so the id must be current while the file opens.
     // ponytail: the store has no db yet; those fixes only touch the owner's shared writes, never getDb().
-    const db = als.run({ id, db: undefined as unknown as DatabaseSync, zone: '' }, () => createDb(join(accountDir(id), 'account.db')));
+    const db = als.run({ id, db: undefined as unknown as DatabaseSync, zone: 'UTC' }, () => createDb(join(accountDir(id), 'account.db')));
     bootBrewingZone(db);
     e = { id, db, zone: getBrewingZone(db) };
     accounts.set(id, e);
