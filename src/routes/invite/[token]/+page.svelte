@@ -14,7 +14,7 @@
   <p class="badge badge-urgent">This link has expired or been used</p>
 {:else}
   {#if data.discord}
-    <p><a class="button" href="/login/discord?intent=invite:{token}">Continue with Discord</a></p>
+    <p><a class="button" href="/login/discord?intent=invite:{token}" data-sveltekit-reload>Continue with Discord</a></p>
   {/if}
   <p><a href="/signup?invite={token}">Use a username and password instead</a></p>
 {/if}
