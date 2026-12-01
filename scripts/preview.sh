@@ -50,15 +50,19 @@ ACCOUNT_TABLES="accounts recovery_codes sessions trusted_devices"
 restore_accounts() {
   [ -f "$keep" ] || return 0
   if [ ! -f "$scratch/shared.db" ]; then mkdir -p "$scratch"; cp "$keep" "$scratch/shared.db"; return 0; fi
-  # Deleting accounts cascades to the other three; ids match because the owner is always the first account.
-  local sql="ATTACH '$keep' AS k; DELETE FROM accounts;"
+  # One transaction, so a failure changes nothing. The CLI runs with foreign keys off (no cascade): children are emptied
+  # first and refilled last. Ids match because the owner is always the first account.
+  local sql="ATTACH '$keep' AS k; BEGIN; DELETE FROM recovery_codes; DELETE FROM sessions; DELETE FROM trusted_devices; DELETE FROM accounts;"
   for t in $ACCOUNT_TABLES; do sql="$sql INSERT INTO $t SELECT * FROM k.$t;"; done
-  sqlite3 "$scratch/shared.db" "$sql"
+  sqlite3 -bail "$scratch/shared.db" "$sql COMMIT;"
 }
+# Only after the seed/mock setup and restore_accounts both succeeded ($restored): an aborted or failed start must not
+# overwrite the kept file with a fresh, authenticator-less owner. Written beside it and moved over, so it is never deleted first.
+restored=0
 save_accounts() {
-  [ -f "$scratch/shared.db" ] || return 0
-  rm -f "$keep"
-  sqlite3 "$scratch/shared.db" ".backup '$keep'"
+  [ "$restored" = 1 ] && [ -f "$scratch/shared.db" ] || return 0
+  rm -f "$keep.tmp"
+  sqlite3 "$scratch/shared.db" ".backup '$keep.tmp'" && mv "$keep.tmp" "$keep"
 }
 # DATA_DIR is a scratch dir: a prod copy goes in as bean-tracker.db, so every boot runs the one-time move to users/<owner>/account.db.
 # The EXIT trap covers every mode (prod copy, seeded, mock): stop the server, keep the accounts, delete the scratch dir.
@@ -82,6 +86,7 @@ else
   export CONFIG_PATH=tests/ui/fixtures/config.yaml
 fi
 restore_accounts
+restored=1
 export DATA_DIR="$scratch"
 echo "Preview: http://$ip:$port  sign in: tester / test  (data dir: $scratch, $kind)"
 node_modules/.bin/vite dev --host --port "$port" --strictPort &
