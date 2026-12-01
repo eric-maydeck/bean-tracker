@@ -19,7 +19,7 @@ const PORT = Number(process.env.UI_PORT) || 5198;
 // Empty-DB server: +1000 keeps it clear of other worktrees' UI (5200-5299) and preview (5300-5399) ports.
 const EMPTY_PORT = PORT + 1000;
 // Fixed test-only key (64 hex) so each server's stored TOTP secret stays decryptable.
-const TOTP_KEY = '00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff';
+const TOTP_KEY = '0'.repeat(64);
 // shared.db sits next to DB_PATH, so each server gets its own dir and clears its DBs, recovery codes and lock before starting.
 const rmDb = (dir: string, db: string) => `node -e "for (const f of ['${db}', 'shared.db']) for (const s of ['', '-wal', '-shm']) require('fs').rmSync('${dir}/' + f + s, { force: true }); for (const f of ['recovery.json', 'recovery.json.lock']) require('fs').rmSync('${dir}/' + f, { force: true, recursive: true })" && mkdir -p ${dir}`;
 

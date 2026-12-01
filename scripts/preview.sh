@@ -56,7 +56,7 @@ else
   export CONFIG_PATH=tests/ui/fixtures/config.yaml
 fi
 # TOTP_KEY is a fixed preview-only key: the preview shared.db persists, so a random one could not decrypt it.
-export DB_PATH="$scratch" SESSION_SECRET="$(openssl rand -hex 32)" OWNER_USERNAME=tester TOTP_KEY=00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff
+export DB_PATH="$scratch" SESSION_SECRET="$(openssl rand -hex 32)" OWNER_USERNAME=tester TOTP_KEY="$(printf %064d 0)"
 ADMIN_PASSWORD_HASH="$(node scripts/hash-password.ts test)"
 export ADMIN_PASSWORD_HASH
 echo "Preview: http://$ip:$port  sign in: tester / test  (db: $scratch, $kind)"
