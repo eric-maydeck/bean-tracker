@@ -22,13 +22,17 @@ export const init: ServerInit = () => {
   const ids = shared.prepare(`SELECT id FROM accounts WHERE status = 'active' ORDER BY id`).all() as { id: number }[];
   // ponytail: sequential at boot; stagger when p215 says boot time matters
   for (const { id } of ids)
-    withAccount(id, () => {
-      const db = getDb();
-      // Sync and local: roaster sites from known product URLs (image Suggest). The owner's results are the shared default.
-      backfillRoasterWebsites(db, curationDb());
-      void queueFillMissing(db);
-      queueReadings(db).catch((e) => console.error('pour readings failed', e));
-    });
+    try {
+      withAccount(id, () => {
+        const db = getDb();
+        // Sync and local: roaster sites from known product URLs (image Suggest). The owner's results are the shared default.
+        backfillRoasterWebsites(db, curationDb());
+        void queueFillMissing(db);
+        queueReadings(db).catch((e) => console.error('pour readings failed', e));
+      });
+    } catch (e) {
+      console.error(`boot job failed for account ${id}`, e); // one bad account must not stop the others
+    }
 };
 
 const secured = (res: Response) => {
