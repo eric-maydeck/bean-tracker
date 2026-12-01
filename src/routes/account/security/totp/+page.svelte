@@ -26,9 +26,15 @@
   {/if}
 
   <form method="POST" use:enhance={stay}>
+    {#if data.totpOn}
+      <div class="form-field">
+        <label for="current">Current code (or a recovery code)</label>
+        <input id="current" name="current" autocomplete="off" required autofocus />
+      </div>
+    {/if}
     <div class="form-field">
-      <label for="code">Code</label>
-      <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" required autofocus />
+      <label for="code">{data.totpOn ? 'Code from the new key' : 'Code'}</label>
+      <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" required autofocus={!data.totpOn} />
     </div>
     <button class="button" type="submit">Turn on</button>
   </form>
