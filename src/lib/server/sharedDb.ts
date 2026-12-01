@@ -62,7 +62,7 @@ CREATE TABLE IF NOT EXISTS site_settings (key TEXT PRIMARY KEY, value TEXT NOT N
 `;
 
 export type Role = 'owner' | 'admin' | 'user';
-type SettingKey = 'signup_mode' | 'discord_guild_id' | 'owner_username' | 'last_deployed';
+type SettingKey = 'signup_mode' | 'discord_guild_id' | 'owner_username' | 'last_deployed' | 'paths_rewritten';
 
 export function getSetting(db: DatabaseSync, key: SettingKey): string | null {
   const row = db.prepare(`SELECT value FROM site_settings WHERE key = ?`).get(key) as { value: string } | undefined;

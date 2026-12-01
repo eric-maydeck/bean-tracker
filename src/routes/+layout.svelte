@@ -4,6 +4,7 @@
   import { page, updated } from '$app/state';
   import { browser } from '$app/env';
   import { refreshTracked } from '#lib/urlState.ts';
+  import { alertHref } from '#lib/paths.ts';
   import type { AlertRow } from '#lib/types.ts';
   import AiNote from '#lib/components/AiNote.svelte';
   import RecapBanner from '#lib/components/RecapBanner.svelte';
@@ -172,7 +173,7 @@
         <ul class="alert-list">
           {#each data.alerts as alert (alert.id)}
             <li class="alert-list-item" class:alert-unread={alert.read_at === null}>
-              <p class="alert-message">{#if alert.href}<a href={alert.href} onclick={() => (showAlerts = false)}>{alert.message}</a>{:else}{alert.message}{/if}</p>
+              <p class="alert-message">{#if alert.href}<a href={alertHref(home, alert.href)} onclick={() => (showAlerts = false)}>{alert.message}</a>{:else}{alert.message}{/if}</p>
               <p class="alert-meta">{#if alert.source !== 'recap'}{alert.source} · {/if}<Stamp iso={alert.created_at} minute /></p>
               <div class="alert-actions">
                 {#if alert.read_at === null}

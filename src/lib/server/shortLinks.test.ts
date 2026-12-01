@@ -20,14 +20,14 @@ const t0 = new Date('2026-09-27T00:00:00Z');
 describe('isShareablePath', () => {
   it('accepts site pages with queries', () => {
     for (const u of [
-      '/coffees',
-      '/coffees?status=all&q=lume',
-      '/coffees/2026-h-s-some-coffee',
-      '/stats?tab=leaderboards&rank=grams',
-      '/on-deck?show=decaf',
-      '/pick',
-      '/pick?game=d20&rules=default',
-      '/subscriptions?view=list'
+      '/users/tester/coffees',
+      '/users/tester/coffees?status=all&q=lume',
+      '/users/tester/coffees/2026-h-s-some-coffee',
+      '/users/tester/stats?tab=leaderboards&rank=grams',
+      '/users/tester/on-deck?show=decaf',
+      '/users/tester/pick',
+      '/users/tester/pick?game=d20&rules=default',
+      '/users/tester/subscriptions?view=list'
     ])
       expect(isShareablePath(u)).toBe(true);
   });
@@ -38,8 +38,10 @@ describe('isShareablePath', () => {
       '/login',
       '/api/coffees/commit-batch',
       '/s/abc',
-      '/pickx',
-      '/coffees/a/b',
+      '/users/tester/account',
+      '/users/../coffees',
+      '/users/te/coffees',
+      '/users/tester/coffees/a/b',
       'coffees',
       '',
       42,
@@ -52,39 +54,39 @@ describe('isShareablePath', () => {
 
 describe('canonicalSharePath', () => {
   it('strips embedded newlines that would break a redirect Location header', () => {
-    expect(canonicalSharePath('/\ncoffees')).toBe('/coffees');
+    expect(canonicalSharePath('/users/tester/\ncoffees')).toBe('/users/tester/coffees');
   });
   it('percent-encodes non-ASCII query characters', () => {
-    expect(canonicalSharePath('/coffees?q=café')).toBe('/coffees?q=caf%C3%A9');
+    expect(canonicalSharePath('/users/tester/coffees?q=café')).toBe('/users/tester/coffees?q=caf%C3%A9');
   });
 });
 
 describe('create / resolve', () => {
   it('creates a 6-char base62 code and resolves it', () => {
-    const code = createShortLink(db, '/coffees?q=lume', t0);
+    const code = createShortLink(db, '/users/tester/coffees?q=lume', t0);
     expect(code).toMatch(/^[0-9A-Za-z]{6}$/);
-    expect(resolveShortLink(db, code, t0)).toBe('/coffees?q=lume');
+    expect(resolveShortLink(db, code, t0)).toBe('/users/tester/coffees?q=lume');
   });
   it('dedupes identical urls', () => {
     expect(createShortLink(db, '/stats', t0)).toBe(createShortLink(db, '/stats', t0));
   });
   it('normalizes a stored newline path so it round-trips to a valid redirect target', () => {
-    const canonical = canonicalSharePath('/\ncoffees')!;
+    const canonical = canonicalSharePath('/users/tester/\ncoffees')!;
     const code = createShortLink(db, canonical, t0);
     const resolved = resolveShortLink(db, code, t0)!;
-    expect(resolved).toBe('/coffees');
+    expect(resolved).toBe('/users/tester/coffees');
     expect(() => new Response(null, { status: 303, headers: { Location: resolved } })).not.toThrow();
   });
   it('normalizes a non-ASCII query to a percent-encoded path that a redirect Location header accepts', () => {
-    const canonical = canonicalSharePath('/coffees?q=café')!;
+    const canonical = canonicalSharePath('/users/tester/coffees?q=café')!;
     const code = createShortLink(db, canonical, t0);
     const resolved = resolveShortLink(db, code, t0)!;
-    expect(resolved).toBe('/coffees?q=caf%C3%A9');
+    expect(resolved).toBe('/users/tester/coffees?q=caf%C3%A9');
     expect(() => new Response(null, { status: 303, headers: { Location: resolved } })).not.toThrow();
   });
   it('dedupes inputs that differ only by normalization to one code', () => {
-    const a = createShortLink(db, canonicalSharePath('/\ncoffees')!, t0);
-    const b = createShortLink(db, canonicalSharePath('/coffees')!, t0);
+    const a = createShortLink(db, canonicalSharePath('/users/tester/\ncoffees')!, t0);
+    const b = createShortLink(db, canonicalSharePath('/users/tester/coffees')!, t0);
     expect(a).toBe(b);
   });
   it('unknown codes resolve to null', () => {
