@@ -1,7 +1,10 @@
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
-import { dirname } from 'node:path';
-import { schema } from './schema.ts';
+import { dirname, join, resolve, sep } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { schema, sharedTablesSchema } from './schema.ts';
+import { dataDir, getSharedDb } from './sharedDb.ts';
 import { canonicalZone } from '../displayZone.ts';
 import { STORE_ZONE, setBrewingZone as setProcessZone, DATE_FORMATS, DEFAULT_DATE_FORMAT, type DateFormat } from '../localDate.ts';
 import { COFFEE_ORIGIN_FIELDS } from '../types.ts';
@@ -282,9 +285,23 @@ function bootBrewingZone(db: DatabaseSync): void {
   setProcessZone(getBrewingZone(db));
 }
 
-export function createDb(path: string): DatabaseSync {
+// The four tables an account can override. The temp views below shadow them: reads (unqualified) see the account's own row
+// first, else the shared default; writes say `main.` and only ever touch the account's own table.
+const OVERRIDES: [table: string, key: string][] = [
+  ['roaster_images', 'm.roaster = s.roaster'],
+  ['roaster_websites', 'm.roaster = s.roaster'],
+  ['gear_details', 'm.kind = s.kind AND m.name = s.name'],
+  ['image_copies', 'm.url = s.url AND m.kind = s.kind']
+];
+
+// sharedPath is shared.db for real connections (attached read-only); ':memory:' gives a throwaway writable shared schema.
+export function createDb(path: string, sharedPath?: string): DatabaseSync {
   if (path !== ':memory:') {
     mkdirSync(dirname(path), { recursive: true });
+    if (sharedPath === undefined) {
+      getSharedDb(); // the read-only attach needs shared.db to exist
+      sharedPath = join(dataDir(), 'shared.db');
+    }
   }
   const db = new DatabaseSync(path);
   // node:sqlite's default for this pragma isn't guaranteed across versions;
@@ -295,14 +312,89 @@ export function createDb(path: string): DatabaseSync {
   applySchema(db);
   recordDeploy(db);
   bootBrewingZone(db);
+  if (path === ':memory:') {
+    db.exec(`ATTACH ':memory:' AS shared`);
+    db.exec(`PRAGMA shared.foreign_keys = ON`);
+    const tmp = sharedTablesSchema.replace(/CREATE TABLE IF NOT EXISTS (\w+)/g, 'CREATE TABLE IF NOT EXISTS shared.$1')
+      .replace(/INSERT OR IGNORE INTO (\w+)/g, 'INSERT OR IGNORE INTO shared.$1')
+      .replace(/CREATE INDEX IF NOT EXISTS (\w+) ON/g, 'CREATE INDEX IF NOT EXISTS shared.$1 ON');
+    db.exec(tmp);
+  } else {
+    db.exec(`ATTACH DATABASE '${pathToFileURL(resolve(sharedPath!)).href}?mode=ro' AS shared`);
+  }
+  for (const [t, key] of OVERRIDES)
+    db.exec(`CREATE TEMP VIEW ${t} AS SELECT * FROM main.${t}
+      UNION ALL SELECT * FROM shared.${t} s WHERE NOT EXISTS (SELECT 1 FROM main.${t} m WHERE ${key})`);
   return db;
 }
 
-let singleton: DatabaseSync | undefined;
+export type AccountEntry = { id: number; db: DatabaseSync; zone: string };
+
+// Account folder: built from a positive safe integer only, and must resolve under the data dir.
+export function accountDir(id: number): string {
+  if (!Number.isSafeInteger(id) || id <= 0) throw new Error('Bad account id');
+  const dir = resolve(dataDir(), 'users', String(id));
+  if (!dir.startsWith(resolve(dataDir()) + sep)) throw new Error('Bad account id');
+  return dir;
+}
+
+// ponytail: open account connections are never closed (one small connection each); add an LRU close if accounts reach the hundreds.
+const accounts = new Map<number, AccountEntry>(); // per-account
+
+export function openAccount(id: number): AccountEntry {
+  let e = accounts.get(id);
+  if (!e) {
+    const db = createDb(join(accountDir(id), 'account.db'));
+    e = { id, db, zone: getBrewingZone(db) };
+    accounts.set(id, e);
+  }
+  return e;
+}
+
+const als = new AsyncLocalStorage<AccountEntry>();
+let testAccount: number | null = null;
+
+export function withAccount<T>(id: number, fn: () => T): T {
+  return als.run(openAccount(id), fn);
+}
+
+export const currentAccount = (): AccountEntry | undefined => als.getStore();
+
+// The request's account, else the test fallback (tests have no request).
+const effective = (): AccountEntry | undefined => currentAccount() ?? (testAccount === null ? undefined : openAccount(testAccount));
+
+export function currentAccountId(): number {
+  const e = effective();
+  if (!e) throw new Error('No account set');
+  return e.id;
+}
+
+// Only vitest.setup.ts and tests call this.
+export function setTestAccount(id: number | null): void {
+  testAccount = id;
+}
 
 export function getDb(): DatabaseSync {
-  if (!singleton) {
-    singleton = createDb(process.env.DB_PATH ?? 'data/bean-tracker.db');
-  }
-  return singleton;
+  const e = effective();
+  if (!e) throw new Error('No account set');
+  return e.db;
+}
+
+export function ownerId(): number {
+  const row = getSharedDb().prepare(`SELECT id FROM accounts WHERE role = 'owner'`).get() as { id: number } | undefined;
+  if (!row) throw new Error('No owner account');
+  return row.id;
+}
+
+export const isOwner = (id: number): boolean => ownerId() === id;
+
+// Where curated defaults (roaster images, gear details, websites, image copies) are written: the owner edits the
+// shared default, everyone else their own override.
+export function curationDb(): DatabaseSync {
+  return isOwner(currentAccountId()) ? getSharedDb() : getDb();
+}
+
+// For scripts: run as the owner account.
+export function withOwner<T>(fn: () => T): T {
+  return withAccount(ownerId(), fn);
 }

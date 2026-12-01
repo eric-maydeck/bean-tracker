@@ -3,6 +3,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { loadSiteConfig } from '../../siteConfig';
 import { getDb } from '../../db';
+import { getSharedDb } from '../../sharedDb';
 import type { CandidatePage, Provider, SuggestQuery } from '../types';
 
 const ENDPOINT = 'https://api.tavily.com/search';
@@ -32,7 +33,7 @@ export function tavilyAvailable(db: DatabaseSync = getDb(), now = new Date()): b
 
 // Fixed host, so plain fetch (like getUsdRates); the result pages go through safeFetch.
 async function raw(query: string, domain: string | null, signal: AbortSignal, db: DatabaseSync, now: Date): Promise<{ url: string; title: string; content: string }[]> {
-  recordTavilyCall(db, now); // before the call: a failed call may still cost a credit
+  recordTavilyCall(getSharedDb(), now); // before the call: a failed call may still cost a credit
   const body: Record<string, unknown> = { query, search_depth: 'basic', max_results: 5 };
   if (domain) body.include_domains = [domain];
   const res = await fetch(ENDPOINT, {

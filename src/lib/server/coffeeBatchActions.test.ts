@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import type { DatabaseSync } from 'node:sqlite';
-import { createDb } from './db';
+import { getDb } from './db';
+import { getSharedDb } from './sharedDb';
 import { createCoffee, getCoffeeById, getRedirectSlug, type NewCoffeeInput } from './coffees';
 import { validateCoffeeBatch, commitCoffeeBatch, commitCoffeeBatchWithStates, type CoffeeBatchChange } from './coffeeBatchActions';
 import { stageFieldChange, type PendingChange } from '../pendingChanges';
@@ -45,7 +46,10 @@ function fieldsFor(id: number, slug: string, overrides: Record<string, string> =
 let db: DatabaseSync;
 
 beforeEach(() => {
-  db = createDb(':memory:');
+  // The shared account db (curation writes land in getDb()), reset per test; account 99 is the owner so account 1 writes its own override.
+  getSharedDb().prepare(`INSERT OR IGNORE INTO accounts (id, username, role, created_at) VALUES (99, 'owner', 'owner', 0)`).run();
+  db = getDb();
+  db.exec('DELETE FROM coffees; DELETE FROM main.roaster_images; DELETE FROM main.roaster_websites');
 });
 
 describe('validateCoffeeBatch', () => {

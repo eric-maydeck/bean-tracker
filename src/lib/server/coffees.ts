@@ -329,7 +329,7 @@ export function applyCoffeeFixes(
   const skipped: string[] = [];
   let fixed = 0;
   let websites = 0;
-  const addSite = db.prepare(`INSERT OR IGNORE INTO roaster_websites (roaster, url) VALUES (?, ?)`);
+  const addSite = db.prepare(`INSERT OR IGNORE INTO main.roaster_websites (roaster, url) VALUES (?, ?)`);
   const addUsage = db.prepare(`INSERT INTO search_usage (provider, at) VALUES ('tavily', ?)`);
   db.exec('BEGIN');
   try {

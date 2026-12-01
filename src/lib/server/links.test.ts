@@ -5,7 +5,6 @@ import { createLink, findLiveLink, consumeLink } from './links.ts';
 
 const DAY = 86_400_000;
 beforeEach(() => {
-  process.env.DB_PATH = ':memory:';
   delete process.env.ADMIN_PASSWORD_HASH;
   delete process.env.OWNER_USERNAME;
   resetSharedDbForTests();

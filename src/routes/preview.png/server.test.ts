@@ -46,7 +46,7 @@ describe('/preview.png', () => {
 
   it('draws a coffee card with its saved photo, and the card without it when the file is gone', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'pc-'));
-    vi.stubEnv('DB_PATH', join(dir, 'db.sqlite'));
+    vi.stubEnv('DATA_DIR', dir);
     const file = `${'b'.repeat(64)}.webp`;
     mkdirSync(join(dir, 'images', 'coffees'), { recursive: true });
     writeFileSync(join(dir, 'images', 'coffees', file), await sharp({ create: { width: 300, height: 500, channels: 3, background: '#336699' } }).webp({ lossless: true }).toBuffer());

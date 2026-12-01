@@ -130,7 +130,7 @@ describe('route load', () => {
   const cur = Number(localToday().slice(0, 4));
   let load: (a: unknown) => unknown;
   beforeAll(async () => {
-    process.env.DB_PATH = join(mkdtempSync(join(tmpdir(), 'recap-')), 't.db');
+    process.env.DATA_DIR = mkdtempSync(join(tmpdir(), 'recap-'));
     const { getDb } = await import('#lib/server/db.ts');
     seed(getDb(), [cur - 1, cur]);
     load = (await import('../../../routes/recaps/[year]/+page.server')).load as never;

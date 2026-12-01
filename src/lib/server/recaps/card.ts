@@ -2,6 +2,7 @@ import { mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFile
 import { dirname, join } from 'node:path';
 import satori from 'satori';
 import sharp from 'sharp';
+import { dataDir } from '../sharedDb';
 import { glue } from '#lib/unitGap.ts';
 import { FLAG_SVG } from './flags';
 import karlaLatin from './fonts/karla-latin-700-normal.woff?inline';
@@ -260,7 +261,7 @@ export async function cardSvg(c: CardIn): Promise<string> {
 export const cardPng = (svg: string): Promise<Buffer> => sharp(Buffer.from(svg)).png().toBuffer();
 
 // Next to the DB, outside data/images. ':memory:' (tests) falls back to data/.
-export function cardsRoot(dbPath = process.env.DB_PATH ?? 'data/bean-tracker.db'): string {
+export function cardsRoot(dbPath = join(dataDir(), 'x')): string {
   return join(dbPath === ':memory:' ? 'data' : dirname(dbPath), 'recap-cards');
 }
 

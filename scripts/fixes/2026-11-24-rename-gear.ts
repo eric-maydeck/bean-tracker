@@ -28,7 +28,7 @@ export function renameGear(db: DatabaseSync, map: RenameMap): string[] {
         // A card: rename unless the new name already has one (then report and leave the old one).
         if (has(`SELECT 1 FROM gear_details WHERE kind = ? AND name = ?`, kind, from)) {
           if (has(`SELECT 1 FROM gear_details WHERE kind = ? AND name = ?`, kind, to)) out.push(`skipped ${kind} card ${from}: ${to} already has one`);
-          else { run(`UPDATE gear_details SET name = ? WHERE kind = ? AND name = ?`, to, kind, from); out.push(`${kind} card ${from} -> ${to}`); }
+          else { run(`UPDATE main.gear_details SET name = ? WHERE kind = ? AND name = ?`, to, kind, from); out.push(`${kind} card ${from} -> ${to}`); }
         }
         if (kind === 'dripper') {
           if (has(`SELECT 1 FROM locked_drippers WHERE name = ?`, to)) run(`DELETE FROM locked_drippers WHERE name = ?`, from);
@@ -48,7 +48,7 @@ export function renameGear(db: DatabaseSync, map: RenameMap): string[] {
       run(`UPDATE recipes SET definition = ? WHERE id = ?`, JSON.stringify({ ...def, drippers: next }), String(r.id));
       out.push(`recipe ${r.id} drippers -> ${next.join(', ')}`);
     }
-    for (const c of map.deleteCards) if (run(`DELETE FROM gear_details WHERE kind = ? AND name = ?`, c.kind, c.name)) out.push(`deleted ${c.kind} card ${c.name}`);
+    for (const c of map.deleteCards) if (run(`DELETE FROM main.gear_details WHERE kind = ? AND name = ?`, c.kind, c.name)) out.push(`deleted ${c.kind} card ${c.name}`);
     for (const name of map.deleteMethods)
       for (const m of db.prepare(`SELECT id FROM beanconqueror_methods WHERE name = ?`).all(name) as { id: string }[]) {
         if (has(`SELECT 1 FROM beanconqueror_brews WHERE preparation_id = ?`, m.id)) { out.push(`kept method ${name}: a brew uses it`); continue; }

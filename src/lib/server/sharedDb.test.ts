@@ -2,7 +2,6 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { getSharedDb, resetSharedDbForTests, bootstrapOwner, checkBootConfig, signupMode, getSetting, setSetting } from './sharedDb.ts';
 
 beforeEach(() => {
-  process.env.DB_PATH = ':memory:';
   delete process.env.ADMIN_PASSWORD_HASH;
   delete process.env.OWNER_USERNAME;
   resetSharedDbForTests();

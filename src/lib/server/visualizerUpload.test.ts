@@ -114,7 +114,6 @@ describe('parseShot', () => {
 describe('verifyUploadAuth', () => {
   let key: string;
   beforeEach(() => {
-    process.env.DB_PATH = ':memory:';
     resetSharedDbForTests();
     const db = getSharedDb();
     createAccount(db, { username: 'eric', role: 'owner', passwordHash: hashPassword('sign-in-pw') });

@@ -1,6 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
 
-process.env.DB_PATH = ':memory:';
 
 import { handle } from './hooks.server';
 import { getSharedDb } from '#lib/server/sharedDb.ts';

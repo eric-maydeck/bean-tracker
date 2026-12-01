@@ -25,7 +25,6 @@ const call = (authorization?: string) => {
 
 describe('POST /api/shots/upload', () => {
   beforeEach(() => {
-    process.env.DB_PATH = ':memory:';
     resetSharedDbForTests();
     const acct = createAccount(getSharedDb(), { username: 'eric', role: 'owner' });
     getSharedDb().prepare(`UPDATE accounts SET upload_key_hash = ? WHERE id = ?`).run(hashToken('upload-key'), acct.id);

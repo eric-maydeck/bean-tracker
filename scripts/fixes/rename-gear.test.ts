@@ -13,7 +13,7 @@ function seed() {
   const db = createDb(':memory:');
   const run = (s: string, ...a: string[]) => db.prepare(s).run(...a);
   for (const [k, n] of [['dripper', 'Old Dripper'], ['dripper', 'Gone Dripper'], ['dripper', 'Taken Dripper'], ['filter', 'Old Filter'], ['filter', 'Mixed']])
-    run(`INSERT INTO gear_details (kind, name, created_at, updated_at) VALUES (?, ?, 'x', 'x')`, k, n);
+    run(`INSERT INTO main.gear_details (kind, name, created_at, updated_at) VALUES (?, ?, 'x', 'x')`, k, n);
   run(`INSERT INTO locked_drippers (name) VALUES ('Old Dripper')`);
   run(`INSERT INTO tool_kinds (name, kind, updated_at) VALUES ('Old Filter', 'filter', 'x')`);
   run(`INSERT INTO recipes (name, tags, definition, created_at, updated_at) VALUES ('r', '[]', '{"drippers":["Old Dripper","Other"]}', 'x', 'x')`);

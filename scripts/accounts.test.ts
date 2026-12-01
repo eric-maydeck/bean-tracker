@@ -8,7 +8,6 @@ import { main } from './accounts.ts';
 let out: string[];
 let err: string[];
 beforeEach(() => {
-  process.env.DB_PATH = ':memory:';
   process.env.CONFIG_PATH = 'tests/ui/fixtures/config.yaml';
   delete process.env.ADMIN_PASSWORD_HASH;
   delete process.env.OWNER_USERNAME;

@@ -517,7 +517,7 @@ describe('image_fill on list rows', () => {
 describe('image_copy', () => {
   const S = (over: Partial<NewCoffeeInput>) => createCoffee(db, sampleInput({ roaster: 'Norml', image_url: null, ...over })).slug;
   const copy = (url: string, kind: 'coffees' | 'roasters', file: string) =>
-    db.prepare(`INSERT INTO image_copies (url, kind, file) VALUES (?, ?, ?)`).run(url, kind, file);
+    db.prepare(`INSERT INTO main.image_copies (url, kind, file) VALUES (?, ?, ?)`).run(url, kind, file);
 
   it('own image with a copy -> /img/coffees/<file>', () => {
     const slug = S({ image_url: 'https://x/bag.png' });
@@ -708,7 +708,7 @@ describe('applyCoffeeFixes (product page backfill)', () => {
 
   it('never replaces a stored website (roaster case ignored)', () => {
     add();
-    db.prepare(`INSERT INTO roaster_websites (roaster, url) VALUES ('sey', 'https://old.sey.coffee')`).run();
+    db.prepare(`INSERT INTO main.roaster_websites (roaster, url) VALUES ('sey', 'https://old.sey.coffee')`).run();
     expect(applyCoffeeFixes(db, batch({ websites: [{ roaster: 'Sey', url: page }] }))?.websites).toBe(0);
     expect(sites()).toEqual([{ roaster: 'sey', url: 'https://old.sey.coffee' }]);
   });

@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-process.env.DB_PATH = ':memory:';
 
 import { createAccount, getAccount, updateAccount } from '#lib/server/accounts.ts';
 import { createLink } from '#lib/server/links.ts';

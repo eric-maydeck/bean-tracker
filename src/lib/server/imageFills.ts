@@ -5,6 +5,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import sharp from 'sharp';
 import { LIGHT_BACKDROP, DARK_BACKDROP, NEUTRAL_BACKDROP } from '../imageBackdrop';
 import { FillError, safeFetchBytes } from './productFetch';
+import { getSharedDb } from './sharedDb';
 import { imagesRoot, storeImageCopy, missingCopies, type CopyKind } from './imageCopies';
 
 const SAMPLE = 64;
@@ -73,7 +74,7 @@ export async function fetchImageFill(db: DatabaseSync, url: string, fetchBytes: 
   } catch {
     throw new FillError("Couldn't read that as an image");
   }
-  setImageFill(db, url, fill);
+  setImageFill(getSharedDb(), url, fill);
   return fill;
 }
 
@@ -124,7 +125,7 @@ async function processUrl(
     } catch {
       throw new FillError("Couldn't read that as an image");
     }
-    setImageFill(db, url, fill);
+    setImageFill(getSharedDb(), url, fill);
   }
   for (const kind of need.kinds) await storeImageCopy(db, root, url, kind, res.body);
 }

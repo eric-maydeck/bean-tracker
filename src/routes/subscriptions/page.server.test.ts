@@ -1,7 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 
-// Own in-memory DB for this file (getDb is a DB_PATH-keyed singleton).
-process.env.DB_PATH = ':memory:';
+// Own in-memory DB for this file (getDb is a per-account connection).
 
 import { setBrewingZone } from '#lib/localDate.ts';
 import { getDb } from '#lib/server/db.ts';

@@ -1,9 +1,14 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeAll } from 'vitest';
 import { POST } from './+server';
 import { getDb } from '#lib/server/db.ts';
 import { getGearDetails } from '#lib/server/gearDetails.ts';
+import { getSharedDb } from '#lib/server/sharedDb.ts';
 
-process.env.DB_PATH = ':memory:';
+// Account 1 (the test account) is a non-owner here, so its gear edits land in its own db.
+beforeAll(() => {
+  getSharedDb().prepare(`INSERT OR IGNORE INTO accounts (id, username, role, created_at) VALUES (99, 'owner', 'owner', 0)`).run();
+});
+
 
 // Admin-only save of a piece of gear's details; refused before the body is read.
 const call = (body: unknown, isAdmin = true) =>

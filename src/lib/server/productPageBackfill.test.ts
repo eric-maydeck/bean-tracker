@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import { sharedTablesSchema } from './schema';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -57,6 +58,7 @@ describe('boot', () => {
         rest_days_low: null, rest_days_high: null, image_url: null
       });
       db.prepare(`DELETE FROM app_meta WHERE key = 'fresh_db'`).run(); // a legacy db: fixes run
+      db.exec(sharedTablesSchema); // and it still holds the tables that moved to shared.db
       db.close();
 
       db = createDb(path);

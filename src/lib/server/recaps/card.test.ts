@@ -8,7 +8,7 @@ vi.mock('node:fs', async (orig) => { const a = await orig<typeof import('node:fs
 import { cardFontSize, cardPng, cardSvg, cardsRoot, cachedCard, linePath, pickTicks, valueSizes } from './card';
 
 const dir = mkdtempSync(join(tmpdir(), 'card-'));
-process.env.DB_PATH = join(dir, 't.db');
+process.env.DATA_DIR = dir;
 const cur = Number(localToday().slice(0, 4));
 
 describe('card', () => {

@@ -64,11 +64,11 @@ export function applyLegacyFixes(db: DatabaseSync, blendJustAdded: boolean): voi
   // Brew now: the user's own dripper/filter suggest from their own brews only. Once; a later edit sticks.
   if (!db.prepare(`SELECT 1 FROM app_meta WHERE key = ?`).get('brew_now_own_data_2026_10c')) {
     // Unshipped wording changes: carry any earlier values over to the current strings.
-    const rename = db.prepare(`UPDATE gear_details SET fields = json_set(fields, '$.ownData', ?) WHERE json_extract(fields, '$.ownData') IN (?, ?)`);
+    const rename = db.prepare(`UPDATE main.gear_details SET fields = json_set(fields, '$.ownData', ?) WHERE json_extract(fields, '$.ownData') IN (?, ?)`);
     rename.run(OWN_DATA_ONLY, 'This gear only', 'Own brews only');
     rename.run(OWN_DATA_SIMILAR, 'Similar gear too', 'Similar gear');
     const set = db.prepare(
-      `UPDATE gear_details SET fields = json_set(fields, '$.ownData', '${OWN_DATA_ONLY.replace(/'/g, "''")}') WHERE kind = ? AND name = ?`
+      `UPDATE main.gear_details SET fields = json_set(fields, '$.ownData', '${OWN_DATA_ONLY.replace(/'/g, "''")}') WHERE kind = ? AND name = ?`
     );
     set.run('dripper', 'Graycano');
     set.run('filter', 'Sibarist Fast');

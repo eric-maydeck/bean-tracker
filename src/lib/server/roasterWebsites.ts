@@ -18,7 +18,7 @@ export function setRoasterWebsite(db: DatabaseSync, roaster: string, url: string
   const origin = toOrigin(url);
   if (!origin) throw new Error(`Not a web address: ${url}`);
   db.prepare(
-    `INSERT INTO roaster_websites (roaster, url) VALUES (?, ?)
+    `INSERT INTO main.roaster_websites (roaster, url) VALUES (?, ?)
      ON CONFLICT(roaster) DO UPDATE SET url = excluded.url`
   ).run(roaster.trim(), origin);
 }
@@ -52,7 +52,7 @@ export function backfillRoasterWebsites(db: DatabaseSync): number {
     const counts = byRoaster.get(key)!.counts;
     counts.set(origin, (counts.get(origin) ?? 0) + 1);
   }
-  const insert = db.prepare(`INSERT OR IGNORE INTO roaster_websites (roaster, url) VALUES (?, ?)`);
+  const insert = db.prepare(`INSERT OR IGNORE INTO main.roaster_websites (roaster, url) VALUES (?, ?)`);
   let added = 0;
   for (const { roaster, counts } of byRoaster.values()) {
     let best = '';

@@ -13,7 +13,7 @@ const brew = (mill: string | null, setting: string | null, dose: number | null =
   db.prepare(`INSERT INTO beanconqueror_brews (bc_created_at, bean_id, preparation_id, mill_id, grind_setting, ground_coffee_g, water_amount_g, beverage_quantity, imported_at)
     VALUES (?, 'b1', 'v60', ?, ?, ?, ?, ?, 'x')`).run(`2026-09-01T08:00:${String(n++).padStart(2, '0')}.000Z`, mill, setting, dose, water, beverage);
 const reasons = () => importWarnings(db).map((w) => w.reason);
-const clear = () => db.exec('DELETE FROM beanconqueror_brews; DELETE FROM gear_details; DELETE FROM beanconqueror_brew_tools; DELETE FROM beanconqueror_method_tools; DELETE FROM beanconqueror_methods WHERE id <> \'v60\'');
+const clear = () => db.exec('DELETE FROM beanconqueror_brews; DELETE FROM main.gear_details; DELETE FROM beanconqueror_brew_tools; DELETE FROM beanconqueror_method_tools; DELETE FROM beanconqueror_methods WHERE id <> \'v60\'');
 
 describe('importWarnings', () => {
   it('flags nothing for clean brews', () => {

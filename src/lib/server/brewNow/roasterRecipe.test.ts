@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type { DatabaseSync } from 'node:sqlite';
 import { createDb } from '../db';
+import { getSharedDb } from '../sharedDb';
 import { stubConfig, unstubConfig } from '../testConfig';
 import { findRoasterRecipe, getRoasterRecipe, SEARCH_UNAVAILABLE } from './roasterRecipe';
 import { searchTavilyText, tavilyCallsInWindow } from '../imageSuggest/providers/tavily';
@@ -8,7 +9,7 @@ import { searchTavilyText, tavilyCallsInWindow } from '../imageSuggest/providers
 const NOW = new Date('2026-10-28T12:00:00Z');
 const R = (url: string, title: string, content: string) => ({ url, title, content });
 let db: DatabaseSync;
-beforeEach(() => { db = createDb(':memory:'); vi.stubEnv('TAVILY_API_KEY', 'k'); stubConfig(''); });
+beforeEach(() => { getSharedDb().exec('DELETE FROM search_usage; DELETE FROM roaster_recipes'); db = createDb(':memory:'); vi.stubEnv('TAVILY_API_KEY', 'k'); stubConfig(''); });
 afterEach(() => { unstubConfig(); vi.unstubAllGlobals(); });
 
 describe('findRoasterRecipe', () => {
@@ -17,12 +18,12 @@ describe('findRoasterRecipe', () => {
     const r = await findRoasterRecipe(db, 'Acme', NOW, search);
     expect(r).toMatchObject({ roaster: 'Acme', url: 'https://a/guide', title: 'Brew guide', searchedAt: NOW.toISOString() });
     expect((r as { snippet: string }).snippet).toHaveLength(280);
-    expect(getRoasterRecipe(db, 'acme')).toEqual(r);
+    expect(getRoasterRecipe(getSharedDb(), 'acme')).toEqual(r);
   });
   it('stores a none-found row', async () => {
     const r = await findRoasterRecipe(db, 'Acme', NOW, async () => [R('https://a/x', 'About', 'Nothing here')]);
     expect(r).toMatchObject({ url: null, title: null, snippet: null });
-    expect(getRoasterRecipe(db, 'Acme')?.url).toBeNull();
+    expect(getRoasterRecipe(getSharedDb(), 'Acme')?.url).toBeNull();
   });
   it('quota exhausted or no key: error, nothing stored, no search', async () => {
     const search = vi.fn(async () => []);
@@ -32,14 +33,14 @@ describe('findRoasterRecipe', () => {
     db.prepare(`INSERT INTO search_usage (provider, at) VALUES ('tavily', ?)`).run(NOW.toISOString());
     expect(await findRoasterRecipe(db, 'Acme', NOW, search)).toEqual({ error: SEARCH_UNAVAILABLE });
     expect(search).not.toHaveBeenCalled();
-    expect(getRoasterRecipe(db, 'Acme')).toBeNull();
+    expect(getRoasterRecipe(getSharedDb(), 'Acme')).toBeNull();
   });
   it('a failing search is an error, nothing stored', async () => {
     expect(await findRoasterRecipe(db, 'Acme', NOW, async () => { throw new Error('boom'); })).toEqual({ error: SEARCH_UNAVAILABLE });
-    expect(getRoasterRecipe(db, 'Acme')).toBeNull();
+    expect(getRoasterRecipe(getSharedDb(), 'Acme')).toBeNull();
   });
   it('passes the roaster site host when known', async () => {
-    db.prepare(`INSERT INTO roaster_websites (roaster, url) VALUES ('Acme', 'https://www.acme.com')`).run();
+    db.prepare(`INSERT INTO main.roaster_websites (roaster, url) VALUES ('Acme', 'https://www.acme.com')`).run();
     const search = vi.fn(async (..._a: unknown[]) => []);
     await findRoasterRecipe(db, 'acme', NOW, search as never);
     expect(search.mock.calls[0][1]).toBe('www.acme.com');
@@ -54,6 +55,6 @@ describe('searchTavilyText', () => {
     vi.stubGlobal('fetch', f);
     expect(await searchTavilyText('q', 'a.com', new AbortController().signal, db, NOW)).toEqual([{ url: 'https://a/g', title: 'T', content: 'C' }]);
     expect(JSON.parse(f.mock.calls[0][1]!.body as string).include_domains).toEqual(['a.com']);
-    expect(tavilyCallsInWindow(db, NOW)).toBe(1);
+    expect(tavilyCallsInWindow(getSharedDb(), NOW)).toBe(1);
   });
 });

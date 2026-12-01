@@ -1,6 +1,10 @@
 import { DatabaseSync } from 'node:sqlite';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, rmSync } from 'node:fs';
+import { sharedTablesSchema } from './schema.ts';
 import { dirname, join } from 'node:path';
+
+// Where the account folders and shared.db live.
+export const dataDir = (): string => process.env.DATA_DIR || 'data';
 
 // Timestamps are epoch milliseconds (INTEGER).
 const schema = `
@@ -90,24 +94,31 @@ export function checkBootConfig(db: DatabaseSync, env: Record<string, string | u
 }
 
 let singleton: DatabaseSync | undefined;
+let singletonPath = '';
 
 export function getSharedDb(): DatabaseSync {
   if (singleton) return singleton;
-  const dbPath = process.env.DB_PATH;
-  const path = dbPath === ':memory:' ? ':memory:' : join(dirname(dbPath ?? 'data/bean-tracker.db'), 'shared.db');
-  if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
+  const path = join(dataDir(), 'shared.db');
+  mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
   db.exec(`PRAGMA foreign_keys = ON`);
   db.exec(`PRAGMA busy_timeout = 5000`);
   db.exec(schema);
+  db.exec(sharedTablesSchema);
   // dev DBs created before this column existed
   if (!db.prepare(`SELECT 1 FROM pragma_table_info('sessions') WHERE name = 'needs_totp_setup'`).get())
     db.exec(`ALTER TABLE sessions ADD COLUMN needs_totp_setup INTEGER NOT NULL DEFAULT 0`);
+  // Monthly Tavily search cap per account; NULL = the default (Task 4 reads it).
+  if (!db.prepare(`SELECT 1 FROM pragma_table_info('accounts') WHERE name = 'search_cap'`).get())
+    db.exec(`ALTER TABLE accounts ADD COLUMN search_cap INTEGER`);
   bootstrapOwner(db);
+  singletonPath = path;
   return (singleton = db);
 }
 
 export function resetSharedDbForTests(): void {
   singleton?.close();
   singleton = undefined;
+  if (singletonPath) for (const ext of ['', '-wal', '-shm']) rmSync(singletonPath + ext, { force: true });
+  singletonPath = '';
 }

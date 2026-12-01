@@ -10,15 +10,15 @@ let prevDbPath: string | undefined;
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'bt-img-route-'));
-  prevDbPath = process.env.DB_PATH;
-  process.env.DB_PATH = join(dir, 'bean-tracker.db');
+  prevDbPath = process.env.DATA_DIR;
+  process.env.DATA_DIR = dir;
   mkdirSync(join(dir, 'images', 'coffees'), { recursive: true });
   writeFileSync(join(dir, 'images', 'coffees', FILE), Buffer.from('webp-bytes'));
   writeFileSync(join(dir, 'secret.txt'), 'nope');
 });
 afterEach(() => {
-  if (prevDbPath === undefined) delete process.env.DB_PATH;
-  else process.env.DB_PATH = prevDbPath;
+  if (prevDbPath === undefined) delete process.env.DATA_DIR;
+  else process.env.DATA_DIR = prevDbPath;
   rmSync(dir, { recursive: true, force: true });
 });
 

@@ -7,13 +7,14 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import sharp from 'sharp';
+import { dataDir } from './sharedDb';
 
 export const COPY_KINDS = ['coffees', 'roasters', 'gear'] as const;
 export type CopyKind = (typeof COPY_KINDS)[number];
 export const COPY_FILE_RE = /^[0-9a-f]{64}\.webp$/;
 const MAX_SIDE = 800;
 
-export function imagesRoot(dbPath = process.env.DB_PATH ?? 'data/bean-tracker.db'): string {
+export function imagesRoot(dbPath = join(dataDir(), 'x')): string {
   return join(dirname(dbPath), 'images');
 }
 
@@ -44,7 +45,7 @@ export async function storeImageCopy(
     renameSync(tmp, path);
   }
   db.prepare(
-    `INSERT INTO image_copies (url, kind, file) VALUES (?, ?, ?)
+    `INSERT INTO main.image_copies (url, kind, file) VALUES (?, ?, ?)
      ON CONFLICT(url, kind) DO UPDATE SET file = excluded.file`
   ).run(url, kind, file);
   return file;

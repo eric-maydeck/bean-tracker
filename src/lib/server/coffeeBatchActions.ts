@@ -15,6 +15,7 @@ import {
   type NewCoffeeInput
 } from './coffees';
 import { parseCoffeeForm, parseSlugField, CoffeeFormError } from './coffeeFormValidation';
+import { curationDb } from './db';
 import { setRoasterImage } from './roasterImages';
 import { setRoasterWebsite } from './roasterWebsites';
 import { slugify, slugExists, generateBaseSlug, uniqueSlug, isAutoSlug } from './slug';
@@ -142,9 +143,10 @@ export function commitCoffeeBatch(db: DatabaseSync, changes: CoffeeBatchChange[]
         const formData = toFormData(change.fields);
         const input = parseCoffeeForm(formData);
         // Before updateCoffee, so its dedupe sees the new default (input.roaster is the
-        // roaster typed in this save). Inside the batch's BEGIN: rolls back with it.
-        if (input.set_roaster_default) setRoasterImage(db, input.roaster, input.image_url!);
-        if (input.roaster_website) setRoasterWebsite(db, input.roaster, input.roaster_website);
+        // roaster typed in this save). An account's own default rolls back with the batch; the owner's shared one
+        // does not (ponytail: separate file, no shared rollback).
+        if (input.set_roaster_default) setRoasterImage(curationDb(), input.roaster, input.image_url!);
+        if (input.roaster_website) setRoasterWebsite(curationDb(), input.roaster, input.roaster_website);
         const rawSlug = parseSlugField(formData);
         if (!rawSlug) throw new Error(`Missing slug for coffee ${change.id}`);
         const slug = nextSlug(db, before, input, slugify(rawSlug));

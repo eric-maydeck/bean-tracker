@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-process.env.DB_PATH = ':memory:';
 
 vi.mock('./auth', async (orig) => {
   const mod = await orig<typeof import('./auth')>();

@@ -1,8 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import type { DatabaseSync } from 'node:sqlite';
-import { createDb } from '../../db';
+import { getDb } from '../../db';
 import { stubConfig, unstubConfig } from '../../testConfig';
+import { getSharedDb } from '../../sharedDb';
 import { searchTavily, tavilyAvailable, tavilyCallsInWindow, recordTavilyCall, BUDGET_NOTE } from './tavily';
 import type { SuggestQuery } from '../types';
 
@@ -19,7 +20,8 @@ const sent = (f: ReturnType<typeof ok>, call = 0) => JSON.parse(f.mock.calls[cal
 
 let db: DatabaseSync;
 beforeEach(() => {
-  db = createDb(':memory:');
+  db = getDb(); // attached to the real shared.db, where usage is recorded; reset it
+  getSharedDb().exec("DELETE FROM search_usage");
   vi.stubEnv('TAVILY_API_KEY', 'tvly-test');
   stubConfig('');
 });
@@ -87,16 +89,16 @@ describe('Tavily budget', () => {
 
   it('at the limit: unavailable with the note; rows older than 31 days don’t count', () => {
     stubConfig('tavily:\n  monthlyLimit: 3\n');
-    const insert = db.prepare(`INSERT INTO search_usage (provider, at) VALUES ('tavily', ?)`);
+    const insert = getSharedDb().prepare(`INSERT INTO search_usage (provider, at) VALUES ('tavily', ?)`);
     for (const d of [1, 10, 40]) insert.run(daysAgo(d));
-    expect(tavilyCallsInWindow(db, NOW)).toBe(2);
+    expect(tavilyCallsInWindow(getSharedDb(), NOW)).toBe(2);
     expect(tavilyAvailable(db, NOW)).toBe(true);
     insert.run(daysAgo(30));
     expect(tavilyAvailable(db, NOW)).toBe(BUDGET_NOTE);
   });
 
   it('defaults the limit to 1400', () => {
-    const insert = db.prepare(`INSERT INTO search_usage (provider, at) VALUES ('tavily', ?)`);
+    const insert = getSharedDb().prepare(`INSERT INTO search_usage (provider, at) VALUES ('tavily', ?)`);
     for (let i = 0; i < 1399; i++) insert.run(daysAgo(1));
     expect(tavilyAvailable(db, NOW)).toBe(true);
     insert.run(daysAgo(1));
@@ -104,15 +106,15 @@ describe('Tavily budget', () => {
   });
 
   it('a write prunes rows older than 31 days', () => {
-    db.prepare(`INSERT INTO search_usage (provider, at) VALUES ('tavily', ?)`).run(daysAgo(40));
-    recordTavilyCall(db, NOW);
-    expect(db.prepare(`SELECT at FROM search_usage`).all()).toEqual([{ at: NOW.toISOString() }]);
+    getSharedDb().prepare(`INSERT INTO search_usage (provider, at) VALUES ('tavily', ?)`).run(daysAgo(40));
+    recordTavilyCall(getSharedDb(), NOW);
+    expect(getSharedDb().prepare(`SELECT at FROM search_usage`).all()).toEqual([{ at: NOW.toISOString() }]);
   });
 
   it('every call is recorded before it is made, so a failed call still counts', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('fetch failed'); }));
     await expect(searchTavily({ ...Q, site: null }, signal, db, NOW)).rejects.toThrow();
-    expect(tavilyCallsInWindow(db, NOW)).toBe(1);
+    expect(tavilyCallsInWindow(getSharedDb(), NOW)).toBe(1);
   });
 
   it('no second call when the first used the last credit', async () => {

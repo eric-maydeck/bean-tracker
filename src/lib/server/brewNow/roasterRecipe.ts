@@ -2,6 +2,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { searchTavilyText, tavilyAvailable } from '../imageSuggest/providers/tavily';
 import { getRoasterWebsite } from '../roasterWebsites';
+import { getSharedDb } from '../sharedDb';
 
 export interface RoasterRecipe { roaster: string; url: string | null; title: string | null; snippet: string | null; searchedAt: string }
 export const SEARCH_UNAVAILABLE = "Search isn't available right now";
@@ -26,7 +27,7 @@ export async function findRoasterRecipe(
   }
   const hit = results.find((r) => LOOKS_LIKE_RECIPE.test(`${r.title} ${r.content}`));
   const row = { url: hit?.url ?? null, title: hit?.title ?? null, snippet: hit ? hit.content.slice(0, 280) : null, searchedAt: now.toISOString() };
-  db.prepare(
+  getSharedDb().prepare(
     `INSERT INTO roaster_recipes (roaster, url, title, snippet, searched_at) VALUES (?, ?, ?, ?, ?)
      ON CONFLICT(roaster) DO UPDATE SET url = excluded.url, title = excluded.title, snippet = excluded.snippet, searched_at = excluded.searched_at`
   ).run(roaster.trim(), row.url, row.title, row.snippet, row.searchedAt);

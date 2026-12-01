@@ -21,7 +21,7 @@ describe('gear details', () => {
   it('image_copy and fill join by url', () => {
     const db = createDb(':memory:');
     saveGearDetails(db, d);
-    db.prepare(`INSERT INTO image_copies (url, kind, file) VALUES (?, 'gear', 'a.webp')`).run(d.imageUrl);
+    db.prepare(`INSERT INTO main.image_copies (url, kind, file) VALUES (?, 'gear', 'a.webp')`).run(d.imageUrl);
     db.prepare(`INSERT INTO image_fills (url, fill) VALUES (?, '#112233')`).run(d.imageUrl);
     expect(getGearDetails(db)[0]).toMatchObject({ imageCopy: '/img/gear/a.webp', imageFill: '#112233' });
   });

@@ -1,3 +1,5 @@
+// Per-account tables. The four override tables (roaster_images, roaster_websites, image_copies, gear_details) also exist
+// in shared.db (sharedTablesSchema, the owner-curated defaults); an account row overrides the shared one.
 export const schema = `
 CREATE TABLE IF NOT EXISTS coffees (
   id INTEGER PRIMARY KEY,
@@ -65,22 +67,6 @@ CREATE TABLE IF NOT EXISTS roaster_websites (
   url TEXT NOT NULL
 );
 
--- One row per paid search call (Tavily), written before the call, so the
--- provider stays under the free plan's monthly credits. Rows older than 31
--- days are pruned on each write (imageSuggest/providers/tavily.ts).
-CREATE TABLE IF NOT EXISTS search_usage (
-  provider TEXT NOT NULL,
-  at TEXT NOT NULL
-);
-
--- Backdrop color behind each displayed image (object-fit: contain), keyed by
--- the exact URL so a logo shared by many coffees is computed once. Written by
--- server/imageFills.ts; joined in coffees.ts LIST_SELECT as image_fill.
-CREATE TABLE IF NOT EXISTS image_fills (
-  url TEXT PRIMARY KEY,
-  fill TEXT NOT NULL
-);
-
 -- Our own copy of each displayed image:
 -- original URL + kind → content-addressed file under images/<kind>/. Written by
 -- server/imageCopies.ts; joined in coffees.ts LIST_SELECT as image_copy.
@@ -126,24 +112,6 @@ CREATE TABLE IF NOT EXISTS alerts (
   read_at TEXT,
   dismissed_at TEXT
 );
-
-CREATE TABLE IF NOT EXISTS roast_levels (
-  roast_level TEXT PRIMARY KEY,
-  degrees_of_roast REAL
-);
-
-INSERT OR IGNORE INTO roast_levels (roast_level, degrees_of_roast) VALUES
-  ('Green', 0.0),
-  ('Hyperlight', 0.5),
-  ('Ultralight', 1.0),
-  ('Nordic Light', 1.5),
-  ('Nordic', 2.0),
-  ('Light', 2.5),
-  ('Light/Medium', 3.0),
-  ('Medium/Light', 3.5),
-  ('Medium', 4.0),
-  ('Medium/Dark', 4.5),
-  ('Dark', 5.0);
 
 CREATE TABLE IF NOT EXISTS beanconqueror_beans (
   id TEXT PRIMARY KEY,
@@ -296,16 +264,6 @@ CREATE TABLE IF NOT EXISTS beanconqueror_brews (
   imported_at TEXT NOT NULL
 );
 
--- Public short links for sharing long, filter-heavy views (see shortLinks.ts
--- for the TTL/row-cap policy that keeps this table bounded).
-CREATE TABLE IF NOT EXISTS short_links (
-  code TEXT PRIMARY KEY,
-  url TEXT NOT NULL UNIQUE,
-  created_at TEXT NOT NULL,
-  last_used_at TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_short_links_last_used ON short_links(last_used_at);
-
 -- Stored details of a piece of gear seen in the brew data, keyed by kind + the exact brew name. Every spec lives in
 -- fields (JSON, keys from lib/gear.ts), so a new field is a one-line change there. image_url joins image_fills and
 -- image_copies (kind 'gear') like a coffee's image does.
@@ -385,6 +343,76 @@ CREATE TABLE IF NOT EXISTS brew_now_marks (
   brew_id INTEGER REFERENCES beanconqueror_brews(id) ON DELETE SET NULL,
   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','linked','skipped','expired'))
 );
+`;
+
+// Tables that live only in shared.db (read through the attached `shared` schema), plus the shared default copy of the four
+// override tables. Timestamps stay ISO text here, as they were in the single database.
+export const sharedTablesSchema = `
+CREATE TABLE IF NOT EXISTS roaster_images (
+  roaster TEXT PRIMARY KEY COLLATE NOCASE,
+  image_url TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS roaster_websites (
+  roaster TEXT PRIMARY KEY COLLATE NOCASE,
+  url TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS image_copies (
+  url TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('coffees', 'roasters', 'gear')),
+  file TEXT NOT NULL,
+  PRIMARY KEY (url, kind)
+);
+CREATE TABLE IF NOT EXISTS gear_details (
+  kind TEXT NOT NULL,
+  name TEXT NOT NULL,
+  fields TEXT NOT NULL DEFAULT '{}',
+  image_url TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (kind, name)
+);
+
+-- One row per paid search call (Tavily), written before the call, so the provider stays under the free plan's monthly
+-- credits. Rows older than 31 days are pruned on each write (imageSuggest/providers/tavily.ts). account_id: who spent it.
+CREATE TABLE IF NOT EXISTS search_usage (
+  provider TEXT NOT NULL,
+  at TEXT NOT NULL,
+  account_id INTEGER
+);
+
+-- Backdrop color behind each displayed image (object-fit: contain), keyed by the exact URL. Written by server/imageFills.ts.
+CREATE TABLE IF NOT EXISTS image_fills (
+  url TEXT PRIMARY KEY,
+  fill TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS roast_levels (
+  roast_level TEXT PRIMARY KEY,
+  degrees_of_roast REAL
+);
+
+INSERT OR IGNORE INTO roast_levels (roast_level, degrees_of_roast) VALUES
+  ('Green', 0.0),
+  ('Hyperlight', 0.5),
+  ('Ultralight', 1.0),
+  ('Nordic Light', 1.5),
+  ('Nordic', 2.0),
+  ('Light', 2.5),
+  ('Light/Medium', 3.0),
+  ('Medium/Light', 3.5),
+  ('Medium', 4.0),
+  ('Medium/Dark', 4.5),
+  ('Dark', 5.0);
+
+-- Public short links for sharing long, filter-heavy views (see shortLinks.ts for the TTL/row-cap policy).
+CREATE TABLE IF NOT EXISTS short_links (
+  code TEXT PRIMARY KEY,
+  url TEXT NOT NULL UNIQUE,
+  created_at TEXT NOT NULL,
+  last_used_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_short_links_last_used ON short_links(last_used_at);
+
 -- Cached roaster brew-recipe search; url NULL = none found.
 CREATE TABLE IF NOT EXISTS roaster_recipes (
   roaster TEXT PRIMARY KEY COLLATE NOCASE,

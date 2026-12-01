@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { isHttpError } from '@sveltejs/kit';
 
-process.env.DB_PATH = ':memory:';
 
 import { getDb } from '#lib/server/db.ts';
+import { getSharedDb } from '#lib/server/sharedDb.ts';
 import { createCoffee } from '#lib/server/coffees.ts';
 import { setRoasterWebsite } from '#lib/server/roasterWebsites.ts';
 import { saveRecipe } from '#lib/server/recipes.ts';
@@ -57,7 +57,7 @@ describe('brew now load', () => {
   });
   it('treats www.x.com and x.com as one site, and survives a malformed stored recipe URL', async () => {
     setRoasterWebsite(db, 'Sey', 'https://www.sey.example');
-    const put = (url: string) => db.prepare(`INSERT INTO roaster_recipes (roaster, url, title, snippet, searched_at) VALUES ('Sey', ?, 't', NULL, 'x')
+    const put = (url: string) => getSharedDb().prepare(`INSERT INTO roaster_recipes (roaster, url, title, snippet, searched_at) VALUES ('Sey', ?, 't', NULL, 'x')
       ON CONFLICT(roaster) DO UPDATE SET url = excluded.url`).run(url);
     put('https://sey.example/guide');
     expect(await run(brewed.slug)).toMatchObject({ recipeHost: 'sey.example', recipeOwn: true });

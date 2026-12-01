@@ -5,7 +5,6 @@ import { usernameProblem, suggestUsername, createAccount, findByUsername, findBy
 const LEN = '3 to 30 characters: lowercase letters, numbers, - and _';
 
 beforeEach(() => {
-  process.env.DB_PATH = ':memory:';
   delete process.env.ADMIN_PASSWORD_HASH;
   delete process.env.OWNER_USERNAME;
   resetSharedDbForTests();
