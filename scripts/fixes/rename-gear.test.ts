@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { createDb } from '../../src/lib/server/db.ts';
+import { createDb, getDb } from '../../src/lib/server/db.ts';
+import { getSharedDb } from '../../src/lib/server/sharedDb.ts';
 import { renameGear, type RenameMap } from './2026-11-24-rename-gear.ts';
 
 const map: RenameMap = {
@@ -43,5 +44,17 @@ describe('rename-gear', () => {
     renameGear(db, map);
     expect(db.prepare(`SELECT * FROM gear_details ORDER BY kind, name`).all()).toEqual(before);
     expect(names(db, `SELECT name n FROM locked_drippers`)).toEqual(['New Dripper']);
+  });
+
+  it("renames the owner's shared card (found through the view, written to shared.db)", () => {
+    const shared = getSharedDb();
+    shared.prepare(`INSERT INTO gear_details (kind, name, created_at, updated_at) VALUES ('dripper', 'Old Dripper', 'x', 'x')`).run();
+    try {
+      const out = renameGear(getDb(), { drippers: { 'Old Dripper': 'New Dripper' }, filters: {}, deleteCards: [], deleteMethods: [] }, shared);
+      expect(out).toContain('dripper card Old Dripper -> New Dripper');
+      expect(shared.prepare(`SELECT name FROM gear_details WHERE kind = 'dripper'`).all()).toEqual([{ name: 'New Dripper' }]);
+    } finally {
+      shared.exec(`DELETE FROM gear_details`);
+    }
   });
 });
