@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { setBrewingZone } from '#lib/localDate.ts';
 import type { DatabaseSync } from 'node:sqlite';
-import { createDb } from './db';
+import { createDb, getDb, setTestAccount } from './db';
+import { getSharedDb } from './sharedDb';
 import { setImageFill } from './imageFills';
 import {
   createCoffee,
@@ -555,9 +556,14 @@ describe('applyCoffeeFixes (product page backfill)', () => {
     marker: M, fixes: [], websites: [], tavilyCalls: [], ...over
   });
   const marker = () => db.prepare(`SELECT 1 FROM app_meta WHERE key = ?`).get(M);
+  // Usage rows go to shared.db; websites to curationDb() (account 1 is not the owner: its own account file).
   const usage = () =>
-    (db.prepare(`SELECT at FROM search_usage WHERE provider = 'tavily' ORDER BY at`).all() as { at: string }[]).map((r) => r.at);
-  const sites = () => db.prepare(`SELECT roaster, url FROM roaster_websites ORDER BY roaster`).all();
+    (getSharedDb().prepare(`SELECT at FROM search_usage WHERE provider = 'tavily' ORDER BY at`).all() as { at: string }[]).map((r) => r.at);
+  const sites = () => getDb().prepare(`SELECT roaster, url FROM main.roaster_websites ORDER BY roaster`).all();
+  beforeEach(() => {
+    getSharedDb().exec(`DELETE FROM search_usage; DELETE FROM roaster_websites`);
+    getDb().exec(`DELETE FROM main.roaster_websites`);
+  });
   const add = () => createCoffee(db, sampleInput({ roaster: 'Sey', coffee_name: 'Kiambu' }));
 
   it('fills an empty product_url and image_url, keeps the slug, and sets the marker', () => {
@@ -708,7 +714,7 @@ describe('applyCoffeeFixes (product page backfill)', () => {
 
   it('never replaces a stored website (roaster case ignored)', () => {
     add();
-    db.prepare(`INSERT INTO main.roaster_websites (roaster, url) VALUES ('sey', 'https://old.sey.coffee')`).run();
+    getDb().prepare(`INSERT INTO main.roaster_websites (roaster, url) VALUES ('sey', 'https://old.sey.coffee')`).run();
     expect(applyCoffeeFixes(db, batch({ websites: [{ roaster: 'Sey', url: page }] }))?.websites).toBe(0);
     expect(sites()).toEqual([{ roaster: 'sey', url: 'https://old.sey.coffee' }]);
   });
@@ -718,6 +724,20 @@ describe('applyCoffeeFixes (product page backfill)', () => {
     const calls = ['2026-10-07T10:00:00.000Z', '2026-10-07T10:00:05.000Z'];
     expect(applyCoffeeFixes(db, batch({ tavilyCalls: calls }))?.usage).toBe(2);
     expect(usage()).toEqual(calls);
+  });
+
+  it("a new batch on the owner's moved file (no search_usage table) boots: website to shared, no override row, no usage without calls", () => {
+    getSharedDb().prepare(`INSERT OR IGNORE INTO accounts (id, username, role, created_at) VALUES (99, 'owner', 'owner', 0)`).run();
+    setTestAccount(99);
+    try {
+      add();
+      const r = applyCoffeeFixes(db, batch({ websites: [{ roaster: 'Sey', url: page }] }));
+      expect(r).toMatchObject({ websites: 1, usage: 0 });
+      expect(getSharedDb().prepare(`SELECT url FROM roaster_websites WHERE roaster = 'Sey'`).get()).toEqual({ url: 'https://www.sey.coffee' });
+      expect(getDb().prepare(`SELECT COUNT(*) AS n FROM main.roaster_websites`).get()).toEqual({ n: 0 });
+    } finally {
+      setTestAccount(1);
+    }
   });
 
   it('does nothing and sets no marker on a DB with no coffees', () => {

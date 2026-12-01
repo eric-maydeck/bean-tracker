@@ -7,6 +7,8 @@ import { hostMatchesRoaster } from '../imageSuggest.ts';
 import { localToday } from './localToday.ts';
 import { formatOriginField } from '../originFormat.ts';
 import { formatLocked } from './standards.ts';
+import { curationDb, currentAccountId } from './db.ts';
+import { getSharedDb } from './sharedDb.ts';
 
 export interface NewCoffeeInput extends CoffeeOriginFields {
   subscription_id?: number | null;
@@ -329,8 +331,7 @@ export function applyCoffeeFixes(
   const skipped: string[] = [];
   let fixed = 0;
   let websites = 0;
-  const addSite = db.prepare(`INSERT OR IGNORE INTO main.roaster_websites (roaster, url) VALUES (?, ?)`);
-  const addUsage = db.prepare(`INSERT INTO search_usage (provider, at) VALUES ('tavily', ?)`);
+  const sites: { roaster: string; url: string }[] = [];
   db.exec('BEGIN');
   try {
     for (const f of batch.fixes) {
@@ -345,15 +346,25 @@ export function applyCoffeeFixes(
     }
     for (const w of batch.websites) {
       if (hostMatchesRoaster(w.url, w.roaster)) {
-        websites += Number(addSite.run(w.roaster.trim(), new URL(w.url).origin).changes);
+        sites.push({ roaster: w.roaster.trim(), url: new URL(w.url).origin });
       }
     }
-    for (const at of batch.tavilyCalls) addUsage.run(at);
     db.prepare(`INSERT INTO app_meta (key, value) VALUES (?, ?)`).run(batch.marker, new Date().toISOString());
     db.exec('COMMIT');
   } catch (err) {
     db.exec('ROLLBACK');
     throw err;
+  }
+  // After COMMIT: the owner's websites and the usage rows live in shared.db, and writing them while this transaction
+  // holds a read lock on the attached shared.db would block. ponytail: a crash between COMMIT and here loses them
+  // (the marker is already set); acceptable for one-off budget/website hints.
+  if (sites.length) {
+    const addSite = curationDb().prepare(`INSERT OR IGNORE INTO main.roaster_websites (roaster, url) VALUES (?, ?)`);
+    for (const w of sites) websites += Number(addSite.run(w.roaster, w.url).changes);
+  }
+  if (batch.tavilyCalls?.length) {
+    const addUsage = getSharedDb().prepare(`INSERT INTO search_usage (provider, at, account_id) VALUES ('tavily', ?, ?)`);
+    for (const at of batch.tavilyCalls) addUsage.run(at, currentAccountId());
   }
   console.log(
     `coffee fixes (${batch.marker}): applied ${fixed}, skipped ${skipped.length}, ` +
