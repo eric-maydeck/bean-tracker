@@ -5,6 +5,7 @@ export const OAUTH_COOKIE = 'bt_oauth';
 // Shared by `bt_oauth` and the `bt_signup` hand-off cookie (10 min).
 export const COOKIE_OPTS = { path: '/', secure: !dev, httpOnly: true, sameSite: 'lax', maxAge: 600 } as const;
 
+const TIMEOUT = () => AbortSignal.timeout(10_000);
 const API = 'https://discord.com/api';
 
 export const discordConfigured = (): boolean => !!process.env.DISCORD_CLIENT_ID && !!process.env.DISCORD_CLIENT_SECRET;
@@ -35,12 +36,12 @@ export async function exchangeCode(origin: string, code: string, verifier: strin
     code, redirect_uri: redirectUri(origin), code_verifier: verifier
   });
   const r = await json<{ access_token: string }>(
-    await fetch(`${API}/oauth2/token`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: body.toString() })
+    await fetch(`${API}/oauth2/token`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: body.toString(), signal: TIMEOUT() })
   );
   return r.access_token;
 }
 
-const authed = (token: string) => ({ headers: { authorization: `Bearer ${token}` } });
+const authed = (token: string) => ({ headers: { authorization: `Bearer ${token}` }, signal: TIMEOUT() });
 
 export async function fetchDiscordUser(token: string): Promise<{ id: string; username: string; globalName: string | null }> {
   const u = await json<{ id: string; username: string; global_name?: string | null }>(await fetch(`${API}/users/@me`, authed(token)));

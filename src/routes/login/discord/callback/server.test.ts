@@ -105,6 +105,14 @@ describe('GET /login/discord/callback', () => {
     expect(del).toHaveBeenCalledWith('bt_oauth', expect.objectContaining({ path: '/', secure: expect.any(Boolean) }));
   });
 
+  it('every Discord call has a timeout, and a timeout ends as ?discord=failed', async () => {
+    mk('bob', '777');
+    await run();
+    for (const [, init] of fetchMock.mock.calls) expect((init as RequestInit).signal).toBeInstanceOf(AbortSignal);
+    fetchMock.mockRejectedValue(new DOMException('timed out', 'TimeoutError'));
+    expect((await run()).result).toMatchObject({ location: '/login?discord=failed' });
+  });
+
   it('a disabled account is refused', async () => {
     const a = mk('bob', '777');
     updateAccount(getSharedDb(), a.id, { status: 'disabled' });
