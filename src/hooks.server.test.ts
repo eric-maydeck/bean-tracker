@@ -200,7 +200,8 @@ describe('handle: sessions', () => {
     setVisibility(db, id, 'public', ['coffees', 'gear']);
     expect(await refused('/users/u-priv/coffees')).toBe(200);
     expect(await refused('/users/u-priv/stats/__data.json')).toBe(403);
-    expect(await refused('/users/u-priv/account')).toBe(403);
+    const out = (await go('/users/u-priv/account?x=1')).res;
+    expect([out.status, out.headers.get('location')], 'signed out, the account page sends you to sign in').toEqual([303, '/login?redirectTo=%2Fusers%2Fu-priv%2Faccount%3Fx%3D1']);
   });
 
   it('endpoints that skip the layout load refuse a blocked section themselves', async () => {

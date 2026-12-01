@@ -152,6 +152,26 @@
 {#if all.security}<SecurityBlock security={all.security} {form} />{/if}
 
 {#if all.owner}
+<section data-row-scope class="chart-panel" data-section="visibility">
+  <HeadingAnchor id="visibility">Visibility</HeadingAnchor>
+  <p class="text-muted">Public lets visitors open the checked sections of your page. Private hides all of them. Signed in as you, you always see everything.</p>
+  <form method="POST" action="?/visibility" use:enhance={saveVisibility}>
+    <div class="vis-switch" role="radiogroup" aria-label="Visibility">
+      <label><input type="radio" name="visibility" value="public" bind:group={vis} /> Public</label>
+      <label><input type="radio" name="visibility" value="private" bind:group={vis} /> Private</label>
+    </div>
+    <div class="vis-sections" role="group" aria-label="Public sections">
+      {#each VIS_SECTIONS as [key, label] (key)}
+        <label><input type="checkbox" name="section" value={key} bind:group={visChecked} disabled={vis === 'private'} /> {label}</label>
+      {/each}
+    </div>
+    {#if vis === 'private'}{#each visChecked as key (key)}<input type="hidden" name="section" value={key} />{/each}{/if}
+    <p class="text-muted">Coffee names from hidden sections still show elsewhere, without links.</p>
+    {#if form && 'visError' in form && form.visError}<p class="badge badge-urgent" role="alert">{form.visError}</p>{/if}
+    <button class="button button-secondary" type="submit">Save</button>
+  </form>
+</section>
+
 <div class="acct">
 <div>
 <section data-row-scope class="chart-panel">
@@ -329,26 +349,6 @@
 
 </div>
 <div>
-<section data-row-scope class="chart-panel" data-section="visibility">
-  <HeadingAnchor id="visibility">Visibility</HeadingAnchor>
-  <p class="text-muted">Public lets visitors open the checked sections of your page. Private hides all of them. Signed in as you, you always see everything.</p>
-  <form method="POST" action="?/visibility" use:enhance={saveVisibility}>
-    <div class="vis-switch" role="radiogroup" aria-label="Visibility">
-      <label><input type="radio" name="visibility" value="public" bind:group={vis} /> Public</label>
-      <label><input type="radio" name="visibility" value="private" bind:group={vis} /> Private</label>
-    </div>
-    <div class="vis-sections" role="group" aria-label="Public sections">
-      {#each VIS_SECTIONS as [key, label] (key)}
-        <label><input type="checkbox" name="section" value={key} bind:group={visChecked} disabled={vis === 'private'} /> {label}</label>
-      {/each}
-    </div>
-    {#if vis === 'private'}{#each visChecked as key (key)}<input type="hidden" name="section" value={key} />{/each}{/if}
-    <p class="text-muted">Coffee names from hidden sections still show elsewhere, without links.</p>
-    {#if form && 'visError' in form && form.visError}<p class="badge badge-urgent" role="alert">{form.visError}</p>{/if}
-    <button class="button button-secondary" type="submit">Save</button>
-  </form>
-</section>
-
 <section data-row-scope class="chart-panel">
   <HeadingAnchor id="recipes">Recipes</HeadingAnchor>
   <p>{data.recipes.saved} saved · {data.recipes.groups} found in your brews.</p>
@@ -442,7 +442,9 @@
   .warn-row { padding: var(--space-3) 0; border-bottom: 1px solid var(--color-border); overflow-wrap: anywhere; }
   .warn-row:last-child { border-bottom: 0; }
   .warn-what { color: var(--color-urgent); font-weight: 600; }
-  .vis-switch, .vis-sections { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin-bottom: var(--space-3); }
+  .vis-switch { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin-bottom: var(--space-3); }
+  /* A width-keyed grid, not flex-wrap: the row count must not change when the web font swaps in (that shifted #hash scrolls). */
+  .vis-sections { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: var(--space-1) var(--space-4); margin-bottom: var(--space-3); }
   .vis-switch label, .vis-sections label { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px; }
   .vis-sections label:has(:disabled) { color: var(--color-text-muted, inherit); }
   .set-field { margin-bottom: var(--space-3); }

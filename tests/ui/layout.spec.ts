@@ -4973,8 +4973,8 @@ export const STATES: State[] = [
     name: 'account-columns', path: () => u('/account'),
     act: async (page) => {
       const secs = await page.locator('.acct section').evaluateAll((els) => els.map((e) => { const b = e.getBoundingClientRect(); return { x: b.x, right: b.right, y: b.y, bottom: b.bottom }; }));
-      expect(secs).toHaveLength(7); // left: Bean Conqueror, Household; right: Visibility, Recipes, Brew now, Time, Stats right: Recipes, Brew now, Time, Stats
-      const [a, h, b, , , , st] = secs, c = st;
+      expect(secs).toHaveLength(6); // left: Bean Conqueror, Household; right: Recipes, Brew now, Time, Stats (Visibility is full width above)
+      const [a, h, b, , , st] = secs, c = st;
       if (page.viewportSize()!.width >= 1100) {
         expect(b.x).toBeGreaterThan(a.right); // right column
         expect(Math.abs(c.x - b.x)).toBeLessThan(2);

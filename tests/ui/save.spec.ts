@@ -612,7 +612,7 @@ test('visibility settings: switch, disabled boxes, save keeps values', { tag: '@
       await panel.getByLabel('Public', { exact: true }).check();
       await expect(panel.getByLabel('Stats')).toBeEnabled();
       await panel.getByRole('button', { name: 'Save' }).click();
-      await expect.poll(q).toEqual({ visibility: 'public', public_sections: 'coffees,stats' });
+      await expect.poll(q).toEqual({ visibility: 'public', public_sections: 'coffees,stats,recaps,recipes,water,pick' }); // everything but the unchecked Gear
       await reloadReady(page);
       await expect(panel.getByLabel('Public', { exact: true })).toBeChecked();
       await expect(panel.getByLabel('Coffees and backlog')).toBeChecked();
