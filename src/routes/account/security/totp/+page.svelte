@@ -17,7 +17,8 @@
   </ul>
   <a class="button" href="/coffees">Continue</a>
 {:else}
-  <p>Add this key to an authenticator app, then enter the 6-digit code it shows.</p>
+  <p>Scan this with an authenticator app (or enter the key below), then enter the 6-digit code it shows.</p>
+  <img class="totp-qr" src={data.qr} alt="QR code for your authenticator app" width="200" height="200" />
   <p><code data-secret={data.secret}>{data.grouped}</code></p>
   <p><a href={data.uri}>Open in authenticator app</a></p>
 

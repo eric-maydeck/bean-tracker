@@ -1,13 +1,14 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { dev } from '$app/env';
 import { randomBytes } from 'node:crypto';
+import QRCode from 'qrcode';
 import type { Actions, PageServerLoad } from './$types';
 import { getAccount } from '#lib/server/accounts.ts';
 import { attemptLogin, resolveClientIp } from '#lib/server/loginRateLimit.ts';
 import { enableTotp, verifyCode } from '#lib/server/mfa.ts';
 import { readSigned, signValue } from '#lib/server/signedCookie.ts';
 import { getSharedDb } from '#lib/server/sharedDb.ts';
-import { base32Encode, otpauthUri } from '#lib/server/totp.ts';
+import { base32Decode, base32Encode, matchStep, otpauthUri } from '#lib/server/totp.ts';
 
 const COOKIE = 'bt_totp_setup';
 
@@ -20,10 +21,13 @@ function secretFor(cookies: Jar, accountId: number): string {
   return s;
 }
 
-export const load: PageServerLoad = ({ locals, cookies }) => {
+export const load: PageServerLoad = async ({ locals, cookies }) => {
   if (!locals.account) redirect(303, '/login');
   const secret = secretFor(cookies, locals.account.id);
-  return { totpOn: !!getAccount(getSharedDb(), locals.account.id)?.totpSecret, secret, grouped: secret.match(/.{1,4}/g)!.join(' '), uri: otpauthUri(locals.account.username, secret) };
+  const uri = otpauthUri(locals.account.username, secret);
+  // A QR so a phone can scan the key off a laptop screen.
+  const qr = await QRCode.toDataURL(uri, { margin: 1, width: 200 });
+  return { totpOn: !!getAccount(getSharedDb(), locals.account.id)?.totpSecret, secret, grouped: secret.match(/.{1,4}/g)!.join(' '), uri, qr };
 };
 
 export const actions: Actions = {
@@ -39,6 +43,8 @@ export const actions: Actions = {
       r.reason === 'locked' ? fail(429, { error: 'Too many attempts. Try again later.' }) : fail(400, { error: 'That code did not work' });
     // Replacing a working authenticator needs a current code (or a recovery code) first.
     if (account?.totpSecret) {
+      // Check the new key's code first (no side effects), so a typo there doesn't spend the current code.
+      if (matchStep(base32Decode(secret), code, null) === null) return denied({});
       const c = await attemptLogin(ip, async () => verifyCode(db, account, String(f.get('current') ?? '')));
       if (!c.ok) return denied(c);
     }

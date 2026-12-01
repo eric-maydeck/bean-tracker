@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { base32Decode, currentStep, totpAt } from '../../src/lib/server/totp';
+import { checkLayout } from './checkLayout';
 
 // Main server's recovery codes; the empty-DB server keeps its own file.
 export const RECOVERY = '.ui-test/main/recovery.json';
@@ -25,12 +26,16 @@ export async function signIn(page: Page, file = RECOVERY) {
     await page.locator('#password').press('Enter');
     await page.waitForURL(/\/(coffees|login\/mfa|account\/security\/totp)/);
     if (page.url().includes('/account/security/totp')) {
+      // Layout of the setup page (QR + key) and of the recovery codes it shows next.
+      await page.locator('img.totp-qr').waitFor();
+      await checkLayout(page);
       const secret = await page.locator('[data-secret]').getAttribute('data-secret');
       await page.locator('#code').fill(totpAt(base32Decode(secret!), currentStep()));
       await page.locator('#code').press('Enter');
       await page.locator('.recovery-codes code').first().waitFor();
       const codes = await page.locator('.recovery-codes code').allTextContents();
       writeFileSync(file, JSON.stringify(codes));
+      await checkLayout(page);
       await page.getByRole('link', { name: 'Continue' }).click();
     } else if (page.url().includes('/login/mfa')) {
       const codes: string[] = JSON.parse(readFileSync(file, 'utf8'));
