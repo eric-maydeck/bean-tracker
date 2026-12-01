@@ -70,7 +70,7 @@ function run(argv: string[], env: Record<string, string | undefined>): void {
     case 'disable':
     case 'enable': {
       const a = account();
-      if (a.role === 'owner') bad('the owner cannot be disabled');
+      if (a.role === 'owner' && cmd === 'disable') bad('the owner cannot be disabled');
       updateAccount(db, a.id, { status: cmd === 'disable' ? 'disabled' : 'active' });
       // Inline (sessions.ts imports SvelteKit modules, which plain node can't load); same SQL as signOutEverywhere.
       if (cmd === 'disable') db.prepare(`DELETE FROM sessions WHERE account_id = ?`).run(a.id);
@@ -82,6 +82,7 @@ function run(argv: string[], env: Record<string, string | undefined>): void {
       if (a.role === 'owner') bad('the owner role cannot be changed');
       if (pos[1] !== 'admin' && pos[1] !== 'user') bad('role must be admin or user');
       updateAccount(db, a.id, { role: pos[1] });
+      db.prepare(`DELETE FROM sessions WHERE account_id = ?`).run(a.id); // same as disable: a promoted admin meets the TOTP fence on the next sign-in
       console.log(`${a.username}: ${pos[1]}`);
       return;
     }

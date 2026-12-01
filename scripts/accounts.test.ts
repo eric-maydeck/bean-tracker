@@ -60,6 +60,21 @@ describe('accounts cli', () => {
     expect(findByUsername(db, 'amy')!.role).toBe('admin');
   });
 
+  it('role ends the account\'s sessions so a promoted admin meets the TOTP fence', () => {
+    const db = getSharedDb();
+    const a = createAccount(db, { username: 'amy', role: 'user' });
+    db.prepare(`INSERT INTO sessions (token_hash, account_id, created_at, expires_at, last_seen_at, method) VALUES ('h', ?, 1, 2, 1, 'password')`).run(a.id);
+    expect(run('role', 'amy', 'admin')).toBe(0);
+    expect(db.prepare(`SELECT COUNT(*) AS n FROM sessions`).get()).toEqual({ n: 0 });
+  });
+
+  it('enable on the owner succeeds, disable refuses', () => {
+    createAccount(getSharedDb(), { username: 'boss', role: 'owner' });
+    expect(run('enable', 'boss')).toBe(0);
+    expect(run('disable', 'boss')).toBe(1);
+    expect(err[0]).toContain('cannot be disabled');
+  });
+
   it('disable ends sessions, enable restores', () => {
     const db = getSharedDb();
     const a = createAccount(db, { username: 'amy', role: 'user' });
