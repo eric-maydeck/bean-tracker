@@ -101,6 +101,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # The container user doesn't own the checkout; without this git refuses with "dubious ownership".
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '26'
@@ -154,6 +157,9 @@ jobs:
         with:
           fetch-depth: 0
 
+      # The container user doesn't own the checkout; without this git refuses with "dubious ownership".
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '26'
@@ -161,7 +167,9 @@ jobs:
 
       - run: npm ci
       - run: npx svelte-kit sync
-      - run: node scripts/test-changed.ts -- $(git diff --name-only origin/${{ github.base_ref }}...HEAD)
+      - run: |
+          files="$(git diff --name-only origin/${{ github.base_ref }}...HEAD)"
+          node scripts/test-changed.ts -- $files
         env:
           TZ: America/Denver
           UI_VIEWPORTS: ${{ matrix.viewport }}
