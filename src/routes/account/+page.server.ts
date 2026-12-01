@@ -25,11 +25,19 @@ import { MAX_UPLOAD_BYTES, parseBeanConquerorJson, readBeanConquerorZip } from '
 import { acceptWaterWarning, importWarnings, unacceptWaterWarning, waterWarnings } from '#lib/server/importWarnings.ts';
 import { queueReadings } from '#lib/server/pourReadings.ts';
 import { discoverGroups, listRecipes } from '#lib/server/recipes.ts';
-import { uploadStatus, UPLOAD_USERNAME } from '#lib/server/visualizerUpload.ts';
+import { uploadStatus } from '#lib/server/visualizerUpload.ts';
+import { getSharedDb, getSetting } from '#lib/server/sharedDb.ts';
+import { findByUsername, newToken, updateAccount } from '#lib/server/accounts.ts';
 
 // Matches the "Showing top N of M" treatment elsewhere: a real export can have a couple hundred
 // unmatched beans, and rendering every one buries the rest of the page.
 const UNMATCHED_BEAN_LIMIT = 20;
+
+const ownerAccount = () => {
+  const shared = getSharedDb();
+  const name = getSetting(shared, 'owner_username');
+  return { shared, owner: name ? findByUsername(shared, name) : null };
+};
 
 // The browser's list of zones is not the server's: the page renders this one (UTC is always offered).
 const timeZones = (...extra: string[]) => [...new Set(['UTC', ...Intl.supportedValuesOf('timeZone'), ...extra].filter((z) => z !== 'browser'))];
@@ -38,7 +46,7 @@ export const load: PageServerLoad = ({ locals, url }) => {
   if (!locals.isAdmin) redirect(303, '/login?redirectTo=%2Faccount');
   const db = getDb();
   // Without ORIGIN, adapter-node builds url.origin from the Host header, so each domain shows its own URL.
-  return { status: uploadStatus(db), recipes: { saved: listRecipes(db).length, groups: discoverGroups(db).length }, lastImportedAt: lastImportedAt(db), doses: getBrewDoses(db), ratios: getBrewRatios(db), uploadUrl: url.origin + '/', username: UPLOAD_USERNAME,
+  return { status: uploadStatus(db), recipes: { saved: listRecipes(db).length, groups: discoverGroups(db).length }, lastImportedAt: lastImportedAt(db), doses: getBrewDoses(db), ratios: getBrewRatios(db), uploadUrl: url.origin + '/', username: ownerAccount().owner?.username ?? null, hasUploadKey: !!ownerAccount().owner?.uploadKeyHash,
     householdSize: getHouseholdSize(db),
     settings: { brewingZone: getBrewingZone(db), displayZone: getDisplayZone(db), dateFormat: getDateFormat(db), defaultCaffeine: getDefaultCaffeine(db) },
     zones: timeZones(getBrewingZone(db), getDisplayZone(db)), // a stored zone Node doesn't list still shows
@@ -57,6 +65,14 @@ export const load: PageServerLoad = ({ locals, url }) => {
 };
 
 export const actions: Actions = {
+  newUploadKey: ({ locals }) => {
+    requireAdmin(locals);
+    const { shared, owner } = ownerAccount();
+    if (!owner) return fail(400, { uploadKeyError: 'No owner account to attach a key to' });
+    const { token, hash } = newToken();
+    updateAccount(shared, owner.id, { uploadKeyHash: hash });
+    return { uploadKey: token };
+  },
   importBeanConqueror: async ({ request, locals }) => {
     requireAdmin(locals);
     const formData = await request.formData();
