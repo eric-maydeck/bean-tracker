@@ -14,7 +14,7 @@ export const GET: RequestHandler = async (event) => {
   if (!discordConfigured()) error(404);
   const { url, cookies, locals } = event;
   const saved = readSigned<Oauth>(cookies.get(OAUTH_COOKIE));
-  cookies.delete(OAUTH_COOKIE, { path: '/' });
+  cookies.delete(OAUTH_COOKIE, COOKIE_OPTS);
   if (!saved) redirect(303, '/login?discord=failed');
   const code = url.searchParams.get('code');
   const fail = saved.intent === 'link' ? '/account?discord=failed' : '/login?discord=failed';
@@ -51,12 +51,12 @@ export const GET: RequestHandler = async (event) => {
 
   const known = findByDiscordId(db, user.id);
   if (known) {
-    if (known.status !== 'active') redirect(303, '/login?discord=none');
+    if (known.status !== 'active') redirect(303, '/login?discord=denied');
     completeSignIn(event, known, 'discord', { remember: !!saved.remember, redirectTo: saved.redirectTo });
   }
 
   const invited = !!inviteToken && !!findLiveLink(db, inviteToken, 'invite');
-  if (!invited && mode !== 'open' && !inGuild) redirect(303, '/login?discord=none');
+  if (!invited && mode !== 'open' && !inGuild) redirect(303, mode === 'discord_server' ? '/login?discord=denied' : '/login?discord=none');
   cookies.set(
     'bt_signup',
     signValue({ discordId: user.id, discordName: user.globalName ?? user.username, inviteToken: invited ? inviteToken : null }, 600_000),

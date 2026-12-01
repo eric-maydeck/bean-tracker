@@ -11,7 +11,13 @@ export const load: PageServerLoad = ({ url }) => {
   return {
     discordEnabled: discordConfigured(),
     discordError:
-      d === 'none' ? 'No account for this Discord user. Ask for an invite.' : d === 'failed' ? 'Discord sign-in failed. Try again.' : null
+      d === 'none'
+        ? 'No account for this Discord user. Ask for an invite.'
+        : d === 'denied'
+          ? "This Discord account can't sign in here."
+          : d === 'failed'
+            ? 'Discord sign-in failed. Try again.'
+            : null
   };
 };
 

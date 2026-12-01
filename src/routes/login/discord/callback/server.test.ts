@@ -97,11 +97,19 @@ describe('GET /login/discord/callback', () => {
     expect(jar.has('bt_session')).toBe(false);
   });
 
+  it('deleting bt_oauth passes the secure flag the cookie was set with', async () => {
+    const del = vi.fn();
+    const jar = new Map<string, string>([['bt_oauth', signValue(oauth(), 60_000)]]);
+    const cookies = { get: (k: string) => jar.get(k), set: () => {}, delete: del };
+    await GET({ url: new URL('https://x.test/cb?code=c&state=bad'), cookies, locals: {}, request: new Request('https://x.test/'), getClientAddress: () => '1.1.1.1' } as never).catch(() => {});
+    expect(del).toHaveBeenCalledWith('bt_oauth', expect.objectContaining({ path: '/', secure: expect.any(Boolean) }));
+  });
+
   it('a disabled account is refused', async () => {
     const a = mk('bob', '777');
     updateAccount(getSharedDb(), a.id, { status: 'disabled' });
     const { result, jar } = await run();
-    expect(result).toMatchObject({ location: '/login?discord=none' });
+    expect(result).toMatchObject({ location: '/login?discord=denied' });
     expect(jar.has('bt_session')).toBe(false);
   });
 
@@ -159,7 +167,7 @@ describe('GET /login/discord/callback', () => {
     setSetting(getSharedDb(), 'signup_mode', 'discord_server');
     setSetting(getSharedDb(), 'discord_guild_id', 'g1');
     guilds = [{ id: 'g2' }];
-    expect((await run()).result).toMatchObject({ location: '/login?discord=none' });
+    expect((await run()).result).toMatchObject({ location: '/login?discord=denied' });
     guilds = [{ id: 'g1' }];
     expect((await run()).result).toMatchObject({ location: '/signup' });
   });

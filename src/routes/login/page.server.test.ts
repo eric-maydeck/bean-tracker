@@ -35,6 +35,7 @@ describe('login load', () => {
     vi.stubEnv('DISCORD_CLIENT_SECRET', 's');
     expect(call('').discordEnabled).toBe(true);
     expect(call('?discord=none').discordError).toMatch(/Ask for an invite/);
+    expect(call('?discord=denied').discordError).toMatch(/can't sign in here/);
     expect(call('?discord=failed').discordError).toMatch(/failed/);
     expect(call('').discordError).toBeNull();
     vi.unstubAllEnvs();
