@@ -2,7 +2,7 @@
 title: Search for a coffee
 group: how-to
 covers:
-  - /coffees
+  - /users/[username]/coffees
 ---
 
 # Search for a coffee

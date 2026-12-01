@@ -2,8 +2,8 @@
 title: Fill from a product page
 group: how-to
 covers:
-  - /coffees
-  - /coffees/[slug]
+  - /users/[username]/coffees
+  - /users/[username]/coffees/[slug]
 ---
 
 # Fill from a product page

@@ -12,7 +12,7 @@ import { draftFromReadings } from '#lib/recipes.ts';
 import type { PourReading } from '#lib/pours.ts';
 import { actions, load, _loadRecipes } from './+page.server';
 
-const flow = compactFlow(JSON.parse(readFileSync(new URL('../../lib/server/fixtures/bcflow/bbs.json', import.meta.url), 'utf8')))!;
+const flow = compactFlow(JSON.parse(readFileSync(new URL('../../../../lib/server/fixtures/bcflow/bbs.json', import.meta.url), 'utf8')))!;
 const uuid = (i: number) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`;
 const event = (isAdmin: boolean, query = '', fields: Record<string, string> = {}) => {
   const body = new FormData();

@@ -2,8 +2,8 @@
 title: Recipes
 group: pages
 covers:
-  - /recipes
-  - /recipes/[slug]
+  - /users/[username]/recipes
+  - /users/[username]/recipes/[slug]
 ---
 
 # Recipes

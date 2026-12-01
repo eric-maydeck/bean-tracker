@@ -2,7 +2,7 @@
 title: Coffee stages
 group: start
 covers:
-  - /coffees
+  - /users/[username]/coffees
 ---
 
 # Coffee stages

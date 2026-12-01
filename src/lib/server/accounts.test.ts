@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { getSharedDb, resetSharedDbForTests } from './sharedDb.ts';
-import { usernameProblem, suggestUsername, createAccount, findByUsername, findByDiscordId, getAccount, updateAccount, newToken, hashToken } from './accounts.ts';
+import { usernameProblem, suggestUsername, createAccount, findByUsername, findByDiscordId, getAccount, updateAccount, newToken, hashToken, ownerUsername } from './accounts.ts';
 
 const LEN = '3 to 30 characters: lowercase letters, numbers, - and _';
 
@@ -37,6 +37,16 @@ describe('suggestUsername', () => {
     expect(s.length).toBeGreaterThanOrEqual(3);
     expect(s.startsWith('user')).toBe(true);
   });
+});
+
+describe('ownerUsername', () => {
+  it('returns the role-owner username', () => {
+    const db = getSharedDb();
+    createAccount(db, { username: 'amy', role: 'user' });
+    createAccount(db, { username: 'owner1', role: 'owner' });
+    expect(ownerUsername(db)).toBe('owner1');
+  });
+  it('throws with no owner', () => expect(() => ownerUsername(getSharedDb())).toThrow());
 });
 
 describe('accounts', () => {

@@ -2,7 +2,7 @@
 title: Upload brew flow data from BQ
 group: how-to
 covers:
-  - /account
+  - /users/[username]/account
 ---
 
 # Upload brew flow data from BQ

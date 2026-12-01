@@ -2,7 +2,7 @@
 title: Search and filters
 group: pages
 covers:
-  - /coffees
+  - /users/[username]/coffees
 ---
 
 # Search and filters

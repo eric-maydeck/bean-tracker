@@ -70,7 +70,7 @@
 
   const unreadAlertCount = $derived(data.alerts.filter((a: AlertRow) => a.read_at === null).length);
   // The recap story is full-screen: no site header, tab bar or footer.
-  const recapPage = $derived(page.route.id === '/recaps/[year]' && !page.error); // a 404 keeps the site chrome
+  const recapPage = $derived(page.route.id === '/users/[username]/recaps/[year]' && !page.error); // a 404 keeps the site chrome
 
   async function markAlertReadClick(id: number) {
     await fetch('/api/alerts/mark-read', {

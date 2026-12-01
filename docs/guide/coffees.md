@@ -2,8 +2,8 @@
 title: Coffees
 group: pages
 covers:
-  - /coffees
-  - /coffees/[slug]
+  - /users/[username]/coffees
+  - /users/[username]/coffees/[slug]
 ---
 
 # Coffees

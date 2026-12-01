@@ -10,17 +10,17 @@ beforeEach(() => {
 describe('sharedDb', () => {
   it('bootstraps the owner once from ADMIN_PASSWORD_HASH and OWNER_USERNAME', () => {
     const db = getSharedDb();
-    bootstrapOwner(db, { ADMIN_PASSWORD_HASH: 'h1', OWNER_USERNAME: 'fuhnoo' });
+    bootstrapOwner(db, { ADMIN_PASSWORD_HASH: 'h1', OWNER_USERNAME: 'owner1' });
     bootstrapOwner(db, { ADMIN_PASSWORD_HASH: 'h2', OWNER_USERNAME: 'other' });
     const rows = db.prepare(`SELECT username, role, password_hash FROM accounts`).all();
-    expect(rows.map((r) => ({ ...r }))).toEqual([{ username: 'fuhnoo', role: 'owner', password_hash: 'h1' }]);
-    expect(getSetting(db, 'owner_username')).toBe('fuhnoo');
+    expect(rows.map((r) => ({ ...r }))).toEqual([{ username: 'owner1', role: 'owner', password_hash: 'h1' }]);
+    expect(getSetting(db, 'owner_username')).toBe('owner1');
   });
 
   it('no owner without both env vars', () => {
     const db = getSharedDb();
     bootstrapOwner(db, { ADMIN_PASSWORD_HASH: 'h' });
-    bootstrapOwner(db, { OWNER_USERNAME: 'fuhnoo' });
+    bootstrapOwner(db, { OWNER_USERNAME: 'owner1' });
     expect(db.prepare(`SELECT COUNT(*) AS n FROM accounts`).get()).toMatchObject({ n: 0 });
   });
 
@@ -42,8 +42,8 @@ describe('sharedDb', () => {
 
   it('getSharedDb bootstraps from process.env', () => {
     process.env.ADMIN_PASSWORD_HASH = 'h';
-    process.env.OWNER_USERNAME = 'fuhnoo';
-    expect(getSetting(getSharedDb(), 'owner_username')).toBe('fuhnoo');
+    process.env.OWNER_USERNAME = 'owner1';
+    expect(getSetting(getSharedDb(), 'owner_username')).toBe('owner1');
   });
 
   it('signupMode defaults to invite', () => {

@@ -11,7 +11,7 @@ import { signValue } from './signedCookie.ts';
 import { base32Decode, base32Encode, currentStep, totpAt } from './totp.ts';
 import { actions as loginActions } from '../../routes/login/+page.server';
 import { actions as mfaActions, load as mfaLoad } from '../../routes/login/mfa/+page.server';
-import { actions as setupActions, load as setupLoad } from '../../routes/account/security/totp/+page.server';
+import { actions as setupActions, load as setupLoad } from '../../routes/users/[username]/account/security/totp/+page.server';
 import { handle } from '../../hooks.server';
 
 const raw = Buffer.from('12345678901234567890');

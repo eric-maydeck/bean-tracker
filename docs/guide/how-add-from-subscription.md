@@ -2,8 +2,8 @@
 title: Add from a subscription
 group: how-to
 covers:
-  - /subscriptions
-  - /coffees
+  - /users/[username]/subscriptions
+  - /users/[username]/coffees
 ---
 
 # Add from a subscription

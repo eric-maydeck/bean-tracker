@@ -12,7 +12,7 @@ import { leaderboard, listHref } from './leaderboards';
 import { toParams } from '#lib/coffeeViewState.ts';
 import type { Filter } from '#lib/coffeeFilters.ts';
 import type { Multi } from './insightGenerators';
-import type { RcRow } from '../../../routes/stats/reportCard';
+import type { RcRow } from '../../../routes/users/[username]/stats/reportCard';
 
 export interface Plan { id: number; name: string; roaster: string; price: number | null; paused: boolean }
 export interface SpendCtx {

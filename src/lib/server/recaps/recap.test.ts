@@ -133,7 +133,7 @@ describe('route load', () => {
     process.env.DATA_DIR = mkdtempSync(join(tmpdir(), 'recap-'));
     const { getDb } = await import('#lib/server/db.ts');
     seed(getDb(), [cur - 1, cur]);
-    load = (await import('../../../routes/recaps/[year]/+page.server')).load as never;
+    load = (await import('../../../routes/users/[username]/recaps/[year]/+page.server')).load as never;
   });
   const call = (year: string, q: string, isAdmin: boolean) => {
     try { return load({ params: { year }, url: new URL(`http://x/recaps/${year}${q}`), locals: { isAdmin } }); } catch (e) { return e as { status: number }; }

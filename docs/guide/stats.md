@@ -2,8 +2,8 @@
 title: Stats
 group: pages
 covers:
-  - /stats
-  - /recaps/[year]
+  - /users/[username]/stats
+  - /users/[username]/recaps/[year]
 ---
 
 # Stats

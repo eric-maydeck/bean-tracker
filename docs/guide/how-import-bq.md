@@ -2,7 +2,7 @@
 title: Import your BQ brews
 group: how-to
 covers:
-  - /account
+  - /users/[username]/account
 ---
 
 # Import your BQ brews

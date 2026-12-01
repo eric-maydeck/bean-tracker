@@ -2,8 +2,8 @@
 title: Add a coffee
 group: how-to
 covers:
-  - /coffees
-  - /coffees/[slug]
+  - /users/[username]/coffees
+  - /users/[username]/coffees/[slug]
 ---
 
 # Add a coffee

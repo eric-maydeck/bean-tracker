@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 // deeper tone, so a page with <= 7 recipes gets 7 hues (pastel fills carry a -ink outline for contrast). Every pastel is >= 8 apart; every two slots are >= 8
 // apart; hues stay put across themes; "Other" is a neutral gray >= 10 from every slot; each slot is visible on the
 // card (>= 7, pastels outlined) and its -ink variant is >= 4.5:1 on it.
-const css = readFileSync(new URL('../../app.css', import.meta.url), 'utf8');
+const css = readFileSync(new URL('../../../../app.css', import.meta.url), 'utf8');
 const lin = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 function oklab(hex: string) {
   const [r, g, b] = [1, 3, 5].map((i) => lin(parseInt(hex.slice(i, i + 2), 16) / 255));

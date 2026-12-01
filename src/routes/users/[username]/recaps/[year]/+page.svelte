@@ -27,7 +27,7 @@
   // The reel's own shallow goto (slide hash) is not an earlier page.
   afterNavigate(({ from, shallow, type }) => {
     if (shallow && type === 'goto') return;
-    if (from && from.route.id !== '/recaps/[year]') cameFromApp = true;
+    if (from && from.route.id !== '/users/[username]/recaps/[year]') cameFromApp = true;
   });
   function back(e: MouseEvent) {
     if (!cameFromApp || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;

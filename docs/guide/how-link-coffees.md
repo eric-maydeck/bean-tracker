@@ -2,8 +2,8 @@
 title: Link BQ beans to your coffees
 group: how-to
 covers:
-  - /account
-  - /coffees/[slug]
+  - /users/[username]/account
+  - /users/[username]/coffees/[slug]
 ---
 
 # Link BQ beans to your coffees

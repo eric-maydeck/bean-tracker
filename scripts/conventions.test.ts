@@ -38,8 +38,8 @@ describe('conventions', () => {
     expect(uiTestHits(/console\.log\(/)).toEqual([]);
   });
 
-  it('every src/routes/api/**/+server.ts has a sibling authGate.test.ts', () => {
-    const missing = walk('src/routes/api', (f) => f.endsWith('/+server.ts'))
+  it('every src/routes/{api,users/[username]/api}/**/+server.ts has a sibling authGate.test.ts', () => {
+    const missing = [...walk('src/routes/api', (f) => f.endsWith('/+server.ts')), ...walk('src/routes/users/[username]/api', (f) => f.endsWith('/+server.ts'))]
       .map((f) => f.replace('+server.ts', 'authGate.test.ts'))
       .filter((t) => !existsSync(t));
     expect(missing).toEqual([]);

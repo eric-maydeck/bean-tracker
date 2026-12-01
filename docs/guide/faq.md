@@ -3,8 +3,8 @@ title: FAQ
 group: start
 toc: true
 covers:
-  - /account
-  - /recipes
+  - /users/[username]/account
+  - /users/[username]/recipes
 ---
 
 # Frequently asked questions

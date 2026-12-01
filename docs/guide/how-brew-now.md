@@ -2,8 +2,8 @@
 title: Brew now
 group: how-to
 covers:
-  - /coffees/[slug]/brew
-  - /recipes
+  - /users/[username]/coffees/[slug]/brew
+  - /users/[username]/recipes
 ---
 
 # Brew now

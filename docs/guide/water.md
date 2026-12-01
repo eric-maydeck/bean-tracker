@@ -2,7 +2,7 @@
 title: Water
 group: pages
 covers:
-  - /water
+  - /users/[username]/water
 ---
 
 # Water

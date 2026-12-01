@@ -79,7 +79,7 @@ describe('endpoint', () => {
     });
     const ins = d.prepare(`INSERT INTO beanconqueror_brews (bc_created_at, bean_id, ground_coffee_g, brew_temperature, water_amount_g, rating, imported_at) VALUES (?, ?, 18, 93, 290, 8, ?)`);
     for (const y of [cur - 1, cur]) for (let i = 0; i < 20; i++) ins.run(`${y}-06-${String(1 + (i % 8)).padStart(2, '0')}T${String(7 + (i % 14)).padStart(2, '0')}:10:00.000Z`, `b${i % 2}`, now);
-    GET = (await import('../../../routes/recaps/[year]/card/[slide].png/+server')).GET as never;
+    GET = (await import('../../../routes/users/[username]/recaps/[year]/card/[slide].png/+server')).GET as never;
   });
   const call = async (year: number, slide: string, q = '', isAdmin = false) => {
     try { return await GET({ params: { year: String(year), slide }, url: new URL(`http://x/recaps/${year}/card/${slide}.png${q}`), locals: { isAdmin } }); } catch (e) { return e as { status: number }; }

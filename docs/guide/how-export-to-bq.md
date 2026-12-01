@@ -2,7 +2,7 @@
 title: Send a coffee to BQ
 group: how-to
 covers:
-  - /coffees/[slug]
+  - /users/[username]/coffees/[slug]
 ---
 
 # Send a coffee to BQ

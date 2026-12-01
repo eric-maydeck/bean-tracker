@@ -2,8 +2,8 @@
 title: Edit a coffee or its stage
 group: how-to
 covers:
-  - /coffees
-  - /coffees/[slug]
+  - /users/[username]/coffees
+  - /users/[username]/coffees/[slug]
 ---
 
 # Edit a coffee or its stage
