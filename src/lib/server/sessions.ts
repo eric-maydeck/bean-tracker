@@ -30,6 +30,9 @@ export function deviceLabel(ua: string): string {
 export function startSession(event: RequestEvent, accountId: number, method: Method, remember: boolean): void {
   const db = getSharedDb();
   const old = event.cookies.get(SESSION_COOKIE_NAME);
+  const stamp = Date.now();
+  db.prepare(`DELETE FROM sessions WHERE expires_at <= ?`).run(stamp);
+  db.prepare(`DELETE FROM trusted_devices WHERE expires_at <= ?`).run(stamp);
   if (old) db.prepare(`DELETE FROM sessions WHERE token_hash = ?`).run(hashToken(old));
   const { token, hash } = newToken();
   const ttl = remember ? REMEMBERED_SESSION_DURATION_MS : SESSION_DURATION_MS;
@@ -93,7 +96,7 @@ export function signOutEverywhere(db: DatabaseSync, accountId: number): void {
 }
 
 export function listSessions(db: DatabaseSync, accountId: number): SessionRow[] {
-  const rows = db.prepare(`SELECT * FROM sessions WHERE account_id = ? ORDER BY last_seen_at DESC, id DESC`).all(accountId) as Record<string, string | number | null>[];
+  const rows = db.prepare(`SELECT * FROM sessions WHERE account_id = ? AND expires_at > ? ORDER BY last_seen_at DESC, id DESC`).all(accountId, Date.now()) as Record<string, string | number | null>[];
   return rows.map((r) => ({
     id: r.id as number, method: r.method as string, ip: r.ip as string | null, location: r.location as string | null,
     device: deviceLabel((r.user_agent as string | null) ?? ''), createdAt: r.created_at as number, lastSeenAt: r.last_seen_at as number

@@ -103,6 +103,21 @@ describe('resolveSession', () => {
   });
 });
 
+describe('expired rows', () => {
+  it('an expired session is not listed and is purged on the next startSession; so are trusted devices', () => {
+    const db = getSharedDb();
+    startSession(evt(), id, 'password', false);
+    db.prepare(`UPDATE sessions SET expires_at = ?`).run(Date.now() - 1000);
+    db.prepare(`INSERT INTO trusted_devices (token_hash, account_id, created_at, expires_at) VALUES ('t', ?, 1, ?)`).run(id, Date.now() - 1000);
+    expect(listSessions(db, id)).toHaveLength(0);
+    expect(rows()).toHaveLength(1);
+    startSession(evt(), id, 'password', false);
+    expect(rows()).toHaveLength(1);
+    expect(listSessions(db, id)).toHaveLength(1);
+    expect(db.prepare(`SELECT COUNT(*) AS n FROM trusted_devices`).get()).toMatchObject({ n: 0 });
+  });
+});
+
 describe('ending sessions', () => {
   it('signOutEverywhere removes every row including the current one', () => {
     startSession(evt(), id, 'password', false);
