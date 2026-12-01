@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { getSharedDb, resetSharedDbForTests, bootstrapOwner, signupMode, getSetting, setSetting } from './sharedDb.ts';
+import { getSharedDb, resetSharedDbForTests, bootstrapOwner, checkBootConfig, signupMode, getSetting, setSetting } from './sharedDb.ts';
 
 beforeEach(() => {
   process.env.DB_PATH = ':memory:';
@@ -23,6 +23,18 @@ describe('sharedDb', () => {
     bootstrapOwner(db, { ADMIN_PASSWORD_HASH: 'h' });
     bootstrapOwner(db, { OWNER_USERNAME: 'fuhnoo' });
     expect(db.prepare(`SELECT COUNT(*) AS n FROM accounts`).get()).toMatchObject({ n: 0 });
+  });
+
+  it('checkBootConfig refuses a bad TOTP_KEY and a missing owner config', () => {
+    const db = getSharedDb();
+    const key = 'a'.repeat(64);
+    expect(() => checkBootConfig(db, { TOTP_KEY: 'short', OWNER_USERNAME: 'o', ADMIN_PASSWORD_HASH: 'h' })).toThrow(/TOTP_KEY/);
+    expect(() => checkBootConfig(db, { OWNER_USERNAME: 'o', ADMIN_PASSWORD_HASH: 'h' })).toThrow(/TOTP_KEY/);
+    expect(() => checkBootConfig(db, { TOTP_KEY: key, OWNER_USERNAME: 'o' })).toThrow(/ADMIN_PASSWORD_HASH/);
+    expect(() => checkBootConfig(db, { TOTP_KEY: key, ADMIN_PASSWORD_HASH: 'h' })).toThrow(/OWNER_USERNAME/);
+    expect(() => checkBootConfig(db, { TOTP_KEY: key.toUpperCase(), OWNER_USERNAME: 'o', ADMIN_PASSWORD_HASH: 'h' })).not.toThrow();
+    bootstrapOwner(db, { OWNER_USERNAME: 'o', ADMIN_PASSWORD_HASH: 'h' });
+    expect(() => checkBootConfig(db, { TOTP_KEY: key })).not.toThrow(); // an owner row exists: the env pair is not needed
   });
 
   it('getSharedDb bootstraps from process.env', () => {
