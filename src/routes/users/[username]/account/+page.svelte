@@ -158,7 +158,7 @@
 
 <section data-row-scope class="chart-panel" data-section="rename">
   <HeadingAnchor id="username">Username</HeadingAnchor>
-  <p class="text-muted">Your page lives at /users/{page.params.username}. Links to your old names keep working, and nobody else can take those names.{#if all.owner} Bean Conqueror uploads keep working; update the username in its settings when you can.{/if}</p>
+  <p class="text-muted">Your page lives at /users/{page.params.username}. Links to your old names keep working, and nobody else can take those names.{#if all.owner}{' '}Bean Conqueror uploads keep working; update the username in its settings when you can.{/if}</p>
   <form method="POST" action="?/rename" use:enhance={saveRename}>
     <label class="rename-field">New username
       <input name="username" bind:value={newName} autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="30" required />

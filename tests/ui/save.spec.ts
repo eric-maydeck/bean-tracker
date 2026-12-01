@@ -635,7 +635,7 @@ test('rename form: fits each viewport, Save waits for a changed name', { tag: '@
     await expect(save).toBeDisabled();
     await panel.getByLabel('New username').fill('tester-x');
     await expect(save).toBeEnabled();
-    await expect(panel).toContainText('Your Bean Conqueror upload username changes too.');
+    await expect(panel).toContainText('names. Bean Conqueror uploads keep working');
     await checkLayout(page);
   }
 });
