@@ -1,7 +1,7 @@
 // One-time tool: patch the BEANS key (and, with --speeds, brew mill_speed) of a Bean Conqueror export without
 // touching anything else.
 //   apply  --export <dir> --out <dir> [--plan <file.json>] [--speeds <uuid-to-speed.json>] [--max-age-hours 24]
-//   apply  --export <dir> --out <dir> --db <DB COPY> --images <images root> --keep <keep.json>
+//   apply  --export <dir> --out <dir> --db <account.db COPY> --shared <shared.db COPY> --images <images root> --keep <keep.json>
 //          [--settled <settled.json>] [--dry-run]   (builds the plan from the site; --dry-run writes report.json and copies nothing)
 //   verify --zip <zip> --dump <dump.json>
 //   tools        --export <dir> --out <dir> --plan <plan.json>   (filters as tools: writes the converted JSON files + report.json)
@@ -32,6 +32,7 @@ const { positionals, values: a } = parseArgs({
     zip: { type: 'string' },
     dump: { type: 'string' },
     db: { type: 'string' },
+    shared: { type: 'string' },
     images: { type: 'string' },
     keep: { type: 'string' },
     settled: { type: 'string' },
@@ -154,14 +155,18 @@ async function finishExport(out: string, zip: JSZip, replaced: Map<string, unkno
 async function planFromSite(main: Record<string, unknown>) {
   const dbPath = need(a.db, 'db');
   const real = (p: string) => (existsSync(p) ? realpathSync(p) : resolve(p));
-  if (real(dbPath) === real(fileURLToPath(new URL('../data/bean-tracker.db', import.meta.url)))) fail('refusing data/bean-tracker.db: pass a copy');
-  if (!existsSync(dbPath)) fail(`--db ${dbPath} does not exist`);
+  const sharedPath = need(a.shared, 'shared');
+  const dataDir = real(fileURLToPath(new URL('../data', import.meta.url)));
+  for (const p of [dbPath, sharedPath]) {
+    if (real(p).startsWith(dataDir + '/')) fail(`refusing ${p}: it is inside data/, pass copies`);
+    if (!existsSync(p)) fail(`${p} does not exist`);
+  }
   const images = resolve(need(a.images, 'images'));
   const keep = JSON.parse(readFileSync(need(a.keep, 'keep'), 'utf8'));
   if (!a.settled && !a['dry-run']) fail('--settled is required with --db unless --dry-run');
   const settled: string[] = a.settled ? JSON.parse(readFileSync(a.settled, 'utf8')) : [];
   const { createDb } = await import('../src/lib/server/db.ts');
-  const db = createDb(dbPath);
+  const db = createDb(dbPath, sharedPath); // the views and the shared attach resolve the roast levels and image copies
   const rows = db
     .prepare(
       `SELECT c.*, rl.degrees_of_roast, b.id AS bean_uuid, ic.file AS image_file, rc.file AS roaster_image_file

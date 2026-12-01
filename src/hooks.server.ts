@@ -3,8 +3,9 @@ import { bodyTooLarge, crossSiteBlocked, SECURITY_HEADERS } from '#lib/server/cs
 import { SESSION_COOKIE_NAME } from '#lib/server/auth.ts';
 import { resolveClientIp } from '#lib/server/loginRateLimit.ts';
 import { locationFrom, resolveSession } from '#lib/server/sessions.ts';
-import { checkBootConfig, getSharedDb } from '#lib/server/sharedDb.ts';
-import { curationDb, getDb, recordDeploy, withOwner } from '#lib/server/db.ts';
+import { checkBootConfig, dataDir, getSharedDb } from '#lib/server/sharedDb.ts';
+import { curationDb, getDb, ownerId, recordDeploy, withAccount } from '#lib/server/db.ts';
+import { migrateToPerAccount } from '#lib/server/migratePerAccount.ts';
 import { signPreviewUrls } from '#lib/server/previewCard.ts';
 import { queueFillMissing } from '#lib/server/imageFills.ts';
 import { queueReadings } from '#lib/server/pourReadings.ts';
@@ -13,16 +14,21 @@ import { backfillRoasterWebsites } from '#lib/server/roasterWebsites.ts';
 // Backdrop fills for images that have none yet (saved before fills existed,
 // or failed on the last run). Not awaited: boot never waits on the network.
 export const init: ServerInit = () => {
-  checkBootConfig(getSharedDb());
+  const shared = getSharedDb();
+  checkBootConfig(shared);
+  // Before anything opens an account file; a throw (missing legacy markers, half-moved layout) fails the boot.
+  migrateToPerAccount(dataDir());
   recordDeploy();
-  // Until hooks run every request as its account (Task 3), boot work runs as the owner.
-  withOwner(() => {
-    const db = getDb();
-    // Sync and local: roaster sites from known product URLs (image Suggest).
-    backfillRoasterWebsites(db, curationDb()); // the owner's results are the shared default
-    void queueFillMissing(db);
-    queueReadings(db).catch((e) => console.error('pour readings failed', e));
-  });
+  const ids = shared.prepare(`SELECT id FROM accounts WHERE status = 'active' ORDER BY id`).all() as { id: number }[];
+  // ponytail: sequential at boot; stagger when p215 says boot time matters
+  for (const { id } of ids)
+    withAccount(id, () => {
+      const db = getDb();
+      // Sync and local: roaster sites from known product URLs (image Suggest). The owner's results are the shared default.
+      backfillRoasterWebsites(db, curationDb());
+      void queueFillMissing(db);
+      queueReadings(db).catch((e) => console.error('pour readings failed', e));
+    });
 };
 
 const secured = (res: Response) => {
@@ -68,7 +74,8 @@ export const handle: Handle = async ({ event, resolve }) => {
     return secured(new Response('Request body too large', { status: 413 }));
   }
   const t0 = performance.now();
-  const res = secured(await resolve(event, { transformPageChunk: ({ html }) => signPreviewUrls(html) }));
+  // Every request runs as the owner's account until #153 swaps in the URL's account.
+  const res = secured(await withAccount(ownerId(), () => resolve(event, { transformPageChunk: ({ html }) => signPreviewUrls(html) })));
   res.headers.set('Server-Timing', `app;dur=${(performance.now() - t0).toFixed(1)}`);
   return res;
 };
