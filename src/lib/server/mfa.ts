@@ -8,6 +8,7 @@ const TRUST_MS = 30 * 24 * 3600 * 1000;
 /** The one place that decides whether sign-in asks for a code. */
 export const needsCode = (a: Account): boolean => !!a.totpSecret;
 
+// Discord sign-in skips the forced setup on purpose: the spec requires owner and admins to have Discord linked or TOTP on, and trusts Discord's own sign-in.
 export const mustSetUpTotp = (a: Account, method: 'password' | 'discord' | 'reset' | 'invite'): boolean =>
   a.role !== 'user' && !a.totpSecret && method !== 'discord';
 
