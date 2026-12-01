@@ -15,7 +15,8 @@ import {
   type NewCoffeeInput
 } from './coffees';
 import { parseCoffeeForm, parseSlugField, CoffeeFormError } from './coffeeFormValidation';
-import { curationDb } from './db';
+import { curationDb, currentAccountId, isOwner } from './db';
+import { getSharedDb } from './sharedDb';
 import { setRoasterImage } from './roasterImages';
 import { setRoasterWebsite } from './roasterWebsites';
 import { slugify, slugExists, generateBaseSlug, uniqueSlug, isAutoSlug } from './slug';
@@ -134,15 +135,42 @@ export function commitCoffeeBatch(db: DatabaseSync, changes: CoffeeBatchChange[]
   const slugs: Record<number, string> = {};
   // The owner's roaster defaults and websites live in shared.db. updateCoffee's dedupe reads that file through a view
   // inside the transaction, which holds a lock there until COMMIT and would make a later shared write wait out
-  // busy_timeout and fail. So write them first. ponytail: they stay if the batch then rolls back (separate file).
-  const own = curationDb() !== db;
-  if (own)
-    for (const change of changes) {
-      if (!change.fields) continue;
-      const input = parseCoffeeForm(toFormData(change.fields));
-      if (input.set_roaster_default) setRoasterImage(curationDb(), input.roaster, input.image_url!);
-      if (input.roaster_website) setRoasterWebsite(curationDb(), input.roaster, input.roaster_website);
+  // busy_timeout and fail. So write them first, after parsing every change, and undo them if the batch rolls back.
+  const ownerBatch = isOwner(currentAccountId());
+  const undo: (() => void)[] = [];
+  const undoAll = () => {
+    for (const u of undo.reverse()) u();
+  };
+  if (ownerBatch) {
+    const parsed = changes.filter((c) => c.fields).map((c) => parseCoffeeForm(toFormData(c.fields!)));
+    const shared = getSharedDb();
+    const seen = new Set<string>();
+    const remember = (table: string, col: string, roaster: string) => {
+      if (seen.has(`${table}/${roaster}`)) return;
+      seen.add(`${table}/${roaster}`);
+      const old = (shared.prepare(`SELECT ${col} AS v FROM ${table} WHERE roaster = ?`).get(roaster) as { v: string } | undefined)?.v;
+      undo.push(() => {
+        if (old === undefined) shared.prepare(`DELETE FROM main.${table} WHERE roaster = ?`).run(roaster);
+        else shared.prepare(`UPDATE main.${table} SET ${col} = ? WHERE roaster = ?`).run(old, roaster);
+      });
+    };
+    try {
+      for (const input of parsed) {
+        const roaster = input.roaster.trim();
+        if (input.set_roaster_default) {
+          remember('roaster_images', 'image_url', roaster);
+          setRoasterImage(shared, input.roaster, input.image_url!);
+        }
+        if (input.roaster_website) {
+          remember('roaster_websites', 'url', roaster);
+          setRoasterWebsite(shared, input.roaster, input.roaster_website);
+        }
+      }
+    } catch (err) {
+      undoAll();
+      throw err;
     }
+  }
   db.exec('BEGIN');
   try {
     for (const change of changes) {
@@ -155,7 +183,7 @@ export function commitCoffeeBatch(db: DatabaseSync, changes: CoffeeBatchChange[]
         const input = parseCoffeeForm(formData);
         // Before updateCoffee, so its dedupe sees the new default (input.roaster is the roaster typed in this save).
         // An account's own default rolls back with the batch; the owner's was written before BEGIN (above).
-        if (!own) {
+        if (!ownerBatch) {
           if (input.set_roaster_default) setRoasterImage(curationDb(), input.roaster, input.image_url!);
           if (input.roaster_website) setRoasterWebsite(curationDb(), input.roaster, input.roaster_website);
         }
@@ -173,6 +201,7 @@ export function commitCoffeeBatch(db: DatabaseSync, changes: CoffeeBatchChange[]
     return slugs;
   } catch (err) {
     db.exec('ROLLBACK');
+    undoAll();
     throw err;
   }
 }

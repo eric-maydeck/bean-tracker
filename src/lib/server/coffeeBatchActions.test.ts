@@ -365,4 +365,36 @@ describe('commitCoffeeBatch as the owner', () => {
     expect(getRoasterWebsite(getSharedDb(), 'Test Roasters')).toBe('https://testroasters.test');
     expect(getCoffeeById(odb, a.id)?.image_url).toBe('https://x.test/a.png');
   });
+
+  it('a batch whose later change fails to parse leaves shared defaults unchanged', () => {
+    const odb = getDb();
+    odb.exec('DELETE FROM coffees');
+    getSharedDb().exec('DELETE FROM roaster_images; DELETE FROM roaster_websites');
+    const a = createCoffee(odb, sampleInput({ coffee_name: 'A' }));
+    const b = createCoffee(odb, sampleInput({ coffee_name: 'B' }));
+    expect(() =>
+      commitCoffeeBatch(odb, [
+        { id: a.id, fields: fieldsFor(a.id, a.slug, { image_url: 'https://x.test/a.png', set_roaster_default: '1', roaster_website: 'https://testroasters.test' }) },
+        { id: b.id, fields: fieldsFor(b.id, b.slug, { amount_g: 'nope' }) }
+      ])
+    ).toThrow();
+    expect(getRoasterImage(getSharedDb(), 'Test Roasters')).toBeNull();
+    expect(getRoasterWebsite(getSharedDb(), 'Test Roasters')).toBeNull();
+  });
+
+  it('a batch that fails inside the transaction restores prior shared defaults', () => {
+    const odb = getDb();
+    odb.exec('DELETE FROM coffees');
+    getSharedDb().exec('DELETE FROM roaster_images; DELETE FROM roaster_websites');
+    setRoasterImage(getSharedDb(), 'Test Roasters', 'https://x.test/old.png');
+    const a = createCoffee(odb, sampleInput({ coffee_name: 'A' }));
+    expect(() =>
+      commitCoffeeBatch(odb, [
+        { id: a.id, fields: fieldsFor(a.id, a.slug, { image_url: 'https://x.test/new.png', set_roaster_default: '1', roaster_website: 'https://testroasters.test' }) },
+        { id: 999999, statusAction: 'archive' }
+      ])
+    ).toThrow();
+    expect(getRoasterImage(getSharedDb(), 'Test Roasters')).toBe('https://x.test/old.png');
+    expect(getRoasterWebsite(getSharedDb(), 'Test Roasters')).toBeNull();
+  });
 });
