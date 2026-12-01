@@ -18,8 +18,12 @@
 <form method="POST" action="?/login" use:enhance={stay}>
   <input type="hidden" name="redirectTo" value={page.url.searchParams.get('redirectTo') ?? ''} />
   <div class="form-field">
+    <label for="username">Username</label>
+    <input id="username" name="username" autocomplete="username" required autofocus />
+  </div>
+  <div class="form-field">
     <label for="password">Password</label>
-    <input id="password" name="password" type="password" required autofocus />
+    <input id="password" name="password" type="password" autocomplete="current-password" required />
   </div>
   <div class="form-field form-field-checkbox">
     <label for="remember">
