@@ -19,6 +19,14 @@
   let { data: all, form } = $props();
   // Non-owner accounts get only the security block; the owner-only sections below render behind all.owner.
   const data = $derived(all as Extract<typeof all, { owner: true }>);
+  // Visibility: Private disables the checkboxes but keeps them checked (and posts them via hidden inputs), so Public restores them.
+  const VIS_SECTIONS = [['coffees', 'Coffees and backlog'], ['stats', 'Stats'], ['recaps', 'Recaps'], ['recipes', 'Recipes'], ['water', 'Water'], ['gear', 'Gear'], ['pick', 'Pick for me']] as const;
+  let vis = $state(data.visibility);
+  let visChecked = $state<string[]>([...data.publicSections]);
+  const saveVisibility: import('$app/forms').SubmitFunction = () => async ({ result, update }) => {
+    await update({ navigate: false, reset: false });
+    if (result.type === 'success') showToast('Visibility saved.');
+  };
   // A short toast when a dose/ratio add or remove saved, with Undo (the opposite action on the same value).
   const toasting = (say: (v: string) => string, reverse: string): import('$app/forms').SubmitFunction => ({ formData }) => {
     const v = String(formData.get('value') ?? '').trim();
@@ -321,6 +329,26 @@
 
 </div>
 <div>
+<section data-row-scope class="chart-panel" data-section="visibility">
+  <HeadingAnchor id="visibility">Visibility</HeadingAnchor>
+  <p class="text-muted">Public lets visitors open the checked sections of your page. Private hides all of them. Signed in as you, you always see everything.</p>
+  <form method="POST" action="?/visibility" use:enhance={saveVisibility}>
+    <div class="vis-switch" role="radiogroup" aria-label="Visibility">
+      <label><input type="radio" name="visibility" value="public" bind:group={vis} /> Public</label>
+      <label><input type="radio" name="visibility" value="private" bind:group={vis} /> Private</label>
+    </div>
+    <div class="vis-sections" role="group" aria-label="Public sections">
+      {#each VIS_SECTIONS as [key, label] (key)}
+        <label><input type="checkbox" name="section" value={key} bind:group={visChecked} disabled={vis === 'private'} /> {label}</label>
+      {/each}
+    </div>
+    {#if vis === 'private'}{#each visChecked as key (key)}<input type="hidden" name="section" value={key} />{/each}{/if}
+    <p class="text-muted">Coffee names from hidden sections still show elsewhere, without links.</p>
+    {#if form && 'visError' in form && form.visError}<p class="badge badge-urgent" role="alert">{form.visError}</p>{/if}
+    <button class="button button-secondary" type="submit">Save</button>
+  </form>
+</section>
+
 <section data-row-scope class="chart-panel">
   <HeadingAnchor id="recipes">Recipes</HeadingAnchor>
   <p>{data.recipes.saved} saved · {data.recipes.groups} found in your brews.</p>
@@ -414,6 +442,9 @@
   .warn-row { padding: var(--space-3) 0; border-bottom: 1px solid var(--color-border); overflow-wrap: anywhere; }
   .warn-row:last-child { border-bottom: 0; }
   .warn-what { color: var(--color-urgent); font-weight: 600; }
+  .vis-switch, .vis-sections { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin-bottom: var(--space-3); }
+  .vis-switch label, .vis-sections label { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px; }
+  .vis-sections label:has(:disabled) { color: var(--color-text-muted, inherit); }
   .set-field { margin-bottom: var(--space-3); }
   .set-field select { min-width: 0; max-width: 100%; }
   .bn-cells { display: flex; flex-wrap: wrap; flex: 0 1 auto; gap: var(--space-1) var(--space-4); padding: var(--space-2) 0; min-width: 0; }

@@ -3938,7 +3938,7 @@ export const STATES: State[] = [
     // Every fixed header on Account links to itself; a load on #stats-settings lands it at the top.
     name: 'account-heading-links', viewports: 'two', path: () => u('/account#stats-settings'),
     act: async (page) => {
-      await expectHeadingLinks(page, ['bean-conqueror', 'brew-data', 'flow-data', 'not-tracked', 'household', 'recipes', 'brew-now', 'doses', 'ratios', 'time', 'stats-settings'], 'stats-settings');
+      await expectHeadingLinks(page, ['bean-conqueror', 'brew-data', 'flow-data', 'not-tracked', 'household', 'visibility', 'recipes', 'brew-now', 'doses', 'ratios', 'time', 'stats-settings'], 'stats-settings');
     }
   },
   {
@@ -4973,8 +4973,8 @@ export const STATES: State[] = [
     name: 'account-columns', path: () => u('/account'),
     act: async (page) => {
       const secs = await page.locator('.acct section').evaluateAll((els) => els.map((e) => { const b = e.getBoundingClientRect(); return { x: b.x, right: b.right, y: b.y, bottom: b.bottom }; }));
-      expect(secs).toHaveLength(6); // left: Bean Conqueror, Household; right: Recipes, Brew now, Time, Stats
-      const [a, h, b, , , st] = secs, c = st;
+      expect(secs).toHaveLength(7); // left: Bean Conqueror, Household; right: Visibility, Recipes, Brew now, Time, Stats right: Recipes, Brew now, Time, Stats
+      const [a, h, b, , , , st] = secs, c = st;
       if (page.viewportSize()!.width >= 1100) {
         expect(b.x).toBeGreaterThan(a.right); // right column
         expect(Math.abs(c.x - b.x)).toBeLessThan(2);

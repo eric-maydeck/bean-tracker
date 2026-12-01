@@ -584,6 +584,47 @@ test('account household: save toasts, Undo restores', { tag: '@stats' }, async (
   await expect.poll(read(`SELECT value FROM app_meta WHERE key = 'household_size'`)).toEqual({ value: size });
 });
 
+// Visibility on Account: Private disables the checkboxes (still checked), a save survives a reload, and the block fits each viewport.
+test('visibility settings: switch, disabled boxes, save keeps values', { tag: '@account' }, async ({ page }) => {
+  const q = readShared(`SELECT visibility, public_sections FROM accounts WHERE username = 'tester'`);
+  const before = (await q()) as { visibility: string; public_sections: string };
+  try {
+    for (const v of VIEWPORTS) {
+      await page.setViewportSize(v.viewport);
+      await gotoReady(page, u('/account'));
+      const panel = page.locator('[data-section="visibility"]');
+      await panel.getByLabel('Public', { exact: true }).check();
+      for (const n of ['Coffees and backlog', 'Stats', 'Recaps', 'Recipes', 'Water', 'Gear', 'Pick for me']) await expect(panel.getByLabel(n)).toBeEnabled();
+      await panel.getByLabel('Coffees and backlog').check();
+      await panel.getByLabel('Stats').check();
+      await panel.getByLabel('Gear').uncheck();
+      await panel.getByLabel('Private', { exact: true }).check();
+      await expect(panel.getByLabel('Stats')).toBeDisabled();
+      await expect(panel.getByLabel('Stats')).toBeChecked();
+      await checkLayout(page);
+      await panel.getByRole('button', { name: 'Save' }).click();
+      await expect.poll(q).toEqual({ visibility: 'private', public_sections: expect.stringContaining('stats') });
+      await reloadReady(page);
+      await expect(panel.getByLabel('Private', { exact: true })).toBeChecked();
+      await expect(panel.getByLabel('Stats')).toBeDisabled();
+      await expect(panel.getByLabel('Stats')).toBeChecked();
+      await expect(panel.getByLabel('Gear')).not.toBeChecked();
+      await panel.getByLabel('Public', { exact: true }).check();
+      await expect(panel.getByLabel('Stats')).toBeEnabled();
+      await panel.getByRole('button', { name: 'Save' }).click();
+      await expect.poll(q).toEqual({ visibility: 'public', public_sections: 'coffees,stats' });
+      await reloadReady(page);
+      await expect(panel.getByLabel('Public', { exact: true })).toBeChecked();
+      await expect(panel.getByLabel('Coffees and backlog')).toBeChecked();
+      await checkLayout(page);
+    }
+  } finally {
+    const db = new DatabaseSync(uiSharedDbPath('main'), { timeout: 5000 });
+    db.prepare(`UPDATE accounts SET visibility = ?, public_sections = ? WHERE username = 'tester'`).run(before.visibility, before.public_sections);
+    db.close();
+  }
+});
+
 // Kit 3's enhance navigates to the action URL minus `?/name`, which drops the page's own query: every form passes navigate: false.
 test('enhanced form on a URL with a query stays put: same URL, no history entry', { tag: '@stats' }, async ({ page }) => {
   await gotoReady(page, u('/account?untracked=all'));
