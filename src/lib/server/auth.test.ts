@@ -5,11 +5,6 @@ import {
   hashPassword,
   verifyPassword,
   SESSION_COOKIE_NAME,
-  SESSION_DURATION_MS,
-  REMEMBERED_SESSION_DURATION_MS,
-  signSessionExpiry,
-  createSessionCookieValue,
-  verifySessionCookieValue,
   requireAdmin,
   safeRedirectTarget
 } from './auth';
@@ -38,67 +33,9 @@ describe('hashPassword / verifyPassword', () => {
   });
 });
 
-describe('session cookie signing', () => {
-  beforeEach(() => {
-    vi.stubEnv('SESSION_SECRET', 'test-session-secret');
-  });
-  afterEach(() => {
-    vi.unstubAllEnvs();
-  });
-
-  it('SESSION_COOKIE_NAME is bt_session', async () => {
+describe('session constants', () => {
+  it('SESSION_COOKIE_NAME is bt_session', () => {
     expect(SESSION_COOKIE_NAME).toBe('bt_session');
-  });
-
-  it('accepts a freshly created cookie value', async () => {
-    const value = createSessionCookieValue();
-    expect(verifySessionCookieValue(value)).toBe(true);
-  });
-
-  it('rejects a tampered HMAC', async () => {
-    const value = createSessionCookieValue();
-    const [expiresAt] = value.split('.');
-    const tampered = `${expiresAt}.0000000000000000000000000000000000000000000000000000000000000000`;
-    expect(verifySessionCookieValue(tampered)).toBe(false);
-  });
-
-  it('rejects an expired timestamp even with a valid signature', async () => {
-    const expired = signSessionExpiry(new Date(Date.now() - 1000).toISOString());
-    expect(verifySessionCookieValue(expired)).toBe(false);
-  });
-
-  it('rejects a value signed with a different secret', async () => {
-    const value = createSessionCookieValue();
-    vi.stubEnv('SESSION_SECRET', 'a-different-secret');
-    expect(verifySessionCookieValue(value)).toBe(false);
-  });
-
-  it('rejects garbage input', async () => {
-    expect(verifySessionCookieValue('not-a-real-cookie-value')).toBe(false);
-  });
-
-  it('defaults to the standard session duration', async () => {
-    const before = Date.now();
-    const value = createSessionCookieValue();
-    const after = Date.now();
-    // Split on the LAST '.' — the ISO timestamp itself contains one before
-    // the milliseconds, so split('.')[0] truncates off "Z" and parses as
-    // local time instead of UTC. See verifySessionCookieValue's own comment.
-    const expiresAt = value.slice(0, value.lastIndexOf('.'));
-    const expiresAtMs = Date.parse(expiresAt);
-    expect(expiresAtMs).toBeGreaterThanOrEqual(before + SESSION_DURATION_MS);
-    expect(expiresAtMs).toBeLessThanOrEqual(after + SESSION_DURATION_MS);
-  });
-
-  it('accepts a custom duration for a "remembered" session', async () => {
-    const before = Date.now();
-    const value = createSessionCookieValue(REMEMBERED_SESSION_DURATION_MS);
-    const after = Date.now();
-    const expiresAt = value.slice(0, value.lastIndexOf('.'));
-    const expiresAtMs = Date.parse(expiresAt);
-    expect(expiresAtMs).toBeGreaterThanOrEqual(before + REMEMBERED_SESSION_DURATION_MS);
-    expect(expiresAtMs).toBeLessThanOrEqual(after + REMEMBERED_SESSION_DURATION_MS);
-    expect(verifySessionCookieValue(value)).toBe(true);
   });
 });
 

@@ -1,6 +1,9 @@
 import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
 import { bodyTooLarge, crossSiteBlocked, SECURITY_HEADERS } from '#lib/server/csrf.ts';
-import { SESSION_COOKIE_NAME, verifySessionCookieValue } from '#lib/server/auth.ts';
+import { SESSION_COOKIE_NAME } from '#lib/server/auth.ts';
+import { resolveClientIp } from '#lib/server/loginRateLimit.ts';
+import { locationFrom, resolveSession } from '#lib/server/sessions.ts';
+import { getSharedDb } from '#lib/server/sharedDb.ts';
 import { getDb } from '#lib/server/db.ts';
 import { signPreviewUrls } from '#lib/server/previewCard.ts';
 import { queueFillMissing } from '#lib/server/imageFills.ts';
@@ -34,7 +37,13 @@ export const handle: Handle = async ({ event, resolve }) => {
       : new Response(message, { status: 403 }));
   }
   const cookie = event.cookies.get(SESSION_COOKIE_NAME);
-  event.locals.isAdmin = cookie != null && verifySessionCookieValue(cookie);
+  const session = cookie
+    ? resolveSession(getSharedDb(), cookie, { ip: resolveClientIp(event.request, event.getClientAddress), location: locationFrom(event.request.headers) })
+    : null;
+  event.locals.account = session?.account ?? null;
+  event.locals.sessionId = session?.sessionId ?? null;
+  // isAdmin = role owner until #153 (requireOwner).
+  event.locals.isAdmin = session?.account.role === 'owner';
   if (bodyTooLarge(event.request, event.url, event.locals.isAdmin)) {
     if (event.request.headers.get('x-sveltekit-action') === 'true')
       return secured(Response.json({ type: 'error', error: { message: 'Sign in again to upload' } }, { status: 413 }));

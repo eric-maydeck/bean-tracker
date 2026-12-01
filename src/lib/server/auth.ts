@@ -1,4 +1,4 @@
-import { scrypt, scryptSync, randomBytes, createHmac, timingSafeEqual } from 'node:crypto';
+import { scrypt, scryptSync, randomBytes, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { error } from '@sveltejs/kit';
 
@@ -25,52 +25,7 @@ export const SESSION_COOKIE_NAME = 'bt_session';
 export const SESSION_DURATION_MS = 24 * 60 * 60 * 1000;
 export const REMEMBERED_SESSION_DURATION_MS = 30 * 24 * 60 * 60 * 1000;
 
-function getSessionSecret(): string {
-  const secret = process.env.SESSION_SECRET;
-  if (!secret) {
-    throw new Error('SESSION_SECRET environment variable is not set');
-  }
-  return secret;
-}
-
-// Exported so tests can build a validly-signed cookie with an arbitrary
-// (e.g. already-expired) timestamp without duplicating the HMAC logic.
-export function signSessionExpiry(expiresAtIso: string): string {
-  const hmac = createHmac('sha256', getSessionSecret()).update(expiresAtIso).digest('hex');
-  return `${expiresAtIso}.${hmac}`;
-}
-
-export function createSessionCookieValue(durationMs: number = SESSION_DURATION_MS): string {
-  const expiresAt = new Date(Date.now() + durationMs).toISOString();
-  return signSessionExpiry(expiresAt);
-}
-
-export function verifySessionCookieValue(value: string): boolean {
-  // The ISO timestamp itself contains a '.' (before the milliseconds), so
-  // split on the LAST '.' — the hex HMAC never contains one, making it the
-  // one reliable separator.
-  const separatorIndex = value.lastIndexOf('.');
-  if (separatorIndex === -1) return false;
-  const expiresAt = value.slice(0, separatorIndex);
-  const hmac = value.slice(separatorIndex + 1);
-
-  let expected: Buffer;
-  let actual: Buffer;
-  try {
-    expected = Buffer.from(createHmac('sha256', getSessionSecret()).update(expiresAt).digest('hex'), 'hex');
-    actual = Buffer.from(hmac, 'hex');
-  } catch {
-    return false;
-  }
-  if (expected.length !== actual.length || expected.length === 0) return false;
-  if (!timingSafeEqual(expected, actual)) return false;
-
-  const expiresAtMs = Date.parse(expiresAt);
-  if (Number.isNaN(expiresAtMs)) return false;
-  return Date.now() < expiresAtMs;
-}
-
-export function requireAdmin(locals: App.Locals): void {
+export function requireAdmin(locals: Pick<App.Locals, 'isAdmin'>): void {
   if (!locals.isAdmin) {
     error(401, 'Unauthorized');
   }

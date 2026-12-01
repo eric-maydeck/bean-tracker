@@ -1,5 +1,3 @@
-import { verifyPassword } from './auth';
-
 // Trustworthy only when the app is reachable solely through a proxy that sets
 // cf-connecting-ip (no direct host port). Falls back to the direct socket
 // address for local dev (`npm run dev`), where there is no proxy hop, and for
@@ -112,8 +110,14 @@ export async function guardedCheck(key: string, check: () => Promise<boolean>): 
   return { ok: true };
 }
 
-export const attemptLogin = (ip: string, password: string, storedHash: string | undefined) =>
-  guardedCheck(ip, async () => !!storedHash && !!password && (await verifyPassword(password, storedHash)));
+// Any sign-in check (password, MFA code) runs under the same per-IP and global limits.
+export async function attemptLogin(
+  ip: string,
+  check: () => Promise<boolean>
+): Promise<{ ok: true } | { ok: false; reason: 'locked' | 'bad' }> {
+  const r = await guardedCheck(ip, check);
+  return r.ok ? r : { ok: false, reason: r.reason === 'locked' ? 'locked' : 'bad' };
+}
 
 // Test-only: clears all rate-limit state so cases in loginRateLimit.test.ts
 // don't bleed into each other via this shared module-level Map.
