@@ -2,38 +2,49 @@
 // credits a month; basic depth costs 1. Calls are counted in search_usage.
 import type { DatabaseSync } from 'node:sqlite';
 import { loadSiteConfig } from '../../siteConfig';
-import { getDb } from '../../db';
+import { getDb, currentAccountId, isOwner } from '../../db';
 import { getSharedDb } from '../../sharedDb';
 import type { CandidatePage, Provider, SuggestQuery } from '../types';
 
 const ENDPOINT = 'https://api.tavily.com/search';
 const WINDOW_MS = 31 * 86_400_000; // rolling, so it holds whatever day the billing month starts
 export const BUDGET_NOTE = 'tavily monthly budget used';
+export const ACCOUNT_CAP_NOTE = 'your monthly search allowance is used up';
+const DEFAULT_ACCOUNT_CAP = 20;
 const REASONS: Record<number, string> = { 401: 'bad API key', 429: 'rate limited', 432: 'monthly limit reached' };
 
 const limit = () => loadSiteConfig().tavily.monthlyLimit ?? 1400;
 const windowStart = (now: Date) => new Date(now.getTime() - WINDOW_MS).toISOString();
 
-export function tavilyCallsInWindow(db: DatabaseSync, now = new Date()): number {
-  const row = db.prepare(`SELECT COUNT(*) AS n FROM search_usage WHERE provider = 'tavily' AND at > ?`).get(windowStart(now)) as { n: number };
+export function tavilyCallsInWindow(db: DatabaseSync, now = new Date(), accountId?: number): number {
+  const row = db.prepare(`SELECT COUNT(*) AS n FROM search_usage WHERE provider = 'tavily' AND at > ?${accountId === undefined ? '' : ' AND account_id = ?'}`)
+    .get(...(accountId === undefined ? [windowStart(now)] : [windowStart(now), accountId])) as { n: number };
   return Number(row.n);
 }
 
-export function recordTavilyCall(db: DatabaseSync, now = new Date()): void {
+export function recordTavilyCall(now = new Date()): void {
+  const db = getSharedDb();
   db.prepare(`DELETE FROM search_usage WHERE at <= ?`).run(windowStart(now));
-  db.prepare(`INSERT INTO search_usage (provider, at) VALUES ('tavily', ?)`).run(now.toISOString());
+  db.prepare(`INSERT INTO search_usage (provider, at, account_id) VALUES ('tavily', ?, ?)`).run(now.toISOString(), currentAccountId());
 }
 
-const underBudget = (db: DatabaseSync, now: Date) => tavilyCallsInWindow(db, now) < limit();
+// true, or the note saying which cap is hit: the shared monthly limit first, then (non-owners) the account's own.
+function budgetNote(now: Date): true | string {
+  const db = getSharedDb();
+  if (tavilyCallsInWindow(db, now) >= limit()) return BUDGET_NOTE;
+  const id = currentAccountId();
+  if (isOwner(id)) return true;
+  const cap = (db.prepare(`SELECT search_cap AS cap FROM accounts WHERE id = ?`).get(id) as { cap: number | null } | undefined)?.cap ?? DEFAULT_ACCOUNT_CAP;
+  return tavilyCallsInWindow(db, now, id) >= cap ? ACCOUNT_CAP_NOTE : true;
+}
 
-export function tavilyAvailable(db: DatabaseSync = getDb(), now = new Date()): boolean | string {
-  if (!process.env.TAVILY_API_KEY) return false;
-  return underBudget(db, now) ? true : BUDGET_NOTE;
+export function tavilyAvailable(now = new Date()): boolean | string {
+  return process.env.TAVILY_API_KEY ? budgetNote(now) : false;
 }
 
 // Fixed host, so plain fetch (like getUsdRates); the result pages go through safeFetch.
 async function raw(query: string, domain: string | null, signal: AbortSignal, db: DatabaseSync, now: Date): Promise<{ url: string; title: string; content: string }[]> {
-  recordTavilyCall(getSharedDb(), now); // before the call: a failed call may still cost a credit
+  recordTavilyCall(now); // before the call: a failed call may still cost a credit
   const body: Record<string, unknown> = { query, search_depth: 'basic', max_results: 5 };
   if (domain) body.include_domains = [domain];
   const res = await fetch(ENDPOINT, {
@@ -63,7 +74,7 @@ export async function searchTavily(q: SuggestQuery, signal: AbortSignal, db: Dat
   const query = `"${q.name}" ${q.roaster} ${q.term ?? 'coffee'}`;
   if (!q.site) return call(query, null, signal, db, now);
   const onSite = await call(query, new URL(q.site).hostname, signal, db, now);
-  if (onSite.length || !underBudget(db, now)) return onSite;
+  if (onSite.length || budgetNote(now) !== true) return onSite;
   return call(query, null, signal, db, now);
 }
 

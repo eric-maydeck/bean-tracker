@@ -17,7 +17,7 @@ const LOOKS_LIKE_RECIPE = /\d\s*:\s*\d|\d\s*(g|grams?)\b|\b(recipe|brew guide|po
 export async function findRoasterRecipe(
   db: DatabaseSync, roaster: string, now: Date, search = searchTavilyText
 ): Promise<RoasterRecipe | { error: string }> {
-  if (tavilyAvailable(db, now) !== true) return { error: SEARCH_UNAVAILABLE };
+  if (tavilyAvailable(now) !== true) return { error: SEARCH_UNAVAILABLE };
   const site = getRoasterWebsite(db, roaster);
   let results;
   try {

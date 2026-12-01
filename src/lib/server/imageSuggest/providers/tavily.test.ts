@@ -1,10 +1,10 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import type { DatabaseSync } from 'node:sqlite';
-import { getDb } from '../../db';
+import { getDb, setTestAccount } from '../../db';
 import { stubConfig, unstubConfig } from '../../testConfig';
 import { getSharedDb } from '../../sharedDb';
-import { searchTavily, tavilyAvailable, tavilyCallsInWindow, recordTavilyCall, BUDGET_NOTE } from './tavily';
+import { searchTavily, tavilyAvailable, tavilyCallsInWindow, recordTavilyCall, BUDGET_NOTE, ACCOUNT_CAP_NOTE } from './tavily';
 import type { SuggestQuery } from '../types';
 
 // Hand-written to Tavily's documented response shape (no key when written);
@@ -22,6 +22,7 @@ let db: DatabaseSync;
 beforeEach(() => {
   db = getDb(); // attached to the real shared.db, where usage is recorded; reset it
   getSharedDb().exec("DELETE FROM search_usage");
+  getSharedDb().prepare(`INSERT OR IGNORE INTO accounts (id, username, role, created_at) VALUES (1, 'owner', 'owner', 0)`).run();
   vi.stubEnv('TAVILY_API_KEY', 'tvly-test');
   stubConfig('');
 });
@@ -84,7 +85,7 @@ describe('searchTavily', () => {
 describe('Tavily budget', () => {
   it('is unavailable without a key', () => {
     vi.stubEnv('TAVILY_API_KEY', '');
-    expect(tavilyAvailable(db, NOW)).toBe(false);
+    expect(tavilyAvailable(NOW)).toBe(false);
   });
 
   it('at the limit: unavailable with the note; rows older than 31 days don’t count', () => {
@@ -92,22 +93,22 @@ describe('Tavily budget', () => {
     const insert = getSharedDb().prepare(`INSERT INTO search_usage (provider, at) VALUES ('tavily', ?)`);
     for (const d of [1, 10, 40]) insert.run(daysAgo(d));
     expect(tavilyCallsInWindow(getSharedDb(), NOW)).toBe(2);
-    expect(tavilyAvailable(db, NOW)).toBe(true);
+    expect(tavilyAvailable(NOW)).toBe(true);
     insert.run(daysAgo(30));
-    expect(tavilyAvailable(db, NOW)).toBe(BUDGET_NOTE);
+    expect(tavilyAvailable(NOW)).toBe(BUDGET_NOTE);
   });
 
   it('defaults the limit to 1400', () => {
     const insert = getSharedDb().prepare(`INSERT INTO search_usage (provider, at) VALUES ('tavily', ?)`);
     for (let i = 0; i < 1399; i++) insert.run(daysAgo(1));
-    expect(tavilyAvailable(db, NOW)).toBe(true);
+    expect(tavilyAvailable(NOW)).toBe(true);
     insert.run(daysAgo(1));
-    expect(tavilyAvailable(db, NOW)).toBe(BUDGET_NOTE);
+    expect(tavilyAvailable(NOW)).toBe(BUDGET_NOTE);
   });
 
   it('a write prunes rows older than 31 days', () => {
     getSharedDb().prepare(`INSERT INTO search_usage (provider, at) VALUES ('tavily', ?)`).run(daysAgo(40));
-    recordTavilyCall(getSharedDb(), NOW);
+    recordTavilyCall(NOW);
     expect(getSharedDb().prepare(`SELECT at FROM search_usage`).all()).toEqual([{ at: NOW.toISOString() }]);
   });
 
@@ -123,5 +124,50 @@ describe('Tavily budget', () => {
     vi.stubGlobal('fetch', f);
     await searchTavily(Q, signal, db, NOW);
     expect(f).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('per-account cap', () => {
+  const shared = () => getSharedDb();
+  const addUsage = (account: number, n: number) => {
+    const ins = shared().prepare(`INSERT INTO search_usage (provider, at, account_id) VALUES ('tavily', ?, ?)`);
+    for (let i = 0; i < n; i++) ins.run(daysAgo(1), account);
+  };
+  beforeEach(() => {
+    shared().exec(`DELETE FROM accounts WHERE id IN (72, 73)`);
+    const acc = shared().prepare(`INSERT INTO accounts (id, username, role, created_at, search_cap) VALUES (?, ?, ?, 0, ?)`);
+    acc.run(72, 'cap-a', 'user', 2);
+    acc.run(73, 'cap-b', 'user', 2);
+  });
+  afterEach(() => {
+    shared().exec(`DELETE FROM accounts WHERE id IN (72, 73)`);
+    setTestAccount(1);
+  });
+
+  it('a non-owner at their cap is blocked while another account is not; the owner is exempt', () => {
+    stubConfig('tavily:\n  monthlyLimit: 1000\n');
+    addUsage(72, 2);
+    addUsage(1, 25);
+    setTestAccount(72);
+    expect(tavilyAvailable(NOW)).toBe(ACCOUNT_CAP_NOTE);
+    setTestAccount(73);
+    expect(tavilyAvailable(NOW)).toBe(true);
+    setTestAccount(1);
+    expect(tavilyAvailable(NOW)).toBe(true);
+  });
+
+  it('the shared monthly limit blocks everyone', () => {
+    stubConfig('tavily:\n  monthlyLimit: 3\n');
+    addUsage(72, 3);
+    for (const id of [1, 72, 73]) {
+      setTestAccount(id);
+      expect(tavilyAvailable(NOW)).toBe(BUDGET_NOTE);
+    }
+  });
+
+  it('a call records the account id', () => {
+    setTestAccount(72);
+    recordTavilyCall(NOW);
+    expect(shared().prepare(`SELECT account_id FROM search_usage`).all()).toEqual([{ account_id: 72 }]);
   });
 });

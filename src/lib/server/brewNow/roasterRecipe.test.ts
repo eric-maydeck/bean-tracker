@@ -9,7 +9,7 @@ import { searchTavilyText, tavilyCallsInWindow } from '../imageSuggest/providers
 const NOW = new Date('2026-10-28T12:00:00Z');
 const R = (url: string, title: string, content: string) => ({ url, title, content });
 let db: DatabaseSync;
-beforeEach(() => { getSharedDb().exec('DELETE FROM search_usage; DELETE FROM roaster_recipes'); db = createDb(':memory:'); vi.stubEnv('TAVILY_API_KEY', 'k'); stubConfig(''); });
+beforeEach(() => { getSharedDb().exec('DELETE FROM search_usage; DELETE FROM roaster_recipes'); getSharedDb().prepare(`INSERT OR IGNORE INTO accounts (id, username, role, created_at) VALUES (1, 'owner', 'owner', 0)`).run(); db = createDb(':memory:'); vi.stubEnv('TAVILY_API_KEY', 'k'); stubConfig(''); });
 afterEach(() => { unstubConfig(); vi.unstubAllGlobals(); });
 
 describe('findRoasterRecipe', () => {
@@ -30,7 +30,7 @@ describe('findRoasterRecipe', () => {
     vi.stubEnv('TAVILY_API_KEY', '');
     expect(await findRoasterRecipe(db, 'Acme', NOW, search)).toEqual({ error: SEARCH_UNAVAILABLE });
     vi.stubEnv('TAVILY_API_KEY', 'k'); stubConfig('tavily:\n  monthlyLimit: 1\n');
-    db.prepare(`INSERT INTO search_usage (provider, at) VALUES ('tavily', ?)`).run(NOW.toISOString());
+    getSharedDb().prepare(`INSERT INTO search_usage (provider, at) VALUES ('tavily', ?)`).run(NOW.toISOString());
     expect(await findRoasterRecipe(db, 'Acme', NOW, search)).toEqual({ error: SEARCH_UNAVAILABLE });
     expect(search).not.toHaveBeenCalled();
     expect(getRoasterRecipe(getSharedDb(), 'Acme')).toBeNull();
