@@ -48,6 +48,13 @@ describe('accounts', () => {
     expect(() => createAccount(db, { username: 'bea', role: 'user', discordId: '42' })).toThrow();
   });
 
+  it('lookups return null on a miss', () => {
+    const db = getSharedDb();
+    expect(findByUsername(db, 'nobody')).toBeNull();
+    expect(getAccount(db, 999)).toBeNull();
+    expect(findByDiscordId(db, 'none')).toBeNull();
+  });
+
   it('updateAccount patches fields', () => {
     const db = getSharedDb();
     const a = createAccount(db, { username: 'amy', role: 'user' });

@@ -46,7 +46,7 @@ export function newToken(): { token: string; hash: string } {
 
 type Row = Record<string, string | number | null>;
 const toAccount = (r: Row | undefined): Account | null =>
-  r && {
+  r ? {
     id: r.id as number,
     username: r.username as string,
     displayName: r.display_name as string | null,
@@ -57,7 +57,7 @@ const toAccount = (r: Row | undefined): Account | null =>
     totpSecret: r.totp_secret as string | null,
     totpLastStep: r.totp_last_step as number | null,
     uploadKeyHash: r.upload_key_hash as string | null
-  };
+  } : null;
 
 export const getAccount = (db: DatabaseSync, id: number) =>
   toAccount(db.prepare(`SELECT * FROM accounts WHERE id = ?`).get(id) as Row | undefined);
