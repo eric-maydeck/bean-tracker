@@ -6,6 +6,11 @@ import { getSharedDb, resetSharedDbForTests, setSetting } from '#lib/server/shar
 import { readSigned } from '#lib/server/signedCookie.ts';
 import { GET } from './+server';
 
+const recent = (age = 0) => {
+  getSharedDb().prepare(`INSERT OR IGNORE INTO accounts (id, username, role, status, created_at) VALUES (1, 'a', 'user', 'active', 1)`).run();
+  return Number(getSharedDb().prepare(`INSERT INTO sessions (token_hash, account_id, created_at, expires_at, last_seen_at, method) VALUES (?, 1, ?, ?, 1, 'password')`)
+    .run(`h${Math.random()}`, Date.now() - age, Date.now() + 1e6).lastInsertRowid);
+};
 const run = async (query: string, locals: object = {}) => {
   const jar = new Map<string, string>();
   const cookies = { get: (k: string) => jar.get(k), set: (k: string, v: string) => void jar.set(k, v), delete: (k: string) => void jar.delete(k) };
@@ -47,10 +52,18 @@ describe('GET /login/discord', () => {
     setSetting(getSharedDb(), 'signup_mode', 'discord_server');
     expect(scope(await run('intent=signin'))).toBe('identify guilds');
     expect(scope(await run('intent=invite:abc'))).toBe('identify guilds');
-    expect(scope(await run('intent=link', { account: { id: 1 } }))).toBe('identify');
+    expect(scope(await run('intent=link', { account: { id: 1 }, sessionId: recent() }))).toBe('identify');
   });
 
   it('a link intent without a session goes to /login', async () => {
     expect((await run('intent=link')).result).toMatchObject({ status: 303, location: '/login' });
+  });
+
+  it('a link intent needs a recent sign-in', async () => {
+    const old = await run('intent=link', { account: { id: 1 }, sessionId: recent(11 * 60_000) });
+    expect(old.result).toMatchObject({ status: 303, location: '/account?discord=reauth' });
+    expect(old.jar.has('bt_oauth')).toBe(false);
+    const fresh = await run('intent=link', { account: { id: 1 }, sessionId: recent(60_000) });
+    expect((fresh.result as { location: string }).location).toContain('discord.com');
   });
 });

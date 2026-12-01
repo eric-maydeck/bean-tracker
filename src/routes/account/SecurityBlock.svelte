@@ -6,11 +6,11 @@
   type Device = { id: number; device: string; method: string; ip: string | null; location: string | null; lastSeenAt: string; current: boolean };
   type Security = {
     username: string; role: string; hasPassword: boolean; discordLinked: boolean; discordConfigured: boolean;
-    discord: 'linked' | 'taken' | 'failed' | null; totpOn: boolean; canTurnOffTotp: boolean; devices: Device[];
+    discord: 'linked' | 'taken' | 'failed' | 'reauth' | null; totpOn: boolean; canTurnOffTotp: boolean; devices: Device[];
   };
   let { security: s, form }: { security: Security; form: { sec?: string; secDone?: string } | null } = $props();
   const LINK_MESSAGE = {
-    linked: 'Discord linked.', taken: 'That Discord account already belongs to another account.', failed: 'Linking Discord failed. Try again.'
+    linked: 'Discord linked.', taken: 'That Discord account already belongs to another account.', failed: 'Linking Discord failed. Try again.', reauth: 'For your security, sign in again to do this.'
   };
   let editing = $state(false);
 </script>

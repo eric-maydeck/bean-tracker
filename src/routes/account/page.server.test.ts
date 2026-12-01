@@ -295,10 +295,10 @@ describe('account security block', () => {
     createAccount(shared, {
       username: `sec${++n}`, role, discordId: o.discord ? `d${n}` : null, passwordHash: o.password ? hashPassword(PW) : null
     });
-  const mkSession = (accountId: number, ua = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15) Firefox/120.0') =>
+  const mkSession = (accountId: number, ua = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15) Firefox/120.0', createdAt = 1) =>
     Number(shared.prepare(
-      `INSERT INTO sessions (token_hash, account_id, created_at, expires_at, last_seen_at, method, user_agent, needs_totp_setup) VALUES (?, ?, 1, ?, 1, 'password', ?, 0)`
-    ).run(`h${Math.random()}`, accountId, Date.now() + 1e6, ua).lastInsertRowid);
+      `INSERT INTO sessions (token_hash, account_id, created_at, expires_at, last_seen_at, method, user_agent, needs_totp_setup) VALUES (?, ?, ?, ?, 1, 'password', ?, 0)`
+    ).run(`h${Math.random()}`, accountId, createdAt, Date.now() + 1e6, ua).lastInsertRowid);
   const ev = (a: { id: number; role: string } | null, sessionId: number | null, fields: Record<string, string> = {}, search = '') => {
     const body = new FormData();
     for (const [k, v] of Object.entries(fields)) body.set(k, v);
@@ -359,11 +359,22 @@ describe('account security block', () => {
     expect((await set({ current: PW, password: 'a-new-long-password', confirm: 'a-new-long-password' })).status).toBeUndefined();
     expect(getAccount(shared, u.id)!.passwordHash).not.toBe(before);
     const none = mkAccount('user', { discord: true });
-    const keep = mkSession(none.id); mkSession(none.id);
+    const keep = mkSession(none.id, undefined, Date.now()); mkSession(none.id);
     await actions.setPassword(ev(none, keep, { password: 'a-new-long-password', confirm: 'a-new-long-password' }));
     expect(sessionCount(none.id)).toBe(1); // other sessions ended, this one kept
     expect((shared.prepare(`SELECT id FROM sessions WHERE account_id = ?`).get(none.id) as { id: number }).id).toBe(keep);
-    await actions.setPassword(ev(none, null, { password: 'a-new-long-password', confirm: 'a-new-long-password' }));
+    await actions.setPassword(ev(none, keep, { password: 'a-new-long-password', confirm: 'a-new-long-password' }));
+    expect(getAccount(shared, none.id)!.passwordHash).not.toBeNull();
+  });
+
+  it('a passwordless account needs a recent sign-in to set a password', async () => {
+    const none = mkAccount('user', { discord: true });
+    const f = { password: 'a-new-long-password', confirm: 'a-new-long-password' };
+    const old = mkSession(none.id);
+    expect(await actions.setPassword(ev(none, old, f))).toMatchObject({ status: 400, data: { sec: 'For your security, sign in again to do this.' } });
+    expect(getAccount(shared, none.id)!.passwordHash).toBeNull();
+    const fresh = mkSession(none.id, undefined, Date.now() - 60_000);
+    expect((await actions.setPassword(ev(none, fresh, f)) as { status?: number }).status).toBeUndefined();
     expect(getAccount(shared, none.id)!.passwordHash).not.toBeNull();
   });
 

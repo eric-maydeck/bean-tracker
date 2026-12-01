@@ -4,12 +4,14 @@ import type { RequestHandler } from './$types';
 import { safeRedirectTarget } from '#lib/server/auth.ts';
 import { authorizeUrl, COOKIE_OPTS, discordConfigured, OAUTH_COOKIE, pkce } from '#lib/server/discord.ts';
 import { getSharedDb, signupMode } from '#lib/server/sharedDb.ts';
+import { isRecentSignIn } from '#lib/server/sessions.ts';
 import { signValue } from '#lib/server/signedCookie.ts';
 
 export const GET: RequestHandler = ({ url, cookies, locals }) => {
   if (!discordConfigured()) error(404);
   const intent = url.searchParams.get('intent') ?? 'signin';
   if (intent === 'link' && !locals.account) redirect(303, '/login');
+  if (intent === 'link' && !isRecentSignIn(getSharedDb(), locals.sessionId)) redirect(303, '/account?discord=reauth');
   const { verifier, challenge } = pkce();
   const state = randomBytes(16).toString('base64url');
   const redirectTo = safeRedirectTarget(url.searchParams.get('redirectTo'));

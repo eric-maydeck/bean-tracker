@@ -8,7 +8,7 @@ import { SESSION_COOKIE_NAME, hashPassword, requireAdmin, verifyPassword } from 
 import { attemptLogin, resolveClientIp } from '#lib/server/loginRateLimit.ts';
 import { canTurnOffTotp, clearTrustedDevices, disableTotp, verifyCode } from '#lib/server/mfa.ts';
 import { discordConfigured } from '#lib/server/discord.ts';
-import { endSession, listSessions, signOutEverywhere, signOutSession } from '#lib/server/sessions.ts';
+import { endSession, isRecentSignIn, listSessions, signOutEverywhere, signOutSession } from '#lib/server/sessions.ts';
 import {
   importBeanConquerorData,
   getUnmatchedBeanConquerorBeans,
@@ -54,7 +54,7 @@ function securityData(locals: App.Locals, url: URL) {
   const d = url.searchParams.get('discord');
   return {
     username: a.username, role: a.role, hasPassword: !!a.passwordHash, discordLinked: !!a.discordId, discordConfigured: discordConfigured(),
-    discord: d === 'linked' || d === 'taken' || d === 'failed' ? (d as 'linked' | 'taken' | 'failed') : null,
+    discord: d === 'linked' || d === 'taken' || d === 'failed' || d === 'reauth' ? (d as 'linked' | 'taken' | 'failed' | 'reauth') : null,
     totpOn: !!a.totpSecret, canTurnOffTotp: canTurnOffTotp(a),
     devices: listSessions(shared, a.id).map((s) => ({
       id: s.id, device: s.device, method: s.method, ip: s.ip, location: s.location,
@@ -95,6 +95,7 @@ function me(locals: App.Locals) {
 }
 const bad = (sec: string) => fail(400, { sec });
 const MIN_PASSWORD = 12;
+const REAUTH_MESSAGE = 'For your security, sign in again to do this.';
 
 export const actions: Actions = {
   setPassword: async ({ request, locals, getClientAddress }) => {
@@ -104,7 +105,7 @@ export const actions: Actions = {
     if (a.passwordHash) {
       const r = await attemptLogin(resolveClientIp(request, getClientAddress), () => verifyPassword(current, a.passwordHash!));
       if (!r.ok) return r.reason === 'locked' ? fail(429, { sec: 'Too many attempts. Try again later.' }) : bad('Current password is wrong');
-    }
+    } else if (!isRecentSignIn(getSharedDb(), locals.sessionId)) return bad(REAUTH_MESSAGE);
     if (password.length < MIN_PASSWORD) return bad(`Use at least ${MIN_PASSWORD} characters`);
     if (password !== confirm) return bad('The two passwords differ');
     const db = getSharedDb();

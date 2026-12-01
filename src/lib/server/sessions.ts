@@ -14,6 +14,7 @@ export type SessionRow = {
 type Method = 'password' | 'discord' | 'reset' | 'invite';
 
 const TOUCH_MS = 60_000;
+export const RECENT_AUTH_MS = 10 * 60_000;
 const cookieOpts = { path: '/', secure: !dev };
 
 export function locationFrom(h: Headers): string | null {
@@ -68,6 +69,13 @@ export function resolveSession(
     }
   }
   return { account: { id: r.aid, username: r.username, displayName: r.display_name, role: r.role }, sessionId: r.id, needsTotpSetup: !!r.needs_totp_setup };
+}
+
+/** True when this session was created within RECENT_AUTH_MS (a fresh sign-in). */
+export function isRecentSignIn(db: DatabaseSync, sessionId: number | null): boolean {
+  if (sessionId === null) return false;
+  const r = db.prepare(`SELECT created_at FROM sessions WHERE id = ?`).get(sessionId) as { created_at: number } | undefined;
+  return !!r && Date.now() - r.created_at <= RECENT_AUTH_MS;
 }
 
 export function endSession(event: RequestEvent): void {
