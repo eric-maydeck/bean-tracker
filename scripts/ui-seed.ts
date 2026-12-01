@@ -72,7 +72,7 @@ const frozen = coffee({ roaster: 'Moonwake', coffee_name: 'Ethiopia Bensa Bombe'
   frozen_start_date: daysAgo(30) });
 // Moonwake has no image of its own: its cards show only the roaster default.
 // A data: URI so the check never needs the network.
-setRoasterImage(db, 'Moonwake', 'data:image/svg+xml,' + encodeURIComponent(
+setRoasterImage(getSharedDb(), 'Moonwake', 'data:image/svg+xml,' + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="#6b4f3a"/></svg>'));
 coffee({ roaster: 'Hydrangea', coffee_name: 'Colombia Pink Bourbon', status: 'archive', roast_date: daysAgo(90) });
 const linked = coffee({ roaster: 'The Picky Chemist', coffee_name: 'El Dorado Double Ferment Gesha', status: 'open',
@@ -289,7 +289,8 @@ const priorYear = Number(daysAgo(0).slice(0, 4)) - 1;
 const GEAR_IMG = 'data:image/svg+xml,' + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="40"><rect width="160" height="40" fill="#7fb7a4"/></svg>');
 getSharedDb().prepare(`INSERT INTO image_fills (url, fill) VALUES (?, ?)`).run(GEAR_IMG, '#7fb7a4');
-const gearRow = db.prepare(`INSERT INTO main.gear_details (kind, name, fields, image_url, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`);
+// Owner curation (roaster images, gear details) lives in shared.db, where the app's owner writes go (curationDb).
+const gearRow = getSharedDb().prepare(`INSERT INTO main.gear_details (kind, name, fields, image_url, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`);
 gearRow.run('dripper', 'V60', JSON.stringify({ brand: 'Hario', model: 'V60-02', cost: 24, website: 'https://www.hario.com/v60', shape: 'Conical',
   coneAngle: 60, material: 'Ceramic' }), GEAR_IMG, '2026-09-01T12:00:00.000Z', '2026-10-10T12:00:00.000Z');
 gearRow.run('grinder', 'ZP6 Special', JSON.stringify({ brand: 'Timemore', burrSize: 64 }), null, '2026-09-02T12:00:00.000Z', '2026-09-02T12:00:00.000Z');

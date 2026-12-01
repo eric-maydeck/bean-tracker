@@ -10,9 +10,12 @@ import { checkLayout } from './checkLayout';
 export const RECOVERY = '.ui-test/main/recovery.json';
 export const EMPTY_RECOVERY = '.ui-test/empty/recovery.json';
 
+// The server's shared.db: the owner's roaster images, gear details, websites and image copies live here.
+export const uiSharedDbPath = (server: 'main' | 'empty'): string => `.ui-test/${server}/shared.db`;
+
 // The owner's account.db of a UI server: .ui-test/<server>/users/<owner id>/account.db (owner read from its shared.db).
 export function uiDbPath(server: 'main' | 'empty'): string {
-  const shared = new DatabaseSync(`.ui-test/${server}/shared.db`, { readOnly: true });
+  const shared = new DatabaseSync(uiSharedDbPath(server), { readOnly: true });
   try {
     const { id } = shared.prepare(`SELECT id FROM accounts WHERE role = 'owner'`).get() as { id: number };
     return `.ui-test/${server}/users/${id}/account.db`;

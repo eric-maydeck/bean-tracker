@@ -38,13 +38,32 @@ if [ $dry = 1 ]; then
 fi
 mkdir -p .preview-data .ui-test
 # The owner shared.db creates at boot (and the seed/mock scripts) comes from these. TOTP_KEY is a fixed preview-only key:
-# the preview shared.db persists, so a random one could not decrypt it.
+# the kept accounts below persist, so a random one could not decrypt them.
 export SESSION_SECRET="$(openssl rand -hex 32)" OWNER_USERNAME=tester TOTP_KEY="$(printf %064d 0)"
 ADMIN_PASSWORD_HASH="$(node scripts/hash-password.ts test)"
 export ADMIN_PASSWORD_HASH
+# shared.db lives in the scratch data dir, which is wiped. Kept between runs (the first sign-in sets up an authenticator once):
+# the account tables, in a file outside the scratch dir. Prod copies and seeded/mock data keep separate files.
+keep=.preview-data/shared.db; { [ -n "$mock" ] || [ ! -f "$src" ]; } && keep=.ui-test/preview-shared.db
+ACCOUNT_TABLES="accounts recovery_codes sessions trusted_devices"
+# Put the kept account rows into $scratch/shared.db (copy it whole when the data dir has none yet; the boot move adds the rest).
+restore_accounts() {
+  [ -f "$keep" ] || return 0
+  if [ ! -f "$scratch/shared.db" ]; then mkdir -p "$scratch"; cp "$keep" "$scratch/shared.db"; return 0; fi
+  # Deleting accounts cascades to the other three; ids match because the owner is always the first account.
+  local sql="ATTACH '$keep' AS k; DELETE FROM accounts;"
+  for t in $ACCOUNT_TABLES; do sql="$sql INSERT INTO $t SELECT * FROM k.$t;"; done
+  sqlite3 "$scratch/shared.db" "$sql"
+}
+save_accounts() {
+  [ -f "$scratch/shared.db" ] || return 0
+  rm -f "$keep"
+  sqlite3 "$scratch/shared.db" ".backup '$keep'"
+}
 # DATA_DIR is a scratch dir: a prod copy goes in as bean-tracker.db, so every boot runs the one-time move to users/<owner>/account.db.
+# The EXIT trap covers every mode (prod copy, seeded, mock): stop the server, keep the accounts, delete the scratch dir.
 scratch=".preview-data/scratch-$(date +%s)"
-trap 'kill "${pid:-}" 2>/dev/null || true; rm -rf "$scratch"' EXIT
+trap 'kill "${pid:-}" 2>/dev/null || true; save_accounts || true; rm -rf "$scratch"' EXIT
 trap 'exit 130' INT TERM
 if [ -n "$mock" ]; then
   # Full mock import through the real import path; BQ weight curves stored like a Visualizer upload.
@@ -62,6 +81,7 @@ else
   npx vite-node --config scripts/vite-node.config.mjs scripts/ui-seed.ts "$scratch"
   export CONFIG_PATH=tests/ui/fixtures/config.yaml
 fi
+restore_accounts
 export DATA_DIR="$scratch"
 echo "Preview: http://$ip:$port  sign in: tester / test  (data dir: $scratch, $kind)"
 node_modules/.bin/vite dev --host --port "$port" --strictPort &
