@@ -1,9 +1,19 @@
 import { fail, redirect } from '@sveltejs/kit';
-import type { Actions } from './$types';
+import type { Actions, PageServerLoad } from './$types';
+import { discordConfigured } from '#lib/server/discord.ts';
 import type { Account } from '#lib/server/accounts.ts';
 import { attemptLogin, resolveClientIp } from '#lib/server/loginRateLimit.ts';
 import { endSession, passwordSignIn } from '#lib/server/sessions.ts';
 import { completeSignIn } from '#lib/server/signIn.ts';
+
+export const load: PageServerLoad = ({ url }) => {
+  const d = url.searchParams.get('discord');
+  return {
+    discordEnabled: discordConfigured(),
+    discordError:
+      d === 'none' ? 'No account for this Discord user. Ask for an invite.' : d === 'failed' ? 'Discord sign-in failed. Try again.' : null
+  };
+};
 
 export const actions: Actions = {
   login: async (event) => {
