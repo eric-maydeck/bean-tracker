@@ -1,7 +1,7 @@
 // Bean Conqueror's "custom Visualizer server" upload: key, parsing and storage (plan 2026-10-27-bc-phone-import).
 import { timingSafeEqual } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { findByUsername, hashToken } from './accounts';
+import { findByUsernameOrHeld, hashToken } from './accounts';
 import { getSharedDb } from './sharedDb';
 import { compactFlow, type CompactFlow } from './bcFlow';
 import { readBrew } from './pourReadings';
@@ -21,7 +21,7 @@ export async function verifyUploadAuth(authorization: string | null): Promise<bo
   const decoded = Buffer.from(m[1], 'base64').toString('utf8');
   const i = decoded.indexOf(':');
   if (i < 0) return false;
-  const account = findByUsername(getSharedDb(), decoded.slice(0, i));
+  const account = findByUsernameOrHeld(getSharedDb(), decoded.slice(0, i));
   if (!account || account.status !== 'active' || account.role !== 'owner' || !account.uploadKeyHash) return false;
   const given = Buffer.from(hashToken(decoded.slice(i + 1)));
   const stored = Buffer.from(account.uploadKeyHash);

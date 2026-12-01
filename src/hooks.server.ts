@@ -2,7 +2,7 @@ import type { RequestEvent } from '@sveltejs/kit';
 import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
 import { R } from '#lib/paths.ts';
 import { basicUsername, legacyTarget, parseAccountPath, sectionOf } from '#lib/server/accountRoute.ts';
-import { findByUsername, getAccount, heldBy, ownerUsername } from '#lib/server/accounts.ts';
+import { findByUsername, findByUsernameOrHeld, getAccount, heldBy, ownerUsername } from '#lib/server/accounts.ts';
 import { bodyTooLarge, crossSiteBlocked, SECURITY_HEADERS } from '#lib/server/csrf.ts';
 import { SESSION_COOKIE_NAME } from '#lib/server/auth.ts';
 import { resolveClientIp } from '#lib/server/loginRateLimit.ts';
@@ -146,7 +146,7 @@ export const handle: Handle = async ({ event, resolve }) => {
     // Bean Conqueror's calls name their account in the Basic username; the route still checks the key.
     if (UPLOAD_PATHS.includes(pathname)) {
       const name = basicUsername(event.request.headers.get('authorization'));
-      const acct = name ? findByUsername(shared, name) : null;
+      const acct = name ? findByUsernameOrHeld(shared, name) : null;
       if (acct?.status === 'active') accountId = acct.id;
     }
   }

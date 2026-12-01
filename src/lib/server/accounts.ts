@@ -30,11 +30,11 @@ export const heldBy = (db: DatabaseSync, name: string) =>
   (db.prepare(`SELECT account_id FROM held_usernames WHERE name = ?`).get(name.toLowerCase()) as { account_id: number } | undefined)?.account_id ?? null;
 
 /** `self`: the account asking, who may take back a name it holds. */
-export function usernameProblem(name: string, self?: number): string | null {
+export function usernameProblem(name: string, self?: number, db: DatabaseSync = getSharedDb()): string | null {
   if (!/^[a-z0-9_-]{3,30}$/.test(name)) return '3 to 30 characters: lowercase letters, numbers, - and _';
   if (RESERVED_USERNAMES.includes(name)) return 'That name is reserved';
-  if (findByUsername(getSharedDb(), name)) return 'That name is taken';
-  const holder = heldBy(getSharedDb(), name);
+  if (findByUsername(db, name)) return 'That name is taken';
+  const holder = heldBy(db, name);
   if (holder !== null && holder !== self) return 'That name is taken';
   return null;
 }
@@ -45,7 +45,7 @@ export function renameAccount(db: DatabaseSync, id: number, next: string): strin
   const cur = getAccount(db, id);
   if (!cur) return 'No such account';
   if (name === cur.username) return null;
-  const problem = usernameProblem(name, id);
+  const problem = usernameProblem(name, id, db);
   if (problem) return problem;
   db.exec('BEGIN');
   try {
@@ -95,6 +95,11 @@ export const getAccount = (db: DatabaseSync, id: number) =>
   toAccount(db.prepare(`SELECT * FROM accounts WHERE id = ?`).get(id) as Row | undefined);
 export const findByUsername = (db: DatabaseSync, name: string) =>
   toAccount(db.prepare(`SELECT * FROM accounts WHERE username = ?`).get(name.toLowerCase()) as Row | undefined);
+/** The account with this username, or the one that renamed away from it (old links and Bean Conqueror keep working). */
+export function findByUsernameOrHeld(db: DatabaseSync, name: string) {
+  const held = heldBy(db, name);
+  return findByUsername(db, name) ?? (held === null ? null : getAccount(db, held));
+}
 export function ownerUsername(db: DatabaseSync): string {
   const r = db.prepare(`SELECT username FROM accounts WHERE role = 'owner'`).get() as { username: string } | undefined;
   if (!r) throw new Error('no owner account');

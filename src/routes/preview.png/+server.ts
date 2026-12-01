@@ -3,7 +3,7 @@ import type { RequestHandler } from './$types';
 import { cardPng, cardSvg, PHOTO_H, PHOTO_W } from '#lib/server/recaps/card.ts';
 import { verifyCard } from '#lib/server/previewCard.ts';
 import { readCopy, type CopyKind } from '#lib/server/imageCopies.ts';
-import { findByUsername } from '#lib/server/accounts.ts';
+import { findByUsernameOrHeld } from '#lib/server/accounts.ts';
 import { getSharedDb } from '#lib/server/sharedDb.ts';
 import sharp from 'sharp';
 
@@ -21,7 +21,7 @@ export const GET: RequestHandler = async ({ url }) => {
     const p = card.coffee?.photo;
     // Src is /img/<kind>/<file> or /users/<name>/img/<kind>/<file> (that account's folder, then the shared one).
     const [, name, kind, file] = p?.src.match(/^(?:\/users\/([^/]+))?\/img\/([^/]+)\/([^/]+)$/) ?? [];
-    const photo = p && await readCopy(kind as CopyKind, file, name ? findByUsername(getSharedDb(), name)?.id : undefined)
+    const photo = p && await readCopy(kind as CopyKind, file, name ? findByUsernameOrHeld(getSharedDb(), name)?.id : undefined)
       .then((b) => sharp(b).resize(PHOTO_W, PHOTO_H, { fit: 'inside' }).png().toBuffer())
       .then((b) => ({ src: `data:image/png;base64,${b.toString('base64')}`, fill: p.fill }), () => undefined);
     png = await cardPng(await cardSvg({ ...card, coffee: card.coffee && { photo }, year: 0, cover: true, page: true }));

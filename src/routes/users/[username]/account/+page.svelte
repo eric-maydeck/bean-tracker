@@ -28,6 +28,10 @@
     await update({ navigate: false, reset: false });
     if (result.type === 'success') showToast('Visibility saved.');
   };
+  const saveRename: import('$app/forms').SubmitFunction = () => async ({ result, update }) => {
+    await update();
+    if (result.type === 'success' || result.type === 'redirect') showToast('Username changed');
+  };
   // A short toast when a dose/ratio add or remove saved, with Undo (the opposite action on the same value).
   const toasting = (say: (v: string) => string, reverse: string): import('$app/forms').SubmitFunction => ({ formData }) => {
     const v = String(formData.get('value') ?? '').trim();
@@ -154,8 +158,8 @@
 
 <section data-row-scope class="chart-panel" data-section="rename">
   <HeadingAnchor id="username">Username</HeadingAnchor>
-  <p class="text-muted">Your page lives at /users/{page.params.username}. Links to your old names keep working, and nobody else can take those names. Your Bean Conqueror upload username changes too.</p>
-  <form method="POST" action="?/rename" use:enhance>
+  <p class="text-muted">Your page lives at /users/{page.params.username}. Links to your old names keep working, and nobody else can take those names.{#if all.owner} Bean Conqueror uploads keep working; update the username in its settings when you can.{/if}</p>
+  <form method="POST" action="?/rename" use:enhance={saveRename}>
     <label class="rename-field">New username
       <input name="username" bind:value={newName} autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="30" required />
     </label>
