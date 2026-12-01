@@ -20,8 +20,8 @@ const PORT = Number(process.env.UI_PORT) || 5198;
 const EMPTY_PORT = PORT + 1000;
 // Fixed test-only key (64 hex) so each server's stored TOTP secret stays decryptable.
 const TOTP_KEY = '0'.repeat(64);
-// shared.db sits next to DB_PATH, so each server gets its own dir and clears its DBs, recovery codes and lock before starting.
-const rmDb = (dir: string, db: string) => `node -e "for (const f of ['${db}', 'shared.db']) for (const s of ['', '-wal', '-shm']) require('fs').rmSync('${dir}/' + f + s, { force: true }); for (const f of ['recovery.json', 'recovery.json.lock']) require('fs').rmSync('${dir}/' + f, { force: true, recursive: true })" && mkdir -p ${dir}`;
+// Each server gets its own DATA_DIR (shared.db, users/<id>/, recovery codes, lock), wiped before starting.
+const rmDir = (dir: string) => `node -e "require('fs').rmSync('${dir}', { recursive: true, force: true })" && mkdir -p ${dir}`;
 
 export default defineConfig({
   testDir: 'tests/ui',
@@ -40,7 +40,7 @@ export default defineConfig({
   webServer: [{
     // Fresh seed every run; never reuse a server (it could be on a real DB).
     // UI_BUILD=prod: a production build (adapter-node assumes https without ORIGIN, failing CSRF).
-    command: `${rmDb('.ui-test/main', 'ui.db')} && npx vite-node --config scripts/vite-node.config.mjs scripts/ui-seed.ts .ui-test/main/ui.db && ${
+    command: `${rmDir('.ui-test/main')} && npx vite-node --config scripts/vite-node.config.mjs scripts/ui-seed.ts .ui-test/main && ${
       process.env.UI_BUILD === 'prod'
         ? `npx vite build && PORT=${PORT} ORIGIN=http://localhost:${PORT} node build`
         : `npx vite dev --port ${PORT} --strictPort`
@@ -48,14 +48,14 @@ export default defineConfig({
     url: `http://localhost:${PORT}/login`,
     reuseExistingServer: false,
     timeout: 120_000,
-    env: { CONFIG_PATH: 'tests/ui/fixtures/config.yaml', DB_PATH: '.ui-test/main/ui.db', ADMIN_PASSWORD_HASH, OWNER_USERNAME: 'tester', TOTP_KEY, SESSION_SECRET: 'ui-test-only-session-secret' }
+    env: { CONFIG_PATH: 'tests/ui/fixtures/config.yaml', DATA_DIR: '.ui-test/main', ADMIN_PASSWORD_HASH, OWNER_USERNAME: 'tester', TOTP_KEY, SESSION_SECRET: 'ui-test-only-session-secret' }
   }, {
     // A brand-new empty database (never seeded), for tests/ui/emptyDb.spec.ts. Dev server only.
-    command: `${rmDb('.ui-test/empty', 'empty.db')} && npx vite dev --port ${EMPTY_PORT} --strictPort`,
+    command: `${rmDir('.ui-test/empty')} && npx vite dev --port ${EMPTY_PORT} --strictPort`,
     url: `http://localhost:${EMPTY_PORT}/login`,
     reuseExistingServer: false,
     timeout: 120_000,
-    env: { CONFIG_PATH: 'tests/ui/fixtures/config.yaml', DB_PATH: '.ui-test/empty/empty.db', ADMIN_PASSWORD_HASH, OWNER_USERNAME: 'tester', TOTP_KEY, SESSION_SECRET: 'ui-test-only-session-secret' }
+    env: { CONFIG_PATH: 'tests/ui/fixtures/config.yaml', DATA_DIR: '.ui-test/empty', ADMIN_PASSWORD_HASH, OWNER_USERNAME: 'tester', TOTP_KEY, SESSION_SECRET: 'ui-test-only-session-secret' }
   }],
   projects: [
     { name: 'setup', testMatch: /auth\.setup\.ts/ },

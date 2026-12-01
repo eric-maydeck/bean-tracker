@@ -19,9 +19,12 @@ npm install
 npm run dev
 ```
 
-The dev server runs against a local SQLite file at `data/bean-tracker.db`
-(created automatically on first run, schema applied on connect). Override the
-path with the `DB_PATH` environment variable.
+The dev server keeps its data under `data/`: `shared.db` (accounts, sessions)
+and one `users/<id>/account.db` per account, plus `images/` (created
+automatically on first run, schema applied on connect). Override the folder
+with the `DATA_DIR` environment variable. A single-file `data/bean-tracker.db`
+from an older version is moved to the owner's `account.db` on first start
+(a `pre-move-<time>.db` backup is kept next to it).
 
 ## Routes
 
@@ -62,7 +65,7 @@ Environment variables (secrets and the data path; never commit real values):
 |---|---|
 | `ADMIN_PASSWORD_HASH` | Required. `<saltHex>:<hashHex>`, produced by `node scripts/hash-password.ts <password>` |
 | `CONFIG_PATH` | Config file path (default `./config.yaml`) |
-| `DB_PATH` | SQLite file path (default `data/bean-tracker.db`) |
+| `DATA_DIR` | Data folder holding `shared.db`, `images/` and `users/<id>/` (default `data`) |
 | `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` | Optional. Enables Discord sign-in |
 | `OWNER_USERNAME` | Required with `ADMIN_PASSWORD_HASH`. Username of the owner account created on first start |
 | `SESSION_SECRET` | Required. A long random string, generated once, e.g. `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |

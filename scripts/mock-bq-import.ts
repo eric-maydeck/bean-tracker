@@ -1,7 +1,7 @@
 // Imports the full mock espresso export into a DB through the real import path (zip reader, parser, importer),
-// then stores each flow's weight curve like BQ's Visualizer upload would. Creates the DB if it is new.
-// Used by `scripts/preview.sh --mock`. Usage: npx vite-node --config scripts/vite-node.config.mjs scripts/mock-bq-import.ts <db>
-import { createDb } from '../src/lib/server/db.ts';
+// then stores each flow's weight curve like BQ's Visualizer upload would. Takes a data dir (DATA_DIR); creates it and the owner account if new (OWNER_USERNAME, ADMIN_PASSWORD_HASH).
+// Used by `scripts/preview.sh --mock`. Usage: npx vite-node --config scripts/vite-node.config.mjs scripts/mock-bq-import.ts <data dir>
+import { getDb, withOwner } from '../src/lib/server/db.ts';
 import { importBeanConquerorData } from '../src/lib/server/beanconqueror.ts';
 import { parseBeanConquerorJson, readBeanConquerorZip } from '../src/lib/server/beanConquerorJson.ts';
 import { FLOW_STEP_MS, compactFlow } from '../src/lib/server/bcFlow.ts';
@@ -10,11 +10,12 @@ import { zipOf } from '../src/lib/server/fixtures/beanconqueror/fixture.ts';
 
 const path = process.argv[2];
 if (!path?.startsWith('.preview-data/') && !path?.startsWith('.ui-test/')) {
-  console.error('mock-bq-import: db path must be under .preview-data/ or .ui-test/');
+  console.error('mock-bq-import: data dir must be under .preview-data/ or .ui-test/');
   process.exit(1);
 }
 const { zipFiles, flowFiles } = mockEspressoExport({ size: 'full' });
-const db = createDb(path);
+process.env.DATA_DIR = path;
+const db = withOwner(getDb);
 const parsed = parseBeanConquerorJson(await readBeanConquerorZip(await zipOf(zipFiles)));
 const changes = importBeanConquerorData(db, parsed);
 const insert = db.prepare(`INSERT OR REPLACE INTO beanconqueror_brew_flows (bc_uuid, format, step_ms, points, weights, uploaded_at) VALUES (?, 1, ${FLOW_STEP_MS}, ?, ?, ?)`);
