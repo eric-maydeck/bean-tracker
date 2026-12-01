@@ -60,6 +60,14 @@ const UPLOAD_PATHS = ['/api/me', '/api/shots/upload'];
 
 export const handle: Handle = async ({ event, resolve }) => {
   if (crossSiteBlocked(event.request, event.url)) return refuse(event, `Cross-site ${event.request.method} requests are forbidden`);
+  // Route on the path as Kit decodes it (respond.js decode_pathname), so %75sers/%61pi can't dodge the matches below.
+  let pathname: string;
+  try {
+    pathname = event.url.pathname.split('%25').map(decodeURI).join('%25');
+  } catch {
+    return refuse(event, 'Bad request', 400);
+  }
+  const encode = (p: string) => p.split('%25').map(encodeURI).join('%25');
   const cookie = event.cookies.get(SESSION_COOKIE_NAME);
   const session = cookie
     ? resolveSession(getSharedDb(), cookie, { ip: resolveClientIp(event.request, event.getClientAddress), location: locationFrom(event.request.headers) })
@@ -72,7 +80,7 @@ export const handle: Handle = async ({ event, resolve }) => {
   event.locals.canSeePrivate = false;
   event.locals.isAdmin = false; // alias of canEdit until Task 3 removes it
   if (event.locals.needsTotpSetup) {
-    const { pathname, search } = event.url;
+    const { search } = event.url;
     const totp = `/users/${session!.account.username}/account/security/totp`;
     // The repo has no static/ files; /_app/ is the only asset path. Sign-out is the ?/logout action on /login.
     const allowed =
@@ -86,12 +94,12 @@ export const handle: Handle = async ({ event, resolve }) => {
   }
   const shared = getSharedDb();
   let accountId: number | null = null;
-  const parsed = parseAccountPath(event.url.pathname);
+  const parsed = parseAccountPath(pathname);
   if (parsed) {
     const found = findByUsername(shared, parsed.username);
     if (!found || found.status !== 'active') return secured(new Response('Not found', { status: 404 }));
     if (found.username !== parsed.username)
-      return moved(event, `/users/${found.username}${parsed.rest === '/' ? '' : parsed.rest}${event.url.search}`);
+      return moved(event, `/users/${found.username}${parsed.rest === '/' ? '' : encode(parsed.rest)}${event.url.search}`);
     const mine = event.locals.account?.id === found.id;
     const role = event.locals.account?.role;
     event.locals.target = { id: found.id, username: found.username };
@@ -101,10 +109,10 @@ export const handle: Handle = async ({ event, resolve }) => {
     if (!READ.includes(event.request.method) && !event.locals.canEdit) return refuse(event, 'Sign in as this account to make changes');
     accountId = found.id;
   } else {
-    const to = legacyTarget(event.url.pathname, event.url.search, ownerUsername(shared));
-    if (to) return moved(event, to);
+    const to = legacyTarget(pathname, event.url.search, ownerUsername(shared));
+    if (to) return moved(event, encode(to.slice(0, to.length - event.url.search.length)) + event.url.search);
     // Bean Conqueror's calls name their account in the Basic username; the route still checks the key.
-    if (UPLOAD_PATHS.includes(event.url.pathname)) {
+    if (UPLOAD_PATHS.includes(pathname)) {
       const name = basicUsername(event.request.headers.get('authorization'));
       const acct = name ? findByUsername(shared, name) : null;
       if (acct?.status === 'active') accountId = acct.id;

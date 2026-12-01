@@ -187,6 +187,22 @@ describe('handle: sessions', () => {
     setTestAccount(1);
   });
 
+  it('percent-encoded letters do not dodge the gate or the redirects', async () => {
+    const w = await go('/%75sers/u-owner/coffees?/save', { method: 'POST' });
+    expect(w.res.status).toBe(403);
+    expect(w.resolve).not.toHaveBeenCalled();
+    const r = await go('/%75sers/u-owner/coffees');
+    expect(r.locals).toMatchObject({ target: { username: 'u-owner' } });
+    const old = await go('/%63offees?x=1');
+    expect([old.res.status, old.res.headers.get('location')]).toEqual([301, '/users/u-owner/coffees?x=1']);
+    seen.length = 0;
+    setTestAccount(null);
+    await go('/%61pi/me', { headers: { authorization: 'Basic ' + Buffer.from('u-admin:k').toString('base64') } });
+    setTestAccount(1);
+    expect(seen).toEqual([idOf('u-admin')]);
+    expect((await go('/users/%E0%A4%A')).res.status).toBe(400);
+  });
+
   it('an old-format signed cookie is signed out', async () => {
     const r = await go('/help', { cookies: { get: () => '2026-12-01T00:00:00.000Z.' + 'ab'.repeat(32) } });
     expect(r.locals).toEqual({ account: null, sessionId: null, needsTotpSetup: false, isAdmin: false, canEdit: false, canSeePrivate: false, target: null });
