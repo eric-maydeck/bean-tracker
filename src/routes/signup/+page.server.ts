@@ -1,0 +1,65 @@
+import { fail, redirect } from '@sveltejs/kit';
+import type { RequestEvent } from '@sveltejs/kit';
+import type { Actions, PageServerLoad } from './$types';
+import { createAccount, findByDiscordId, suggestUsername, usernameProblem, type Role } from '#lib/server/accounts.ts';
+import { hashPassword } from '#lib/server/auth.ts';
+import { consumeLink, findLiveLink } from '#lib/server/links.ts';
+import { getSharedDb, signupMode } from '#lib/server/sharedDb.ts';
+import { readSigned } from '#lib/server/signedCookie.ts';
+import { completeSignIn } from '#lib/server/signIn.ts';
+
+type DiscordSignup = { discordId: string; discordName: string; inviteToken: string | null };
+
+/** Where this visitor signs up from: a live invite (form field or query) and/or the Discord handoff cookie. */
+function source(event: RequestEvent, inviteParam: string | null) {
+  const db = getSharedDb();
+  const discord = readSigned<DiscordSignup>(event.cookies.get('bt_signup'));
+  const invite = inviteParam ?? discord?.inviteToken ?? null;
+  const link = invite ? findLiveLink(db, invite, 'invite') : null;
+  // Invite mode needs a live invite either way; the other modes are Discord only.
+  const ok = signupMode(db) === 'invite' ? !!link : !!discord;
+  return { discord, invite, link, ok };
+}
+
+export const load: PageServerLoad = (event) => {
+  const s = source(event, event.url.searchParams.get('invite'));
+  if (!s.ok) redirect(303, '/login');
+  return {
+    invite: s.link ? s.invite : null,
+    discordName: s.discord?.discordName ?? null,
+    username: s.discord ? suggestUsername(s.discord.discordName) : ''
+  };
+};
+
+export const actions: Actions = {
+  default: async (event) => {
+    const db = getSharedDb();
+    const f = await event.request.formData();
+    const s = source(event, String(f.get('invite') ?? '') || null);
+    if (!s.ok) redirect(303, '/login');
+    const username = String(f.get('username') ?? '').trim().toLowerCase();
+    const displayName = String(f.get('displayName') ?? '').trim() || null;
+    const password = String(f.get('password') ?? '');
+    const values = { username, displayName };
+    const problem = usernameProblem(username);
+    if (problem) return fail(400, { error: problem, ...values });
+    if (s.discord) {
+      if (findByDiscordId(db, s.discord.discordId)) redirect(303, '/login');
+    } else {
+      if (password.length < 12) return fail(400, { error: 'Use at least 12 characters', ...values });
+      if (password !== String(f.get('password2') ?? '')) return fail(400, { error: 'The passwords do not match', ...values });
+    }
+    // Consume first: only the winner of a double submit gets an account.
+    if (s.link && !consumeLink(db, s.invite!, 'invite')) return fail(400, { error: 'This link has expired or been used', ...values });
+    const role: Role = s.link ? s.link.role : 'user';
+    const account = createAccount(db, {
+      username,
+      displayName,
+      role,
+      discordId: s.discord?.discordId ?? null,
+      passwordHash: s.discord ? null : hashPassword(password)
+    });
+    if (s.discord) event.cookies.delete('bt_signup', { path: '/' });
+    completeSignIn(event, account, s.discord ? 'discord' : 'invite', { remember: false, redirectTo: '/coffees' });
+  }
+};
