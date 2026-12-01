@@ -14,6 +14,8 @@ export type Account = {
   totpSecret: string | null;
   totpLastStep: number | null;
   uploadKeyHash: string | null;
+  visibility: 'public' | 'private';
+  publicSections: string;
 };
 
 // Every top-level route folder (scripts/conventions.test.ts enforces it) plus the fixed names.
@@ -56,7 +58,9 @@ const toAccount = (r: Row | undefined): Account | null =>
     passwordHash: r.password_hash as string | null,
     totpSecret: r.totp_secret as string | null,
     totpLastStep: r.totp_last_step as number | null,
-    uploadKeyHash: r.upload_key_hash as string | null
+    uploadKeyHash: r.upload_key_hash as string | null,
+    visibility: r.visibility as Account['visibility'],
+    publicSections: r.public_sections as string
   } : null;
 
 export const getAccount = (db: DatabaseSync, id: number) =>

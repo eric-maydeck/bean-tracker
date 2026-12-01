@@ -5,6 +5,7 @@ import { dirname, join, relative } from 'node:path';
 
 import { handle } from './hooks.server';
 import { getSharedDb } from '#lib/server/sharedDb.ts';
+import { setVisibility } from '#lib/server/visibility.ts';
 import { createAccount } from '#lib/server/accounts.ts';
 import { startSession } from '#lib/server/sessions.ts';
 import { currentAccountId, setTestAccount } from '#lib/server/db.ts';
@@ -19,7 +20,7 @@ const run = (path: string, headers: Record<string, string> = {}) => {
 };
 
 // Every request runs as the owner account, so one must exist.
-beforeAll(() => void createAccount(getSharedDb(), { username: 'u-owner', role: 'owner' }));
+beforeAll(() => setVisibility(getSharedDb(), createAccount(getSharedDb(), { username: 'u-owner', role: 'owner' }).id, 'public', ['coffees', 'stats', 'recaps', 'recipes', 'water', 'gear', 'pick']));
 
 describe('handle: origin check', () => {
   it('403s a multipart POST with no Origin', async () => {
@@ -182,9 +183,30 @@ describe('handle: sessions', () => {
     expect((await go('/users/u-user/coffees', { cookies: await asCookie('user') })).locals).toMatchObject({ canEdit: true });
   });
 
+  it('read gate: Private shows a visitor nothing, a hidden section is 403 (JSON for api and __data.json), img stays public', async () => {
+    const db = getSharedDb();
+    createAccount(db, { username: 'u-priv', role: 'user' });
+    const id = idOf('u-priv');
+    const refused = async (path: string, o: Parameters<typeof go>[1] = {}) => { const r = await go(path, o); return r.locals.sectionBlocked ? 403 : r.resolve.mock.calls.length === 0 ? r.res.status : 200; };
+    for (const p of ['/users/u-priv/coffees', '/users/u-priv/stats/__data.json', '/users/u-priv/api/coffees/validate-batch', '/users/u-priv', '/users/u-priv/nope'])
+      expect(await refused(p), p).toBe(p === '/users/u-priv' ? 200 : 403);
+    expect(await refused('/users/u-priv/img/x.png'), 'img is public even when Private').toBe(200);
+    const api = await go('/users/u-priv/api/coffees/x', { headers: { accept: 'application/json' } });
+    expect([api.res.status, await api.res.json()]).toEqual([403, { message: 'This section is private' }]);
+    expect(await refused('/users/u-priv/coffees', { cookies: await asCookie('admin') }), 'admin sees hidden sections').toBe(200);
+    expect(await refused('/users/u-priv/account', { cookies: await asCookie('admin') }), 'but not another account page').toBe(403);
+    expect(await refused('/users/u-priv/api/alerts/x', { cookies: await asCookie('admin') })).toBe(403);
+    expect(await refused('/users/u-priv/coffees', { cookies: await asCookie('user') })).toBe(403);
+    setVisibility(db, id, 'public', ['coffees', 'gear']);
+    expect(await refused('/users/u-priv/coffees')).toBe(200);
+    expect(await refused('/users/u-priv/stats/__data.json')).toBe(403);
+    expect(await refused('/users/u-priv/account')).toBe(403);
+  });
+
   it('runs inside the url account; account-less pages run with none; uploads use the Basic username', async () => {
     seen.length = 0;
     setTestAccount(null);
+    setVisibility(getSharedDb(), idOf('u-user'), 'public', ['coffees']);
     await go('/users/u-user/coffees');
     await go('/help');
     const basic = 'Basic ' + Buffer.from('U-Admin:k').toString('base64');

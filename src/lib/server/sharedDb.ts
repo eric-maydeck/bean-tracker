@@ -62,7 +62,7 @@ CREATE TABLE IF NOT EXISTS site_settings (key TEXT PRIMARY KEY, value TEXT NOT N
 `;
 
 export type Role = 'owner' | 'admin' | 'user';
-type SettingKey = 'signup_mode' | 'discord_guild_id' | 'owner_username' | 'last_deployed' | 'paths_rewritten';
+type SettingKey = 'signup_mode' | 'discord_guild_id' | 'owner_username' | 'last_deployed' | 'paths_rewritten' | 'owner_public_set';
 
 export function getSetting(db: DatabaseSync, key: SettingKey): string | null {
   const row = db.prepare(`SELECT value FROM site_settings WHERE key = ?`).get(key) as { value: string } | undefined;
@@ -84,6 +84,12 @@ export function bootstrapOwner(db: DatabaseSync, env: Record<string, string | un
   const username = name.toLowerCase();
   db.prepare(`INSERT INTO accounts (username, role, password_hash, created_at) VALUES (?, 'owner', ?, ?)`).run(username, hash, Date.now());
   setSetting(db, 'owner_username', username);
+}
+
+/** Once: the owner goes Public with every section (the column default), so the live site looks as it did before visibility existed. */
+export function publishOwnerOnce(db: DatabaseSync): void {
+  if (getSetting(db, 'owner_public_set')) return;
+  if (db.prepare(`UPDATE accounts SET visibility = 'public' WHERE role = 'owner'`).run().changes) setSetting(db, 'owner_public_set', '1');
 }
 
 /** Boot-time checks (hooks init): fail loudly rather than serve a site nobody can sign in to or whose TOTP secrets can't be sealed. */
@@ -112,7 +118,13 @@ export function getSharedDb(): DatabaseSync {
   // Monthly Tavily search cap per account (tavily.ts).
   if (!db.prepare(`SELECT 1 FROM pragma_table_info('accounts') WHERE name = 'search_cap'`).get())
     db.exec(`ALTER TABLE accounts ADD COLUMN search_cap INTEGER NOT NULL DEFAULT 20`);
+  // Per-account visibility (#153): new accounts are Private.
+  if (!db.prepare(`SELECT 1 FROM pragma_table_info('accounts') WHERE name = 'visibility'`).get()) {
+    db.exec(`ALTER TABLE accounts ADD COLUMN visibility TEXT NOT NULL DEFAULT 'private' CHECK (visibility IN ('public','private'))`);
+    db.exec(`ALTER TABLE accounts ADD COLUMN public_sections TEXT NOT NULL DEFAULT 'coffees,stats,recaps,recipes,water,gear,pick'`);
+  }
   bootstrapOwner(db);
+  publishOwnerOnce(db);
   singletonPath = path;
   return (singleton = db);
 }

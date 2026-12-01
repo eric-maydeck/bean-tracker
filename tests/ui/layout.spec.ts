@@ -14337,6 +14337,17 @@ test.describe('signed out', () => {
     await expect(page.locator('#your-recipes')).toBeVisible();
     expect(await page.evaluate(() => scrollY)).toBe(0);
   });
+  // A visitor on a Public account uses the Brew screen (recipe chips, steps) but cannot mark a brew.
+  test('visitor brew', { tag: ['@coffees', '@two'] }, async ({ page }) => {
+    await gotoReady(page, u(`/coffees/${seed().slugs.brew}/brew`));
+    const row = page.locator('.pk2-row').filter({ has: page.locator('#pk-recipe') });
+    const chip = row.locator('button.pk2-chip[aria-pressed="false"]').first();
+    await chip.click();
+    await expect(page.getByRole('heading', { name: 'Steps', level: 2 })).toBeVisible();
+    await expect(page.locator('.steps-card .rsteps li').first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Brew this' })).toHaveCount(0);
+    await checkLayout(page);
+  });
   test('recipes-public', async ({ page }) => {
     await gotoReady(page, u('/recipes'));
     await expect(page).toHaveURL(/\/recipes$/);

@@ -1,3 +1,4 @@
+import type { Section } from '#lib/server/accountRoute.ts';
 import type { SessionAccount } from '#lib/server/sessions.ts';
 
 declare global {
@@ -9,11 +10,13 @@ declare global {
       // owner/admin without TOTP: fenced to /account/security/totp until set up
       needsTotpSetup: boolean;
       // the /users/<name> account this request is about, null off those paths
-      target: { id: number; username: string } | null;
+      target: { id: number; username: string; visible: Set<Section> } | null;
       // signed in as the target account
       canEdit: boolean;
       // canEdit, or role owner/admin
       canSeePrivate: boolean;
+      // a page under /users/<name> the viewer may not open: the layout load answers 403
+      sectionBlocked?: true;
     }
     // interface PageData {}
     // interface PageState {}
