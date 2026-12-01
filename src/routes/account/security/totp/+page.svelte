@@ -1,0 +1,47 @@
+<script lang="ts">
+  import { enhance } from '$app/forms';
+  import { stay } from '#lib/stay.ts';
+  let { data, form } = $props();
+</script>
+
+<svelte:head>
+  <title>Bean Tracker - Set up two-step sign-in</title>
+</svelte:head>
+
+<h1>Set up two-step sign-in</h1>
+
+{#if form?.codes}
+  <p>Two-step sign-in is on. Save these now; they won't be shown again. Each works once if you lose your phone.</p>
+  <ul class="recovery-codes">
+    {#each form.codes as c (c)}<li><code>{c}</code></li>{/each}
+  </ul>
+  <a class="button" href="/coffees">Continue</a>
+{:else}
+  <p>Add this key to an authenticator app, then enter the 6-digit code it shows.</p>
+  <p><code data-secret={data.secret}>{data.grouped}</code></p>
+  <p><a href={data.uri}>Open in authenticator app</a></p>
+
+  {#if form?.error}
+    <p class="badge badge-urgent">{form.error}</p>
+  {/if}
+
+  <form method="POST" use:enhance={stay}>
+    <div class="form-field">
+      <label for="code">Code</label>
+      <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" required autofocus />
+    </div>
+    <button class="button" type="submit">Turn on</button>
+  </form>
+{/if}
+
+<style>
+  form {
+    max-width: 20rem;
+  }
+  .recovery-codes {
+    list-style: none;
+    padding: 0;
+    columns: 2;
+    max-width: 20rem;
+  }
+</style>

@@ -34,7 +34,8 @@ CREATE TABLE IF NOT EXISTS sessions (
   method TEXT NOT NULL CHECK (method IN ('password', 'discord', 'reset', 'invite')),
   ip TEXT,
   location TEXT,
-  user_agent TEXT
+  user_agent TEXT,
+  needs_totp_setup INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS sessions_account ON sessions(account_id);
 CREATE TABLE IF NOT EXISTS trusted_devices (
@@ -92,6 +93,9 @@ export function getSharedDb(): DatabaseSync {
   db.exec(`PRAGMA foreign_keys = ON`);
   db.exec(`PRAGMA busy_timeout = 5000`);
   db.exec(schema);
+  // dev DBs created before this column existed
+  if (!db.prepare(`SELECT 1 FROM pragma_table_info('sessions') WHERE name = 'needs_totp_setup'`).get())
+    db.exec(`ALTER TABLE sessions ADD COLUMN needs_totp_setup INTEGER NOT NULL DEFAULT 0`);
   bootstrapOwner(db);
   return (singleton = db);
 }

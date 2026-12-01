@@ -61,7 +61,8 @@ describe('resolveSession', () => {
     const token = start();
     expect(resolveSession(getSharedDb(), token)).toEqual({
       account: { id, username: 'eric', displayName: null, role: 'owner' },
-      sessionId: rows()[0].id
+      sessionId: rows()[0].id,
+      needsTotpSetup: true
     });
   });
 

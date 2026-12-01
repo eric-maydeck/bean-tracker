@@ -1,8 +1,9 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { RequestEvent } from '@sveltejs/kit';
 import { dev } from '$app/env';
-import { findByUsername, hashToken, newToken, type Account, type Role } from './accounts.ts';
+import { getAccount, findByUsername, hashToken, newToken, type Account, type Role } from './accounts.ts';
 import { REMEMBERED_SESSION_DURATION_MS, SESSION_COOKIE_NAME, SESSION_DURATION_MS, verifyPassword } from './auth.ts';
+import { mustSetUpTotp } from './mfa.ts';
 import { resolveClientIp } from './loginRateLimit.ts';
 import { getSharedDb } from './sharedDb.ts';
 
@@ -33,22 +34,23 @@ export function startSession(event: RequestEvent, accountId: number, method: Met
   const ttl = remember ? REMEMBERED_SESSION_DURATION_MS : SESSION_DURATION_MS;
   const now = Date.now();
   db.prepare(
-    `INSERT INTO sessions (token_hash, account_id, created_at, expires_at, last_seen_at, method, ip, location, user_agent) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    `INSERT INTO sessions (token_hash, account_id, created_at, expires_at, last_seen_at, method, ip, location, user_agent, needs_totp_setup) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(
     hash, accountId, now, now + ttl, now, method,
-    resolveClientIp(event.request, event.getClientAddress), locationFrom(event.request.headers), event.request.headers.get('user-agent')
+    resolveClientIp(event.request, event.getClientAddress), locationFrom(event.request.headers), event.request.headers.get('user-agent'),
+    mustSetUpTotp(getAccount(db, accountId)!, method) ? 1 : 0
   );
   event.cookies.set(SESSION_COOKIE_NAME, token, { ...cookieOpts, httpOnly: true, sameSite: 'lax', maxAge: ttl / 1000 });
 }
 
 export function resolveSession(
   db: DatabaseSync, token: string, seen?: { ip: string; location: string | null }
-): { account: SessionAccount; sessionId: number } | null {
+): { account: SessionAccount; sessionId: number; needsTotpSetup: boolean } | null {
   const r = db.prepare(
-    `SELECT s.id, s.expires_at, s.last_seen_at, a.id AS aid, a.username, a.display_name, a.role, a.status
+    `SELECT s.id, s.needs_totp_setup, s.expires_at, s.last_seen_at, a.id AS aid, a.username, a.display_name, a.role, a.status
      FROM sessions s JOIN accounts a ON a.id = s.account_id WHERE s.token_hash = ?`
   ).get(hashToken(token)) as
-    | { id: number; expires_at: number; last_seen_at: number; aid: number; username: string; display_name: string | null; role: Role; status: string }
+    | { id: number; needs_totp_setup: number; expires_at: number; last_seen_at: number; aid: number; username: string; display_name: string | null; role: Role; status: string }
     | undefined;
   if (!r) return null;
   const now = Date.now();
@@ -65,7 +67,7 @@ export function resolveSession(
       // read-only or busy: the touch is best effort
     }
   }
-  return { account: { id: r.aid, username: r.username, displayName: r.display_name, role: r.role }, sessionId: r.id };
+  return { account: { id: r.aid, username: r.username, displayName: r.display_name, role: r.role }, sessionId: r.id, needsTotpSetup: !!r.needs_totp_setup };
 }
 
 export function endSession(event: RequestEvent): void {

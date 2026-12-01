@@ -114,6 +114,6 @@ describe('handle: sessions', () => {
 
   it('an old-format signed cookie is signed out', async () => {
     const l = await locals({ get: () => '2026-12-01T00:00:00.000Z.' + 'ab'.repeat(32) });
-    expect(l).toEqual({ account: null, sessionId: null, isAdmin: false });
+    expect(l).toEqual({ account: null, sessionId: null, needsTotpSetup: false, isAdmin: false });
   });
 });

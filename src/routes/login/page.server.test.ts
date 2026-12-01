@@ -23,7 +23,7 @@ const login = async (fields: Record<string, string>, jar = new Map<string, strin
 beforeEach(() => {
   resetSharedDbForTests();
   _resetForTests();
-  createAccount(getSharedDb(), { username: 'eric', role: 'owner', passwordHash: hashPassword('pw') });
+  createAccount(getSharedDb(), { username: 'eric', role: 'user', passwordHash: hashPassword('pw') });
 });
 
 describe('login action', () => {

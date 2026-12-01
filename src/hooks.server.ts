@@ -42,8 +42,18 @@ export const handle: Handle = async ({ event, resolve }) => {
     : null;
   event.locals.account = session?.account ?? null;
   event.locals.sessionId = session?.sessionId ?? null;
+  event.locals.needsTotpSetup = session?.needsTotpSetup ?? false;
   // isAdmin = role owner until #153 (requireOwner).
   event.locals.isAdmin = session?.account.role === 'owner';
+  if (event.locals.needsTotpSetup) {
+    const { pathname } = event.url;
+    const allowed = pathname === '/account/security/totp' || pathname === '/logout' || pathname === '/login' || pathname.startsWith('/_app/') || /\.\w+$/.test(pathname);
+    if (!allowed) {
+      if (pathname.startsWith('/api/')) return secured(Response.json({ message: 'Set up two-step sign-in first' }, { status: 403 }));
+      if (event.request.method === 'GET') return secured(new Response(null, { status: 303, headers: { location: '/account/security/totp' } }));
+      return secured(new Response('Set up two-step sign-in first', { status: 403 }));
+    }
+  }
   if (bodyTooLarge(event.request, event.url, event.locals.isAdmin)) {
     if (event.request.headers.get('x-sveltekit-action') === 'true')
       return secured(Response.json({ type: 'error', error: { message: 'Sign in again to upload' } }, { status: 413 }));
