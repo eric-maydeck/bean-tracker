@@ -7,7 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { truncate, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ALL_VIEWPORTS, VIEWPORTS } from './viewports';
+import { ALL_VIEWPORTS, TWO_VIEWPORTS, VIEWPORTS } from './viewports';
 import { checkLayout, expectStatRowsFull, expectTipInView } from './checkLayout';
 
 // Saves for real, so it runs last (playwright.config.ts: after perf, which runs
@@ -640,6 +640,39 @@ test('enhanced form on a URL with a query stays put: same URL, no history entry'
   await expect(page.getByRole('status').filter({ hasText: 'Undone.' })).toBeVisible();
   await expect(page).toHaveURL(/\/account\?untracked=all$/);
   expect(await page.evaluate(() => history.length)).toBe(entries);
+});
+
+// Links into a hidden section are off for a visitor (#153). Here, not in layout.spec: it flips the account's visibility, so it runs in the last project.
+test('hidden coffees: a visitor gets no links into Coffees, the owner keeps them', { tag: '@account' }, async ({ page, browser }) => {
+  const q = readShared(`SELECT visibility, public_sections FROM accounts WHERE username = 'tester'`);
+  const before = (await q()) as { visibility: string; public_sections: string };
+  const INTO_COFFEES = 'a[href*="/coffees"], a[href*="/on-deck"], a[href*="/subscriptions"]';
+  const set = (v: string, sections: string) => {
+    const db = new DatabaseSync(uiSharedDbPath('main'), { timeout: 5000 });
+    db.prepare(`UPDATE accounts SET visibility = ?, public_sections = ? WHERE username = 'tester'`).run(v, sections);
+    db.close();
+  };
+  const visitor = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+  const vpage = await visitor.newPage();
+  try {
+    set('public', 'stats,recaps,recipes,water,gear,pick');
+    for (const v of VIEWPORTS.filter((x) => TWO_VIEWPORTS.includes(x.name))) {
+      for (const pg of [page, vpage]) await pg.setViewportSize(v.viewport);
+      for (const path of ['/stats?tab=onhand', '/stats?tab=overview', '/recipes', '/pick']) {
+        await gotoReady(vpage, u(path));
+        await expect(vpage.locator(INTO_COFFEES), `visitor ${path} at ${v.name}`).toHaveCount(0);
+        await checkLayout(vpage);
+      }
+      const nav = v.viewport.width > 640 ? 'nav.site-sidebar .nav-panel[data-panel="main"] .nav-row .lbl' : 'nav.phone-bar > *';
+      expect((await vpage.locator(nav).allTextContents()).map((t) => t.trim())).toEqual(
+        v.viewport.width > 640 ? ['Pick for me', 'Stats', 'Gear', 'Water', 'Recipes'] : ['Pick', 'Stats', 'Menu']);
+      await gotoReady(page, u('/stats?tab=onhand'));
+      expect(await page.locator(INTO_COFFEES).count(), `owner keeps links at ${v.name}`).toBeGreaterThan(0);
+    }
+  } finally {
+    set(before.visibility, before.public_sections);
+    await visitor.close();
+  }
 });
 
 test.describe('signed out', () => {

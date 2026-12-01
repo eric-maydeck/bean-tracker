@@ -10,7 +10,8 @@
 </script>
 
 <script lang="ts">
-  import { R } from '#lib/paths.ts';
+  import { page } from '$app/state';
+  import { R, linkable } from '#lib/paths.ts';
   import type { Snippet } from 'svelte';
   import { useEmptyLine } from './coffeeNote';
   import { formatGrams } from '#lib/grams.ts';
@@ -34,9 +35,9 @@
     ['Ready', t.freshness.ready], ['Drink soon', t.freshness.drinkSoon], ['Still resting', t.freshness.resting], ['In the freezer', t.freshness.frozen]
   ]);
   const ageLink = (s: number, i: number) => {
-    return { href: link(t.age.links[AGE_SERIES[s][0]][i]), label: 'See coffees' };
+    return linkable(page.data.visible, R.coffees) ? { href: link(t.age.links[AGE_SERIES[s][0]][i]), label: 'See coffees' } : null;
   };
-  const waitLink = (_s: number, i: number) => (rows[i].href ? { href: link(rows[i].href!), label: 'See coffees' } : null);
+  const waitLink = (_s: number, i: number) => (rows[i].href && linkable(page.data.visible, R.coffees) ? { href: link(rows[i].href!), label: 'See coffees' } : null);
   const grams = $derived(unit === 'grams');
   const split = $derived(grams ? t.age.grams : t.age.bags);
   const ageFmt = $derived(unitFmt(unit));
@@ -73,10 +74,10 @@
           {#if g.bags.length}
             <ul>
               {#each g.bags.slice(0, CAP) as b (b.slug ?? b.name)}
-                <li>{#if b.slug}<a href={link(`${R.coffees}/${b.slug}`)}><CoffeeName text={b.name} /></a>{:else}<CoffeeName text={b.name} />{/if}<small>{b.roaster}</small></li>
+                <li>{#if b.slug && linkable(page.data.visible, R.coffees)}<a href={link(`${R.coffees}/${b.slug}`)}><CoffeeName text={b.name} /></a>{:else}<CoffeeName text={b.name} />{/if}<small>{b.roaster}</small></li>
               {/each}
             </ul>
-            {#if g.bags.length > CAP && g.href}
+            {#if g.bags.length > CAP && g.href && linkable(page.data.visible, R.coffees)}
               <a class="more" href={link(g.href)}>and {g.bags.length - CAP} more</a>
             {/if}
           {/if}

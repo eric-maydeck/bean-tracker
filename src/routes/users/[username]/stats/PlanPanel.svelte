@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { R } from '#lib/paths.ts';
+  import { page } from '$app/state';
+  import { R, linkable } from '#lib/paths.ts';
   import { usd, wholeUsd } from '#lib/money.ts';
   import { signed, deltaInk } from '#lib/components/deltaColor.ts';
   import { countText } from '#lib/sample.ts';
@@ -40,7 +41,7 @@
         <span class="name">{r.name}</span>
         {#if r.paused}<span class="badge badge-neutral">Paused</span>{/if}
         <span class="money">{r.perMonth === null ? '—' : `${usd(r.perMonth, whole)}/mo`}<span class="sr-only"> per month</span></span>
-        {#if r.bags > 0}<a class="bags" href={link(r.href)}>{bagsText(r.bags)}</a>{:else}<span class="bags">{bagsText(r.bags)}</span>{/if}
+        {#if r.bags > 0 && linkable(page.data.visible, R.coffees)}<a class="bags" href={link(r.href)}>{bagsText(r.bags)}</a>{:else}<span class="bags">{bagsText(r.bags)}</span>{/if}
       </div>
       {#if r.bags > 0}
         {#if r.ppg !== null && max > 0}
@@ -62,7 +63,7 @@
     {#if p.total.bags > 0}{@render vs(p.total)}{/if}
   </li>
 </ul>
-<p class="chart-note">Bags counted by roast date. <a href={link(R.subscriptions)}>Manage plans</a></p>
+<p class="chart-note">Bags counted by roast date.{#if linkable(page.data.visible, R.subscriptions)} <a href={link(R.subscriptions)}>Manage plans</a>{/if}</p>
 
 <style>
   .plans {

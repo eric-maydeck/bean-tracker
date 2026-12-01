@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { at } from '#lib/paths.ts';
+  import { R, at, linkable } from '#lib/paths.ts';
   import { formatDate } from '#lib/formatDate.ts';
   import { enhance } from '$app/forms';
   import { showToast } from '#lib/toast.svelte.ts';
@@ -176,7 +176,7 @@
           <div class="brew-head">
             <span>{formatDate(b.date)}</span>
             <span class="brew-coffee">
-              {#if b.slug}<a href="{home}/coffees/{b.slug}"><CoffeeName name={b.coffeeName} /></a>{:else}<CoffeeName name={b.coffeeName} />{/if}
+              {#if b.slug && linkable(page.data.visible, R.coffees)}<a href="{home}/coffees/{b.slug}"><CoffeeName name={b.coffeeName} /></a>{:else}<CoffeeName name={b.coffeeName} />{/if}
             </span>
             <span>{b.rating ? b.rating : 'unrated'}</span>
             {#if b.dripper}<span class="text-muted">{b.dripper}</span>{/if}
@@ -256,7 +256,7 @@
             </div>
             <div class="row-actions" data-button-row>
               <a class="button" class:button-secondary={!isOpen({ recipe: r.recipe.id })} href={brewsHref({ recipe: r.recipe.id })} aria-expanded={isOpen({ recipe: r.recipe.id })} data-sveltekit-reset="false">{isOpen({ recipe: r.recipe.id }) ? 'Hide brews' : 'See brews'}</a>
-              <a class="button button-secondary" href={brewNowHref(r.slug)} data-sveltekit-replacestate data-sveltekit-reset="false">Brew now</a>
+              {#if linkable(page.data.visible, R.coffees)}<a class="button button-secondary" href={brewNowHref(r.slug)} data-sveltekit-replacestate data-sveltekit-reset="false">Brew now</a>{/if}
               {#if canEdit}
                 <button class="button button-secondary" type="button" onclick={() => (editing = 'r' + r.recipe.id)}>Edit</button>
                 <button class="button button-danger button-ghost" type="button" onclick={() => (deleting = r.recipe.id)}>Delete</button>

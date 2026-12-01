@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { R } from '#lib/paths.ts';
+  import { page } from '$app/state';
+  import { R, linkable } from '#lib/paths.ts';
   import { formatDate } from '#lib/formatDate.ts';
   import type { InsightsUrlState, RcCol, Top } from '#lib/insightsUrl.ts';
   import { RC_COLS } from '#lib/insightsUrl.ts';
@@ -56,7 +57,7 @@
       <tbody>
         {#each shown as r (r.roaster)}
           <tr>
-            <td class="who"><a href={link(r.href)}>{r.roaster}</a></td>
+            <td class="who">{#if linkable(page.data.visible, r.href)}<a href={link(r.href)}>{r.roaster}</a>{:else}{r.roaster}{/if}</td>
             <td class="num">{countText(r.bags)}</td>
             <td class="num">{usd(r.spent, whole)}</td>
             <td class="num">{#if r.ppg === null}{@render na()}{:else}{usd(r.ppg)}/g{/if}</td>
@@ -82,7 +83,7 @@
     <ol class="rc-list">
       {#each shown as r (r.roaster)}
         <li>
-          <a class="rc-name" href={link(r.href)}>{r.roaster}</a>
+          {#if linkable(page.data.visible, r.href)}<a class="rc-name" href={link(r.href)}>{r.roaster}</a>{:else}<span class="rc-name">{r.roaster}</span>{/if}
           <small>{bagsText(r.bags)} · {usd(r.spent, whole)} spent</small>
           <span class="rc-line">
             <span>{#if r.ppg === null}{@render na()}{:else}{usd(r.ppg)}/g{/if}</span>

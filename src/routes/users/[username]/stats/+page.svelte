@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { R, at } from '#lib/paths.ts';
+  import { R, at, linkable } from '#lib/paths.ts';
   import { mirrorUrl } from '#lib/urlState.ts';
   import Stamp from '#lib/components/Stamp.svelte';
   import Recaps from './Recaps.svelte';
@@ -848,7 +848,7 @@
           {/if}
           <!-- Under a delta (or a "was" line), a kept sub takes the pace line's slot (no keepSub tile is paced). -->
           {#if t.sub?.() && (!d || t.keepSub)}
-            <span class={d || t.was?.() ? 'insights-pace' : 'stat-unit'}>{#snippet lines()}<span class="sub1">{t.sub?.()}</span>{#if t.sub2?.()}<span class="sub2">{t.sub2()}</span>{/if}{/snippet}{#if t.subHref?.()}<a href={link(t.subHref()!)} class:two={!!t.sub2?.()} use:truncTip={[t.sub?.(), t.sub2?.()].filter(Boolean).join(' · ')}>{@render lines()}</a>{:else}<span class:two={!!t.sub2?.()} use:truncTip={[t.sub?.(), t.sub2?.()].filter(Boolean).join(' · ')}>{@render lines()}</span>{/if}</span>
+            <span class={d || t.was?.() ? 'insights-pace' : 'stat-unit'}>{#snippet lines()}<span class="sub1">{t.sub?.()}</span>{#if t.sub2?.()}<span class="sub2">{t.sub2()}</span>{/if}{/snippet}{#if t.subHref?.() && linkable(page.data.visible, R.coffees)}<a href={link(t.subHref()!)} class:two={!!t.sub2?.()} use:truncTip={[t.sub?.(), t.sub2?.()].filter(Boolean).join(' · ')}>{@render lines()}</a>{:else}<span class:two={!!t.sub2?.()} use:truncTip={[t.sub?.(), t.sub2?.()].filter(Boolean).join(' · ')}>{@render lines()}</span>{/if}</span>
           {/if}
           <div class="stat-caption">
             <span class="stat-label" class:mode-caption={t.ratingSwitch} class:wrap={pp || t.ratingSwitch} class:has-cap={pp || t.ratingSwitch}
@@ -860,7 +860,7 @@
                 ></CapItem>{/if}{/if}{#if pp}<CapItem><button class="mode-tip-button" popovertarget="tip-pp-{t.key}" aria-describedby="tip-pp-{t.key}"
                   ><span class="tip-text">per person</span><Icon name="question" /></button
                 ></CapItem>{/if}</span></span>{/if}</span
-            >{#if SEE[t.key]}<a class="tile-link" href={link(`${R.coffees}?${toParams({ status: SEE[t.key]!.status, filters: [] })}`)}>{SEE[t.key]!.label}</a>{/if}
+            >{#if SEE[t.key] && linkable(page.data.visible, R.coffees)}<a class="tile-link" href={link(`${R.coffees}?${toParams({ status: SEE[t.key]!.status, filters: [] })}`)}>{SEE[t.key]!.label}</a>{/if}
           </div>
           {#if t.ratingSwitch}
             <div class="mode-tip" id="tip-{t.key}" popover onbeforetoggle={placeTip}><TipBody tip={{ title: RATINGS_LABEL[s.ratings], lines: [RATINGS_HELP[s.ratings], DIAL_HELP[s.dial]] }} /></div>

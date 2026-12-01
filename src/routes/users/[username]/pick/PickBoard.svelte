@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { R, linkable } from '#lib/paths.ts';
   import { page } from '$app/state';
   import { truncTip } from '#lib/components/labelTip.ts';
   import type { PickCoffee, Slot } from '#lib/pick/types.ts';
@@ -21,7 +22,7 @@
         {#each half as s (s.n)}
           <tr class={s.kind} class:rolled={rolled === s.n} aria-label={`${s.n}: ${label(s)}`}>
             <td class="n">{s.n}</td>
-            <td class="name"><div class="cell">{#if s.kind === 'success'}<span class="badge badge-warm">Crit success</span>{:else if s.kind === 'fail'}<span class="badge badge-urgent">Crit fail</span>{/if}<span class="txt" use:truncTip>{#if custom || s.kind === 'crossed'}{label(s)}{:else}{#each coffeeOf(s) as c, i (c.id)}{#if i}, {/if}<a href={`${home}/coffees/${c.slug}`}>{c.name}</a>{/each}{/if}</span></div></td>
+            <td class="name"><div class="cell">{#if s.kind === 'success'}<span class="badge badge-warm">Crit success</span>{:else if s.kind === 'fail'}<span class="badge badge-urgent">Crit fail</span>{/if}<span class="txt" use:truncTip>{#if custom || s.kind === 'crossed'}{label(s)}{:else}{#each coffeeOf(s) as c, i (c.id)}{#if i}, {/if}{#if linkable(page.data.visible, R.coffees)}<a href={`${home}/coffees/${c.slug}`}>{c.name}</a>{:else}{c.name}{/if}{/each}{/if}</span></div></td>
             {#if !custom}<td class="roaster"><span class="txt" use:truncTip>{join(coffeeOf(s), (c) => c.roaster)}</span></td>{/if}
           </tr>
         {/each}

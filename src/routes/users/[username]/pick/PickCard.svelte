@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { page } from '$app/state';
+  import { R, linkable } from '#lib/paths.ts';
+
   import CoffeeName from '#lib/components/CoffeeName.svelte';
   import RoastBeans from '#lib/components/RoastBeans.svelte';
   import Usd from '#lib/components/Usd.svelte';
@@ -20,6 +23,7 @@
     coffee: PickCoffee; result: PickResult; out: boolean; brewed: boolean; busy: boolean; wide?: boolean;
     onbrew: () => void; ondiscard: () => void; onopen: () => void; onclose?: () => void;
   } = $props();
+  const toCoffee = $derived(linkable(page.data.visible, R.coffees)); // Brew and Open coffee go into the Coffees section
 
   const locked = $derived(busy || out);
   const info = $derived(coffee.info);
@@ -129,10 +133,10 @@
   <div class="buttons" class:four={!!onclose} class:pair={!!(custom && onback && onclose)}>
     {#if onback}<button type="button" class="button button-secondary" class:back={!(custom && onclose)} disabled={busy} onclick={onback}>Back to my board</button>
     {:else}
-      {#if !custom}<button type="button" class="button" disabled={locked} onclick={onbrew}>Brew</button>{/if}
+      {#if !custom && toCoffee}<button type="button" class="button" disabled={locked} onclick={onbrew}>Brew</button>{/if}
       <button type="button" class="button button-secondary" disabled={locked} onclick={ondiscard}>Discard</button>
     {/if}
-    {#if !custom}<button type="button" class="button button-secondary" disabled={busy} onclick={onopen}>Open coffee</button>{/if}
+    {#if !custom && toCoffee}<button type="button" class="button button-secondary" disabled={busy} onclick={onopen}>Open coffee</button>{/if}
     {#if onclose}<button type="button" class="button button-secondary" data-close disabled={busy} onclick={onclose}>Close</button>{/if}
   </div>
   </div>

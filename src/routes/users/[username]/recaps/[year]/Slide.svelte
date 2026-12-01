@@ -1,6 +1,6 @@
 <script lang="ts">
   import { page } from '$app/state';
-  import { at } from '#lib/paths.ts';
+  import { at, linkable } from '#lib/paths.ts';
   import type { Slide, Tone } from '#lib/server/recaps/types.ts';
   import { recapHref } from '#lib/recapsUrl.ts';
   import CoffeeName from '#lib/components/CoffeeName.svelte';
@@ -40,7 +40,7 @@
   {#if slide.traits}
     <ul class="traits">{#each slide.traits as t (t.label)}<li><b>{t.value}</b> {t.label}</li>{/each}</ul>
   {/if}
-  {#if !cover}<a class="more" href={at(home, slide.link.href)} aria-label="See more in {slide.link.section}">{slide.link.section} <span aria-hidden="true">→</span></a>{/if}
+  {#if !cover && linkable(page.data.visible, slide.link.href)}<a class="more" href={at(home, slide.link.href)} aria-label="See more in {slide.link.section}">{slide.link.section} <span aria-hidden="true">→</span></a>{/if}
 {/snippet}
 
 {#if tile}

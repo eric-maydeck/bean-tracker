@@ -23,6 +23,8 @@
 </script>
 
 <script lang="ts">
+  import { page } from '$app/state';
+  import { linkable } from '#lib/paths.ts';
   import { formatDate } from '#lib/formatDate.ts';
   import { unitGap } from '#lib/unitGap.ts';
   import { labelTip } from '#lib/components/labelTip.ts';
@@ -361,7 +363,7 @@
           <span class="dlabel">{g.label}</span>
           <ol>
             {#each g.items as it, k (k)}
-              <li><span class="dname">{#if it.href}<a href={link(it.href)}><CoffeeName text={it.name} /></a>{:else}<CoffeeName text={it.name} />{/if}</span>{#if it.value}<span class="dval"><CoffeeName text={it.value} /></span>{/if}</li>
+              <li><span class="dname">{#if it.href && linkable(page.data.visible, it.href)}<a href={link(it.href)}><CoffeeName text={it.name} /></a>{:else}<CoffeeName text={it.name} />{/if}</span>{#if it.value}<span class="dval"><CoffeeName text={it.value} /></span>{/if}</li>
             {/each}
           </ol>
         </div>
@@ -388,7 +390,7 @@
           <div class="hl-top">{@render badge(f, `g-${i}`)}</div>
           {@render visual(f)}
           {#if f.body}<span class="hl-line wrap body"><CoffeeName text={f.body} /></span>{/if}
-          <span class="hl-line wrap sample">{f.sample}{#if f.href}{' · '}<a href={link(f.href)}>Data</a>{/if}</span>
+          <span class="hl-line wrap sample">{f.sample}{#if f.href && linkable(page.data.visible, f.href)}{' · '}<a href={link(f.href)}>Data</a>{/if}</span>
           <TileCaption href="#{id}" label={f.headline} head={head(f)} />
           <div class="mode-tip" id="full-{id}" popover onbeforetoggle={placeTip}><TipBody tip={{ title: f.headline, points: f.sides?.length === 2 ? f.sides.map((s) => [s.label, s.value]) : undefined, lines: [f.body, f.caveat].filter((x): x is string => !!x) }} /></div>
         </div>
@@ -436,7 +438,7 @@
             {#if f.whole && wholeKeys.length}<WholeNote keys={wholeKeys} cls="muted" />{/if}
             <div class="story-foot">
               <span class="muted">{f.sample}</span>
-              {#if f.href}<a href={link(f.href)}>See the data →</a>{/if}
+              {#if f.href && linkable(page.data.visible, f.href)}<a href={link(f.href)}>See the data →</a>{/if}
             </div>
           </article>
         {/each}
@@ -464,7 +466,7 @@
           <h3 data-head={head(f)}><CoffeeName text={f.headline} /></h3>
           {@render visual(f)}
           {#if f.body}<span class="hl-line wrap">{f.body}</span>{/if}
-          <span class="hl-line wrap">{f.sample}{#if f.href}{' · '}<a href={link(f.href)}>Data</a>{/if}</span>
+          <span class="hl-line wrap">{f.sample}{#if f.href && linkable(page.data.visible, f.href)}{' · '}<a href={link(f.href)}>Data</a>{/if}</span>
         </div>
       {/each}
     </div>

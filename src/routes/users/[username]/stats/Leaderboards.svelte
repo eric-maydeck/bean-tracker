@@ -16,6 +16,8 @@
 </script>
 
 <script lang="ts">
+  import { page } from '$app/state';
+  import { linkable } from '#lib/paths.ts';
   import WholeNote from './WholeNote.svelte';
   import HeadingAnchor from '#lib/components/HeadingAnchor.svelte';
   import { bottomInView } from '#lib/scrollToBottom.ts';
@@ -305,7 +307,7 @@
       <p class="like-note">{#if b === 'varieties'}{rank === 'spend' || rank === 'ppg' ? 'A bag counts' : 'A brew counts'} toward each of its coffee's varieties.{' '}{/if}{c.with} of {c.of} bags{rank === 'spend' || rank === 'ppg' ? ' bought' : ''} have a {b === 'varieties' ? 'variety' : 'producer'}.</p>
     {/if}
     <div class="board-body" class:time={view === 'time'}>
-      {#if b === 'origins' && rows.length}<div class="board-map"><WorldMap rows={rows.map((r) => ({ ...r, href: r.href && link(r.href) }))} {rank} valueText={(v) => fmt(v, whole)} valueLabel={RANK_LABEL[rank]} /></div>{/if}
+      {#if b === 'origins' && rows.length}<div class="board-map"><WorldMap rows={rows.map((r) => ({ ...r, href: r.href && linkable(page.data.visible, r.href) ? link(r.href) : undefined }))} {rank} valueText={(v) => fmt(v, whole)} valueLabel={RANK_LABEL[rank]} /></div>{/if}
       {#if unranked(b)}
         <p class="board-note fill">Not ranked by {RANK_LABEL[rank]}: it's per bag.</p>
       {:else if !rows.length}
@@ -340,7 +342,7 @@
               <span class="who">
                 <!-- Only the coffees board's labels are coffee names (the others: roasters, origins, gear…). -->
                 {#snippet who()}{#if b === 'coffees'}<CoffeeName name={r.label} />{:else}{r.label}{/if}{/snippet}
-                {#if r.href}<a href={link(r.href)}>{@render who()}</a>{:else}<span class="name">{@render who()}</span>{/if}
+                {#if r.href && linkable(page.data.visible, r.href)}<a href={link(r.href)}>{@render who()}</a>{:else}<span class="name">{@render who()}</span>{/if}
 
                 <span class="who-line"><small>{detail(r, costWhole)}</small>{#if r.sample?.small}<SampleNote s={r.sample} />{/if}</span>
                 <!-- Under rank=like the value already is this gap. -->
