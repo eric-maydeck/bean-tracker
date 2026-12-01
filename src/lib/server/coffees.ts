@@ -7,7 +7,7 @@ import { hostMatchesRoaster } from '../imageSuggest.ts';
 import { localToday } from './localToday.ts';
 import { formatOriginField } from '../originFormat.ts';
 import { formatLocked } from './standards.ts';
-import { currentAccountId, isOwner } from './db.ts';
+import { currentAccountId, imgBase, isOwner } from './db.ts';
 import { getSharedDb } from './sharedDb.ts';
 
 export interface NewCoffeeInput extends CoffeeOriginFields {
@@ -44,10 +44,11 @@ const ORDER_BY_NAME = `ORDER BY c.roaster COLLATE NOCASE, c.coffee_name COLLATE 
 // the roaster default), from image_fills; NULL until computed.
 // image_copy: that same image's local copy (image_copies), else NULL; a coffee's
 // own image never borrows the roaster's copy.
-const LIST_SELECT = `SELECT c.*, ri.image_url AS roaster_image_url, f.fill AS image_fill,
+// The image prefix is inlined: usernames match [a-z0-9_-] (never a quote), so it is not injectable.
+const listSelect = () => `SELECT c.*, ri.image_url AS roaster_image_url, f.fill AS image_fill,
   CASE WHEN NULLIF(c.image_url, '') IS NOT NULL
-    THEN (SELECT '/img/coffees/' || ic.file FROM image_copies ic WHERE ic.url = c.image_url AND ic.kind = 'coffees')
-    ELSE (SELECT '/img/roasters/' || ic.file FROM image_copies ic WHERE ic.url = ri.image_url AND ic.kind = 'roasters')
+    THEN (SELECT '${imgBase()}/coffees/' || ic.file FROM image_copies ic WHERE ic.url = c.image_url AND ic.kind = 'coffees')
+    ELSE (SELECT '${imgBase()}/roasters/' || ic.file FROM image_copies ic WHERE ic.url = ri.image_url AND ic.kind = 'roasters')
   END AS image_copy,
   EXISTS (SELECT 1 FROM beanconqueror_beans b WHERE b.coffee_id = c.id) AS in_bean_conqueror,
   CASE WHEN c.status = 'open' THEN MAX(0, ROUND((
@@ -58,19 +59,19 @@ const LIST_SELECT = `SELECT c.*, ri.image_url AS roaster_image_url, f.fill AS im
   LEFT JOIN image_fills f ON f.url = COALESCE(NULLIF(c.image_url, ''), ri.image_url)`;
 
 export function getBacklogCoffees(db: DatabaseSync): CoffeeRow[] {
-  return db.prepare(`${LIST_SELECT} WHERE c.status = 'backlog' ${ORDER_BY_NAME}`).all() as unknown as CoffeeRow[];
+  return db.prepare(`${listSelect()} WHERE c.status = 'backlog' ${ORDER_BY_NAME}`).all() as unknown as CoffeeRow[];
 }
 
 export function getOpenCoffees(db: DatabaseSync): CoffeeRow[] {
-  return db.prepare(`${LIST_SELECT} WHERE c.status = 'open' ${ORDER_BY_NAME}`).all() as unknown as CoffeeRow[];
+  return db.prepare(`${listSelect()} WHERE c.status = 'open' ${ORDER_BY_NAME}`).all() as unknown as CoffeeRow[];
 }
 
 export function getArchivedCoffees(db: DatabaseSync): CoffeeRow[] {
-  return db.prepare(`${LIST_SELECT} WHERE c.status = 'archive' ${ORDER_BY_NAME}`).all() as unknown as CoffeeRow[];
+  return db.prepare(`${listSelect()} WHERE c.status = 'archive' ${ORDER_BY_NAME}`).all() as unknown as CoffeeRow[];
 }
 
 export function getNonArchivedCoffees(db: DatabaseSync): CoffeeRow[] {
-  return db.prepare(`${LIST_SELECT} WHERE c.status != 'archive' ${ORDER_BY_NAME}`).all() as unknown as CoffeeRow[];
+  return db.prepare(`${listSelect()} WHERE c.status != 'archive' ${ORDER_BY_NAME}`).all() as unknown as CoffeeRow[];
 }
 
 const DISTINCT_VALUE_COLUMNS = ['roaster', 'origin', 'processing'] as const;
@@ -105,7 +106,7 @@ export function getCoffeeById(db: DatabaseSync, id: number): CoffeeRow | undefin
 }
 
 export function getCoffeeBySlug(db: DatabaseSync, slug: string): CoffeeRow | undefined {
-  return db.prepare(`${LIST_SELECT} WHERE c.slug = ?`).get(slug) as CoffeeRow | undefined;
+  return db.prepare(`${listSelect()} WHERE c.slug = ?`).get(slug) as CoffeeRow | undefined;
 }
 
 export function getRedirectSlug(db: DatabaseSync, oldSlug: string): string | undefined {

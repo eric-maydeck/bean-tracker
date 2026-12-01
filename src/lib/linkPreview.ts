@@ -27,7 +27,7 @@ export type Thumb =
 // `coffee`: a coffee's card layout (name from the top, roaster at the bottom), with its saved photo on the right when there is one
 // (a local /img/ copy only, never a remote URL) on its backdrop fill.
 export interface Card { big: string; label: string; timeline?: ChartTimeline; thumb?: Thumb; coffee?: { photo?: { src: string; fill: string } } }
-export const PHOTO_RE = /^\/img\/(coffees|roasters|gear)\/[0-9a-f]{64}\.webp$/;
+export const PHOTO_RE = /^(?:\/users\/[a-z0-9_-]{3,30})?\/img\/(coffees|roasters|gear)\/[0-9a-f]{64}\.webp$/;
 export interface Preview { title: string; description: string; image?: { src: string; alt: string } | null; card?: Card }
 
 // "Stats: Roasters" -> big "Roasters", label "Stats"; a title without "Page: " is big alone.

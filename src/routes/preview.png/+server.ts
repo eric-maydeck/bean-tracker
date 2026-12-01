@@ -3,6 +3,8 @@ import type { RequestHandler } from './$types';
 import { cardPng, cardSvg, PHOTO_H, PHOTO_W } from '#lib/server/recaps/card.ts';
 import { verifyCard } from '#lib/server/previewCard.ts';
 import { readCopy, type CopyKind } from '#lib/server/imageCopies.ts';
+import { findByUsername } from '#lib/server/accounts.ts';
+import { getSharedDb } from '#lib/server/sharedDb.ts';
 import sharp from 'sharp';
 
 // The link-preview image for pages that pass none (PreviewMeta): the page's own text, signed into the URL.
@@ -17,7 +19,9 @@ export const GET: RequestHandler = async ({ url }) => {
   if (!png) {
     // A coffee's saved photo: the local copy (PHOTO_RE-checked, so a path under the images folder); gone from disk, the card without it.
     const p = card.coffee?.photo;
-    const photo = p && await readCopy(...(p.src.slice('/img/'.length).split('/') as [CopyKind, string]))
+    // Src is /img/<kind>/<file> or /users/<name>/img/<kind>/<file> (that account's folder, then the shared one).
+    const [, name, kind, file] = p?.src.match(/^(?:\/users\/([^/]+))?\/img\/([^/]+)\/([^/]+)$/) ?? [];
+    const photo = p && await readCopy(kind as CopyKind, file, name ? findByUsername(getSharedDb(), name)?.id : undefined)
       .then((b) => sharp(b).resize(PHOTO_W, PHOTO_H, { fit: 'inside' }).png().toBuffer())
       .then((b) => ({ src: `data:image/png;base64,${b.toString('base64')}`, fill: p.fill }), () => undefined);
     png = await cardPng(await cardSvg({ ...card, coffee: card.coffee && { photo }, year: 0, cover: true, page: true }));

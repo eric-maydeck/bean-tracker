@@ -389,6 +389,13 @@ export function ownerId(): number {
   return row.id;
 }
 
+// Where this account's image URLs live: /users/<name>/img (falls back to the shared folder), or /img with no account.
+export function imgBase(): string {
+  const id = currentAccount()?.id;
+  const r = id && getSharedDb().prepare(`SELECT username FROM accounts WHERE id = ?`).get(id) as { username: string } | undefined;
+  return r ? `/users/${r.username}/img` : '/img';
+}
+
 export const isOwner = (id: number): boolean => getSharedDb().prepare(`SELECT 1 FROM accounts WHERE id = ? AND role = 'owner'`).get(id) !== undefined;
 
 // Where curated defaults (roaster images, gear details, websites, image copies) are written: the owner edits the

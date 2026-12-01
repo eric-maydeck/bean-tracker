@@ -20,8 +20,7 @@ export const sharedImagesRoot = (): string => join(dataDir(), 'images');
 export const accountImagesRoot = (id: number): string => join(accountDir(id), 'images');
 
 // A stored copy's bytes: the current account's folder, then the shared one. Throws when neither has it.
-export async function readCopy(kind: CopyKind, file: string): Promise<Buffer> {
-  const id = currentAccount()?.id;
+export async function readCopy(kind: CopyKind, file: string, id: number | undefined = currentAccount()?.id): Promise<Buffer> {
   for (const root of id ? [accountImagesRoot(id), sharedImagesRoot()] : [sharedImagesRoot()])
     try { return await readFile(copyPath(root, kind, file)); } catch { /* try the next folder */ }
   throw new Error('no such copy');
