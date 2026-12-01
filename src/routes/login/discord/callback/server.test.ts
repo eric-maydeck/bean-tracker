@@ -8,7 +8,7 @@ import { getSharedDb, resetSharedDbForTests, setSetting } from '#lib/server/shar
 import { readSigned, signValue } from '#lib/server/signedCookie.ts';
 import { GET } from './+server';
 
-type Oauth = { state: string; verifier: string; intent: string; redirectTo: string };
+type Oauth = { state: string; verifier: string; intent: string; redirectTo: string; accountId?: number };
 const oauth = (o: Partial<Oauth> = {}): Oauth => ({ state: 'st', verifier: 'ver', intent: 'signin', redirectTo: '/stats', ...o });
 
 let fetchMock: ReturnType<typeof vi.fn>;
@@ -100,7 +100,7 @@ describe('GET /login/discord/callback', () => {
 
   it('link sets discordId on the signed-in account', async () => {
     const a = mk('amy');
-    const { result } = await run({ cookie: oauth({ intent: 'link' }), locals: { account: a } });
+    const { result } = await run({ cookie: oauth({ intent: 'link', accountId: a.id }), locals: { account: a } });
     expect(result).toMatchObject({ location: '/account?discord=linked' });
     expect(getAccount(getSharedDb(), a.id)!.discordId).toBe('777');
   });
@@ -108,9 +108,18 @@ describe('GET /login/discord/callback', () => {
   it('link conflict: the id belongs to another account', async () => {
     mk('bob', '777');
     const a = mk('amy');
-    const { result } = await run({ cookie: oauth({ intent: 'link' }), locals: { account: a } });
+    const { result } = await run({ cookie: oauth({ intent: 'link', accountId: a.id }), locals: { account: a } });
     expect(result).toMatchObject({ location: '/account?discord=taken' });
     expect(getAccount(getSharedDb(), a.id)!.discordId).toBeNull();
+  });
+
+  it('a link started by one account is not completed by another', async () => {
+    const a = mk('amy');
+    const b = mk('ben');
+    const { result } = await run({ cookie: oauth({ intent: 'link', accountId: a.id }), locals: { account: b } });
+    expect(result).toMatchObject({ location: '/account?discord=failed' });
+    expect(getAccount(getSharedDb(), a.id)!.discordId).toBeNull();
+    expect(getAccount(getSharedDb(), b.id)!.discordId).toBeNull();
   });
 
   it('link without a session goes to /login', async () => {

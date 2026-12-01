@@ -65,5 +65,6 @@ describe('GET /login/discord', () => {
     expect(old.jar.has('bt_oauth')).toBe(false);
     const fresh = await run('intent=link', { account: { id: 1 }, sessionId: recent(60_000) });
     expect((fresh.result as { location: string }).location).toContain('discord.com');
+    expect(readSigned<{ accountId: number }>(fresh.jar.get('bt_oauth'))!.accountId).toBe(1);
   });
 });
