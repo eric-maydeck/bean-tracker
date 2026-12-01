@@ -68,8 +68,9 @@ export const load: PageServerLoad = ({ locals, url }) => {
   const security = securityData(locals, url);
   if (!locals.isAdmin) return { owner: false as const, security };
   const db = getDb();
+  const { owner } = ownerAccount();
   // Without ORIGIN, adapter-node builds url.origin from the Host header, so each domain shows its own URL.
-  return { owner: true as const, security, status: uploadStatus(db), recipes: { saved: listRecipes(db).length, groups: discoverGroups(db).length }, lastImportedAt: lastImportedAt(db), doses: getBrewDoses(db), ratios: getBrewRatios(db), uploadUrl: url.origin + '/', username: ownerAccount().owner?.username ?? null, hasUploadKey: !!ownerAccount().owner?.uploadKeyHash,
+  return { owner: true as const, security, status: uploadStatus(db), recipes: { saved: listRecipes(db).length, groups: discoverGroups(db).length }, lastImportedAt: lastImportedAt(db), doses: getBrewDoses(db), ratios: getBrewRatios(db), uploadUrl: url.origin + '/', username: owner?.username ?? null, hasUploadKey: !!owner?.uploadKeyHash,
     householdSize: getHouseholdSize(db),
     settings: { brewingZone: getBrewingZone(db), displayZone: getDisplayZone(db), dateFormat: getDateFormat(db), defaultCaffeine: getDefaultCaffeine(db) },
     zones: timeZones(getBrewingZone(db), getDisplayZone(db)), // a stored zone Node doesn't list still shows
@@ -115,12 +116,14 @@ export const actions: Actions = {
   },
   removePassword: ({ locals }) => {
     const a = me(locals);
+    if (!isRecentSignIn(getSharedDb(), locals.sessionId)) return bad(REAUTH_MESSAGE);
     if (!a.discordId) return bad('Link Discord before removing the password');
     updateAccount(getSharedDb(), a.id, { passwordHash: null });
     return { secDone: 'Password removed' };
   },
   unlinkDiscord: ({ locals }) => {
     const a = me(locals);
+    if (!isRecentSignIn(getSharedDb(), locals.sessionId)) return bad(REAUTH_MESSAGE);
     if (!a.passwordHash) return bad('Set a password before unlinking Discord');
     updateAccount(getSharedDb(), a.id, { discordId: null });
     return { secDone: 'Discord unlinked' };

@@ -339,14 +339,28 @@ describe('account security block', () => {
 
   it('unlink refused without a password; remove password refused without Discord', async () => {
     const d = mkAccount('user', { discord: true }), p = mkAccount('user', { password: true });
-    expect(await actions.unlinkDiscord(ev(d, null))).toMatchObject({ status: 400 });
-    expect(await actions.removePassword(ev(p, null))).toMatchObject({ status: 400 });
+    const fresh = (a: { id: number }) => mkSession(a.id, undefined, Date.now() - 60_000);
+    expect(await actions.unlinkDiscord(ev(d, fresh(d)))).toMatchObject({ status: 400 });
+    expect(await actions.removePassword(ev(p, fresh(p)))).toMatchObject({ status: 400 });
     expect(getAccount(shared, d.id)!.discordId).not.toBeNull();
     expect(getAccount(shared, p.id)!.passwordHash).not.toBeNull();
     const both = mkAccount('user', { discord: true, password: true });
-    await actions.removePassword(ev(both, null));
+    await actions.removePassword(ev(both, fresh(both)));
     expect(getAccount(shared, both.id)!.passwordHash).toBeNull();
-    expect(await actions.unlinkDiscord(ev(both, null))).toMatchObject({ status: 400 });
+    expect(await actions.unlinkDiscord(ev(both, fresh(both)))).toMatchObject({ status: 400 });
+  });
+
+  it('removing a password or unlinking Discord needs a recent sign-in', async () => {
+    const REAUTH = { status: 400, data: { sec: 'For your security, sign in again to do this.' } };
+    const both = mkAccount('user', { discord: true, password: true });
+    const old = mkSession(both.id);
+    expect(await actions.removePassword(ev(both, old))).toMatchObject(REAUTH);
+    expect(await actions.unlinkDiscord(ev(both, old))).toMatchObject(REAUTH);
+    expect(getAccount(shared, both.id)).toMatchObject({ discordId: expect.any(String), passwordHash: expect.any(String) });
+    const fresh = mkSession(both.id, undefined, Date.now() - 60_000);
+    expect(await actions.unlinkDiscord(ev(both, fresh))).toMatchObject({ secDone: 'Discord unlinked' });
+    updateAccount(shared, both.id, { discordId: 'd1' });
+    expect(await actions.removePassword(ev(both, fresh))).toMatchObject({ secDone: 'Password removed' });
   });
 
   it('wrong current password refused; right one, 12+ chars typed twice, saves', async () => {

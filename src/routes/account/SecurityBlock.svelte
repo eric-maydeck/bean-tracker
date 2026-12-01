@@ -13,6 +13,8 @@
     linked: 'Discord linked.', taken: 'That Discord account already belongs to another account.', failed: 'Linking Discord failed. Try again.', reauth: 'For your security, sign in again to do this.'
   };
   let editing = $state(false);
+  // The site's destructive-action confirm is the native dialog (as for Delete on coffees).
+  const ask = (message: string) => ({ cancel }: { cancel: () => void }) => { if (!confirm(message)) cancel(); };
 </script>
 
 <section data-row-scope class="chart-panel" data-section="security">
@@ -40,7 +42,7 @@
     <div class="action-buttons">
       <button class="button button-secondary" type="button" onclick={() => (editing = true)}>Change password</button>
       {#if s.discordLinked}
-        <form method="POST" action="?/removePassword" use:enhance><button class="button button-danger" type="submit">Remove password</button></form>
+        <form method="POST" action="?/removePassword" use:enhance={ask('Remove your password? You will sign in with Discord only.')}><button class="button button-danger" type="submit">Remove password</button></form>
       {/if}
     </div>
   {/if}
@@ -49,7 +51,7 @@
   {#if s.discordLinked}
     <p class="text-muted">Discord is linked.{#if !s.hasPassword} Set a password to be able to unlink it.{/if}</p>
     {#if s.hasPassword}
-      <form method="POST" action="?/unlinkDiscord" use:enhance><button class="button button-danger" type="submit">Unlink Discord</button></form>
+      <form method="POST" action="?/unlinkDiscord" use:enhance={ask('Unlink Discord? You will sign in with your password only.')}><button class="button button-danger" type="submit">Unlink Discord</button></form>
     {/if}
   {:else if s.discordConfigured}
     <p class="text-muted">Link Discord to sign in with one click.</p>
@@ -89,7 +91,7 @@
       </li>
     {/each}
   </ul>
-  <form method="POST" action="?/signOutEverywhere"><button class="button button-danger" type="submit">Sign out everywhere</button></form>
+  <form method="POST" action="?/signOutEverywhere" use:enhance={ask('Sign out of every device, including this one?')}><button class="button button-danger" type="submit">Sign out everywhere</button></form>
 </section>
 
 <style>
@@ -100,7 +102,7 @@
   .action-buttons { margin-top: var(--space-4); }
   .sec-what { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
   .sec-what .text-muted { font-size: 0.85rem; }
-  .sec-devices .button, .action-buttons .button, section > .button, .sec-form .button, section > form .button { min-height: 44px; margin: 0; display: inline-flex; align-items: center; }
-  p.badge { white-space: normal; max-width: 100%; border-radius: var(--radius); padding: 0.3rem 0.8rem; }
+  .sec-devices .button, .action-buttons .button, section > .button, .sec-form .button, section > form .button { min-height: 44px; display: inline-flex; align-items: center; } /* the shared .button has no 44px floor */
+  p.badge { white-space: normal; max-width: 100%; }
   .sec-what .badge { align-self: flex-start; }
 </style>
