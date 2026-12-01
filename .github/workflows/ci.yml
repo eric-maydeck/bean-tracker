@@ -84,8 +84,8 @@ jobs:
     # Official image ships Firefox and its system libraries: no apt installs from flaky Ubuntu mirrors. Tag must match @playwright/test (conventions.test.ts).
     container:
       image: mcr.microsoft.com/playwright:v1.64.1-noble@sha256:2f05f8a734509a7b3f26a912639488ee08f58a7b292d14d62271bcff9038768f # v1.64.1-noble
-      env:
-        HOME: /root
+      # Non-root, as Playwright's GitHub Actions docs say: Firefox's sandbox can't create a user namespace as root here.
+      options: --user 1001
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -139,8 +139,8 @@ jobs:
     # Official image ships Firefox and its system libraries: no apt installs from flaky Ubuntu mirrors. Tag must match @playwright/test (conventions.test.ts).
     container:
       image: mcr.microsoft.com/playwright:v1.64.1-noble@sha256:2f05f8a734509a7b3f26a912639488ee08f58a7b292d14d62271bcff9038768f # v1.64.1-noble
-      env:
-        HOME: /root
+      # Non-root, as Playwright's GitHub Actions docs say: Firefox's sandbox can't create a user namespace as root here.
+      options: --user 1001
     timeout-minutes: 60
     strategy:
       fail-fast: false
