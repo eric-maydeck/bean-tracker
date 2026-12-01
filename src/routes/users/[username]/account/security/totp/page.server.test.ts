@@ -13,7 +13,7 @@ import { base32Decode, base32Encode, currentStep, totpAt } from '#lib/server/tot
 const ev = (jar: Map<string, string>, id: number) =>
   ({
     params: { username: "x" },
-    locals: { account: { id, username: `u${id}` } },
+    locals: { account: { id, username: `u${id}` }, canEdit: true },
     cookies: { get: (k: string) => jar.get(k), set: (k: string, v: string) => void jar.set(k, v), delete: (k: string) => void jar.delete(k) }
   }) as never;
 const loadAs = (jar: Map<string, string>, id: number, next?: string) =>
@@ -26,6 +26,10 @@ const secret = async (jar: Map<string, string>, id: number) => (await loadAs(jar
 beforeEach(() => resetSharedDbForTests());
 
 describe('totp setup secret cookie', () => {
+  it("another account's url sends you to your own setup page", async () => {
+    const e = { ...(ev(new Map(), 1) as object), locals: { account: { id: 1, username: 'u1' }, canEdit: false }, url: new URL('http://x/users/b/account/security/totp?next=%2Fx') };
+    await expect((load as (e: unknown) => Promise<unknown>)(e)).rejects.toMatchObject({ status: 303, location: '/users/u1/account/security/totp?next=%2Fx' });
+  });
   it('is reused by the same account', async () => {
     const jar = new Map<string, string>();
     expect(await secret(jar, 1)).toBe(await secret(jar, 1));

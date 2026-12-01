@@ -25,6 +25,7 @@ function secretFor(cookies: Jar, accountId: number): string {
 export const load: PageServerLoad = async ({ locals, cookies, url, params }) => {
   params.username; // rerun when the account in the url changes
   if (!locals.account) redirect(303, '/login');
+  if (!locals.canEdit) redirect(303, `/users/${locals.account.username}/account/security/totp${url.search}`); // your own setup lives under your own url
   const secret = secretFor(cookies, locals.account.id);
   const uri = otpauthUri(locals.account.username, secret);
   // A QR so a phone can scan the key off a laptop screen.

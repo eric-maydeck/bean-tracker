@@ -144,10 +144,11 @@ describe('handle: sessions', () => {
     }
   });
 
-  it('old /account goes to the signed-in account\'s own page; signed out it goes to the owner', async () => {
+  it('old /account goes to the signed-in account\'s own page (never a cached 301); signed out it goes to login', async () => {
     const mine = await go('/account/security?x=1', { cookies: await asCookie('user') });
-    expect([mine.res.status, mine.res.headers.get('location')]).toEqual([301, '/users/u-user/account/security?x=1']);
-    expect((await go('/account')).res.headers.get('location')).toBe('/users/u-owner/account');
+    expect([mine.res.status, mine.res.headers.get('location')]).toEqual([302, '/users/u-user/account/security?x=1']);
+    const out = (await go('/account?x=1')).res;
+    expect([out.status, out.headers.get('location')]).toEqual([303, '/login?redirectTo=%2Faccount%3Fx%3D1']);
   });
 
   it('a POST to an old path is 308, then hits the write gate, never writing as the owner', async () => {

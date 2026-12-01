@@ -111,8 +111,16 @@ export const handle: Handle = async ({ event, resolve }) => {
     if (!READ.includes(event.request.method) && !event.locals.canEdit) return refuse(event, 'Sign in as this account to make changes');
     accountId = found.id;
   } else {
-    // Old /account(/...) is the signed-in user's own; signed out, the owner redirect sends the visitor to login.
-    const to = legacyTarget(pathname, event.url.search, /^\/account(\/|$)/.test(pathname) && event.locals.account ? event.locals.account.username : ownerUsername(shared));
+    // Old /account(/...) depends on who is signed in, so it never gets a cacheable 301: signed in → your own (302/307),
+    // signed out → login, which comes back here after sign-in.
+    if (/^\/account(\/|$)/.test(pathname)) {
+      const me = event.locals.account;
+      if (!me) return secured(new Response(null, { status: 303, headers: { location: `/login?redirectTo=${encodeURIComponent(pathname + event.url.search)}` } }));
+      const to = legacyTarget(pathname, event.url.search, me.username)!;
+      const location = encode(to.slice(0, to.length - event.url.search.length)) + event.url.search;
+      return secured(new Response(null, { status: READ.includes(event.request.method) ? 302 : 307, headers: { location } }));
+    }
+    const to = legacyTarget(pathname, event.url.search, ownerUsername(shared));
     if (to) return moved(event, encode(to.slice(0, to.length - event.url.search.length)) + event.url.search);
     // Bean Conqueror's calls name their account in the Basic username; the route still checks the key.
     if (UPLOAD_PATHS.includes(pathname)) {
