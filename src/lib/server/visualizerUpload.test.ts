@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -6,6 +6,8 @@ import { createDb } from './db';
 import { importBeanConquerorData } from './beanconqueror';
 import { compactFlow } from './bcFlow';
 import { hashPassword } from './auth';
+import { getSharedDb, resetSharedDbForTests } from './sharedDb';
+import { createAccount, findByUsername, newToken, updateAccount } from './accounts';
 import {
   verifyUploadAuth,
   parseShot,
@@ -110,37 +112,58 @@ describe('parseShot', () => {
 });
 
 describe('verifyUploadAuth', () => {
-  const saved = process.env.ADMIN_PASSWORD_HASH;
-  afterEach(() => {
-    if (saved === undefined) delete process.env.ADMIN_PASSWORD_HASH;
-    else process.env.ADMIN_PASSWORD_HASH = saved;
+  let key: string;
+  beforeEach(() => {
+    process.env.DB_PATH = ':memory:';
+    resetSharedDbForTests();
+    const db = getSharedDb();
+    createAccount(db, { username: 'eric', role: 'owner', passwordHash: hashPassword('sign-in-pw') });
+    key = setKey('eric');
+  });
+  const setKey = (name: string) => {
+    const db = getSharedDb();
+    const t = newToken();
+    updateAccount(db, findByUsername(db, name)!.id, { uploadKeyHash: t.hash });
+    return t.token;
+  };
+
+  it('right username and key accepted', async () => {
+    expect(await verifyUploadAuth(basic('eric', key))).toBe(true);
+    expect(await verifyUploadAuth(basic('ERIC', key))).toBe(true);
+    expect(await verifyUploadAuth(basic('u', key).replace('Basic', 'basic'))).toBe(false);
   });
 
-  it('is false when no sign-in password is configured', async () => {
-    delete process.env.ADMIN_PASSWORD_HASH;
-    expect(await verifyUploadAuth(basic('bean-tracker', 'x'))).toBe(false);
-  });
-
-  it('accepts any username with the sign-in password, rejects the rest', async () => {
-    const pw = 'sign-in-pw';
-    process.env.ADMIN_PASSWORD_HASH = hashPassword(pw);
-    expect(await verifyUploadAuth(basic('bean-tracker', pw))).toBe(true);
-    expect(await verifyUploadAuth(basic('anyone', pw))).toBe(true);
-    expect(await verifyUploadAuth(basic('anyone', pw))).toBe(true); // memo hit
-    expect(await verifyUploadAuth(basic('bean-tracker', 'wrong'))).toBe(false);
+  it('wrong key, other username, disabled owner, non-owner account, malformed header → false', async () => {
+    const db = getSharedDb();
+    expect(await verifyUploadAuth(basic('eric', 'wrong'))).toBe(false);
+    expect(await verifyUploadAuth(basic('eric', ''))).toBe(false);
+    expect(await verifyUploadAuth(basic('nobody', key))).toBe(false);
+    createAccount(db, { username: 'sam', role: 'admin' });
+    expect(await verifyUploadAuth(basic('sam', setKey('sam')))).toBe(false);
     expect(await verifyUploadAuth('Basic !!!')).toBe(false);
     expect(await verifyUploadAuth('Basic ' + Buffer.from('nocolon').toString('base64'))).toBe(false);
-    expect(await verifyUploadAuth(basic('u', pw).replace('Basic', 'basic'))).toBe(true);
-    expect(await verifyUploadAuth(basic('u', ''))).toBe(false);
-    expect(await verifyUploadAuth('Bearer ' + pw)).toBe(false);
+    expect(await verifyUploadAuth('Bearer ' + key)).toBe(false);
     expect(await verifyUploadAuth(null)).toBe(false);
+    updateAccount(db, findByUsername(db, 'eric')!.id, { status: 'disabled' });
+    expect(await verifyUploadAuth(basic('eric', key))).toBe(false);
   });
 
-  it('a new hash invalidates the old password even after a memoized success', async () => {
-    process.env.ADMIN_PASSWORD_HASH = hashPassword('old');
-    expect(await verifyUploadAuth(basic('u', 'old'))).toBe(true);
-    process.env.ADMIN_PASSWORD_HASH = hashPassword('fresh');
-    expect(await verifyUploadAuth(basic('u', 'old'))).toBe(false);
-    expect(await verifyUploadAuth(basic('u', 'fresh'))).toBe(true);
+  it('an owner with no key set accepts nothing', async () => {
+    const db = getSharedDb();
+    updateAccount(db, findByUsername(db, 'eric')!.id, { uploadKeyHash: null });
+    expect(await verifyUploadAuth(basic('eric', ''))).toBe(false);
+    expect(await verifyUploadAuth(basic('eric', 'x'))).toBe(false);
+  });
+
+  it('the admin password no longer works', async () => {
+    process.env.ADMIN_PASSWORD_HASH = hashPassword('sign-in-pw');
+    expect(await verifyUploadAuth(basic('eric', 'sign-in-pw'))).toBe(false);
+    delete process.env.ADMIN_PASSWORD_HASH;
+  });
+
+  it('regenerating invalidates the old key', async () => {
+    const fresh = setKey('eric');
+    expect(await verifyUploadAuth(basic('eric', key))).toBe(false);
+    expect(await verifyUploadAuth(basic('eric', fresh))).toBe(true);
   });
 });

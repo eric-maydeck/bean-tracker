@@ -1,0 +1,91 @@
+import type { DatabaseSync } from 'node:sqlite';
+import { createHash, randomBytes } from 'node:crypto';
+import { getSharedDb, type Role } from './sharedDb.ts';
+
+export type { Role };
+export type Account = {
+  id: number;
+  username: string;
+  displayName: string | null;
+  role: Role;
+  status: 'active' | 'disabled';
+  discordId: string | null;
+  passwordHash: string | null;
+  totpSecret: string | null;
+  totpLastStep: number | null;
+  uploadKeyHash: string | null;
+};
+
+// Every top-level route folder (scripts/conventions.test.ts enforces it) plus the fixed names.
+export const RESERVED_USERNAMES: readonly string[] = [
+  'account', 'admin', 'administrator', 'api', 'coffees', 'csp-report', 'gear', 'help', 'img', 'insights', 'invite',
+  'login', 'logout', 'on-deck', 'owner', 'pick', 'recaps', 'recipes', 'reset', 'root', 'shots', 'signup', 'stats',
+  'subscriptions', 'support', 'users', 'water'
+];
+
+export function usernameProblem(name: string): string | null {
+  if (!/^[a-z0-9_-]{3,30}$/.test(name)) return '3 to 30 characters: lowercase letters, numbers, - and _';
+  if (RESERVED_USERNAMES.includes(name)) return 'That name is reserved';
+  if (findByUsername(getSharedDb(), name)) return 'That name is taken';
+  return null;
+}
+
+export function suggestUsername(discordName: string): string {
+  const s = discordName.toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 30);
+  return s.length >= 3 ? s : `user${randomBytes(3).toString('hex')}`;
+}
+
+export function hashToken(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
+}
+
+export function newToken(): { token: string; hash: string } {
+  const token = randomBytes(32).toString('base64url');
+  return { token, hash: hashToken(token) };
+}
+
+type Row = Record<string, string | number | null>;
+const toAccount = (r: Row | undefined): Account | null =>
+  r ? {
+    id: r.id as number,
+    username: r.username as string,
+    displayName: r.display_name as string | null,
+    role: r.role as Role,
+    status: r.status as Account['status'],
+    discordId: r.discord_id as string | null,
+    passwordHash: r.password_hash as string | null,
+    totpSecret: r.totp_secret as string | null,
+    totpLastStep: r.totp_last_step as number | null,
+    uploadKeyHash: r.upload_key_hash as string | null
+  } : null;
+
+export const getAccount = (db: DatabaseSync, id: number) =>
+  toAccount(db.prepare(`SELECT * FROM accounts WHERE id = ?`).get(id) as Row | undefined);
+export const findByUsername = (db: DatabaseSync, name: string) =>
+  toAccount(db.prepare(`SELECT * FROM accounts WHERE username = ?`).get(name.toLowerCase()) as Row | undefined);
+export const findByDiscordId = (db: DatabaseSync, id: string) =>
+  toAccount(db.prepare(`SELECT * FROM accounts WHERE discord_id = ?`).get(id) as Row | undefined);
+
+export function createAccount(
+  db: DatabaseSync,
+  a: { username: string; displayName?: string | null; role: Role; discordId?: string | null; passwordHash?: string | null }
+): Account {
+  const r = db
+    .prepare(`INSERT INTO accounts (username, display_name, role, discord_id, password_hash, created_at) VALUES (?, ?, ?, ?, ?, ?)`)
+    .run(a.username.toLowerCase(), a.displayName ?? null, a.role, a.discordId ?? null, a.passwordHash ?? null, Date.now());
+  return getAccount(db, Number(r.lastInsertRowid))!;
+}
+
+const COLUMNS = {
+  displayName: 'display_name', discordId: 'discord_id', passwordHash: 'password_hash', totpSecret: 'totp_secret',
+  totpLastStep: 'totp_last_step', uploadKeyHash: 'upload_key_hash', role: 'role', status: 'status'
+} as const;
+
+export function updateAccount(db: DatabaseSync, id: number, patch: Partial<Pick<Account, keyof typeof COLUMNS>>): void {
+  const keys = (Object.keys(patch) as (keyof typeof COLUMNS)[]).filter((k) => k in COLUMNS);
+  if (!keys.length) return;
+  db.prepare(`UPDATE accounts SET ${keys.map((k) => `${COLUMNS[k]} = ?`).join(', ')} WHERE id = ?`).run(
+    ...keys.map((k) => patch[k] ?? null),
+    id
+  );
+}

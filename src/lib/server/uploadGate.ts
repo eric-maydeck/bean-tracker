@@ -7,5 +7,5 @@ export async function uploadGate(request: Request, getClientAddress: () => strin
   if (r.ok) return null;
   return r.reason === 'locked'
     ? Response.json({ error: 'Too many failed uploads; try again later' }, { status: 429 })
-    : Response.json({ error: 'Wrong password' }, { status: 401 });
+    : Response.json({ error: 'Wrong username or key' }, { status: 401 });
 }

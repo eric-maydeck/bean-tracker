@@ -1,44 +1,49 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { dev } from '$app/env';
-import type { Actions } from './$types';
-import {
-  SESSION_COOKIE_NAME,
-  SESSION_DURATION_MS,
-  REMEMBERED_SESSION_DURATION_MS,
-  createSessionCookieValue,
-  safeRedirectTarget
-} from '#lib/server/auth.ts';
+import type { Actions, PageServerLoad } from './$types';
+import { discordConfigured } from '#lib/server/discord.ts';
+import type { Account } from '#lib/server/accounts.ts';
 import { attemptLogin, resolveClientIp } from '#lib/server/loginRateLimit.ts';
+import { endSession, passwordSignIn } from '#lib/server/sessions.ts';
+import { completeSignIn } from '#lib/server/signIn.ts';
+
+export const load: PageServerLoad = ({ url }) => {
+  const d = url.searchParams.get('discord');
+  return {
+    discordEnabled: discordConfigured(),
+    discordError:
+      d === 'none'
+        ? 'No account for this Discord user. Ask for an invite.'
+        : d === 'denied'
+          ? "This Discord account can't sign in here."
+          : d === 'failed'
+            ? 'Discord sign-in failed. Try again.'
+            : null
+  };
+};
 
 export const actions: Actions = {
-  login: async ({ request, cookies, getClientAddress }) => {
-    const formData = await request.formData();
+  login: async (event) => {
+    const formData = await event.request.formData();
+    const username = String(formData.get('username') ?? '');
     const password = String(formData.get('password') ?? '');
-    const remember = formData.get('remember') != null;
-    const ip = resolveClientIp(request, getClientAddress);
-    const result = await attemptLogin(ip, password, process.env.ADMIN_PASSWORD_HASH);
-    if (!result.ok) {
-      if (result.reason === 'locked') {
-        return fail(429, { error: 'Too many attempts. Try again later.' });
-      }
-      return fail(400, { error: 'Incorrect password' });
-    }
-    const durationMs = remember ? REMEMBERED_SESSION_DURATION_MS : SESSION_DURATION_MS;
-    cookies.set(SESSION_COOKIE_NAME, createSessionCookieValue(durationMs), {
-      path: '/',
-      httpOnly: true,
-      sameSite: 'lax',
-      // The app is single-origin and HTTPS-only, so there is no plain-HTTP path
-      // left for a Secure cookie to be silently dropped on. Exception: the local
-      // dev server, which is plain HTTP; browsers only accept a Secure cookie over
-      // HTTP on localhost, so logging in from a phone via the LAN IP silently failed.
-      secure: !dev,
-      maxAge: durationMs / 1000
+    const found: { account?: Account } = {};
+    const result = await attemptLogin(resolveClientIp(event.request, event.getClientAddress), async () => {
+      const a = await passwordSignIn(username, password);
+      if (a) found.account = a;
+      return !!a;
     });
-    redirect(303, safeRedirectTarget(String(formData.get('redirectTo') ?? '')));
+    if (!result.ok) {
+      return result.reason === 'locked'
+        ? fail(429, { error: 'Too many attempts. Try again later.' })
+        : fail(400, { error: 'Incorrect username or password' });
+    }
+    completeSignIn(event, found.account!, 'password', {
+      remember: formData.get('remember') != null,
+      redirectTo: String(formData.get('redirectTo') ?? '')
+    });
   },
-  logout: async ({ cookies }) => {
-    cookies.delete(SESSION_COOKIE_NAME, { path: '/', secure: !dev });
+  logout: async (event) => {
+    endSession(event);
     redirect(303, '/coffees');
   }
 };

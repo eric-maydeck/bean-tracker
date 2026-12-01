@@ -14,7 +14,10 @@
   import { parseAccount } from '#lib/accountUrl.ts';
   import { importSummary } from '#lib/importSummary.ts';
   import { loadChoice, serializeChoice } from '#lib/rememberedChoice.ts';
-  let { data, form } = $props();
+  import SecurityBlock from './SecurityBlock.svelte';
+  let { data: all, form } = $props();
+  // Non-owner accounts get only the security block; the owner-only sections below render behind all.owner.
+  const data = $derived(all as Extract<typeof all, { owner: true }>);
   // A short toast when a dose/ratio add or remove saved, with Undo (the opposite action on the same value).
   const toasting = (say: (v: string) => string, reverse: string): import('$app/forms').SubmitFunction => ({ formData }) => {
     const v = String(formData.get('value') ?? '').trim();
@@ -137,6 +140,9 @@
 
 <h1>Account</h1>
 
+{#if all.security}<SecurityBlock security={all.security} {form} />{/if}
+
+{#if all.owner}
 <div class="acct">
 <div>
 <section data-row-scope class="chart-panel">
@@ -282,7 +288,7 @@
   <ol>
     <li>In Bean Conqueror, open Settings → Visualizer.</li>
     <li>Choose a custom server and enter the URL <code>{data.uploadUrl}</code>.</li>
-    <li>Username: <code>{data.username}</code>. Password: your Bean Tracker sign-in password.</li>
+    <li>Username: <code>{data.username}</code>. Password: your upload key (below).</li>
     <li>Turn on "Upload each brewing automatically".</li>
     <li>Tap "Upload all brews" once to send your past brews.</li>
   </ol>
@@ -290,7 +296,15 @@
     "Upload all" sends only brews Bean Conqueror hasn't uploaded before. If you tried another server first, those brews
     won't be sent again; edit and save a brew to resend it.
   </p>
-  <p class="text-muted">If you change your sign-in password, update it in Bean Conqueror too.</p>
+  {#if form && 'uploadKey' in form && form.uploadKey}
+    <p>Your upload key (shown once): <code>{form.uploadKey}</code></p>
+    <p class="text-muted">Copy it into Bean Conqueror now. Regenerating stops the old key working.</p>
+  {:else if form && 'uploadKeyError' in form && form.uploadKeyError}
+    <p class="badge badge-urgent">{form.uploadKeyError}</p>
+  {/if}
+  <form method="POST" action="?/newUploadKey" use:enhance>
+    <button class="button button-secondary" type="submit">{data.hasUploadKey ? 'Regenerate key' : 'Generate key'}</button>
+  </form>
 </section>
 
 <section data-row-scope class="chart-panel" data-section="household">
@@ -371,8 +385,9 @@
 </section>
 </div>
 </div>
+{/if}
 
-{#if pending}
+{#if all.owner && pending}
   <div class="modal-backdrop">
     <div class="modal bn-confirm" role="dialog" aria-modal="true" aria-labelledby="bn-confirm-title">
       <h2 id="bn-confirm-title">Remove {pending.label}?</h2>

@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { TABS } from '../../src/lib/insightsUrl';
 import { waitReady } from './ready';
+import { EMPTY_RECOVERY, signIn } from './totp';
 
 // Every page route on a brand-new empty database (second webServer in playwright.config.ts): signed out
 // and signed in, nothing may crash or hit the error page. /api, /img, /s and /preview.png are not pages.
@@ -29,9 +30,6 @@ test('every page renders on an empty database, signed out', async ({ page }) => 
 });
 
 test('every page renders on an empty database, signed in', async ({ page }) => {
-  await page.goto('/login');
-  await page.locator('#password').fill('test');
-  await page.locator('#password').press('Enter');
-  await page.waitForURL('**/coffees');
+  await signIn(page, EMPTY_RECOVERY);
   await visitAll(page);
 });

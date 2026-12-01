@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { hashPassword } from './auth';
+import { hashPassword, verifyPassword } from './auth';
 import {
   isLockedOut,
   recordFailedAttempt,
@@ -9,6 +9,8 @@ import {
   resolveClientIp,
   _resetForTests
 } from './loginRateLimit';
+
+const pw = (guess: string, hash: string | undefined) => async () => !!hash && verifyPassword(guess, hash);
 
 beforeEach(() => {
   _resetForTests();
@@ -75,40 +77,40 @@ describe('attemptLogin', () => {
   const hash = hashPassword('correct-password');
 
   it('succeeds with the correct password', async () => {
-    expect(await attemptLogin('9.9.9.9', 'correct-password', hash)).toEqual({ ok: true });
+    expect(await attemptLogin('9.9.9.9', pw('correct-password', hash))).toEqual({ ok: true });
   });
 
-  it('fails with reason "invalid" on an incorrect password, and records a failure', async () => {
-    expect(await attemptLogin('9.9.9.9', 'wrong-password', hash)).toEqual({
+  it('fails with reason "bad" on an incorrect password, and records a failure', async () => {
+    expect(await attemptLogin('9.9.9.9', pw('wrong-password', hash))).toEqual({
       ok: false,
-      reason: 'invalid'
+      reason: 'bad'
     });
-    expect(await attemptLogin('9.9.9.9', 'wrong-password', hash)).toEqual({
+    expect(await attemptLogin('9.9.9.9', pw('wrong-password', hash))).toEqual({
       ok: false,
-      reason: 'invalid'
+      reason: 'bad'
     });
-    for (let i = 0; i < 3; i++) await attemptLogin('9.9.9.9', 'wrong-password', hash);
+    for (let i = 0; i < 3; i++) await attemptLogin('9.9.9.9', pw('wrong-password', hash));
     expect(isLockedOut('9.9.9.9')).toBe(true);
   });
 
   it('fails with reason "locked" once locked out, without needing a correct password check', async () => {
     for (let i = 0; i < 5; i++) recordFailedAttempt('9.9.9.9');
-    expect(await attemptLogin('9.9.9.9', 'correct-password', hash)).toEqual({
+    expect(await attemptLogin('9.9.9.9', pw('correct-password', hash))).toEqual({
       ok: false,
       reason: 'locked'
     });
   });
 
   it('treats a missing stored hash as invalid rather than throwing', async () => {
-    expect(await attemptLogin('9.9.9.9', 'anything', undefined)).toEqual({
+    expect(await attemptLogin('9.9.9.9', pw('anything', undefined))).toEqual({
       ok: false,
-      reason: 'invalid'
+      reason: 'bad'
     });
   });
 
   it('a successful attempt resets the failure count for that IP', async () => {
-    for (let i = 0; i < 4; i++) await attemptLogin('9.9.9.9', 'wrong-password', hash);
-    expect(await attemptLogin('9.9.9.9', 'correct-password', hash)).toEqual({ ok: true });
+    for (let i = 0; i < 4; i++) await attemptLogin('9.9.9.9', pw('wrong-password', hash));
+    expect(await attemptLogin('9.9.9.9', pw('correct-password', hash))).toEqual({ ok: true });
     expect(isLockedOut('9.9.9.9')).toBe(false);
   });
 });
@@ -122,10 +124,10 @@ describe('global failure cap', () => {
     expect(isLockedOut('fresh-ip')).toBe(false);
     fail(1);
     expect(isLockedOut('fresh-ip')).toBe(true);
-    expect(await attemptLogin('fresh-ip', 'correct-password', hash)).toEqual({ ok: false, reason: 'locked' });
+    expect(await attemptLogin('fresh-ip', pw('correct-password', hash))).toEqual({ ok: false, reason: 'locked' });
     vi.advanceTimersByTime(15 * 60 * 1000 + 1);
     expect(isLockedOut('fresh-ip')).toBe(false);
-    expect(await attemptLogin('fresh-ip', 'correct-password', hash)).toEqual({ ok: true });
+    expect(await attemptLogin('fresh-ip', pw('correct-password', hash))).toEqual({ ok: true });
   });
 });
 

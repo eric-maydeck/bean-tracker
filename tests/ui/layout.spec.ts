@@ -4000,10 +4000,7 @@ export const STATES: State[] = [
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await expect(page.getByText('1 brew not on the site yet: import the Bean Conqueror .zip above to add it and its coffee')).toBeVisible();
       await expect(page.getByRole('listitem').filter({ hasText: 'custom server' }).locator('code')).toHaveText(new URL('/', page.url()).href);
-      await expect(page.getByText('Username: bean-tracker. Password: your Bean Tracker sign-in password.')).toBeVisible();
-      // Bean Conqueror's Basic auth takes the sign-in password (the UI tests' is `test`, playwright.config.ts).
-      const basic = 'Basic ' + Buffer.from('x:test').toString('base64');
-      expect((await page.request.get('/api/me', { headers: { Authorization: basic } })).status()).toBe(200);
+      await expect(page.getByText('Username: tester. Password: your upload key (below).')).toBeVisible();
     }
   },
   ...(() => {
@@ -5025,7 +5022,7 @@ export const STATES: State[] = [
       const choose = page.locator('.bq-choose');
       const go = page.getByRole('button', { name: 'Import', exact: true });
       await expect(go).toBeDisabled();
-      for (const el of [choose, go]) expect((await el.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      for (const el of [choose, go]) expect((await el.boundingBox())!.height).toBeGreaterThanOrEqual(43.5); // sub-pixel rounding at DPR 3, as checkLayout allows
       await expect(page.locator('input[name="file"]')).toBeAttached();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     }

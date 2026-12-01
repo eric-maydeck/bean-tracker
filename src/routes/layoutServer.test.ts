@@ -31,6 +31,14 @@ describe('root layout load: site', () => {
     expect(await siteOf('b.test')).toEqual({ contactName: 'B', contactEmail: null, canonical: 'https://a.test' }));
 });
 
+describe('root layout load: signedIn', () => {
+  const run = async (locals: object) =>
+    (await (load as any)({ locals, url: new URL('https://a.test/'), cookies: { get: () => undefined } })) as { signedIn: boolean; isAdmin: boolean };
+  it('a signed-in non-owner is signedIn but not admin', async () =>
+    expect(await run({ isAdmin: false, account: { id: 2, username: 'u', role: 'user' } })).toMatchObject({ signedIn: true, isAdmin: false }));
+  it('signed out is not signedIn', async () => expect(await run({ isAdmin: false, account: null })).toMatchObject({ signedIn: false }));
+});
+
 describe('AiNote footer', () => {
   it('the separator before Contact lives inside the {#if email} block', () => {
     const src = readFileSync('src/lib/components/AiNote.svelte', 'utf8');

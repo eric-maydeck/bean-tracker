@@ -1,11 +1,10 @@
 import { test as setup } from '@playwright/test';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { gotoReady } from './ready';
+import { RECOVERY, signIn } from './totp';
 
 setup('sign in as admin', { tag: '@setup' }, async ({ page }) => {
-  await page.goto('/login');
-  await page.locator('#password').fill('test');
-  await page.locator('#password').press('Enter');
-  await page.waitForURL('**/coffees');
+  await signIn(page);
   await page.context().storageState({ path: '.ui-test/admin.json' });
 });
 
@@ -17,8 +16,13 @@ setup('sign in returns to the page you were on', { tag: '@setup' }, async ({ pag
   const coffee = await page.locator('a[href^="/coffees/"]').first().getAttribute('href');
   await gotoReady(page, coffee!);
   await page.evaluate(() => history.replaceState(history.state, '', `${location.pathname}?from=test`));
+  const codes: string[] = JSON.parse(readFileSync(RECOVERY, 'utf8'));
   await page.locator('nav.site-sidebar').getByRole('link', { name: 'Sign in' }).click();
+  await page.locator('#username').fill('tester');
   await page.locator('#password').fill('test');
   await page.locator('#password').press('Enter');
+  await page.locator('#code').fill(codes.shift()!);
+  writeFileSync(RECOVERY, JSON.stringify(codes));
+  await page.locator('#code').press('Enter');
   await page.waitForURL((url) => url.pathname + url.search === `${coffee}?from=test`);
 });

@@ -1,14 +1,12 @@
-// Bean Conqueror's "custom Visualizer server" upload: password, parsing and storage (plan 2026-10-27-bc-phone-import).
-import { createHash } from 'node:crypto';
+// Bean Conqueror's "custom Visualizer server" upload: key, parsing and storage (plan 2026-10-27-bc-phone-import).
+import { timingSafeEqual } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import { verifyPassword } from './auth';
+import { findByUsername, hashToken } from './accounts';
+import { getSharedDb } from './sharedDb';
 import { compactFlow, type CompactFlow } from './bcFlow';
 import { readBrew } from './pourReadings';
 
 export const MAX_SHOT_BYTES = 5 * 1024 * 1024;
-/** Shown on the page; the server ignores the username. */
-export const UPLOAD_USERNAME = 'bean-tracker';
-
 const LAST_UPLOAD_KEY = 'visualizer_last_upload_at';
 
 const getMeta = (db: DatabaseSync, key: string): string | null =>
@@ -16,24 +14,18 @@ const getMeta = (db: DatabaseSync, key: string): string | null =>
 const setMeta = (db: DatabaseSync, key: string, value: string) =>
   db.prepare(`INSERT INTO app_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`).run(key, value);
 
-// ponytail: one-entry memo of the last good header (sha256), so "Upload all" doesn't pay scrypt 1,330 times; keyed on the hash, so a new hash invalidates it
-let lastGood: string | null = null;
-const memoKey = (header: string, storedHash: string) => createHash('sha256').update(header).update('\0').update(storedHash).digest('hex');
-
-/** The Basic password is the admin sign-in password (ADMIN_PASSWORD_HASH), as for /login; the username is ignored. */
+/** Basic `username:key`: the owner's per-account upload key (one data set until #152, so only the owner may upload). */
 export async function verifyUploadAuth(authorization: string | null): Promise<boolean> {
-  const stored = process.env.ADMIN_PASSWORD_HASH;
-  if (!stored || !authorization) return false;
-  const m = /^Basic (\S+)$/i.exec(authorization);
+  const m = authorization && /^Basic (\S+)$/i.exec(authorization);
   if (!m) return false;
-  const key = memoKey(authorization, stored);
-  if (key === lastGood) return true;
   const decoded = Buffer.from(m[1], 'base64').toString('utf8');
   const i = decoded.indexOf(':');
   if (i < 0) return false;
-  if (!(await verifyPassword(decoded.slice(i + 1), stored))) return false;
-  lastGood = key;
-  return true;
+  const account = findByUsername(getSharedDb(), decoded.slice(0, i));
+  if (!account || account.status !== 'active' || account.role !== 'owner' || !account.uploadKeyHash) return false;
+  const given = Buffer.from(hashToken(decoded.slice(i + 1)));
+  const stored = Buffer.from(account.uploadKeyHash);
+  return given.length === stored.length && timingSafeEqual(given, stored);
 }
 
 export class ShotError extends Error {

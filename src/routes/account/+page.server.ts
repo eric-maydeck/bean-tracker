@@ -1,10 +1,14 @@
-import { fail, redirect } from '@sveltejs/kit';
+import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
 import {
   getDb, getHouseholdSize, lastImportedAt, setHouseholdSize, InvalidHouseholdSizeError, InvalidTimeZoneError, InvalidSettingError,
   getBrewingZone, setBrewingZone, getDisplayZone, setDisplayZone, getDateFormat, setDateFormat, getDefaultCaffeine, setDefaultCaffeine
 } from '#lib/server/db.ts';
-import { requireAdmin } from '#lib/server/auth.ts';
+import { SESSION_COOKIE_NAME, hashPassword, requireAdmin, verifyPassword } from '#lib/server/auth.ts';
+import { attemptLogin, resolveClientIp } from '#lib/server/loginRateLimit.ts';
+import { canTurnOffTotp, clearTrustedDevices, disableTotp, verifyCode } from '#lib/server/mfa.ts';
+import { discordConfigured } from '#lib/server/discord.ts';
+import { cookieOpts, endSession, isRecentSignIn, listSessions, signOutEverywhere, signOutSession } from '#lib/server/sessions.ts';
 import {
   importBeanConquerorData,
   getUnmatchedBeanConquerorBeans,
@@ -25,20 +29,48 @@ import { MAX_UPLOAD_BYTES, parseBeanConquerorJson, readBeanConquerorZip } from '
 import { acceptWaterWarning, importWarnings, unacceptWaterWarning, waterWarnings } from '#lib/server/importWarnings.ts';
 import { queueReadings } from '#lib/server/pourReadings.ts';
 import { discoverGroups, listRecipes } from '#lib/server/recipes.ts';
-import { uploadStatus, UPLOAD_USERNAME } from '#lib/server/visualizerUpload.ts';
+import { uploadStatus } from '#lib/server/visualizerUpload.ts';
+import { getSharedDb, getSetting } from '#lib/server/sharedDb.ts';
+import { findByUsername, getAccount, newToken, updateAccount } from '#lib/server/accounts.ts';
 
 // Matches the "Showing top N of M" treatment elsewhere: a real export can have a couple hundred
 // unmatched beans, and rendering every one buries the rest of the page.
 const UNMATCHED_BEAN_LIMIT = 20;
 
+const ownerAccount = () => {
+  const shared = getSharedDb();
+  const name = getSetting(shared, 'owner_username');
+  return { shared, owner: name ? findByUsername(shared, name) : null };
+};
+
 // The browser's list of zones is not the server's: the page renders this one (UTC is always offered).
 const timeZones = (...extra: string[]) => [...new Set(['UTC', ...Intl.supportedValuesOf('timeZone'), ...extra].filter((z) => z !== 'browser'))];
 
+// The sign-in and security block: any signed-in account sees its own.
+function securityData(locals: App.Locals, url: URL) {
+  const shared = getSharedDb();
+  const a = locals.account && getAccount(shared, locals.account.id);
+  if (!a) return null;
+  const d = url.searchParams.get('discord');
+  return {
+    username: a.username, role: a.role, hasPassword: !!a.passwordHash, discordLinked: !!a.discordId, discordConfigured: discordConfigured(),
+    discord: d === 'linked' || d === 'taken' || d === 'failed' || d === 'reauth' ? (d as 'linked' | 'taken' | 'failed' | 'reauth') : null,
+    totpOn: !!a.totpSecret, canTurnOffTotp: canTurnOffTotp(a),
+    devices: listSessions(shared, a.id).map((s) => ({
+      id: s.id, device: s.device, method: s.method, ip: s.ip, location: s.location,
+      lastSeenAt: new Date(s.lastSeenAt).toISOString(), current: s.id === locals.sessionId
+    }))
+  };
+}
+
 export const load: PageServerLoad = ({ locals, url }) => {
-  if (!locals.isAdmin) redirect(303, '/login?redirectTo=%2Faccount');
+  if (!locals.isAdmin && !locals.account) redirect(303, '/login?redirectTo=%2Faccount');
+  const security = securityData(locals, url);
+  if (!locals.isAdmin) return { owner: false as const, security };
   const db = getDb();
+  const { owner } = ownerAccount();
   // Without ORIGIN, adapter-node builds url.origin from the Host header, so each domain shows its own URL.
-  return { status: uploadStatus(db), recipes: { saved: listRecipes(db).length, groups: discoverGroups(db).length }, lastImportedAt: lastImportedAt(db), doses: getBrewDoses(db), ratios: getBrewRatios(db), uploadUrl: url.origin + '/', username: UPLOAD_USERNAME,
+  return { owner: true as const, security, status: uploadStatus(db), recipes: { saved: listRecipes(db).length, groups: discoverGroups(db).length }, lastImportedAt: lastImportedAt(db), doses: getBrewDoses(db), ratios: getBrewRatios(db), uploadUrl: url.origin + '/', username: owner?.username ?? null, hasUploadKey: !!owner?.uploadKeyHash,
     householdSize: getHouseholdSize(db),
     settings: { brewingZone: getBrewingZone(db), displayZone: getDisplayZone(db), dateFormat: getDateFormat(db), defaultCaffeine: getDefaultCaffeine(db) },
     zones: timeZones(getBrewingZone(db), getDisplayZone(db)), // a stored zone Node doesn't list still shows
@@ -56,7 +88,83 @@ export const load: PageServerLoad = ({ locals, url }) => {
   };
 };
 
+// Security actions work on the signed-in account itself, owner or not.
+function me(locals: App.Locals) {
+  const a = locals.account && getAccount(getSharedDb(), locals.account.id);
+  if (!a) error(401, 'Unauthorized');
+  return a;
+}
+const bad = (sec: string) => fail(400, { sec });
+const MIN_PASSWORD = 12;
+const REAUTH_MESSAGE = 'For your security, sign in again to do this.';
+
 export const actions: Actions = {
+  setPassword: async ({ request, locals, getClientAddress }) => {
+    const a = me(locals);
+    const f = await request.formData();
+    const [current, password, confirm] = ['current', 'password', 'confirm'].map((k) => String(f.get(k) ?? ''));
+    if (a.passwordHash) {
+      const r = await attemptLogin(resolveClientIp(request, getClientAddress), () => verifyPassword(current, a.passwordHash!));
+      if (!r.ok) return r.reason === 'locked' ? fail(429, { sec: 'Too many attempts. Try again later.' }) : bad('Current password is wrong');
+    } else if (!isRecentSignIn(getSharedDb(), locals.sessionId)) return bad(REAUTH_MESSAGE);
+    if (password.length < MIN_PASSWORD) return bad(`Use at least ${MIN_PASSWORD} characters`);
+    if (password !== confirm) return bad('The two passwords differ');
+    const db = getSharedDb();
+    updateAccount(db, a.id, { passwordHash: hashPassword(password) });
+    db.prepare(`DELETE FROM sessions WHERE account_id = ? AND id IS NOT ?`).run(a.id, locals.sessionId);
+    return { secDone: 'Password saved' };
+  },
+  removePassword: ({ locals }) => {
+    const a = me(locals);
+    if (!isRecentSignIn(getSharedDb(), locals.sessionId)) return bad(REAUTH_MESSAGE);
+    if (!a.discordId) return bad('Link Discord before removing the password');
+    updateAccount(getSharedDb(), a.id, { passwordHash: null });
+    return { secDone: 'Password removed' };
+  },
+  unlinkDiscord: ({ locals }) => {
+    const a = me(locals);
+    if (!isRecentSignIn(getSharedDb(), locals.sessionId)) return bad(REAUTH_MESSAGE);
+    if (!a.passwordHash) return bad('Set a password before unlinking Discord');
+    updateAccount(getSharedDb(), a.id, { discordId: null });
+    return { secDone: 'Discord unlinked' };
+  },
+  turnOffTotp: async ({ request, locals, getClientAddress }) => {
+    const a = me(locals);
+    const db = getSharedDb();
+    if (!a.totpSecret) return bad('Two-step sign-in is already off');
+    if (!canTurnOffTotp(a)) return bad('Remove the password before turning off two-step sign-in');
+    const code = String((await request.formData()).get('code') ?? '');
+    const r = await attemptLogin(resolveClientIp(request, getClientAddress), async () => verifyCode(db, a, code));
+    if (!r.ok) return r.reason === 'locked' ? fail(429, { sec: 'Too many attempts. Try again later.' }) : bad('That code did not work');
+    disableTotp(db, a.id);
+    return { secDone: 'Two-step sign-in is off' };
+  },
+  signOutSession: async (event) => {
+    const a = me(event.locals);
+    const id = Number((await event.request.formData()).get('sessionId'));
+    if (id === event.locals.sessionId) {
+      endSession(event);
+      redirect(303, '/login');
+    }
+    signOutSession(getSharedDb(), a.id, id);
+    return { secDone: 'Signed out' };
+  },
+  signOutEverywhere: ({ locals, cookies }) => {
+    const a = me(locals);
+    const db = getSharedDb();
+    signOutEverywhere(db, a.id);
+    clearTrustedDevices(db, a.id);
+    cookies.delete(SESSION_COOKIE_NAME, cookieOpts);
+    redirect(303, '/login');
+  },
+  newUploadKey: ({ locals }) => {
+    requireAdmin(locals);
+    const { shared, owner } = ownerAccount();
+    if (!owner) return fail(400, { uploadKeyError: 'No owner account to attach a key to' });
+    const { token, hash } = newToken();
+    updateAccount(shared, owner.id, { uploadKeyHash: hash });
+    return { uploadKey: token };
+  },
   importBeanConqueror: async ({ request, locals }) => {
     requireAdmin(locals);
     const formData = await request.formData();

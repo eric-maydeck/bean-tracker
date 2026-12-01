@@ -1,6 +1,9 @@
 import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
 import { bodyTooLarge, crossSiteBlocked, SECURITY_HEADERS } from '#lib/server/csrf.ts';
-import { SESSION_COOKIE_NAME, verifySessionCookieValue } from '#lib/server/auth.ts';
+import { SESSION_COOKIE_NAME } from '#lib/server/auth.ts';
+import { resolveClientIp } from '#lib/server/loginRateLimit.ts';
+import { locationFrom, resolveSession } from '#lib/server/sessions.ts';
+import { checkBootConfig, getSharedDb } from '#lib/server/sharedDb.ts';
 import { getDb } from '#lib/server/db.ts';
 import { signPreviewUrls } from '#lib/server/previewCard.ts';
 import { queueFillMissing } from '#lib/server/imageFills.ts';
@@ -10,6 +13,7 @@ import { backfillRoasterWebsites } from '#lib/server/roasterWebsites.ts';
 // Backdrop fills for images that have none yet (saved before fills existed,
 // or failed on the last run). Not awaited: boot never waits on the network.
 export const init: ServerInit = () => {
+  checkBootConfig(getSharedDb());
   const db = getDb();
   // Sync and local: roaster sites from known product URLs (image Suggest).
   backfillRoasterWebsites(db);
@@ -34,7 +38,26 @@ export const handle: Handle = async ({ event, resolve }) => {
       : new Response(message, { status: 403 }));
   }
   const cookie = event.cookies.get(SESSION_COOKIE_NAME);
-  event.locals.isAdmin = cookie != null && verifySessionCookieValue(cookie);
+  const session = cookie
+    ? resolveSession(getSharedDb(), cookie, { ip: resolveClientIp(event.request, event.getClientAddress), location: locationFrom(event.request.headers) })
+    : null;
+  event.locals.account = session?.account ?? null;
+  event.locals.sessionId = session?.sessionId ?? null;
+  event.locals.needsTotpSetup = session?.needsTotpSetup ?? false;
+  // isAdmin = role owner until #153 (requireOwner).
+  event.locals.isAdmin = session?.account.role === 'owner';
+  if (event.locals.needsTotpSetup) {
+    const { pathname, search } = event.url;
+    // The repo has no static/ files; /_app/ is the only asset path. Sign-out is the ?/logout action on /login.
+    const allowed =
+      pathname === '/account/security/totp' || pathname === '/account/security/totp/__data.json' || pathname.startsWith('/_app/') ||
+      (pathname === '/login' && event.request.method === 'POST' && search === '?/logout');
+    if (!allowed) {
+      if (pathname.startsWith('/api/')) return secured(Response.json({ message: 'Set up two-step sign-in first' }, { status: 403 }));
+      if (event.request.method === 'GET') return secured(new Response(null, { status: 303, headers: { location: '/account/security/totp' } }));
+      return secured(new Response('Set up two-step sign-in first', { status: 403 }));
+    }
+  }
   if (bodyTooLarge(event.request, event.url, event.locals.isAdmin)) {
     if (event.request.headers.get('x-sveltekit-action') === 'true')
       return secured(Response.json({ type: 'error', error: { message: 'Sign in again to upload' } }, { status: 413 }));
