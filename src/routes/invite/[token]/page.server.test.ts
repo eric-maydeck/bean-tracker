@@ -10,7 +10,7 @@ import { load } from './+page.server';
 const run = (token: string) => (load as (e: unknown) => { live: boolean; discord: boolean })({ params: { token } });
 
 beforeEach(() => resetSharedDbForTests());
-afterEach(() => delete process.env.DISCORD_CLIENT_ID);
+afterEach(() => { delete process.env.DISCORD_CLIENT_ID; delete process.env.DISCORD_CLIENT_SECRET; });
 
 describe('invite page load', () => {
   it('a bad token is not live', () => expect(run('nope').live).toBe(false));
@@ -18,6 +18,7 @@ describe('invite page load', () => {
     const t = createLink(getSharedDb(), { kind: 'invite', role: 'user', createdBy: null });
     expect(run(t)).toEqual({ live: true, discord: false });
     process.env.DISCORD_CLIENT_ID = 'x';
+    process.env.DISCORD_CLIENT_SECRET = 'y';
     expect(run(t).discord).toBe(true);
   });
   it('a reset token is not a live invite', () => {

@@ -14,7 +14,10 @@
   import { parseAccount } from '#lib/accountUrl.ts';
   import { importSummary } from '#lib/importSummary.ts';
   import { loadChoice, serializeChoice } from '#lib/rememberedChoice.ts';
-  let { data, form } = $props();
+  import SecurityBlock from './SecurityBlock.svelte';
+  let { data: all, form } = $props();
+  // Non-owner accounts get only the security block; the owner-only sections below render behind all.owner.
+  const data = $derived(all as Extract<typeof all, { owner: true }>);
   // A short toast when a dose/ratio add or remove saved, with Undo (the opposite action on the same value).
   const toasting = (say: (v: string) => string, reverse: string): import('$app/forms').SubmitFunction => ({ formData }) => {
     const v = String(formData.get('value') ?? '').trim();
@@ -137,6 +140,9 @@
 
 <h1>Account</h1>
 
+{#if all.security}<SecurityBlock security={all.security} {form} />{/if}
+
+{#if all.owner}
 <div class="acct">
 <div>
 <section data-row-scope class="chart-panel">
@@ -379,8 +385,9 @@
 </section>
 </div>
 </div>
+{/if}
 
-{#if pending}
+{#if all.owner && pending}
   <div class="modal-backdrop">
     <div class="modal bn-confirm" role="dialog" aria-modal="true" aria-labelledby="bn-confirm-title">
       <h2 id="bn-confirm-title">Remove {pending.label}?</h2>
