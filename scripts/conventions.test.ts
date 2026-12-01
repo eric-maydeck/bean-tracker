@@ -69,6 +69,13 @@ describe('conventions', () => {
     expect(hits).toEqual([]);
   });
 
+  it('no real names (eric, fuhnoo, maydeck) in src, tests or scripts, test files included (the public repo URL is fine)', () => {
+    const hits = ['src', 'tests', 'scripts'].flatMap((d) => walk(d, (f) => /\.(ts|svelte)$/.test(f) && f !== 'scripts/conventions.test.ts')).filter(
+      (f) => /\b(eric|fuhnoo|maydeck)\b/i.test(readFileSync(f, 'utf8').replaceAll('github.com/eric-maydeck/', ''))
+    );
+    expect(hits).toEqual([]);
+  });
+
   it('every GitHub Action is pinned to a full commit SHA', () => {
     const hits = walk('.github/workflows', (f) => f.endsWith('.yml')).flatMap((f) =>
       readFileSync(f, 'utf8').split('\n').flatMap((l, i) =>

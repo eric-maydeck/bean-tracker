@@ -1,4 +1,5 @@
 import { test, expect, type Page, type Locator } from '@playwright/test';
+import { u } from './fixtures';
 import { gotoReady, reloadReady, waitReady } from './ready';
 import { takeRecoveryCode, uiDbPath, uiSharedDbPath } from './totp';
 import { localToday } from '../../src/lib/server/localToday';
@@ -40,7 +41,7 @@ test.afterAll(() => {
 });
 
 test('cards: edit overlay, Set as roaster default, Save writes the default', { tag: '@coffees' }, async ({ page }) => {
-  await gotoReady(page, '/coffees?status=all&view=cards');
+  await gotoReady(page, u('/coffees?status=all&view=cards'));
   await page.locator('.card').filter({ hasText: NAME }).getByRole('button', { name: 'Edit', exact: true }).click();
   await page.locator('#image_url').fill(LOGO);
   await page.getByRole('button', { name: 'Set as roaster default' }).click();
@@ -51,7 +52,7 @@ test('cards: edit overlay, Set as roaster default, Save writes the default', { t
 });
 
 test('cards: Save in the edit overlay writes A; Cancel on B writes nothing', { tag: '@coffees' }, async ({ page }) => {
-  await gotoReady(page, '/coffees?status=all&view=cards');
+  await gotoReady(page, u('/coffees?status=all&view=cards'));
   const modal = page.locator('.modal');
   await page.locator('.card').filter({ hasText: A }).getByRole('button', { name: 'Edit', exact: true }).click();
   await modal.locator('#processing').fill('Honey');
@@ -68,7 +69,7 @@ test('cards: Save in the edit overlay writes A; Cancel on B writes nothing', { t
 
 test('coffee page: a status icon applies at once, stays on the page, and Undo restores it', { tag: '@coffees' }, async ({ page }) => {
   const { slug, status } = read(`SELECT slug, status FROM coffees WHERE coffee_name = ?`, A)() as { slug: string; status: string };
-  await gotoReady(page, `/coffees/${slug}`);
+  await gotoReady(page, u(`/coffees/${slug}`));
   const icons = page.locator('.detail-status .button-icon');
   // Slots never move: same four boxes before and after, whatever the action did (a toggle swaps in place, a disabled one stays).
   const boxes = () => icons.evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }));
@@ -77,14 +78,14 @@ test('coffee page: a status icon applies at once, stays on the page, and Undo re
   const icon = page.locator('.detail-status').getByRole('button', { name: status === 'archive' ? 'Unarchive' : 'Archive', exact: true });
   await icon.click();
   await expect.poll(read(`SELECT status FROM coffees WHERE coffee_name = ?`, A)).not.toEqual({ status });
-  await expect(page).toHaveURL(new RegExp(`/coffees/${slug}$`));
+  await expect(page).toHaveURL(new RegExp(u(`/coffees/${slug}$`)));
   await expect(page.getByRole('button', { name: status === 'archive' ? 'Archive' : 'Unarchive', exact: true })).toBeVisible(); // the slot swapped in place
   const after = await boxes();
   expect(after).toHaveLength(4);
   after.forEach((box, i) => box.forEach((v, j) => expect(Math.abs(v - before[i][j]), `slot ${i} box[${j}] ${before[i][j]} -> ${v}`).toBeLessThanOrEqual(1)));
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect.poll(read(`SELECT status FROM coffees WHERE coffee_name = ?`, A)).toEqual({ status });
-  await expect(page).toHaveURL(new RegExp(`/coffees/${slug}$`));
+  await expect(page).toHaveURL(new RegExp(u(`/coffees/${slug}$`)));
 });
 
 // The layout workers share the DB and never save, so a household of one is checked here:
@@ -94,33 +95,33 @@ test('coffee page: a status icon applies at once, stays on the page, and Undo re
 test('household of one hides the people switch everywhere', { tag: '@stats' }, async ({ page }) => {
   // The size is saved on Account; a shared ?people=person link then drops back to the household view.
   const saveSize = async (n: string) => {
-    await gotoReady(page, '/account');
+    await gotoReady(page, u('/account'));
     await page.getByLabel('Household size').fill(n);
     await page.locator('[data-section="household"]').getByRole('button', { name: 'Save', exact: true }).click();
     await expect.poll(read(`SELECT value FROM app_meta WHERE key = 'household_size'`)).toEqual({ value: n });
   };
-  await gotoReady(page, '/stats?people=person');
+  await gotoReady(page, u('/stats?people=person'));
   await expect(page.getByRole('group', { name: 'People' })).toBeVisible();
-  await gotoReady(page, `/recaps/${Number(localToday().slice(0, 4)) - 1}`); // size 2: the recap's companion line shows
+  await gotoReady(page, u(`/recaps/${Number(localToday().slice(0, 4)) - 1}`)); // size 2: the recap's companion line shows
   await expect(page.locator('.slide[data-id="total"] .each')).toContainText('per person');
   await saveSize('1');
-  await gotoReady(page, '/stats?people=person');
+  await gotoReady(page, u('/stats?people=person'));
   await expect(page.getByRole('group', { name: 'People' })).toHaveCount(0);
   await expect(page.getByText(/per person/i)).toHaveCount(0);
   // Back to 2: the earlier per-person choice must not come back.
   await saveSize('2');
-  await gotoReady(page, '/stats');
+  await gotoReady(page, u('/stats'));
   await expect(page.getByRole('button', { name: 'Household', exact: true })).toHaveAttribute('aria-pressed', 'true');
   expect(page.url()).not.toContain('people=');
   await saveSize('1');
   for (const v of VIEWPORTS) {
     await page.setViewportSize(v.viewport);
-    for (const path of ['/stats?people=person', `/recaps/${Number(localToday().slice(0, 4)) - 1}?people=person`]) {
+    for (const path of [u('/stats?people=person'), u(`/recaps/${Number(localToday().slice(0, 4)) - 1}?people=person`)]) {
       await gotoReady(page, path);
       await expect(page.getByRole('group', { name: 'People' })).toHaveCount(0);
       await expect(page.getByText(/per person/i)).toHaveCount(0);
       await expect(page.locator('.each'), 'no recap companion line').toHaveCount(0);
-      if (path.startsWith('/stats')) await expectStatRowsFull(page);
+      if (path.startsWith(u('/stats'))) await expectStatRowsFull(page);
       const name = path.replace(/\W+/g, '-');
       if (process.env.UI_SHOTS === 'all') {
         await page.screenshot({ path: `.ui-test/screenshots/household-of-one${name}-${v.name}.png`, fullPage: true });
@@ -163,7 +164,7 @@ test.describe('coffee added popup', { tag: '@coffees' }, () => {
         q === '(hover: none)' ? ({ ...real(q), matches: touch } as MediaQueryList) : real(q);
     }, touch);
     await page.clock.install();
-    await gotoReady(page, '/coffees');
+    await gotoReady(page, u('/coffees'));
     await page.getByRole('button', { name: '+ Add Coffee' }).click();
     return add(page);
   }
@@ -226,16 +227,16 @@ test.describe('coffee added popup', { tag: '@coffees' }, () => {
   test('+ Add Coffee on a coffee page stays there; Open goes to the new coffee', async ({ page }) => {
     const { slug: here } = read(`SELECT slug FROM coffees WHERE coffee_name = ?`, A)() as { slug: string };
     await page.clock.install();
-    await gotoReady(page, `/coffees/${here}`);
+    await gotoReady(page, u(`/coffees/${here}`));
     await page.getByRole('button', { name: '+ Add Coffee' }).click();
     await expect(page.getByRole('heading', { name: 'Add Coffee' })).toBeVisible();
     const toast = await add(page);
     await expect(page.locator('.modal')).toHaveCount(0);
-    await expect(page).toHaveURL(new RegExp(`/coffees/${here}$`));
+    await expect(page).toHaveURL(new RegExp(u(`/coffees/${here}$`)));
     const { slug } = read(`SELECT slug FROM coffees WHERE coffee_name = ?`, `Popup Test ${n}`)() as { slug: string };
     await page.clock.resume(); // navigation waits on timers
     await toast.getByRole('link', { name: 'Open' }).click();
-    await expect(page).toHaveURL(new RegExp(`/coffees/${slug}$`));
+    await expect(page).toHaveURL(new RegExp(u(`/coffees/${slug}$`)));
     await expect(page.getByRole('heading', { name: `Popup Test ${n}` })).toBeVisible();
     await expect(toast).toHaveCount(0);
   });
@@ -248,7 +249,7 @@ test('trophy card: Edit the grinder burr size, Save, the card shows it after rel
     db.close();
   };
   try {
-    await gotoReady(page, '/gear?card=grinder-zp6-special');
+    await gotoReady(page, u('/gear?card=grinder-zp6-special'));
     const dlg = page.locator('dialog.trophy-dialog');
     await dlg.getByRole('button', { name: 'Edit' }).click();
     await dlg.getByLabel('Burr size (mm)').fill('54');
@@ -264,7 +265,7 @@ test('trophy card: adjustable grinder converts dial to RPM, Save names the missi
   const flag = (v: number) => { const db = new DatabaseSync(uiDbPath('main'), { timeout: 5000 }); db.prepare(`UPDATE beanconqueror_grinders SET has_adjustable_speed = ? WHERE name = 'ZP6 Special'`).run(v); db.close(); };
   flag(1);
   try {
-    await gotoReady(page, '/gear?card=grinder-zp6-special');
+    await gotoReady(page, u('/gear?card=grinder-zp6-special'));
     const dlg = page.locator('dialog.trophy-dialog');
     await dlg.getByRole('button', { name: 'Edit' }).click();
     await expect(dlg.getByLabel('Motor speed (RPM)', { exact: true })).toHaveCount(0);
@@ -280,11 +281,11 @@ test('trophy card: adjustable grinder converts dial to RPM, Save names the missi
 });
 
 test('trophy card: unreadable text in a number field blocks Save and saves nothing', { tag: '@gear' }, async ({ page }) => {
-  await gotoReady(page, '/gear?card=grinder-zp6-special');
+  await gotoReady(page, u('/gear?card=grinder-zp6-special'));
   const dlg = page.locator('dialog.trophy-dialog');
   await dlg.getByRole('button', { name: 'Edit' }).click();
   const posts: string[] = [];
-  page.on('request', (r) => r.url().endsWith('/api/gear') && posts.push(r.url()));
+  page.on('request', (r) => r.url().endsWith(u('/api/gear')) && posts.push(r.url()));
   await dlg.getByLabel('Burr size (mm)').pressSequentially('2e'); // "e" alone is not a number
   await dlg.getByRole('button', { name: 'Save' }).click();
   await expect(dlg.getByRole('alert')).toHaveText('Burr size must be a number');
@@ -293,7 +294,7 @@ test('trophy card: unreadable text in a number field blocks Save and saves nothi
 
 // The save toast must sit above the open modal dialog and take clicks (the modal makes the rest of the page inert).
 test('trophy card: the save toast shows over the open dialog and its Undo works', { tag: '@gear' }, async ({ page }) => {
-  await gotoReady(page, '/gear?card=grinder-zp6-special');
+  await gotoReady(page, u('/gear?card=grinder-zp6-special'));
   const dlg = page.locator('dialog.trophy-dialog');
   await dlg.getByRole('button', { name: 'Edit' }).click();
   const burr = dlg.getByLabel('Burr size (mm)');
@@ -311,7 +312,7 @@ test('trophy card: the save toast shows over the open dialog and its Undo works'
 // 9.8 on the ZP6, added here and removed after (the seed has no same-name pair). The tip is sticky (ui-rules 54).
 test.describe('favorite grind: other bag', () => {
   const TWIN = 'favgrind-twin';
-  const ELDORADO = '/coffees/2026-the-picky-chemist-el-dorado-double-ferment-gesha';
+  const ELDORADO = u('/coffees/2026-the-picky-chemist-el-dorado-double-ferment-gesha');
   test.beforeAll(() => {
     const db = new DatabaseSync(uiDbPath('main'), { timeout: 5000 });
     const at = '2026-08-01T00:00:00.000Z';
@@ -352,7 +353,7 @@ test.describe('favorite grind: other bag', () => {
       await expect(tip, 'a tap elsewhere closes it').toBeHidden();
       await a.tap();
       await tip.getByRole('link', { name: 'See coffee' }).tap();
-      await expect(page).toHaveURL(new RegExp(`/coffees/${TWIN}$`));
+      await expect(page).toHaveURL(new RegExp(u(`/coffees/${TWIN}$`)));
     });
   }
 
@@ -398,7 +399,7 @@ test.describe('recipes', { tag: '@account' }, () => {
     const mine = page.locator('section.chart-panel').filter({ has: page.getByRole('heading', { name: 'Your recipes', level: 2 }) });
     const found = page.locator('section.chart-panel').filter({ has: page.getByRole('heading', { name: 'Found in your brews', level: 2 }) });
     const joocy = mine.locator('li.item').filter({ hasText: 'Test joocy' });
-    await gotoReady(page, '/recipes');
+    await gotoReady(page, u('/recipes'));
     const bbj = found.locator('li.item').filter({ hasText: 'Mostly' }).nth(1); // bbs is first, bbj second
     const before = await found.locator('li.item').count();
     await bbj.getByRole('button', { name: 'Name & save' }).click();
@@ -440,11 +441,11 @@ test.describe('recipes', { tag: '@account' }, () => {
 
   test('recipes-slug-page-rename-delete: renaming goes to the new slug, deleting to /recipes, never a 404', async ({ page }) => {
     const found = page.locator('section.chart-panel').filter({ has: page.getByRole('heading', { name: 'Found in your brews', level: 2 }) });
-    await gotoReady(page, '/recipes');
+    await gotoReady(page, u('/recipes'));
     await found.locator('li.item').first().getByRole('button', { name: 'Name & save' }).click();
     await page.getByLabel('Name', { exact: true }).fill('Slug walk');
     await page.locator('form:has(input[name="tags"])').getByRole('button', { name: 'Save', exact: true }).click();
-    await gotoReady(page, '/recipes/slug-walk');
+    await gotoReady(page, u('/recipes/slug-walk'));
     const item = page.locator('li.item').filter({ has: page.getByRole('heading', { name: 'Slug walk' }) });
     await item.getByRole('button', { name: 'Edit', exact: true }).click();
     await page.getByLabel('Name', { exact: true }).fill('Slug walk two');
@@ -461,7 +462,7 @@ test.describe('recipes', { tag: '@account' }, () => {
 
   test('recipes-note-words-save: add a word, save, see it after a reload; a duplicate is rejected', async ({ page }) => {
     const p = page.locator('section.chart-panel').filter({ has: page.getByRole('heading', { name: 'Words in your notes', level: 2 }) });
-    await gotoReady(page, '/recipes');
+    await gotoReady(page, u('/recipes'));
     await p.getByRole('button', { name: 'Add word' }).click();
     await p.getByLabel('Word or phrase').nth(2).fill('seed word');
     await p.getByLabel('Agitation').nth(2).selectOption('medium');
@@ -499,7 +500,7 @@ test('recap banner: geometry, dismiss records it', { tag: '@recaps' }, async ({ 
     const banner = page.locator('.recap-banner');
     for (const [width, height] of [[480, 909], [1003, 333]]) { // the phone, portrait and landscape
       await page.setViewportSize({ width, height });
-      await gotoReady(page, '/coffees');
+      await gotoReady(page, u('/coffees'));
       await expect(banner).toContainText(`Your ${Y} recap is ready`);
       const b = (await banner.boundingBox())!;
       // The very top, edge to edge, slim, in flow (scrolls away), above the nav.
@@ -532,13 +533,13 @@ test('recap banner: geometry, dismiss records it', { tag: '@recaps' }, async ({ 
     const inbox = async () => { await bell.click(); return page.locator('.alert-list-item').filter({ hasText: `Your ${Y} recap is ready` }); };
     let item = await inbox();
     const link = item.getByRole('link', { name: `Your ${Y} recap is ready` });
-    await expect(link).toHaveAttribute('href', `/recaps/${Y}`);
+    await expect(link).toHaveAttribute('href', u(`/recaps/${Y}`));
     await expect(item.locator('.alert-meta'), 'no redundant source prefix').not.toContainText('recap ·');
     await expect(item.locator('.alert-meta'), 'a Stamp in the display format').toHaveText(/^\d{4}-\d\d-\d\d \d+:\d\d (AM|PM)( UTC)?$/);
     await link.click();
-    await expect(page).toHaveURL(new RegExp(`/recaps/${Y}$`));
+    await expect(page).toHaveURL(new RegExp(u(`/recaps/${Y}$`)));
     await expect(page.locator('.alert-list'), 'following the link closes the inbox').toHaveCount(0);
-    await gotoReady(page, '/coffees'); // not goBack: its restore raced waitReady on CI
+    await gotoReady(page, u('/coffees')); // not goBack: its restore raced waitReady on CI
     await page.getByRole('button', { name: 'Dismiss' }).first().click(); // the banner's
     await expect(banner).toHaveCount(0);
     item = await inbox();
@@ -558,7 +559,7 @@ test('recap banner: geometry, dismiss records it', { tag: '@recaps' }, async ({ 
     await reloadReady(page);
     await expect(page.locator('.recap-banner')).toHaveCount(0);
     run(`DELETE FROM app_meta WHERE key = ?`); // unseen again: still no banner over the recap itself
-    await gotoReady(page, `/recaps/${Y}`);
+    await gotoReady(page, u(`/recaps/${Y}`));
     await expect(page.locator('.recap-banner')).toHaveCount(0);
   } finally {
     run(`INSERT OR IGNORE INTO app_meta (key, value) VALUES (?, '1')`);
@@ -569,7 +570,7 @@ test('recap banner: geometry, dismiss records it', { tag: '@recaps' }, async ({ 
 
 // Household panel on Account: a real save toasts with Undo, which restores the old size (layout checks stub this).
 test('account household: save toasts, Undo restores', { tag: '@stats' }, async ({ page }) => {
-  await gotoReady(page, '/account');
+  await gotoReady(page, u('/account'));
   const panel = page.locator('[data-section="household"]');
   const input = panel.getByLabel('Household size');
   const size = await input.inputValue(); // earlier save tests may have left it at 1
@@ -585,7 +586,7 @@ test('account household: save toasts, Undo restores', { tag: '@stats' }, async (
 
 // Kit 3's enhance navigates to the action URL minus `?/name`, which drops the page's own query: every form passes navigate: false.
 test('enhanced form on a URL with a query stays put: same URL, no history entry', { tag: '@stats' }, async ({ page }) => {
-  await gotoReady(page, '/account?untracked=all');
+  await gotoReady(page, u('/account?untracked=all'));
   const panel = page.locator('[data-section="household"]');
   const input = panel.getByLabel('Household size');
   const size = await input.inputValue();
@@ -603,12 +604,12 @@ test('enhanced form on a URL with a query stays put: same URL, no history entry'
 test.describe('signed out', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
   test('a wrong password keeps redirectTo, so the right one lands on /account', { tag: '@account' }, async ({ page }) => {
-    await gotoReady(page, '/login?redirectTo=%2Faccount');
+    await gotoReady(page, '/login?redirectTo=%2Fusers%2Ftester%2Faccount');
     await page.locator('#username').fill('tester');
     await page.locator('#password').fill('wrong');
     await page.locator('#password').press('Enter');
     await expect(page.getByText('Incorrect username or password')).toBeVisible();
-    await expect(page).toHaveURL(/redirectTo=%2Faccount/);
+    await expect(page).toHaveURL(/redirectTo=%2Fusers%2Ftester%2Faccount/);
     await page.locator('#username').fill('tester');
     await page.locator('#password').fill('test');
     await page.locator('#password').press('Enter');
@@ -620,7 +621,7 @@ test.describe('signed out', () => {
 
 // Last (it adds a water): after the over-20 MB message, the next good file really imports on the first try.
 test('account upload: a good file imports on the first try after a too-big one', { tag: '@stats' }, async ({ page }) => {
-  await gotoReady(page, '/account');
+  await gotoReady(page, u('/account'));
   const big = join(tmpdir(), `bq-big-save-${process.pid}.zip`);
   await truncate(big, 25 * 1024 * 1024).catch(async () => { await writeFile(big, ''); await truncate(big, 25 * 1024 * 1024); });
   try {
@@ -635,7 +636,7 @@ test('account upload: a good file imports on the first try after a too-big one',
     await page.getByRole('button', { name: 'Import', exact: true }).click();
     const res = page.locator('.bq-result');
     await expect(res).toContainText(/1 new water|Nothing changed\./);
-    await expect(res.getByRole('link', { name: 'See your stats' })).toHaveAttribute('href', '/stats');
+    await expect(res.getByRole('link', { name: 'See your stats' })).toHaveAttribute('href', u('/stats'));
     await expect(page.getByRole('button', { name: 'Import', exact: true })).toBeDisabled(); // form reset
   } finally { await rm(big, { force: true }); }
 });
@@ -653,7 +654,7 @@ test.describe('settings', () => {
     return (((Number(m![1]) % 12) + (m![3] === 'PM' ? 12 : 0)) * 60 + Number(m![2]) - d.getUTCHours() * 60 - d.getUTCMinutes() + 1440) % 1440;
   };
   test('display zone, date format and default caffeine', { tag: '@account' }, async ({ page }) => {
-    await gotoReady(page, '/account');
+    await gotoReady(page, u('/account'));
     const foot = page.locator('.site-footer');
     await expect(foot).not.toContainText('UTC');
     const tokyo = await offset(foot);
@@ -663,22 +664,22 @@ test.describe('settings', () => {
     };
     await pick('Display timezone', 'America/New_York', 'Display timezone set to America/New_York.');
     await expect.poll(read(`SELECT value FROM app_meta WHERE key = 'display_time_zone'`)).toEqual({ value: 'America/New_York' });
-    await gotoReady(page, '/account'); // a fixed zone shows even though the tz cookie says Tokyo
+    await gotoReady(page, u('/account')); // a fixed zone shows even though the tz cookie says Tokyo
     await expect(foot).not.toContainText('UTC');
     expect([780, 840], 'Tokyo is 13 or 14 hours ahead of New York').toContain((tokyo - (await offset(foot)) + 1440) % 1440);
     await pick('Date format', 'eu', 'Date format set to 22/10/2026 20:05:23.');
     await expect(foot).toContainText(/Last updated: \d\d\/\d\d\/\d{4} \d\d:\d\d(?!:)/);
     // Every calendar date follows it: the gear card's First/Last used, the Overview tables, the /coffees roast dates.
-    await gotoReady(page, '/gear?card=dripper-v60');
+    await gotoReady(page, u('/gear?card=dripper-v60'));
     const dateRe = /^\d\d\/\d\d\/\d{4}$/;
     await expect(page.locator('dialog.trophy-dialog .stat:has(.stat-label:text-is("First used")) .stat-value')).toHaveText(dateRe);
     await expect(page.locator('dialog.trophy-dialog .stat:has(.stat-label:text-is("Last used")) .stat-value')).toHaveText(dateRe);
-    await gotoReady(page, '/coffees');
+    await gotoReady(page, u('/coffees'));
     await expect(page.locator('main').getByText(/\b\d{4}-\d\d-\d\d\b/)).toHaveCount(0);
     await expect(page.locator('main').getByText(/\b\d\d\/\d\d\/\d{4}\b/).first()).toBeAttached();
-    await gotoReady(page, '/account');
+    await gotoReady(page, u('/account'));
     await pick('Default caffeine filter', 'decaf', 'Default caffeine filter set to Decaf.');
-    await gotoReady(page, '/stats?tab=leaderboards&range=all');
+    await gotoReady(page, u('/stats?tab=leaderboards&range=all'));
     await page.getByRole('button', { name: /^Filters/ }).click();
     const dlg = page.getByRole('dialog', { name: 'Filters' });
     await expect(dlg.getByLabel('Caffeine').locator('option').first()).toHaveText(/^Default( \(decaf\))?$/);
@@ -714,7 +715,7 @@ test.describe('coffee form data standards', { tag: '@coffees' }, () => {
   test.afterAll(wipe);
 
   const openAdd = async (page: Page) => {
-    await gotoReady(page, '/coffees');
+    await gotoReady(page, u('/coffees'));
     await page.getByRole('button', { name: '+ Add Coffee' }).click();
     await page.locator('#roaster').fill(ROASTER);
   };
@@ -728,7 +729,7 @@ test.describe('coffee form data standards', { tag: '@coffees' }, () => {
   const dialog = (page: Page) => page.locator('dialog.sd-dialog[open]');
   const dsave = (page: Page) => dialog(page).getByRole('button', { name: 'Save', exact: true });
   const openEdit = async (page: Page) => {
-    await gotoReady(page, '/coffees?status=all&view=cards');
+    await gotoReady(page, u('/coffees?status=all&view=cards'));
     await page.locator('.card').filter({ hasText: EDIT }).getByRole('button', { name: 'Edit', exact: true }).click();
     await expect(page.locator(MODAL)).toBeVisible();
   };
@@ -814,7 +815,7 @@ test.describe('coffee form data standards', { tag: '@coffees' }, () => {
       });
 
       test('clone: only fields changed from the source are checked', async ({ page }) => {
-        await gotoReady(page, '/coffees?status=all&view=cards');
+        await gotoReady(page, u('/coffees?status=all&view=cards'));
         await page.locator('.card').filter({ hasText: EDIT }).getByRole('button', { name: 'Clone', exact: true }).click();
         await expect(page.locator(`${MODAL} #variety`)).toHaveValue('SL34 / SL28');
         await page.locator(`${MODAL} #coffee_name`).fill(`Std Clone ${T}`);
@@ -832,7 +833,7 @@ test.describe('coffee form data standards', { tag: '@coffees' }, () => {
         await dialog(page).getByRole('group', { name: 'Roaster' }).getByRole('button', { name: 'Reject' }).click();
         const warn = dialog(page).getByText(/already saved as "Still"/);
         await expect(warn).toBeVisible();
-        await expect(warn.getByRole('link', { name: 'See coffees' })).toHaveAttribute('href', /^\/coffees\?.*roaster=Still/);
+        await expect(warn.getByRole('link', { name: 'See coffees' })).toHaveAttribute('href', /^\/users\/tester\/coffees\?.*roaster=Still/);
         await dialog(page).getByRole('button', { name: 'Cancel' }).click();
         expect(coffeeRow(`Std Roaster ${T}`)()).toBeUndefined();
       });
@@ -911,7 +912,7 @@ test.describe('coffee form data standards', { tag: '@coffees' }, () => {
       return route.fulfill({ json: { rows: [] } });
     });
     await page.route(/\?\/(create|createCoffee)$/, (route) => route.fulfill({ json: { type: 'failure', status: 400, data: '[{"error":1},"stubbed"]' } })); // nothing saves
-    await gotoReady(page, '/account');
+    await gotoReady(page, u('/account'));
     await page.locator('.triage-row').filter({ hasText: 'Rwanda Gitega' }).first().getByRole('button', { name: 'Create', exact: true }).click();
     await page.locator('.modal').getByRole('button', { name: 'Save', exact: true }).click();
     await expect.poll(() => sent.length).toBe(1);
@@ -939,7 +940,7 @@ test.describe('coffee form data standards', { tag: '@coffees' }, () => {
 test('pick: the selected profile is remembered', { tag: '@pick' }, async ({ page }) => {
   await page.route('**/api/pick**', (route) => route.request().method() === 'PUT' && route.request().postData()?.includes('"pick.today"') ? route.fulfill({ status: 204 }) : route.continue());
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await gotoReady(page, '/pick?game=d20');
+  await gotoReady(page, u('/pick?game=d20'));
   const panel = page.getByRole('dialog', { name: 'Rules' });
   const profile = panel.getByLabel('Profile', { exact: true });
   const opener = page.getByRole('button', { name: 'Rules', exact: true });

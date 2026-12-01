@@ -1,5 +1,5 @@
 import { expect, request, type Browser, type Page, type Locator, type Route, type TestInfo } from '@playwright/test';
-import { test } from './fixtures';
+import { test, u } from './fixtures';
 import { gotoReady, reloadReady } from './ready';
 import { readFileSync } from 'node:fs';
 import { truncate, writeFile, rm } from 'node:fs/promises';
@@ -430,7 +430,7 @@ const SUB_FILL = {
 // Fails the state if anything but the stubbed fill is POSTed (shared DB).
 function stubSubFill(page: Page, body: object, status = 200) {
   const posts: string[] = [];
-  page.on('request', (r) => r.method() === 'POST' && !r.url().includes('/api/subscriptions/fill-from-url') && posts.push(r.url()));
+  page.on('request', (r) => r.method() === 'POST' && !r.url().includes(u('/api/subscriptions/fill-from-url')) && posts.push(r.url()));
   return page.route('**/api/subscriptions/fill-from-url', (route) => route.fulfill({ status, json: body })).then(() => posts);
 }
 
@@ -760,7 +760,7 @@ async function fakeAdd(page: Page, slug: string) {
   await expect(toast).toContainText('Coffee added!');
   await toast.hover();
   await expect(toast).toHaveCSS('opacity', '1'); // fade-in done, for the screenshot
-  await expect(toast.getByRole('link', { name: 'Open' })).toHaveAttribute('href', `/coffees/${slug}`);
+  await expect(toast.getByRole('link', { name: 'Open' })).toHaveAttribute('href', u(`/coffees/${slug}`));
 }
 
 // A value bar turns accent on hover (mouse only). Headless Firefox can report (hover: none), where the
@@ -976,7 +976,7 @@ const LONG_NAMES = ['Origami', 'Kalita Wave 185', 'Hario Switch', 'Chemex Eight 
 
 export const STATES: State[] = [
   // Year in review: /recaps/<Y> is the current local year's recap, an admin's ?preview=1; Y - 1 is the thin public seed year.
-  { name: 'recaps-cover', path: () => `/recaps/${recapYear()}?preview=1`,
+  { name: 'recaps-cover', path: () => u(`/recaps/${recapYear()}?preview=1`),
     act: async (page) => {
       const slide = page.locator('.recap-reel > section').first();
       const box = (await slide.boundingBox())!, vh = await page.evaluate(() => innerHeight);
@@ -1008,7 +1008,7 @@ export const STATES: State[] = [
       expect(off, 'names/deltas off the slide text color').toEqual([]);
     } },
   // The top-left nav (Back, All recaps): 44px targets, clear of the progress segments, the Share button and the slide's text, on every slide.
-  { name: 'recaps-nav', path: () => `/recaps/${recapYear() - 1}`,
+  { name: 'recaps-nav', path: () => u(`/recaps/${recapYear() - 1}`),
     act: async (page) => {
       const links = page.locator('.recap-nav a');
       await expect(links).toHaveText(['Back', 'All recaps']);
@@ -1025,7 +1025,7 @@ export const STATES: State[] = [
       await links.first().click();
       await expect(page).toHaveURL(/\/stats\?tab=recaps/);
       await gotoReady(page, here);
-      await expect(links.nth(1)).toHaveAttribute('href', '/stats?tab=recaps');
+      await expect(links.nth(1)).toHaveAttribute('href', u('/stats?tab=recaps'));
       const n = await page.locator('.recap-reel > section.slide').count();
       for (let i = 0; i <= n; i++) {
         await page.locator('.recap-progress button').nth(i).click();
@@ -1047,7 +1047,7 @@ export const STATES: State[] = [
     } },
   // The per-person companion ("An average of 4 per person") under the big value of total, busiest-day and spend: one line, left-aligned
   // with the big, smaller than .sub, inside the slide, readable on its tone. The household-of-one absence is in save.spec.
-  { name: 'recaps-each', path: () => `/recaps/${recapYear()}?preview=1`,
+  { name: 'recaps-each', path: () => u(`/recaps/${recapYear()}?preview=1`),
     act: async (page) => {
       await expect(page.locator('.people-switch'), 'the toggle is gone').toHaveCount(0);
       for (const id of ['total', 'busiest-day', 'spend']) {
@@ -1082,22 +1082,22 @@ export const STATES: State[] = [
       }
       await expectNoMidWord(page, '.slide .each');
     } },
-  { name: 'recaps-chart-labels', path: () => `/recaps/${recapYear()}?preview=1`,
+  { name: 'recaps-chart-labels', path: () => u(`/recaps/${recapYear()}?preview=1`),
     act: async (page) => { await expectChartLabelsClear(page); } },
-  { name: 'recaps-no-midword', path: () => `/recaps/${recapYear() - 1}`,
+  { name: 'recaps-no-midword', path: () => u(`/recaps/${recapYear() - 1}`),
     act: async (page) => {
       // The preview year has the most facts, the rest slide ("22–30d") among them: the same words/units/overflow check there.
-      await page.goto(`/recaps/${recapYear()}?preview=1`);
+      await page.goto(u(`/recaps/${recapYear()}?preview=1`));
       await reloadReady(page);
       await expect(page.locator('section.slide[data-id="rest"]'), 'the seed year has a rest slide').toHaveCount(1);
       await expectNoMidWord(page, '.slide .big, .slide .names, .slide .lead, .slide .sub, .slide .each, .slide .context, .tile .big, .tile .names, .tile .lead, .tile .sub, .tile .context, .hlist .k');
-      await page.goto(`/recaps/${recapYear() - 1}`);
+      await page.goto(u(`/recaps/${recapYear() - 1}`));
       await reloadReady(page);
       await expectNoMidWord(page, '.slide .big, .slide .names, .slide .lead, .slide .sub, .slide .each, .slide .context, .tile .big, .tile .names, .tile .lead, .tile .sub, .tile .context, .hlist .k');
       await expectNoMidWord(page, '.slide:not(.cover) .big:not(.names)', '.slide:not(.cover) .big:not(.names) .fit', LONG_NAMES);
       await expectNoMidWord(page, '.tile .big:not(.names)', '.tile .big:not(.names) .fit', LONG_NAMES);
     } },
-  { name: 'recaps-slide-nav', path: () => `/recaps/${recapYear()}?preview=1`,
+  { name: 'recaps-slide-nav', path: () => u(`/recaps/${recapYear()}?preview=1`),
     act: async (page) => {
       const ids = await page.locator('.recap-reel > section').evaluateAll((els) => els.map((e) => e.id));
       expect(ids.length, 'cover, a second slide, a third and the poster').toBeGreaterThanOrEqual(4);
@@ -1108,13 +1108,13 @@ export const STATES: State[] = [
       await inView(ids[1]);
       expect(new URL(page.url()).search, 'preview stays, slide never appears').toBe('?preview=1');
       await page.keyboard.press('ArrowLeft');
-      await expect.poll(() => { const u = new URL(page.url()); return u.pathname + u.search + u.hash; }).toBe(`/recaps/${recapYear()}?preview=1`);
+      await expect.poll(() => { const l = new URL(page.url()); return l.pathname + l.search + l.hash; }).toBe(u(`/recaps/${recapYear()}?preview=1`));
       await inView(ids[0]);
       await page.locator('.recap-progress button').nth(2).click();
       await inView(ids[2]);
       await expect.poll(() => new URL(page.url()).hash).toBe(`#${ids[2]}`);
     } },
-  { name: 'recaps-slide-viz', path: () => `/recaps/${recapYear()}?preview=1`,
+  { name: 'recaps-slide-viz', path: () => u(`/recaps/${recapYear()}?preview=1`),
     act: async (page) => {
       const slides = page.locator('.recap-reel > section.slide');
       const n = await slides.count();
@@ -1142,7 +1142,7 @@ export const STATES: State[] = [
         }
       }
     } },
-  { name: 'recaps-prior-year', path: () => `/recaps/${recapYear() - 1}`,
+  { name: 'recaps-prior-year', path: () => u(`/recaps/${recapYear() - 1}`),
     act: async (page) => {
       const slides = page.locator('.recap-reel > section');
       expect(await slides.count(), 'a slide plus the poster').toBeGreaterThanOrEqual(2);
@@ -1152,27 +1152,27 @@ export const STATES: State[] = [
       await expect(page.locator('.recap-reel > section.slide')).toHaveCount(bigs.length);
     } },
   // A slide's link preview: the SSR tags point at that slide's card, and the card is a PNG.
-  { name: 'recaps-preview-tags', viewports: 'two', path: () => `/recaps/${recapYear() - 1}?slide=total`,
+  { name: 'recaps-preview-tags', viewports: 'two', path: () => u(`/recaps/${recapYear() - 1}?slide=total`),
     act: async (page) => {
-      const t = await previewTags(page, `/recaps/${recapYear() - 1}?slide=total`);
-      expect(t['og:image']).toMatch(new RegExp(`/recaps/${recapYear() - 1}/card/total\\.png$`));
+      const t = await previewTags(page, u(`/recaps/${recapYear() - 1}?slide=total`));
+      expect(t['og:image']).toMatch(new RegExp(u(`/recaps/${recapYear() - 1}/card/total\\.png$`)));
       expect(t['twitter:card']).toBe('summary_large_image');
       const ctx = await request.newContext({ baseURL: new URL(page.url()).origin });
       try {
-        const res = await ctx.get(`/recaps/${recapYear() - 1}/card/total.png`);
+        const res = await ctx.get(u(`/recaps/${recapYear() - 1}/card/total.png`));
         expect(res.status()).toBe(200);
         expect(res.headers()['content-type']).toBe('image/png');
       } finally { await ctx.dispose(); }
     } },
-  { name: 'recaps-unknown-slide', viewports: 'two', path: () => `/recaps/${recapYear() - 1}?slide=nope`,
+  { name: 'recaps-unknown-slide', viewports: 'two', path: () => u(`/recaps/${recapYear() - 1}?slide=nope`),
     act: async (page) => {
       const ids = await page.locator('.recap-reel > section').evaluateAll((els) => els.map((e) => e.id));
       const inView = (id: string) => expect.poll(async () => Math.abs((await page.locator(`#${id}`).boundingBox())!.y), { message: `${id} in view` }).toBeLessThan(2);
       await inView(ids[0]);
-      await page.goto(`/recaps/${recapYear() - 1}#nope`);
+      await page.goto(u(`/recaps/${recapYear() - 1}#nope`));
       await inView(ids[0]);
     } },
-  { name: 'recaps-dark', path: () => `/recaps/${recapYear()}?preview=1`,
+  { name: 'recaps-dark', path: () => u(`/recaps/${recapYear()}?preview=1`),
     act: async (page) => {
       await page.emulateMedia({ colorScheme: 'dark' }); // the layout reads the scheme at mount: reload
       await reloadReady(page);
@@ -1187,7 +1187,7 @@ export const STATES: State[] = [
       expect(r.token, 'dark tone token').toBe('#3d2719');
       expect(r.bg).toBe(r.want);
     } },
-  { name: 'recaps-see-more', viewports: 'two', path: () => `/recaps/${recapYear()}?preview=1`,
+  { name: 'recaps-see-more', viewports: 'two', path: () => u(`/recaps/${recapYear()}?preview=1`),
     act: async (page) => {
       const hrefs = await page.locator('a.more').evaluateAll((as) => as.map((a) => (a as HTMLAnchorElement).href));
       expect(hrefs.length).toBeGreaterThan(2);
@@ -1196,7 +1196,7 @@ export const STATES: State[] = [
         expect([q.get('range'), q.get('caffeine')], h).toEqual([String(recapYear()), 'all']);
       }
     } },
-  { name: 'recaps-share-path', viewports: 'two', path: () => `/recaps/${recapYear()}?preview=1`,
+  { name: 'recaps-share-path', viewports: 'two', path: () => u(`/recaps/${recapYear()}?preview=1`),
     act: async (page) => {
       await page.addInitScript(() => {
         Object.defineProperty(navigator, 'share', { configurable: true, value: async (d: { url: string }) => { ((window as unknown as { shared: string[] }).shared ??= []).push(d.url); } });
@@ -1205,9 +1205,9 @@ export const STATES: State[] = [
       const second = page.locator('.recap-reel > section.slide').nth(1);
       const id = await second.getAttribute('id');
       await second.getByRole('button', { name: 'Share' }).click();
-      await expect.poll(() => page.evaluate(() => (window as unknown as { shared?: string[] }).shared?.[0] ?? '')).toMatch(new RegExp(`/recaps/${recapYear()}\\?slide=${id}&preview=1$`));
+      await expect.poll(() => page.evaluate(() => (window as unknown as { shared?: string[] }).shared?.[0] ?? '')).toMatch(new RegExp(u(`/recaps/${recapYear()}\\?slide=${id}&preview=1$`)));
     } },
-  { name: 'recaps-poster', path: () => `/recaps/${recapYear()}?preview=1#poster`,
+  { name: 'recaps-poster', path: () => u(`/recaps/${recapYear()}?preview=1#poster`),
     act: async (page) => {
       await expect(page.locator('.recap-progress.solid')).toHaveCount(1);
       const facts = await page.locator('.recap-reel > section.slide:not(.cover)').count();
@@ -1221,7 +1221,7 @@ export const STATES: State[] = [
       expect(await page.locator('.recap-grid > :last-child').getAttribute('data-id')).toBe('you');
       expect(Math.abs(youW - gridW), 'you tile spans the full grid width').toBeLessThanOrEqual(1);
     } },
-  { name: 'recaps-best-bag-names', path: () => `/recaps/${recapYear()}?preview=1`,
+  { name: 'recaps-best-bag-names', path: () => u(`/recaps/${recapYear()}?preview=1`),
     act: async (page) => {
       // Roaster over coffee: two lines, no wrapping, a long coffee name still fits its box (no ellipsis at 480+).
       const long = 'Finca El Paraíso Lychee Thermal Shock Natural';
@@ -1243,7 +1243,7 @@ export const STATES: State[] = [
         if (w >= 480) expect(r.cnFits, `${sel} long name fits at ${w}`).toBe(true);
       }
     } },
-  { name: 'recaps-turn-legend', path: () => `/recaps/${recapYear()}?preview=1`,
+  { name: 'recaps-turn-legend', path: () => u(`/recaps/${recapYear()}?preview=1`),
     act: async (page) => {
       // A legend swatch matches the segment it names (a.k.a. no white dot for a green bar).
       const bad = await page.locator('.recap-reel > section.slide .split').evaluateAll((splits) => splits.flatMap((sp) =>
@@ -1254,7 +1254,7 @@ export const STATES: State[] = [
         })));
       expect(bad, 'legend swatches off their segment colour').toEqual([]);
     } },
-  { name: 'recaps-poster-thin', path: () => `/recaps/${recapYear() - 1}#poster`,
+  { name: 'recaps-poster-thin', path: () => u(`/recaps/${recapYear() - 1}#poster`),
     act: async (page) => {
       const facts = await page.locator('.recap-reel > section.slide:not(.cover)').count();
       await expect(page.locator('.recap-grid > article.tile')).toHaveCount(facts);
@@ -1267,17 +1267,17 @@ export const STATES: State[] = [
       expect(await page.locator('.recap-grid > :last-child').getAttribute('data-id')).toBe('you');
       expect(Math.abs(youW - gridW), 'you tile spans the full grid width').toBeLessThanOrEqual(1);
     } },
-  { name: 'recaps-poster-share', viewports: 'two', path: () => `/recaps/${recapYear() - 1}#poster`,
+  { name: 'recaps-poster-share', viewports: 'two', path: () => u(`/recaps/${recapYear() - 1}#poster`),
     act: async (page) => {
       await page.addInitScript(() => {
         Object.defineProperty(navigator, 'share', { configurable: true, value: async (d: { url: string }) => { ((window as unknown as { shared: string[] }).shared ??= []).push(d.url); } });
       });
       await reloadReady(page);
       await page.locator('#poster header').getByRole('button', { name: 'Share' }).click();
-      await expect.poll(() => page.evaluate(() => (window as unknown as { shared?: string[] }).shared?.[0] ?? '')).toMatch(new RegExp(`/recaps/${recapYear() - 1}\\?slide=poster$`));
+      await expect.poll(() => page.evaluate(() => (window as unknown as { shared?: string[] }).shared?.[0] ?? '')).toMatch(new RegExp(u(`/recaps/${recapYear() - 1}\\?slide=poster$`)));
     } },
   // Recaps tab and index: one tile per open year plus the admin's current-year preview (the thin seed has the prior year).
-  { name: 'insights-recaps', path: () => '/stats?tab=recaps',
+  { name: 'insights-recaps', path: () => u('/stats?tab=recaps'),
     act: async (page) => {
       await expectRecapTiles(page, [String(recapYear()), String(recapYear() - 1)]);
       await expect(page.locator('.recap-tile .badge')).toHaveText(['Preview']);
@@ -1289,45 +1289,45 @@ export const STATES: State[] = [
       await closeNavDrawer(page);
     } },
   // The Period picks the years: one year, and a range with none (an empty line naming it, not a blank panel).
-  { name: 'insights-recaps-period', path: () => `/stats?tab=recaps&range=${recapYear() - 1}`,
+  { name: 'insights-recaps-period', path: () => u(`/stats?tab=recaps&range=${recapYear() - 1}`),
     act: async (page) => {
       await expectRecapTiles(page, [String(recapYear() - 1)]);
       await expect(page.locator('.recap-tile .badge')).toHaveCount(0);
-      await page.goto('/stats?tab=recaps&range=2015-01-01..2015-02-01');
+      await page.goto(u('/stats?tab=recaps&range=2015-01-01..2015-02-01'));
       await expect(page.locator('.recap-tile')).toHaveCount(0);
       await expect(page.locator('.recaps-empty h2')).toContainText('No recaps in Jan 1, 2015');
       await expect(page.locator('.recaps-empty')).not.toContainText('sign in'); // signed in: no sign-in line
     } },
-  { name: 'insights-recaps-tile-size', path: () => '/stats?tab=recaps',
+  { name: 'insights-recaps-tile-size', path: () => u('/stats?tab=recaps'),
     act: async (page) => {
       // Every tile is the same size whether the Period shows 1 or 2 of them, left-aligned, never stretched.
       const size = async () => (await page.locator('.recap-tile').evaluateAll((ts) => ts.map((t) => { const r = t.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.left)]; })));
       const two = await size();
       expect(new Set(two.map((t) => t[0])).size, 'equal widths').toBe(1);
-      await page.goto(`/stats?tab=recaps&range=${recapYear() - 1}`);
+      await page.goto(u(`/stats?tab=recaps&range=${recapYear() - 1}`));
       await expect(page.locator('.recap-tile')).toHaveCount(1);
       const one = await size();
       expect(one[0][0], '1 tile = the 2-tile width').toBe(two[0][0]);
       expect(one[0][1], 'left-aligned').toBe(two[0][1]);
     } },
   // /recaps is only a way to the Recaps tab: it redirects there and drops every other param.
-  { name: 'recaps-index-redirect', path: () => '/recaps?range=2015&x=1',
+  { name: 'recaps-index-redirect', path: () => u('/recaps?range=2015&x=1'),
     act: async (page) => {
       await expect(page).toHaveURL(/\/stats\?tab=recaps$/);
       await expectRecapTiles(page, [String(recapYear()), String(recapYear() - 1)]);
       await page.locator('.recap-tile').nth(1).click();
-      await expect(page).toHaveURL(new RegExp(`/recaps/${recapYear() - 1}$`));
+      await expect(page).toHaveURL(new RegExp(u(`/recaps/${recapYear() - 1}$`)));
     } },
-  { name: 'coffees-status-multi', viewports: 'two', path: () => '/coffees?status=backlog&status=open&view=cards',
+  { name: 'coffees-status-multi', viewports: 'two', path: () => u('/coffees?status=backlog&status=open&view=cards'),
     act: async (page) => {
       const pressed = async (n: string) => page.getByRole('button', { name: n }).first().getAttribute('aria-pressed');
       expect([await pressed('Backlog'), await pressed('Open'), await pressed('Archive'), await pressed('All')]).toEqual(['true', 'true', 'false', 'false']);
       await expect(page.locator('.badge', { hasText: /^Open$/ }).first()).toBeVisible();
       await expect(page.locator('.badge', { hasText: /^Archive$/ })).toHaveCount(0);
       // Backlog cards (no badge) sit beside the Open ones.
-      expect(await page.locator('h2 a[href^="/coffees/"]').count()).toBeGreaterThan(await page.locator('.badge', { hasText: /^Open$/ }).count());
+      expect(await page.locator('h2 a[href^="/users/tester/coffees/"]').count()).toBeGreaterThan(await page.locator('.badge', { hasText: /^Open$/ }).count());
     } },
-  { name: 'coffees-status-toggle', viewports: 'two', path: () => '/coffees?status=backlog&status=open&view=list',
+  { name: 'coffees-status-toggle', viewports: 'two', path: () => u('/coffees?status=backlog&status=open&view=list'),
     act: async (page) => {
       const tap = async (n: string) => {
         const btn = page.getByRole('button', { name: n }).first();
@@ -1348,14 +1348,14 @@ export const STATES: State[] = [
       await expect(page).toHaveURL(/status=backlog(&|$)/);
       expect(page.url()).not.toContain('status=open');
     } },
-  { name: 'coffees-status-remembered', viewports: 'two', path: () => '/coffees?status=backlog&status=open&view=list',
+  { name: 'coffees-status-remembered', viewports: 'two', path: () => u('/coffees?status=backlog&status=open&view=list'),
     act: async (page) => {
-      await gotoReady(page, '/stats');
-      await gotoReady(page, '/coffees');
+      await gotoReady(page, u('/stats'));
+      await gotoReady(page, u('/coffees'));
       await expect(page).toHaveURL(/status=backlog&status=open/);
     } },
   // All-off restores the earlier selection even after leaving /coffees (kept in the remembered state, not the URL).
-  { name: 'coffees-status-all-restore', viewports: 'two', path: () => '/coffees?status=archive&view=list',
+  { name: 'coffees-status-all-restore', viewports: 'two', path: () => u('/coffees?status=archive&view=list'),
     act: async (page) => {
       const tap = async (n: string) => {
         const btn = page.getByRole('button', { name: n }).first();
@@ -1365,8 +1365,8 @@ export const STATES: State[] = [
       };
       await tap('All');
       await expect(page).toHaveURL(/status=all(&|$)/);
-      await gotoReady(page, '/stats');
-      await gotoReady(page, '/coffees');
+      await gotoReady(page, u('/stats'));
+      await gotoReady(page, u('/coffees'));
       await expect(page).toHaveURL(/status=all(&|$)/);
       expect(page.url()).not.toContain('prev');
       await tap('All');
@@ -1374,10 +1374,10 @@ export const STATES: State[] = [
       expect(page.url()).not.toContain('status=all');
     } },
   // /coffees Sort by: one state with the list headers; bare = Urgency, descending, nothing in the URL.
-  { name: 'coffees-sort-by', viewports: 'two', path: () => '/coffees?status=all&view=cards',
+  { name: 'coffees-sort-by', viewports: 'two', path: () => u('/coffees?status=all&view=cards'),
     act: async (page) => {
       const select = page.locator('select:visible', { has: page.locator('option[value=created_at]') });
-      const titles = () => page.locator('h2 a[href^="/coffees/"]').allTextContents();
+      const titles = () => page.locator('h2 a[href^="/users/tester/coffees/"]').allTextContents();
       await expect(select).toHaveValue('urgency');
       await expect(page.getByRole('button', { name: 'Sort descending' })).toBeVisible();
       expect(page.url()).not.toContain('sort=');
@@ -1396,20 +1396,20 @@ export const STATES: State[] = [
       await expect.poll(() => page.url()).not.toContain('sort=');
     } },
   // The list headers and the dropdown are one state.
-  { name: 'coffees-sort-by-list-header', viewports: 'two', path: () => '/coffees?status=all&view=list',
+  { name: 'coffees-sort-by-list-header', viewports: 'two', path: () => u('/coffees?status=all&view=list'),
     act: async (page) => {
       await page.locator('.sort-button', { hasText: 'Roaster' }).click();
       await expect(page).toHaveURL(/sort=roaster\.asc/);
       await expect(page.locator('select:visible', { has: page.locator('option[value=created_at]') })).toHaveValue('roaster');
       await expect(page.getByRole('button', { name: 'Sort ascending' })).toBeVisible();
     } },
-  { name: 'coffees-sort-by-url', viewports: 'two', path: () => '/coffees?status=all&view=compact&sort=Created_At.ASC',
+  { name: 'coffees-sort-by-url', viewports: 'two', path: () => u('/coffees?status=all&view=compact&sort=Created_At.ASC'),
     act: async (page) => {
       await expect(page.locator('select:visible', { has: page.locator('option[value=created_at]') })).toHaveValue('created_at');
       await expect(page.getByRole('button', { name: 'Sort ascending' })).toBeVisible();
     } },
   // Share last (rightmost) and the phone button row spanning the search box, viewing and editing (Save/Discard).
-  { name: 'coffees-search-row-buttons', path: () => '/coffees?status=all&view=cards',
+  { name: 'coffees-search-row-buttons', path: () => u('/coffees?status=all&view=cards'),
     act: async (page) => {
       await expectSearchRowButtons(page);
       await page.locator('.coffees-search-row').getByRole('button', { name: 'Edit', exact: true }).click();
@@ -1421,7 +1421,7 @@ export const STATES: State[] = [
     } },
   // The row under the search row: results far left, Add Coffee centered (signed in), Sort by far right (desktop);
   // phones: results left, Add right, Sort by beside View.
-  { name: 'coffees-results-row', path: () => '/coffees?status=all&view=cards',
+  { name: 'coffees-results-row', path: () => u('/coffees?status=all&view=cards'),
     act: async (page) => {
       const row = page.locator('.add-sort-row');
       const [rb, res, add] = [(await row.boundingBox())!, (await row.locator('.results').boundingBox())!, (await row.locator('.add-coffee-button').boundingBox())!];
@@ -1441,7 +1441,7 @@ export const STATES: State[] = [
     } },
   // The control block under the h1 is pinned: desktop the full bar; phones (portrait and landscape) a short row with an
   // expand button, expanding pins the full bar over the page, and it folds back. Nothing here is in the URL.
-  { name: 'coffees-bar-pinned', path: () => '/coffees?status=all&view=list',
+  { name: 'coffees-bar-pinned', path: () => u('/coffees?status=all&view=list'),
     act: async (page) => {
       const [w, h] = [page.viewportSize()!.width, page.viewportSize()!.height];
       const phone = w <= 640 || h <= 450;
@@ -1512,7 +1512,7 @@ export const STATES: State[] = [
   // A scrolled-to inline-edit action row lands below the pinned bar (ui-rules 19, 21).
   ...(['cards', 'list', 'compact'] as const).map((view) => ({
     name: `coffees-bar-inline-edit-${view}`, viewports: 'two' as const,
-    path: () => `/coffees?status=all&view=${view}`,
+    path: () => u(`/coffees?status=all&view=${view}`),
     act: async (page: Page) => {
       await openInlineEdit(page, view, 'Colombia Pink Bourbon');
       const save = page.getByRole('button', { name: 'Update', exact: true });
@@ -1527,7 +1527,7 @@ export const STATES: State[] = [
     } })),
   // Turning the phone while the bar is expanded: the pull tab stays hanging off the bar's bottom-right edge, clear of
   // everything (it is placed by CSS, nothing is measured).
-  { name: 'coffees-bar-rotate', viewports: 'two', path: () => '/coffees?status=all&view=cards',
+  { name: 'coffees-bar-rotate', viewports: 'two', path: () => u('/coffees?status=all&view=cards'),
     act: async (page) => {
       const [w, h] = [page.viewportSize()!.width, page.viewportSize()!.height];
       test.skip(!(w <= 640 || h <= 450), 'the collapse is a phone feature');
@@ -1544,7 +1544,7 @@ export const STATES: State[] = [
       await check();
     } },
   // Signed out portrait: the last row is as tall as with Add Coffee, so the caret has the same size and place.
-  { name: 'coffees-bar-row-height', viewports: 'two', path: () => '/coffees?status=all&view=cards',
+  { name: 'coffees-bar-row-height', viewports: 'two', path: () => u('/coffees?status=all&view=cards'),
     act: async (page) => {
       test.skip(page.viewportSize()!.width > 640, 'portrait');
       const h = async () => (await page.locator('.add-sort-row').boundingBox())!.height;
@@ -1552,13 +1552,13 @@ export const STATES: State[] = [
       await page.locator('.add-coffee-button').evaluate((e) => e.remove());
       expect(Math.abs((await h()) - withAdd), 'row height without the Add button').toBeLessThanOrEqual(1);
     } },
-  { name: 'coffees-compact', path: () => '/coffees?status=all&view=compact' },
-  { name: 'coffees-list', path: () => '/coffees?status=all&view=list' },
+  { name: 'coffees-compact', path: () => u('/coffees?status=all&view=compact') },
+  { name: 'coffees-list', path: () => u('/coffees?status=all&view=list') },
   {
     // Icon-only buttons name themselves in the site's label tip (ui-rules 36, 39): on mouse hover and keyboard focus,
     // never on a tap or click (which just acts).
     name: 'coffees-icon-label-tip',
-    path: () => '/coffees?status=all&view=list',
+    path: () => u('/coffees?status=all&view=list'),
     act: async (page: Page) => {
       const row = page.locator('tbody tr').first();
       const [edit, clone] = [row.getByRole('button', { name: 'Edit', exact: true }), row.getByRole('button', { name: 'Clone', exact: true })];
@@ -1587,7 +1587,7 @@ export const STATES: State[] = [
   {
     // The list table's roast icons carry the level only as their tip (hover, tap, focus).
     name: 'coffees-list-roast-tip',
-    path: () => '/coffees?status=all&view=list',
+    path: () => u('/coffees?status=all&view=list'),
     act: async (page: Page) => {
       const beans = page.getByRole('button', { name: /^Roast level: / }).first();
       await beans.click();
@@ -1598,7 +1598,7 @@ export const STATES: State[] = [
   },
   {
     name: 'coffees-refreshed', viewports: 'two',
-    path: () => '/coffees?status=all&view=compact',
+    path: () => u('/coffees?status=all&view=compact'),
     act: async (page) => {
       await page.getByRole('button', { name: 'Refresh', exact: true }).click();
       await expect(page.getByRole('status')).toHaveText('Updated');
@@ -1606,7 +1606,7 @@ export const STATES: State[] = [
   },
   {
     name: 'coffees-cards',
-    path: () => '/coffees?status=all&view=cards',
+    path: () => u('/coffees?status=all&view=cards'),
     act: async (page) => {
       const wide = page.locator('.card').filter({ hasText: 'Rwanda Gitega Natural' }).locator('img.card-thumb');
       expect(await wide.evaluate((el) => (el as HTMLImageElement).naturalWidth / (el as HTMLImageElement).naturalHeight)).toBe(4);
@@ -1616,7 +1616,7 @@ export const STATES: State[] = [
   },
   {
     name: 'coffees-inline-edit-pending',
-    path: () => '/coffees?status=backlog&view=list',
+    path: () => u('/coffees?status=backlog&view=list'),
     act: async (page, s) => {
       const row = page.getByRole('row', { name: new RegExp(s.names.everyAction) });
       await page.locator('.coffees-search-row').getByRole('button', { name: 'Edit', exact: true }).click();
@@ -1626,7 +1626,7 @@ export const STATES: State[] = [
   },
   {
     name: 'coffees-added-toast',
-    path: () => '/coffees?status=all&view=compact',
+    path: () => u('/coffees?status=all&view=compact'),
     act: async (page, s) => {
       await page.getByRole('button', { name: '+ Add Coffee' }).click();
       await fakeAdd(page, s.slugs.long);
@@ -1636,18 +1636,18 @@ export const STATES: State[] = [
   {
     // Clone on the detail page stays put and shows the same popup as Add.
     name: 'coffee-clone-added-toast',
-    path: (s) => `/coffees/${s.slugs.long}`,
+    path: (s) => u(`/coffees/${s.slugs.long}`),
     act: async (page, s) => {
       await page.locator('.detail-clone').click();
       await fakeAdd(page, s.slugs.frozen);
       await expect(page.locator('.modal')).toHaveCount(0);
-      await expect(page).toHaveURL(new RegExp(`/coffees/${s.slugs.long}$`));
+      await expect(page).toHaveURL(new RegExp(u(`/coffees/${s.slugs.long}$`)));
     }
   },
   {
     // /coffees: a row's Edit opens the overlay (not an inline form); status icons stage until Save; Cancel and Escape close it
     // (asking first when something is staged) and focus returns to the row's Edit.
-    name: 'coffees-edit-overlay', path: () => '/coffees?status=backlog&view=cards',
+    name: 'coffees-edit-overlay', path: () => u('/coffees?status=backlog&view=cards'),
     act: async (page: Page, s: Seed) => {
       const edit = page.locator('.card').filter({ hasText: s.names.everyAction }).getByRole('button', { name: 'Edit', exact: true });
       await edit.click();
@@ -1669,7 +1669,7 @@ export const STATES: State[] = [
       await page.keyboard.press('Escape');
       await expect(page.locator('.modal')).toHaveCount(0);
     } },
-  { name: 'coffee-edit-overlay', path: (s: Seed) => `/coffees/${s.slugs.frozen}`,
+  { name: 'coffee-edit-overlay', path: (s: Seed) => u(`/coffees/${s.slugs.frozen}`),
     act: async (page: Page) => {
       await page.getByRole('button', { name: 'Edit', exact: true }).click();
       await expect(page.locator('article.detail')).toBeVisible(); // the page stays behind the overlay
@@ -1679,7 +1679,7 @@ export const STATES: State[] = [
     } },
   // The status icons sit in their own row above the coffee name (admin), the same four slots in the same order (a toggle swaps
   // in place, an action that does not apply is disabled), 44px, on screen. Brew now's text is centered in its box like its siblings'.
-  { name: 'coffee-detail-quick-actions', path: (s: Seed) => `/coffees/${s.slugs.frozen}`,
+  { name: 'coffee-detail-quick-actions', path: (s: Seed) => u(`/coffees/${s.slugs.frozen}`),
     act: async (page: Page) => {
       const textOffset = (loc: Locator) => loc.evaluate((el) => {
         const range = document.createRange();
@@ -1726,7 +1726,7 @@ export const STATES: State[] = [
   // Admin: the whole action row (Back, status buttons, Import ... Share) is one line from a 969px row (phone landscape, 1003px
   // wide, has all of it; a window's row is narrower by the 64px collapsed or 248px expanded sidebar), with the status buttons
   // icon-sized below a 1093px row and Clone-width from there (where the full row first fits with the normal gap).
-  { name: 'coffee-detail-actions-one-line', viewports: 'two', path: (s: Seed) => `/coffees/${s.slugs.frozen}`,
+  { name: 'coffee-detail-actions-one-line', viewports: 'two', path: (s: Seed) => u(`/coffees/${s.slugs.frozen}`),
     act: async (page: Page) => {
       await page.emulateMedia({ reducedMotion: 'reduce' }); // the sidebar changes width at 1100px: measure after it, not during its slide
       for (const [width, height, wide] of [[1003, 333, false], [1100, 800, false], [1280, 800, false], [1400, 800, true]] as const) {
@@ -1769,7 +1769,7 @@ export const STATES: State[] = [
     } },
   {
     name: 'coffee-add-modal',
-    path: (s) => `/coffees/${s.slugs.long}`,
+    path: (s) => u(`/coffees/${s.slugs.long}`),
     act: async (page) => {
       await page.getByRole('button', { name: '+ Add Coffee' }).click();
       await expect(page.getByRole('heading', { name: 'Add Coffee' })).toBeVisible();
@@ -1779,16 +1779,16 @@ export const STATES: State[] = [
   },
   {
     name: 'coffee-added-toast',
-    path: (s) => `/coffees/${s.slugs.long}`,
+    path: (s) => u(`/coffees/${s.slugs.long}`),
     act: async (page, s) => {
       await page.getByRole('button', { name: '+ Add Coffee' }).click();
       await fakeAdd(page, s.slugs.frozen);
       await expect(page.locator('.modal')).toHaveCount(0);
-      await expect(page).toHaveURL(new RegExp(`/coffees/${s.slugs.long}$`));
+      await expect(page).toHaveURL(new RegExp(u(`/coffees/${s.slugs.long}$`)));
     }
   },
   // Admin edit overlay: the bag's subscription plan; saved through the staged batch; the list's overlay has the same select.
-  { name: 'coffees-detail-subscription-select', viewports: 'two', path: (s) => `/coffees/${s.slugs.sey}`,
+  { name: 'coffees-detail-subscription-select', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.sey}`),
     act: async (page, s) => {
       await expect(page.locator('.stat', { hasText: 'Subscription' }).getByRole('link')).toHaveText('Sey · 1x250g');
       await page.getByRole('button', { name: 'Edit', exact: true }).click();
@@ -1818,13 +1818,13 @@ export const STATES: State[] = [
       await page.locator('.modal').getByRole('button', { name: 'Save', exact: true }).click();
       // The standards check runs before the POST, so wait for the save to land before navigating away.
       await expect(page.locator('.modal')).toHaveCount(0, { timeout: 15000 });
-      await gotoReady(page, '/coffees?view=list&status=all');
+      await gotoReady(page, u('/coffees?view=list&status=all'));
       await page.getByRole('row', { name: /Kenya Kiambu/ }).first().getByRole('button', { name: 'Edit', exact: true }).click();
       await expect(page.locator('.modal #coffee_name')).toBeVisible();
       await expect(page.locator('.modal').getByLabel('Subscription', { exact: true })).toBeVisible(); // the overlay is the detail form
     } },
   // Add and Clone: the select starts on None; picking a plan fills Cost with price / bags, still editable.
-  { name: 'coffees-add-subscription', viewports: 'two', path: (s) => `/coffees/${s.slugs.long}`,
+  { name: 'coffees-add-subscription', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.long}`),
     act: async (page) => {
       for (const open of [() => page.getByRole('button', { name: '+ Add Coffee' }).click(), () => page.locator('.detail-clone').click()]) {
         await open();
@@ -1857,7 +1857,7 @@ export const STATES: State[] = [
       }
     } },
   // Fill from page (stubbed) that matched Bean Base: the credit link joins the fill note, on a layout-clean form.
-  { name: 'coffees-add-fill-bean-base', viewports: 'two', path: (s) => `/coffees/${s.slugs.long}`,
+  { name: 'coffees-add-fill-bean-base', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.long}`),
     act: async (page) => {
       await page.route('**/api/coffees/fill-from-url', (route) => route.fulfill({ json: {
         fields: { roaster: 'Sey', coffee_name: 'Lot 7', producer: 'Ana Maria Gutierrez Calderon de la Vega', tasting_notes: 'Peach, jasmine' },
@@ -1874,18 +1874,18 @@ export const STATES: State[] = [
       await expect(modal.locator('#tasting_notes')).toHaveValue('Peach, jasmine');
       await checkLayout(page);
     } },
-  { name: 'coffee-detail-like', path: (s) => `/coffees/${s.slugs.lab}`,
+  { name: 'coffee-detail-like', path: (s) => u(`/coffees/${s.slugs.lab}`),
     act: async (page) => {
       const panel = page.locator('[data-section="like"]');
       await expect(panel.getByRole('heading', { name: 'Vs like coffees' })).toBeVisible();
       await expect(panel).toContainText(/\d+(st|nd|rd|th) of \d+/);
       await expectGridRowsFull(page, '[data-section="like"] .stat-grid');
     } },
-  { name: 'coffee-heading-links', viewports: 'two', path: (s) => `/coffees/${s.slugs.lab}#timing`,
+  { name: 'coffee-heading-links', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.lab}#timing`),
     act: async (page) => { await expectHeadingLinks(page, ['origin-details', 'bag', 'timing', 'vs-like-coffees'], 'timing'); } },
   // The coffee page's Origin and Bag sections and the edit form's groups share one order, so a field spotted on the
   // page sits at about the same place in the form. The seed fills the origin details on brewNew only (Brew Seed Fresh Lot).
-  { name: 'form groups follow the page', path: (s) => `/coffees/${s.slugs.brewNew}`,
+  { name: 'form groups follow the page', path: (s) => u(`/coffees/${s.slugs.brewNew}`),
     act: async (page) => {
       const texts = (l: Locator) => l.evaluateAll((els) => els.map((e) => e.textContent!.trim()));
       const sections = await texts(page.locator('.detail-section[data-section] > h2'));
@@ -1929,7 +1929,7 @@ export const STATES: State[] = [
       expect(ys, 'groups run top to bottom').toEqual([...ys].sort((x, y) => x - y));
       expect(await page.evaluate(() => !!document.activeElement?.closest('.form-group')), 'no autofocus').toBe(false);
     } },
-  { name: 'coffee page with origin details', path: (s) => `/coffees/${s.slugs.brewNew}`,
+  { name: 'coffee page with origin details', path: (s) => u(`/coffees/${s.slugs.brewNew}`),
     act: async (page) => {
       const origin = page.locator('[data-section="origin"] .stat');
       await expect(origin.locator('.stat-label')).toHaveText(['Type', 'Origin', 'Region', 'Producer', 'Farm', 'Variety', 'Processing', 'Elevation', 'Harvest', 'Certification', 'Tasting notes']);
@@ -1940,19 +1940,19 @@ export const STATES: State[] = [
       const sec = await page.locator('[data-section="origin"]').boundingBox();
       expect(sec!.y - (h!.y + h!.height), 'gap under the header').toBeLessThan(40);
     } },
-  { name: 'stats stay put with no details', path: (s) => `/coffees/${s.slugs.long}`,
+  { name: 'stats stay put with no details', path: (s) => u(`/coffees/${s.slugs.long}`),
     act: async (page, s) => {
       const cols = (id: string) => page.locator(`[data-section="${id}"] .stat`).evaluateAll((els) =>
         els.map((e) => { const r = e.getBoundingClientRect(); return [e.querySelector('.stat-label')!.textContent, Math.round(r.x), Math.round(r.width)]; }));
       const none = await cols('bag');
       expect(none.length).toBe(6);
       expect((await cols('origin')).length, 'no extra stats on a coffee without details (Type, Origin, Processing)').toBe(3);
-      await page.goto(`/coffees/${s.slugs.brewNew}`);
+      await page.goto(u(`/coffees/${s.slugs.brewNew}`));
       expect(await cols('bag'), 'the same Bag stats, same columns').toEqual(none);
     } },
   // Favorite grind (Timing): one line per grinder, A to Z; wide it fills the last column over both stat rows, narrow it
   // sits below the grid at full width. Lab Bag 8 has two grinders, El Dorado one, the long-named Lab Bag none rated.
-  { name: 'coffee-favorite-grind', path: (s) => `/coffees/${s.slugs.labTwo}`,
+  { name: 'coffee-favorite-grind', path: (s) => u(`/coffees/${s.slugs.labTwo}`),
     act: async (page, s) => {
       const block = page.locator('[data-testid="favorite-grind"]');
       await expect(block.locator('li')).toHaveText([/^A4Z \(Femobook\)\s*.+\s·\s\d+(\.\d)?(\s·|$)/, /^ZP6 Special\s*.+\s·\s\d+(\.\d)?(\s·|$)/]);
@@ -2055,25 +2055,25 @@ export const STATES: State[] = [
       const gb = await grid.boundingBox();
       expect((await block.boundingBox())!.x + (await block.boundingBox())!.width).toBeLessThanOrEqual(gb!.x + gb!.width + 1);
     } },
-  { name: 'coffee-favorite-grind-single', viewports: 'two', path: (s) => `/coffees/${s.slugs.linked}`,
+  { name: 'coffee-favorite-grind-single', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.linked}`),
     act: async (page) => {
       await expect(page.locator('[data-testid="favorite-grind"] li')).toHaveText([/^ZP6 Special\s*.+\s·\s\d+(\.\d)?(\s·|$)/]);
     } },
-  { name: 'coffee-favorite-grind-none', viewports: 'two', path: (s) => `/coffees/${s.slugs.frozen}`,
+  { name: 'coffee-favorite-grind-none', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.frozen}`),
     act: async (page) => {
       await expect(page.locator('[data-testid="favorite-grind"]')).toHaveCount(0);
       await expect(page.getByText('Recommended rest')).toBeVisible();
     } },
   // Link previews: the coffee page's SSR tags (text from coffeePreview; the coffee card, with the saved photo when there's a local copy).
-  { name: 'link-preview-coffee', viewports: 'two', path: (s) => `/coffees/${s.slugs.long}`,
+  { name: 'link-preview-coffee', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.long}`),
     act: async (page, s) => {
       const origin = new URL(page.url()).origin;
-      const t = await previewTags(page, `/coffees/${s.slugs.long}`);
+      const t = await previewTags(page, u(`/coffees/${s.slugs.long}`));
       expect(t['og:title']).toBe(s.names.long);
       expect(t['og:description']).toMatch(/^The Extraordinarily Long-Named Specialty Roasting Collective of Portland\n🇨🇴 Colombia · Double Anaerobic Thermal Shock Natural · 250g · Roasted \d{4}-\d{2}-\d{2}$/);
       expect(t.description).toBe(t['og:description']);
       expect(t.description.length).toBeLessThanOrEqual(300);
-      expect(t['og:url']).toBe(`${origin}/coffees/${s.slugs.long}`);
+      expect(t['og:url']).toBe(`${origin}/users/tester/coffees/${s.slugs.long}`);
       expect(t['og:site_name']).toBe('Bean Tracker');
       expect(t['og:type']).toBe('website');
       expect(t['theme-color']).toBe('#8a5a3b');
@@ -2083,19 +2083,19 @@ export const STATES: State[] = [
       const img = await page.request.get(t['og:image']);
       expect([img.status(), img.headers()['content-type']]).toEqual([200, 'image/png']);
       for (const slug of [s.slugs.wide, s.slugs.frozen]) {
-        const d = await previewTags(page, `/coffees/${slug}`);
+        const d = await previewTags(page, u(`/coffees/${slug}`));
         expect(d['og:image'], 'no local photo copy still gives the coffee card').toMatch(/\/preview\.png\?c=[\w-]+&s=[\w-]+$/);
         expect(d['twitter:card']).toBe('summary_large_image');
       }
       expect(await page.title()).toBe(`Bean Tracker - ${s.names.long}`);
     } },
   // Link previews for the list pages: SSR tags built from the values each page renders.
-  { name: 'link-preview-coffees', viewports: 'two', path: () => '/coffees',
+  { name: 'link-preview-coffees', viewports: 'two', path: () => u('/coffees'),
     act: async (page) => {
       const origin = new URL(page.url()).origin;
       for (const [path, title, re] of [
-        ['/coffees', 'Coffee Collection', /^Backlog\n\d+ coffees? · [\d.]+k?g$/],
-        ['/coffees?status=all&origin=Colombia&decaf=false', 'Coffee Collection', /^All\nOrigin: Colombia · Caffeinated only\n\d+ coffees? · [\d.]+k?g$/]
+        [u('/coffees'), 'Coffee Collection', /^Backlog\n\d+ coffees? · [\d.]+k?g$/],
+        [u('/coffees?status=all&origin=Colombia&decaf=false'), 'Coffee Collection', /^All\nOrigin: Colombia · Caffeinated only\n\d+ coffees? · [\d.]+k?g$/]
       ] as const) {
         const t = await previewTags(page, path);
         expect(t['og:title']).toBe(title);
@@ -2105,29 +2105,29 @@ export const STATES: State[] = [
         expect(t['og:url']).toBe(origin + path);
       }
     } },
-  { name: 'link-preview-on-deck', viewports: 'two', path: () => '/on-deck',
+  { name: 'link-preview-on-deck', viewports: 'two', path: () => u('/on-deck'),
     act: async (page) => {
       const origin = new URL(page.url()).origin;
-      const t = await previewTags(page, '/on-deck');
+      const t = await previewTags(page, u('/on-deck'));
       expect(t['og:title']).toBe('On Deck: Currently open');
       const lines = t['og:description'].split('\n');
       for (const [i, l] of lines.entries())
         expect(l).toMatch(i === lines.length - 1 && /^…and/.test(l) ? /^…and \d+ more$/ : /^\d+\. .+ · .+$/);
       expect(t.description).toBe(t['og:description']);
       expect(t.description.length).toBeLessThanOrEqual(300);
-      expect(t['og:url']).toBe(`${origin}/on-deck`);
-      const n = await previewTags(page, '/on-deck?view=next&show=decaf');
+      expect(t['og:url']).toBe(`${origin}/users/tester/on-deck`);
+      const n = await previewTags(page, u('/on-deck?view=next&show=decaf'));
       expect(n['og:title']).toBe('On Deck: Next up · Decaf');
       expect(n.description.length).toBeLessThanOrEqual(300);
-      expect(n['og:url']).toBe(`${origin}/on-deck?view=next&show=decaf`);
-      const p = await previewTags(page, '/pick');
+      expect(n['og:url']).toBe(`${origin}/users/tester/on-deck?view=next&show=decaf`);
+      const p = await previewTags(page, u('/pick'));
       expect(p['og:title']).toBe('Pick for me');
-      expect(p['og:url']).toBe(`${origin}/pick`);
+      expect(p['og:url']).toBe(`${origin}/users/tester/pick`);
     } },
-  { name: 'link-preview-subscriptions', viewports: 'two', path: () => '/subscriptions',
+  { name: 'link-preview-subscriptions', viewports: 'two', path: () => u('/subscriptions'),
     act: async (page) => {
       const origin = new URL(page.url()).origin;
-      const t = await previewTags(page, '/subscriptions');
+      const t = await previewTags(page, u('/subscriptions'));
       expect(t['og:title']).toBe('Subscriptions');
       const d = t['og:description'];
       expect(d.startsWith('3 subscriptions\n')).toBe(true);
@@ -2136,11 +2136,11 @@ export const STATES: State[] = [
       expect(d, 'no status, price or renewal').not.toMatch(/Paused$|\$|Renews| paused/m);
       expect(t.description).toBe(d);
       expect(d.length).toBeLessThanOrEqual(300);
-      expect(t['og:url']).toBe(`${origin}/subscriptions`);
+      expect(t['og:url']).toBe(`${origin}/users/tester/subscriptions`);
     } },
   // Share works on every click (user, 2026-10-25): a share sheet that never settled (the browser then refuses the
   // next share) falls back to copying, and a second copy restarts the "Link copied" label.
-  { name: 'share-again', viewports: 'two', path: () => '/stats',
+  { name: 'share-again', viewports: 'two', path: () => u('/stats'),
     act: async (page) => {
       await page.evaluate(() => {
         const w = window as unknown as { copies: string[]; pending: boolean };
@@ -2164,18 +2164,18 @@ export const STATES: State[] = [
       await page.waitForTimeout(1000);
       await expect(share).toHaveText('Link copied', { timeout: 0 });
     } },
-  { name: 'link-preview-water', viewports: 'two', path: () => '/water',
+  { name: 'link-preview-water', viewports: 'two', path: () => u('/water'),
     act: async (page) => {
       const origin = new URL(page.url()).origin;
       const cases: [string, string, string | RegExp][] = [
-        ['/water', 'Water: Bright and Juicy', 'Lotus drop calculator\nWater: 800mL (recipe 800mL)\nDropper: Round tip\nCa: 4 drops\nMg: 4 drops\nNa: 2 drops\nK: 2 drops\nGH: 80.4ppm (recipe 80ppm)\nKH: 20.1ppm (recipe 20ppm)'],
-        ['/water?recipe=holy-water&ml=900', 'Water: Holy Water', 'Lotus drop calculator\nWater: 900mL (recipe 800mL)\nDropper: Round tip\nCa: 0 drops\nMg: 7 drops\nNa: 0 drops\nK: 4 drops\nGH: 62.5ppm (recipe 60ppm)\nKH: 17.9ppm (recipe 20ppm)'],
-        ['/water?recipe=lume-ultra-soft&ml=880', 'Water: Lume Ultra Soft', /\nWater: 880mL \(recipe 800mL\)\nDropper: Round tip\n[\s\S]*\nGH: 18\.3ppm \(recipe 20ppm\)\nKH: 4\.6ppm \(recipe 5ppm\)$/],
-        ['/water?kettle=fellow-stagg-ekg', 'Water: Bright and Juicy', /\nWater: 900mL \(recipe 800mL\)\n/],
-        ['/water?tip=precision', 'Water: Bright and Juicy', /\nWater: 900mL \(recipe 900mL\)\nDropper: Precision\nCa: 8 drops\nMg: 8 drops\nNa: 4 drops\nK: 4 drops\n/],
-        ['/water?mode=target&tip=precision&mg=40&ca=40&na=10&k=10', 'Water: Custom target', /\nDropper: Precision\nCa: 8 drops\nMg: 8 drops\nNa: 4 drops\nK: 4 drops\n/],
-        ['/water?mode=drops&tip=precision&ca=3&mg=5', 'Water: Custom drops', /Water: 900mL\nDropper: Precision\nCa: 3 drops\nMg: 5 drops/],
-        ['/water?mode=drops&ca=3&mg=5', 'Water: Custom drops', /Water: 800mL\nDropper: Round tip\nCa: 3 drops\nMg: 5 drops\nNa: 0 drops\nK: 0 drops\nGH: 80\.4ppm\nKH: 0ppm/]
+        [u('/water'), 'Water: Bright and Juicy', 'Lotus drop calculator\nWater: 800mL (recipe 800mL)\nDropper: Round tip\nCa: 4 drops\nMg: 4 drops\nNa: 2 drops\nK: 2 drops\nGH: 80.4ppm (recipe 80ppm)\nKH: 20.1ppm (recipe 20ppm)'],
+        [u('/water?recipe=holy-water&ml=900'), 'Water: Holy Water', 'Lotus drop calculator\nWater: 900mL (recipe 800mL)\nDropper: Round tip\nCa: 0 drops\nMg: 7 drops\nNa: 0 drops\nK: 4 drops\nGH: 62.5ppm (recipe 60ppm)\nKH: 17.9ppm (recipe 20ppm)'],
+        [u('/water?recipe=lume-ultra-soft&ml=880'), 'Water: Lume Ultra Soft', /\nWater: 880mL \(recipe 800mL\)\nDropper: Round tip\n[\s\S]*\nGH: 18\.3ppm \(recipe 20ppm\)\nKH: 4\.6ppm \(recipe 5ppm\)$/],
+        [u('/water?kettle=fellow-stagg-ekg'), 'Water: Bright and Juicy', /\nWater: 900mL \(recipe 800mL\)\n/],
+        [u('/water?tip=precision'), 'Water: Bright and Juicy', /\nWater: 900mL \(recipe 900mL\)\nDropper: Precision\nCa: 8 drops\nMg: 8 drops\nNa: 4 drops\nK: 4 drops\n/],
+        [u('/water?mode=target&tip=precision&mg=40&ca=40&na=10&k=10'), 'Water: Custom target', /\nDropper: Precision\nCa: 8 drops\nMg: 8 drops\nNa: 4 drops\nK: 4 drops\n/],
+        [u('/water?mode=drops&tip=precision&ca=3&mg=5'), 'Water: Custom drops', /Water: 900mL\nDropper: Precision\nCa: 3 drops\nMg: 5 drops/],
+        [u('/water?mode=drops&ca=3&mg=5'), 'Water: Custom drops', /Water: 800mL\nDropper: Round tip\nCa: 3 drops\nMg: 5 drops\nNa: 0 drops\nK: 0 drops\nGH: 80\.4ppm\nKH: 0ppm/]
       ];
       for (const [path, title, desc] of cases) {
         const t = await previewTags(page, path);
@@ -2187,24 +2187,24 @@ export const STATES: State[] = [
         expect(t['og:url']).toBe(origin + path);
       }
       // The rendered page shows the same drop counts as the preview for the same URL.
-      await gotoReady(page, '/water?recipe=holy-water&ml=900');
+      await gotoReady(page, u('/water?recipe=holy-water&ml=900'));
       const shown = await page.locator('.wr-drops .wr-drop').evaluateAll((els) => Object.fromEntries(els.map((e) => [e.querySelector('span')!.textContent, e.querySelector('b')!.textContent])));
-      const m = (await previewTags(page, '/water?recipe=holy-water&ml=900'))['og:description'].match(/Ca: (\d+) drops?\nMg: (\d+) drops?\nNa: (\d+) drops?\nK: (\d+) drops?/)!;
+      const m = (await previewTags(page, u('/water?recipe=holy-water&ml=900')))['og:description'].match(/Ca: (\d+) drops?\nMg: (\d+) drops?\nNa: (\d+) drops?\nK: (\d+) drops?/)!;
       expect(m.slice(1)).toEqual([shown.Ca, shown.Mg, shown.Na, shown.K]);
       expect(m.slice(1).join(',')).toBe('0,7,0,4');
     } },
-  { name: 'link-preview-insights', viewports: 'two', path: () => '/stats?tab=leaderboards&range=all',
+  { name: 'link-preview-insights', viewports: 'two', path: () => u('/stats?tab=leaderboards&range=all'),
     act: async (page) => {
       const origin = new URL(page.url()).origin;
       const cases: [string, string, RegExp | null][] = [
-        ['/stats?tab=leaderboards&range=all&chart=leaderboard-origins', 'Stats: Origins', /^Avg rating · All time\n🥇 \d\.\d · .+\n🥈 /],
-        ['/stats?tab=records&range=all&chart=records-taste', 'Stats: Taste', /^All time\n.+ · .+/],
-        ['/stats?tab=records&range=all&chart=records-top-coffees', 'Stats: Top coffees', /^Avg rating · All time\n🥇 \d+\.\d · .+\n🥈 /],
-        ['/stats?tab=records&range=all&chart=records-top-brews', 'Stats: Top brews', /^Rating · All time\n🥇 \d+\.\d · .+\n🥈 /],
-        ['/stats?tab=records&range=all&chart=record-nightOwl', 'Stats: Night owl', /^All time\n.+\n/],
-        ['/stats?tab=habits&range=all&chart=habits-hour', 'Stats: Habits', /^When and how Tester brews\nAll time\n[\d,]+ brews/],
-        ['/stats?chart=leaderboard-origins', 'Stats: Overview', /^Tester's brewing at a glance\n/],
-        ['/stats?tab=leaderboards&range=all&rank=like&chart=leaderboard-origins', 'Stats: Leaderboards', /^Tester's top roasters, coffees, origins and gear\nAll time\n[\d,]+ brews/]
+        [u('/stats?tab=leaderboards&range=all&chart=leaderboard-origins'), 'Stats: Origins', /^Avg rating · All time\n🥇 \d\.\d · .+\n🥈 /],
+        [u('/stats?tab=records&range=all&chart=records-taste'), 'Stats: Taste', /^All time\n.+ · .+/],
+        [u('/stats?tab=records&range=all&chart=records-top-coffees'), 'Stats: Top coffees', /^Avg rating · All time\n🥇 \d+\.\d · .+\n🥈 /],
+        [u('/stats?tab=records&range=all&chart=records-top-brews'), 'Stats: Top brews', /^Rating · All time\n🥇 \d+\.\d · .+\n🥈 /],
+        [u('/stats?tab=records&range=all&chart=record-nightOwl'), 'Stats: Night owl', /^All time\n.+\n/],
+        [u('/stats?tab=habits&range=all&chart=habits-hour'), 'Stats: Habits', /^When and how Tester brews\nAll time\n[\d,]+ brews/],
+        [u('/stats?chart=leaderboard-origins'), 'Stats: Overview', /^Tester's brewing at a glance\n/],
+        [u('/stats?tab=leaderboards&range=all&rank=like&chart=leaderboard-origins'), 'Stats: Leaderboards', /^Tester's top roasters, coffees, origins and gear\nAll time\n[\d,]+ brews/]
       ];
       for (const [path, title, desc] of cases) {
         const t = await previewTags(page, path);
@@ -2215,22 +2215,22 @@ export const STATES: State[] = [
         expect(t['og:url']).toBe(origin + path);
       }
       // A leaderboard link's card carries its thumbnail in the signed URL and renders.
-      const t = await previewTags(page, '/stats?tab=leaderboards&range=all&chart=leaderboard-origins');
+      const t = await previewTags(page, u('/stats?tab=leaderboards&range=all&chart=leaderboard-origins'));
       expect(t['og:image']).toMatch(new RegExp(`^${origin}/preview\\.png\\?c=[\\w-]+&s=[\\w-]+$`));
       const img = await page.request.get(t['og:image']);
       expect([img.status(), img.headers()['content-type']]).toEqual([200, 'image/png']);
       // Chart.js tabs draw their chart's shape.
-      for (const p of ['/stats?tab=habits&range=all&chart=habits-hour', '/stats?tab=spend&range=all&chart=spend-chart']) {
+      for (const p of [u('/stats?tab=habits&range=all&chart=habits-hour'), u('/stats?tab=spend&range=all&chart=spend-chart')]) {
         const og = (await previewTags(page, p))['og:image'];
         expect(og).toMatch(new RegExp(`^${origin}/preview\\.png\\?c=[\\w-]+&s=[\\w-]+$`));
         expect((await page.request.get(og)).status()).toBe(200);
       }
     } },
-  { name: 'coffee-detail-no-like', viewports: 'two', path: (s) => `/coffees/${s.slugs.frozen}`,
+  { name: 'coffee-detail-no-like', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.frozen}`),
     act: async (page) => expect(page.locator('[data-section="like"]')).toHaveCount(0) },
   // Gate P4: a coffee with rated brews but no panel says why in one line; the tip has the counts; the link opens
   // the nearest view with a comparison (URL state), which offers Back to defaults.
-  { name: 'coffee-detail-like-why', path: (s) => `/coffees/${s.slugs.decaf}`,
+  { name: 'coffee-detail-like-why', path: (s) => u(`/coffees/${s.slugs.decaf}`),
     act: async (page) => {
       const line = page.locator('[data-section="like"] .like-none');
       await expect(line).toContainText('No comparison yet: too few similar decaf coffees to compare with.');
@@ -2264,7 +2264,7 @@ export const STATES: State[] = [
       await page.keyboard.press('Shift+Tab'); // keyboard focus (focus-visible) opens it
       await expect(tip).toBeVisible();
     } },
-  { name: 'coffee-detail-like-all', viewports: 'two', path: (s) => `/coffees/${s.slugs.lab}?ratings=all&dial=all`,
+  { name: 'coffee-detail-like-all', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.lab}?ratings=all&dial=all`),
     act: async (page) => {
       const panel = page.locator('[data-section="like"]');
       await expect(panel).toContainText('all brews, all ratings.');
@@ -2272,23 +2272,23 @@ export const STATES: State[] = [
       await expect(page).toHaveURL(/\/coffees\/[^?]+$/);
       await expect(panel).toContainText('once dialed, calibrated ratings.');
     } },
-  { name: 'coffee-long', path: (s) => `/coffees/${s.slugs.long}` },
-  { name: 'coffee-frozen', path: (s) => `/coffees/${s.slugs.frozen}` },
-  { name: 'coffee-decaf', path: (s) => `/coffees/${s.slugs.decaf}` },
+  { name: 'coffee-long', path: (s) => u(`/coffees/${s.slugs.long}`) },
+  { name: 'coffee-frozen', path: (s) => u(`/coffees/${s.slugs.frozen}`) },
+  { name: 'coffee-decaf', path: (s) => u(`/coffees/${s.slugs.decaf}`) },
   {
     name: 'coffee-image-fill',
-    path: (s) => `/coffees/${s.slugs.wide}`,
+    path: (s) => u(`/coffees/${s.slugs.wide}`),
     act: (page) => expectContained(page.locator('.detail-media img'), WIDE_FILL)
   },
   {
     // Credit under the image: host (no www) linking through the go route in a new tab, left edge on the image's.
     name: 'coffee-image-credit',
     viewports: 'two',
-    path: (s) => `/coffees/${s.slugs.wide}`,
+    path: (s) => u(`/coffees/${s.slugs.wide}`),
     act: async (page, s) => {
       const link = page.locator('.image-credit a');
       await expect(page.locator('.image-credit')).toHaveText('Image: shop.flowerchildcoffee.com');
-      await expect(link).toHaveAttribute('href', `/coffees/${s.slugs.wide}/go?to=credit`);
+      await expect(link).toHaveAttribute('href', u(`/coffees/${s.slugs.wide}/go?to=credit`));
       await expect(link).toHaveAttribute('target', '_blank');
       await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
       const img = (await page.locator('.detail-media img').boundingBox())!;
@@ -2299,12 +2299,12 @@ export const STATES: State[] = [
       expect(cap.height).toBeLessThan(60);
     }
   },
-  { name: 'coffee-image-credit-none', viewports: 'two', path: (s) => `/coffees/${s.slugs.long}`,
+  { name: 'coffee-image-credit-none', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.long}`),
     act: async (page) => expect(page.locator('.image-credit')).toHaveCount(0) },
   {
     // Defaults on a bare URL; the picker and mL input write explicit params; a bad ml shows the hint, no results.
     name: 'water',
-    path: () => '/water',
+    path: () => u('/water'),
     act: async (page) => {
       await expect(page.getByLabel('Recipe')).toHaveValue('bright-and-juicy');
       await expect(page.getByLabel('Water (mL)')).toHaveValue('800');
@@ -2395,7 +2395,7 @@ export const STATES: State[] = [
   {
     // The section headings link to themselves; changing the volume rewrites the query and keeps the hash and the scroll.
     name: 'water-heading-links', viewports: 'two',
-    path: () => '/water#hardness',
+    path: () => u('/water#hardness'),
     act: async (page) => {
       await expectHeadingLinks(page, ['lotus-drops', 'minerals', 'hardness'], 'hardness');
       await page.mouse.wheel(0, -5000);
@@ -2409,7 +2409,7 @@ export const STATES: State[] = [
   {
     // Best volume above 1000mL: also offers the equally accurate one a 1000mL kettle holds, each with its own button.
     name: 'water-ideal-two', viewports: 'two',
-    path: () => '/water?recipe=lume-high-clarity&tip=precision',
+    path: () => u('/water?recipe=lume-high-clarity&tip=precision'),
     act: async (page) => {
       await expect(page.locator('.water-ideal')).toContainText('best used with 550mL or 1100mL of distilled water');
       const width = async (name: string) => (await page.getByRole('button', { name }).boundingBox())!.width;
@@ -2430,7 +2430,7 @@ export const STATES: State[] = [
   },
   {
     name: 'water-ideal-hint', viewports: 'two',
-    path: () => '/water?recipe=lume-high-clarity&ml=800',
+    path: () => u('/water?recipe=lume-high-clarity&ml=800'),
     act: async (page) => {
       await expect(page.locator('.water-ideal')).toContainText('The Lume High Clarity recipe is best used with 1000mL of distilled water.');
       await expect(page.getByRole('button', { name: 'Switch to 1000mL' })).toBeVisible();
@@ -2438,7 +2438,7 @@ export const STATES: State[] = [
   },
   {
     name: 'water-ideal-switch', viewports: 'two',
-    path: () => '/water?recipe=lume-high-clarity&ml=800',
+    path: () => u('/water?recipe=lume-high-clarity&ml=800'),
     act: async (page) => {
       await page.getByRole('button', { name: 'Switch to 1000mL' }).click();
       await expect(page).toHaveURL(/ml=1000/);
@@ -2449,7 +2449,7 @@ export const STATES: State[] = [
   },
   {
     name: 'water-ideal-none', viewports: 'two',
-    path: () => '/water?recipe=lume-high-clarity&ml=1000',
+    path: () => u('/water?recipe=lume-high-clarity&ml=1000'),
     act: async (page) => {
       await expect(page.getByLabel('Water (mL)')).toHaveValue('1000');
       await expect(page.locator('.water-ideal')).toHaveCount(0);
@@ -2458,7 +2458,7 @@ export const STATES: State[] = [
   {
     // Kettle fills mL (its published capacity); box and slider edit the same value live (no blur); kettle rides the URL while ml matches it.
     name: 'water-kettle', viewports: 'two',
-    path: () => '/water',
+    path: () => u('/water'),
     act: async (page) => {
       const kettle = page.getByLabel('Kettle');
       const box = page.getByLabel('Water (mL)');
@@ -2494,7 +2494,7 @@ export const STATES: State[] = [
   {
     // Drops tab: whole-drop inputs -> minerals, GH, KH (880 mL: Mg 3, Ca 1, Na 1, K 1); values ride the URL with mode.
     name: 'water-mode-drops', viewports: 'two',
-    path: () => '/water?mode=drops&ml=880&mg=3&ca=1&na=1&k=1',
+    path: () => u('/water?mode=drops&ml=880&mg=3&ca=1&na=1&k=1'),
     act: async (page) => {
       await expect(page.getByRole('button', { name: 'Drops', exact: true })).toHaveAttribute('aria-pressed', 'true');
       await expect(page.getByRole('spinbutton', { name: 'Mg' })).toHaveValue('3');
@@ -2513,7 +2513,7 @@ export const STATES: State[] = [
   {
     // Target tab: ppm as CaCO3 or mg/L (toggle -> unit=mgl); Mg 32.5 / K 11.25 mg/L at 880 mL -> Mg 15, K 3.
     name: 'water-mode-target', viewports: 'two',
-    path: () => '/water?mode=target&unit=mgl&ml=880&mg=32.5&k=11.25',
+    path: () => u('/water?mode=target&unit=mgl&ml=880&mg=32.5&k=11.25'),
     act: async (page) => {
       await expect(page.getByRole('button', { name: 'mg/L' })).toHaveAttribute('aria-pressed', 'true');
       await expect(page.getByRole('listitem', { name: '15 Magnesium' })).toBeVisible();
@@ -2529,7 +2529,7 @@ export const STATES: State[] = [
   {
     // Dropper tip: Round tip default; Precision rides the URL as tip=precision and changes drops in Recipe and Target modes.
     name: 'water-tip', viewports: 'two',
-    path: () => '/water',
+    path: () => u('/water'),
     act: async (page) => {
       const round = page.getByRole('button', { name: 'Round tip', exact: true });
       const precision = page.getByRole('button', { name: 'Precision', exact: true });
@@ -2554,7 +2554,7 @@ export const STATES: State[] = [
   {
     // A shared tip= link wins and does not convert Drops values; a user switch converts them (round 4 <-> precision 7).
     name: 'water-tip-drops', viewports: 'two',
-    path: () => '/water?mode=drops&tip=precision&ml=800&mg=4&ca=4&na=2&k=2',
+    path: () => u('/water?mode=drops&tip=precision&ml=800&mg=4&ca=4&na=2&k=2'),
     act: async (page) => {
       await expect(page.getByRole('button', { name: 'Precision', exact: true })).toHaveAttribute('aria-pressed', 'true');
       await expect(page.getByRole('spinbutton', { name: 'Mg' })).toHaveValue('4');
@@ -2585,7 +2585,7 @@ export const STATES: State[] = [
     // Target mode follows the URL's tip and a tip switch leaves the typed targets alone; a saved Precision restores
     // into a bare URL, so Share (which reads the location) carries tip= to the recipient.
     name: 'water-tip-target-saved', viewports: 'two',
-    path: () => '/water?mode=target&tip=precision&ml=800&mg=40&ca=40&na=10&k=10',
+    path: () => u('/water?mode=target&tip=precision&ml=800&mg=40&ca=40&na=10&k=10'),
     act: async (page) => {
       await expect(page.getByRole('listitem', { name: '7 Calcium' })).toBeVisible();
       await page.getByRole('button', { name: 'Round tip', exact: true }).click();
@@ -2593,9 +2593,9 @@ export const STATES: State[] = [
       await expect(page.getByRole('spinbutton', { name: 'Ca' })).toHaveValue('40');
       await page.getByRole('button', { name: 'Precision', exact: true }).click();
       await expect(page.getByRole('spinbutton', { name: 'Mg' })).toHaveValue('40');
-      await page.evaluate(() => document.querySelector<HTMLElement>('nav.site-sidebar a[href^="/stats"]')?.click());
+      await page.evaluate(() => document.querySelector<HTMLElement>('nav.site-sidebar a[href^="/users/tester/stats"]')?.click());
       await expect(page).toHaveURL(/\/stats/);
-      await page.evaluate(() => document.querySelector<HTMLElement>('nav.site-sidebar a[href="/water"]')?.click());
+      await page.evaluate(() => document.querySelector<HTMLElement>('nav.site-sidebar a[href="/users/tester/water"]')?.click());
       await expect(page).toHaveURL(/tip=precision/);
       await expect(page.getByRole('button', { name: 'Precision', exact: true })).toHaveAttribute('aria-pressed', 'true');
     }
@@ -2603,7 +2603,7 @@ export const STATES: State[] = [
   {
     // The tip control sits in the tabs row with Mode: no sideways scroll, nothing clipped, all three modes.
     name: 'water-tip-layout',
-    path: () => '/water?tip=precision',
+    path: () => u('/water?tip=precision'),
     act: async (page) => {
       for (const m of ['Drops', 'Target', 'Recipe']) {
         await page.getByRole('button', { name: m, exact: true }).click();
@@ -2619,7 +2619,7 @@ export const STATES: State[] = [
   {
     // Slider scale: a labelled tick every 100 mL, none overlapping, all inside the slider's box.
     name: 'water-slider-ticks',
-    path: () => '/water',
+    path: () => u('/water'),
     act: async (page) => {
       const labels = page.locator('.water-tick-label');
       await expect(labels).toHaveCount(12);
@@ -2644,7 +2644,7 @@ export const STATES: State[] = [
     // Result card: Mg, Ca, Na, K order; drops fill the headline card; no stray "·"; the slider spans the kettle's left edge
     // to the mL box's right edge; Chloride is not a full bar.
     name: 'water-result',
-    path: () => '/water?recipe=substance&ml=880',
+    path: () => u('/water?recipe=substance&ml=880'),
     act: async (page) => {
       await expect(page.getByRole('heading', { name: 'Lotus drops for 880mL' })).toBeVisible();
       expect(await page.locator('.wr-drop').evaluateAll((els) => els.map((e) => e.textContent))).toEqual(['3Mg', '7Ca', '0Na', '9K']);
@@ -2671,7 +2671,7 @@ export const STATES: State[] = [
   {
     // Page grid: one narrow column on phones (notes last), two on wide screens (notes left, results right); inputs 2x2 or 4 across.
     name: 'water-columns',
-    path: () => '/water?recipe=substance&ml=880',
+    path: () => u('/water?recipe=substance&ml=880'),
     act: async (page) => {
       const box = async (sel: string) => (await page.locator(sel).first().boundingBox())!;
       const two = page.viewportSize()!.width >= 900;
@@ -2701,7 +2701,7 @@ export const STATES: State[] = [
   },
   {
     name: 'water-columns-drops',
-    path: () => '/water?mode=drops&ml=880&mg=3&ca=1&na=1&k=1',
+    path: () => u('/water?mode=drops&ml=880&mg=3&ca=1&na=1&k=1'),
     act: async (page) => {
       const box = async (sel: string) => (await page.locator(sel).first().boundingBox())!;
       const two = page.viewportSize()!.width >= 900;
@@ -2731,7 +2731,7 @@ export const STATES: State[] = [
   },
   {
     name: 'water-columns-target',
-    path: () => '/water?mode=target&ml=880&mg=60&ca=40',
+    path: () => u('/water?mode=target&ml=880&mg=60&ca=40'),
     act: async (page) => {
       const box = async (sel: string) => (await page.locator(sel).first().boundingBox())!;
       const two = page.viewportSize()!.width >= 900;
@@ -2762,20 +2762,20 @@ export const STATES: State[] = [
   {
     // Remembered per browser: kettle + recipe survive a trip to another page and back to a bare /water.
     name: 'water-remembered', viewports: 'two',
-    path: () => '/water',
+    path: () => u('/water'),
     act: async (page) => {
       await page.getByLabel('Kettle').selectOption('palatti-enso');
       await page.getByLabel('Recipe').selectOption('holy-water');
       await expect(page).toHaveURL(/recipe=holy-water/);
-      await page.evaluate(() => document.querySelector<HTMLElement>('nav.site-sidebar a[href^="/stats"]')?.click());
+      await page.evaluate(() => document.querySelector<HTMLElement>('nav.site-sidebar a[href^="/users/tester/stats"]')?.click());
       await expect(page).toHaveURL(/\/stats/);
-      await page.evaluate(() => document.querySelector<HTMLElement>('nav.site-sidebar a[href="/water"]')?.click());
+      await page.evaluate(() => document.querySelector<HTMLElement>('nav.site-sidebar a[href="/users/tester/water"]')?.click());
       await expect(page.getByLabel('Recipe')).toHaveValue('holy-water');
       await expect(page.getByLabel('Kettle')).toHaveValue('palatti-enso');
       await expect(page.getByLabel('Water (mL)')).toHaveValue('880');
       await expect(page).toHaveURL(/kettle=palatti-enso/);
       // A full load of the bare URL (SSR renders defaults, the client restores) ends in the same state.
-      await gotoReady(page, '/water');
+      await gotoReady(page, u('/water'));
       await expect(page.getByLabel('Recipe')).toHaveValue('holy-water');
       await expect(page.getByLabel('Water (mL)')).toHaveValue('880');
       await expect(page).toHaveURL(/recipe=holy-water.*kettle=palatti-enso|kettle=palatti-enso.*recipe=holy-water/);
@@ -2784,7 +2784,7 @@ export const STATES: State[] = [
   {
     // Reset: clears the saved state and goes back to the bare URL with the defaults; a reload stays default.
     name: 'water-reset', viewports: 'two',
-    path: () => '/water?mode=drops&ml=880&mg=3&ca=1&kettle=palatti-enso',
+    path: () => u('/water?mode=drops&ml=880&mg=3&ca=1&kettle=palatti-enso'),
     act: async (page) => {
       await expect(page.getByRole('button', { name: 'Drops', exact: true })).toHaveAttribute('aria-pressed', 'true');
       await page.getByRole('button', { name: 'Reset' }).click();
@@ -2802,7 +2802,7 @@ export const STATES: State[] = [
   {
     // Nav "Water" on a bare URL restores the remembered state; a partial mL keeps the last results with no layout shift.
     name: 'water-reset-partial', viewports: 'two',
-    path: () => '/water?recipe=substance&ml=900',
+    path: () => u('/water?recipe=substance&ml=900'),
     act: async (page) => {
       await expect(page.getByLabel('Recipe')).toHaveValue('substance');
       const box = page.getByLabel('Water (mL)');
@@ -2812,7 +2812,7 @@ export const STATES: State[] = [
       await expect(page.getByText('Enter 100-2000mL.')).toBeVisible();
       await expect(page.getByRole('heading', { name: 'Lotus drops for 900mL' })).toBeVisible();
       expect((await results.boundingBox())!.height).toBe(before);
-      await page.evaluate(() => (document.querySelector('nav.site-sidebar a[href="/water"]') as HTMLElement | null)?.click());
+      await page.evaluate(() => (document.querySelector('nav.site-sidebar a[href="/users/tester/water"]') as HTMLElement | null)?.click());
       await expect(page).toHaveURL(/recipe=substance&ml=900/); // a bare visit restores the remembered state
       await expect(page.getByLabel('Recipe')).toHaveValue('substance');
       await expect(box).toHaveValue('900');
@@ -2820,29 +2820,29 @@ export const STATES: State[] = [
   },
   {
     name: 'water-deep-link', viewports: 'two',
-    path: () => '/water?recipe=HOLY-water&ml=1200',
+    path: () => u('/water?recipe=HOLY-water&ml=1200'),
     act: async (page) => {
       await expect(page.getByLabel('Recipe')).toHaveValue('holy-water');
       await expect(page.getByRole('heading', { name: 'Lotus drops for 1200mL' })).toBeVisible();
       await expect(page.getByRole('listitem', { name: '9 Magnesium' })).toBeVisible();
       await expect(page.locator('.wr-head')).toBeVisible();
-      await gotoReady(page, '/water?kettle=FELLOW-stagg-ekg-pro');
+      await gotoReady(page, u('/water?kettle=FELLOW-stagg-ekg-pro'));
       await expect(page.getByLabel('Kettle')).toHaveValue('fellow-stagg-ekg-pro');
       await expect(page.getByLabel('Water (mL)')).toHaveValue('900');
     }
   },
-  { name: 'brew-now', path: (s) => `/coffees/${s.slugs.brew}/brew`,
+  { name: 'brew-now', path: (s) => u(`/coffees/${s.slugs.brew}/brew`),
     act: async (page) => {
       await expect(page.getByRole('heading', { name: 'Start here' })).toBeVisible();
       await expect(page.getByRole('heading', { name: 'This coffee', exact: true })).toBeVisible();
       await expect(page.locator('li[id^="brew-"]').first()).toContainText('Best');
       await expect(page.locator('.gt figure > svg')).toBeVisible();
       await expect(page.locator('.gt .crown')).toHaveCount(2); // the Best brew's crown and the legend's
-      await expect(page.locator('.steps-card a[href^="/recipes/"]').first()).toHaveAttribute('href', /^\/recipes\/[a-z0-9-]+$/); // the chosen recipe's own page, by name
+      await expect(page.locator('.steps-card a[href^="/users/tester/recipes/"]').first()).toHaveAttribute('href', /^\/users\/tester\/recipes\/[a-z0-9-]+$/); // the chosen recipe's own page, by name
       await expect(page.locator('.rows .lab', { hasText: 'Recipe' })).toHaveCount(0); // the picker replaces the row
     } },
   // Brew now with a recipe: the picker row, Steps under Start here, and the two switches. A switch flipping must not move or resize what is around it.
-  { name: 'brew-now-recipe', viewports: 'two', path: (s) => `/coffees/${s.slugs.brew}/brew`,
+  { name: 'brew-now-recipe', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.brew}/brew`),
     act: async (page) => {
       await expect(page.getByRole('heading', { name: 'Steps', level: 2 })).toBeVisible();
       const row = page.locator('.pk2-row').filter({ has: page.locator('#pk-recipe') });
@@ -2857,7 +2857,7 @@ export const STATES: State[] = [
       expect(after).toBe('steps-text'); // Steps sits directly under Start here
     } },
   // Picking a recipe other than the suggestion shows the hint under the Recipe row; its link switches back, and an explicit pick stays in the URL.
-  { name: 'brew-now-recipe-hint', viewports: 'two', path: (s) => `/coffees/${s.slugs.brew}/brew`,
+  { name: 'brew-now-recipe-hint', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.brew}/brew`),
     act: async (page) => {
       const row = page.locator('.pk2-row').filter({ has: page.locator('#pk-recipe') });
       const hint = page.locator('.pk2-hint');
@@ -2874,9 +2874,9 @@ export const STATES: State[] = [
       await page.locator('.pk2-row').filter({ has: page.locator('#pk-dose') }).locator('button[aria-pressed="false"]').first().click();
       await expect(page).toHaveURL(/recipe=/);
     } },
-  { name: 'brew-now-recipe-from', viewports: 'two', path: (s) => `/coffees/${s.slugs.brew}/brew?recipe=seed-low-agitation`, // 3 of its brews ran at 1:16.7 against its 1:16.8
+  { name: 'brew-now-recipe-from', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.brew}/brew?recipe=seed-low-agitation`), // 3 of its brews ran at 1:16.7 against its 1:16.8
     act: async (page, s) => {
-      const url = `/coffees/${s.slugs.brew}/brew`;
+      const url = u(`/coffees/${s.slugs.brew}/brew`);
       const sw = page.locator('.start .tab-group');
       await expect(sw.getByRole('button', { name: 'Your brews' })).toHaveAttribute('aria-pressed', 'true');
       const boxes = () => page.locator('.start .head, .start .tab-group, .start .rows > li').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [r.x + scrollX, r.y + scrollY, r.width, r.height].map(Math.round); }));
@@ -2891,7 +2891,7 @@ export const STATES: State[] = [
       await page.locator('.start .tab-group').getByRole('button', { name: 'Your brews' }).click();
       await expect(page).not.toHaveURL(/from=/);
     } },
-  { name: 'brew-now-recipe-amounts', viewports: 'two', path: (s) => `/coffees/${s.slugs.brew}/brew`,
+  { name: 'brew-now-recipe-amounts', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.brew}/brew`),
     act: async (page) => {
       const steps = () => page.locator('.rsteps li > *').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [r.x + scrollX, r.y + scrollY, r.width, r.height].map(Math.round); }));
       const sw = page.locator('.steps-card .tab-group');
@@ -2907,7 +2907,7 @@ export const STATES: State[] = [
       await sw.getByRole('button', { name: 'Running total' }).click();
       await expect(page).not.toHaveURL(/amounts=/);
     } },
-  { name: 'brew-now-why-open', viewports: 'two', path: (s) => `/coffees/${s.slugs.brew}/brew?why=temp`,
+  { name: 'brew-now-why-open', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.brew}/brew?why=temp`),
     act: async (page) => {
       await expect(page.locator('.evidence p.syn')).toBeVisible();
       await expect(page.locator('.evidence .ev-label')).toHaveText('Evidence:');
@@ -2926,14 +2926,14 @@ export const STATES: State[] = [
       await expect(page).not.toHaveURL(/why=/);
       await expect(page.locator('.evidence')).toHaveCount(0);
     } },
-  { name: 'brew-now-new-roaster', viewports: 'two', path: (s) => `/coffees/${s.slugs.brewNew}/brew`,
+  { name: 'brew-now-new-roaster', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.brewNew}/brew`),
     act: async (page) => {
       await expect(page.getByRole('heading', { name: 'Start here' })).toBeVisible();
       await expect(page.locator('.rows > li').first()).toBeVisible();
       for (const li of await page.locator('.rows > li').all()) expect(((await li.locator('.rowhead').innerText()).split(/\s+/).length)).toBeGreaterThan(1);
       await expect(page.locator('.start h2 .badge')).toHaveText('Guess');
     } },
-  { name: 'brew-now-marks', viewports: 'two', path: (s) => `/coffees/${s.slugs.brew}/brew`,
+  { name: 'brew-now-marks', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.brew}/brew`),
     act: async (page) => {
       await expect(page.getByRole('heading', { name: 'Your last brews of this coffee' })).toBeVisible();
       const items = page.locator('.marks > li');
@@ -2943,7 +2943,7 @@ export const STATES: State[] = [
       await expect(items.nth(1)).toContainText('Grind: 1.4.0 → 1.3.0');
       await expect(items.nth(1).locator('a')).toHaveAttribute('href', /#brew-\d+/);
     } },
-  { name: 'brew-now-mark-submit', viewports: 'two', path: (s) => `/coffees/${s.slugs.linked}/brew`, // another open coffee: the unopened one asks first (brew-now-open-confirm)
+  { name: 'brew-now-mark-submit', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.linked}/brew`), // another open coffee: the unopened one asks first (brew-now-open-confirm)
     act: async (page) => {
       const before = await page.locator('.marks > li').count(); // the other viewport may be marking at the same time
       await page.getByRole('button', { name: 'Brew this' }).click();
@@ -2952,7 +2952,7 @@ export const STATES: State[] = [
       await expect(toast.getByRole('button', { name: /undo/i })).toBeVisible();
       await expect(page.locator('.marks > li')).not.toHaveCount(before);
     } },
-  { name: 'brew-now-roaster-recipe', viewports: 'two', path: (s) => `/coffees/${s.slugs.brewNew}/brew`,
+  { name: 'brew-now-roaster-recipe', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.brewNew}/brew`),
     act: async (page) => {
       const sec = page.locator('.rr');
       await expect(sec.locator('a[href="https://example.com/brew-guide"]')).toBeVisible(); // not the heading's own link
@@ -2960,24 +2960,24 @@ export const STATES: State[] = [
       await expect(sec.getByRole('button', { name: 'Search again' })).toBeVisible();
       expect(await sec.evaluate((el) => el.scrollWidth <= el.clientWidth && document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     } },
-  { name: 'brew-now-no-grinder-data', viewports: 'two', path: (s) => `/coffees/${s.slugs.brew}/brew?grinder=Comandante%20C40%20MK4`,
+  { name: 'brew-now-no-grinder-data', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.brew}/brew?grinder=Comandante%20C40%20MK4`),
     act: async (page) => {
       await expect(page.getByText(/^No .+ brews on this grinder yet$/)).toBeVisible();
       await expect(page.locator('.ref li').first()).toBeVisible();
     } },
-  { name: 'brew-now-basis-popover', viewports: 'two', path: (s) => `/coffees/${s.slugs.brew}/brew`,
+  { name: 'brew-now-basis-popover', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.brew}/brew`),
     act: async (page) => {
       await page.locator('.foot .basis').click();
       const tip = page.locator('.bn-tip');
       await expect(tip).toBeVisible();
-      await expect(tip.getByRole('link').first()).toHaveAttribute('href', /^\/coffees\//); // each basis coffee is linked
+      await expect(tip.getByRole('link').first()).toHaveAttribute('href', /^\/users\/tester\/coffees\//); // each basis coffee is linked
       // The seed's brew coffee has similar coffees: the section and the button must exist (no vacuous pass).
       await expect(page.locator('#similar')).toHaveCount(1);
       await tip.getByRole('button', { name: 'Similar coffees' }).click(); // a real click: the tip must take pointer events. Closes the popover and lands on Similar coffees
       await expect(tip).toHaveCount(0);
       await expect.poll(() => page.locator('#similar').evaluate((el) => el.getBoundingClientRect().top < innerHeight)).toBe(true);
     } },
-  { name: 'brew-now-chart-tip', viewports: 'two', path: (s) => `/coffees/${s.slugs.brew}/brew`,
+  { name: 'brew-now-chart-tip', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.brew}/brew`),
     act: async (page) => {
       const dot = page.locator('.gt-dot').first();
       await dot.focus();
@@ -2988,25 +2988,25 @@ export const STATES: State[] = [
       await expect(page.locator('.brew-flash')).toHaveCount(1);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     } },
-  { name: 'brew-now-dose-ratio-chips', viewports: 'two', path: (s) => `/coffees/${s.slugs.brew}/brew`,
+  { name: 'brew-now-dose-ratio-chips', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.brew}/brew`),
     act: async (page) => {
       const dose = page.getByRole('group', { name: 'Dose' }).getByRole('button');
       await expect(dose.first()).toBeVisible();
       await page.locator('.rows .tiplabel', { hasText: 'Dose' }).click();
       await expect(page.locator('.bn-tip')).toContainText('change your usual doses and ratios on the Account page');
-      await expect(page.locator('.bn-tip').getByRole('link')).toHaveAttribute('href', '/account#brew-now');
+      await expect(page.locator('.bn-tip').getByRole('link')).toHaveAttribute('href', u('/account#brew-now'));
       await page.keyboard.press('Escape');
       await dose.last().click();
       await expect(page).toHaveURL(/dose=/);
       await expect(page.getByRole('group', { name: 'Ratio' }).getByRole('button').first()).toBeVisible();
     } },
-  { name: 'brew-now-prefs-tip-link', viewports: 'two', path: (s) => `/coffees/${s.slugs.brew}/brew`,
+  { name: 'brew-now-prefs-tip-link', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.brew}/brew`),
     act: async (page) => {
       await page.locator('.rows .tiplabel', { hasText: 'Dose' }).click();
       await page.locator('.bn-tip').getByRole('link', { name: 'Open Account' }).click();
       await expect(page).toHaveURL(/\/account#brew-now$/);
     } },
-  { name: 'brew-now-heading-links', viewports: 'two', path: (s) => `/coffees/${s.slugs.brew}/brew#last-brews`,
+  { name: 'brew-now-heading-links', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.brew}/brew#last-brews`),
     act: async (page) => {
       await expectHeadingLinks(page, ['this-coffee', 'start-here', 'last-brews', 'similar'], 'last-brews');
       for (const id of await page.locator('section[aria-labelledby]').evaluateAll((els) => els.map((e) => e.getAttribute('aria-labelledby')!))) {
@@ -3022,7 +3022,7 @@ export const STATES: State[] = [
       await expect(page.getByRole('region', { name: /Copy link/ })).toHaveCount(0);
     } },
   // A gear chip's goto keeps the hash and does not scroll to it. The page is first wheeled away from #start-here, so a jump back to it would show.
-  { name: 'brew-now-hash-kept', viewports: 'two', path: (s) => `/coffees/${s.slugs.brew}/brew#start-here`,
+  { name: 'brew-now-hash-kept', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.brew}/brew#start-here`),
     act: async (page) => {
       const y = () => page.evaluate(() => scrollY);
       const top = () => page.locator('#start-here').evaluate((el) => el.getBoundingClientRect().top);
@@ -3038,7 +3038,7 @@ export const STATES: State[] = [
       expect(Math.abs((await y()) - y0)).toBeLessThanOrEqual(2);
       expect(Math.abs(await top())).toBeGreaterThan(100);
     } },
-  { name: 'brew-now-filter-keeps-dripper', viewports: 'two', path: (s) => `/coffees/${s.slugs.brew}/brew`,
+  { name: 'brew-now-filter-keeps-dripper', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.brew}/brew`),
     act: async (page) => {
       // Pick a dripper, then a different filter (a chip, else from Other): the URL keeps both. The filter lists follow the
       // dripper, so try each dripper chip until one offers a filter to switch to.
@@ -3061,7 +3061,7 @@ export const STATES: State[] = [
       }
       expect(done, 'the seed has a dripper with a second filter').toBe(true);
     } },
-  { name: 'brew-now-other-gear', viewports: 'two', path: (s) => `/coffees/${s.slugs.brew}/brew`,
+  { name: 'brew-now-other-gear', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.brew}/brew`),
     act: async (page) => {
       const other = page.getByRole('button', { name: /^Other/ }).first();
       await other.click();
@@ -3070,7 +3070,7 @@ export const STATES: State[] = [
       await item.click(); // the dropdown's label becomes the pick and shows as the selected chip
       await expect(page.getByRole('button', { name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) }).first()).toHaveAttribute('aria-pressed', 'true');
     } },
-  { name: 'brew-now-open-confirm', viewports: 'two', path: (s) => `/coffees/${s.slugs.brewNew}/brew`,
+  { name: 'brew-now-open-confirm', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.brewNew}/brew`),
     act: async (page) => {
       await page.getByRole('button', { name: 'Brew this' }).click(); // no mutation: Cancel leaves the coffee unopened
       await expect(page.getByRole('heading', { name: "This coffee isn't open yet. Open it now?" })).toBeVisible();
@@ -3083,13 +3083,13 @@ export const STATES: State[] = [
     } },
   {
     name: 'on-deck',
-    path: () => '/on-deck',
+    path: () => u('/on-deck'),
     act: async (page) => {
       for (const text of Object.values(GRAMS)) await expect(page.getByText(text, { exact: true })).toBeVisible();
       for (const img of await page.locator('img.card-thumb').all()) await expectContained(img);
       // Brew now is a sibling of the card link (no nested <a>), with a >= 44 px tap target inside the card.
       const link = page.getByRole('link', { name: 'Brew now' }).first();
-      await expect(link).toHaveAttribute('href', /^\/coffees\/[^/]+\/brew$/);
+      await expect(link).toHaveAttribute('href', /^\/users\/tester\/coffees\/[^/]+\/brew$/);
       expect(await page.locator('a a').count()).toBe(0);
       const [l, c] = [(await link.boundingBox())!, (await page.locator('.card-wrap .card').first().boundingBox())!];
       expect(l.height).toBeGreaterThanOrEqual(44);
@@ -3100,11 +3100,11 @@ export const STATES: State[] = [
   ...['cards', 'compact', 'list'].map((view) => ({
     name: `coffees-brew-now-button-${view}`,
     viewports: 'two' as const,
-    path: () => `/coffees?status=open&view=${view}`,
+    path: () => u(`/coffees?status=open&view=${view}`),
     act: async (page: Page) => {
       if (view === 'compact') await page.locator('.compact-row').first().click();
       const b = page.getByRole('link', { name: 'Brew now' }).first();
-      await expect(b).toHaveAttribute('href', /^\/coffees\/[^/]+\/brew$/);
+      await expect(b).toHaveAttribute('href', /^\/users\/tester\/coffees\/[^/]+\/brew$/);
       const edit = b.locator('xpath=..').getByRole('button', { name: 'Edit', exact: true });
       const [bb, eb] = [(await b.boundingBox())!, (await edit.boundingBox())!];
       expect(bb.y < eb.y - 4 || (Math.abs(bb.y - eb.y) < 4 && bb.x < eb.x)).toBe(true); // before Edit (the icon grid may wrap to 2 rows)
@@ -3115,7 +3115,7 @@ export const STATES: State[] = [
     // Next up tiles carry /coffees' icon set for a backlog coffee, in one row: Open, Import, Edit, Clone (no ⋯ menu, no text button).
     name: 'on-deck-next-up-icons',
     viewports: 'two',
-    path: () => '/on-deck?view=next',
+    path: () => u('/on-deck?view=next'),
     act: async (page: Page) => {
       const card = page.locator('.card-wrap').first();
       const names = ['Open', 'Import into Bean Conqueror', 'Edit', 'Clone'];
@@ -3130,7 +3130,7 @@ export const STATES: State[] = [
   },
   {
     // List rows stay short (one row of icons, names/processing clamp at two lines), and Edit mode keeps the Actions column's width.
-    name: 'coffees-list-row-height', path: () => '/coffees?status=all&view=list',
+    name: 'coffees-list-row-height', path: () => u('/coffees?status=all&view=list'),
     act: async (page) => {
       const heights = () => page.locator('table.data-table tbody tr').evaluateAll((trs) => trs.slice(0, 40).map((tr) => tr.getBoundingClientRect().height));
       const w = page.viewportSize()!.width;
@@ -3173,7 +3173,7 @@ export const STATES: State[] = [
     // The List view's column positions hold still when top Edit is toggled.
     name: `coffees-edit-stable-columns-${st}`,
     viewports: 'two' as const,
-    path: () => `/coffees?status=${st}&view=list`,
+    path: () => u(`/coffees?status=${st}&view=list`),
     act: async (page: Page) => {
       const cols = () => page.locator('table.data-table thead th').evaluateAll((ths) => { const x0 = ths[0].getBoundingClientRect().x; return ths.map((th) => { const r = th.getBoundingClientRect(); return [r.x - x0, r.width]; }); });
       const icons = () => page.locator('table.data-table tbody tr').first().locator('td:last-child').locator('button, a.button').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().x));
@@ -3202,7 +3202,7 @@ export const STATES: State[] = [
     // #34: where the List table scrolls sideways, the Actions column stays pinned to the right edge (fitting its icons),
     // and an open row form spans exactly the visible width whatever the sideways scroll.
     name: 'coffees-list-pinned-actions-and-form', viewports: 'all' as const,
-    path: () => '/coffees?status=backlog&view=list',
+    path: () => u('/coffees?status=backlog&view=list'),
     act: async (page: Page) => {
       const scroll = page.locator('.table-scroll');
       if (!(await scroll.evaluate((s) => s.scrollWidth > s.clientWidth))) return; // desktop: the table fits, nothing pins
@@ -3230,7 +3230,7 @@ export const STATES: State[] = [
     // Phone bug: in List view, top Edit, then tapping a row's freeze icon did nothing. Touch taps stage Freeze (pressed, Pending badge);
     // a second tap un-stages; Unfreeze and Archive stage the same way. Nothing is saved.
     name: 'coffees-list-edit-tap-status', viewports: 'all' as const,
-    path: () => '/coffees?status=backlog&view=list',
+    path: () => u('/coffees?status=backlog&view=list'),
     act: async (page: Page) => {
       const canTap = await page.evaluate(() => 'ontouchstart' in window || navigator.maxTouchPoints > 0);
       const tap = (l: Locator) => (canTap ? l.tap() : l.click());
@@ -3266,7 +3266,7 @@ export const STATES: State[] = [
   {
     // Archived rows offer Unarchive (was Restore, which dropped the opened date); nothing is saved here.
     name: 'coffees-unarchive-button', viewports: 'two',
-    path: () => '/coffees?status=archive&view=list',
+    path: () => u('/coffees?status=archive&view=list'),
     act: async (page: Page) => {
       await page.locator('.coffees-search-row').getByRole('button', { name: 'Edit', exact: true }).click();
       const un = page.getByRole('button', { name: 'Unarchive' }).first();
@@ -3284,7 +3284,7 @@ export const STATES: State[] = [
   {
     // An open tile: Brew now, Import / Edit, Clone (the same icons as /coffees).
     name: 'on-deck-open-icons', viewports: 'two',
-    path: () => '/on-deck',
+    path: () => u('/on-deck'),
     act: async (page: Page) => {
       const card = page.locator('.card-wrap').first();
       await expect(card.getByRole('link', { name: 'Brew now', exact: true })).toHaveAttribute('href', /\/brew$/);
@@ -3297,7 +3297,7 @@ export const STATES: State[] = [
     // Clone from a coffee page, then Undo on the prompt deletes the clone (a real create; unique name per viewport).
     name: 'coffee-clone-undo',
     viewports: 'two',
-    path: (s: Seed) => `/coffees/${s.slugs.long}`,
+    path: (s: Seed) => u(`/coffees/${s.slugs.long}`),
     act: async (page: Page, s: Seed) => {
       const name = `Undo Clone ${isPhone(page) ? 'P' : 'D'}`;
       await page.locator('.detail-clone').click();
@@ -3307,14 +3307,14 @@ export const STATES: State[] = [
       await expect(prompt).toContainText('Coffee added!');
       await prompt.getByRole('button', { name: 'Undo' }).click();
       await expect(page.getByRole('status').filter({ hasText: 'Undone.' })).toBeVisible();
-      await page.goto('/coffees?status=all&view=list');
+      await page.goto(u('/coffees?status=all&view=list'));
       await expect(page.getByRole('link', { name })).toHaveCount(0);
     }
   },
   {
     name: 'coffee-clone-param',
     viewports: 'two',
-    path: (s: Seed) => `/coffees/${s.slugs.brew}?clone=1`,
+    path: (s: Seed) => u(`/coffees/${s.slugs.brew}?clone=1`),
     act: async (page: Page) => {
       await expect(page.getByRole('heading', { name: 'Add Coffee' }).or(page.locator('.modal #coffee_name'))).toBeVisible();
       await expect(page).toHaveURL(/\/coffees\/[^?]+$/);
@@ -3323,7 +3323,7 @@ export const STATES: State[] = [
   {
     name: 'coffee-edit-param',
     viewports: 'two',
-    path: (s: Seed) => `/coffees/${s.slugs.brew}?edit=1`,
+    path: (s: Seed) => u(`/coffees/${s.slugs.brew}?edit=1`),
     act: async (page: Page) => {
       await expect(page.locator('.modal').getByRole('button', { name: 'Save', exact: true })).toBeVisible();
       await expect(page).toHaveURL(/\/coffees\/[^?]+$/); // the param is dropped once used
@@ -3332,7 +3332,7 @@ export const STATES: State[] = [
   {
     name: 'coffee-bq-import-link',
     viewports: 'two',
-    path: (s: Seed) => `/coffees/${s.slugs.brew}?bq=import`,
+    path: (s: Seed) => u(`/coffees/${s.slugs.brew}?bq=import`),
     act: async (page: Page) => {
       await expect(page.getByAltText('QR code to import this coffee into Bean Conqueror')).toBeVisible();
     }
@@ -3342,7 +3342,7 @@ export const STATES: State[] = [
     // panel, and shows at >= 3 CSS px per square unless the panel is narrower than that needs.
     name: 'coffee-bq-qr-filled',
     viewports: 'all',
-    path: (s: Seed) => `/coffees/${s.slugs.brewNew}?bq=import`,
+    path: (s: Seed) => u(`/coffees/${s.slugs.brewNew}?bq=import`),
     act: async (page: Page) => {
       const qr = page.locator('img.share-qr');
       await expect(qr).toBeVisible();
@@ -3364,7 +3364,7 @@ export const STATES: State[] = [
   {
     name: 'coffee-brew-now-button',
     viewports: 'two',
-    path: (s: Seed) => `/coffees/${s.slugs.brew}`,
+    path: (s: Seed) => u(`/coffees/${s.slugs.brew}`),
     act: async (page: Page) => {
       const b = page.locator('.detail-actions').getByRole('link', { name: 'Brew now' });
       await expect(b).toHaveAttribute('href', /\/brew$/);
@@ -3374,7 +3374,7 @@ export const STATES: State[] = [
   {
     // An expanded compact row shows the whole name, wrapped, not an ellipsis.
     name: 'coffees-compact-long-expanded',
-    path: () => '/coffees?status=open&view=compact',
+    path: () => u('/coffees?status=open&view=compact'),
     act: async (page: Page, s: Seed) => {
       const row = page.getByRole('button', { name: new RegExp(s.names.long.slice(0, 20)) });
       await row.click();
@@ -3386,7 +3386,7 @@ export const STATES: State[] = [
   ...GRAMS_KEYS.flatMap((k) => [
     {
       name: `coffees-compact-grams-${k}`,
-      path: () => '/coffees?status=open&view=compact',
+      path: () => u('/coffees?status=open&view=compact'),
       act: async (page: Page, s: Seed) => {
         await page.getByRole('button', { name: new RegExp(s.names[k]) }).click();
         await expect(page.getByText(GRAMS[k]).first()).toBeVisible();
@@ -3394,18 +3394,18 @@ export const STATES: State[] = [
     },
     {
       name: `coffee-grams-${k}`,
-      path: (s: Seed) => `/coffees/${s.slugs[k]}`,
+      path: (s: Seed) => u(`/coffees/${s.slugs[k]}`),
       act: async (page: Page) => {
         await expect(page.getByText(GRAMS[k], { exact: true })).toBeVisible();
       }
     }
   ]),
-  { name: 'subscriptions-compact', path: () => '/subscriptions?view=compact' },
-  { name: 'subscriptions-list', path: () => '/subscriptions?view=list' },
+  { name: 'subscriptions-compact', path: () => u('/subscriptions?view=compact') },
+  { name: 'subscriptions-list', path: () => u('/subscriptions?view=list') },
   {
     // A staged row's Pending chip opens its tip (what's pending) on a tap, in view (ui-rules 36, 39).
     name: 'subscriptions-list-edit-pending-tip',
-    path: () => '/subscriptions?view=list',
+    path: () => u('/subscriptions?view=list'),
     act: async (page: Page) => {
       await page.getByRole('button', { name: 'Edit', exact: true }).click();
       const row = page.locator('tbody tr').nth(0);
@@ -3444,7 +3444,7 @@ export const STATES: State[] = [
     // Edit mode (nothing saved): Pause/Resume · Delete, staged edits and a
     // staged pause, and the URL warning for a host that isn't the roaster's.
     name: 'subscriptions-list-edit',
-    path: () => '/subscriptions?view=list',
+    path: () => u('/subscriptions?view=list'),
     act: async (page: Page) => {
       await page.getByRole('button', { name: 'Edit', exact: true }).click();
       await expect(page.getByRole('button', { name: 'Update' })).toHaveCount(0);
@@ -3523,7 +3523,7 @@ export const STATES: State[] = [
   },
   {
     name: 'subscriptions-compact-edit',
-    path: () => '/subscriptions?view=compact',
+    path: () => u('/subscriptions?view=compact'),
     act: async (page: Page) => {
       await page.getByRole('button', { name: 'Edit', exact: true }).click();
       await page.getByRole('button', { name: 'Edit', exact: true }).first().click();
@@ -3575,7 +3575,7 @@ export const STATES: State[] = [
     // Add form: Fill from page (stubbed) fills only empty fields, offers the
     // options; picking one sets price, bags and g/bag. Nothing is added.
     name: 'subscriptions-add-fill',
-    path: () => '/subscriptions?view=compact',
+    path: () => u('/subscriptions?view=compact'),
     act: async (page: Page) => {
       const posts = await stubSubFill(page, SUB_FILL);
       await page.getByRole('button', { name: 'Edit', exact: true }).click();
@@ -3600,7 +3600,7 @@ export const STATES: State[] = [
     // A failed fill: the error, the URL back to empty, and the offer to keep
     // the tried URL anyway (Yes/No share a row).
     name: 'subscriptions-add-fill-error',
-    path: () => '/subscriptions?view=compact',
+    path: () => u('/subscriptions?view=compact'),
     act: async (page: Page) => {
       const posts = await stubSubFill(page, { error: 'No product data found on that page. Is it a single product page?' }, 422);
       await page.getByRole('button', { name: 'Edit', exact: true }).click();
@@ -3619,7 +3619,7 @@ export const STATES: State[] = [
     // (overwrites what the page states, like the coffee form); the options
     // sit in a full-width row under it; the table still fits at 1280.
     name: 'subscriptions-list-edit-fill',
-    path: () => '/subscriptions?view=list',
+    path: () => u('/subscriptions?view=list'),
     act: async (page: Page) => {
       const posts = await stubSubFill(page, SUB_FILL);
       await page.getByRole('button', { name: 'Edit', exact: true }).click();
@@ -3648,7 +3648,7 @@ export const STATES: State[] = [
   {
     // The compact editor's URL row with a fill's options under it.
     name: 'subscriptions-compact-edit-fill',
-    path: () => '/subscriptions?view=compact',
+    path: () => u('/subscriptions?view=compact'),
     act: async (page: Page) => {
       const posts = await stubSubFill(page, SUB_FILL);
       await page.getByRole('button', { name: 'Edit', exact: true }).click();
@@ -3664,7 +3664,7 @@ export const STATES: State[] = [
   },
   {
     name: 'subscriptions-compact-paused-expanded',
-    path: () => '/subscriptions?view=compact',
+    path: () => u('/subscriptions?view=compact'),
     act: async (page: Page) => {
       await page.getByRole('button', { name: /Ceto/ }).click();
       const link = page.getByRole('link', { name: 'Paused Monthly' });
@@ -3678,7 +3678,7 @@ export const STATES: State[] = [
   {
     // The triage list sits in the Bean Conqueror panel under the upload; the import result links to it.
     name: 'account-not-tracked',
-    path: () => '/account?untracked=all',
+    path: () => u('/account?untracked=all'),
     act: async (page) => {
       const h = page.getByRole('heading', { name: /^Not yet tracked \(\d+\)$/ });
       await expect(h).toHaveAttribute('id', 'not-tracked');
@@ -3694,7 +3694,7 @@ export const STATES: State[] = [
   },
   {
     // Capped at 3 rows; "Show N more" opens the rest (?untracked=all) and "Show fewer" goes back, button in the same place.
-    name: 'account-not-tracked-open', path: () => '/account',
+    name: 'account-not-tracked-open', path: () => u('/account'),
     act: async (page) => {
       const rows = page.locator('.triage-row');
       await expect(rows).toHaveCount(3);
@@ -3715,7 +3715,7 @@ export const STATES: State[] = [
   },
   {
     // Deep link with the list open: every row shows; layout only (no column-ratio check).
-    name: 'account-not-tracked-all', path: () => '/account?untracked=all',
+    name: 'account-not-tracked-all', path: () => u('/account?untracked=all'),
     act: async (page) => {
       await expect(page.locator('.triage-row')).toHaveCount(5);
       await expect(page.getByRole('button', { name: 'Show fewer' })).toBeVisible();
@@ -3725,7 +3725,7 @@ export const STATES: State[] = [
   {
     // Create opens the same CoffeeForm modal, prefilled from the bean; Cancel closes it without saving.
     name: 'account-not-tracked-create', viewports: 'two',
-    path: () => '/account',
+    path: () => u('/account'),
     act: async (page) => {
       const row = page.locator('.triage-row').filter({ hasText: 'Rwanda Gitega' }).first();
       await row.getByRole('button', { name: 'Create', exact: true }).click();
@@ -3739,7 +3739,7 @@ export const STATES: State[] = [
   },
   {
     // Data warnings: collapsed above the triage list in the Bean Conqueror panel; opening lists the suspect brews (the seed's grinder brews have no setting).
-    name: 'account-data-warnings', viewports: 'two', path: () => '/account',
+    name: 'account-data-warnings', viewports: 'two', path: () => u('/account'),
     act: async (page) => {
       const summary = page.locator('.warnings > summary');
       await expect(summary).toHaveText(/^Data warnings \(\d+\)$/);
@@ -3765,7 +3765,7 @@ export const STATES: State[] = [
   {
     // A failed Link shows its message in the open picker, not (only) at the top of the panel.
     name: 'account-not-tracked-link-error', viewports: 'two',
-    path: () => '/account?untracked=all',
+    path: () => u('/account?untracked=all'),
     act: async (page) => {
       await page.route('**/account?/linkBeanConqueror', (route) =>
         route.fulfill({ json: { type: 'failure', status: 400, data: '[{"error":1},"Stubbed is already linked"]' } }));
@@ -3782,7 +3782,7 @@ export const STATES: State[] = [
     // Closed, after a keyboard pick (nothing is submitted): ↓ + Enter takes the
     // second twin; Esc closes without changing it. Focus returns to the button.
     name: 'account-not-tracked-link-picker', viewports: 'two',
-    path: () => '/account?untracked=all',
+    path: () => u('/account?untracked=all'),
     act: async (page) => {
       await openPicker(page, 'Kenya Kiambu');
       const button = page.getByRole('button', { name: /^Coffee to link/ });
@@ -3800,7 +3800,7 @@ export const STATES: State[] = [
   },
   {
     name: 'account-not-tracked-link-picker-open',
-    path: () => '/account?untracked=all',
+    path: () => u('/account?untracked=all'),
     act: async (page) => {
       await openPicker(page, 'Kenya Kiambu');
       const top = page.getByRole('group', { name: 'Top match' }).getByRole('option');
@@ -3811,7 +3811,7 @@ export const STATES: State[] = [
   },
   {
     name: 'account-not-tracked-link-picker-search', viewports: 'two',
-    path: () => '/account?untracked=all',
+    path: () => u('/account?untracked=all'),
     act: async (page) => {
       await openPicker(page, 'Kenya Kiambu');
       await page.getByRole('searchbox', { name: 'Search coffees' }).fill('ethiopia');
@@ -3821,12 +3821,12 @@ export const STATES: State[] = [
   },
   {
     name: 'account-not-tracked-link-picker-long',
-    path: () => '/account',
+    path: () => u('/account'),
     act: (page, s) => openPicker(page, s.names.long.slice(0, 20))
   },
   {
     name: 'coffee-linked', viewports: 'two',
-    path: (s) => `/coffees/${s.slugs.linked}`,
+    path: (s) => u(`/coffees/${s.slugs.linked}`),
     act: async (page) => {
       await expect(page.getByText(/Bean Conqueror: .* · 8 brews/)).toBeVisible();
       await expect(page.getByRole('button', { name: 'Unlink', exact: true })).toBeVisible();
@@ -3834,7 +3834,7 @@ export const STATES: State[] = [
   },
   {
     // The People label is the (help-cursor) trigger of a sticky tip: text + an admin link to Account; Esc closes; the switch doesn't move.
-    name: 'insights-people-tip', viewports: 'two', path: () => '/stats',
+    name: 'insights-people-tip', viewports: 'two', path: () => u('/stats'),
     act: async (page) => {
       const sw = page.getByRole('group', { name: 'People' });
       const trigger = page.getByRole('button', { name: 'People', exact: true });
@@ -3862,7 +3862,7 @@ export const STATES: State[] = [
     // Time panel on Account: three selects (Browser time first for Display; example renderings for Date format), each with
     // its one-line hint; a change toasts with Undo (stubbed: layout states never save, the real saves are in save.spec.ts).
     name: 'account-time', viewports: 'two',
-    path: () => '/account',
+    path: () => u('/account'),
     act: async (page) => {
       const panel = page.locator('[data-section="time"]');
       await expect(panel.getByRole('heading', { name: 'Time' })).toBeVisible();
@@ -3903,7 +3903,7 @@ export const STATES: State[] = [
     // Household panel on Account: save toasts with Undo (and restores); a bad size shows its error in the panel.
     // Stubbed (layout states never save; the real save is in save.spec.ts).
     name: 'account-household', viewports: 'two',
-    path: () => '/account',
+    path: () => u('/account'),
     act: async (page) => {
       await page.route('**/account?/updateHouseholdSize', async (route) => {
         const bad = /householdSize(?:=|"\r\n\r\n)21(?:&|\r|$)/.test(route.request().postData() ?? '');
@@ -3936,14 +3936,14 @@ export const STATES: State[] = [
   },
   {
     // Every fixed header on Account links to itself; a load on #stats-settings lands it at the top.
-    name: 'account-heading-links', viewports: 'two', path: () => '/account#stats-settings',
+    name: 'account-heading-links', viewports: 'two', path: () => u('/account#stats-settings'),
     act: async (page) => {
       await expectHeadingLinks(page, ['bean-conqueror', 'brew-data', 'flow-data', 'not-tracked', 'household', 'recipes', 'brew-now', 'doses', 'ratios', 'time', 'stats-settings'], 'stats-settings');
     }
   },
   {
     // The untracked show-all toggle on a #hash URL keeps the hash and scrolls exactly as it does without one.
-    name: 'account-untracked-hash-kept', viewports: 'two', path: () => '/account#household',
+    name: 'account-untracked-hash-kept', viewports: 'two', path: () => u('/account#household'),
     act: async (page) => {
       const more = page.getByRole('button', { name: /^Show \d+ more$/ });
       const scrollTo = async (y: number) => {
@@ -3954,14 +3954,14 @@ export const STATES: State[] = [
           return dy;
         }, { message: 'scrolled back to the start' }).toBe(0);
       };
-      await gotoReady(page, '/account');
+      await gotoReady(page, u('/account'));
       await more.scrollIntoViewIfNeeded();
       const start = await page.evaluate(() => scrollY);
       await more.click();
       await expect(page).toHaveURL(/untracked=all/);
       await expect(page.locator('.triage-row')).toHaveCount(5);
       const plain = await page.evaluate(() => scrollY);
-      await gotoReady(page, '/account#household');
+      await gotoReady(page, u('/account#household'));
       await scrollTo(start);
       await more.click();
       await expect(page).toHaveURL(/\?untracked=all#household$/);
@@ -3971,10 +3971,10 @@ export const STATES: State[] = [
   },
   {
     name: 'account',
-    path: () => '/account',
+    path: () => u('/account'),
     act: async (page) => {
       await expect(page.getByText('Flow data for 25 of 25 brews')).toBeVisible();
-      await expect(page.getByRole('link', { name: 'Open recipes' })).toHaveAttribute('href', '/recipes');
+      await expect(page.getByRole('link', { name: 'Open recipes' })).toHaveAttribute('href', u('/recipes'));
       // Brew now lists: no mutation here (every viewport shares one DB); add/remove are covered in page.server.test.ts.
       const rows = page.locator('.bn-list').first().locator('li');
       await expect(rows.first().locator('.bn-cell').first()).toContainText(/1:\d+(\.\d)?\s*\d+g/);
@@ -4011,7 +4011,7 @@ export const STATES: State[] = [
     return [
       {
         name: 'recipes',
-        path: () => '/recipes',
+        path: () => u('/recipes'),
         act: async (page: Page) => {
           const mine = panel(page, 'Your recipes').locator('li.item');
           await expect(mine).toHaveCount(3); // + the two logged-only recipes the Pours tab's seed adds
@@ -4048,7 +4048,7 @@ export const STATES: State[] = [
       {
         // A recipe title follows its link; the link icon after it copies the recipe page's full URL (as Stats headings do).
         name: 'recipes-copy-link', viewports: 'two' as const,
-        path: () => '/recipes',
+        path: () => u('/recipes'),
         act: async (page: Page) => {
           await page.evaluate(() => {
             const w = window as unknown as { copies: string[] };
@@ -4069,14 +4069,14 @@ export const STATES: State[] = [
           await expect(page.locator('.toast', { hasText: 'Link copied' })).toBeVisible();
           const href = await h.locator('a').getAttribute('href');
           expect(await page.evaluate(() => (window as unknown as { copies: string[] }).copies)).toEqual([new URL(href!, page.url()).href]);
-          expect(new URL(page.url()).pathname, 'the icon leaves the address bar alone').toBe('/recipes');
+          expect(new URL(page.url()).pathname, 'the icon leaves the address bar alone').toBe(u('/recipes'));
         }
       },
       {
         // Brew now: the button opens the open-coffee picker (state in ?brewnow=); a coffee card links to its brew page with the
         // recipe; Escape closes it and keeps the other params. Opening focuses the dialog, never a field.
         name: 'recipes-brew-now', viewports: 'two' as const,
-        path: (s: Seed) => `/recipes?brews=r${s.recipes.recipeId}`,
+        path: (s: Seed) => u(`/recipes?brews=r${s.recipes.recipeId}`),
         act: async (page: Page, s: Seed) => {
           const card = panel(page, 'Your recipes').locator('li.item').filter({ hasText: 'Seed equal pours' });
           await card.getByRole('link', { name: 'Brew now' }).click();
@@ -4087,7 +4087,7 @@ export const STATES: State[] = [
           expect(await page.evaluate(() => document.activeElement?.matches('input, textarea, select'))).toBe(false);
           const picks = dlg.locator('a.pick');
           expect(await picks.count()).toBeGreaterThan(0);
-          await expect(picks.first()).toHaveAttribute('href', /^\/coffees\/[^/]+\/brew\?recipe=seed-equal-pours$/);
+          await expect(picks.first()).toHaveAttribute('href', /^\/users\/tester\/coffees\/[^/]+\/brew\?recipe=seed-equal-pours$/);
           for (const pk of await picks.all()) expect((await pk.boundingBox())!.height).toBeGreaterThanOrEqual(44);
           // Image-led grid: 2 columns on a phone, 3 on desktop; each card has its status badge and nothing overflows (long names clamp).
           const cols = await dlg.locator('.picks').evaluate((e) => getComputedStyle(e).gridTemplateColumns.split(' ').length);
@@ -4171,7 +4171,7 @@ export const STATES: State[] = [
             await preview.click();
             await expect(page).toHaveURL((u) => u.href.endsWith(href!));
             expect(posts).toEqual([]);
-            await gotoReady(page, `/recipes?brews=r${s.recipes.recipeId}&brewnow=seed-equal-pours&bnstatus=backlog`);
+            await gotoReady(page, u(`/recipes?brews=r${s.recipes.recipeId}&brewnow=seed-equal-pours&bnstatus=backlog`));
             href = await picks.first().getAttribute('href'); // the bare URL sorts by Urgency again
             await picks.first().click();
             await ask.getByRole('button', { name: 'Open and brew' }).click();
@@ -4181,7 +4181,7 @@ export const STATES: State[] = [
             await expect(toast).toBeVisible();
             await toast.getByRole('button', { name: /undo/i }).click();
             await expect.poll(() => posts.at(-1)).toBe('restore');
-            await gotoReady(page, `/recipes?brews=r${s.recipes.recipeId}&brewnow=seed-equal-pours&bnstatus=backlog`);
+            await gotoReady(page, u(`/recipes?brews=r${s.recipes.recipeId}&brewnow=seed-equal-pours&bnstatus=backlog`));
           }
           await dlg.getByRole('button', { name: 'Open', exact: true }).click();
           await expect(page).not.toHaveURL(/bnstatus=/);
@@ -4189,17 +4189,17 @@ export const STATES: State[] = [
           await page.keyboard.press('Escape');
           await expect(dlg).toBeHidden();
           expect(new URL(page.url()).search).toBe(`?brews=r${s.recipes.recipeId}`); // the picker's own params go with it
-          await page.goto('/recipes?brewnow=seed-equal-pours');
+          await page.goto(u('/recipes?brewnow=seed-equal-pours'));
           await expect(dlg).toBeVisible();
           await dlg.getByRole('link', { name: 'Close' }).click();
           await expect(dlg).toBeHidden();
-          await page.goto('/recipes?brewnow=gone');
+          await page.goto(u('/recipes?brewnow=gone'));
           await expect(page.getByRole('dialog')).toHaveCount(0);
         }
       },
       {
         name: 'recipes-see-brews',
-        path: (s: Seed) => `/recipes?brews=s${s.recipes.bbsKey}`,
+        path: (s: Seed) => u(`/recipes?brews=s${s.recipes.bbsKey}`),
         act: async (page: Page, s: Seed) => {
           await expect(rows(page)).toHaveCount(10);
           await expect(page.getByRole('link', { name: 'Latest' })).toHaveAttribute('aria-current', 'true');
@@ -4215,7 +4215,7 @@ export const STATES: State[] = [
       {
         // Top rated: 10 rows, rating never rises down the list; the toggle keeps brews=.
         name: 'recipes-see-brews-top', viewports: 'two' as const,
-        path: (s: Seed) => `/recipes?brews=s${s.recipes.bbsKey}&order=top`,
+        path: (s: Seed) => u(`/recipes?brews=s${s.recipes.bbsKey}&order=top`),
         act: async (page: Page, s: Seed) => {
           await expect(rows(page)).toHaveCount(10);
           await expect(page.getByRole('link', { name: 'Top rated' })).toHaveAttribute('aria-current', 'true');
@@ -4228,7 +4228,7 @@ export const STATES: State[] = [
       {
         // A key that is not shown as a group (here the dismissed bbf structure) still opens, in its own panel.
         name: 'recipes-unlisted-key', viewports: 'two' as const,
-        path: (s: Seed) => `/recipes?brews=s${s.recipes.bbfKey}`,
+        path: (s: Seed) => u(`/recipes?brews=s${s.recipes.bbfKey}`),
         act: async (page: Page) => {
           const open = panel(page, 'Found in your brews').locator('li.item.open');
           await expect(open).toHaveCount(1);
@@ -4240,7 +4240,7 @@ export const STATES: State[] = [
       },
       {
         name: 'recipes-see-recipe-brews', viewports: 'two' as const,
-        path: (s: Seed) => `/recipes?brews=r${s.recipes.recipeId}`,
+        path: (s: Seed) => u(`/recipes?brews=r${s.recipes.recipeId}`),
         act: async (page: Page) => {
           await expect(rows(page)).toHaveCount(3);
           for (const r of await rows(page).all()) await expect(r).toContainText('looks like Seed equal pours');
@@ -4255,7 +4255,7 @@ export const STATES: State[] = [
       {
         // Bloom bands: each timed bloom draws a band on the card chart, and on the brew rows.
         name: 'recipes-trigger-windows',
-        path: (s: Seed) => `/recipes?brews=r${s.recipes.recipeId}`,
+        path: (s: Seed) => u(`/recipes?brews=r${s.recipes.recipeId}`),
         act: async (page: Page, s: Seed) => {
           const chart = page.locator(`#recipe-${s.recipes.recipeId} .pour-timeline`).first();
           await expect(chart.locator('rect.window')).toHaveCount(1); // only pour 1 is a bloom; no striped part any more
@@ -4308,27 +4308,27 @@ export const STATES: State[] = [
       },
       {
         name: 'recipes-by-name-path', viewports: 'two' as const,
-        path: () => '/recipes/seed-equal-pours',
+        path: () => u('/recipes/seed-equal-pours'),
         act: async (page: Page, s: Seed) => {
           const item = page.locator(`#recipe-${s.recipes.recipeId}`);
           await expect(item.getByRole('heading', { name: 'Seed equal pours' })).toBeVisible();
-          await expect(item.getByRole('link', { name: 'Seed equal pours' })).toHaveAttribute('href', '/recipes/seed-equal-pours');
+          await expect(item.getByRole('link', { name: 'Seed equal pours' })).toHaveAttribute('href', u('/recipes/seed-equal-pours'));
           await expect.poll(async () => (await item.boundingBox())!.y).toBeLessThan(140); // scrolled to the top (or already there)
           // The link preview names the recipe; no note text.
           await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', 'Seed equal pours');
           await expect(page.locator('meta[property="og:description"]')).toHaveAttribute('content', /bloom[\s\S]*\n93°C · Rinse the filter\n\d+ brews? · avg/);
           await expect(page.locator('meta[property="og:url"]')).toHaveAttribute('content', /\/recipes\/seed-equal-pours$/);
           // The card image is a signed URL (with the pour chart in it) that serves a PNG.
-          const og = (await previewTags(page, '/recipes/seed-equal-pours'))['og:image']; // the SSR HTML is the signed one
+          const og = (await previewTags(page, u('/recipes/seed-equal-pours')))['og:image']; // the SSR HTML is the signed one
           expect(og).toMatch(/\/preview\.png\?c=[\w-]+&s=[\w-]+$/);
           const img = await page.request.get(og);
           expect([img.status(), img.headers()['content-type']]).toEqual([200, 'image/png']);
-          expect((await page.goto('/recipes/no-such-recipe'))!.status()).toBe(404);
+          expect((await page.goto(u('/recipes/no-such-recipe')))!.status()).toBe(404);
         }
       },
       {
         name: 'recipes-hidden', viewports: 'two' as const,
-        path: () => '/recipes?view=hidden',
+        path: () => u('/recipes?view=hidden'),
         act: async (page: Page) => {
           await expect(page.getByRole('heading', { name: 'Hidden structures' })).toBeVisible();
           await expect(page.getByRole('button', { name: 'Show again' })).toHaveCount(1);
@@ -4337,12 +4337,12 @@ export const STATES: State[] = [
       },
       {
         name: 'recipes-heading-links', viewports: 'two' as const,
-        path: () => '/recipes#words-in-your-notes',
+        path: () => u('/recipes#words-in-your-notes'),
         act: (page: Page) => expectHeadingLinks(page, ['your-recipes', 'found-in-your-brews', 'words-in-your-notes'], 'words-in-your-notes')
       },
       {
         name: 'recipes-hidden-heading-link', viewports: 'two' as const,
-        path: () => '/recipes?view=hidden#hidden-structures',
+        path: () => u('/recipes?view=hidden#hidden-structures'),
         act: async (page: Page) => {
           await expectHeadingLinks(page, ['hidden-structures'], 'hidden-structures');
           expect(page.url()).toContain('view=hidden');
@@ -4350,7 +4350,7 @@ export const STATES: State[] = [
       },
       {
         name: 'recipes-bad-params', viewports: 'two' as const,
-        path: () => '/recipes?brews=zzz&view=nope',
+        path: () => u('/recipes?brews=zzz&view=nope'),
         act: async (page: Page) => {
           await expect(page.getByRole('heading', { name: 'Your recipes' })).toBeVisible();
           await expect(rows(page)).toHaveCount(0);
@@ -4360,7 +4360,7 @@ export const STATES: State[] = [
       {
         // Name & save opens the form with the suggested name, nothing focused, nothing in the URL.
         name: 'recipes-name-save-open', viewports: 'two' as const,
-        path: () => '/recipes',
+        path: () => u('/recipes'),
         act: async (page: Page) => {
           const before = page.url();
           await panel(page, 'Found in your brews').locator('li.item').first().getByRole('button', { name: 'Name & save' }).click();
@@ -4372,7 +4372,7 @@ export const STATES: State[] = [
       {
         // Edit on the bbs group opens the full editor: its 4 pours (2 blooms), add/remove/move, live preview, nothing focused or in the URL.
         name: 'recipes-edit',
-        path: () => '/recipes',
+        path: () => u('/recipes'),
         act: async (page: Page) => {
           const before = page.url();
           await panel(page, 'Found in your brews').locator('li.item').first().getByRole('button', { name: 'Edit', exact: true }).click();
@@ -4434,7 +4434,7 @@ export const STATES: State[] = [
       {
         // The default note words: two rows (High / Low selected), a Save action row.
         name: 'recipes-note-words',
-        path: () => '/recipes',
+        path: () => u('/recipes'),
         act: async (page: Page) => {
           const p = panel(page, 'Words in your notes');
           await expect(p.getByLabel('Word or phrase')).toHaveCount(2);
@@ -4452,7 +4452,7 @@ export const STATES: State[] = [
       {
         // Add word appends an empty row without focusing it or touching the URL; Cancel appears and undoes it.
         name: 'recipes-note-words-add',
-        path: () => '/recipes',
+        path: () => u('/recipes'),
         act: async (page: Page) => {
           const before = page.url();
           const p = panel(page, 'Words in your notes');
@@ -4472,7 +4472,7 @@ export const STATES: State[] = [
         // Length chips per step (the last reads Until drained), Custom's two number inputs, Water low, Equal shares hiding amounts,
         // the ratio list, the temperature help, nothing focused, and a too-small Up to rejected on Save.
         name: 'recipes-edit-lengths',
-        path: () => '/recipes',
+        path: () => u('/recipes'),
         act: async (page: Page) => {
           await panel(page, 'Found in your brews').locator('li.item').first().getByRole('button', { name: 'Edit', exact: true }).click();
           const pours = page.locator('fieldset.pour');
@@ -4763,7 +4763,7 @@ export const STATES: State[] = [
         // Closing the editor (Cancel here; Save shares the handler but would write to the shared DB) puts the edited card back at the top,
         // below the sticky bars, however far down the form was scrolled.
         name: 'recipes-edit-close-scroll',
-        path: () => '/recipes',
+        path: () => u('/recipes'),
         act: async (page: Page) => {
           const card = panel(page, 'Found in your brews').locator('li.item').first();
           await card.getByRole('button', { name: 'Edit', exact: true }).click();
@@ -4780,7 +4780,7 @@ export const STATES: State[] = [
         // Saving from /recipes/<slug> (the save response is mocked: nothing is written) lands the edited card at the top again: the
         // save follows to its slug with a goto, which must not reset the scroll to the page top.
         name: 'recipes-edit-save-scroll',
-        path: () => '/recipes/seed-equal-pours',
+        path: () => u('/recipes/seed-equal-pours'),
         act: async (page: Page, s: Seed) => {
           const id = s.recipes.recipeId;
           const body = JSON.stringify({ type: 'success', status: 200, data: JSON.stringify([{ saved: 1, slug: 2 }, id, 'seed-equal-pours']) });
@@ -4801,7 +4801,7 @@ export const STATES: State[] = [
       {
         // A save the server rejects shows its exact message; the editor stays open and nothing is saved.
         name: 'recipes-edit-error', viewports: 'two' as const,
-        path: () => '/recipes',
+        path: () => u('/recipes'),
         act: async (page: Page) => {
           await panel(page, 'Found in your brews').locator('li.item').first().getByRole('button', { name: 'Edit', exact: true }).click();
           const group = page.getByRole('radiogroup', { name: 'Pour 1 length' });
@@ -4821,7 +4821,7 @@ export const STATES: State[] = [
   {
     // On /recipes the Recipes nav item is current, after Stats, Gear and Water (sidebar, phone drawer).
     name: 'recipes-nav', viewports: 'two',
-    path: () => '/recipes',
+    path: () => u('/recipes'),
     act: async (page) => {
       const main = await openNavMain(page);
       await expect(main.getByRole('link', { name: 'Recipes' })).toHaveAttribute('aria-current', 'page');
@@ -4833,7 +4833,7 @@ export const STATES: State[] = [
   {
     // /recipes/<slug> is the Recipes page: its nav item stays current.
     name: 'recipes-nav-slug', viewports: 'two',
-    path: () => '/recipes/seed-equal-pours',
+    path: () => u('/recipes/seed-equal-pours'),
     act: async (page) => {
       await expect((await openNavMain(page)).getByRole('link', { name: 'Recipes' })).toHaveAttribute('aria-current', 'page');
       await closeNavDrawer(page);
@@ -4841,13 +4841,13 @@ export const STATES: State[] = [
   },
   // Clock times (footer, Account) show in the display zone: "browser time" renders UTC on a first visit (no tz cookie), then
   // the browser's zone after mount, with a clean console (no hydration warning).
-  { name: 'display-zone-stamps', path: () => '/account',
+  { name: 'display-zone-stamps', path: () => u('/account'),
     act: async (page) => {
       const bad: string[] = [];
       page.on('console', (m) => { if (['warning', 'error'].includes(m.type())) bad.push(m.text()); });
       page.on('pageerror', (e) => bad.push(String(e)));
       await page.context().clearCookies({ name: 'tz' });
-      await gotoReady(page, '/account');
+      await gotoReady(page, u('/account'));
       const foot = page.locator('.site-footer');
       await expect(foot).toContainText(/Last updated: \d{4}-\d\d-\d\d \d+:\d\d (AM|PM)/);
       await expect(page.getByText(/^Last updated: .*(AM|PM)/).first()).toBeVisible();
@@ -4859,7 +4859,7 @@ export const STATES: State[] = [
   {
     // Footer line: one muted centered line that wraps cleanly (checkLayout covers overflow), links on one row.
     name: 'ai-footer',
-    path: () => '/water',
+    path: () => u('/water'),
     act: async (page) => {
       const foot = page.locator('.site-footer');
       await expect(foot).toContainText('Built with help from Claude Code, an AI coding assistant');
@@ -4906,7 +4906,7 @@ export const STATES: State[] = [
   {
     // The dialog opens from the link and from ?about=ai; X top right, Close centered at the bottom, Esc closes, focus returns.
     name: 'ai-dialog',
-    path: () => '/water',
+    path: () => u('/water'),
     act: async (page) => {
       const dlg = page.locator('dialog.ai-dialog');
       const link = page.getByRole('link', { name: 'How AI was used' });
@@ -4937,7 +4937,7 @@ export const STATES: State[] = [
   },
   {
     name: 'ai-dialog-url',
-    path: () => '/water?about=ai',
+    path: () => u('/water?about=ai'),
     act: async (page) => {
       await expect(page.locator('dialog.ai-dialog')).toBeVisible();
       await page.locator('.ai-footer .button').click();
@@ -4948,7 +4948,7 @@ export const STATES: State[] = [
   {
     // The link keeps the page's params, and the dialog follows Back/Forward onto and off ?about=ai.
     name: 'ai-dialog-history',
-    path: () => '/coffees?status=all&view=cards',
+    path: () => u('/coffees?status=all&view=cards'),
     act: async (page) => {
       const link = page.getByRole('link', { name: 'How AI was used' });
       await expect(link).toHaveAttribute('href', /(^|[?&])status=all(&|$)/);
@@ -4957,7 +4957,7 @@ export const STATES: State[] = [
       await link.click();
       await expect(dlg).toBeVisible();
       // Leave through an in-app link (the open modal blocks real clicks).
-      await page.evaluate(() => (document.querySelector('a[href="/stats"]') as HTMLElement).click());
+      await page.evaluate(() => (document.querySelector('a[href="/users/tester/stats"]') as HTMLElement).click());
       await expect(page).toHaveURL(/\/stats/);
       await expect(dlg).toBeHidden();
       await page.goBack();
@@ -4970,7 +4970,7 @@ export const STATES: State[] = [
   },
   {
     // Wide screens: Bean Conqueror + Household left, Recipes + Brew now + Time + Stats right; one column below 1100px. Checked in dark too.
-    name: 'account-columns', path: () => '/account',
+    name: 'account-columns', path: () => u('/account'),
     act: async (page) => {
       const secs = await page.locator('.acct section').evaluateAll((els) => els.map((e) => { const b = e.getBoundingClientRect(); return { x: b.x, right: b.right, y: b.y, bottom: b.bottom }; }));
       expect(secs).toHaveLength(6); // left: Bean Conqueror, Household; right: Recipes, Brew now, Time, Stats
@@ -4996,7 +4996,7 @@ export const STATES: State[] = [
   {
     // Over the 20 MB body limit: stopped in the browser, with the reason.
     name: 'account-zip-too-big',
-    path: () => '/account',
+    path: () => u('/account'),
     act: async (page) => {
       const input = page.locator('input[name="file"]');
       await input.setInputFiles({ name: 'Beanconqueror.zip', mimeType: 'application/zip', buffer: Buffer.alloc(21 * 1024 * 1024) });
@@ -5017,7 +5017,7 @@ export const STATES: State[] = [
   {
     // Upload control: a roomy tonal "Choose export" + a disabled Import until a file is picked; no horizontal overflow.
     name: 'account-upload-empty',
-    path: () => '/account',
+    path: () => u('/account'),
     act: async (page) => {
       const choose = page.locator('.bq-choose');
       const go = page.getByRole('button', { name: 'Import', exact: true });
@@ -5029,7 +5029,7 @@ export const STATES: State[] = [
   },
   {
     name: 'account-upload-picked',
-    path: () => '/account',
+    path: () => u('/account'),
     act: async (page) => {
       const go = page.getByRole('button', { name: 'Import', exact: true });
       const before = (await go.boundingBox())!;
@@ -5055,7 +5055,7 @@ export const STATES: State[] = [
   {
     // A file the server rejects: the error shows, the picked name stays and Import is enabled for a retry.
     name: 'account-upload-error-retry', viewports: 'two',
-    path: () => '/account',
+    path: () => u('/account'),
     act: async (page) => {
       await page.locator('input[name="file"]').setInputFiles({ name: 'broken.zip', mimeType: 'application/zip', buffer: Buffer.from('not a zip') });
       const go = page.getByRole('button', { name: 'Import', exact: true });
@@ -5068,7 +5068,7 @@ export const STATES: State[] = [
   {
     // The summary names what changed and links to the stats and the untracked list. Stubbed (layout states never import).
     name: 'account-upload-summary', viewports: 'two',
-    path: () => '/account',
+    path: () => u('/account'),
     act: async (page) => {
       await stubImport(page);
       await page.locator('input[name="file"]').setInputFiles('tests/ui/fixtures/bq-tiny.zip');
@@ -5076,7 +5076,7 @@ export const STATES: State[] = [
       const res = page.locator('.bq-result');
       await expect(res).toBeVisible();
       await expect(res).toContainText('1 new water');
-      await expect(res.getByRole('link', { name: 'See your stats' })).toHaveAttribute('href', '/stats');
+      await expect(res.getByRole('link', { name: 'See your stats' })).toHaveAttribute('href', u('/stats'));
       await expect(res.getByRole('link', { name: 'Review untracked beans' })).toHaveAttribute('href', '#not-tracked');
       await expect(page.getByRole('button', { name: 'Import', exact: true })).toBeDisabled(); // form reset
       await page.evaluate(() => (document.documentElement.dataset.theme = 'dark'));
@@ -5089,7 +5089,7 @@ export const STATES: State[] = [
     // After the over-20 MB message, the next (good) file imports on the first try (user, 2026-11-04: the form reset).
     // The import itself is stubbed; the real round-trip is in save.spec.ts.
     name: 'account-upload-after-too-big', viewports: 'two',
-    path: () => '/account',
+    path: () => u('/account'),
     act: async (page) => {
       await stubImport(page);
       // Real picker round-trips with an on-disk sparse file (not committed): the way a phone picks.
@@ -5113,7 +5113,7 @@ export const STATES: State[] = [
   {
     // Add then remove a dose (a different one per viewport: both run against one DB): each shows a status toast.
     name: 'account-toasts', viewports: 'two',
-    path: () => '/account',
+    path: () => u('/account'),
     act: async (page) => {
       const dose = isPhone(page) ? '31' : '32';
       // The Undo tap target is at least 44 px on phones (rule 4).
@@ -5144,7 +5144,7 @@ export const STATES: State[] = [
   {
     // Desktop: the sidebar footer link; phone: the Menu drawer's (the bar has no Account slot). Each lands on /account.
     name: 'account-nav', viewports: 'two',
-    path: () => '/coffees',
+    path: () => u('/coffees'),
     act: async (page) => {
       if (isPhone(page)) {
         await page.locator('nav.phone-bar button.phone-menu').click();
@@ -5155,7 +5155,7 @@ export const STATES: State[] = [
   },
   {
     // One page width site-wide: the content column and main share left/right edges on every page, at 1280 and 1920.
-    name: 'page-width-consistent', path: () => '/coffees',
+    name: 'page-width-consistent', path: () => u('/coffees'),
     act: async (page) => {
       const edges = () => page.evaluate(() => {
         const r = (e: Element | null) => { const b = e!.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.right)]; };
@@ -5165,24 +5165,24 @@ export const STATES: State[] = [
       for (const width of size.width >= 1280 ? [size.width, 1920] : [size.width]) {
         await page.setViewportSize({ width, height: size.height });
         const seen = [];
-        for (const path of ['/coffees', '/stats', '/recipes']) { await gotoReady(page, path); seen.push(await edges()); }
+        for (const path of [u('/coffees'), u('/stats'), u('/recipes')]) { await gotoReady(page, path); seen.push(await edges()); }
         expect(seen[1], `insights at ${width}`).toEqual(seen[0]);
         expect(seen[2], `recipes at ${width}`).toEqual(seen[0]);
       }
       await page.setViewportSize(size);
-      await gotoReady(page, '/coffees');
+      await gotoReady(page, u('/coffees'));
     }
   },
   // The old /insights URL redirects to /stats with its query; the hash is the browser's and survives.
   { name: 'insights-redirect', path: () => '/insights?tab=leaderboards&rank=grams#leaderboard-origins',
     act: async (page) => {
-      const u = new URL(page.url());
-      expect(u.pathname + u.search + u.hash).toBe('/stats?tab=leaderboards&rank=grams#leaderboard-origins');
+      const l = new URL(page.url());
+      expect(l.pathname + l.search + l.hash).toBe(u('/stats?tab=leaderboards&rank=grams#leaderboard-origins'));
     } },
-  { name: 'insights-sticky', path: () => '/stats?range=1w&compare=1', act: (page) => expectStickyBar(page, page.locator('.filter-bar')) },
+  { name: 'insights-sticky', path: () => u('/stats?range=1w&compare=1'), act: (page) => expectStickyBar(page, page.locator('.filter-bar')) },
   {
     name: 'insights-default', viewports: 'two',
-    path: () => '/stats',
+    path: () => u('/stats'),
     act: async (page) => {
       await expect(page.locator('.chart-panel h2', { hasText: 'Right now' })).toBeVisible();
       // Totals and Averages tiles, with the roasters / bag size / brew temp ones; the last-updated line sits in the period line.
@@ -5212,7 +5212,7 @@ export const STATES: State[] = [
   // Right now tiles link to the /coffees list they count, under the page-wide Coffees filter.
   {
     name: 'insights-right-now-links',
-    path: () => '/stats?process=Washed&caffeine=decaf',
+    path: () => u('/stats?process=Washed&caffeine=decaf'),
     act: async (page) => {
       const links = page.locator('section.chart-panel').filter({ has: page.getByRole('heading', { name: 'Right now' }) }).locator('.tile-link');
       await expect(links).toHaveCount(8);
@@ -5229,7 +5229,7 @@ export const STATES: State[] = [
       await expect(page.locator('#overview-days-to-clear')).toContainText(/by [A-Z][a-z]{2} \d{4}/);
     }
   },
-  { name: 'insights-right-now-links-compare', path: () => '/stats?range=1w&compare=1',
+  { name: 'insights-right-now-links-compare', path: () => u('/stats?range=1w&compare=1'),
     act: async (page) => {
       const links = page.locator('section.chart-panel').filter({ has: page.getByRole('heading', { name: 'Right now' }) }).locator('.tile-link');
       await expect(links).toHaveCount(8);
@@ -5237,7 +5237,7 @@ export const STATES: State[] = [
     } },
   {
     name: 'insights-right-now-link-lands', viewports: 'two',
-    path: () => '/stats',
+    path: () => u('/stats'),
     act: async (page) => {
       const tile = page.locator('#overview-on-hand');
       const value = (await tile.locator('.stat-value').innerText()).replace(/,/g, '').trim();
@@ -5250,7 +5250,7 @@ export const STATES: State[] = [
   },
   {
     name: 'insights-habits', viewports: 'two',
-    path: () => '/stats?tab=habits',
+    path: () => u('/stats?tab=habits'),
     act: async (page) => {
       await expect(page.locator('.insights-charts canvas')).toHaveCount(2);
       await expect(page.locator('.heatmap .heat-cell')).toHaveCount(7 * 24);
@@ -5260,7 +5260,7 @@ export const STATES: State[] = [
   },
   // Spend: seven tiles; the Spent ? tip says the date rule. Later panels extend insights-spend-empty and add their own states.
   {
-    name: 'insights-spend', path: () => '/stats?tab=spend&range=12m',
+    name: 'insights-spend', path: () => u('/stats?tab=spend&range=12m'),
     act: async (page) => {
       await expect(page.locator('.stat-item .stat-label')).toHaveText(
         ['Spent', 'Bags bought', 'Avg $/g', 'Avg bag cost', 'New roasters', 'Subscription share', 'Plans per month'], { useInnerText: true, ignoreCase: true }
@@ -5275,7 +5275,7 @@ export const STATES: State[] = [
     }
   },
   {
-    name: 'insights-spend-compare', viewports: 'two', path: () => '/stats?tab=spend&range=1m&compare=1',
+    name: 'insights-spend-compare', viewports: 'two', path: () => u('/stats?tab=spend&range=1m&compare=1'),
     act: async (page) => {
       await expect(page.locator('#spend-spent .insights-delta')).toBeVisible();
       await expect(page.locator('#spend-plans-per-month .insights-delta')).toHaveCount(0);
@@ -5288,7 +5288,7 @@ export const STATES: State[] = [
     }
   },
   {
-    name: 'insights-spend-empty', viewports: 'two', path: () => '/stats?tab=spend&range=2000-01-01..2000-01-31',
+    name: 'insights-spend-empty', viewports: 'two', path: () => u('/stats?tab=spend&range=2000-01-01..2000-01-31'),
     act: async (page) => {
       await expect(page.locator('section.chart-panel:has(.hl-empty)')).toHaveCount(1);
       await expect(page.locator('canvas')).toHaveCount(0);
@@ -5299,7 +5299,7 @@ export const STATES: State[] = [
     }
   },
   {
-    name: 'insights-spend-chart', viewports: 'two', path: () => '/stats?tab=spend&range=12m&compare=1',
+    name: 'insights-spend-chart', viewports: 'two', path: () => u('/stats?tab=spend&range=12m&compare=1'),
     act: async (page) => {
       const panel = page.locator('section.chart-panel:has(#spend-chart)');
       const toggle = (name: string) => panel.getByRole('group', { name: 'Show' }).getByRole('button', { name, exact: true });
@@ -5331,7 +5331,7 @@ export const STATES: State[] = [
     }
   },
   {
-    name: 'insights-spend-series', viewports: 'two', path: () => '/stats?tab=spend&range=3m&compare=1',
+    name: 'insights-spend-series', viewports: 'two', path: () => u('/stats?tab=spend&range=3m&compare=1'),
     act: async (page) => {
       const panel = page.locator('section.chart-panel:has(#spend-chart)');
       const pick = panel.getByRole('combobox', { name: 'Series' });
@@ -5373,7 +5373,7 @@ export const STATES: State[] = [
     }
   },
   {
-    name: 'insights-spend-value-map', path: () => '/stats?tab=spend&range=12m',
+    name: 'insights-spend-value-map', path: () => u('/stats?tab=spend&range=12m'),
     act: async (page) => {
       const svg = page.locator('.value-map svg.plot');
       await svg.scrollIntoViewIfNeeded();
@@ -5399,7 +5399,7 @@ export const STATES: State[] = [
     }
   },
   {
-    name: 'insights-spend-value-map-tip', viewports: 'two', path: () => '/stats?tab=spend&range=12m',
+    name: 'insights-spend-value-map-tip', viewports: 'two', path: () => u('/stats?tab=spend&range=12m'),
     act: async (page) => {
       const dot = page.locator('.value-map .pt .hit').first();
       await dot.scrollIntoViewIfNeeded();
@@ -5450,7 +5450,7 @@ export const STATES: State[] = [
     }
   },
   {
-    name: 'insights-spend-report-card', path: () => '/stats?tab=spend&range=12m',
+    name: 'insights-spend-report-card', path: () => u('/stats?tab=spend&range=12m'),
     act: async (page) => {
       const panel = page.locator('section[data-section="spend-report-card"]');
       await panel.scrollIntoViewIfNeeded();
@@ -5465,7 +5465,7 @@ export const STATES: State[] = [
     }
   },
   {
-    name: 'insights-spend-report-card-sort', viewports: 'two', path: () => '/stats?tab=spend&range=12m',
+    name: 'insights-spend-report-card-sort', viewports: 'two', path: () => u('/stats?tab=spend&range=12m'),
     act: async (page) => {
       const panel = page.locator('section[data-section="spend-report-card"]');
       await panel.scrollIntoViewIfNeeded();
@@ -5508,7 +5508,7 @@ export const STATES: State[] = [
     }
   },
   {
-    name: 'insights-spend-discovery', path: () => '/stats?tab=spend&range=12m',
+    name: 'insights-spend-discovery', path: () => u('/stats?tab=spend&range=12m'),
     act: async (page) => {
       const disc = page.locator('section[data-section="spend-discovery"]');
       await disc.scrollIntoViewIfNeeded();
@@ -5525,7 +5525,7 @@ export const STATES: State[] = [
   },
   {
     // Leaving for a shorter tab and coming back (or isolating a legend entry) never moves the page: the scroll stays where it was.
-    name: 'insights-spend-scroll-return', viewports: 'two', path: () => '/stats?tab=spend&range=12m',
+    name: 'insights-spend-scroll-return', viewports: 'two', path: () => u('/stats?tab=spend&range=12m'),
     act: async (page) => {
       const share = page.locator('section[data-section="spend-share"]');
       await share.scrollIntoViewIfNeeded();
@@ -5548,13 +5548,13 @@ export const STATES: State[] = [
   },
   {
     // The coffee page's Back is the browser's back: Insights returns with its URL and scroll; a direct visit falls back to /coffees.
-    name: 'coffee-back-history', viewports: 'two', path: () => '/stats?tab=spend&range=12m&spendSeries=all',
+    name: 'coffee-back-history', viewports: 'two', path: () => u('/stats?tab=spend&range=12m&spendSeries=all'),
     act: async (page) => {
       const best = page.locator('section[data-section="spend-best-value"]');
       await best.scrollIntoViewIfNeeded();
       await page.waitForTimeout(300);
       const [url0, y0] = [page.url(), await page.evaluate(() => scrollY)];
-      await best.locator('a[href^="/coffees/"]').first().click();
+      await best.locator('a[href^="/users/tester/coffees/"]').first().click();
       await expect(page).toHaveURL(/\/coffees\/[^/?]+/);
       const coffee = page.url();
       const back = page.getByRole('link', { name: /Back$/ });
@@ -5572,7 +5572,7 @@ export const STATES: State[] = [
   },
   {
     // Compare with a window of another length draws one dashed average per drawn series, each in a real color, and the tip says so.
-    name: 'insights-spend-compare-average', viewports: 'two', path: () => '/stats?tab=spend&range=3m&compare=before',
+    name: 'insights-spend-compare-average', viewports: 'two', path: () => u('/stats?tab=spend&range=3m&compare=before'),
     act: async (page) => {
       const panel = page.locator('section.chart-panel:has(#spend-chart)');
       const c = panel.locator('canvas');
@@ -5587,7 +5587,7 @@ export const STATES: State[] = [
     }
   },
   {
-    name: 'insights-spend-discovery-tip', viewports: 'two', path: () => '/stats?tab=spend&range=12m',
+    name: 'insights-spend-discovery-tip', viewports: 'two', path: () => u('/stats?tab=spend&range=12m'),
     act: async (page) => {
       const seg = page.locator('section[data-section="spend-share"] .seg').first();
       await seg.scrollIntoViewIfNeeded();
@@ -5638,14 +5638,14 @@ export const STATES: State[] = [
   },
   {
     // A plan's bag count links to its /coffees list: every status, roast dates in the Period; the list has that many bags.
-    name: 'insights-spend-subscription-link', path: () => '/stats?tab=spend&range=12m',
+    name: 'insights-spend-subscription-link', path: () => u('/stats?tab=spend&range=12m'),
     act: async (page) => {
       const panel = page.locator('section[data-section="spend-subscriptions"]');
       const row = panel.locator('li:not(.total)', { hasText: /^Sey/ });
       const link = row.locator('a.bags');
       const n = Number((await link.innerText()).match(/\d+/)![0]);
       expect(n).toBeGreaterThan(0);
-      await expect(link).toHaveAttribute('href', /^\/coffees\?(?=.*status=all)(?=.*subscription=\d+)(?=.*roast_date=between)/);
+      await expect(link).toHaveAttribute('href', /^\/users\/tester\/coffees\?(?=.*status=all)(?=.*subscription=\d+)(?=.*roast_date=between)/);
       // A plan with no bags has no link, and the total row isn't one.
       await expect(panel.locator('li:not(.total) span.bags')).not.toHaveCount(0);
       await expect(panel.locator('li.total a')).toHaveCount(0);
@@ -5656,7 +5656,7 @@ export const STATES: State[] = [
     }
   },
   {
-    name: 'insights-spend-subscriptions', path: () => '/stats?tab=spend&range=12m',
+    name: 'insights-spend-subscriptions', path: () => u('/stats?tab=spend&range=12m'),
     act: async (page) => {
       const panel = page.locator('section[data-section="spend-subscriptions"]');
       await panel.scrollIntoViewIfNeeded();
@@ -5696,7 +5696,7 @@ export const STATES: State[] = [
     }
   },
   {
-    name: 'insights-consumption-time-to-open', path: () => '/stats?tab=consumption&range=12m',
+    name: 'insights-consumption-time-to-open', path: () => u('/stats?tab=consumption&range=12m'),
     act: async (page) => {
       const panel = page.locator('section[data-section="consumption-time-to-open"]');
       await panel.scrollIntoViewIfNeeded();
@@ -5712,7 +5712,7 @@ export const STATES: State[] = [
     }
   },
   {
-    name: 'insights-brewing-wait', path: () => '/stats?tab=brewing&range=12m',
+    name: 'insights-brewing-wait', path: () => u('/stats?tab=brewing&range=12m'),
     act: async (page) => {
       const rest = page.locator('section[data-section="brewing-rest"]');
       const rate = page.locator('section[data-section="brewing-rating-by-wait"]');
@@ -5730,7 +5730,7 @@ export const STATES: State[] = [
     }
   },
   {
-    name: 'insights-brewing-wait-tip', viewports: 'two', path: () => '/stats?tab=brewing&range=12m',
+    name: 'insights-brewing-wait-tip', viewports: 'two', path: () => u('/stats?tab=brewing&range=12m'),
     act: async (page) => {
       const c = page.locator('section[data-section="brewing-rating-by-wait"] canvas');
       await c.scrollIntoViewIfNeeded();
@@ -5747,16 +5747,16 @@ export const STATES: State[] = [
     }
   },
   {
-    name: 'insights-spend-preview', viewports: 'two', path: () => '/stats?tab=spend&range=12m',
+    name: 'insights-spend-preview', viewports: 'two', path: () => u('/stats?tab=spend&range=12m'),
     act: async (page) => {
-      const t = await previewTags(page, '/stats?tab=spend&range=12m');
+      const t = await previewTags(page, u('/stats?tab=spend&range=12m'));
       expect(t['og:title']).toBe('Stats: Spend');
       expect(t['og:description']).toMatch(/^What Tester spends on coffee, and on what\n.+\nSpent \$[\d,.]+ · [\d,.]+ bags?( · \$\d+\.\d\d\/g avg)?$/);
     }
   },
   // On hand: eight tiles (with the oldest and newest unopened) and no Compare control (a snapshot has nothing to compare); the runway and freshness cards fill their rows.
   {
-    name: 'insights-onhand', path: () => '/stats?tab=onhand&range=3m',
+    name: 'insights-onhand', path: () => u('/stats?tab=onhand&range=3m'),
     act: async (page) => {
       const shelf = ['Bags waiting', 'Grams waiting', '$ tied up', 'Avg age', 'In the freezer', 'Avg bag cost', 'Oldest unopened', 'Newest unopened'];
       await expect(page.locator('.stat-item .stat-label')).toHaveText(
@@ -5777,7 +5777,7 @@ export const STATES: State[] = [
     }
   },
   {
-    name: 'insights-onhand-runway-all', viewports: 'two', path: () => '/stats?tab=onhand&range=all',
+    name: 'insights-onhand-runway-all', viewports: 'two', path: () => u('/stats?tab=onhand&range=all'),
     act: async (page) => {
       const runway = page.locator('section.chart-panel:has(#onhand-runway-at-your-pace)');
       await expect(runway.locator('.stat-item')).toHaveCount(3);
@@ -5789,7 +5789,7 @@ export const STATES: State[] = [
   },
   {
     // Every line chart opens its tip for the nearest x anywhere in the plot, as Runway at your pace (hover; touch: tap); it closes off the chart.
-    name: 'insights-line-tips-nearest-x', viewports: 'two', path: () => '/stats?tab=leaderboards&range=all',
+    name: 'insights-line-tips-nearest-x', viewports: 'two', path: () => u('/stats?tab=leaderboards&range=all'),
     act: async (page) => {
       const tip = page.locator('.chart-container .cell-tip:popover-open');
       const poke = async (c: Locator, fx: number, fy: number) => {
@@ -5811,18 +5811,18 @@ export const STATES: State[] = [
         await expect(tip).toHaveCount(0);
       };
       await check(page.locator('[data-board="caffeine"] .time-chart canvas'));
-      await gotoReady(page, '/stats?tab=onhand&range=all');
+      await gotoReady(page, u('/stats?tab=onhand&range=all'));
       await check(page.locator('section.chart-panel:has(#onhand-runway-at-your-pace) canvas'));
       // A bar chart with a trend line over it (Brewed over time): same.
-      await gotoReady(page, '/stats?tab=consumption&range=all');
+      await gotoReady(page, u('/stats?tab=consumption&range=all'));
       await check(page.locator('section.chart-panel:has(#consumption-chart-brewed) canvas'));
       // A bar-only chart (Brews by hour): a bar's whole column opens its tip.
-      await gotoReady(page, '/stats?tab=habits&range=all');
+      await gotoReady(page, u('/stats?tab=habits&range=all'));
       await check(page.locator('section.chart-panel:has(#habits-hour) canvas'));
     }
   },
   {
-    name: 'insights-onhand-freshness-links', viewports: 'two', path: () => '/stats?tab=onhand',
+    name: 'insights-onhand-freshness-links', viewports: 'two', path: () => u('/stats?tab=onhand'),
     act: async (page) => {
       // A group longer than 5 bags ends in "and N more": a /coffees link filtered to exactly that group (no tooltip).
       const more = page.locator('[data-section="onhand-freshness"] a.more');
@@ -5834,7 +5834,7 @@ export const STATES: State[] = [
   // A chart's tip sits at the hovered mark, not at the chart's top: beside a stacked segment (sticky tips), above a horizontal bar
   // at the pointer's x (a short move to the link), above a plain vertical bar's top.
   {
-    name: 'insights-chart-tip-position', viewports: 'two', path: () => '/stats?tab=onhand',
+    name: 'insights-chart-tip-position', viewports: 'two', path: () => u('/stats?tab=onhand'),
     act: async (page) => {
       for (const [panelId, beside] of [['onhand-age', true], ['onhand-waiting', false]] as const) {
         const panel = page.locator(`section.chart-panel:has(#${panelId})`);
@@ -5865,7 +5865,7 @@ export const STATES: State[] = [
   // Sticky tooltips (ui-rules 54) on the Age profile and What's waiting bars: a "See coffees" link to a filtered /coffees list;
   // the pointer can cross onto the tip; a click on the mark pins it until Escape. Both Age profile units.
   {
-    name: 'insights-onhand-sticky-tips', viewports: 'two', path: () => '/stats?tab=onhand',
+    name: 'insights-onhand-sticky-tips', viewports: 'two', path: () => u('/stats?tab=onhand'),
     act: async (page) => {
       const tip = page.locator('.chart-container .cell-tip:popover-open');
       const check = async (panelId: string) => {
@@ -5917,7 +5917,7 @@ export const STATES: State[] = [
   // Keyboard reach for the sticky tips (ui-rules 54): the canvas is one tab stop; arrows step the marks and the tip follows
   // (announced through a live region); Tab reaches "See coffees", Shift+Tab returns; Escape closes and keeps focus on the chart.
   {
-    name: 'insights-onhand-chart-keyboard', viewports: 'two', path: () => '/stats?tab=onhand',
+    name: 'insights-onhand-chart-keyboard', viewports: 'two', path: () => u('/stats?tab=onhand'),
     act: async (page) => {
       const tip = page.locator('.chart-container .cell-tip:popover-open');
       for (const [panelId, name] of [['onhand-age', 'Age profile'], ['onhand-waiting', "What's waiting"]] as const) {
@@ -6002,7 +6002,7 @@ export const STATES: State[] = [
   },
   // A bar chart with a line overlay (Consumption's trend line, Spend's compare average): the tip anchors at the bar, never NaN.
   {
-    name: 'insights-chart-tip-trend', viewports: 'two', path: () => '/stats?tab=consumption&range=3m',
+    name: 'insights-chart-tip-trend', viewports: 'two', path: () => u('/stats?tab=consumption&range=3m'),
     act: async (page) => {
       const canvas = page.locator('.chart-container canvas').first();
       await canvas.scrollIntoViewIfNeeded();
@@ -6017,12 +6017,12 @@ export const STATES: State[] = [
   },
   // Bags are shared in the household: In the freezer's count never says "per person"; only the grams under it do (per person mode).
   {
-    name: 'insights-onhand-people', viewports: 'two', path: () => '/stats?tab=onhand&range=3m',
+    name: 'insights-onhand-people', viewports: 'two', path: () => u('/stats?tab=onhand&range=3m'),
     act: async (page) => {
       const tile = page.locator('#onhand-frozen-bags');
       await expect(tile.locator('.stat-unit')).not.toContainText(/per person/i);
       const bags = await tile.locator('.stat-value').innerText();
-      await page.goto('/stats?tab=onhand&range=3m&people=person');
+      await page.goto(u('/stats?tab=onhand&range=3m&people=person'));
       const person = page.locator('#onhand-frozen-bags');
       await expect(person.locator('.stat-value')).toHaveText(bags);
       await expect(person.locator('.stat-unit')).toContainText(/per person/i);
@@ -6033,7 +6033,7 @@ export const STATES: State[] = [
     }
   },
   {
-    name: 'insights-onhand-tip', viewports: 'two', path: () => '/stats?tab=onhand',
+    name: 'insights-onhand-tip', viewports: 'two', path: () => u('/stats?tab=onhand'),
     act: async (page) => {
       await page.getByRole('button', { name: 'About Avg age' }).click();
       const tip = page.locator('.mode-tip:popover-open');
@@ -6042,7 +6042,7 @@ export const STATES: State[] = [
     }
   },
   {
-    name: 'insights-onhand-trunc-tip', viewports: 'two', path: () => '/stats?tab=onhand&range=3m',
+    name: 'insights-onhand-trunc-tip', viewports: 'two', path: () => u('/stats?tab=onhand&range=3m'),
     act: async (page) => {
       // A tile's cut-off coffee name shows its full text in the tip on hover and on keyboard focus; an uncut one shows none.
       const link = page.locator('#onhand-oldest a').first();
@@ -6078,7 +6078,7 @@ export const STATES: State[] = [
   },
   {
     // Oldest / Newest unopened: the roaster under the coffee name, in the same link; one tip holds both; the tiles keep their heights.
-    name: 'insights-onhand-sub-roaster', viewports: 'two', path: () => '/stats?tab=onhand&range=3m',
+    name: 'insights-onhand-sub-roaster', viewports: 'two', path: () => u('/stats?tab=onhand&range=3m'),
     act: async (page) => {
       const tiles = ['oldest', 'newest'].map((k) => page.locator(`#onhand-${k}`));
       const hs: number[] = [];
@@ -6102,7 +6102,7 @@ export const STATES: State[] = [
   },
   {
     // A multi-part caption ("Coarsest grind · A4Z") shows its tip text with the separators, not the glued parts.
-    name: 'insights-caption-trunc-tip', viewports: 'two', path: () => '/stats?tab=sweetspots',
+    name: 'insights-caption-trunc-tip', viewports: 'two', path: () => u('/stats?tab=sweetspots'),
     act: async (page) => {
       const link = page.locator('.caption-link:has(.cap-list)').first();
       await expect(link).toBeVisible();
@@ -6113,15 +6113,15 @@ export const STATES: State[] = [
     }
   },
   {
-    name: 'insights-onhand-preview', viewports: 'two', path: () => '/stats?tab=onhand',
+    name: 'insights-onhand-preview', viewports: 'two', path: () => u('/stats?tab=onhand'),
     act: async (page) => {
-      const t = await previewTags(page, '/stats?tab=onhand');
+      const t = await previewTags(page, u('/stats?tab=onhand'));
       expect(t['og:title']).toBe('Stats: On hand');
       expect(t['og:description']).toMatch(/^What's on Tester's shelf right now\n.+\n\d+ bags? waiting · .+ · \$[\d,.]+ tied up$/);
     }
   },
   {
-    name: 'insights-onhand-age', viewports: 'two', path: () => '/stats?tab=onhand',
+    name: 'insights-onhand-age', viewports: 'two', path: () => u('/stats?tab=onhand'),
     act: async (page) => {
       const panel = page.locator('section.chart-panel:has(#onhand-age)');
       await panel.scrollIntoViewIfNeeded();
@@ -6143,7 +6143,7 @@ export const STATES: State[] = [
     }
   },
   {
-    name: 'insights-onhand-waiting', viewports: 'two', path: () => '/stats?tab=onhand',
+    name: 'insights-onhand-waiting', viewports: 'two', path: () => u('/stats?tab=onhand'),
     act: async (page) => {
       const panel = page.locator('section.chart-panel:has(#onhand-waiting)');
       await panel.scrollIntoViewIfNeeded();
@@ -6164,7 +6164,7 @@ export const STATES: State[] = [
       await expect(page.locator('body')).not.toContainText(/NaN|Infinity|undefined/);
     }
   },
-  { name: 'insights-onhand-waiting-caffeine', viewports: 'two', path: () => '/stats?tab=onhand&waitBy=caffeine',
+  { name: 'insights-onhand-waiting-caffeine', viewports: 'two', path: () => u('/stats?tab=onhand&waitBy=caffeine'),
     act: async (page) => {
       const panel = page.locator('section.chart-panel:has(#onhand-waiting)');
       await panel.scrollIntoViewIfNeeded();
@@ -6180,7 +6180,7 @@ export const STATES: State[] = [
   },
   // Pours tab: the report card, technique, recipe x coffee and rest age; thin recipes behind a toggle (pourThin).
   {
-    name: 'insights-pours', path: () => '/stats?tab=pours',
+    name: 'insights-pours', path: () => u('/stats?tab=pours'),
     act: async (page) => {
       for (const id of ['pours-recipes', 'pours-technique', 'pours-recipe-coffee', 'pours-rest']) await expect(page.locator(`#${id}`)).toBeVisible();
       const rows = page.locator('.chart-panel[data-section="pours-recipes"] li');
@@ -6264,7 +6264,7 @@ export const STATES: State[] = [
     }
   },
   {
-    name: 'insights-pours-thin-open', path: () => '/stats?tab=pours&pourThin=open',
+    name: 'insights-pours-thin-open', path: () => u('/stats?tab=pours&pourThin=open'),
     act: async (page) => {
       const rows = page.locator('.chart-panel[data-section="pours-recipes"] li');
       await expect(rows.filter({ hasText: 'Seed equal pours' })).toHaveCount(1);
@@ -6276,7 +6276,7 @@ export const STATES: State[] = [
     }
   },
   {
-    name: 'insights-pours-recipe-by', viewports: 'two', path: () => '/stats?tab=pours',
+    name: 'insights-pours-recipe-by', viewports: 'two', path: () => u('/stats?tab=pours'),
     act: async (page) => {
       const panel = page.locator('section.chart-panel[data-section="pours-recipe-coffee"]');
       await panel.scrollIntoViewIfNeeded();
@@ -6296,7 +6296,7 @@ export const STATES: State[] = [
   {
     // Compare with: each mode rewrites the URL without a load; a recipe with brews but no same-bag contrast (Seed equal pours)
     // keeps a cell with its brews in Same roast level / Same recipe / Average.
-    name: 'insights-pours-recipe-vs', viewports: 'two', path: () => '/stats?tab=pours',
+    name: 'insights-pours-recipe-vs', viewports: 'two', path: () => u('/stats?tab=pours'),
     act: async (page) => {
       const panel = page.locator('section.chart-panel[data-section="pours-recipe-coffee"]');
       await panel.scrollIntoViewIfNeeded();
@@ -6318,13 +6318,13 @@ export const STATES: State[] = [
       await expect(page).not.toHaveURL(/recipeVs/);
     }
   },
-  { name: 'insights-pours-recipe-vs-avg', path: () => '/stats?tab=pours&recipeVs=avg&recipeBy=process',
+  { name: 'insights-pours-recipe-vs-avg', path: () => u('/stats?tab=pours&recipeVs=avg&recipeBy=process'),
     act: async (page) => {
       await expect(page.getByRole('group', { name: /^Recipe by process: average rating/ })).toBeVisible();
       await expect(page.locator('body')).not.toContainText(/NaN|Infinity|undefined/);
     } },
   {
-    name: 'insights-pours-bad-params', viewports: 'two', path: () => '/stats?tab=pours&recipeBy=zzz&pourThin=x&recipeVs=zzz',
+    name: 'insights-pours-bad-params', viewports: 'two', path: () => u('/stats?tab=pours&recipeBy=zzz&pourThin=x&recipeVs=zzz'),
     act: async (page) => {
       const by = page.locator('[data-section="pours-recipe-coffee"]').getByRole('group', { name: 'Group by' });
       await expect(by.getByRole('button', { name: 'Roast level', exact: true })).toHaveAttribute('aria-pressed', 'true');
@@ -6333,28 +6333,28 @@ export const STATES: State[] = [
     }
   },
   {
-    name: 'insights-pours-chart-link', viewports: 'two', path: () => '/stats?tab=pours&chart=pours-technique',
+    name: 'insights-pours-chart-link', viewports: 'two', path: () => u('/stats?tab=pours&chart=pours-technique'),
     act: async (page) => {
       await expect(page.getByRole('heading', { name: 'Technique', exact: true })).toBeInViewport();
     }
   },
   {
-    name: 'insights-pours-empty', viewports: 'two', path: () => '/stats?tab=pours&range=2000-01-01..2000-01-31',
+    name: 'insights-pours-empty', viewports: 'two', path: () => u('/stats?tab=pours&range=2000-01-01..2000-01-31'),
     act: async (page) => {
       await expect(page.getByText('No rated brews with pour readings in this period.')).toBeVisible();
-      await expect(page.getByRole('link', { name: 'Set up recipes' })).toHaveAttribute('href', '/recipes');
+      await expect(page.getByRole('link', { name: 'Set up recipes' })).toHaveAttribute('href', u('/recipes'));
     }
   },
   // A tile's title never moves when per person adds its caption part: secondary parts sit on their own line (shared tile layout).
   {
-    name: 'insights-tile-titles-people', viewports: 'two', path: () => '/stats?tab=onhand&range=3m',
+    name: 'insights-tile-titles-people', viewports: 'two', path: () => u('/stats?tab=onhand&range=3m'),
     act: async (page) => {
       const tops = async () => (await page.locator('.stat-item .stat-label a').evaluateAll((as) => as.map((a) => Math.round(a.getBoundingClientRect().top))));
       for (const tab of ['onhand', 'spend', 'overview', 'consumption', 'habits']) {
-        await page.goto(`/stats?tab=${tab}&range=3m`);
+        await page.goto(u(`/stats?tab=${tab}&range=3m`));
         await expect(page.locator('.stat-item').first()).toBeVisible();
         const before = await tops();
-        await page.goto(`/stats?tab=${tab}&range=3m&people=person`);
+        await page.goto(u(`/stats?tab=${tab}&range=3m&people=person`));
         await expect(page.locator('.stat-item .mode-tip-button', { hasText: 'per person' }).first()).toBeVisible();
         expect(await tops(), tab).toEqual(before);
         await expectNoEdgeDelimiters(page);
@@ -6363,7 +6363,7 @@ export const STATES: State[] = [
   },
   // Tile captions never start or end a line with a delimiter (ui-rules 55), at every width: Stats tiles.
   {
-    name: 'insights-tile-captions', path: () => '/stats?tab=overview&range=3m&people=person&dial=all',
+    name: 'insights-tile-captions', path: () => u('/stats?tab=overview&range=3m&people=person&dial=all'),
     act: async (page) => {
       await expectNoEdgeDelimiters(page);
       // A list whose items or text change without its box changing is re-placed (a per-list MutationObserver): clear its mark and
@@ -6372,7 +6372,7 @@ export const STATES: State[] = [
       await list.evaluate((l) => { l.removeAttribute('data-ready'); const w = document.createTreeWalker(l, NodeFilter.SHOW_TEXT); const n = w.nextNode() as Text; n.data = n.data; });
       await expect(list).toHaveAttribute('data-ready', '');
       // A people toggle (no navigation) changes the caption items in place.
-      await gotoReady(page, '/stats?tab=onhand&range=3m');
+      await gotoReady(page, u('/stats?tab=onhand&range=3m'));
       const toggle = page.getByRole('button', { name: 'Per person', exact: true });
       if (await toggle.isVisible()) { // (the bar is collapsed on phones, and People is hidden in a one-person household)
         await toggle.click();
@@ -6380,17 +6380,17 @@ export const STATES: State[] = [
         await expect(page.locator('#onhand-grams-waiting .cap-list')).toHaveAttribute('data-ready', '');
         await expectNoEdgeDelimiters(page);
       }
-      for (const url of ['/stats?tab=onhand&range=3m&people=person', '/stats?tab=spend&range=3m&people=person', '/stats?tab=consumption&range=3m&people=person', '/stats?tab=habits&range=3m&people=person', '/stats?tab=records&range=3m&people=person&dial=all' ]) {
+      for (const url of [u('/stats?tab=onhand&range=3m&people=person'), u('/stats?tab=spend&range=3m&people=person'), u('/stats?tab=consumption&range=3m&people=person'), u('/stats?tab=habits&range=3m&people=person'), u('/stats?tab=records&range=3m&people=person&dial=all') ]) {
         await page.goto(url);
         await expect(page.locator('.stat-label').first()).toBeVisible();
         await expectNoEdgeDelimiters(page);
       }
     }
   },
-  { name: 'insights-habits-1w', path: () => '/stats?tab=habits&range=1w' },
+  { name: 'insights-habits-1w', path: () => u('/stats?tab=habits&range=1w') },
   {
     name: 'insights-habits-rating-compare', viewports: 'two',
-    path: () => '/stats?tab=habits&measure=rating&compare=1',
+    path: () => u('/stats?tab=habits&measure=rating&compare=1'),
     act: async (page) => {
       await openSwitches(page);
       await expect(page.getByRole('group', { name: 'Ratings' }).first()).toBeVisible();
@@ -6421,7 +6421,7 @@ export const STATES: State[] = [
     // The previous week is inside the seed, so tiles get deltas; Longest streak
     // keeps its sub line too. Delta, sub and caption stack without overlapping, inside the tile.
     name: 'insights-habits-compare-sub',
-    path: () => '/stats?tab=habits&range=1w&compare=1',
+    path: () => u('/stats?tab=habits&range=1w&compare=1'),
     act: async (page) => {
       await expect(page.locator('.stat-item .insights-delta').first()).toBeVisible();
       const tiles = page.locator('.stat-item').filter({ has: page.locator('.stat-label', { hasText: /^Longest streak$/ }) });
@@ -6457,16 +6457,16 @@ export const STATES: State[] = [
       expect(m.own).toBeGreaterThanOrEqual(m.max - 1);
     }
   },
-  { name: 'labels-overview', path: () => '/stats', act: (page) => expectGroupsLabelled(page) },
-  { name: 'labels-leaderboards', path: () => '/stats?tab=leaderboards', act: (page) => expectGroupsLabelled(page) },
-  { name: 'labels-habits', path: () => '/stats?tab=habits', act: (page) => expectGroupsLabelled(page) },
-  { name: 'labels-habits-rating', path: () => '/stats?tab=habits&measure=rating', act: (page) => expectGroupsLabelled(page) },
-  { name: 'labels-consumption', path: () => '/stats?tab=consumption', act: (page) => expectGroupsLabelled(page) },
-  { name: 'labels-coffees', path: () => '/coffees?status=all&view=compact', act: (page) => expectGroupsLabelled(page) },
+  { name: 'labels-overview', path: () => u('/stats'), act: (page) => expectGroupsLabelled(page) },
+  { name: 'labels-leaderboards', path: () => u('/stats?tab=leaderboards'), act: (page) => expectGroupsLabelled(page) },
+  { name: 'labels-habits', path: () => u('/stats?tab=habits'), act: (page) => expectGroupsLabelled(page) },
+  { name: 'labels-habits-rating', path: () => u('/stats?tab=habits&measure=rating'), act: (page) => expectGroupsLabelled(page) },
+  { name: 'labels-consumption', path: () => u('/stats?tab=consumption'), act: (page) => expectGroupsLabelled(page) },
+  { name: 'labels-coffees', path: () => u('/coffees?status=all&view=compact'), act: (page) => expectGroupsLabelled(page) },
   {
     // Three views behind a labeled View tab group: only the chosen section renders; `next` is the only explicit value.
     name: 'on-deck-view-open', viewports: 'two',
-    path: () => '/on-deck',
+    path: () => u('/on-deck'),
     act: async (page) => {
       const view = page.getByRole('group', { name: 'View' });
       await expect(view.getByRole('button', { name: 'Currently open' })).toHaveAttribute('aria-pressed', 'true');
@@ -6484,17 +6484,17 @@ export const STATES: State[] = [
   },
   {
     name: 'on-deck-heading-links', viewports: 'two',
-    path: () => '/on-deck?view=next#next-up',
+    path: () => u('/on-deck?view=next#next-up'),
     act: async (page) => {
       await expectHeadingLinks(page, ['next-up'], 'next-up');
       expect(page.url()).toContain('view=next');
-      await gotoReady(page, '/on-deck');
+      await gotoReady(page, u('/on-deck'));
       await expect(page.locator('h2#currently-open .copy-link')).toHaveCount(1);
     }
   },
   {
     name: 'on-deck-view-next', viewports: 'two',
-    path: () => '/on-deck?view=next',
+    path: () => u('/on-deck?view=next'),
     act: async (page) => {
       await expect(page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Next up' })).toHaveAttribute('aria-pressed', 'true');
       await expect(page.getByRole('heading', { name: 'Next up' })).toBeVisible();
@@ -6505,7 +6505,7 @@ export const STATES: State[] = [
   {
     // The View tabs switch views and write `view=`; Currently open is the bare URL.
     name: 'on-deck-tabs', viewports: 'two',
-    path: () => '/on-deck',
+    path: () => u('/on-deck'),
     act: async (page) => {
       const view = page.getByRole('group', { name: 'View' });
       await expect(view.getByRole('button')).toHaveText(['Currently open', 'Next up']);
@@ -6526,11 +6526,11 @@ export const STATES: State[] = [
   {
     // The old /on-deck?view=pick links keep working: a direct visit and a short link made for the old path both end on /pick with the same query.
     name: 'pick-old-link', viewports: 'two',
-    path: () => '/pick?game=d20&rules=default',
+    path: () => u('/pick?game=d20&rules=default'),
     act: async (page) => {
-      const old = '/on-deck?view=pick&game=d20&rules=default';
+      const old = u('/on-deck?view=pick&game=d20&rules=default');
       await gotoReady(page, old);
-      expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe('/pick?game=d20&rules=default');
+      expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe(u('/pick?game=d20&rules=default'));
       // The way the Share button makes one: a same-origin JSON POST.
       const { status, code } = await page.evaluate(async (url) => {
         const res = await fetch('/s', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url }) });
@@ -6538,14 +6538,14 @@ export const STATES: State[] = [
       }, old);
       expect(status).toBe(200);
       await gotoReady(page, `/s/${code}`);
-      expect(new URL(page.url()).pathname + new URL(page.url()).search, 'the short link of the old path').toBe('/pick?game=d20&rules=default');
+      expect(new URL(page.url()).pathname + new URL(page.url()).search, 'the short link of the old path').toBe(u('/pick?game=d20&rules=default'));
       await expect(page.getByRole('heading', { name: 'Pick for me' })).toBeVisible();
     }
   },
   {
     // Pick for me: the D20 by default and first; then the wheel, the rules panel opens and closes, nothing about Pick but the game in the URL.
     name: 'pick-wheel', viewports: 'two',
-    path: () => '/pick',
+    path: () => u('/pick'),
     act: async (page) => {
       await expect(page.getByRole('heading', { name: 'Pick for me' })).toBeVisible();
       await expect(page.getByRole('group', { name: 'View' })).toHaveCount(0); // its own page: no View tabs
@@ -6579,7 +6579,7 @@ export const STATES: State[] = [
     // The wheel runs one animation loop: after several spins at most one animation frame is pending at rest, and leaving the wheel leaves none.
     // Counts every requestAnimationFrame (callback names don't survive the production build); transitions are over before sampling.
     name: 'pick-wheel-one-loop', viewports: 'two',
-    path: () => '/pick?game=wheel',
+    path: () => u('/pick?game=wheel'),
     act: async (page) => {
       await page.emulateMedia({ reducedMotion: 'reduce' }); // short spins; the loop is the same
       await page.evaluate(() => {
@@ -6613,7 +6613,7 @@ export const STATES: State[] = [
   {
     // Rules: a left side bar on desktop (the game does not move), the shared modal on a phone; Close and Escape dismiss it.
     name: 'pick-rules-sidebar', viewports: 'two',
-    path: () => '/pick?game=wheel',
+    path: () => u('/pick?game=wheel'),
     act: async (page) => {
       const stage = page.locator('.stage');
       const before = (await stage.boundingBox())!;
@@ -6701,7 +6701,7 @@ export const STATES: State[] = [
   {
     // No WebGL: the note sits inside the empty tray (no extra height) and a number someone rolled still shows its coffee.
     name: 'pick-d20-no-webgl', viewports: 'two',
-    path: () => '/pick?game=d20',
+    path: () => u('/pick?game=d20'),
     act: async (page) => {
       await page.addInitScript(() => {
         const get = HTMLCanvasElement.prototype.getContext;
@@ -6727,7 +6727,7 @@ export const STATES: State[] = [
   {
     // The D20 view after "someone rolled 7": the board marks 7, a card shows the coffee, and game=d20 is in the URL.
     name: 'pick-d20', viewports: 'two',
-    path: () => '/pick?game=d20',
+    path: () => u('/pick?game=d20'),
     act: async (page) => {
       await page.emulateMedia({ reducedMotion: 'reduce' });
       const show = page.getByRole('button', { name: 'Show', exact: true });
@@ -6810,7 +6810,7 @@ export const STATES: State[] = [
     // Discard: the name is struck through with an "Out for today" badge, Brew and Discard are disabled, Open stays enabled;
     // the card does not move or resize.
     name: 'pick-discard', viewports: 'two',
-    path: () => '/pick?game=wheel',
+    path: () => u('/pick?game=wheel'),
     act: async (page) => {
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await page.getByRole('button', { name: 'Spin', exact: true }).click();
@@ -6843,7 +6843,7 @@ export const STATES: State[] = [
     // The result card (desktop): the /coffees card's width, the coffee page's picture size, three equal buttons on one row,
     // and the Out for today row still on screen with a result showing.
     name: 'pick-card', viewports: 'two',
-    path: () => '/pick?game=wheel',
+    path: () => u('/pick?game=wheel'),
     act: async (page) => {
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await page.getByRole('button', { name: 'Spin', exact: true }).click();
@@ -6907,7 +6907,7 @@ export const STATES: State[] = [
   {
     // The result shows in a focused overlay at every width (Close, Escape and Brew work); the inline card stays when it is closed.
     name: 'pick-overlay', viewports: 'two',
-    path: () => '/pick?game=wheel',
+    path: () => u('/pick?game=wheel'),
     act: async (page) => {
       await page.emulateMedia({ reducedMotion: 'reduce' });
       const spin = page.getByRole('button', { name: 'Spin', exact: true });
@@ -6959,7 +6959,7 @@ export const STATES: State[] = [
   {
     // Changing rules with something out opens the dialog; Cancel puts the control back on its old value and applies nothing.
     name: 'pick-dialog', viewports: 'two',
-    path: () => '/pick?game=wheel',
+    path: () => u('/pick?game=wheel'),
     act: async (page) => {
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await page.getByRole('button', { name: 'Spin', exact: true }).click();
@@ -7009,7 +7009,7 @@ export const STATES: State[] = [
     // Profiles: Save is for changed rules only, Save as saves under a new name (a toast confirms), Reset to defaults deselects
     // the profile, and choosing a profile loads its rules into every control.
     name: 'pick-profiles', viewports: 'two',
-    path: () => '/pick',
+    path: () => u('/pick'),
     act: async (page) => {
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await page.getByRole('button', { name: 'Rules', exact: true }).click();
@@ -7080,7 +7080,7 @@ export const STATES: State[] = [
   {
     // No coffee in play: a message replaces the wheel; changing rules with nothing out needs no dialog.
     name: 'pick-empty', viewports: 'two',
-    path: () => '/pick?game=wheel',
+    path: () => u('/pick?game=wheel'),
     act: async (page) => {
       await page.getByRole('button', { name: 'Rules', exact: true }).click();
       await page.getByLabel('Open', { exact: true }).uncheck();
@@ -7095,11 +7095,11 @@ export const STATES: State[] = [
     // Custom coffees (#137): the switch opens the Enter coffees pop-up; Reset today stays put; a spin lands on the simple card;
     // nothing reaches /api/pick; switching off puts the site's coffees back.
     name: 'pick-custom', viewports: 'two',
-    path: () => '/pick?game=wheel',
+    path: () => u('/pick?game=wheel'),
     act: async (page) => {
       await page.emulateMedia({ reducedMotion: 'reduce' });
       const puts: string[] = [];
-      page.on('request', (r) => { if (r.method() === 'PUT' && r.url().includes('/api/pick')) puts.push(r.url()); });
+      page.on('request', (r) => { if (r.method() === 'PUT' && r.url().includes(u('/api/pick'))) puts.push(r.url()); });
       const reset = page.getByRole('button', { name: 'Reset today' });
       const toggle = page.getByRole('button', { name: 'Use custom coffees' });
       const [r0, t0] = [(await reset.boundingBox())!, (await toggle.boundingBox())!];
@@ -7167,11 +7167,11 @@ export const STATES: State[] = [
   {
     // Custom coffees on the D20: the board has no Roaster column; someone rolled lands on the card with a name tile; the list loads from this browser.
     name: 'pick-custom-d20', viewports: 'two',
-    path: () => '/pick?game=d20&coffees=custom',
+    path: () => u('/pick?game=d20&coffees=custom'),
     act: async (page) => {
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await page.evaluate(() => localStorage.setItem('pick.custom.list', JSON.stringify(['A Very Long Custom Coffee Name That Goes On And On Past Any Sensible Width Limit', 'Kenya AA', 'Brazil Santos'])));
-      await gotoReady(page, '/pick?game=d20&coffees=custom');
+      await gotoReady(page, u('/pick?game=d20&coffees=custom'));
       const show = page.getByRole('button', { name: 'Show', exact: true });
       await expect(show).toBeEnabled({ timeout: 20000 });
       await expect(page.locator('table.board').first().locator('th')).toHaveText(['#', 'Coffee']);
@@ -7197,12 +7197,12 @@ export const STATES: State[] = [
   {
     // A share link with rules shows the site's coffees even when custom is remembered.
     name: 'pick-custom-share-link', viewports: 'two',
-    path: () => '/pick?coffees=custom',
+    path: () => u('/pick?coffees=custom'),
     act: async (page) => {
       await page.evaluate(() => { (window as unknown as { __shared: string[] }).__shared = []; navigator.share = async (d) => { (window as unknown as { __shared: string[] }).__shared.push(d!.url!); }; });
       await page.getByRole('button', { name: 'Share', exact: true }).click();
       expect(await page.evaluate(() => (window as unknown as { __shared: string[] }).__shared.at(-1)!), 'never carries the custom list').toMatch(/\/pick$/);
-      await gotoReady(page, '/pick?rules=default');
+      await gotoReady(page, u('/pick?rules=default'));
       await expect(page.getByRole('button', { name: 'Use custom coffees' })).toHaveAttribute('aria-pressed', 'false');
       await expect(page.locator('.shared-note')).toContainText('default rules');
     }
@@ -7210,7 +7210,7 @@ export const STATES: State[] = [
   {
     // The Pick view's Share link carries the loaded profile, or rules=default when none is loaded (also after Reset to defaults).
     name: 'pick-share-link', viewports: 'two',
-    path: () => '/pick?game=d20',
+    path: () => u('/pick?game=d20'),
     act: async (page) => {
       await page.evaluate(() => { (window as unknown as { __shared: string[] }).__shared = []; navigator.share = async (d) => { (window as unknown as { __shared: string[] }).__shared.push(d!.url!); }; });
       const shared = () => page.evaluate(() => (window as unknown as { __shared: string[] }).__shared.at(-1)!);
@@ -7229,7 +7229,7 @@ export const STATES: State[] = [
       await page.getByRole('button', { name: 'Share', exact: true }).click();
       expect(await shared(), 'after Reset to defaults').toMatch(/rules=default$/);
       // Opened from a shared link: Share keeps that profile; picking another profile, or Reset to defaults, ends shared mode and Share follows.
-      await gotoReady(page, '/pick?game=d20&profile=Shared+Rules');
+      await gotoReady(page, u('/pick?game=d20&profile=Shared+Rules'));
       await page.evaluate(() => { (window as unknown as { __shared: string[] }).__shared = []; navigator.share = async (d) => { (window as unknown as { __shared: string[] }).__shared.push(d!.url!); }; });
       await expect(page.locator('.shared-note')).toContainText('Shared Rules');
       await page.getByRole('button', { name: 'Share', exact: true }).click();
@@ -7240,7 +7240,7 @@ export const STATES: State[] = [
       await expect(page.locator('.shared-note'), 'picking a profile leaves shared mode').toHaveCount(0);
       await page.getByRole('button', { name: 'Share', exact: true }).click();
       expect(await shared(), 'the picked profile').toMatch(/profile=Other\+Rules$/);
-      await gotoReady(page, '/pick?game=d20&profile=Shared+Rules');
+      await gotoReady(page, u('/pick?game=d20&profile=Shared+Rules'));
       await page.evaluate(() => { (window as unknown as { __shared: string[] }).__shared = []; navigator.share = async (d) => { (window as unknown as { __shared: string[] }).__shared.push(d!.url!); }; });
       await page.getByRole('button', { name: 'Rules', exact: true }).click();
       await panel.getByRole('button', { name: 'Reset to defaults' }).click();
@@ -7254,7 +7254,7 @@ export const STATES: State[] = [
     // A shared result (`roll=`) replays on the wheel and is view-only: the pop-up and card have Share and Back to my board but no Brew or Discard,
     // Back drops the param, and a bad `roll` is dropped with the wheel played normally.
     name: 'pick-shared-roll', viewports: 'two',
-    path: () => '/pick?game=wheel&roll=1',
+    path: () => u('/pick?game=wheel&roll=1'),
     act: async (page) => {
       const modal = page.getByRole('dialog', { name: 'Pick result' });
       await expect(modal).toBeVisible({ timeout: 15_000 });
@@ -7267,12 +7267,12 @@ export const STATES: State[] = [
       await modal.getByRole('button', { name: 'Back to my board' }).click();
       await expect(modal).toHaveCount(0);
       await expect(page).toHaveURL(/\/pick\?game=wheel$/);
-      await gotoReady(page, '/pick?game=wheel&c=999999');
+      await gotoReady(page, u('/pick?game=wheel&c=999999'));
       await expect(page).toHaveURL(/\/pick\?game=wheel$/); // a coffee this site does not have, and no number: ignored
       await expect(page.getByRole('button', { name: 'Spin', exact: true })).toBeEnabled();
       // A custom coffee by name, on a visitor with no list: straight to the result (no spin, no die), the name on the card, Share inside the banner.
       for (const game of ['wheel', 'd20']) {
-        await gotoReady(page, `/pick?game=${game}&coffees=custom&name=Blue+Bottle&crit=success${game === 'd20' ? '&roll=20' : ''}`);
+        await gotoReady(page, u(`/pick?game=${game}&coffees=custom&name=Blue+Bottle&crit=success${game === 'd20' ? '&roll=20' : ''}`));
         await expect(modal).toBeVisible({ timeout: 15_000 });
         await expect(modal.locator('.pick-card .name')).toHaveText('Blue Bottle');
         await expect(modal.locator('.rolled.success .banner-share').getByRole('button', { name: 'Share', exact: true })).toBeVisible();
@@ -7283,7 +7283,7 @@ export const STATES: State[] = [
   {
     // A click outside the desktop side bar closes it like Close (focus back on the opener), not while a dialog is open; "Change the rules" Cancel keeps the profile.
     name: 'pick-rules-outside-click', viewports: 'two',
-    path: () => '/pick?game=d20',
+    path: () => u('/pick?game=d20'),
     act: async (page) => {
       await page.emulateMedia({ reducedMotion: 'reduce' });
       const panel = page.getByRole('dialog', { name: 'Rules' });
@@ -7321,7 +7321,7 @@ export const STATES: State[] = [
   {
     // Close and Escape put focus back on the Rules opener; a click outside the side bar leaves it on what was clicked.
     name: 'pick-rules-outside-focus', viewports: 'two',
-    path: () => '/pick?game=d20',
+    path: () => u('/pick?game=d20'),
     act: async (page) => {
       await page.emulateMedia({ reducedMotion: 'reduce' });
       if ((page.viewportSize()?.width ?? 0) <= 640) return; // the click-outside close is the desktop side bar's
@@ -7338,12 +7338,12 @@ export const STATES: State[] = [
       await expect(share, 'the clicked control keeps focus, not the Rules opener').toBeFocused();
     }
   },
-  { name: 'labels-on-deck', path: () => '/on-deck', act: (page) => expectGroupsLabelled(page) },
-  { name: 'labels-subscriptions', path: () => '/subscriptions', act: (page) => expectGroupsLabelled(page) },
+  { name: 'labels-on-deck', path: () => u('/on-deck'), act: (page) => expectGroupsLabelled(page) },
+  { name: 'labels-subscriptions', path: () => u('/subscriptions'), act: (page) => expectGroupsLabelled(page) },
   {
     // Habits Show toggle: Total sums (URL carries agg=total), Avg per day is the default, rating hides the group.
     name: 'insights-habits-agg-total',
-    path: () => '/stats?tab=habits&agg=total&compare=1',
+    path: () => u('/stats?tab=habits&agg=total&compare=1'),
     act: async (page) => {
       await expect(page.getByRole('group', { name: 'Show' }).getByRole('button', { name: 'Total' })).toHaveAttribute('aria-pressed', 'true');
       await expectChipsFit(page);
@@ -7357,7 +7357,7 @@ export const STATES: State[] = [
   },
   {
     name: 'insights-habits-agg-avg-grams',
-    path: () => '/stats?tab=habits&measure=grams&compare=1',
+    path: () => u('/stats?tab=habits&measure=grams&compare=1'),
     act: async (page) => {
       await page.locator('.heatmap .heat-cell').nth(10).hover();
       await expectChipsFit(page);
@@ -7366,7 +7366,7 @@ export const STATES: State[] = [
   {
     // Active days compares as a ratio of a count: "▼ 3% from 31 days (100%)", up to two lines, clear of the caption, nothing clipped.
     name: 'insights-habits-active-from',
-    path: () => '/stats?tab=habits&range=1w&compare=1',
+    path: () => u('/stats?tab=habits&range=1w&compare=1'),
     act: async (page) => {
       const tile = page.locator('.stat-item').filter({ has: page.locator('.stat-label', { hasText: /^Active days$/ }) });
       await expect(tile.locator('.insights-delta [aria-hidden]')).toHaveText(/^[▲▼] \d+% from \d+ days \(\d+%\)$|^No change$/);
@@ -7383,23 +7383,23 @@ export const STATES: State[] = [
   {
     // Busiest-weekday sub ("5.9 brews avg") on a long range, no compare: never an ellipsis (prod-like widths).
     name: 'insights-habits-busiest',
-    path: () => '/stats?tab=habits&range=all',
+    path: () => u('/stats?tab=habits&range=all'),
     act: (page) => expectNoEllipsis(page)
   },
   {
     name: 'insights-habits-busiest-rating',
-    path: () => '/stats?tab=habits&range=all&measure=rating',
+    path: () => u('/stats?tab=habits&range=all&measure=rating'),
     act: (page) => expectNoEllipsis(page)
   },
   {
     name: 'insights-habits-busiest-grams',
-    path: () => '/stats?tab=habits&range=all&measure=grams&compare=before',
+    path: () => u('/stats?tab=habits&range=all&measure=grams&compare=before'),
     act: (page) => expectDeltasFit(page)
   },
   {
     // Average mode with a compare on: the narrowest strings (per-day labels, bag fractions), grams and bags.
     name: 'insights-consumption-agg-grams',
-    path: () => '/stats?tab=consumption&range=1w&compare=1',
+    path: () => u('/stats?tab=consumption&range=1w&compare=1'),
     act: async (page) => {
       await expect(page.getByRole('button', { name: 'Avg per day' })).toBeVisible();
       await expectChipsFit(page);
@@ -7408,12 +7408,12 @@ export const STATES: State[] = [
   },
   {
     name: 'insights-consumption-busiest-day',
-    path: () => '/stats?tab=consumption&range=all',
+    path: () => u('/stats?tab=consumption&range=all'),
     act: expectBusiestDay
   },
   {
     name: 'insights-consumption-busiest-day-compare',
-    path: () => '/stats?tab=consumption&range=1w&compare=1',
+    path: () => u('/stats?tab=consumption&range=1w&compare=1'),
     act: async (page) => {
       await expectBusiestDay(page);
       const tile = page.locator('.stat-item').filter({ has: page.locator('.stat-label', { hasText: /^Busiest day$/ }) });
@@ -7472,7 +7472,7 @@ export const STATES: State[] = [
   {
     // The compare bar's tooltip names the dates it covers (screenshot shows it; the server titles are unit-tested).
     name: 'insights-consumption-compare-tooltip',
-    path: () => '/stats?tab=consumption&range=1w&compare=1&by=day',
+    path: () => u('/stats?tab=consumption&range=1w&compare=1&by=day'),
     act: async (page) => {
       const c = page.locator('.insights-charts canvas').first();
       await c.scrollIntoViewIfNeeded();
@@ -7496,7 +7496,7 @@ export const STATES: State[] = [
   },
   {
     name: 'insights-consumption-agg-bags',
-    path: () => '/stats?tab=consumption&range=1w&compare=1&unit=bags',
+    path: () => u('/stats?tab=consumption&range=1w&compare=1&unit=bags'),
     act: async (page) => {
       await expect(page.locator('.stat-label', { hasText: 'Finished/day' })).toBeVisible();
       await expectDeltasFit(page);
@@ -7504,18 +7504,18 @@ export const STATES: State[] = [
   },
   {
     name: 'insights-consumption-agg-bags-longer',
-    path: () => '/stats?tab=consumption&range=1w&compare=before&unit=bags&by=week',
+    path: () => u('/stats?tab=consumption&range=1w&compare=before&unit=bags&by=week'),
     act: (page) => expectDeltasFit(page)
   },
-  { name: 'insights-habits-sticky', path: () => '/stats?tab=habits', act: (page) => expectStickyBar(page, page.locator('.filter-bar')) },
+  { name: 'insights-habits-sticky', path: () => u('/stats?tab=habits'), act: (page) => expectStickyBar(page, page.locator('.filter-bar')) },
   {
     name: 'insights-consumption-tab', viewports: 'two',
-    path: () => '/stats?tab=consumption',
+    path: () => u('/stats?tab=consumption'),
     act: async (page) => expect(page.locator('.insights-charts canvas')).toHaveCount(2)
   },
   {
     name: 'insights-consumption-bags-week', viewports: 'two',
-    path: () => '/stats?tab=consumption&unit=bags&by=week&compare=1&agg=total',
+    path: () => u('/stats?tab=consumption&unit=bags&by=week&compare=1&agg=total'),
     act: async (page) => {
       await expect(page.getByRole('button', { name: 'Week' })).toHaveAttribute('aria-pressed', 'true');
       await expect(page.locator('.stat-label', { hasText: 'Bags finished' })).toBeVisible();
@@ -7524,7 +7524,7 @@ export const STATES: State[] = [
   {
     // The ~21-day ui seed is too short for months, even over all time (ruling P2).
     name: 'insights-consumption-all', viewports: 'two',
-    path: () => '/stats?tab=consumption&range=all',
+    path: () => u('/stats?tab=consumption&range=all'),
     act: async (page) => {
       // The seed's insights brews reach back 60 days: all time spans months (1w keeps Month disabled).
       await expect(page.getByRole('button', { name: 'Month' })).toBeEnabled();
@@ -7534,13 +7534,13 @@ export const STATES: State[] = [
   {
     // Notes that change with a control are sentence + suffix line (blank when none): switching the measure never moves the page.
     name: 'insights-note-steady',
-    path: () => '/stats?tab=consumption&range=all',
+    path: () => u('/stats?tab=consumption&range=all'),
     act: async (page) => {
       const heights = () => page.locator('[data-switched-note]').evaluateAll((ns) => ns.map((n) => Math.round(n.getBoundingClientRect().height)));
       for (const [a, b] of [['?tab=consumption&range=all', '?tab=consumption&range=all&trend=rating'], ['?tab=habits&range=all&measure=grams', '?tab=habits&range=all&measure=rating']]) {
-        await gotoReady(page, `/stats${a}`);
+        await gotoReady(page, u(`/stats${a}`));
         const before = await heights();
-        await gotoReady(page, `/stats${b}`);
+        await gotoReady(page, u(`/stats${b}`));
         const after = await heights();
         expect(before.length).toBeGreaterThan(0);
         expect(after[0]).toBe(before[0]);
@@ -7552,7 +7552,7 @@ export const STATES: State[] = [
   {
     // D3: Brewed over time's in-chart Measure toggle (the Unit | Brews | Water | Rating), URL state, and the header's alignment.
     name: 'insights-consumption-trend-toggle',
-    path: () => '/stats?tab=consumption&range=all&by=week',
+    path: () => u('/stats?tab=consumption&range=all&by=week'),
     act: async (page) => {
       const panel = page.locator('section.chart-panel').filter({ has: page.locator('#consumption-chart-brewed') });
       const group = panel.getByRole('group', { name: 'Measure' });
@@ -7586,7 +7586,7 @@ export const STATES: State[] = [
   },
   {
     name: 'insights-consumption-trend-water-compare', viewports: 'two',
-    path: () => '/stats?tab=consumption&range=1m&compare=1&trend=water&by=day',
+    path: () => u('/stats?tab=consumption&range=1m&compare=1&trend=water&by=day'),
     act: async (page) => {
       const panel = page.locator('section.chart-panel').filter({ has: page.locator('#consumption-chart-brewed') });
       await expect(panel.getByRole('button', { name: 'Water' })).toHaveAttribute('aria-pressed', 'true');
@@ -7598,7 +7598,7 @@ export const STATES: State[] = [
   // shares the line when it fits (no held empty line). Every tab with the Ratings menu.
   ...(['consumption&trend=rating', 'habits&measure=rating', 'gear', 'leaderboards', 'records', 'brewing', 'water', 'sweetspots'] as const).map((q) => ({
     name: `insights-see-all-no-shift-${q.split('&')[0]}`,
-    path: () => `/stats?tab=${q}&range=all`,
+    path: () => u(`/stats?tab=${q}&range=all`),
     act: async (page: Page) => {
       const row = page.locator('.period-row');
       const note = row.locator('.see-all');
@@ -7635,7 +7635,7 @@ export const STATES: State[] = [
     // The note appearing (Rating on) or going (Brews) leaves the first panel where it was below the period line (where it
     // shares the line; the filter bar's Ratings menu, which can add a row to the bar, aside).
     name: 'insights-see-all-appears-in-place',
-    path: () => '/stats?tab=consumption&range=all&by=week',
+    path: () => u('/stats?tab=consumption&range=all&by=week'),
     act: async (page) => {
       if ((page.viewportSize()?.width ?? 0) < 768) return;
       const row = () => page.locator('.period-row').boundingBox().then((b) => b!.height);
@@ -7650,7 +7650,7 @@ export const STATES: State[] = [
   {
     // Show's third option: Per brew day, one URL value, tile labels follow.
     name: 'insights-consumption-brewday', viewports: 'two',
-    path: () => '/stats?tab=consumption&range=all&agg=brewday',
+    path: () => u('/stats?tab=consumption&range=all&agg=brewday'),
     act: async (page) => {
       const show = page.getByRole('group', { name: 'Show' });
       await expect(show.getByRole('button')).toHaveText(['Avg per day', 'Per brew day', 'Total']);
@@ -7664,7 +7664,7 @@ export const STATES: State[] = [
   },
   {
     name: 'insights-habits-brewday', viewports: 'two',
-    path: () => '/stats?tab=habits&agg=brewday',
+    path: () => u('/stats?tab=habits&agg=brewday'),
     act: async (page) => {
       await expect(page.getByRole('group', { name: 'Show' }).getByRole('button', { name: 'Per brew day' })).toHaveAttribute('aria-pressed', 'true');
       await expect(page.locator('.chart-note').first()).toContainText('per brew day');
@@ -7673,7 +7673,7 @@ export const STATES: State[] = [
   {
     // D3: Gear usage over time: Dripper | Grinder and Bars | Lines in the panel header; Water's has Bars | Lines.
     name: 'insights-usage-toggles',
-    path: () => '/stats?tab=gear&gearBy=grinder&gearView=lines',
+    path: () => u('/stats?tab=gear&gearBy=grinder&gearView=lines'),
     act: async (page) => {
       const panel = page.locator('[data-section="gear-eras"]');
       await expect(panel.getByRole('button', { name: 'Grinder' })).toHaveAttribute('aria-pressed', 'true');
@@ -7698,7 +7698,7 @@ export const STATES: State[] = [
   {
     // Each chart keeps its own Bars | Lines: Gear's Lines never reach Water's usage chart.
     name: 'insights-usage-views-independent', viewports: 'two',
-    path: () => '/stats?tab=water&gearView=lines&gearBy=grinder',
+    path: () => u('/stats?tab=water&gearView=lines&gearBy=grinder'),
     act: async (page) => {
       await expect(page.locator('[data-section="water-eras"] .stacked')).toBeVisible();
       await expect(page.locator('[data-section="water-eras"]').getByRole('button', { name: 'Bars' })).toHaveAttribute('aria-pressed', 'true');
@@ -7706,7 +7706,7 @@ export const STATES: State[] = [
   },
   {
     name: 'insights-water-usage-lines', viewports: 'two',
-    path: () => '/stats?tab=water&waterView=lines',
+    path: () => u('/stats?tab=water&waterView=lines'),
     act: async (page) => {
       const panel = page.locator('[data-section="water-eras"]');
       await expect(panel.getByRole('button', { name: 'Lines' })).toHaveAttribute('aria-pressed', 'true');
@@ -7716,21 +7716,21 @@ export const STATES: State[] = [
       await expect(panel.locator('.stacked')).toBeVisible();
     }
   },
-  { name: 'insights-consumption-1w', viewports: 'two', path: () => '/stats?tab=consumption&range=1w',
+  { name: 'insights-consumption-1w', viewports: 'two', path: () => u('/stats?tab=consumption&range=1w'),
     act: async (page) => expect(page.getByRole('button', { name: 'Month' })).toBeDisabled() },
   {
     // Delta lines: arrow + change + "from" + the previous value (pace-scaled: change + %); the sentence
     // is visually hidden text. Never clipped or wrapped.
     name: 'insights-1w-compare',
-    path: () => '/stats?range=1w&compare=1',
+    path: () => u('/stats?range=1w&compare=1'),
     act: (page) => expectDeltasFit(page)
   },
-  { name: 'insights-year', path: () => `/stats?range=${new Date().getFullYear()}&ratings=all` },
-  { name: 'insights-compare-2', path: () => '/stats?range=1w&compare=2' },
+  { name: 'insights-year', path: () => u(`/stats?range=${new Date().getFullYear()}&ratings=all`) },
+  { name: 'insights-compare-2', path: () => u('/stats?range=1w&compare=2') },
   {
     // Former native titles, now the shared hover tip (labelTip): a tile's delta sentence, the People switch's help.
     name: 'insights-hover-tips',
-    path: () => '/stats?range=1w&compare=2',
+    path: () => u('/stats?range=1w&compare=2'),
     act: async (page) => {
       const tip = page.locator('.cell-tip:popover-open');
       const delta = page.locator('.stat-item .insights-delta').first();
@@ -7743,12 +7743,12 @@ export const STATES: State[] = [
       await expect(tip.locator('.tip-lines li')).toHaveCount(1);
     }
   },
-  { name: 'insights-ratings-all', path: () => '/stats?ratings=all' },
+  { name: 'insights-ratings-all', path: () => u('/stats?ratings=all') },
   {
     // Overview: Totals and Averages each carry the Ratings and Brews switches in their header (no in-tile pills);
     // one URL param each keeps them in sync.
     name: 'insights-ratings-switch-sync', viewports: 'two',
-    path: () => '/stats',
+    path: () => u('/stats'),
     act: async (page) => {
       await expect(page.locator('.stat-item [role="group"]')).toHaveCount(0);
       const switches = page.getByRole('group', { name: 'Ratings' });
@@ -7766,7 +7766,7 @@ export const STATES: State[] = [
     }
   },
   ...(['leaderboards', 'habits&measure=rating', 'records', 'sweetspots', 'brewing', 'water', 'gear'] as const).map((t) => ({
-    name: `insights-dial-${t.split('&')[0]}`, path: () => `/stats?tab=${t}`,
+    name: `insights-dial-${t.split('&')[0]}`, path: () => u(`/stats?tab=${t}`),
     act: async (page: Page) => {
       await openSwitches(page);
       const g = page.getByRole('group', { name: 'Brews' }).first();
@@ -7775,16 +7775,16 @@ export const STATES: State[] = [
       await expect(page).toHaveURL(/dial=all/);
       await expect(g.getByRole('button', { name: 'All brews', exact: true })).toHaveAttribute('aria-pressed', 'true');
     } })),
-  { name: 'insights-dial-all', path: () => '/stats?tab=leaderboards&dial=all' },
+  { name: 'insights-dial-all', path: () => u('/stats?tab=leaderboards&dial=all') },
   // Captions stay inside their tiles in both dial states (checkLayout).
-  { name: 'insights-dial-all-overview', path: () => '/stats?dial=all' },
-  { name: 'insights-dial-all-records', path: () => '/stats?tab=records&dial=all' },
-  { name: 'insights-dial-all-compare', path: () => '/stats?dial=all&compare=1' },
+  { name: 'insights-dial-all-overview', path: () => u('/stats?dial=all') },
+  { name: 'insights-dial-all-records', path: () => u('/stats?tab=records&dial=all') },
+  { name: 'insights-dial-all-compare', path: () => u('/stats?dial=all&compare=1') },
   // ui-rules 26: Ratings and Brews are one menu button in the sticky bar, only where they apply (none in tiles or panels);
   // on a tab where it applies to some modes only, it stays greyed in the others so the bar keeps its size.
   ...(['sweetspots', 'water', 'gear', 'brewing', 'records', 'leaderboards', 'habits&measure=rating',
     'leaderboards&rank=brews', 'habits', 'consumption', 'milestones', 'insights'] as const).map((t) => ({
-    name: `insights-switch-placement-${t.replace(/\W+/g, '-')}`, path: () => `/stats?tab=${t}`,
+    name: `insights-switch-placement-${t.replace(/\W+/g, '-')}`, path: () => u(`/stats?tab=${t}`),
     act: async (page: Page) => {
       const on = !/^(milestones|insights)$/.test(t);
       const off = /rank=|^(habits|consumption)$/.test(t);
@@ -7832,7 +7832,7 @@ export const STATES: State[] = [
   {
     // The menu's label tracks the state. Toggling keeps the scroll position (and any content shift is not ours):
     // checked after the navigation settles, ±5 px.
-    name: 'insights-dial-records-sticky', path: () => '/stats?tab=records',
+    name: 'insights-dial-records-sticky', path: () => u('/stats?tab=records'),
     act: async (page) => {
       await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight / 3));
       const y = await page.evaluate(() => scrollY);
@@ -7859,7 +7859,7 @@ export const STATES: State[] = [
   {
     // Reset clears every choice but a non-default tab; tab choices survive a tab switch.
     name: 'insights-reset', viewports: 'two',
-    path: () => '/stats?tab=habits&range=1w&measure=grams&ratings=all',
+    path: () => u('/stats?tab=habits&range=1w&measure=grams&ratings=all'),
     act: async (page) => {
       await pickTab(page, 'consumption');
       await expect(page).toHaveURL(/tab=consumption/);
@@ -7871,7 +7871,7 @@ export const STATES: State[] = [
   {
     // Consumption: 4 tiles in the same columns as Totals, deltas on the three rates only.
     name: 'insights-consumption', viewports: 'two',
-    path: () => '/stats?range=1w&compare=1',
+    path: () => u('/stats?range=1w&compare=1'),
     act: async (page) => {
       const panel = page.locator('section.chart-panel').filter({ has: page.getByRole('heading', { name: 'Consumption' }) });
       await expect(panel.locator('.stat-label')).toHaveText(['Per day', 'Per week', 'Per month', 'Time to clear']);
@@ -7883,7 +7883,7 @@ export const STATES: State[] = [
   {
     // A longer window: groups in the Compare menu, totals paced to the period.
     name: 'insights-compare-longer',
-    path: () => '/stats?range=1w&compare=before',
+    path: () => u('/stats?range=1w&compare=before'),
     act: async (page) => {
       const compare = page.getByLabel('Compare');
       await expect(compare).toHaveValue('before');
@@ -7924,7 +7924,7 @@ export const STATES: State[] = [
     // Custom range…: a dialog with a draft (URL untouched, no input focused) until
     // Apply; a wrong order disables Apply, Cancel applies nothing. Navigation only.
     name: 'insights-compare-custom',
-    path: () => '/stats?range=1w',
+    path: () => u('/stats?range=1w'),
     act: async (page) => {
       const before = page.url();
       await page.getByLabel('Compare').selectOption('custom');
@@ -7961,7 +7961,7 @@ export const STATES: State[] = [
     // The Custom range dialog open, for the screenshots: inside the viewport (landscape is 333px
     // tall), Apply and Cancel on screen.
     name: 'insights-compare-custom-open',
-    path: () => '/stats?range=1w',
+    path: () => u('/stats?range=1w'),
     act: async (page) => {
       await page.getByLabel('Compare').selectOption('custom');
       await expect(page.locator('dialog[open]')).toBeVisible();
@@ -7973,7 +7973,7 @@ export const STATES: State[] = [
     // A custom Period on the overview (compare 1 = the previous same-length window), applied from
     // the Period dialog; the select shows the span. Navigation only.
     name: 'insights-custom-range',
-    path: () => `/stats?range=${daysAgo(40)}..${daysAgo(10)}&compare=1`,
+    path: () => u(`/stats?range=${daysAgo(40)}..${daysAgo(10)}&compare=1`),
     act: async (page) => {
       const period = page.getByLabel('Period', { exact: true });
       await expect(period).toHaveValue('custom');
@@ -7995,7 +7995,7 @@ export const STATES: State[] = [
     // Period › Custom range… opens the shared dialog (no autofocus, fits the viewport); Apply keeps
     // the tab. A consumption `by` that no longer fits is dropped.
     name: 'insights-custom-range-open',
-    path: () => '/stats?tab=consumption&by=month&range=1w',
+    path: () => u('/stats?tab=consumption&by=month&range=1w'),
     act: async (page) => {
       await page.getByLabel('Period', { exact: true }).selectOption('custom');
       await expect(page.locator('dialog[open]')).toBeVisible();
@@ -8014,7 +8014,7 @@ export const STATES: State[] = [
     // Per person: one switch drives `people`; total tiles get the suffix, averages don't;
     // a count under 10 keeps one decimal. Navigation only.
     name: 'insights-people-person', viewports: 'two',
-    path: () => '/stats?range=1w&compare=1',
+    path: () => u('/stats?range=1w&compare=1'),
     act: async (page) => {
       const people = page.getByRole('group', { name: 'People' });
       await people.getByRole('button', { name: 'Per person', exact: true }).click();
@@ -8032,7 +8032,7 @@ export const STATES: State[] = [
     // Mouse hover opens a click-for-explanation tip and leaving closes it; a click then keeps it open.
     // Touch viewports (no hover) only get the tap path, covered by insights-ratings-tip.
     name: 'insights-tip-hover', viewports: 'two',
-    path: () => '/stats',
+    path: () => u('/stats'),
     act: async (page) => {
       const btn = page.locator('.mode-tip-button:not([popovertarget="tip-people"])').first();
       const tip = page.locator('#tip-rated');
@@ -8060,7 +8060,7 @@ export const STATES: State[] = [
     // Score's ⓘ opens a dialog: hover shows a short tip instead, a click swaps it for the dialog. And a tip
     // closed by Escape after a hover reopens on the next click (no stale hover flag).
     name: 'insights-tip-hover-dialog', viewports: 'two',
-    path: () => '/stats?tab=leaderboards',
+    path: () => u('/stats?tab=leaderboards'),
     act: async (page) => {
       if (!(await page.evaluate(() => matchMedia('(hover: hover)').matches))) return;
       const score = page.getByRole('button', { name: 'Score', exact: true });
@@ -8090,7 +8090,7 @@ export const STATES: State[] = [
   {
     // Tapping the caption's mode word opens its explanation (the touch path).
     name: 'insights-ratings-tip',
-    path: () => '/stats',
+    path: () => u('/stats'),
     act: async (page) => {
       await page.locator('.mode-tip-button:not([popovertarget="tip-people"])').first().click();
       const tip = page.locator('#tip-rated');
@@ -8107,7 +8107,7 @@ export const STATES: State[] = [
   },
   {
     name: 'insights-leaderboards',
-    path: () => '/stats?tab=leaderboards',
+    path: () => u('/stats?tab=leaderboards'),
     act: async (page) => {
       await expect(page.locator('.board')).toHaveCount(12);
       await expectEqualBoardHeights(page);
@@ -8115,7 +8115,7 @@ export const STATES: State[] = [
       await expectSampleChips(page);
     }
   },
-  { name: 'insights-sample-note', path: () => '/stats?tab=leaderboards&avg=raw',
+  { name: 'insights-sample-note', path: () => u('/stats?tab=leaderboards&avg=raw'),
     act: async (page) => {
       const note = page.locator('.sample-note').first();
       await expect(note).toHaveText(/^Only \d+ (bags?|brews?)$/);
@@ -8159,7 +8159,7 @@ export const STATES: State[] = [
         return [c(el.querySelector('.name, .who a')), c(el.querySelector('.val'))].every((x) => x === muted);
       })).toBe(true); // polled: the hover color transition (150ms) settles
     } },
-  { name: 'insights-sample-marks', path: () => '/stats?tab=brewing&grinder=zp6-special',
+  { name: 'insights-sample-marks', path: () => u('/stats?tab=brewing&grinder=zp6-special'),
     act: async (page) => {
       const marks = page.locator('.small-sample-mark');
       expect(await marks.count()).toBeGreaterThan(0);
@@ -8179,9 +8179,9 @@ export const STATES: State[] = [
       await expect(page.locator('body')).not.toContainText(/Striped:|Few brews|few brews/i);
       await expect(page.locator('.pale, .faded, .few')).toHaveCount(0);
     } },
-  { name: 'insights-sample-habits', viewports: 'two', path: () => '/stats?tab=habits&measure=rating&range=all',
+  { name: 'insights-sample-habits', viewports: 'two', path: () => u('/stats?tab=habits&measure=rating&range=all'),
     act: async (page) => expect(page.locator('.heat-cell.small-sample-mark').first()).toBeVisible() },
-  { name: 'insights-settle-dripper-water', viewports: 'two', path: () => '/stats?tab=brewing&range=all',
+  { name: 'insights-settle-dripper-water', viewports: 'two', path: () => u('/stats?tab=brewing&range=all'),
     act: async (page) => {
       for (const k of ['dripper', 'water']) {
         const sec = page.locator(`[data-section="brewing-settle-${k}"]`);
@@ -8190,7 +8190,7 @@ export const STATES: State[] = [
         await expect(sec.locator('.chart-note')).not.toContainText('filter not applied');
       }
     } },
-  { name: 'insights-settle-own-axis', viewports: 'two', path: () => '/stats?tab=brewing&range=all&dripper=V60',
+  { name: 'insights-settle-own-axis', viewports: 'two', path: () => u('/stats?tab=brewing&range=all&dripper=V60'),
     act: async (page) => {
       const sec = page.locator('[data-section="brewing-settle-dripper"]');
       await expect(sec).toBeVisible();
@@ -8198,14 +8198,14 @@ export const STATES: State[] = [
       await expect(sec.locator('.chart-note')).toContainText('Dripper filter not applied');
       await expect(sec.locator('.settle-cols .col').first()).toHaveAttribute('aria-label', /Median settle brew/);
     } },
-  { name: 'insights-sample-legend', viewports: 'two', path: () => '/stats?tab=brewing',
+  { name: 'insights-sample-legend', viewports: 'two', path: () => u('/stats?tab=brewing'),
     act: async (page) => {
       await page.locator('[data-section="brewing-rest"] .mode-tip-button').first().click();
       await expect(page.locator('.mode-tip:popover-open')).toContainText('Only 2 bags');
       await expect(page.locator('.mode-tip:popover-open')).toContainText('Low confidence: under 3 bags or 10 rated brews (4 for one coffee).');
       await expect(page.locator('.mode-tip:popover-open .sample-chip')).toBeVisible();
     } },
-  { name: 'insights-strength-badges', viewports: 'two', path: () => '/stats?tab=sweetspots',
+  { name: 'insights-strength-badges', viewports: 'two', path: () => u('/stats?tab=sweetspots'),
     act: async (page) => {
       // The strength badges read Likely / Possible, never Solid / Hint; the legend explains them and "no badge".
       for (const t of await page.locator('.hl-badge').allTextContents()) expect(t).toMatch(/^(Likely|Possible|Early)$/);
@@ -8217,7 +8217,7 @@ export const STATES: State[] = [
   {
     // Overview's Recent panel: last 10 brews (bar = rating on the 10 scale) and last 10 coffees finished.
     name: 'insights-recent',
-    path: () => '/stats',
+    path: () => u('/stats'),
     act: async (page) => {
       const panel = page.locator('section.recent');
       await expect(panel.getByRole('heading', { name: 'Last 10 brews' })).toBeVisible();
@@ -8243,7 +8243,7 @@ export const STATES: State[] = [
         await expect(f.getByRole('button', { name: 'Show less' })).toHaveCount(0);
       }
       expect(await lists.first().locator('.board-row.bar').count()).toBeGreaterThan(0);
-      await expect(lists.first().locator('.board-row.bar a').first()).toHaveAttribute('href', /^\/coffees\//);
+      await expect(lists.first().locator('.board-row.bar a').first()).toHaveAttribute('href', /^\/users\/tester\/coffees\//);
       await expectBarHover(page);
       // Brew rows lead their sub line with the roaster.
       const subs = await lists.first().locator('small').allTextContents();
@@ -8294,7 +8294,7 @@ export const STATES: State[] = [
     // The seed has fewer than 50 finished coffees: every row shows, so the footer is Show less only.
     name: 'insights-recent-short-list',
     viewports: 'two',
-    path: () => '/stats?recentc=50',
+    path: () => u('/stats?recentc=50'),
     act: async (page) => {
       const foot = page.locator('section.recent .top-foot').nth(1);
       await expect(foot.getByRole('button', { name: 'Show less' })).toBeVisible();
@@ -8305,12 +8305,12 @@ export const STATES: State[] = [
     // Both Recent lists ignore the Caffeine filter: every coffee and its rating, decaf included.
     name: 'insights-recent-ignores-caffeine',
     viewports: 'two',
-    path: () => '/stats',
+    path: () => u('/stats'),
     act: async (page) => {
       const text = () => page.locator('section.recent .board-rows').allInnerTexts();
       const base = await text();
       for (const c of ['decaf', 'caffeinated', 'all']) {
-        await gotoReady(page, `/stats?caffeine=${c}`);
+        await gotoReady(page, u(`/stats?caffeine=${c}`));
         expect(await text(), c).toEqual(base);
       }
     }
@@ -8318,7 +8318,7 @@ export const STATES: State[] = [
   {
     // Recent expanded: Show less sits left of Show more; rows read row by row in two columns (one on phones).
     name: 'insights-recent-more',
-    path: () => '/stats?recent=20',
+    path: () => u('/stats?recent=20'),
     act: async (page) => {
       const panel = page.locator('section.recent');
       await expect(panel.getByRole('heading', { name: 'Last 20 brews' })).toBeVisible();
@@ -8341,7 +8341,7 @@ export const STATES: State[] = [
   {
     // Show more / Show less on the brews list scrolls its footer's button to the screen bottom (as Records does).
     name: 'insights-recent-show-more-scroll',
-    path: () => '/stats',
+    path: () => u('/stats'),
     act: async (page) => {
       await page.emulateMedia({ reducedMotion: 'reduce' });
       const lift = () => page.evaluate(() => { const t = document.querySelector('.phone-bar'); return t && getComputedStyle(t).display !== 'none' ? t.getBoundingClientRect().height : 0; });
@@ -8362,7 +8362,7 @@ export const STATES: State[] = [
   },
   {
     name: 'insights-leaderboards-avg',
-    path: () => '/stats?tab=leaderboards&avg=best&range=12m&compare=1',
+    path: () => u('/stats?tab=leaderboards&avg=best&range=12m&compare=1'),
     act: async (page) => {
       await expect(page.getByRole('combobox', { name: 'Score' })).toHaveValue('best');
       await expect(page.getByRole('combobox', { name: 'Rank by' })).toHaveValue('rating');
@@ -8390,7 +8390,7 @@ export const STATES: State[] = [
     // How scores work: opens from the Score label, fits the viewport (scrolls inside on landscape),
     // closes on Escape; nothing in the URL.
     name: 'insights-leaderboards-how-scores',
-    path: () => '/stats?tab=leaderboards',
+    path: () => u('/stats?tab=leaderboards'),
     act: async (page) => {
       await page.getByRole('button', { name: 'Score', exact: true }).click();
       const dlg = page.getByRole('dialog', { name: 'How scores work' });
@@ -8420,7 +8420,7 @@ export const STATES: State[] = [
   {
     // The Overview's Cost per brew (an average, rarely whole cents) carries the same tip.
     name: 'insights-overview-usd-tip',
-    path: () => '/stats',
+    path: () => u('/stats'),
     act: async (page) => {
       await page.locator('#overview-cost-per-brew .stat-value .text-tip').click();
       const tip = page.locator('.float-tip');
@@ -8431,7 +8431,7 @@ export const STATES: State[] = [
   {
     // A dollar amount rounded to cents carries the value to 4 decimals in the shared tip (Usd; user, 2026-10-17).
     name: 'insights-leaderboards-usd-tip',
-    path: () => '/stats?tab=leaderboards&rank=ppg',
+    path: () => u('/stats?tab=leaderboards&rank=ppg'),
     act: async (page) => {
       await page.locator('[data-board="coffees"] .val .text-tip').first().click();
       const tip = page.locator('.float-tip');
@@ -8444,7 +8444,7 @@ export const STATES: State[] = [
     // Coffees default to k2 (shrunk by brews): a row's value tip shows the shrunk score beside the plain average
     // (user ruling 2026-10-17), opening from the value text over the row's stretched link.
     name: 'insights-leaderboards-coffee-tip',
-    path: () => '/stats?tab=leaderboards&range=all',
+    path: () => u('/stats?tab=leaderboards&range=all'),
     act: async (page) => {
       const val = page.locator('[data-board="coffees"] .val .text-tip').first();
       await val.click();
@@ -8459,7 +8459,7 @@ export const STATES: State[] = [
     // A group board's value tip gives its score ± 1 SE; a board that differs by less than its noise is named in one
     // line under the boards (user ruling 2026-10-17).
     name: 'insights-leaderboards-se-tip',
-    path: () => '/stats?tab=leaderboards&range=all&avg=raw',
+    path: () => u('/stats?tab=leaderboards&range=all&avg=raw'),
     act: async (page) => {
       const val = page.locator('[data-board="roasters"] .val .text-tip').first();
       await val.evaluate((el) => el.scrollIntoView({ block: 'start' })); // phone landscape: the sticky bar (with the tab's controls) leaves little room
@@ -8484,7 +8484,7 @@ export const STATES: State[] = [
     // plain average that differs from the score. One rated coffee (The Picky Chemist, all brews): its Confidence adj.
     // score shrinks toward its own mean, so it equals the plain average; the tip would only repeat the row.
     name: 'insights-leaderboards-tip-adds', viewports: 'two',
-    path: () => '/stats?tab=leaderboards&range=all&dial=all&roaster=The%20Picky%20Chemist',
+    path: () => u('/stats?tab=leaderboards&range=all&dial=all&roaster=The%20Picky%20Chemist'),
     act: async (page) => {
       const val = page.locator('[data-board="coffees"] .board-row.bar .val');
       await expect(val).toHaveCount(1);
@@ -8492,7 +8492,7 @@ export const STATES: State[] = [
       // Nothing in the value is dotted (the underline lives on a .text-tip, never on .val itself).
       expect(await val.evaluate((v) => [v, ...v.querySelectorAll('*')].filter((e) => getComputedStyle(e).textDecorationLine.includes('underline')).length)).toBe(0);
       // Default (Confidence adj., Once dialed): every Coffees tip shows a differing plain average or both counts.
-      await gotoReady(page, '/stats?tab=leaderboards&range=all');
+      await gotoReady(page, u('/stats?tab=leaderboards&range=all'));
       const tips = page.locator('[data-board="coffees"] .val .text-tip');
       expect(await tips.count()).toBeGreaterThan(0);
       for (const t of await tips.all()) {
@@ -8505,7 +8505,7 @@ export const STATES: State[] = [
       }
     }
   },
-  { name: 'insights-board-jump', path: () => '/stats?tab=leaderboards&range=all',
+  { name: 'insights-board-jump', path: () => u('/stats?tab=leaderboards&range=all'),
     act: async (page) => {
       // One jump link per board; a click lands the card's top just under the sticky bar.
       const links = page.locator('.board-jump a');
@@ -8519,7 +8519,7 @@ export const STATES: State[] = [
     } },
   // One caffeine kind with rated brews (Kurasu has no decaf): the Caffeinated vs. decaf board is left out, the band ends earlier with
   // no hole, no jump chip, and a deep link to it does not break the page. The layout check covers every viewport.
-  { name: 'insights-board-caffeine-hidden', path: () => '/stats?tab=leaderboards&range=all&dial=all&roaster=Kurasu#leaderboard-caffeine',
+  { name: 'insights-board-caffeine-hidden', path: () => u('/stats?tab=leaderboards&range=all&dial=all&roaster=Kurasu#leaderboard-caffeine'),
     act: async (page) => {
       const errors: string[] = [];
       page.on('pageerror', (e) => errors.push(String(e)));
@@ -8529,15 +8529,15 @@ export const STATES: State[] = [
       const bands = page.locator('.board-band');
       expect(await bands.count()).toBeGreaterThan(0);
       for (const band of await bands.all()) expect(await band.locator('> .board').count(), 'no empty band').toBeGreaterThan(0);
-      await gotoReady(page, '/stats?tab=leaderboards&range=all&dial=all&roaster=Kurasu&chart=leaderboard-caffeine');
+      await gotoReady(page, u('/stats?tab=leaderboards&range=all&dial=all&roaster=Kurasu&chart=leaderboard-caffeine'));
       await expect(page.locator('[data-board="roasters"]')).toBeVisible();
       expect(errors).toEqual([]);
       // Both kinds present again: the board is back.
-      await gotoReady(page, '/stats?tab=leaderboards&range=all&dial=all');
+      await gotoReady(page, u('/stats?tab=leaderboards&range=all&dial=all'));
       await expect(page.locator('[data-board="caffeine"]')).toHaveCount(1);
-      await gotoReady(page, '/stats?tab=leaderboards&range=all&dial=all&roaster=Kurasu');
+      await gotoReady(page, u('/stats?tab=leaderboards&range=all&dial=all&roaster=Kurasu'));
     } },
-  { name: 'insights-board-caffeine', path: () => '/stats?tab=leaderboards&range=all&dial=all',
+  { name: 'insights-board-caffeine', path: () => u('/stats?tab=leaderboards&range=all&dial=all'),
     act: async (page) => {
       const board = page.locator('[data-board="caffeine"]');
       await board.scrollIntoViewIfNeeded();
@@ -8549,12 +8549,12 @@ export const STATES: State[] = [
       await expect(board.getByRole('button', { name: /^Show (it|them)$|^Show only/ })).toHaveCount(0);
       await expect(page).not.toHaveURL(/avg=/);
       // The board ignores the Caffeine filter: both lines under Decaf and All too.
-      const note = async (q: string) => { await page.goto(`/stats?tab=leaderboards&range=all&dial=all${q}`); return board.locator('.chart-note').first(); };
+      const note = async (q: string) => { await page.goto(u(`/stats?tab=leaderboards&range=all&dial=all${q}`)); return board.locator('.chart-note').first(); };
       for (const q of ['&caffeine=decaf', '&caffeine=all']) await expect(await note(q)).toContainText('all 2 caffeine kinds');
       // Caffeine is Over time only: no List rows, no List / Over time or Lowest first control, no Expand; the chart is there and
       // the card is its head + chart + note (no big empty area). The old views=caffeine-time[-wide] links look the same.
       for (const q of ['', '&views=caffeine-time-wide']) {
-        await page.goto(`/stats?tab=leaderboards&range=all${q}`);
+        await page.goto(u(`/stats?tab=leaderboards&range=all${q}`));
         const c = page.locator('[data-board="caffeine"]');
         await c.scrollIntoViewIfNeeded();
         await expect(c.locator('.time-chart canvas')).toBeVisible();
@@ -8569,7 +8569,7 @@ export const STATES: State[] = [
       await expectEqualBoardHeights(page);
       await expect(page.locator('body')).not.toContainText(/NaN|Infinity|undefined/);
     } },
-  { name: 'insights-board-varieties', path: () => '/stats?tab=leaderboards&range=all',
+  { name: 'insights-board-varieties', path: () => u('/stats?tab=leaderboards&range=all'),
     act: async (page) => {
       for (const b of ['varieties', 'producers']) await expect(page.locator(`[data-board="${b}"] .board-row:not(.placeholder)`).first()).toBeVisible();
       await expect(page.locator('[data-board="varieties"] .board-row', { hasText: 'Gesha' }).first()).toBeVisible();
@@ -8579,7 +8579,7 @@ export const STATES: State[] = [
     } },
   // A board the default Score trimmed says how many groups are hidden and offers them (avg=adjusted, never the bare URL);
   // the cards of its band stay level, whether or not they carry the line.
-  { name: 'insights-board-small-note', path: () => '/stats?tab=leaderboards&range=all',
+  { name: 'insights-board-small-note', path: () => u('/stats?tab=leaderboards&range=all'),
     act: async (page) => {
       const note = page.locator('.board .small-note .real').first();
       await expect(note).toHaveText(/^Ranks .+ with 3\+ bags and 10\+ rated brews; \d+ more are hidden\. Show them$/);
@@ -8602,7 +8602,7 @@ export const STATES: State[] = [
   // No board head wraps: its children share a top, in List and Over time, Lowest first on and off, for every board.
   ...[false, true].flatMap((low) => [false, true].map((time) => ({
     name: `insights-board-head-one-row-${low ? 'low' : 'high'}-${time ? 'time' : 'list'}`,
-    path: () => `/stats?tab=leaderboards&range=all${time ? '&views=process-time,roast-time,water-time,dripper-time,filter-time,grinder-time' : ''}${low ? '&low=roasters,coffees,origins,varieties,producers,process,roast,water,dripper,filter,grinder,caffeine' : ''}`,
+    path: () => u(`/stats?tab=leaderboards&range=all${time ? '&views=process-time,roast-time,water-time,dripper-time,filter-time,grinder-time' : ''}${low ? '&low=roasters,coffees,origins,varieties,producers,process,roast,water,dripper,filter,grinder,caffeine' : ''}`),
     act: async (page: Page) => {
       await expect(page.locator('.board-head')).toHaveCount(12);
       // One row: the title and every tool are centred on the same line (they're align-items: center, so tops differ by height).
@@ -8623,7 +8623,7 @@ export const STATES: State[] = [
       const after = await rects();
       for (const [b, rs] of Object.entries(before)) rs.forEach((r, i) => { if (r) for (let k = 0; k < 2; k++) expect(Math.abs(r[k] - after[b][i]![k]), `${b} ${i ? 'view group' : 'low switch'} ${k ? 'width' : 'x'}: ${r} vs ${after[b][i]}`).toBeLessThanOrEqual(1); });
     } }))),
-  { name: 'insights-board-producers-spend', path: () => '/stats?tab=leaderboards&range=all&rank=spend',
+  { name: 'insights-board-producers-spend', path: () => u('/stats?tab=leaderboards&range=all&rank=spend'),
     act: async (page) => {
       for (const b of ['varieties', 'producers']) {
         const rows = page.locator(`[data-board="${b}"] .board-row:not(.placeholder)`);
@@ -8633,7 +8633,7 @@ export const STATES: State[] = [
       await expect(page.locator('[data-board="producers"] .like-note')).toHaveText(/\d+ of \d+ bags bought have a producer\./);
       await expectEqualBoardHeights(page);
     } },
-  { name: 'insights-board-origin-thin', path: () => '/stats?tab=leaderboards&range=all&roaster=Kurasu',
+  { name: 'insights-board-origin-thin', path: () => u('/stats?tab=leaderboards&range=all&roaster=Kurasu'),
     act: async (page) => {
       // Kurasu's bags carry no origin details: both boards show their empty line, and the band has no empty space.
       for (const b of ['varieties', 'producers']) await expect(page.locator(`[data-board="${b}"] .board-note`)).toBeVisible();
@@ -8641,7 +8641,7 @@ export const STATES: State[] = [
       const [v, p] = await Promise.all(['varieties', 'producers'].map((b) => page.locator(`[data-board="${b}"]`).boundingBox()));
       if (Math.abs(v!.y - p!.y) <= 1) expect(Math.abs(v!.height - p!.height)).toBeLessThanOrEqual(1); // side by side: level and as tall
     } },
-  { name: 'insights-chart-link', path: () => '/stats?tab=leaderboards&range=all',
+  { name: 'insights-chart-link', path: () => u('/stats?tab=leaderboards&range=all'),
     act: async (page) => {
       // A heading's link carries chart=<id> and the hash; a click puts both in the address bar without a reload.
       const gap = () => anchorGap(page, 'leaderboard-origins');
@@ -8664,11 +8664,11 @@ export const STATES: State[] = [
       expect(page.url()).toBe(url);
       await expect.poll(gap).toBeGreaterThanOrEqual(-1);
       expect(await gap()).toBeLessThanOrEqual(16);
-      await gotoReady(page, '/stats?tab=leaderboards&range=all&chart=leaderboard-origins');
+      await gotoReady(page, u('/stats?tab=leaderboards&range=all&chart=leaderboard-origins'));
       await expect.poll(gap).toBeGreaterThanOrEqual(-1);
       expect(await gap()).toBeLessThanOrEqual(16);
       // Any other view change (Rank by here) drops chart= as well.
-      await gotoReady(page, '/stats?tab=leaderboards&range=all&chart=leaderboard-roast');
+      await gotoReady(page, u('/stats?tab=leaderboards&range=all&chart=leaderboard-roast'));
       await page.getByRole('combobox', { name: 'Rank by' }).selectOption('brews');
       await expect(page).toHaveURL(/rank=brews/);
       expect(page.url()).not.toContain('chart=');
@@ -8681,7 +8681,7 @@ export const STATES: State[] = [
     } },
   // Jump-to chips on every tab with 3+ sections (milestones has its own ruler; sweet spots has only two sections).
   ...['overview', 'habits', 'consumption', 'records', 'insights', 'brewing', 'water', 'gear', 'milestones', 'sweetspots'].map((tab) => ({
-    name: `insights-jump-${tab}`, viewports: tab === 'milestones' || tab === 'sweetspots' ? 'two' : 'all', path: () => `/stats?tab=${tab}&range=all`,
+    name: `insights-jump-${tab}`, viewports: tab === 'milestones' || tab === 'sweetspots' ? 'two' : 'all', path: () => u(`/stats?tab=${tab}&range=all`),
     act: async (page: Page) => {
       const links = page.locator('.board-jump a');
       if (tab === 'milestones' || tab === 'sweetspots') return void (await expect(links).toHaveCount(0));
@@ -8705,7 +8705,7 @@ export const STATES: State[] = [
     }
   })),
   // Lowest first (spec Task 4): the switch is one box, pressed or not, in List or Over time.
-  { name: 'insights-board-low', path: () => '/stats?tab=leaderboards&range=all&rank=brews&low=roasters,varieties,water',
+  { name: 'insights-board-low', path: () => u('/stats?tab=leaderboards&range=all&rank=brews&low=roasters,varieties,water'),
     act: async (page) => {
       // The switch's box relative to its card (right and top edges), width and height.
       const box = (b: string) => page.locator(`[data-board="${b}"]`).evaluate((card) => {
@@ -8731,7 +8731,7 @@ export const STATES: State[] = [
       await expect(page.locator('[data-board="producers"] .chart-note', { hasText: 'one bag' })).toHaveCount(0);
       await expectEqualBoardHeights(page);
     } },
-  { name: 'insights-board-low-toggle', path: () => '/stats?tab=leaderboards&range=all',
+  { name: 'insights-board-low-toggle', path: () => u('/stats?tab=leaderboards&range=all'),
     act: async (page) => {
       const fetched: string[] = [];
       page.on('request', (r) => { if (r.url().includes('__data.json')) fetched.push(r.url()); });
@@ -8747,7 +8747,7 @@ export const STATES: State[] = [
       expect(await box()).toEqual(before);
       expect(fetched).toEqual([]);
     } },
-  { name: 'insights-board-low-compare', path: () => '/stats?tab=leaderboards&range=1m&compare=1&low=roasters,coffees',
+  { name: 'insights-board-low-compare', path: () => u('/stats?tab=leaderboards&range=1m&compare=1&low=roasters,coffees'),
     act: async (page) => {
       const rows = page.locator('[data-board="roasters"] .board-row:not(.placeholder)');
       await expect(rows.first()).toBeVisible();
@@ -8765,14 +8765,14 @@ export const STATES: State[] = [
       expect(shared.length).toBeGreaterThan(0);
       expect(shared.some((k) => low[k] !== high[k])).toBe(true);
     } },
-  { name: 'insights-board-low-rank-prune', path: () => '/stats?tab=leaderboards&range=all&rank=brews&low=roasters,dripper',
+  { name: 'insights-board-low-rank-prune', path: () => u('/stats?tab=leaderboards&range=all&rank=brews&low=roasters,dripper'),
     act: async (page) => {
       await page.getByLabel('Rank by').selectOption('spend');
       // Dripper can't rank by spend: its Lowest first is dropped with it (like open), Roasters keeps its own.
       await expect(page).toHaveURL(/[?&]low=roasters(&|$)/);
       await expect(page.locator('[data-board="roasters"] .low-switch')).toHaveAttribute('aria-pressed', 'true');
     } },
-  { name: 'insights-board-low-time', path: () => '/stats?tab=leaderboards&range=all&views=water-time&low=water',
+  { name: 'insights-board-low-time', path: () => u('/stats?tab=leaderboards&range=all&views=water-time&low=water'),
     act: async (page) => {
       const card = page.locator('[data-board="water"]');
       await expect(card.locator('canvas')).toBeVisible();
@@ -8784,7 +8784,7 @@ export const STATES: State[] = [
       await expect(card.locator('canvas')).toHaveCount(0);
       expect(await box()).toEqual(inTime);
     } },
-  { name: 'insights-board-time', path: () => '/stats?tab=leaderboards&range=12m&views=dripper-time',
+  { name: 'insights-board-time', path: () => u('/stats?tab=leaderboards&range=12m&views=dripper-time'),
     act: async (page) => {
       const card = page.locator('.board[data-board=dripper]');
       await expect(card.getByRole('button', { name: 'Over time', pressed: true })).toBeVisible();
@@ -8797,7 +8797,7 @@ export const STATES: State[] = [
       expect(Math.abs(wide - (await w()))).toBeLessThanOrEqual(1);
       await expectGridRowsFull(page, '.board-band:has(.board[data-board=dripper])', true);
     } },
-  { name: 'insights-board-expand', path: () => '/stats?tab=leaderboards&range=12m&views=roast-time',
+  { name: 'insights-board-expand', path: () => u('/stats?tab=leaderboards&range=12m&views=roast-time'),
     act: async (page) => {
       const card = page.locator('.board[data-board=roast]');
       const widths = () => page.locator('.board-band:has(.board[data-board=roast]) > .board').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().width)));
@@ -8827,7 +8827,7 @@ export const STATES: State[] = [
       await expect.poll(widths).toEqual(before);
       await expect.poll(sharp).toBe(true); // the canvas redraws after its card shrinks (a resize mid-animation once never applied, #40)
     } },
-  { name: 'insights-board-dashed-gaps', viewports: 'two', path: () => '/stats?tab=leaderboards&range=1m&rank=brews&views=roast-time,water-time,dripper-time,filter-time,grinder-time,process-time',
+  { name: 'insights-board-dashed-gaps', viewports: 'two', path: () => u('/stats?tab=leaderboards&range=1m&rank=brews&views=roast-time,water-time,dripper-time,filter-time,grinder-time,process-time'),
     act: async (page) => {
       // Brews / Grams / Spend plot a no-data period as 0: no dashes, no note. Ratings bridge it with a dashed segment and say so.
       await expect(page.locator('.board canvas').first()).toBeVisible();
@@ -8836,7 +8836,7 @@ export const STATES: State[] = [
       await expect(page.locator('.board .chart-note').filter({ hasText: /Dashed: \w+s with no data/ }).first()).toBeVisible();
     } },
   // range=6m, not all: all now spans the seed's prior year, so the chart goes monthly and the new drippers' gaps vanish.
-  { name: 'insights-board-time-size', path: () => '/stats?tab=leaderboards&range=6m&avg=raw',
+  { name: 'insights-board-time-size', path: () => u('/stats?tab=leaderboards&range=6m&avg=raw'),
     act: async (page) => {
       // Show all's smooth scroll (bottomInView) can still be moving the page when Show top is clicked, so under load the
       // click lands off the button and is lost (#173). Reduced motion makes that scroll instant.
@@ -8873,7 +8873,7 @@ export const STATES: State[] = [
       await expect.poll(lines).toBe('5');
       await expect.poll(heights).toEqual(list);
     } },
-  { name: 'insights-board-time-beside-open', path: () => '/stats?tab=leaderboards&range=all&avg=raw&views=grinder-time&open=dripper',
+  { name: 'insights-board-time-beside-open', path: () => u('/stats?tab=leaderboards&range=all&avg=raw&views=grinder-time&open=dripper'),
     act: async (page) => {
       // Only a List card grows (by its own Show all): an Over time card in the same row keeps its normal height.
       const h = (b: string) => page.locator(`.board[data-board=${b}]`).evaluate((e) => Math.round(e.getBoundingClientRect().height));
@@ -8889,7 +8889,7 @@ export const STATES: State[] = [
       expect(Math.abs((await h('grinder')) - time)).toBeLessThanOrEqual(1);
       expect(Math.abs((await h('filter')) - plain)).toBeLessThanOrEqual(1);
     } },
-  { name: 'insights-board-open-independent', viewports: 'two', path: () => '/stats?tab=leaderboards&range=all&avg=raw',
+  { name: 'insights-board-open-independent', viewports: 'two', path: () => u('/stats?tab=leaderboards&range=all&avg=raw'),
     act: async (page) => {
       // Each board's Show all is its own: opening one never closes another, in any order, and it survives a reload.
       await page.emulateMedia({ reducedMotion: 'reduce' }); // back-to-back clicks: no smooth scroll to land mid-way (#173)
@@ -8911,7 +8911,7 @@ export const STATES: State[] = [
       await btn('coffees', /^Show top/).click();
       await expect(page).not.toHaveURL(/open=/);
     } },
-  { name: 'insights-board-no-rerender', viewports: 'two', path: () => '/stats?tab=leaderboards&range=all&avg=raw&views=grinder-time,process-time',
+  { name: 'insights-board-no-rerender', viewports: 'two', path: () => u('/stats?tab=leaderboards&range=all&avg=raw&views=grinder-time,process-time'),
     act: async (page) => {
       // Show all and the expand toggle are view-only: no data request, and the other tiles' charts are not rebuilt (a rebuilt
       // chart re-runs its animation, which rewrites data-dashed-segments; the marker below is cleared first).
@@ -8939,7 +8939,7 @@ export const STATES: State[] = [
       await dripper.getByRole('button', { name: /^Show top/ }).click();
       await expect(page).not.toHaveURL(/open=/);
     } },
-  { name: 'insights-board-views-url', viewports: 'two', path: () => '/stats?tab=leaderboards&range=all',
+  { name: 'insights-board-views-url', viewports: 'two', path: () => u('/stats?tab=leaderboards&range=all'),
     act: async (page) => {
       // The view is URL state: absent = List, a pick shows in the URL and survives a reload, List drops it again.
       const card = () => page.locator('.board[data-board=roast]');
@@ -8955,10 +8955,10 @@ export const STATES: State[] = [
       await card().getByRole('button', { name: 'List' }).click();
       await expect(page).not.toHaveURL(/views=/);
     } },
-  { name: 'insights-leaderboards-sticky', path: () => '/stats?tab=leaderboards', act: (page) => expectStickyBar(page, page.locator('.filter-bar')) },
+  { name: 'insights-leaderboards-sticky', path: () => u('/stats?tab=leaderboards'), act: (page) => expectStickyBar(page, page.locator('.filter-bar')) },
   {
     name: 'insights-leaderboards-spend-compare',
-    path: () => '/stats?tab=leaderboards&rank=spend&range=12m&compare=1',
+    path: () => u('/stats?tab=leaderboards&rank=spend&range=12m&compare=1'),
     act: async (page) => {
       await expectEmptyGearCards(page);
       await expect(page.locator('.board .move').first()).toBeVisible();
@@ -8968,14 +8968,14 @@ export const STATES: State[] = [
   {
     // $/g rows carry the spend and grams behind it, still one line high.
     name: 'insights-leaderboards-ppg',
-    path: () => '/stats?tab=leaderboards&rank=ppg',
+    path: () => u('/stats?tab=leaderboards&rank=ppg'),
     act: async (page) => {
       for (const b of ['roasters', 'coffees'])
         await expect(page.locator(`.board[data-board="${b}"] .board-row small`).first()).toHaveText(/bags? · \$[\d,.]+ · [\d.]+k?g$/);
       await expectEqualBoardHeights(page);
     }
   },
-  { name: 'insights-leaderboards-like', path: () => '/stats?tab=leaderboards&rank=like&range=all',
+  { name: 'insights-leaderboards-like', path: () => u('/stats?tab=leaderboards&rank=like&range=all'),
     act: async (page) => {
       await expect(page.locator('[data-board="coffees"] .board-row:not(.placeholder)').first()).toBeVisible();
       await expect(page.locator('.like-note')).toHaveText("vs like coffees ranks coffees and roasters only. Decaf is compared with decaf, caffeinated with caffeinated. A roaster is compared with other roasters' coffees. Coffees with too few like coffees to compare, or under 4 rated brews, are left out.");
@@ -8995,7 +8995,7 @@ export const STATES: State[] = [
         expect(Math.abs(a.height - c.height)).toBeLessThanOrEqual(1);
       }
     } },
-  { name: 'insights-like-lines', path: () => '/stats?tab=leaderboards&range=all',
+  { name: 'insights-like-lines', path: () => u('/stats?tab=leaderboards&range=all'),
     act: async (page) => {
       const line = page.locator('[data-board="coffees"] .like-line').first();
       await expect(line).toHaveText(/^([+−]\d\.\d|0\.0) vs .+ coffees/);
@@ -9014,7 +9014,7 @@ export const STATES: State[] = [
       await expectDeltaInk(page);
     } },
   // Gate P4: the line shows under every rank but like; spend ranks bags, so it shows there too.
-  { name: 'insights-like-lines-brews', viewports: 'two', path: () => '/stats?tab=leaderboards&rank=brews&range=all',
+  { name: 'insights-like-lines-brews', viewports: 'two', path: () => u('/stats?tab=leaderboards&rank=brews&range=all'),
     act: async (page) => {
       await expect(page.locator('[data-board="coffees"] .like-line').first()).toHaveText(/^([+−]\d\.\d|0\.0) vs .+ coffees/);
       await page.getByLabel('Rank by').selectOption('spend');
@@ -9022,7 +9022,7 @@ export const STATES: State[] = [
     } },
   // Gate P4: a cut like line opens its full text (the shared FloatTip) on tap, hover and keyboard focus/Enter (the line
   // is narrowed so every viewport has one cut); one tip at a time; a whole line's tap goes on to the row's link.
-  { name: 'insights-like-line-tip', path: () => '/stats?tab=leaderboards&range=all',
+  { name: 'insights-like-line-tip', path: () => u('/stats?tab=leaderboards&range=all'),
     act: async (page) => {
       const lines = page.locator('[data-board="coffees"] .like-line');
       const tip = page.locator('.float-tip');
@@ -9045,7 +9045,7 @@ export const STATES: State[] = [
     } },
   // Gate P4: zero-centred bars: a positive gap grows right of the middle, a negative one left, in its delta color.
   // Signed values in a tip are inked by sign like the row's (round 2): the like board's value tip carries its gap.
-  { name: 'insights-leaderboards-like-tip', viewports: 'two', path: () => '/stats?tab=leaderboards&rank=like&range=all',
+  { name: 'insights-leaderboards-like-tip', viewports: 'two', path: () => u('/stats?tab=leaderboards&rank=like&range=all'),
     act: async (page) => {
       await page.locator('[data-board="roasters"] .val .text-tip').first().click();
       const tip = page.locator('.float-tip');
@@ -9056,13 +9056,13 @@ export const STATES: State[] = [
       await expect(gap.locator('.ink-better, .ink-worse')).toHaveCount(1);
     } },
   // Totals' values are the same color as the other tiles' (they were the accent brown).
-  { name: 'insights-totals-value-color', viewports: 'two', path: () => '/stats?range=all',
+  { name: 'insights-totals-value-color', viewports: 'two', path: () => u('/stats?range=all'),
     act: async (page) => {
       const color = (panel: string) => page.locator('section.chart-panel', { has: page.getByRole('heading', { name: panel, exact: true }) }).locator('.stat-value').first().evaluate((e) => getComputedStyle(e).color);
       expect(await color('Totals')).toBe(await color('Averages'));
     } },
   // Show all / Show fewer on a board and on a Water pair end clear of Back to top too.
-  { name: 'insights-leaderboards-show-all-clear', path: () => '/stats?tab=leaderboards&range=all',
+  { name: 'insights-leaderboards-show-all-clear', path: () => u('/stats?tab=leaderboards&range=all'),
     act: async (page) => {
       await page.emulateMedia({ reducedMotion: 'reduce' });
       const btn = page.locator('.board-foot button').first();
@@ -9072,7 +9072,7 @@ export const STATES: State[] = [
       await expect(page).toHaveURL(/open=/);
       await expectClearOfBackToTop(page, page.locator('.board.open .board-foot button'));
     } },
-  { name: 'insights-water-show-all-clear', path: () => '/stats?tab=water',
+  { name: 'insights-water-show-all-clear', path: () => u('/stats?tab=water'),
     act: async (page) => {
       await page.emulateMedia({ reducedMotion: 'reduce' });
       const btn = page.locator('.pair-more').first();
@@ -9082,7 +9082,7 @@ export const STATES: State[] = [
       await expect(page).toHaveURL(/pairs=/);
       await expectClearOfBackToTop(page, page.locator('.pair-more').first());
     } },
-  { name: 'insights-leaderboards-like-open', path: () => '/stats?tab=leaderboards&rank=like&range=all&open=coffees',
+  { name: 'insights-leaderboards-like-open', path: () => u('/stats?tab=leaderboards&rank=like&range=all&open=coffees'),
     act: async (page) => {
       const bars = await page.locator('[data-board="coffees"] .board-row:not(.placeholder)').evaluateAll((rows) => rows.map((r) => {
         const b = getComputedStyle(r, '::before'), w = r.getBoundingClientRect().width;
@@ -9096,7 +9096,7 @@ export const STATES: State[] = [
     } },
   {
     name: 'insights-leaderboards-open',
-    path: () => '/stats?tab=leaderboards&rank=spend&open=coffees',
+    path: () => u('/stats?tab=leaderboards&rank=spend&open=coffees'),
     act: async (page) => {
       const coffees = page.locator('.board[data-board="coffees"]');
       await expect(coffees).toHaveClass(/open/);
@@ -9105,7 +9105,7 @@ export const STATES: State[] = [
       await expectEqualBoardHeights(page);
     }
   },
-  { name: 'insights-records', path: () => '/stats?tab=records',
+  { name: 'insights-records', path: () => u('/stats?tab=records'),
     act: async (page) => {
       for (const h of ['Taste', 'Volume', 'Freshness & lifetime', 'Money', 'Brew extremes', 'Not quite your cup'])
         await expect(page.getByRole('heading', { name: h })).toBeVisible();
@@ -9118,7 +9118,7 @@ export const STATES: State[] = [
       }));
       expect(off).toEqual([]);
     } },
-  { name: 'insights-records-origin', path: () => '/stats?tab=records&range=all',
+  { name: 'insights-records-origin', path: () => u('/stats?tab=records&range=all'),
     act: async (page) => {
       for (const k of ['favoriteVariety', 'favoriteProducer', 'mostVariety', 'mostProducer', 'leastVariety', 'leastProducer', 'leastBrewedVariety', 'leastBrewedProducer'])
         await expect(page.locator(`#record-${k}`)).toBeVisible();
@@ -9129,13 +9129,13 @@ export const STATES: State[] = [
       await expect(page).toHaveURL(/low=varieties/);
       await expect(page.locator('#leaderboard-varieties')).toBeVisible();
     } },
-  { name: 'insights-records-decaf', path: () => '/stats?tab=records&range=all&caffeine=decaf',
+  { name: 'insights-records-decaf', path: () => u('/stats?tab=records&range=all&caffeine=decaf'),
     act: async (page) => {
       // Caffeine is page-wide now (the Coffees panel): an explicit Decaf shows as a chip.
       await expect(page.locator('.coffee-chips .filter-chip')).toHaveText([/^Decaf/]);
       await expectGridRowsFull(page, '.record-grid');
     } },
-  { name: 'insights-records-top50', viewports: 'two', path: () => '/stats?tab=records&range=all&top=50',
+  { name: 'insights-records-top50', viewports: 'two', path: () => u('/stats?tab=records&range=all&top=50'),
     act: async (page) => {
       const foot = page.locator('#records-top-brews ~ .top-foot');
       await expect(foot.getByRole('button', { name: 'Show less' })).toBeVisible();
@@ -9144,13 +9144,13 @@ export const STATES: State[] = [
       await foot.getByRole('button', { name: 'Show less' }).click();
       await expect(page).toHaveURL(/top=20/);
     } },
-  { name: 'insights-records-topc20', viewports: 'two', path: () => '/stats?tab=records&range=all&topc=20',
+  { name: 'insights-records-topc20', viewports: 'two', path: () => u('/stats?tab=records&range=all&topc=20'),
     act: async (page) => {
       // The seed has under 11 coffees with 3+ ratings: the list shows them all, with no controls.
       await expect(page.locator('#records-top-coffees')).toBeVisible();
       await expect(page.locator('#records-top-coffees + ol li').first()).toBeVisible();
     } },
-  { name: 'insights-records-tile-link', path: () => '/stats?tab=records&range=all',
+  { name: 'insights-records-tile-link', path: () => u('/stats?tab=records&range=all'),
     act: async (page) => {
       // A tile's caption links with its own id as chart (case kept) and as the hash; a click lands it under the bar.
       const a = page.locator('#record-nightOwl a.caption-link');
@@ -9161,13 +9161,13 @@ export const STATES: State[] = [
       await expect.poll(gap).toBeGreaterThanOrEqual(-1);
       expect(await gap()).toBeLessThanOrEqual(16);
       // A load with only chart= (no hash) lands it too, and the tile previews under its own title.
-      await gotoReady(page, '/stats?tab=records&range=all&chart=record-nightOwl');
+      await gotoReady(page, u('/stats?tab=records&range=all&chart=record-nightOwl'));
       await expect.poll(gap).toBeGreaterThanOrEqual(-1);
       expect(await gap()).toBeLessThanOrEqual(16);
       const label = ((await page.locator('#record-nightOwl .stat-label').textContent()) ?? '').replace(/\s*·.*$/s, '').trim();
-      expect((await previewTags(page, '/stats?tab=records&range=all&chart=record-nightOwl'))['og:title']).toBe(`Stats: ${label}`);
+      expect((await previewTags(page, u('/stats?tab=records&range=all&chart=record-nightOwl')))['og:title']).toBe(`Stats: ${label}`);
     } },
-  { name: 'insights-records-anchor', path: () => '/stats?tab=records#record-nightOwl',
+  { name: 'insights-records-anchor', path: () => u('/stats?tab=records#record-nightOwl'),
     act: async (page) => {
       // The tile's top lands just under the sticky filter bar; a filter change keeps the hash.
       const gap = async () => (await page.evaluate(() => document.getElementById('record-nightOwl')!.getBoundingClientRect().top)) - (await pinnedBottomOf(page));
@@ -9182,7 +9182,7 @@ export const STATES: State[] = [
   // A heading's text still only updates the address bar; its link icon copies the link's full URL (filters and
   // #anchor) with a "Link copied" toast. Tile captions only follow their link. The icon shows on hover (desktop)
   // and always on touch.
-  { name: 'insights-copy-link', viewports: 'two', path: () => '/stats?tab=overview&range=all',
+  { name: 'insights-copy-link', viewports: 'two', path: () => u('/stats?tab=overview&range=all'),
     act: async (page) => {
       await page.evaluate(() => {
         const w = window as unknown as { copies: string[] };
@@ -9210,10 +9210,10 @@ export const STATES: State[] = [
       await (touch ? icon.tap() : icon.click());
       await expect(toast).toBeVisible();
       expect(await copies()).toEqual([urlBefore]);
-      expect(urlBefore).toMatch(new RegExp(`^${origin}/stats\\?(?=.*range=all)(?=.*chart=overview-recent).*#overview-recent$`));
+      expect(urlBefore).toMatch(new RegExp(`^${origin}/users/tester/stats\\?(?=.*range=all)(?=.*chart=overview-recent).*#overview-recent$`));
       expect(page.url(), 'the icon leaves the address bar alone').toBe(urlBefore);
     } },
-  { name: 'insights-overview-anchor', path: () => '/stats?tab=overview#overview-avg-brew-time',
+  { name: 'insights-overview-anchor', path: () => u('/stats?tab=overview#overview-avg-brew-time'),
     act: async (page) => {
       // The caption links to its tile; loading the hash puts the tile's top just under the sticky bar.
       await expect(page.locator('#overview-avg-brew-time a.caption-link')).toHaveAttribute('href', '#overview-avg-brew-time');
@@ -9221,7 +9221,7 @@ export const STATES: State[] = [
       await expect.poll(gap).toBeGreaterThanOrEqual(0);
       expect(await gap()).toBeLessThanOrEqual(16);
     } },
-  { name: 'insights-habits-anchor', path: () => '/stats?tab=habits#habits-current-streak',
+  { name: 'insights-habits-anchor', path: () => u('/stats?tab=habits#habits-current-streak'),
     act: async (page) => {
       // The caption links to its tile; loading the hash puts the tile's top just under the sticky bar.
       await expect(page.locator('#habits-current-streak a.caption-link')).toHaveAttribute('href', '#habits-current-streak');
@@ -9229,7 +9229,7 @@ export const STATES: State[] = [
       await expect.poll(gap).toBeGreaterThanOrEqual(0);
       expect(await gap()).toBeLessThanOrEqual(16);
     } },
-  { name: 'insights-consumption-anchor', path: () => '/stats?tab=consumption#consumption-brewed',
+  { name: 'insights-consumption-anchor', path: () => u('/stats?tab=consumption#consumption-brewed'),
     act: async (page) => {
       // The caption links to its tile; loading the hash puts the tile's top just under the sticky bar.
       await expect(page.locator('#consumption-brewed a.caption-link')).toHaveAttribute('href', '#consumption-brewed');
@@ -9237,7 +9237,7 @@ export const STATES: State[] = [
       await expect.poll(gap).toBeGreaterThanOrEqual(0);
       expect(await gap()).toBeLessThanOrEqual(16);
     } },
-  { name: 'insights-consumption-chart-bought-anchor', path: () => '/stats?tab=consumption#consumption-chart-bought',
+  { name: 'insights-consumption-chart-bought-anchor', path: () => u('/stats?tab=consumption#consumption-chart-bought'),
     act: async (page) => {
       // The heading links to itself; loading the hash puts it just under the sticky bar.
       await expect(page.locator('#consumption-chart-bought a')).toHaveAttribute('href', /chart=consumption-chart-bought.*#consumption-chart-bought$/);
@@ -9245,7 +9245,7 @@ export const STATES: State[] = [
       await expect.poll(gap).toBeGreaterThanOrEqual(0);
       expect(await gap()).toBeLessThanOrEqual(16);
     } },
-  { name: 'insights-consumption-chart-on-hand-anchor', path: () => '/stats?tab=consumption#consumption-chart-on-hand',
+  { name: 'insights-consumption-chart-on-hand-anchor', path: () => u('/stats?tab=consumption#consumption-chart-on-hand'),
     act: async (page) => {
       // The heading links to itself; loading the hash puts it just under the sticky bar.
       await expect(page.locator('#consumption-chart-on-hand a')).toHaveAttribute('href', /chart=consumption-chart-on-hand.*#consumption-chart-on-hand$/);
@@ -9253,10 +9253,10 @@ export const STATES: State[] = [
       await expect.poll(gap).toBeGreaterThanOrEqual(0);
       expect(await gap()).toBeLessThanOrEqual(16);
     } },
-  { name: 'insights-records-soup', viewports: 'two', path: () => '/stats?tab=records&brewer=soup',
+  { name: 'insights-records-soup', viewports: 'two', path: () => u('/stats?tab=records&brewer=soup'),
     act: async (page) => expect(page.getByRole('button', { name: 'Soup', pressed: true })).toBeVisible() },
-  { name: 'insights-records-compare', path: () => '/stats?tab=records&range=1w&compare=1' },
-  { name: 'insights-records-all-ratings', viewports: 'two', path: () => '/stats?tab=records&ratings=all',
+  { name: 'insights-records-compare', path: () => u('/stats?tab=records&range=1w&compare=1') },
+  { name: 'insights-records-all-ratings', viewports: 'two', path: () => u('/stats?tab=records&ratings=all'),
     act: async (page) => {
       await page.locator('.record-ties').first().click(); // tie tip opens on tap
       await expect(page.locator('.mode-tip:popover-open')).toBeVisible();
@@ -9265,7 +9265,7 @@ export const STATES: State[] = [
   // exact shares rounded up once overflowed into 5+1. A fractional main padding makes the row fractional.
   {
     name: 'insights-fit-fractional',
-    path: () => '/stats?range=all',
+    path: () => u('/stats?range=all'),
     act: async (page) => {
       const rows = () => page.locator('.fit').evaluateAll((fs) => fs.map((f) => {
         const tops = new Map<number, number>();
@@ -9287,7 +9287,7 @@ export const STATES: State[] = [
   // Previous / Next end every tab in menu order. Scrolled, desktop pins only the controls (the title scrolls away).
   {
     name: 'insights-sections',
-    path: () => '/stats?range=all&tab=habits',
+    path: () => u('/stats?range=all&tab=habits'),
     act: async (page) => {
       const sub = page.locator('.page-subtitle');
       await expect(sub).toHaveText('Habits');
@@ -9295,8 +9295,8 @@ export const STATES: State[] = [
       await expect(sub).toHaveText('Records');
       // The subtitle switches on tap (#206); the URL follows once the data arrives.
       await expect(page).toHaveURL(/[?&]tab=records(&|$)/);
-      const u = new URL(page.url());
-      expect([u.searchParams.get('tab'), u.searchParams.get('range')]).toEqual(['records', 'all']);
+      const l = new URL(page.url());
+      expect([l.searchParams.get('tab'), l.searchParams.get('range')]).toEqual(['records', 'all']);
       const pager = page.locator('nav.tab-pager');
       await expect(pager.locator('.prev')).toContainText('Spend');
       await pager.locator('.next').scrollIntoViewIfNeeded();
@@ -9306,7 +9306,7 @@ export const STATES: State[] = [
       await expect(page).toHaveURL(/[?&]tab=milestones(&|$)/);
       await expect.poll(() => page.evaluate(() => scrollY), 'Next opens the new tab at its top').toBe(0);
       await expect(pager.locator('.prev')).toContainText('Records');
-      await gotoReady(page, '/stats?range=all');
+      await gotoReady(page, u('/stats?range=all'));
       await expect(pager.locator('.prev')).toHaveCount(0);
       await expect(sub).toHaveText('Overview');
       if (!isPhone(page)) {
@@ -9317,7 +9317,7 @@ export const STATES: State[] = [
   },
   // A feed shorter than the full side ruler caps it to the feed: it never sticks out below (M10). A window
   // taller than the week's feed makes it short whatever the data; checked at w1280 (the side ruler).
-  { name: 'insights-milestones-short', viewports: 'two', path: () => '/stats?tab=milestones&range=1w',
+  { name: 'insights-milestones-short', viewports: 'two', path: () => u('/stats?tab=milestones&range=1w'),
     act: async (page) => {
       if (page.viewportSize()!.width !== 1280) return;
       const feed = page.locator('.feed'), ruler = page.locator('nav.ruler');
@@ -9330,7 +9330,7 @@ export const STATES: State[] = [
       await page.setViewportSize({ width: 1280, height: 800 });
     }
   },
-  { name: 'insights-milestones', path: () => '/stats?tab=milestones&range=all',
+  { name: 'insights-milestones', path: () => u('/stats?tab=milestones&range=all'),
     act: async (page) => {
       await expect(page.locator('.milestone-feed li').first()).toBeVisible();
       await expect(page.locator('.people-switch')).toHaveCount(0);
@@ -9485,13 +9485,13 @@ export const STATES: State[] = [
         expect(await touch([[10, 2], [40, 3]], 'pointerup')).toBeGreaterThan(0); // a sideways drag scrubs
       }
     } },
-  { name: 'insights-milestones-month-link', path: () => '/stats?tab=milestones&range=all',
+  { name: 'insights-milestones-month-link', path: () => u('/stats?tab=milestones&range=all'),
     act: async (page) => {
       // A month header's #anchor lands it under the sticky bars, and survives a filter change (M9).
       const id = (await page.locator('.feed .month').nth(1).getAttribute('id'))!;
       // about:blank first: a real load, so the page's own on-load hash scroll runs (not a same-page jump).
       await page.goto('about:blank');
-      await page.goto(`/stats?tab=milestones&range=all#${id}`);
+      await page.goto(u(`/stats?tab=milestones&range=all#${id}`));
       const head = page.locator(`[id="${id}"]`);
       await expect(head).toBeInViewport();
       await expect(head.locator('a')).toHaveAttribute('href', new RegExp(`chart=${id}#${id}$`));
@@ -9513,19 +9513,19 @@ export const STATES: State[] = [
       // A month outside the period: no error, the page stays at the top.
       const errors: string[] = [];
       page.on('pageerror', (e) => errors.push(e.message));
-      await page.goto('/stats?tab=milestones&range=1w#m-2000-01');
+      await page.goto(u('/stats?tab=milestones&range=1w#m-2000-01'));
       await expect(page.locator('nav.ruler, .hl-empty').first()).toBeVisible();
       expect(await page.evaluate(() => scrollY)).toBe(0);
       expect(errors).toEqual([]);
       // A tile's caption links its own anchor, which lands the tile under the sticky bar (M12).
-      await page.goto('/stats?tab=milestones&range=all#milestones-total-brews');
+      await page.goto(u('/stats?tab=milestones&range=all#milestones-total-brews'));
       const tile = page.locator('#milestones-total-brews');
       await expect(tile.locator('.caption-link')).toHaveAttribute('href', '#milestones-total-brews');
       await below(tile, 40);
     } },
-  { name: 'insights-milestones-firsts', path: () => '/stats?tab=milestones&range=all&kinds=firsts' },
-  { name: 'insights-milestones-compare', path: () => '/stats?tab=milestones&range=1w&compare=1' },
-  { name: 'insights-sweetspots', path: () => '/stats?tab=sweetspots',
+  { name: 'insights-milestones-firsts', path: () => u('/stats?tab=milestones&range=all&kinds=firsts') },
+  { name: 'insights-milestones-compare', path: () => u('/stats?tab=milestones&range=1w&compare=1') },
+  { name: 'insights-sweetspots', path: () => u('/stats?tab=sweetspots'),
     act: async (page) => {
       await expect(page.locator('.spot-card')).not.toHaveCount(0);
       await expect(page.getByText(/^Matching: \d+ bags, \d+ brews$/)).toBeVisible();
@@ -9595,16 +9595,16 @@ export const STATES: State[] = [
       // S-grind: the Grind card spans every setting brewed, lowest to highest, no-match ones too: the same
       // bands as Brewing's Grind chart (same period, ratings and grinder, no filters).
       const spotBands = (await page.locator('#spot-grind .spot-chart').getAttribute('aria-label'))!.split('; ').map((t) => t.split(' · ')[0]);
-      await gotoReady(page, '/stats?tab=brewing');
+      await gotoReady(page, u('/stats?tab=brewing'));
       const titles: string[] = [];
       for (const row of await page.locator('[data-section="brewing-grind"] .bar-row').all()) {
         await row.locator('.bar-label').click();
         titles.push((await page.locator('[data-section="brewing-grind"] .cell-tip .tip-title').first().textContent())!.trim());
       }
       expect(spotBands).toEqual(titles);
-      await gotoReady(page, '/stats?tab=sweetspots');
+      await gotoReady(page, u('/stats?tab=sweetspots'));
     } },
-  { name: 'insights-sweetspots-bag', path: (s) => `/stats?tab=sweetspots&bag=${s.slugs.linked}&roast=Light&process=Washed`,
+  { name: 'insights-sweetspots-bag', path: (s) => u(`/stats?tab=sweetspots&bag=${s.slugs.linked}&roast=Light&process=Washed`),
     act: async (page) => {
       // The bag's Roast level and Process are page-wide filters now: chips under the bar.
       await expect(page.locator('.coffee-chips .filter-chip')).toHaveText([/Light/, /Washed/]);
@@ -9617,7 +9617,7 @@ export const STATES: State[] = [
       });
       expect(cols).toBe(true);
     } },
-  { name: 'insights-sweetspots-filters', viewports: 'two', path: () => '/stats?tab=sweetspots&roast=Ultralight&process=Natural&origin=Ethiopia&roaster=Lab%20Roasters',
+  { name: 'insights-sweetspots-filters', viewports: 'two', path: () => u('/stats?tab=sweetspots&roast=Ultralight&process=Natural&origin=Ethiopia&roaster=Lab%20Roasters'),
     act: async (page) => {
       // The Coffees fields live only in the Coffees panel (ui-rules 6): Sweet spots keeps Bag (and Grinder).
       await expect(page.locator('.coffee-chips .filter-chip')).toHaveText([/Ultralight/, /Natural/, /Ethiopia/, /Lab Roasters/]);
@@ -9625,7 +9625,7 @@ export const STATES: State[] = [
       await expect(page.getByRole('button', { name: 'Reset picker' })).toHaveCount(0);
     } },
   // Gate P4: Brews until dialed in by roast level and by process, beside each other from 900px; whole group names.
-  { name: 'insights-brewing-settle', path: () => '/stats?tab=brewing&range=all#brewing-settle-roast',
+  { name: 'insights-brewing-settle', path: () => u('/stats?tab=brewing&range=all#brewing-settle-roast'),
     act: async (page) => {
       const cards = page.locator('[data-section^="brewing-settle-"]');
       await expect(cards.first()).toBeVisible();
@@ -9652,7 +9652,7 @@ export const STATES: State[] = [
       }
     } },
   // Gate P4: "Leaning 20+ g" reads as one phrase in one size; a tier-3 card reads "Not enough data".
-  { name: 'insights-sweetspots-words', path: () => '/stats?tab=sweetspots&range=all',
+  { name: 'insights-sweetspots-words', path: () => u('/stats?tab=sweetspots&range=all'),
     act: async (page) => {
       const cards = await page.locator('.spot-card').evaluateAll((cs) => cs.map((c) => ({
         value: c.querySelector('.hl-value')!.textContent!, small: !!c.querySelector('.hl-value small'), ev: c.querySelector('.evidence')?.textContent ?? ''
@@ -9690,7 +9690,7 @@ export const STATES: State[] = [
     // No card-level popover on Sweet spots (user, 2026-10-18): a click on a card's empty space opens nothing; a card
     // that tightened (a cut or hidden line) has its full text on its value, a text tip.
     name: 'insights-sweetspots-no-card-popover', viewports: 'two',
-    path: () => '/stats?tab=sweetspots',
+    path: () => u('/stats?tab=sweetspots'),
     act: async (page) => {
       const card = page.locator('.spot-card').first();
       const b = (await card.boundingBox())!;
@@ -9700,7 +9700,7 @@ export const STATES: State[] = [
       expect(bad, 'tightened cards without a full-text tip on the value').toEqual([]);
     }
   },
-  { name: 'cursor-rules', viewports: 'two', path: () => '/stats?tab=habits',
+  { name: 'cursor-rules', viewports: 'two', path: () => u('/stats?tab=habits'),
     act: async (page) => {
       // ui-rules 50: text shows the arrow yet stays selectable; a tip trigger shows help, never the hand; a link the hand.
       const css = (sel: string) => page.locator(sel).first().evaluate((e) => [getComputedStyle(e).cursor, getComputedStyle(e).userSelect]);
@@ -9708,7 +9708,7 @@ export const STATES: State[] = [
       expect(await css('h1')).toEqual(['default', 'auto']);
       for (const sel of ['.heatmap .heat-cell', '.brew-calendar .cal-cell']) expect((await css(sel))[0], sel).toBe('default'); // chart marks keep the arrow (user, 2026-10-26)
     } },
-  { name: 'cursor-rules-fields', viewports: 'two', path: () => '/subscriptions?view=list',
+  { name: 'cursor-rules-fields', viewports: 'two', path: () => u('/subscriptions?view=list'),
     act: async (page) => {
       // The I-beam only in a field meant for typing; buttons and links the hand; a ? help trigger help.
       const cur = (l: Locator) => l.first().evaluate((e) => getComputedStyle(e).cursor);
@@ -9716,19 +9716,19 @@ export const STATES: State[] = [
       expect(await cur(page.locator('input[name="subscription_name"]'))).toBe('text');
       expect(await cur(page.locator('td'))).toBe('default');
       expect(await cur(page.locator('main button:not(:disabled)'))).toBe('pointer');
-      await page.goto('/stats');
+      await page.goto(u('/stats'));
       expect(await cur(page.locator('.stat-item .caption-link'))).toBe('pointer');
       expect(await cur(page.locator('.mode-tip-button'))).toBe('help');
     } },
   // Tips open only on their marks (ui-rules 50): a chart's empty space opens none and keeps the arrow; a bar or a line's
   // point opens it with the help cursor.
-  { name: 'tip-hit-chart-bars', viewports: 'two', path: () => '/stats?tab=onhand&range=all',
+  { name: 'tip-hit-chart-bars', viewports: 'two', path: () => u('/stats?tab=onhand&range=all'),
     act: (page) => expectChartMarkOnly(page, page.locator('[data-section="onhand-bag-states"] canvas')) },
-  { name: 'tip-hit-chart-line', viewports: 'two', path: () => '/stats?tab=consumption',
+  { name: 'tip-hit-chart-line', viewports: 'two', path: () => u('/stats?tab=consumption'),
     act: (page) => expectChartMarkOnly(page, page.locator('.chart-container canvas').first(), true) },
-  { name: 'tip-hit-delta-bars', viewports: 'two', path: () => '/stats?tab=brewing&range=all',
+  { name: 'tip-hit-delta-bars', viewports: 'two', path: () => u('/stats?tab=brewing&range=all'),
     act: (page) => expectMarkOnly(page, page.locator('[data-section="brewing-temp"] .track'), '.bar', page.locator('.cell-tip:popover-open')) },
-  { name: 'insights-findings-headline-clamp', path: () => '/stats?tab=insights&range=all',
+  { name: 'insights-findings-headline-clamp', path: () => u('/stats?tab=insights&range=all'),
     act: async (page) => {
       // A Findings headline is 2 lines at most at any width, cut with an ellipsis (user, 2026-10-18).
       const over = await page.locator('.finding-grid .hl-caption .stat-label').evaluateAll((hs) => hs.flatMap((h) => {
@@ -9777,7 +9777,7 @@ export const STATES: State[] = [
         await expect(tip).toHaveCount(0);
       }
     } },
-  { name: 'insights-findings-headline-tip', path: () => '/stats?tab=insights&range=all',
+  { name: 'insights-findings-headline-tip', path: () => u('/stats?tab=insights&range=all'),
     act: async (page) => {
       // One headline tip on every device (user, 2026-10-18): the full headline, then the card's clarifying lines
       // (likeStandout: the like-group compared with). Hover on desktop; a tap follows the #anchor and opens it too.
@@ -9807,7 +9807,7 @@ export const STATES: State[] = [
       await expectNoHoles(vs, 0.27);
       await expectValueLine(page);
     } },
-  { name: 'insights-findings-list-head-tips', viewports: 'two', path: () => '/stats?tab=insights&range=all',
+  { name: 'insights-findings-list-head-tips', viewports: 'two', path: () => u('/stats?tab=insights&range=all'),
     act: async (page) => {
       // The same headline tip in Top stories, Myth busters and Too early as in the grid (user, 2026-10-18). Where no
       // seeded headline there has points, one is given a point: the mechanism is what's under test.
@@ -9828,7 +9828,7 @@ export const STATES: State[] = [
         await expectTapTip(page, h, tip, page.locator('h1'));
       }
     } },
-  { name: 'insights-findings-gear-switch', path: () => '/stats?tab=insights&range=3m',
+  { name: 'insights-findings-gear-switch', path: () => u('/stats?tab=insights&range=3m'),
     act: async (page) => {
       // A gear switch card is its headline, sample and a tall chart; its words are the headline's tip (user, 2026-10-18).
       const card = page.locator('[id^="insight-gearShare-"]').filter({ has: page.locator('.caption-link', { hasText: 'now mostly' }) }).first();
@@ -9842,7 +9842,7 @@ export const STATES: State[] = [
       await expect(tip.locator('.tip-points .tip-label')).toHaveText(['Before:', 'Now:']);
       await expect(tip.locator('.tip-points li').first()).toHaveText(/^Before: .+ \(\d+% as of \w+ \d+\)$/);
     } },
-  { name: 'insights-milestones-ruler-cursor', viewports: 'two', path: () => '/stats?tab=milestones&range=all',
+  { name: 'insights-milestones-ruler-cursor', viewports: 'two', path: () => u('/stats?tab=milestones&range=all'),
     act: async (page) => {
       // The whole ruler is grab (a press anywhere moves the view there), grabbing while dragging (user, 2026-10-18).
       const ruler = page.locator('nav.ruler');
@@ -9862,7 +9862,7 @@ export const STATES: State[] = [
       await page.mouse.up();
       expect(await cur(ruler)).toBe('grab');
     } },
-  { name: 'tip-hit-findings', viewports: 'two', path: () => '/stats?tab=insights&range=all',
+  { name: 'tip-hit-findings', viewports: 'two', path: () => u('/stats?tab=insights&range=all'),
     act: async (page) => {
       // A finding card's empty space opens nothing; its clamped body opens the full text (hover, then a click keeps it).
       const card = page.locator('.finding-grid .hl-card').first();
@@ -9891,27 +9891,27 @@ export const STATES: State[] = [
       await expect(full, 'a click keeps it open').toBeVisible();
     } },
   // Tap tips (ui-rules 49): every tip kind a hover opens also opens on a tap, stays, and a tap elsewhere closes it.
-  { name: 'tap-tip-text', viewports: 'two', path: () => '/coffees?status=all&view=list',
+  { name: 'tap-tip-text', viewports: 'two', path: () => u('/coffees?status=all&view=list'),
     act: (page) => expectTapTip(page, page.getByRole('button', { name: /^Roast level: / }).first(), page.locator('.cell-tip:popover-open'), page.locator('h1')) },
-  { name: 'tap-tip-mode', viewports: 'two', path: () => '/stats?people=person',
+  { name: 'tap-tip-mode', viewports: 'two', path: () => u('/stats?people=person'),
     act: (page) => expectTapTip(page, page.locator('.mode-tip-button').first(),
       page.locator('.mode-tip:popover-open'), page.locator('h1')) },
-  { name: 'tap-tip-chart', viewports: 'two', path: () => '/stats?tab=habits&range=all',
+  { name: 'tap-tip-chart', viewports: 'two', path: () => u('/stats?tab=habits&range=all'),
     act: async (page) => {
       const panel = page.locator('section.chart-panel').filter({ has: page.getByRole('heading', { name: 'By day of week' }) });
       await expectTapTip(page, () => tapChart(page, panel.locator('canvas')), page.locator('.chart-container .cell-tip:popover-open'), panel.locator('h2'));
     } },
-  { name: 'tap-tip-sample', viewports: 'two', path: () => '/stats?tab=leaderboards&avg=raw',
+  { name: 'tap-tip-sample', viewports: 'two', path: () => u('/stats?tab=leaderboards&avg=raw'),
     act: (page) => expectTapTip(page, page.locator('.sample-note').first(), page.locator('.cell-tip:popover-open'), page.locator('.insights-period').last()) },
-  { name: 'tap-tip-label', viewports: 'two', path: () => '/stats?tab=habits&range=1w&compare=1',
+  { name: 'tap-tip-label', viewports: 'two', path: () => u('/stats?tab=habits&range=1w&compare=1'),
     act: (page) => expectTapTip(page, page.locator('.insights-delta').first(), page.locator('.cell-tip:popover-open'), page.locator('h1')) },
-  { name: 'tap-tip-heatmap', viewports: 'two', path: () => '/stats?tab=habits',
+  { name: 'tap-tip-heatmap', viewports: 'two', path: () => u('/stats?tab=habits'),
     act: async (page) => {
       const tip = page.locator('.cell-tip:popover-open'), away = page.locator('.insights-period').last();
       await expectTapTip(page, page.locator('.heatmap .heat-cell').nth(10), tip, away);
       await expectTapTip(page, page.locator('.brew-calendar .cal-cell').last(), tip, away);
     } },
-  { name: 'tap-tip-map', viewports: 'two', path: () => '/stats?tab=leaderboards&rank=brews',
+  { name: 'tap-tip-map', viewports: 'two', path: () => u('/stats?tab=leaderboards&rank=brews'),
     act: async (page) => {
       const tip = page.locator('.cell-tip:popover-open');
       const tapEthiopia = async () => {
@@ -9931,7 +9931,7 @@ export const STATES: State[] = [
       await page.keyboard.press('Escape');
       await expect(tip).toBeHidden();
     } },
-  { name: 'insights-brewing', path: () => '/stats?tab=brewing',
+  { name: 'insights-brewing', path: () => u('/stats?tab=brewing'),
     act: async (page) => {
       for (const h of ['Rest curve', 'Dial-in', 'Brews until dialed', 'Grind drift', 'Variables vs rating'])
         await expect(page.getByRole('heading', { name: h, exact: true })).toBeVisible();
@@ -10077,7 +10077,7 @@ export const STATES: State[] = [
       expect(await slots()).toEqual(before);
     } },
   ...(['roast', 'process', 'origin', 'roaster'] as const).map((by) => ({
-    name: `insights-brewing-by-${by}`, path: () => `/stats?tab=brewing&tempBy=${by}`,
+    name: `insights-brewing-by-${by}`, path: () => u(`/stats?tab=brewing&tempBy=${by}`),
     act: async (page: Page) => {
       await expect(page.getByLabel('Break down by').first()).toHaveValue(by);
       const hm = page.locator('[data-section="brewing-temp"] .heatmap.diverging');
@@ -10108,7 +10108,7 @@ export const STATES: State[] = [
       if (await small.count()) await expect(small.first()).toHaveAttribute('aria-label', /[+−]?\d\.\d\d? \(Low confidence\)$/);
       await expect(hm.locator('.div-legend')).not.toContainText(/Striped:|few brews/i);
     } })),
-  { name: 'insights-brewing-exact', viewports: 'two', path: () => '/stats?tab=brewing&temp=exact',
+  { name: 'insights-brewing-exact', viewports: 'two', path: () => u('/stats?tab=brewing&temp=exact'),
     act: async (page) => {
       // Each chart's toggle is its own: temp=exact leaves Grind on bands.
       await expect(page.getByRole('group', { name: 'Temp bands' }).getByRole('button', { name: 'Exact' })).toHaveAttribute('aria-pressed', 'true');
@@ -10116,7 +10116,7 @@ export const STATES: State[] = [
       const bold = page.locator('[data-section="brewing-temp"] .bar-label.bold');
       await expect(bold).toHaveText(['88°C', '91°C', '92°C', '94°C']);
     } },
-  { name: 'insights-brewing-zp6', viewports: 'two', path: () => '/stats?tab=brewing&grinder=zp6-special',
+  { name: 'insights-brewing-zp6', viewports: 'two', path: () => u('/stats?tab=brewing&grinder=zp6-special'),
     act: async (page) => {
       await expect(page.locator('.coffee-chips .filter-chip')).toHaveCount(1); // the Grinder filter is also the Grind for
       await expect(page.locator('[data-section="brewing-grind"] .bar-row.small').first()).toBeVisible();
@@ -10126,19 +10126,19 @@ export const STATES: State[] = [
       await grind.locator('.bar-row .bar-label').first().click();
       await expect(grind.locator('.cell-tip .tip-title').first()).toHaveText('5.0 – 5.4');
     } },
-  { name: 'insights-brewing-tip', viewports: 'two', path: () => '/stats?tab=brewing',
+  { name: 'insights-brewing-tip', viewports: 'two', path: () => u('/stats?tab=brewing'),
     act: async (page) => {
       await page.locator('[data-section="brewing-temp"] .bar-row .bar-label').first().click();
       await expect(page.locator('[data-section="brewing-temp"] .cell-tip')).toContainText(/brews/);
     } },
   ...(['ratio', 'dose', 'time', 'bloom', 'grind'] as const).map((v) => ({
-    name: `insights-brewing-${v}-by-roast`, path: () => `/stats?tab=brewing&${v}By=roast`,
+    name: `insights-brewing-${v}-by-roast`, path: () => u(`/stats?tab=brewing&${v}By=roast`),
     act: async (page: Page) => {
       await expect(page.locator(`[data-section="brewing-${v}"] .heatmap.diverging`)).toBeVisible();
       await expectInnerScroll(page, '.heatmap.diverging .scroll');
     } })),
-  { name: 'insights-brewing-all-ratings', path: () => '/stats?tab=brewing&ratings=all' },
-  { name: 'insights-sweetspots-grinder', path: () => '/stats?tab=sweetspots&grinder=zp6-special',
+  { name: 'insights-brewing-all-ratings', path: () => u('/stats?tab=brewing&ratings=all') },
+  { name: 'insights-sweetspots-grinder', path: () => u('/stats?tab=sweetspots&grinder=zp6-special'),
     act: async (page) => {
       const name = await page.locator('.coffee-chips .filter-chip-label').innerText();
       await expect(page.locator('#spot-grind .hl-caption')).toContainText(`Grind ${name}`); // only this card follows the grinder
@@ -10146,7 +10146,7 @@ export const STATES: State[] = [
       await expectGridRowsFull(page, '.spot-grid');
     } },
   ...(['sweetspots', 'brewing', 'water', 'gear'] as const).map((tab) => ({
-    name: `insights-lab-empty-${tab}`, path: () => `/stats?tab=${tab}&range=2000-01-01..2000-01-31`,
+    name: `insights-lab-empty-${tab}`, path: () => u(`/stats?tab=${tab}&range=2000-01-01..2000-01-31`),
     act: async (page: Page) => {
       await expect(page.getByText(/^No rated brews (with [a-z ]+ )?in this period\.$/)).toHaveCount(1);
       await expect(page.locator('body')).not.toContainText(/NaN|Infinity|undefined/);
@@ -10154,12 +10154,12 @@ export const STATES: State[] = [
     } })),
   // Gate 3: a truly empty tab's panels are one short line each (no tall blank chart areas).
   ...(['consumption', 'leaderboards', 'habits'] as const).map((tab) => ({
-    name: `insights-empty-${tab}`, path: () => `/stats?tab=${tab}&range=2000-01-01..2000-01-31`,
+    name: `insights-empty-${tab}`, path: () => u(`/stats?tab=${tab}&range=2000-01-01..2000-01-31`),
     act: async (page: Page) => {
       await expect(page.locator('section.chart-panel:has(.hl-empty)')).toHaveCount(1);
       await expectShortEmpty(page);
     } })),
-  { name: 'insights-lab-no-compare', viewports: 'two', path: () => '/stats?tab=gear&range=12m&compare=1&people=person&grinder=zp6-special',
+  { name: 'insights-lab-no-compare', viewports: 'two', path: () => u('/stats?tab=gear&range=12m&compare=1&people=person&grinder=zp6-special'),
     act: async (page) => {
       await expect(page.getByLabel('Compare')).toHaveCount(0);
       await expect(page.getByRole('group', { name: 'People' })).toHaveCount(0);
@@ -10173,39 +10173,39 @@ export const STATES: State[] = [
       await expect(page).toHaveURL(/tab=gear.*grinder=zp6-special/);
       await expect(page.getByLabel('Compare')).toHaveCount(0);
     } },
-  { name: 'insights-lab-reset', viewports: 'two', path: () => '/stats?tab=brewing&tempBy=roast&temp=exact&grinder=zp6-special',
+  { name: 'insights-lab-reset', viewports: 'two', path: () => u('/stats?tab=brewing&tempBy=roast&temp=exact&grinder=zp6-special'),
     act: async (page) => {
       await page.getByRole('button', { name: 'Reset', exact: true }).click();
       await expect(page).toHaveURL(/\/stats\?tab=brewing$/);
     } },
-  { name: 'insights-remembered', viewports: 'two', path: () => '/stats?tab=habits&range=1w',
+  { name: 'insights-remembered', viewports: 'two', path: () => u('/stats?tab=habits&range=1w'),
     act: async (page) => {
-      await gotoReady(page, '/coffees');
-      await gotoReady(page, '/stats');
+      await gotoReady(page, u('/coffees'));
+      await gotoReady(page, u('/stats'));
       await expect(page).toHaveURL(/\/stats\?range=1w&tab=habits$/); // restored into the URL
       await page.getByRole('button', { name: 'Reset', exact: true }).click();
       await expect(page).toHaveURL(/\/stats\?tab=habits$/); // filters cleared, tab kept
-      await gotoReady(page, '/stats');
+      await gotoReady(page, u('/stats'));
       await expect(page).toHaveURL(/\/stats\?tab=habits$/); // remembered: the tab, bare filters
-      await gotoReady(page, '/stats?tab=leaderboards'); // no filters: the tab alone is remembered
-      await gotoReady(page, '/coffees');
-      await gotoReady(page, '/stats');
+      await gotoReady(page, u('/stats?tab=leaderboards')); // no filters: the tab alone is remembered
+      await gotoReady(page, u('/coffees'));
+      await gotoReady(page, u('/stats'));
       await expect(page).toHaveURL(/\/stats\?tab=leaderboards$/);
-      await gotoReady(page, '/stats?range=3m'); // a link with params wins and is remembered
-      await gotoReady(page, '/stats');
+      await gotoReady(page, u('/stats?range=3m')); // a link with params wins and is remembered
+      await gotoReady(page, u('/stats'));
       await expect(page).toHaveURL(/\/stats\?range=3m$/);
     } },
   // An in-page nav back to the bare URL removes the remembered state: a later bare visit stays bare.
-  { name: 'insights-remembered-bare', viewports: 'two', path: () => '/stats?dial=all',
+  { name: 'insights-remembered-bare', viewports: 'two', path: () => u('/stats?dial=all'),
     act: async (page) => {
       await openSwitches(page);
       await page.getByRole('group', { name: 'Brews' }).first().getByRole('button', { name: 'Once dialed', exact: true }).click();
       await expect(page).toHaveURL(/\/stats$/);
-      await gotoReady(page, '/coffees');
-      await gotoReady(page, '/stats');
+      await gotoReady(page, u('/coffees'));
+      await gotoReady(page, u('/stats'));
       await expect(page).toHaveURL(/\/stats$/);
     } },
-  { name: 'insights-coffees-panel', path: () => '/stats',
+  { name: 'insights-coffees-panel', path: () => u('/stats'),
     act: async (page) => {
       await expect(page.locator('.filters-field > span')).toHaveText('Show'); // its small label, like the bar's others
       await page.getByRole('button', { name: /^Filters/ }).click();
@@ -10227,7 +10227,7 @@ export const STATES: State[] = [
       await expect(page.getByRole('button', { name: /^Filters/ })).toContainText('2');
       await expect(page.locator('.coffee-chips .filter-chip')).toHaveText([/Washed/, /Decaf/]);
     } },
-  { name: 'insights-coffees-caffeine-default', path: () => '/stats?tab=leaderboards&range=all',
+  { name: 'insights-coffees-caffeine-default', path: () => u('/stats?tab=leaderboards&range=all'),
     act: async (page) => {
       // Default (caffeinated) shows the hint, naming that option; an explicit Decaf or All hides it; Default returns to bare. The
       // dialog doesn't change size or move its controls when the hint comes and goes.
@@ -10260,7 +10260,7 @@ export const STATES: State[] = [
       expect(sb.x + sb.width, 'select stays in its cell').toBeLessThanOrEqual(field.x + field.width + 1);
     } },
   // Apply / Reset / click-out: the dialog edits a draft; only Apply (or Reset) reaches the URL; Esc and the backdrop discard.
-  { name: 'insights-filters-apply', viewports: 'two', path: () => '/stats?tab=leaderboards&range=all&process=Washed',
+  { name: 'insights-filters-apply', viewports: 'two', path: () => u('/stats?tab=leaderboards&range=all&process=Washed'),
     act: async (page) => {
       const open = async () => { await page.getByRole('button', { name: /^Filters/ }).click(); return page.getByRole('dialog', { name: 'Filters' }); };
       let dlg = await open();
@@ -10303,7 +10303,7 @@ export const STATES: State[] = [
       await expect(page).not.toHaveURL(/process=|caffeine=/);
     } },
   // Brew filters in the Filters dialog (Part 1): one select each on the tabs that use it; chips for any tab, muted off-tab.
-  { name: 'insights-brew-dialog', path: () => '/stats',
+  { name: 'insights-brew-dialog', path: () => u('/stats'),
     act: async (page) => {
       await page.getByRole('button', { name: /^Filters/ }).click();
       const dlg = page.getByRole('dialog', { name: 'Filters' });
@@ -10320,14 +10320,14 @@ export const STATES: State[] = [
       await expect(page).toHaveURL(/dripper=V60/);
       await expect(page).toHaveURL(/brewDose=15/);
     } },
-  { name: 'insights-brew-dialog-gear', viewports: 'two', path: () => '/stats?tab=gear',
+  { name: 'insights-brew-dialog-gear', viewports: 'two', path: () => u('/stats?tab=gear'),
     act: async (page) => {
       await page.locator('.filters-button').click();
       const dlg = page.getByRole('dialog', { name: 'Filters' });
       await expect(dlg).toBeVisible();
       for (const l of ['Dripper', 'Filter', 'Grinder', 'Water', 'Dose', 'Temp']) await expect(dlg.getByLabel(l, { exact: true })).toBeVisible();
     } },
-  { name: 'insights-brew-pick-any', viewports: 'two', path: () => '/stats',
+  { name: 'insights-brew-pick-any', viewports: 'two', path: () => u('/stats'),
     act: async (page) => {
       await page.locator('.filters-button').click();
       const dlg = page.getByRole('dialog', { name: 'Filters' });
@@ -10343,7 +10343,7 @@ export const STATES: State[] = [
       await page.waitForTimeout(500);
       await expect(page).not.toHaveURL(/dripper=/);
     } },
-  { name: 'insights-brew-chips-muted', path: () => '/stats?tab=habits&dripper=V60&water=Lab%20Water%20A',
+  { name: 'insights-brew-chips-muted', path: () => u('/stats?tab=habits&dripper=V60&water=Lab%20Water%20A'),
     act: async (page) => {
       const chips = page.locator('.coffee-chips .filter-chip');
       await expect(chips).toHaveCount(2);
@@ -10359,20 +10359,20 @@ export const STATES: State[] = [
       await expect(page).not.toHaveURL(/dripper=/);
       await expect(page).toHaveURL(/water=Lab(%20|\+)Water(%20|\+)A/);
     } },
-  { name: 'insights-brew-clear', viewports: 'two', path: () => '/stats?dripper=V60&process=Washed',
+  { name: 'insights-brew-clear', viewports: 'two', path: () => u('/stats?dripper=V60&process=Washed'),
     act: async (page) => {
       await expect(page.locator('.coffee-chips .filter-chip')).toHaveCount(2);
       await page.getByRole('button', { name: 'Clear all' }).click();
       await expect(page).toHaveURL(/\/stats$/);
     } },
-  { name: 'insights-brew-remembered', viewports: 'two', path: () => '/stats?tab=gear&dripper=V60',
+  { name: 'insights-brew-remembered', viewports: 'two', path: () => u('/stats?tab=gear&dripper=V60'),
     act: async (page) => {
-      await gotoReady(page, '/coffees');
-      await gotoReady(page, '/stats');
+      await gotoReady(page, u('/coffees'));
+      await gotoReady(page, u('/stats'));
       await expect(page).toHaveURL(/dripper=V60/);
     } },
   // Whole-bag notes (Part 1, Task 6): one .chart-note per panel of whole-bag figures, none on brew-level panels.
-  { name: 'insights-brew-overview', path: () => '/stats?dripper=V60',
+  { name: 'insights-brew-overview', path: () => u('/stats?dripper=V60'),
     act: async (page) => {
       const note = (t: RegExp) => page.locator('.chart-panel', { has: page.getByRole('heading', { name: t }) }).locator('.chart-note');
       await expect(note(/^Totals$/)).toHaveText("Spend and Bags finished count whole bags: the dripper filter doesn't apply.");
@@ -10382,12 +10382,12 @@ export const STATES: State[] = [
       await expect(note(/^Averages$/)).toHaveCount(0);
       await expect(page.locator('.chart-panel.recent .chart-note')).toHaveText("Whole bags: the dripper filter doesn't apply.");
     } },
-  { name: 'insights-brew-leaderboards-spend', path: () => '/stats?tab=leaderboards&rank=spend&dripper=V60',
+  { name: 'insights-brew-leaderboards-spend', path: () => u('/stats?tab=leaderboards&rank=spend&dripper=V60'),
     act: async (page) => {
       await expect(page.locator('.chart-note', { hasText: "Whole bags: the dripper filter doesn't apply." })).toHaveCount(1);
       await expectEmptyGearCards(page);
     } },
-  { name: 'insights-brew-leaderboards', viewports: 'two', path: () => '/stats?tab=leaderboards&dripper=V60',
+  { name: 'insights-brew-leaderboards', viewports: 'two', path: () => u('/stats?tab=leaderboards&dripper=V60'),
     act: async (page) => {
       // Every board applies every filter, its own included: the Drippers board lists only V60.
       const board = page.locator('[data-board="dripper"]');
@@ -10395,9 +10395,9 @@ export const STATES: State[] = [
       await expect(board).not.toContainText('Origami');
       await expect(page.locator('.chart-note', { hasText: 'Whole bags' })).toHaveCount(0);
     } },
-  { name: 'insights-brew-habits', viewports: 'two', path: () => '/stats?tab=habits&brewDose=15',
+  { name: 'insights-brew-habits', viewports: 'two', path: () => u('/stats?tab=habits&brewDose=15'),
     act: async (page) => { await expect(page.locator('.chart-note', { hasText: 'whole bags' })).toHaveCount(0); } },
-  { name: 'insights-brew-consumption', path: () => '/stats?tab=consumption&dripper=V60',
+  { name: 'insights-brew-consumption', path: () => u('/stats?tab=consumption&dripper=V60'),
     act: async (page) => {
       const notes = page.locator('.chart-note', { hasText: "the dripper filter doesn't apply" });
       await expect(notes.first()).toBeVisible();
@@ -10407,35 +10407,35 @@ export const STATES: State[] = [
       await expect(page.locator('.chart-panel', { has: page.getByRole('heading', { name: 'Brewed over time' }) }).locator('.chart-note')).toHaveCount(1);
       await expect(notes).toHaveCount(4);
     } },
-  { name: 'insights-brew-records', path: () => '/stats?tab=records&dripper=V60',
+  { name: 'insights-brew-records', path: () => u('/stats?tab=records&dripper=V60'),
     act: async (page) => {
       const notes = page.locator('.chart-note', { hasText: 'count whole bags' });
       expect(await notes.count()).toBeGreaterThan(0);
       await expect(page.locator('.chart-panel', { has: page.getByRole('heading', { name: 'Volume' }) }).locator('.chart-note', { hasText: 'whole bags' })).toHaveCount(0);
     } },
-  { name: 'insights-brew-insights', path: () => '/stats?tab=insights&dripper=V60',
+  { name: 'insights-brew-insights', path: () => u('/stats?tab=insights&dripper=V60'),
     act: async (page) => {
       const notes = page.locator('.chart-note', { hasText: "whole bags: the dripper filter doesn't apply." });
       expect(await notes.count()).toBeGreaterThan(0);
     } },
-  { name: 'insights-brew-brewing', viewports: 'two', path: () => '/stats?tab=brewing&water=Lab%20Water%20A',
+  { name: 'insights-brew-brewing', viewports: 'two', path: () => u('/stats?tab=brewing&water=Lab%20Water%20A'),
     act: async (page) => { await expect(page.locator('.chart-note', { hasText: 'whole bags' })).toHaveCount(0); } },
-  { name: 'insights-brew-water', viewports: 'two', path: () => '/stats?tab=water&dripper=V60',
+  { name: 'insights-brew-water', viewports: 'two', path: () => u('/stats?tab=water&dripper=V60'),
     act: async (page) => { await expect(page.locator('.chart-note', { hasText: 'whole bags' })).toHaveCount(0); } },
-  { name: 'insights-brew-gear', viewports: 'two', path: () => '/stats?tab=gear&brewTemp=93',
+  { name: 'insights-brew-gear', viewports: 'two', path: () => u('/stats?tab=gear&brewTemp=93'),
     act: async (page) => { await expect(page.locator('.chart-note', { hasText: 'whole bags' })).toHaveCount(0); } },
   // A tile or section link keeps the brew filter; a /coffees link doesn't.
-  { name: 'insights-brew-link-carries', viewports: 'two', path: () => '/stats?dripper=V60',
+  { name: 'insights-brew-link-carries', viewports: 'two', path: () => u('/stats?dripper=V60'),
     act: async (page) => {
       // Rail tab links (?tab=…) and finding links (/stats?…) carry the filter.
-      const hrefs = await page.locator('a[href^="?"], a[href^="/stats"]').evaluateAll((as) => as.map((a) => a.getAttribute('href') ?? ''));
+      const hrefs = await page.locator('a[href^="?"], a[href^="/users/tester/stats"]').evaluateAll((as) => as.map((a) => a.getAttribute('href') ?? ''));
       expect(hrefs.length).toBeGreaterThan(0);
       expect(hrefs.some((h) => h.includes('dripper=V60'))).toBe(true);
-      const coffees = await page.locator('a[href^="/coffees?"]').evaluateAll((as) => as.map((a) => a.getAttribute('href') ?? ''));
+      const coffees = await page.locator('a[href^="/users/tester/coffees?"]').evaluateAll((as) => as.map((a) => a.getAttribute('href') ?? ''));
       expect(coffees.length).toBeGreaterThan(0);
       expect(coffees.every((h) => !h.includes('dripper='))).toBe(true);
     } },
-  { name: 'insights-coffees-chips', viewports: 'two', path: () => '/stats?tab=brewing&process=Washed&origin=Ethiopia&caffeine=all',
+  { name: 'insights-coffees-chips', viewports: 'two', path: () => u('/stats?tab=brewing&process=Washed&origin=Ethiopia&caffeine=all'),
     act: async (page) => {
       await expect(page.locator('.coffee-chips .filter-chip')).toHaveCount(3);
       await expect(page.locator('.coffee-chips .filter-chip').last()).toHaveText(/Caf \+ decaf/);
@@ -10447,7 +10447,7 @@ export const STATES: State[] = [
       await expect(page.locator('.coffee-chips')).toHaveCount(0);
     } },
   // The bar stays one short controls row with the Filters button in it; the chips are its last row.
-  { name: 'insights-coffees-sticky', path: () => '/stats?tab=records&range=all&compare=1&process=Washed&caffeine=decaf',
+  { name: 'insights-coffees-sticky', path: () => u('/stats?tab=records&range=all&compare=1&process=Washed&caffeine=decaf'),
     act: async (page) => {
       // The chips are the bar's last row (gate r2 A3): still in view after scrolling.
       await expect(page.locator('.filter-bar .coffee-chips')).toBeVisible();
@@ -10459,7 +10459,7 @@ export const STATES: State[] = [
     } },
   // The mixed-roast nudge: never with a Roast filter set (one level left). The thin seed's two levels
   // rate alike, so it never shows here; prod copy shows it on /stats?tab=brewing&range=3m (T13b report).
-  { name: 'insights-roast-nudge-roast-set', viewports: 'two', path: () => '/stats?tab=brewing&range=all&roast=Light',
+  { name: 'insights-roast-nudge-roast-set', viewports: 'two', path: () => u('/stats?tab=brewing&range=all&roast=Light'),
     act: async (page) => {
       await expect(page.locator('.coffee-chips')).toBeVisible();
       await expect(page.locator('.roast-nudge')).toHaveCount(0);
@@ -10468,7 +10468,7 @@ export const STATES: State[] = [
   ...([['0', ''], ['1', '&process=Washed'],
     ['5', '&roast=Light&process=Washed&origin=Ethiopia&roaster=The%20Picky%20Chemist&caffeine=all']] as const)
     .map(([n, q]) => ({
-      name: `insights-chips-${n}`, viewports: n === '0' ? 'two' : 'all', path: () => `/stats?tab=records&range=all${q}`,
+      name: `insights-chips-${n}`, viewports: n === '0' ? 'two' : 'all', path: () => u(`/stats?tab=records&range=all${q}`),
       act: async (page: Page) => {
         const row = page.locator('.filter-bar .coffee-chips');
         if (n === '0') return expect(row).toHaveCount(0);
@@ -10484,17 +10484,17 @@ export const STATES: State[] = [
         await expectStickyBar(page, page.locator('.filter-bar'));
       } })),
   // F1: Clear all on the sole chip leaves the URL bare and forgets it; a later bare visit stays bare.
-  { name: 'insights-coffees-clear-bare', viewports: 'two', path: () => '/stats?process=Washed',
+  { name: 'insights-coffees-clear-bare', viewports: 'two', path: () => u('/stats?process=Washed'),
     act: async (page) => {
       await page.getByRole('button', { name: 'Clear all' }).click();
       await expect(page).toHaveURL(/\/stats$/);
-      await gotoReady(page, '/coffees');
-      await gotoReady(page, '/stats');
+      await gotoReady(page, u('/coffees'));
+      await gotoReady(page, u('/stats'));
       await expect(page).toHaveURL(/\/stats$/);
       await expect(page.locator('.coffee-chips')).toHaveCount(0);
     } },
   ...(['brewing', 'leaderboards', 'habits'] as const).map((t) => ({
-    name: `insights-coffees-empty-${t}`, viewports: 'two' as const, path: () => `/stats?tab=${t}&roaster=Lab%20Roasters&range=1w`,
+    name: `insights-coffees-empty-${t}`, viewports: 'two' as const, path: () => u(`/stats?tab=${t}&roaster=Lab%20Roasters&range=1w`),
     act: async (page: Page) => {
       await expect(page.getByText(/^No (rated )?brews matching Lab Roasters in this period\.$/)).toHaveCount(1);
       // A whole empty tab is one empty panel, not a stack of empty boards or charts (rule 28).
@@ -10503,9 +10503,9 @@ export const STATES: State[] = [
       await expect(page.locator('body')).not.toContainText(/NaN|Infinity|undefined/);
     } })),
   ...(['overview', 'records', 'insights', 'sweetspots', 'water', 'gear'] as const).map((t) => ({
-    name: `insights-coffees-${t}`, path: () => `/stats?tab=${t}&process=Natural&range=all` })),
+    name: `insights-coffees-${t}`, path: () => u(`/stats?tab=${t}&process=Natural&range=all`) })),
   // A board the confident cutoff (min3) emptied says what its rows lacked; "No brews" stays for truly empty boards.
-  { name: 'insights-leaderboards-cut', path: () => '/stats?tab=leaderboards&process=Washed&roast=Light&range=all',
+  { name: 'insights-leaderboards-cut', path: () => u('/stats?tab=leaderboards&process=Washed&roast=Light&range=all'),
     act: async (page) => {
       await expect(page.locator('[data-board="roasters"] .board-note'))
         .toHaveText('No roasters with 3+ bags and 10+ rated brews matching Washed · Light in this period.');
@@ -10513,7 +10513,7 @@ export const STATES: State[] = [
       await expectShortEmpty(page);
     } },
   // Phones (≤480) read "Last 12 mo." in the closed Period select (unclipped); wider widths keep "Last 12 months".
-  { name: 'insights-period-short', path: () => '/stats?tab=records&range=12m',
+  { name: 'insights-period-short', path: () => u('/stats?tab=records&range=12m'),
     act: async (page) => {
       const want = page.viewportSize()!.width <= 480 ? 'Last 12 mo.' : 'Last 12 months';
       await expect(page.getByLabel('Period').locator('option:checked')).toHaveText(want);
@@ -10521,11 +10521,11 @@ export const STATES: State[] = [
     } },
   // U2: on phones the control bar's row-to-row gaps are equal, measured to what you see (a label's ink top, a
   // control's or chip's edge), on every tab; within 1px.
-  { name: 'insights-bar-gaps', path: () => '/stats?tab=overview&range=12m&roast=Light&process=Washed',
+  { name: 'insights-bar-gaps', path: () => u('/stats?tab=overview&range=12m&roast=Light&process=Washed'),
     act: async (page) => {
       if (page.viewportSize()!.width > 640) return;
       for (const tab of ['overview', 'leaderboards', 'records', 'habits', 'consumption', 'milestones', 'sweetspots', 'brewing', 'water', 'insights']) {
-        await page.goto(`/stats?tab=${tab}&range=12m&roast=Light&process=Washed`);
+        await page.goto(u(`/stats?tab=${tab}&range=12m&roast=Light&process=Washed`));
         await expect(page.locator('.insights-controls')).toBeVisible();
         const gaps: number[] = await page.evaluate(`(${BAR_GAPS})()`);
         expect(gaps.length, tab).toBeGreaterThanOrEqual(2);
@@ -10534,7 +10534,7 @@ export const STATES: State[] = [
     } },
   // M7: phones (≤480) abbreviate months/years/Previous in the Period and Compare selects (also before hydration,
   // app.html's script); the closed selects' text must fit (long custom spans / bag names fall back to the ellipsis style). Runs at 360 and 480.
-  { name: 'insights-phone-selects', path: () => '/stats?tab=overview&range=12m&compare=1',
+  { name: 'insights-phone-selects', path: () => u('/stats?tab=overview&range=12m&compare=1'),
     act: async (page) => {
       const phone = page.viewportSize()!.width <= 480;
       await expect(page.getByLabel('Compare').locator('option:checked')).toHaveText(phone ? 'Prev. 12 mo.' : 'Previous 12 months');
@@ -10553,7 +10553,7 @@ export const STATES: State[] = [
   // See all (gate 3): the note names what the settings hide; See all → everything (filters, Period, tab kept);
   // Back to defaults drops only avg/ratings/dial. One line at 1280+, may wrap on phones.
   ...(['note', 'see-all', 'back'] as const).map((step) => ({
-    name: `insights-see-all-${step}`, viewports: step === 'back' ? 'two' : 'all', path: () => '/stats?tab=leaderboards&process=Washed&roast=Light&range=all',
+    name: `insights-see-all-${step}`, viewports: step === 'back' ? 'two' : 'all', path: () => u('/stats?tab=leaderboards&process=Washed&roast=Light&range=all'),
     act: async (page: Page) => {
       const note = page.locator('.see-all');
       // One short line (gate P4): "N rows and M brews hidden by your settings. See all".
@@ -10579,20 +10579,20 @@ export const STATES: State[] = [
     } })),
   // See all shows every bag (user, 2026-10-17): Onyx, a roaster of one 1-brew decaf bag, is on the Roasters rating
   // board under See all + caffeine=all, and under k2 too (every bag counts, weighted by its brews; user ruling 2026-10-17).
-  { name: 'insights-see-all-every-bag', viewports: 'two', path: () => '/stats?tab=leaderboards&range=all&avg=raw&ratings=all&dial=all&caffeine=all&open=roasters',
+  { name: 'insights-see-all-every-bag', viewports: 'two', path: () => u('/stats?tab=leaderboards&range=all&avg=raw&ratings=all&dial=all&caffeine=all&open=roasters'),
     act: async (page) => {
       await expect(page.locator('.see-all')).toContainText('Showing everything');
       await expect(page.locator('[data-board="roasters"] .board-row', { hasText: 'Onyx' })).toHaveCount(1);
-      await page.goto('/stats?tab=leaderboards&range=all&avg=k2&ratings=all&dial=all&caffeine=all&open=roasters');
+      await page.goto(u('/stats?tab=leaderboards&range=all&avg=k2&ratings=all&dial=all&caffeine=all&open=roasters'));
       await expect(page.locator('[data-board="roasters"] .board-row', { hasText: 'Onyx' })).toHaveCount(1);
       // min3 (Average (3+ bags)) drops the 1-bag group.
-      await page.goto('/stats?tab=leaderboards&range=all&avg=min3&ratings=all&dial=all&caffeine=all&open=roasters');
+      await page.goto(u('/stats?tab=leaderboards&range=all&avg=min3&ratings=all&dial=all&caffeine=all&open=roasters'));
       await expect(page.locator('[data-board="roasters"] .board-row').first()).toBeVisible();
       await expect(page.locator('[data-board="roasters"] .board-row', { hasText: 'Onyx' })).toHaveCount(0);
     } },
   // Gate P4: "hidden by your settings" opens the shared tip (FloatTip): each board's count, the brews', the reasons
   // once; hover (mouse), tap and keyboard focus.
-  { name: 'insights-see-all-tip', path: () => '/stats?tab=leaderboards&range=all',
+  { name: 'insights-see-all-tip', path: () => u('/stats?tab=leaderboards&range=all'),
     act: async (page) => {
       const btn = page.locator('.see-all .text-tip');
       await expect(btn).toHaveText(page.viewportSize()!.width < 768 ? 'hidden' : 'hidden by your settings', { useInnerText: true });
@@ -10622,12 +10622,12 @@ export const STATES: State[] = [
       await expect(tip).toBeVisible();
       expect(page.url()).not.toContain('tip');
     } },
-  { name: 'insights-lab-anchor', path: () => '/stats?tab=water#water-gh',
+  { name: 'insights-lab-anchor', path: () => u('/stats?tab=water#water-gh'),
     act: async (page) => {
       await expect(page.locator('#water-gh')).toBeInViewport();
       await expect.poll(async () => (await page.evaluate(() => document.getElementById('water-gh')!.getBoundingClientRect().top)) - (await pinnedBottomOf(page))).toBeGreaterThanOrEqual(-1);
     } },
-  { name: 'insights-water', path: () => '/stats?tab=water',
+  { name: 'insights-water', path: () => u('/stats?tab=water'),
     act: async (page) => {
       for (const h of ['Ratings by recipe', 'Recipe mineral map', 'GH vs rating', 'Water × roast level', 'Water × process', 'Water usage over time', 'Same bag, different water'])
         await expect(page.getByRole('heading', { name: h })).toBeVisible();
@@ -10850,19 +10850,19 @@ export const STATES: State[] = [
       await expect(eras.locator('.cell-tip')).toHaveCount(0);
       await eras.locator('.seg:focus').blur();
     } },
-  { name: 'insights-water-tip', viewports: 'two', path: () => '/stats?tab=water',
+  { name: 'insights-water-tip', viewports: 'two', path: () => u('/stats?tab=water'),
     act: async (page) => {
       await page.locator('[data-section="water-gh"] .bar-row .bar-label').first().click();
       await expect(page.locator('[data-section="water-gh"] .cell-tip')).toBeVisible();
     } },
   // Grind speed: the seed's A4Z lab brews alternate 750 / 1250 RPM; the last week has none (the lab bags are older), so both sections show their one line.
-  { name: 'insights-gear-trophies-link', viewports: 'two', path: () => '/stats?tab=gear',
+  { name: 'insights-gear-trophies-link', viewports: 'two', path: () => u('/stats?tab=gear'),
     act: async (page) => {
       // "Your gear" is a linkable heading like the other panels: a text click puts its chart link in the address bar.
       await page.locator('h2#gear-trophies a').click();
       await expect(page).toHaveURL(/chart=gear-trophies.*#gear-trophies$/);
     } },
-  { name: 'insights-gear-speeds', viewports: 'two', path: () => '/stats?tab=gear',
+  { name: 'insights-gear-speeds', viewports: 'two', path: () => u('/stats?tab=gear'),
     act: async (page) => {
       const board = page.locator('[data-section="gear-speeds"]'), map = page.locator('[data-section="gear-speed-coffee"]');
       await expect(board.getByRole('heading', { name: 'Ratings by grind speed' })).toBeVisible();
@@ -10881,7 +10881,7 @@ export const STATES: State[] = [
       await expect(page.getByRole('navigation').getByRole('link', { name: 'Grind speed ratings' }).first()).toBeAttached();
     } },
   // The speed chart's tip: the band marker (hover or tap), then the dot beside it; opening a tip moves nothing.
-  { name: 'insights-gear-speeds-tip', viewports: 'two', path: () => '/stats?tab=gear',
+  { name: 'insights-gear-speeds-tip', viewports: 'two', path: () => u('/stats?tab=gear'),
     act: async (page) => {
       const chart = page.locator('[data-section="gear-speeds"] .speed-chart'), tip = page.locator('.cell-tip:popover-open');
       await expect(chart.locator('svg.plot')).toBeVisible();
@@ -10899,7 +10899,7 @@ export const STATES: State[] = [
       await page.keyboard.press('Escape');
       await expect(tip).toHaveCount(0);
     } },
-  { name: 'insights-gear-speeds-empty', viewports: 'two', path: () => '/stats?tab=gear&range=1w',
+  { name: 'insights-gear-speeds-empty', viewports: 'two', path: () => u('/stats?tab=gear&range=1w'),
     act: async (page) => {
       // The board is empty here, so both say there are no speeds; with board rows but no 2-speed coffee the heatmap says so instead.
       for (const id of ['gear-speeds', 'gear-speed-coffee']) {
@@ -10909,7 +10909,7 @@ export const STATES: State[] = [
       }
     } },
   // Adjustable grinder (A4Z in the seed) with the dial conversion on: the dial/RPM grid is laid out and every field fits.
-  { name: 'gear-trophy-edit-convert', path: () => '/gear?card=grinder-a4z-femobook',
+  { name: 'gear-trophy-edit-convert', path: () => u('/gear?card=grinder-a4z-femobook'),
     act: async (page) => {
       const dlg = page.locator('dialog.trophy-dialog');
       await dlg.getByRole('button', { name: 'Edit' }).click();
@@ -10925,7 +10925,7 @@ export const STATES: State[] = [
         expect(b.x + b.width, n).toBeLessThanOrEqual(dlgB.x + dlgB.width + 1);
       }
     } },
-  { name: 'gear-trophy', path: () => '/gear',
+  { name: 'gear-trophy', path: () => u('/gear'),
     act: async (page) => {
       const sec = page.locator('[data-section="gear-trophies"]');
       await expect(page.getByRole('heading', { level: 1, name: 'Gear' })).toBeVisible();
@@ -10960,7 +10960,7 @@ export const STATES: State[] = [
       expect(name).toBeGreaterThan(avg);
       expect(avg).toBeGreaterThan(small);
     } },
-  { name: 'gear-trophy-open', path: () => '/gear?card=grinder-zp6-special',
+  { name: 'gear-trophy-open', path: () => u('/gear?card=grinder-zp6-special'),
     act: async (page) => {
       const dlg = page.locator('dialog.trophy-dialog');
       await expect(dlg).toBeVisible();
@@ -10987,7 +10987,7 @@ export const STATES: State[] = [
       });
       for (const gap of rows) expect(gap).toBeLessThan(2);
     } },
-  { name: 'gear-trophy-specs', path: () => '/gear?card=dripper-v60',
+  { name: 'gear-trophy-specs', path: () => u('/gear?card=dripper-v60'),
     act: async (page) => {
       const dlg = page.locator('dialog.trophy-dialog');
       await expect(dlg.getByRole('heading', { name: 'V60' })).toBeVisible();
@@ -11044,7 +11044,7 @@ export const STATES: State[] = [
       for (const gap of gaps) expect(gap).toBeLessThan(2);
       // The card behind it shows the photo too; a card with no stored row has no spec section, no dates and the icon.
       await expectContained(page.locator('.trophy-card[data-key="dripper-v60"] img'), 'rgb(127, 183, 164)');
-      await page.goto('/gear?card=grinder-comandante-c40-mk4');
+      await page.goto(u('/gear?card=grinder-comandante-c40-mk4'));
       await expect(dlg.getByRole('heading', { name: 'Comandante C40 MK4' })).toBeVisible();
       await expect(dlg.locator('.specs')).toHaveCount(0);
       await expect(dlg.locator('.no-specs')).toHaveText('No details yet. Use Edit to add specs, cost and a photo.');
@@ -11055,13 +11055,13 @@ export const STATES: State[] = [
       await expect(dlg.locator('.media-meta b')).toHaveText(/^\d{4}-\d\d-\d\d \d{1,2}:\d\d:\d\d [AP]M$/);
       await expect(dlg.locator('.trophy-img img')).toHaveCount(0);
       // A few fields: ZP6 shows every field of the edit form (since #84), the two filled ones with values and the rest a dash.
-      await page.goto('/gear?card=grinder-zp6-special');
+      await page.goto(u('/gear?card=grinder-zp6-special'));
       await expect(dlg.locator('.specs .stat')).toHaveCount(13);
       await expect(dlg.locator('.specs .stat', { hasText: 'Burr size' }).locator('.stat-value')).toHaveText('64mm');
       await expect(dlg.locator('.specs .stat', { hasText: 'Brand' }).locator('.stat-value')).toHaveText('Timemore');
       await expect(dlg.locator('.specs .stat', { hasText: 'Burr coating' }).locator('.stat-value')).toHaveText('—');
     } },
-  { name: 'gear-trophy-edit', path: () => '/gear?card=dripper-v60',
+  { name: 'gear-trophy-edit', path: () => u('/gear?card=dripper-v60'),
     act: async (page) => {
       const dlg = page.locator('dialog.trophy-dialog');
       await expect(dlg.getByRole('heading', { name: 'V60' })).toBeVisible();
@@ -11106,7 +11106,7 @@ export const STATES: State[] = [
       // The Brew now evidence tip: a link to /on-deck, bold Yes:/No:, one line each.
       await dlg.getByRole('button', { name: 'About Learn from similar gear?' }).click();
       const own = page.locator('#gear-tip-ownData');
-      await expect(own.getByRole('link', { name: 'Brew now' })).toHaveAttribute('href', '/on-deck');
+      await expect(own.getByRole('link', { name: 'Brew now' })).toHaveAttribute('href', u('/on-deck'));
       await expect(own.locator('li')).toHaveCount(3);
       await expect(own.locator('li b')).toHaveText(['Yes:', 'No:']);
       await page.keyboard.press('Escape');
@@ -11146,7 +11146,7 @@ export const STATES: State[] = [
       await expect(dlg).toBeVisible();
       await expect(dlg.locator('.specs .stat', { hasText: 'Cone angle' }).locator('.stat-value')).toHaveText('60°');
       // A card with no stored row still gets Edit, with empty fields.
-      await page.goto('/gear?card=grinder-comandante-c40-mk4');
+      await page.goto(u('/gear?card=grinder-comandante-c40-mk4'));
       await dlg.getByRole('button', { name: 'Edit' }).click();
       await expect(form.getByLabel('Burr size (mm)')).toHaveValue('');
       // The server's error shows inline.
@@ -11156,7 +11156,7 @@ export const STATES: State[] = [
       await expect(form).toBeVisible();
       // Regression: a typed number (a number input binds a number, not a string) is a listed change, and nothing phantom
       // appears for a stored number left alone (burr size 64).
-      await page.goto('/gear?card=dripper-v60');
+      await page.goto(u('/gear?card=dripper-v60'));
       await dlg.getByRole('button', { name: 'Edit' }).click();
       await form.getByLabel('Cost ($)').click();
       await page.keyboard.press('ControlOrMeta+a');
@@ -11168,12 +11168,12 @@ export const STATES: State[] = [
       await form.getByLabel('Cost ($)').fill('24.00'); // the stored 24 again: not a change
       await dlg.getByRole('button', { name: 'Close' }).click();
       await expect(dlg).toBeHidden();
-      await page.goto('/gear?card=grinder-zp6-special');
+      await page.goto(u('/gear?card=grinder-zp6-special'));
       await dlg.getByRole('button', { name: 'Edit' }).click();
       await expect(form.getByLabel('Burr size (mm)')).toHaveValue('64');
       await dlg.getByRole('button', { name: 'Close' }).click(); // no change: no panel
       await expect(dlg).toBeHidden();
-      await page.goto('/gear?card=grinder-zp6-special');
+      await page.goto(u('/gear?card=grinder-zp6-special'));
       await dlg.getByRole('button', { name: 'Edit' }).click();
       await form.getByLabel('Burr size (mm)').fill(''); // emptied reads as empty
       await dlg.getByRole('button', { name: 'Close' }).click();
@@ -11181,7 +11181,7 @@ export const STATES: State[] = [
       await dlg.getByRole('alertdialog').getByRole('button', { name: 'Keep editing' }).click();
       // ✕ in edit mode is Cancel then close. No changes: it closes at once (no panel) and the URL drops the card.
       const panel = dlg.getByRole('alertdialog');
-      await page.goto('/gear?card=dripper-v60');
+      await page.goto(u('/gear?card=dripper-v60'));
       await dlg.getByRole('button', { name: 'Edit' }).click();
       await expect(dlg.getByRole('button', { name: 'Close' })).toBeEnabled();
       await dlg.getByRole('button', { name: 'Close' }).click();
@@ -11189,7 +11189,7 @@ export const STATES: State[] = [
       await expect(page).not.toHaveURL(/card=/);
       // A change: a panel in the dialog names it, in view with 44px buttons on a phone; Keep editing (focused; Esc too) keeps the typed
       // values; Discard closes without saving.
-      await page.goto('/gear?card=dripper-v60');
+      await page.goto(u('/gear?card=dripper-v60'));
       await dlg.getByRole('button', { name: 'Edit' }).click();
       await form.getByLabel('Brand').fill('Hario X');
       await dlg.getByLabel('Image URL').fill('https://example.com/x.png');
@@ -11218,12 +11218,12 @@ export const STATES: State[] = [
       await drop.click();
       await expect(dlg).toBeHidden();
       await expect(page).not.toHaveURL(/card=/);
-      await page.goto('/gear?card=dripper-v60');
+      await page.goto(u('/gear?card=dripper-v60'));
       await expect(dlg.locator('.specs .stat', { hasText: 'Brand' }).locator('.stat-value')).toHaveText('Hario'); // nothing saved
     } },
   // The other kinds' edit grids (wide dialogs): Save/Cancel take the cell after the last field (a full last row pushes them to the next
   // row's second cell); Image URL lines up with the last field row, Preview/Discard with the row before it.
-  { name: 'gear-trophy-edit-kinds', path: () => '/gear?card=grinder-comandante-c40-mk4',
+  { name: 'gear-trophy-edit-kinds', path: () => u('/gear?card=grinder-comandante-c40-mk4'),
     act: async (page) => {
       const dlg = page.locator('dialog.trophy-dialog');
       const bx = async (l: Locator) => (await l.boundingBox())!;
@@ -11233,7 +11233,7 @@ export const STATES: State[] = [
         const gap = async (last: string) => { const l = await bx(input(last)); return (await bx(dlg.getByRole('button', { name: 'Save' }))).y - (l.y + l.height); };
         await dlg.getByRole('button', { name: 'Edit' }).click();
         expect(await gap('Setting format')).toBeGreaterThanOrEqual(14);
-        await page.goto('/gear?card=filter-cafec-abaca');
+        await page.goto(u('/gear?card=filter-cafec-abaca'));
         await dlg.getByRole('button', { name: 'Edit' }).click();
         expect(await gap('Flow')).toBeGreaterThanOrEqual(14);
         return;
@@ -11277,13 +11277,13 @@ export const STATES: State[] = [
       await input('Adjustment').selectOption('');
       await check('Step size (µm)', 'Motor speed (RPM)', true);
       // Filter: 8 fields, a full last row (Size, Flow): Save is below Flow.
-      await page.goto('/gear?card=filter-cafec-abaca');
+      await page.goto(u('/gear?card=filter-cafec-abaca'));
       await dlg.getByRole('button', { name: 'Edit' }).click();
       for (const n of ['Shape', 'Material', 'Size', 'Flow', 'Learn from similar gear?']) await expect(dlg.getByRole('button', { name: `About ${n}`, exact: true })).toBeVisible();
       await expect(dlg.getByRole('button', { name: /^About / })).toHaveCount(5);
       await check('Size', 'Flow', true); // Save/Cancel right-aligned on a row of their own, level with Preview
     } },
-  { name: 'gear-trophy-fill', path: () => '/gear?card=dripper-v60',
+  { name: 'gear-trophy-fill', path: () => u('/gear?card=dripper-v60'),
     act: async (page) => {
       const dlg = page.locator('dialog.trophy-dialog');
       const posts: string[] = [];
@@ -11344,7 +11344,7 @@ export const STATES: State[] = [
       await expect(dlg.getByRole('alert')).toHaveText('No product found on that page');
       await expect(dlg.getByLabel('Brand', { exact: true })).toHaveValue('Filled Brand');
     } },
-  { name: 'gear-trophy-suggest', path: () => '/gear?card=dripper-v60',
+  { name: 'gear-trophy-suggest', path: () => u('/gear?card=dripper-v60'),
     act: async (page) => {
       const dlg = page.locator('dialog.trophy-dialog');
       const asked: unknown[] = [];
@@ -11384,7 +11384,7 @@ export const STATES: State[] = [
       await expect(dlg.locator('.gear-form .trophy-img img')).toHaveAttribute('src', img);
       await expect(dlg).toBeVisible();
     } },
-  { name: 'gear-trophy-toggle', viewports: 'two', path: () => '/gear',
+  { name: 'gear-trophy-toggle', viewports: 'two', path: () => u('/gear'),
     act: async (page) => {
       const loads: string[] = [];
       page.on('request', (r) => r.url().includes('__data.json') && loads.push(r.url()));
@@ -11413,7 +11413,7 @@ export const STATES: State[] = [
       expect(loads).toEqual([]);
     } },
   // No card on the page stretches: with every shelf open, a lone retired card is as wide as an active one; the Show chips and the gear param are gone.
-  { name: 'gear-card-sizes', viewports: 'two', path: () => '/gear?retired=open&gear=grinder',
+  { name: 'gear-card-sizes', viewports: 'two', path: () => u('/gear?retired=open&gear=grinder'),
     act: async (page) => {
       await expect(page.getByRole('group', { name: 'Show:' })).toHaveCount(0);
       await expect(page).toHaveURL(/retired=open&gear=grinder$/); // a stray param is neither acted on nor rewritten
@@ -11424,16 +11424,16 @@ export const STATES: State[] = [
       expect(Math.max(...widths) - Math.min(...widths), `card widths ${widths}`).toBeLessThanOrEqual(1);
     } },
   // Each kind keeps its own retired shelf; the old retired=open opens them all.
-  { name: 'gear-trophy-retired', path: () => '/gear?retired=open',
+  { name: 'gear-trophy-retired', path: () => u('/gear?retired=open'),
     act: async (page) => {
       await expect(page.locator('button.retired-toggle').first()).toHaveAttribute('aria-expanded', 'true');
       await expect(page.locator('.trophy-grid.retired .trophy-card[data-key="dripper-switch"]')).toBeVisible();
     } },
   // The /gear page (#22): the grid with its shelves, a dialog with its Stats link, the old addresses and the previews.
-  { name: 'gear-page', viewports: 'two', path: () => '/gear',
+  { name: 'gear-page', viewports: 'two', path: () => u('/gear'),
     act: async (page) => {
       await expect(page.getByRole('heading', { level: 1, name: 'Gear' })).toBeVisible();
-      await expect(page.getByRole('link', { name: 'Charts and ratings for your gear on Stats →' })).toHaveAttribute('href', '/stats?tab=gear');
+      await expect(page.getByRole('link', { name: 'Charts and ratings for your gear on Stats →' })).toHaveAttribute('href', u('/stats?tab=gear'));
       await expect(page.locator('.trophy-grid:not(.retired) .trophy-card').first()).toBeVisible();
       await expect(page.getByRole('combobox')).toHaveCount(0); // the pick dropdowns are gone
       const toggle = page.locator('button.retired-toggle');
@@ -11452,7 +11452,7 @@ export const STATES: State[] = [
       await expect(page.locator('#gear-grinders')).toBeInViewport();
     } },
   // A ticked tool beside a catalog filter is an Accessory: its card opens, and the edit form has a Kind select (also on a ticked filter, never on a dripper).
-  { name: 'gear-accessory-kind', viewports: 'two', path: () => '/gear?card=accessory-switch-base',
+  { name: 'gear-accessory-kind', viewports: 'two', path: () => u('/gear?card=accessory-switch-base'),
     act: async (page) => {
       await expect(page.locator('[data-section="gear-accessories"]')).toBeVisible();
       const dlg = page.locator('dialog.trophy-dialog');
@@ -11462,21 +11462,21 @@ export const STATES: State[] = [
       const kind = dlg.locator('form.gear-form').getByLabel('Kind', { exact: true });
       await expect(kind).toHaveValue('accessory');
       await expect(kind.locator('option')).toHaveText(['Filter', 'Accessory']);
-      await page.goto('/gear?card=filter-abaca');
+      await page.goto(u('/gear?card=filter-abaca'));
       await dlg.locator('.trophy-top').getByRole('button', { name: 'Edit' }).click();
       await expect(dlg.locator('form.gear-form').getByLabel('Kind', { exact: true })).toHaveValue('filter');
       for (const card of ['dripper-v60', 'grinder-zp6-special']) {
-        await page.goto(`/gear?card=${card}`);
+        await page.goto(u(`/gear?card=${card}`));
         await dlg.locator('.trophy-top').getByRole('button', { name: 'Edit' }).click();
         await expect(dlg.locator('form.gear-form').getByLabel('Kind', { exact: true })).toHaveCount(0);
       }
       // One seed brew ticks two catalog filters: the line above the panels links to the first one's card.
-      await page.goto('/gear');
+      await page.goto(u('/gear'));
       await expect(page.getByText('1 brew has two filters ticked')).toBeVisible();
-      await expect(page.getByRole('link', { name: "check each tool's kind" })).toHaveAttribute('href', '/gear?card=filter-abaca');
+      await expect(page.getByRole('link', { name: "check each tool's kind" })).toHaveAttribute('href', u('/gear?card=filter-abaca'));
     } },
   // Each kind header on Gear links to itself; the Jump to nav still lands its heading.
-  { name: 'gear-heading-links', viewports: 'two', path: () => '/gear#gear-grinders',
+  { name: 'gear-heading-links', viewports: 'two', path: () => u('/gear#gear-grinders'),
     act: async (page) => {
       await expectHeadingLinks(page, ['gear-drippers', 'gear-filters', 'gear-grinders'], 'gear-grinders');
       await page.getByRole('navigation', { name: 'Jump to a section' }).getByRole('link', { name: 'Filters' }).click();
@@ -11484,13 +11484,13 @@ export const STATES: State[] = [
       await expectAtTop(page, 'gear-filters');
     } },
   // The Your gear panel: a scrolling row of cards that never stack, the blurb beside a real link to /gear.
-  { name: 'stats-gear-panel', viewports: 'two', path: () => '/stats?tab=gear',
+  { name: 'stats-gear-panel', viewports: 'two', path: () => u('/stats?tab=gear'),
     act: async (page) => {
       const panel = page.locator('[data-section="gear-trophies"]');
       await expect(panel).toBeVisible();
       await expect(panel.getByRole('heading', { level: 2, name: 'Your gear' })).toBeVisible();
       const go = panel.getByRole('link', { name: 'Open the Gear page →' });
-      await expect(go).toHaveAttribute('href', '/gear');
+      await expect(go).toHaveAttribute('href', u('/gear'));
       await expect(panel.locator('a:not(h2 a)')).toHaveCount(1); // the cards are tip anchors, not links (the heading's own link aside)
       const blurb = panel.getByText('Browse your drippers, grinders and filters, and see or edit their details, on the Gear page.');
       const [bb, gb] = [(await blurb.boundingBox())!, (await go.boundingBox())!];
@@ -11614,7 +11614,7 @@ export const STATES: State[] = [
       await expect(page).toHaveURL(/\/gear$/);
     } },
   // The card's sticky tip (ui-rules 54): hover opens it (the pointer can move onto it), a click pins it, its link opens that gear's dialog.
-  { name: 'stats-gear-panel-tip', viewports: 'two', path: () => '/stats?tab=gear',
+  { name: 'stats-gear-panel-tip', viewports: 'two', path: () => u('/stats?tab=gear'),
     act: async (page) => {
       const card = page.locator('[data-section="gear-trophies"] .gear-card', { hasText: 'V60' }).first();
       const tip = page.locator('.cell-tip:popover-open');
@@ -11638,13 +11638,13 @@ export const STATES: State[] = [
       await expect(tip).toContainText('Brews');
       await expect(tip).toContainText('Brewed');
       const link = tip.getByRole('link');
-      await expect(link).toHaveAttribute('href', '/gear?card=dripper-v60');
+      await expect(link).toHaveAttribute('href', u('/gear?card=dripper-v60'));
       await link.click();
       await expect(page).toHaveURL(/\/gear\?card=dripper-v60$/);
       await expect(page.locator('dialog.trophy-dialog')).toBeVisible();
     } },
   // By keyboard: Enter pins, Tab reaches the tip's link and keeps it open, focus leaving closes it; focusing another card opens that one.
-  { name: 'stats-gear-panel-tip-keys', viewports: 'two', path: () => '/stats?tab=gear',
+  { name: 'stats-gear-panel-tip-keys', viewports: 'two', path: () => u('/stats?tab=gear'),
     act: async (page) => {
       const cards = page.locator('[data-section="gear-trophies"] .gear-card');
       const tip = page.locator('.cell-tip:popover-open');
@@ -11668,47 +11668,47 @@ export const STATES: State[] = [
       await page.getByRole('heading', { level: 1 }).click(); // a click outside
       await expect(tip).toHaveCount(0);
     } },
-  { name: 'gear-dialog', viewports: 'two', path: () => '/gear?card=grinder-zp6-special',
+  { name: 'gear-dialog', viewports: 'two', path: () => u('/gear?card=grinder-zp6-special'),
     act: async (page) => {
       const dlg = page.locator('dialog.trophy-dialog');
       await expect(dlg).toBeVisible();
       const link = dlg.getByRole('link', { name: 'See stats for this gear' });
-      await expect(link).toHaveAttribute('href', '/stats?grinder=zp6-special');
+      await expect(link).toHaveAttribute('href', u('/stats?grinder=zp6-special'));
       await dlg.getByRole('button', { name: 'Close' }).click();
       await expect(page).toHaveURL(/\/gear$/);
     } },
-  { name: 'gear-redirect', viewports: 'two', path: () => '/stats?tab=gear&gear=grinder&period=2025',
+  { name: 'gear-redirect', viewports: 'two', path: () => u('/stats?tab=gear&gear=grinder&period=2025'),
     act: async (page) => {
       await expect(page).toHaveURL(/\/gear$/); // the old kind filter is dropped
       await expect(page.getByRole('heading', { level: 1, name: 'Gear' })).toBeVisible();
       await expect(page.getByRole('heading', { level: 2, name: /^Drippers/ })).toBeVisible();
-      await gotoReady(page, '/stats?tab=gear&card=grinder-zp6-special&range=1w');
+      await gotoReady(page, u('/stats?tab=gear&card=grinder-zp6-special&range=1w'));
       await expect(page).toHaveURL(/\/gear\?card=grinder-zp6-special$/);
       await expect(page.locator('dialog.trophy-dialog')).toBeVisible();
     } },
-  { name: 'gear-stray-param', viewports: 'two', path: () => '/stats?tab=overview&gear=dripper',
+  { name: 'gear-stray-param', viewports: 'two', path: () => u('/stats?tab=overview&gear=dripper'),
     act: async (page) => {
       await expect(page).toHaveURL(/\/stats\?tab=overview&gear=dripper$/);
       await expect(page.getByRole('heading', { level: 2, name: 'Totals' })).toBeVisible();
     } },
-  { name: 'gear-unknown-card', viewports: 'two', path: () => '/gear?card=nope',
+  { name: 'gear-unknown-card', viewports: 'two', path: () => u('/gear?card=nope'),
     act: async (page) => {
       await expect(page.getByRole('heading', { level: 1, name: 'Gear' })).toBeVisible();
       await expect(page.locator('.trophy-card').first()).toBeVisible();
       await expect(page.locator('dialog.trophy-dialog[open]')).toHaveCount(0);
     } },
-  { name: 'link-preview-gear', viewports: 'two', path: () => '/gear',
+  { name: 'link-preview-gear', viewports: 'two', path: () => u('/gear'),
     act: async (page) => {
       const origin = new URL(page.url()).origin;
-      const bare = await previewTags(page, '/gear');
+      const bare = await previewTags(page, u('/gear'));
       expect(bare['og:title']).toBe('Gear');
-      expect(bare['og:url']).toBe(`${origin}/gear`);
+      expect(bare['og:url']).toBe(`${origin}/users/tester/gear`);
       expect(bare.description).toBe(bare['og:description']);
-      const one = await previewTags(page, '/gear?card=grinder-zp6-special');
+      const one = await previewTags(page, u('/gear?card=grinder-zp6-special'));
       expect(one['og:title']).toBe('ZP6 Special');
-      expect(one['og:url']).toBe(`${origin}/gear?card=grinder-zp6-special`);
+      expect(one['og:url']).toBe(`${origin}/users/tester/gear?card=grinder-zp6-special`);
     } },
-  { name: 'insights-gear', path: () => '/stats?tab=gear',
+  { name: 'insights-gear', path: () => u('/stats?tab=gear'),
     act: async (page) => {
       for (const h of ['Ratings by dripper', 'Ratings by filter', 'Filters within each dripper', 'Dripper × roast level', 'Gear usage over time'])
         await expect(page.getByRole('heading', { name: h })).toBeVisible();
@@ -11818,7 +11818,7 @@ export const STATES: State[] = [
       await expect(hm.locator('.cell-tip')).toHaveCount(0);
       await hm.locator('.heat-cell').nth(1).blur();
     } },
-  { name: 'insights-insights', path: () => '/stats?tab=insights&range=all',
+  { name: 'insights-insights', path: () => u('/stats?tab=insights&range=all'),
     act: async (page) => {
       await expectGridRowsFull(page, '.finding-grid');
       for (const h of ['Top stories', 'Myth busters', 'What if…']) await expect(page.getByRole('heading', { name: h })).toBeVisible();
@@ -11998,7 +11998,7 @@ export const STATES: State[] = [
       await page.locator('.finding-grid .hl-badge').first().click();
       await expect(page.locator('.mode-tip:popover-open')).toBeVisible();
     } },
-  { name: 'insights-insights-story-link', path: () => '/stats?tab=insights&range=all#insight-wildcardBrewer',
+  { name: 'insights-insights-story-link', path: () => u('/stats?tab=insights&range=all#insight-wildcardBrewer'),
     act: async (page) => {
       // A link to a deck card opens the deck on it, in view.
       await expect(page.locator('#insight-wildcardBrewer')).toBeInViewport();
@@ -12009,7 +12009,7 @@ export const STATES: State[] = [
       expect(await page.locator('.deck').evaluate((e) => e.scrollLeft)).toBe(0);
     } },
   // Part 4 findings, each under its own theme: the cards render and nothing spills (checkLayout runs after).
-  { name: 'insights-insights-theme-dialin', viewports: 'two', path: () => '/stats?tab=insights&range=all&theme=dialin',
+  { name: 'insights-insights-theme-dialin', viewports: 'two', path: () => u('/stats?tab=insights&range=all&theme=dialin'),
     act: async (page) => {
       for (const id of ['dialinBy-roastLevel', 'dialinBy-processGroup', 'rescuedBags']) await expect(page.locator(`#insight-${id}`)).toBeVisible();
       // The seed grades the dripper finding into the grid (on a real DB it may sit in Too early, which has no card).
@@ -12017,21 +12017,21 @@ export const STATES: State[] = [
       await expect(card).toBeVisible();
       await expect(card.locator('a[href$="#brewing-settle-dripper"]').first()).toBeVisible();
     } },
-  { name: 'insights-insights-theme-taste', viewports: 'two', path: () => '/stats?tab=insights&range=all&theme=taste',
+  { name: 'insights-insights-theme-taste', viewports: 'two', path: () => u('/stats?tab=insights&range=all&theme=taste'),
     act: async (page) => { await expect(page.locator('#insight-likeRoaster')).toBeVisible(); } },
-  { name: 'insights-insights-theme', path: () => '/stats?tab=insights&range=all&theme=money',
+  { name: 'insights-insights-theme', path: () => u('/stats?tab=insights&range=all&theme=money'),
     act: async (page) => {
       await expect(page.getByRole('button', { name: 'Money', pressed: true })).toBeVisible();
       await expectGridRowsFull(page, '.finding-grid');
     } },
   // A period with no brews: no measured brews/day or dose, so the spend card says so instead of "$0 a month".
-  { name: 'insights-insights-nobrews', viewports: 'two', path: () => '/stats?tab=insights&range=2000-01-01..2000-01-31',
+  { name: 'insights-insights-nobrews', viewports: 'two', path: () => u('/stats?tab=insights&range=2000-01-01..2000-01-31'),
     act: async (page) => {
       const spend = page.locator('#insights-spend');
       await expect(spend).toContainText('Not enough brews to measure your spend yet');
       await expect(spend).not.toContainText(/\$0(\.00)? a (month|year)/);
     } },
-  { name: 'insights-insights-whatif', viewports: 'two', path: () => '/stats?tab=insights&range=all&drinkers=2&gpp=60&inflow=500',
+  { name: 'insights-insights-whatif', viewports: 'two', path: () => u('/stats?tab=insights&range=all&drinkers=2&gpp=60&inflow=500'),
     act: async (page) => {
       await expect(page.getByLabel('People drinking')).toHaveValue('2');
       await page.getByRole('button', { name: 'Next story' }).click(); // deck moves, URL unchanged
@@ -12060,7 +12060,7 @@ export const STATES: State[] = [
   {
     // Ethiopia (every seeded coffee but a few) is tapped at a point known to be inside its outline.
     name: 'insights-leaderboards-map-tip',
-    path: () => '/stats?tab=leaderboards&rank=brews',
+    path: () => u('/stats?tab=leaderboards&rank=brews'),
     act: async (page) => {
       await page.locator('.world-map').scrollIntoViewIfNeeded();
       const [x, y] = await page.locator('.world-map path[data-iso="ET"]').evaluate((p) => {
@@ -12090,7 +12090,7 @@ export const STATES: State[] = [
     // A click on the sea closes the pinned map tip.
     name: 'insights-leaderboards-map-tip-close',
     viewports: 'two',
-    path: () => '/stats?tab=leaderboards&rank=brews',
+    path: () => u('/stats?tab=leaderboards&rank=brews'),
     act: async (page) => {
       await page.locator('.world-map').scrollIntoViewIfNeeded();
       const [x, y] = await page.locator('.world-map path[data-iso="ET"]').evaluate((p) => {
@@ -12113,7 +12113,7 @@ export const STATES: State[] = [
     // mouse leaves both country and tip; a click pins, a second click on the country (or the tip body) closes.
     name: 'insights-leaderboards-map-tip-hover',
     viewports: 'two',
-    path: () => '/stats?tab=leaderboards&rank=brews',
+    path: () => u('/stats?tab=leaderboards&rank=brews'),
     act: async (page) => {
       await page.locator('.world-map').scrollIntoViewIfNeeded();
       const [x, y] = await page.locator('.world-map path[data-iso="ET"]').evaluate((p) => {
@@ -12168,7 +12168,7 @@ export const STATES: State[] = [
     // The page-wide filters ride along on the tip link, as on the list rows.
     name: 'insights-leaderboards-map-tip-filtered',
     viewports: 'two',
-    path: () => '/stats?tab=leaderboards&rank=brews&process=Washed',
+    path: () => u('/stats?tab=leaderboards&rank=brews&process=Washed'),
     act: async (page) => {
       await page.locator('.world-map').scrollIntoViewIfNeeded();
       const [x, y] = await page.locator('.world-map path[data-iso="ET"]').evaluate((p) => {
@@ -12186,7 +12186,7 @@ export const STATES: State[] = [
   {
     // Zoom buttons (peer review D4): bottom-right inside the map, 44px, disabled at the limits; zoom is never in the URL.
     name: 'insights-map-zoom-controls',
-    path: () => '/stats?tab=leaderboards&rank=brews',
+    path: () => u('/stats?tab=leaderboards&rank=brews'),
     act: async (page) => {
       const url = page.url();
       const map = page.locator('.world-map');
@@ -12251,7 +12251,7 @@ export const STATES: State[] = [
     // Top regions in the country tip: Ethiopia lists up to 3, Kenya's 40+ character region ellipsizes inside the tip's
     // max width, a country with no region (Rwanda) has no group. Not `viewports: 'two'`: it runs at all 7 in the gate.
     name: 'insights-map-regions',
-    path: () => '/stats?tab=leaderboards&range=all&rank=brews', // brews: the one-bag long Kenya region isn't cut by Average's 3+ bags
+    path: () => u('/stats?tab=leaderboards&range=all&rank=brews'), // brews: the one-bag long Kenya region isn't cut by Average's 3+ bags
     act: async (page) => {
       const map = page.locator('.world-map');
       await map.scrollIntoViewIfNeeded();
@@ -12287,7 +12287,7 @@ export const STATES: State[] = [
     // A small country (Rwanda) is reachable at 8x: a drag pans without pinning, a tap then pins, and the pinned tip
     // follows its country and closes once the country leaves the map (Review Focus 3: a tap after a pan still pins).
     name: 'insights-map-zoom-tip',
-    path: () => '/stats?tab=leaderboards&rank=brews',
+    path: () => u('/stats?tab=leaderboards&rank=brews'),
     act: async (page) => {
       const map = page.locator('.world-map');
       await map.scrollIntoViewIfNeeded();
@@ -12337,7 +12337,7 @@ export const STATES: State[] = [
     // Desktop wheel: a plain wheel scrolls the page and shows the hint; Ctrl/Cmd+wheel zooms about the pointer.
     name: 'insights-map-zoom-wheel',
     viewports: 'two',
-    path: () => '/stats?tab=leaderboards&rank=brews',
+    path: () => u('/stats?tab=leaderboards&rank=brews'),
     act: async (page) => {
       if (touch()) return;
       const map = page.locator('.world-map');
@@ -12392,7 +12392,7 @@ export const STATES: State[] = [
     // Touch: one finger scrolls the page (hint, no pan); two fingers pinch and pan. Synthetic pointer events.
     name: 'insights-map-zoom-touch',
     viewports: 'two',
-    path: () => '/stats?tab=leaderboards&rank=brews',
+    path: () => u('/stats?tab=leaderboards&rank=brews'),
     act: async (page) => {
       const map = page.locator('.world-map');
       const hint = page.locator('.map-hint');
@@ -12441,7 +12441,7 @@ export const STATES: State[] = [
     // The sharper 1:50m outlines load on the first zoom-in (not before) and swap in without the view moving.
     name: 'insights-map-zoom-detail',
     viewports: 'two',
-    path: () => '/stats?tab=leaderboards&rank=brews',
+    path: () => u('/stats?tab=leaderboards&rank=brews'),
     act: async (page) => {
       const url = page.url();
       // The 1:50m module is the one big lazy script: its file name is `worldMap50` in dev but a bare hash in the
@@ -12515,7 +12515,7 @@ export const STATES: State[] = [
   },
   {
     name: 'coffees-bc-yes',
-    path: () => '/coffees?status=all&view=list&bc=yes',
+    path: () => u('/coffees?status=all&view=list&bc=yes'),
     act: async (page: Page) => {
       // A filter chip's full text is its label tip on hover.
       await page.locator('.filter-chip-label').first().hover();
@@ -12523,11 +12523,11 @@ export const STATES: State[] = [
       await expect(page.locator('.cell-tip:popover-open')).toHaveText('Showing coffees in Bean Conqueror');
     }
   },
-  { name: 'coffees-bc-no', path: () => '/coffees?status=all&view=compact&bc=no' },
+  { name: 'coffees-bc-no', path: () => u('/coffees?status=all&view=compact&bc=no') },
   {
     // The Subscription select: a plan, Any plan, No plan, All. The list follows, the URL carries the id (bare on All).
     name: 'coffees-filter-subscription',
-    path: () => '/coffees?status=all&view=cards',
+    path: () => u('/coffees?status=all&view=cards'),
     act: async (page) => {
       const count = async () => Number((await page.getByText(/^\d+ coffees?/).first().innerText()).match(/^\d+/)![0]);
       const total = await count();
@@ -12558,7 +12558,7 @@ export const STATES: State[] = [
   {
     // Main window: Cancel, Esc and click-out leave the page as it was; Reset clears the draft in place (Apply still needed).
     name: 'coffees-filter-window-cancel', viewports: 'two',
-    path: () => '/coffees?status=all&view=cards&subscription=any',
+    path: () => u('/coffees?status=all&view=cards&subscription=any'),
     act: async (page) => {
       const url = page.url();
       const ed = page.locator('.filter-editor');
@@ -12589,7 +12589,7 @@ export const STATES: State[] = [
     // A column sub-menu (from the list): Apply returns to the list with the URL untouched (the main Apply writes it);
     // Cancel / Esc / click-out go back to the list without applying; Reset empties it in place.
     name: 'coffees-filter-submenu', viewports: 'two',
-    path: () => '/coffees?status=all&view=compact',
+    path: () => u('/coffees?status=all&view=compact'),
     act: async (page) => {
       const url = page.url();
       const ed = page.locator('.filter-editor');
@@ -12650,7 +12650,7 @@ export const STATES: State[] = [
   },
   {
     name: 'coffees-filter-subscription-stale', viewports: 'two',
-    path: () => '/coffees?status=all&view=cards&subscription=999999',
+    path: () => u('/coffees?status=all&view=cards&subscription=999999'),
     act: async (page) => {
       await expect(page).not.toHaveURL(/subscription=/);
       await expect(page.locator('.filter-chip-label')).toHaveCount(0);
@@ -12663,7 +12663,7 @@ export const STATES: State[] = [
     // Rest state (Before / In / Past / No rest window, freezer-net age) and Age (days) are normal filter columns, and
     // the On hand age profile's links use them. Pick a state: the URL carries it, a chip names it.
     name: 'coffees-filter-rest-state',
-    path: () => '/coffees?status=backlog&view=compact&age=between:0..4000',
+    path: () => u('/coffees?status=backlog&view=compact&age=between:0..4000'),
     act: async (page) => {
       await expect(page.locator('.filter-chip-label').first()).toHaveText(/^Age: 0d–4000d$/);
       await page.getByRole('button', { name: '+ Filter' }).click();
@@ -12680,7 +12680,7 @@ export const STATES: State[] = [
   },
   {
     name: 'coffees-filter-editor',
-    path: () => '/coffees?status=all&view=compact',
+    path: () => u('/coffees?status=all&view=compact'),
     act: async (page) => {
       await page.getByRole('button', { name: '+ Filter' }).click();
       await expect(page.getByRole('radiogroup', { name: 'In Bean Conqueror' })).toBeVisible();
@@ -12689,7 +12689,7 @@ export const STATES: State[] = [
   {
     // A column's value list has a back button to the filter list (nothing applied, URL untouched), and the counts clear the scrollbar.
     name: 'coffees-filter-editor-back',
-    path: () => '/coffees?status=all&view=compact',
+    path: () => u('/coffees?status=all&view=compact'),
     act: async (page) => {
       const url = page.url();
       await page.getByRole('button', { name: '+ Filter' }).click();
@@ -12719,7 +12719,7 @@ export const STATES: State[] = [
   {
     // Moonwake has a seeded default and no own image: the form previews it.
     name: 'coffee-edit-roaster-default-preview',
-    path: (s) => `/coffees/${s.slugs.frozen}`,
+    path: (s) => u(`/coffees/${s.slugs.frozen}`),
     act: async (page) => {
       await page.getByRole('button', { name: 'Edit', exact: true }).click();
       await expect(page.getByText('Roaster default', { exact: true })).toBeVisible();
@@ -12731,7 +12731,7 @@ export const STATES: State[] = [
     // The image row with all three buttons, then marked: the button is the cue.
     // Nothing is saved (shared DB); Discard changes closes the form unsaved.
     name: 'coffee-edit-set-roaster-default', viewports: 'two',
-    path: (s) => `/coffees/${s.slugs.frozen}`,
+    path: (s) => u(`/coffees/${s.slugs.frozen}`),
     act: async (page) => {
       await page.getByRole('button', { name: 'Edit', exact: true }).click();
       await page.locator('#image_url').fill('https://img.example/moonwake-bag.png');
@@ -12745,7 +12745,7 @@ export const STATES: State[] = [
   {
     // Discard is the undo: reopening the form after Cancel shows no mark.
     name: 'coffee-edit-roaster-default-discarded', viewports: 'two',
-    path: (s) => `/coffees/${s.slugs.frozen}`,
+    path: (s) => u(`/coffees/${s.slugs.frozen}`),
     act: async (page) => {
       await page.getByRole('button', { name: 'Edit', exact: true }).click();
       await page.locator('#image_url').fill('https://img.example/moonwake-bag.png');
@@ -12760,7 +12760,7 @@ export const STATES: State[] = [
   {
     // Clearing the image by typing drops the mark; retyping must not revive it.
     name: 'coffee-edit-roaster-default-cleared-by-typing', viewports: 'two',
-    path: (s) => `/coffees/${s.slugs.frozen}`,
+    path: (s) => u(`/coffees/${s.slugs.frozen}`),
     act: async (page) => {
       await page.getByRole('button', { name: 'Edit', exact: true }).click();
       await page.locator('#image_url').fill('https://img.example/moonwake-bag.png');
@@ -12775,7 +12775,7 @@ export const STATES: State[] = [
   },
   {
     name: 'coffee-edit-suggest-searching',
-    path: (s) => `/coffees/${s.slugs.frozen}`,
+    path: (s) => u(`/coffees/${s.slugs.frozen}`),
     act: async (page) => {
       await openSuggest(page, null);
       await expect(dlg(page).getByRole('status').filter({ hasText: 'Searching…' })).toBeVisible();
@@ -12785,7 +12785,7 @@ export const STATES: State[] = [
   },
   {
     name: 'coffee-edit-loffee-url-row',
-    path: (s) => `/coffees/${s.slugs.frozen}`,
+    path: (s) => u(`/coffees/${s.slugs.frozen}`),
     act: async (page) => {
       await page.getByRole('button', { name: 'Edit', exact: true }).click();
       await expectUrlRow(page);
@@ -12805,7 +12805,7 @@ export const STATES: State[] = [
   },
   {
     name: 'coffee-edit-loffee-searching',
-    path: (s) => `/coffees/${s.slugs.frozen}`,
+    path: (s) => u(`/coffees/${s.slugs.frozen}`),
     act: async (page) => {
       await openBeanBase(page, null);
       await expect(dlg(page).getByText('Searching…')).toBeVisible();
@@ -12815,7 +12815,7 @@ export const STATES: State[] = [
   },
   {
     name: 'coffee-edit-loffee-list',
-    path: (s) => `/coffees/${s.slugs.frozen}`,
+    path: (s) => u(`/coffees/${s.slugs.frozen}`),
     act: async (page) => {
       await openBeanBase(page, reply(BB_OK));
       const d = dlg(page);
@@ -12844,7 +12844,7 @@ export const STATES: State[] = [
   },
   {
     name: 'coffee-edit-loffee-term-change', viewports: 'two',
-    path: (s) => `/coffees/${s.slugs.frozen}`,
+    path: (s) => u(`/coffees/${s.slugs.frozen}`),
     act: async (page) => {
       const bodies: Record<string, string>[] = [];
       await openBeanBase(page, async (route) => {
@@ -12891,7 +12891,7 @@ export const STATES: State[] = [
   },
   {
     name: 'coffee-edit-loffee-roaster-miss', viewports: 'two',
-    path: (s) => `/coffees/${s.slugs.frozen}`,
+    path: (s) => u(`/coffees/${s.slugs.frozen}`),
     act: async (page) => {
       await openBeanBase(page, reply(BB_ROASTER));
       const d = dlg(page);
@@ -12902,7 +12902,7 @@ export const STATES: State[] = [
   },
   {
     name: 'coffee-edit-loffee-no-key', viewports: 'two',
-    path: (s) => `/coffees/${s.slugs.frozen}`,
+    path: (s) => u(`/coffees/${s.slugs.frozen}`),
     act: async (page) => {
       await openBeanBase(page, reply({ status: 'no-key' }));
       await expect(dlg(page).getByText("Loffee Labs search isn't set up")).toBeVisible();
@@ -12911,7 +12911,7 @@ export const STATES: State[] = [
   },
   {
     name: 'coffee-edit-loffee-failed', viewports: 'two',
-    path: (s) => `/coffees/${s.slugs.frozen}`,
+    path: (s) => u(`/coffees/${s.slugs.frozen}`),
     act: async (page) => {
       await openBeanBase(page, reply({ status: 'failed' }));
       await expect(dlg(page).getByText('Search failed')).toBeVisible();
@@ -12921,7 +12921,7 @@ export const STATES: State[] = [
   },
   {
     name: 'coffee-edit-suggest-list',
-    path: (s) => `/coffees/${s.slugs.frozen}`,
+    path: (s) => u(`/coffees/${s.slugs.frozen}`),
     act: async (page) => {
       await openSuggest(page, reply(SUGGEST_OK));
       const d = dlg(page);
@@ -12994,7 +12994,7 @@ export const STATES: State[] = [
   },
   {
     name: 'coffee-edit-suggest-summary', viewports: 'two',
-    path: (s) => `/coffees/${s.slugs.frozen}`,
+    path: (s) => u(`/coffees/${s.slugs.frozen}`),
     act: async (page) => {
       await openSuggest(page, reply(SUGGEST_OK), '');
       const roastDate = await page.locator('#roast_date').inputValue();
@@ -13020,7 +13020,7 @@ export const STATES: State[] = [
   },
   {
     name: 'coffee-edit-suggest-empty', viewports: 'two',
-    path: (s) => `/coffees/${s.slugs.frozen}`,
+    path: (s) => u(`/coffees/${s.slugs.frozen}`),
     act: async (page) => {
       await openSuggest(page, reply({ status: 'empty', site: SITE, storedSite: SITE, candidates: [], notes: [] }));
       await expect(dlg(page).getByText('No images found on moonwake.example')).toBeVisible();
@@ -13030,7 +13030,7 @@ export const STATES: State[] = [
   },
   {
     name: 'coffee-edit-suggest-failed',
-    path: (s) => `/coffees/${s.slugs.frozen}`,
+    path: (s) => u(`/coffees/${s.slugs.frozen}`),
     act: async (page) => {
       await openSuggest(page, reply({ status: 'failed', site: null, storedSite: null, candidates: [], notes: ['shopify unavailable (HTTP 503)', 'tavily unavailable (bad API key)'] }));
       await expect(dlg(page).getByText('Search failed', { exact: true })).toBeVisible();
@@ -13041,7 +13041,7 @@ export const STATES: State[] = [
   },
   {
     name: 'coffee-edit-suggest-request-failed', viewports: 'two',
-    path: (s) => `/coffees/${s.slugs.frozen}`,
+    path: (s) => u(`/coffees/${s.slugs.frozen}`),
     act: async (page) => {
       await openSuggest(page, reply({ message: 'Internal Error' }, 500));
       await expect(dlg(page).getByText('Search failed', { exact: true })).toBeVisible();
@@ -13051,7 +13051,7 @@ export const STATES: State[] = [
   },
   {
     name: 'coffee-edit-suggest-unconfigured',
-    path: (s) => `/coffees/${s.slugs.frozen}`,
+    path: (s) => u(`/coffees/${s.slugs.frozen}`),
     act: async (page) => {
       await openSuggest(page, reply({ status: 'unconfigured', site: null, storedSite: null, candidates: [], notes: ['No roaster site to search and no web search key (TAVILY_API_KEY)'] }));
       const d = dlg(page);
@@ -13066,7 +13066,7 @@ export const STATES: State[] = [
     // A pick on the roaster's own site with none stored: image + empty product
     // URL filled + the site staged; the list closes.
     name: 'coffee-edit-suggest-picked', viewports: 'two',
-    path: (s) => `/coffees/${s.slugs.frozen}`,
+    path: (s) => u(`/coffees/${s.slugs.frozen}`),
     act: async (page) => {
       await openSuggest(page, reply(SUGGEST_UNSTORED));
       await page.locator('.suggest-pick').nth(0).click();
@@ -13080,7 +13080,7 @@ export const STATES: State[] = [
   {
     // Discard is the undo for a staged website too.
     name: 'coffee-edit-suggest-picked-discarded', viewports: 'two',
-    path: (s) => `/coffees/${s.slugs.frozen}`,
+    path: (s) => u(`/coffees/${s.slugs.frozen}`),
     act: async (page) => {
       await openSuggest(page, reply(SUGGEST_UNSTORED));
       await page.locator('.suggest-pick').nth(0).click();
@@ -13096,7 +13096,7 @@ export const STATES: State[] = [
     // submitted. A working search on the typed site stages it (as the
     // endpoint normalized it), and a later pick never replaces it.
     name: 'coffee-edit-suggest-change-site', viewports: 'two',
-    path: (s) => `/coffees/${s.slugs.frozen}`,
+    path: (s) => u(`/coffees/${s.slugs.frozen}`),
     act: async (page) => {
       const sites: unknown[] = [];
       await openSuggest(page, async (route) => {
@@ -13123,7 +13123,7 @@ export const STATES: State[] = [
     // Esc (and on wide screens a backdrop click) closes the dialog and stages
     // nothing; focus goes back to Suggest.
     name: 'coffee-edit-suggest-closed', viewports: 'two',
-    path: (s) => `/coffees/${s.slugs.frozen}`,
+    path: (s) => u(`/coffees/${s.slugs.frozen}`),
     act: async (page) => {
       await openSuggest(page, reply(SUGGEST_UNSTORED));
       await expect(dlg(page).locator('.suggest-pick')).toHaveCount(6);
@@ -13146,7 +13146,7 @@ export const STATES: State[] = [
     // The user's repro: Suggest from a card's own inline edit on /coffees opens
     // the same dialog; a pick stages image_url in that card's form (unsaved).
     name: 'coffees-cards-inline-edit-suggest',
-    path: () => '/coffees?status=all&view=cards',
+    path: () => u('/coffees?status=all&view=cards'),
     act: async (page) => {
       // Nothing saves: no POST except the stubbed suggest and the image-fill probe.
       const posts: string[] = [];
@@ -13168,7 +13168,7 @@ export const STATES: State[] = [
     // Esc while still "Searching…" (Suggest disabled): focus still returns to
     // Suggest, and the reply that lands later stages nothing.
     name: 'coffee-edit-suggest-closed-searching', viewports: 'two',
-    path: (s) => `/coffees/${s.slugs.frozen}`,
+    path: (s) => u(`/coffees/${s.slugs.frozen}`),
     act: async (page) => {
       let release = () => {};
       const replied = new Promise<void>((r) => (release = r));
@@ -13191,7 +13191,7 @@ export const STATES: State[] = [
   },
   {
     name: 'coffee-edit-suggest-disabled', viewports: 'two',
-    path: (s) => `/coffees/${s.slugs.frozen}`,
+    path: (s) => u(`/coffees/${s.slugs.frozen}`),
     act: async (page) => {
       await page.getByRole('button', { name: 'Edit', exact: true }).click();
       await expect(page.getByRole('button', { name: 'Suggest', exact: true })).toBeEnabled();
@@ -13201,7 +13201,7 @@ export const STATES: State[] = [
   },
   ...(['cards', 'list', 'compact'] as const).map((view) => ({
     name: `coffees-${view}-inline-edit-actions`,
-    path: () => `/coffees?status=all&view=${view}`,
+    path: () => u(`/coffees?status=all&view=${view}`),
     act: async (page: Page) => {
       await openInlineEdit(page, view, 'Colombia Pink Bourbon');
       await expectActionsUnderForm(page);
@@ -13209,7 +13209,7 @@ export const STATES: State[] = [
   })),
   ...(['cards', 'list', 'compact'] as const).map((view) => ({
     name: `coffees-${view}-inline-edit-action-row`,
-    path: () => `/coffees?status=backlog&view=${view}`,
+    path: () => u(`/coffees?status=backlog&view=${view}`),
     act: async (page: Page, s: Seed) => {
       await openInlineEdit(page, view, s.names.everyAction);
       await page.getByRole('button', { name: 'Cancel', exact: true }).scrollIntoViewIfNeeded();
@@ -13220,7 +13220,7 @@ export const STATES: State[] = [
     // User choice 2026-10-06: the cards grid tops out at three per row on
     // desktop (a cramped 4th column made inline edit unusable); phones unchanged.
     name: 'coffees-cards-three-per-row',
-    path: () => '/coffees?status=all&view=cards',
+    path: () => u('/coffees?status=all&view=cards'),
     act: async (page: Page) => {
       const cols = await page.locator('section.grid').evaluate((g) => getComputedStyle(g).gridTemplateColumns.split(' ').length);
       expect(cols).toBeLessThanOrEqual(3);
@@ -13230,7 +13230,7 @@ export const STATES: State[] = [
   },
   {
     name: 'coffees-cards-inline-edit-aligned',
-    path: () => '/coffees?status=all&view=cards',
+    path: () => u('/coffees?status=all&view=cards'),
     act: async (page: Page) => {
       await openEditOverlay(page, 'cards', 'Colombia Pink Bourbon');
       await expectFieldRowsAligned(page);
@@ -13238,7 +13238,7 @@ export const STATES: State[] = [
   },
   {
     name: 'coffee-edit-aligned',
-    path: (s: Seed) => `/coffees/${s.slugs.frozen}`,
+    path: (s: Seed) => u(`/coffees/${s.slugs.frozen}`),
     act: async (page: Page) => {
       await page.getByRole('button', { name: 'Edit', exact: true }).click();
       await expectFieldRowsAligned(page);
@@ -13249,10 +13249,10 @@ export const STATES: State[] = [
     // toolbar Edit mode) keeps its action set; its icons must keep the same
     // sizes and layout, not shrink to a small grid.
     name: 'coffees-cards-inline-edit-switch',
-    path: () => '/coffees?status=backlog&view=cards',
+    path: () => u('/coffees?status=backlog&view=cards'),
     act: async (page: Page, s: Seed) => {
       const posts: string[] = [];
-      page.on('request', (r) => r.method() === 'POST' && !r.url().endsWith('/api/coffees/standardize') && posts.push(r.url())); // the check reads only
+      page.on('request', (r) => r.method() === 'POST' && !r.url().endsWith(u('/api/coffees/standardize')) && posts.push(r.url())); // the check reads only
       const a = page.locator('.card').filter({ hasText: s.names.everyAction });
       await a.evaluate((el) => (el.dataset.probe = 'a')); // the card element survives the form swap
       await page.locator('.search-row').getByRole('button', { name: 'Edit', exact: true }).click();
@@ -13276,7 +13276,7 @@ export const STATES: State[] = [
     // User ask 2026-10-06: opening B's inline edit keeps A's form (and what was
     // typed in it) open until A's own Save/Cancel.
     name: `coffees-${view}-inline-edit-two-open`,
-    path: () => `/coffees?status=all&view=${view}`,
+    path: () => u(`/coffees?status=all&view=${view}`),
     act: async (page: Page, s: Seed) => {
       const posts: string[] = [];
       page.on('request', (r) => r.method() === 'POST' && !/image-fill/.test(r.url()) && posts.push(r.url())); // image-fill: the read-only probe
@@ -13290,14 +13290,14 @@ export const STATES: State[] = [
     }
   })),
   // Keyword name color (src/lib/nameColor.ts): the seed's "Colombia La Palma Skipper" in --color-skip on every surface.
-  { name: 'skip-name-coffees-cards', viewports: 'two', path: () => '/coffees?status=archive&view=cards', act: (page) => expectSkipColored(page, 2) },
-  { name: 'skip-name-coffees-list', viewports: 'two', path: () => '/coffees?status=archive&view=list', act: (page) => expectSkipColored(page, 2) },
-  { name: 'skip-name-coffees-compact', viewports: 'two', path: () => '/coffees?status=archive&view=compact', act: (page) => expectSkipColored(page, 2) },
-  { name: 'skip-name-coffee-detail', viewports: 'two', path: (s) => `/coffees/${s.slugs.skip}`, act: (page) => expectSkipColored(page, 2) },
+  { name: 'skip-name-coffees-cards', viewports: 'two', path: () => u('/coffees?status=archive&view=cards'), act: (page) => expectSkipColored(page, 2) },
+  { name: 'skip-name-coffees-list', viewports: 'two', path: () => u('/coffees?status=archive&view=list'), act: (page) => expectSkipColored(page, 2) },
+  { name: 'skip-name-coffees-compact', viewports: 'two', path: () => u('/coffees?status=archive&view=compact'), act: (page) => expectSkipColored(page, 2) },
+  { name: 'skip-name-coffee-detail', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.skip}`), act: (page) => expectSkipColored(page, 2) },
   {
     // A coffees board row, and its value tip's title (TipBody).
     name: 'skip-name-insights-leaderboards', viewports: 'two',
-    path: () => '/stats?tab=leaderboards&range=all&open=coffees',
+    path: () => u('/stats?tab=leaderboards&range=all&open=coffees'),
     act: async (page) => {
       const row = page.locator('[data-board="coffees"] .board-row').filter({ hasText: 'Skipper' }).first();
       await expect(row.locator('.coffee-name')).toBeVisible();
@@ -13310,11 +13310,11 @@ export const STATES: State[] = [
     }
   },
   // Holder labels, tie lists and the full-text tip (Records); server-built feed lines (Milestones).
-  { name: 'skip-name-insights-records', viewports: 'two', path: () => '/stats?tab=records&range=all', act: (page) => expectSkipColored(page, 1) },
-  { name: 'skip-name-insights-milestones', viewports: 'two', path: () => '/stats?tab=milestones&range=all', act: (page) => expectSkipColored(page, 1) },
+  { name: 'skip-name-insights-records', viewports: 'two', path: () => u('/stats?tab=records&range=all'), act: (page) => expectSkipColored(page, 1) },
+  { name: 'skip-name-insights-milestones', viewports: 'two', path: () => u('/stats?tab=milestones&range=all'), act: (page) => expectSkipColored(page, 1) },
   // ---- Peer review B (2026-10-19) ----
   // M2: the sidebar sits left of the page content with no overlap (the phone bar replaces it at <= 640px).
-  ...['/stats?tab=habits'].map((path): State => ({
+  ...[u('/stats?tab=habits')].map((path): State => ({
     name: `nav-aligned${path.replace(/[^a-z]+/g, '-')}`, path: () => path,
     act: async (page) => {
       if (!(await page.locator('nav.site-sidebar').isVisible())) return; // phone bar instead
@@ -13325,7 +13325,7 @@ export const STATES: State[] = [
   })),
   // M1: each tab's own controls sit in the sticky filter bar and stay pinned inside it while scrolling.
   ...([['leaderboards', 'Rank by'], ['habits', 'Measure'], ['consumption', 'Group by'], ['milestones', 'Kinds'], ['sweetspots', 'Bag']] as const).map(([tab, label]): State => ({
-    name: `insights-tab-controls-${tab}`, path: () => `/stats?tab=${tab}&range=all`,
+    name: `insights-tab-controls-${tab}`, path: () => u(`/stats?tab=${tab}&range=all`),
     act: async (page) => {
       const ctl = page.locator('.filter-bar .tab-controls').getByRole(tab === 'habits' || tab === 'consumption' || tab === 'milestones' ? 'group' : 'combobox', { name: label });
       await expect(ctl).toBeVisible();
@@ -13350,7 +13350,7 @@ export const STATES: State[] = [
     }
   })),
   // S2: a two-column list reads row by row (1 left, 2 right, 3 under 1); one column on phones.
-  { name: 'insights-records-top-rowwise', path: () => '/stats?tab=records&range=all&top=20',
+  { name: 'insights-records-top-rowwise', path: () => u('/stats?tab=records&range=all&top=20'),
     act: async (page) => {
       // Show less sits left of Show more (was insights-records-top20).
       const foot = page.locator('#records-top-brews ~ .top-foot');
@@ -13370,7 +13370,7 @@ export const STATES: State[] = [
       }
     } },
   // M3: Show more scrolls the Show less / Show more buttons' bottom to the screen's bottom; Show less does the same.
-  { name: 'insights-records-show-more-scroll', path: () => '/stats?tab=records&range=all',
+  { name: 'insights-records-show-more-scroll', path: () => u('/stats?tab=records&range=all'),
     act: async (page) => {
       await page.emulateMedia({ reducedMotion: 'reduce' });
       const lift = () => page.evaluate(() => { const t = document.querySelector('.phone-bar'); return t && getComputedStyle(t).display !== 'none' ? t.getBoundingClientRect().height : 0; });
@@ -13391,7 +13391,7 @@ export const STATES: State[] = [
       await expect.poll(async () => Math.abs((await gap()) - l - (await bttUp()))).toBeLessThanOrEqual(2);
     } },
   // M4: Back to top appears after a screenful of scrolling, bottom right (above the phone tab bar), and returns to the top.
-  { name: 'back-to-top', path: () => '/stats?tab=milestones&range=all',
+  { name: 'back-to-top', path: () => u('/stats?tab=milestones&range=all'),
     act: async (page) => {
       await page.emulateMedia({ reducedMotion: 'reduce' });
       const btn = page.getByRole('button', { name: 'Back to top' });
@@ -13410,7 +13410,7 @@ export const STATES: State[] = [
 
   // Every tab leads to every other: switching from each tab to the next in a ring changes the page content, not just the URL
   // (a tab's bar once threw on the new tab's null data and froze the swap on Consumption).
-  { name: 'insights-tab-switch-ring', viewports: 'two', path: () => '/stats?range=all',
+  { name: 'insights-tab-switch-ring', viewports: 'two', path: () => u('/stats?range=all'),
     act: async (page) => {
       const tabs = ['overview', 'leaderboards', 'habits', 'consumption', 'records', 'milestones', 'insights', 'sweetspots', 'brewing', 'water', 'gear', 'consumption', 'records', 'overview'];
       const body = () => page.locator('.rail-main').evaluate((el) => [...el.children].filter((c) => !c.matches('.filter-bar, .toolbar, .chart-note, dialog, .cbar, .cbar-mini')).map((c) => (c as HTMLElement).innerText).join('|').slice(0, 4000));
@@ -13424,14 +13424,14 @@ export const STATES: State[] = [
     } },
   // The collapsible bar on /stats: desktop pins only
   // the controls; a phone gets the short row once the block is scrolled past, and the expanded overlay with its pull tab.
-  ...INSIGHTS_TABS.map((tab) => ({ name: `insights-cbar-${tab}`, path: () => `/stats?tab=${tab}&range=all`, act: (page: Page) => cbarAct(page) })),
-  { name: 'insights-cbar-chips', path: () => '/stats?tab=records&range=all&roast=Light&process=Washed&origin=Ethiopia&roaster=The%20Picky%20Chemist&caffeine=all',
+  ...INSIGHTS_TABS.map((tab) => ({ name: `insights-cbar-${tab}`, path: () => u(`/stats?tab=${tab}&range=all`), act: (page: Page) => cbarAct(page) })),
+  { name: 'insights-cbar-chips', path: () => u('/stats?tab=records&range=all&roast=Light&process=Washed&origin=Ethiopia&roaster=The%20Picky%20Chemist&caffeine=all'),
     act: (page) => cbarAct(page, 5) },
-  { name: 'insights-cbar-custom', path: () => `/stats?range=${iso(-120)}..${iso(-30)}&compare=${iso(-240)}..${iso(-150)}`, act: (page) => cbarAct(page) },
+  { name: 'insights-cbar-custom', path: () => u(`/stats?range=${iso(-120)}..${iso(-30)}&compare=${iso(-240)}..${iso(-150)}`), act: (page) => cbarAct(page) },
   // Staying open: every change inside the expanded bar keeps it open, the spacer follows its height, a closed dialog
   // returns focus into it; the pull tab and the short row's button work from the keyboard. Tabs switch from the
   // sections drawer, outside the bar, so the Records half reopens the bar on that tab.
-  { name: 'insights-cbar-stays-open', path: () => '/stats?tab=consumption&range=all',
+  { name: 'insights-cbar-stays-open', path: () => u('/stats?tab=consumption&range=all'),
     act: async (page) => {
       if (!isPhone(page)) return;
       await scrollPastBar(page);
@@ -13461,7 +13461,7 @@ export const STATES: State[] = [
       await by.click();
       await expect.poll(() => page.url()).not.toBe(url);
       await check(null);
-      await gotoReady(page, '/stats?tab=records&range=3m');
+      await gotoReady(page, u('/stats?tab=records&range=3m'));
       await scrollPastBar(page);
       overlay = await expandBar(page);
       await overlay.getByRole('button', { name: /^Ratings and brews/ }).click();
@@ -13488,7 +13488,7 @@ export const STATES: State[] = [
       await expect(page.getByRole('button', { name: 'Show controls' })).toBeFocused();
     } },
   // A Jump to chip in the expanded bar folds it and lands the section just under the short row (or the page ends first).
-  { name: 'insights-cbar-jump-folds', path: () => '/stats?tab=records&range=all',
+  { name: 'insights-cbar-jump-folds', path: () => u('/stats?tab=records&range=all'),
     act: async (page) => {
       if (!isPhone(page)) return;
       await scrollPastBar(page);
@@ -13506,7 +13506,7 @@ export const STATES: State[] = [
         return top - pinned >= -1 && (atEnd || top - pinned <= 16);
       }, { message: 'section lands under the short row' }).toBe(true);
     } },
-  { name: 'insights-cbar-top-folds', viewports: 'two', path: () => '/stats?tab=records&range=all',
+  { name: 'insights-cbar-top-folds', viewports: 'two', path: () => u('/stats?tab=records&range=all'),
     act: async (page) => {
       if (!isPhone(page)) return;
       await scrollPastBar(page);
@@ -13516,7 +13516,7 @@ export const STATES: State[] = [
       await expect(page.locator('.cbar-mini')).toHaveCount(0);
     } },
   // Turning the phone while expanded keeps the bar (and its pull tab) while it is still phone mode; desktop width folds it.
-  { name: 'insights-cbar-rotate', viewports: 'two', path: () => '/stats?tab=records&range=all',
+  { name: 'insights-cbar-rotate', viewports: 'two', path: () => u('/stats?tab=records&range=all'),
     act: async (page) => {
       test.skip(!isPhone(page), 'the collapse is a phone feature');
       const [w, h] = [page.viewportSize()!.width, page.viewportSize()!.height];
@@ -13540,7 +13540,7 @@ export const STATES: State[] = [
       expect(Math.abs((await bar.boundingBox())!.y - top), 'controls pinned at desktop width').toBeLessThanOrEqual(1);
     } },
   // An overlay taller than the screen scrolls inside; the pull tab stays at its visible bottom-right, clear of the last row.
-  { name: 'insights-cbar-overlay-scroll', path: () => '/stats?tab=brewing&range=all',
+  { name: 'insights-cbar-overlay-scroll', path: () => u('/stats?tab=brewing&range=all'),
     act: async (page) => {
       if (!isPhone(page)) return;
       await scrollPastBar(page);
@@ -13559,7 +13559,7 @@ export const STATES: State[] = [
     } },
   // Back to top stays visible and tappable while the bar is expanded (behind the overlay and pull tab where they meet);
   // a tap folds the bar and ends at the normal block at the top. The pull tab stays tappable where they overlapped (w360 consumption).
-  { name: 'insights-cbar-back-to-top', viewports: 'two', path: () => '/stats?tab=milestones&range=all',
+  { name: 'insights-cbar-back-to-top', viewports: 'two', path: () => u('/stats?tab=milestones&range=all'),
     act: async (page) => {
       if (!isPhone(page)) return;
       await scrollPastBar(page);
@@ -13577,7 +13577,7 @@ export const STATES: State[] = [
       expect(await hit('.cbar-pull'), 'the pull tab wins its own tap').toBe(true);
       if (await tapBackToTop(page)) await expectAtTopFolded(page);
     } },
-  { name: 'insights-cbar-back-to-top-tap', viewports: 'two', path: () => '/stats?tab=consumption&range=all',
+  { name: 'insights-cbar-back-to-top-tap', viewports: 'two', path: () => u('/stats?tab=consumption&range=all'),
     act: async (page) => {
       if (!isPhone(page)) return;
       await scrollPastBar(page);
@@ -13590,7 +13590,7 @@ export const STATES: State[] = [
       if (await tapBackToTop(page)) await expectAtTopFolded(page);
     } },
   // The Ratings and brews popover opens under its button and closes when the overlay scrolls under it.
-  { name: 'insights-cbar-ratings-menu', path: () => '/stats?tab=records&range=all',
+  { name: 'insights-cbar-ratings-menu', path: () => u('/stats?tab=records&range=all'),
     act: async (page) => {
       if (!isPhone(page)) return;
       await scrollPastBar(page);
@@ -13605,7 +13605,7 @@ export const STATES: State[] = [
       await expect(overlay).toBeVisible();
     } },
   // A tip in the expanded bar opens in view, over the bar's own controls (inBar).
-  { name: 'insights-cbar-tip', path: () => '/stats?range=all',
+  { name: 'insights-cbar-tip', path: () => u('/stats?range=all'),
     act: async (page) => {
       if (!isPhone(page)) return;
       await scrollPastBar(page);
@@ -13616,7 +13616,7 @@ export const STATES: State[] = [
       await expectTipInView(page, page.locator('.cell-tip:popover-open'), { inBar: true });
     } },
   // Milestones' sticky ruler sits under what is pinned: the short row on a phone (not the overlay), the controls on desktop.
-  { name: 'insights-cbar-milestones-bar-h', path: () => '/stats?tab=milestones&range=all',
+  { name: 'insights-cbar-milestones-bar-h', path: () => u('/stats?tab=milestones&range=all'),
     act: async (page) => {
       await scrollPastBar(page);
       const barH = () => page.locator('.timeline').evaluate((el) => parseFloat(el.style.getPropertyValue('--top-h')));
@@ -13632,7 +13632,7 @@ export const STATES: State[] = [
       expect(Math.abs((await barH()) - mini), '--bar-h unchanged expanded').toBeLessThanOrEqual(1);
     } },
   // Review focus 1: the page shrinking under an expanded bar (a short, empty tab at the page end) folds it or keeps it, never loses it.
-  { name: 'insights-cbar-short-tab', path: () => '/stats?tab=records&range=all',
+  { name: 'insights-cbar-short-tab', path: () => u('/stats?tab=records&range=all'),
     act: async (page) => {
       if (!isPhone(page)) return;
       const errors: Error[] = [];
@@ -13658,7 +13658,7 @@ export const STATES: State[] = [
       expect(errors).toEqual([]);
     } },
   // Review focus 3: a 20px root font (larger text setting) keeps a jump landing clear of the short row.
-  { name: 'insights-cbar-font-scale', viewports: 'two', path: () => '/stats?tab=records&range=all',
+  { name: 'insights-cbar-font-scale', viewports: 'two', path: () => u('/stats?tab=records&range=all'),
     act: async (page) => {
       if (!isPhone(page)) return;
       await page.addInitScript(() => {
@@ -13683,7 +13683,7 @@ export const STATES: State[] = [
       expect(Math.abs(pad - mini), 'scroll-padding-top = short row height').toBeLessThanOrEqual(1);
     } },
   // Review focus 4: a reload restores the scroll; if that is past the block, the short row is there without scrolling again.
-  { name: 'insights-cbar-restore', viewports: 'two', path: () => '/stats?tab=records&range=all',
+  { name: 'insights-cbar-restore', viewports: 'two', path: () => u('/stats?tab=records&range=all'),
     act: async (page) => {
       if (!isPhone(page)) return;
       await page.evaluate(() => scrollTo(0, 1500));
@@ -14037,7 +14037,7 @@ async function expectSkipColored(page: Page, min: number) {
 
 // Route tag for test:changed (scripts/testScope.ts): the path's first segment, read with a stub seed.
 const stubSeed = new Proxy({}, { get: () => new Proxy({}, { get: () => 'x' }) }) as unknown as Seed;
-const routeTag = (st: State) => '@' + st.path(stubSeed).split(/[/?#]/)[1];
+const routeTag = (st: State) => '@' + st.path(stubSeed).replace(/^\/users\/[^/]+/, '').split(/[/?#]/)[1];
 // Insights states also carry their tab (?tab=, none = overview) so a one-tab change can run just those.
 const tabTag = (st: State) => {
   const path = st.path(stubSeed);
@@ -14093,7 +14093,7 @@ for (const width of [1440, 1500, 1700]) {
     test.skip(info.project.name !== 'w1280', 'desktop only');
     await page.context().addCookies([{ name: 'nav', value: 'expanded', url: info.project.use.baseURL! }]);
     await page.setViewportSize({ width, height: 800 });
-    await gotoReady(page, '/subscriptions?view=list');
+    await gotoReady(page, u('/subscriptions?view=list'));
     await page.getByRole('button', { name: 'Edit', exact: true }).click();
     const box = (await page.locator('.sub-scroll').boundingBox())!;
     for (const d of await page.locator('tbody tr .sub-actions .button:last-child').all()) {
@@ -14112,7 +14112,7 @@ for (const width of [1280, 1440]) {
     await page.setViewportSize({ width, height: 800 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await stubPickApi(page);
-    await gotoReady(page, '/pick?game=wheel');
+    await gotoReady(page, u('/pick?game=wheel'));
     await page.getByRole('button', { name: 'Spin', exact: true }).click();
     await expect(page.getByRole('dialog', { name: 'Pick result' }).getByRole('button', { name: 'Close' })).toBeVisible();
     await dismissPickOverlay(page);
@@ -14164,20 +14164,20 @@ test.describe('browser in Tokyo', () => {
   });
   const tokyoChecks = async (page: Page) => {
     await page.context().clearCookies({ name: 'tz' });
-    const html = await (await page.context().request.get('/account')).text(); // the server's first render: UTC
+    const html = await (await page.context().request.get(u('/account'))).text(); // the server's first render: UTC
     const footer = html.slice(html.indexOf('class="site-footer"')); // /account has another 'Last updated' (import time) above it
     const flat = footer.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
     const ssrIso = /<time datetime="([^"]+)">/.exec(footer.slice(footer.indexOf('Last updated')))![1];
     expect(html).toContain('UTC');
     expect(minutesOf(flat), 'server render is UTC').toBe(utcMinutesOf(ssrIso));
-    await gotoReady(page, '/water');
+    await gotoReady(page, u('/water'));
     const foot = page.locator('.site-footer');
     await expect(foot).not.toContainText('UTC');
     const iso = (await updated(foot).getAttribute('datetime'))!;
     const tokyo = minutesOf(await foot.innerText());
     expect(tokyo, 'Tokyo is UTC+9').toBe((utcMinutesOf(iso) + 540) % 1440);
     await expect.poll(async () => (await page.context().cookies()).find((c) => c.name === 'tz')?.value).toBe('Asia/Tokyo');
-    await page.locator('a[href="/coffees"]:visible').first().click(); // client-side navigation
+    await page.locator('a[href="/users/tester/coffees"]:visible').first().click(); // client-side navigation
     await expect(page).toHaveURL(/\/coffees/);
     await expect(foot).not.toContainText('UTC');
     const iso2 = (await updated(foot).getAttribute('datetime'))!;
@@ -14190,28 +14190,28 @@ test.describe('signed out', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
   test('recaps-404-public', { tag: ['@recaps', '@two'] }, async ({ page }) => {
     const status = async (path: string) => (await page.goto(path))!.status();
-    expect(await status(`/recaps/${recapYear()}?preview=1`), 'preview is admin-only').toBe(404);
-    expect(await status(`/recaps/${recapYear() + 1}`), 'a year with no brews').toBe(404);
-    expect(await status(`/recaps/${recapYear() - 1}`), 'an opened year is public').toBe(200);
+    expect(await status(u(`/recaps/${recapYear()}?preview=1`)), 'preview is admin-only').toBe(404);
+    expect(await status(u(`/recaps/${recapYear() + 1}`)), 'a year with no brews').toBe(404);
+    expect(await status(u(`/recaps/${recapYear() - 1}`)), 'an opened year is public').toBe(200);
   });
   test('insights-recaps-public', { tag: ['@stats', '@stats:recaps', '@two'] }, async ({ page }) => {
-    await gotoReady(page, '/stats?tab=recaps');
+    await gotoReady(page, u('/stats?tab=recaps'));
     await expectRecapTiles(page, [String(recapYear() - 1)]);
     await expect(page.locator('.recap-tile .badge')).toHaveCount(0);
     await checkLayout(page);
   });
   // Signed out, nothing to show: the tab says so and offers Sign in (it never bounces to another tab).
   test('insights-recaps-signed-out-empty', { tag: ['@stats', '@stats:recaps', '@two'] }, async ({ page }) => {
-    await gotoReady(page, '/stats?tab=recaps&range=2015-01-01..2015-02-01');
+    await gotoReady(page, u('/stats?tab=recaps&range=2015-01-01..2015-02-01'));
     await expect(page).toHaveURL(/tab=recaps/);
     await expect(page.locator('.recap-tile')).toHaveCount(0);
     await expect(page.locator('.recaps-empty h2')).toContainText('No recaps in Jan 1, 2015');
     await expect(page.locator('.recaps-empty')).toContainText('Recaps for the current year are visible once you sign in.');
     const href = (await page.locator('.recaps-empty').getByRole('link', { name: 'Sign in' }).getAttribute('href'))!;
-    expect(decodeURIComponent(href)).toBe('/login?redirectTo=/stats?tab=recaps&range=2015-01-01..2015-02-01');
+    expect(decodeURIComponent(href)).toBe('/login?redirectTo=/users/tester/stats?tab=recaps&range=2015-01-01..2015-02-01');
     await expectNoMidWord(page, '.recaps-empty h2, .recaps-empty p');
     await checkLayout(page);
-    expect((await page.goto('/recaps'))!.status(), '/recaps lands on the tab').toBe(200);
+    expect((await page.goto(u('/recaps')))!.status(), '/recaps lands on the tab').toBe(200);
     await expect(page).toHaveURL(/\/stats\?tab=recaps$/);
   });
   // A shared Pick for me link: the visitor plays the owner's saved profile (or the defaults) for this visit and nothing of their own is overwritten.
@@ -14219,7 +14219,7 @@ test.describe('signed out', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     const note = page.locator('.shared-note');
     const rules = page.getByRole('dialog', { name: 'Rules' });
-    await gotoReady(page, '/pick?game=d20&profile=Shared+Rules');
+    await gotoReady(page, u('/pick?game=d20&profile=Shared+Rules'));
     await expect(note).toContainText('Playing with the “Shared Rules” rules');
     await page.getByRole('button', { name: 'Rules', exact: true }).click();
     await expect(rules.getByLabel('Sort')).toHaveValue('name'); // the shared profile's rules, not the defaults
@@ -14233,7 +14233,7 @@ test.describe('signed out', () => {
     if (await besideGame(page)) await expectOutRowOnScreen(page); // the note adds no height beside the game
     await checkLayout(page);
     // A link to another profile followed in the app plays that profile's rules.
-    await page.evaluate(() => { const a = document.createElement('a'); a.id = 'to-other'; a.href = '/pick?game=d20&profile=Other+Rules'; a.textContent = 'other'; document.body.prepend(a); });
+    await page.evaluate(() => { const a = document.createElement('a'); a.id = 'to-other'; a.href = '/users/tester/pick?game=d20&profile=Other+Rules'; a.textContent = 'other'; document.body.prepend(a); });
     await page.locator('#to-other').click();
     await expect(note).toContainText('Other Rules');
     await page.getByRole('button', { name: 'Rules', exact: true }).click();
@@ -14246,10 +14246,10 @@ test.describe('signed out', () => {
     await expect(page).not.toHaveURL(/profile=/);
     await expect(page).toHaveURL(/\/pick\?game=d20/);
     // the default-rules link, and a name that is not there
-    await gotoReady(page, '/pick?rules=default');
+    await gotoReady(page, u('/pick?rules=default'));
     await expect(note).toContainText('Playing with the default rules');
     await checkLayout(page);
-    await gotoReady(page, '/pick?profile=Nope');
+    await gotoReady(page, u('/pick?profile=Nope'));
     await expect(note).toContainText("That rules profile wasn't found.");
     await checkLayout(page);
     await note.getByRole('button', { name: 'Dismiss' }).click();
@@ -14259,7 +14259,7 @@ test.describe('signed out', () => {
   // A visitor's own (localStorage) profile is shared as the rules themselves: `rules=<code>`; a fresh visitor opening it plays those rules.
   test('pick-share-visitor-rules', { tag: ['@pick', '@two'] }, async ({ page, browser }, info) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await gotoReady(page, '/pick?game=d20');
+    await gotoReady(page, u('/pick?game=d20'));
     const stub = () => page.evaluate(() => { (window as unknown as { __s: string[] }).__s = []; navigator.share = async (d) => { (window as unknown as { __s: string[] }).__s.push(d!.url!); }; });
     const shared = () => page.evaluate(() => (window as unknown as { __s: string[] }).__s.at(-1)!);
     await stub();
@@ -14304,7 +14304,7 @@ test.describe('signed out', () => {
       await expect(op.getByLabel('Crit fail', { exact: true })).not.toBeChecked();
       expect(await other.evaluate(() => localStorage.getItem('pick.rules.last'))).toBeNull();
       // A link that cannot be read: normal rules and a note.
-      await gotoReady(other, '/pick?rules=not-a-real-code');
+      await gotoReady(other, u('/pick?rules=not-a-real-code'));
       await expect(other.locator('.shared-note')).toContainText("That rules link couldn't be read.");
       await checkLayout(other);
     } finally {
@@ -14312,12 +14312,12 @@ test.describe('signed out', () => {
     }
   });
   test('account-signed-out', async ({ page }) => {
-    await page.goto('/account');
-    await expect(page).toHaveURL(/\/login\?redirectTo=%2Faccount/);
+    await page.goto(u('/account'));
+    await expect(page).toHaveURL(/\/login\?redirectTo=%2Fusers%2Ftester%2Faccount/);
     await expect(page.getByRole('link', { name: 'Account', exact: true })).toHaveCount(0);
   });
   test('coffees-list-brew-button-signed-out', async ({ page }) => {
-    await gotoReady(page, '/coffees?status=open&view=list');
+    await gotoReady(page, u('/coffees?status=open&view=list'));
     // Brew now sits in the last (Actions) column, far right like the signed-in icons (user, 2026-11-02), never in the name cell.
     const row = page.locator('table.data-table tbody tr').filter({ has: page.getByRole('link', { name: 'Brew now' }) }).first();
     await expect(row.locator('td:last-child').getByRole('link', { name: 'Brew now' })).toHaveCount(1);
@@ -14326,19 +14326,19 @@ test.describe('signed out', () => {
     await checkLayout(page);
   });
   test('insights-pours-signed-out', async ({ page }) => {
-    await gotoReady(page, '/stats?tab=pours&pourThin=open');
+    await gotoReady(page, u('/stats?tab=pours&pourThin=open'));
     await expect(page.locator('[data-section="pours-recipes"] li').filter({ hasText: 'Seed high agitation' })).toHaveCount(1);
-    await expect(page.locator('main a[href^="/recipes/"]').first()).toBeVisible(); // recipe names link for everyone
+    await expect(page.locator('main a[href^="/users/tester/recipes/"]').first()).toBeVisible(); // recipe names link for everyone
     await checkLayout(page);
   });
   test('recipes-heading-absent', { tag: ['@recipes', '@two'] }, async ({ page }) => {
-    await gotoReady(page, '/recipes#found-in-your-brews');
+    await gotoReady(page, u('/recipes#found-in-your-brews'));
     await expect(page.locator('#found-in-your-brews')).toHaveCount(0);
     await expect(page.locator('#your-recipes')).toBeVisible();
     expect(await page.evaluate(() => scrollY)).toBe(0);
   });
   test('recipes-public', async ({ page }) => {
-    await gotoReady(page, '/recipes');
+    await gotoReady(page, u('/recipes'));
     await expect(page).toHaveURL(/\/recipes$/);
     await expect(page.getByRole('heading', { name: 'Your recipes' })).toBeVisible();
     for (const n of ['Edit', 'Delete', 'Name & save', 'Not a recipe', 'Save']) await expect(page.getByRole('button', { name: n, exact: true })).toHaveCount(0);
@@ -14350,7 +14350,7 @@ test.describe('signed out', () => {
     await checkLayout(page);
   });
   test('coffee-edit-clone-params-signed-out', async ({ page }) => {
-    await gotoReady(page, '/coffees?status=all&view=cards');
+    await gotoReady(page, u('/coffees?status=all&view=cards'));
     const href = (await page.locator('a.card').first().getAttribute('href'))!;
     await gotoReady(page, `${href}?edit=1&clone=1`);
     await expect.poll(() => new URL(page.url()).search).toBe(''); // the one-shot params are dropped for everyone
@@ -14358,7 +14358,7 @@ test.describe('signed out', () => {
     await expect(page.locator('.modal')).toHaveCount(0);
   });
   test('coffees-cards-public-roaster-default', { tag: '@coffees' }, async ({ page }, info) => {
-    await gotoReady(page, '/coffees?status=all&view=cards');
+    await gotoReady(page, u('/coffees?status=all&view=cards'));
     const img = page.getByRole('img', { name: 'Moonwake logo', exact: true });
     await expect(img).toBeVisible();
     expect(await img.evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
@@ -14368,7 +14368,7 @@ test.describe('signed out', () => {
     await checkLayout(page);
   });
   test('coffees-search-row-buttons-public', { tag: '@coffees' }, async ({ page }) => {
-    await gotoReady(page, '/coffees?status=all&view=cards');
+    await gotoReady(page, u('/coffees?status=all&view=cards'));
     await expect(page.locator('.coffees-search-row').getByRole('button', { name: 'Edit', exact: true })).toHaveCount(0);
     await expectSearchRowButtons(page);
     await checkLayout(page);
@@ -14377,7 +14377,7 @@ test.describe('signed out', () => {
   test('coffees-bar-caret-public', { tag: '@coffees' }, async ({ page }) => {
     const [w, h] = [page.viewportSize()!.width, page.viewportSize()!.height];
     test.skip(!(w <= 640 || h <= 450), 'the collapse is a phone feature');
-    await gotoReady(page, '/coffees?status=all&view=cards');
+    await gotoReady(page, u('/coffees?status=all&view=cards'));
     const inFlow = await controlRects(page, '.cbar .add-sort-row');
     await page.evaluate(() => window.scrollTo(0, 1500));
     await page.getByRole('button', { name: 'Show controls' }).click();
@@ -14388,17 +14388,17 @@ test.describe('signed out', () => {
   // The collapsible bar for a signed-out visitor: the same short row, overlay and pull tab.
   test('insights-cbar-public', { tag: '@stats' }, async ({ page }) => {
     test.skip(!isPhone(page), 'the collapse is a phone feature');
-    await gotoReady(page, '/stats?range=all');
+    await gotoReady(page, u('/stats?range=all'));
     await cbarAct(page);
     await checkLayout(page);
   });
   test('gear-trophies-public', { tag: '@gear' }, async ({ page }) => {
-    await gotoReady(page, '/gear?card=dripper-v60');
+    await gotoReady(page, u('/gear?card=dripper-v60'));
     await expect(page.locator('dialog.trophy-dialog')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Edit' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: /^(Fill|Suggest)/ })).toHaveCount(0);
     await checkLayout(page);
-    await gotoReady(page, '/gear?card=grinder-comandante-c40-mk4');
+    await gotoReady(page, u('/gear?card=grinder-comandante-c40-mk4'));
     await expect(page.locator('dialog.trophy-dialog .no-specs')).toHaveText('No details yet.');
   });
 });
@@ -14407,7 +14407,7 @@ test.describe('signed out', () => {
 // rendered with the bar, so nothing grows it on load (peer review B, round 2).
 for (const tab of ['overview', 'records', 'water', 'leaderboards', 'habits', 'consumption', 'milestones', 'sweetspots', 'brewing']) {
   test(`insights-bar-first-paint-${tab}`, { tag: '@stats' }, async ({ browser, page }, info) => {
-    const url = `/stats?tab=${tab}&range=all`;
+    const url = u(`/stats?tab=${tab}&range=all`);
     await gotoReady(page, url);
     const hydrated = (await page.locator('.filter-bar').boundingBox())!.height;
     const cbarH = (await page.locator('.cbar').count()) ? (await page.locator('.cbar').first().boundingBox())!.height : null;
@@ -14424,7 +14424,7 @@ for (const tab of ['overview', 'records', 'water', 'leaderboards', 'habits', 'co
 
 // A slow tab switch (#206): the progress bar appears after a beat, the subtitle names the tapped view at once, nothing shifts, and the bar goes on arrival.
 test('nav-progress-slow-tab', { tag: ['@stats', '@two'] }, async ({ page }) => {
-  await gotoReady(page, '/stats?range=all&tab=habits');
+  await gotoReady(page, u('/stats?range=all&tab=habits'));
   await page.route('**/stats/__data.json*tab=records*', async (route) => { await new Promise((r) => setTimeout(r, 1500)); await route.continue(); });
   const h1 = page.locator('h1').first(), bar = page.locator('.nav-progress');
   const before = await h1.boundingBox();
@@ -14440,9 +14440,9 @@ test('nav-progress-slow-tab', { tag: ['@stats', '@two'] }, async ({ page }) => {
 
 // The Stats view subtitle (#207): under the h1, follows the view, leaves the title and Share where they were.
 test('stats-view-subtitle', { tag: ['@stats', '@two'] }, async ({ page }) => {
-  await gotoReady(page, '/coffees');
+  await gotoReady(page, u('/coffees'));
   const coffeesH1 = (await page.locator('h1').first().boundingBox())!;
-  await gotoReady(page, '/stats?tab=leaderboards');
+  await gotoReady(page, u('/stats?tab=leaderboards'));
   const sub = page.locator('.page-subtitle');
   await expect(sub).toHaveText('Leaderboards');
   expect(await page.title()).toMatch(/^Leaderboards · Stats/);
@@ -14459,7 +14459,7 @@ test('stats-view-subtitle', { tag: ['@stats', '@two'] }, async ({ page }) => {
   await sub.evaluate((e) => (e.style.display = ''));
   expect(Math.abs(share.x - bare.x), 'Share keeps its left edge').toBeLessThanOrEqual(1);
   expect(share.y, 'Share level with the title, not pushed under the subtitle').toBeLessThan(s.y);
-  await gotoReady(page, '/stats?range=all'); // no tab in the URL
+  await gotoReady(page, u('/stats?range=all')); // no tab in the URL
   await expect(sub).toHaveText('Overview');
   expect(await page.title()).toMatch(/^Overview · Stats/);
   await page.route('**/stats/__data.json*tab=records*', async (route) => { await new Promise((r) => setTimeout(r, 1500)); await route.continue(); });
@@ -14481,7 +14481,7 @@ const rect = (l: Locator) => l.evaluate((el) => { const r = el.getBoundingClient
 
 navTest('nav-desktop-expanded', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await gotoReady(page, '/coffees');
+  await gotoReady(page, u('/coffees'));
   const side = page.locator(SIDEBAR);
   await expect(side).toBeVisible();
   await expect(side).not.toHaveAttribute('data-collapsed', /.*/);
@@ -14496,7 +14496,7 @@ navTest('nav-desktop-expanded', async ({ page }) => {
 
 navTest('nav-drill-from-coffees', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await gotoReady(page, '/coffees');
+  await gotoReady(page, u('/coffees'));
   const side = page.locator(SIDEBAR), url = page.url();
   const stats = side.locator('.nav-panel[data-panel="stats"]'), main = side.locator('.nav-panel[data-panel="main"]');
   await side.locator('button[data-drill="stats"]').click();
@@ -14524,7 +14524,7 @@ navTest('nav-drill-from-coffees', async ({ page }) => {
 
 navTest('nav-collapse', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await gotoReady(page, '/stats?tab=habits');
+  await gotoReady(page, u('/stats?tab=habits'));
   const side = page.locator(SIDEBAR);
   await expect(side.locator('.nav-panel[data-panel="stats"]')).toBeVisible();
   const wide = (await rect(side)).w;
@@ -14556,14 +14556,14 @@ for (const [name, size, cookie] of [['cookie-1280', { width: 1280, height: 800 }
     let raw;
     try {
       const p = await ctx.newPage();
-      await p.goto('/coffees');
+      await p.goto(u('/coffees'));
       raw = await probe(p);
     } finally { await ctx.close(); }
     const ctx2 = await browser.newContext({ viewport: size, baseURL: base, storageState: '.ui-test/admin.json' });
     try {
       if (cookie) await ctx2.addCookies([{ name: 'nav', value: cookie, url: base }]);
       const p = await ctx2.newPage();
-      await gotoReady(p, '/coffees');
+      await gotoReady(p, u('/coffees'));
       const hydrated = await probe(p);
       expect(hydrated.w).toBeCloseTo(raw.w, 0);
       hydrated.row.forEach((v, i) => expect(v, `first row box [${i}]`).toBeCloseTo(raw.row[i], 0));
@@ -14574,7 +14574,7 @@ for (const [name, size, cookie] of [['cookie-1280', { width: 1280, height: 800 }
 
 navTest('nav-phone-bar', async ({ page }) => {
   await page.setViewportSize({ width: 480, height: 909 });
-  await gotoReady(page, '/stats?tab=habits');
+  await gotoReady(page, u('/stats?tab=habits'));
   const bar = page.locator('nav.phone-bar');
   await expect(bar).toBeVisible();
   await expect(page.locator(SIDEBAR)).toBeHidden();
@@ -14582,7 +14582,7 @@ navTest('nav-phone-bar', async ({ page }) => {
   expect(Math.abs((await bar.boundingBox())!.height - barH), '--bar-h is the bar height, border included').toBeLessThanOrEqual(0.5);
   expect((await bar.locator('> *').allTextContents()).map((t) => t.trim())).toEqual(['Coffees', 'On Deck', 'Pick', 'Stats', 'Menu']);
   const stats = bar.getByRole('link', { name: 'Stats' });
-  await expect(stats).toHaveAttribute('href', '/stats');
+  await expect(stats).toHaveAttribute('href', u('/stats'));
   await expect(stats).toHaveAttribute('aria-current', 'page');
   const drawer = page.locator('dialog.nav-drawer');
   await bar.locator('button.phone-menu').click();
@@ -14590,7 +14590,7 @@ navTest('nav-phone-bar', async ({ page }) => {
   await expect(drawer.locator('.nav-panel[data-panel="stats"]')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(drawer).toBeHidden();
-  await gotoReady(page, '/coffees');
+  await gotoReady(page, u('/coffees'));
   await bar.locator('button.phone-menu').click();
   await expect(drawer.locator('.nav-panel[data-panel="main"]')).toBeVisible();
   await expect(drawer.locator('.nav-panel[data-panel="stats"]')).toBeHidden();
@@ -14602,7 +14602,7 @@ navTest('nav-phone-bar', async ({ page }) => {
 
 navTest('nav-phone-landscape', async ({ page }) => {
   await page.setViewportSize({ width: 1003, height: 333 });
-  await gotoReady(page, '/stats?tab=habits');
+  await gotoReady(page, u('/stats?tab=habits'));
   await expect(page.locator(SIDEBAR)).toBeHidden();
   await expect(page.locator('nav.phone-bar')).toBeVisible();
   await page.locator('button.phone-menu').click();
@@ -14618,7 +14618,7 @@ test.describe('nav signed out', () => {
   for (const width of [480, 1280]) {
     navTest(`nav-signed-out-${width}`, async ({ page }) => {
       await page.setViewportSize({ width, height: width === 480 ? 909 : 800 });
-      await gotoReady(page, '/coffees');
+      await gotoReady(page, u('/coffees'));
       let link;
       if (width === 480) {
         const bar = page.locator('nav.phone-bar');
@@ -14632,19 +14632,19 @@ test.describe('nav signed out', () => {
       // The click handler rewrites href to carry this page; stop the navigation to read it.
       await link.evaluate((a) => a.addEventListener('click', (e) => e.preventDefault(), { once: true }));
       await link.click();
-      await expect(link).toHaveAttribute('href', /^\/login\?redirectTo=%2Fcoffees/);
+      await expect(link).toHaveAttribute('href', /^\/login\?redirectTo=%2Fusers%2Ftester%2Fcoffees/);
     });
   }
   // Signed out on /pick: the bar carries no Sign in or Account; the drawer's Sign in comes back to /pick.
   for (const [w, h] of [[480, 909], [1003, 333]] as const) {
     navTest(`pick-nav-signed-out-${w}`, async ({ page }) => {
       await page.setViewportSize({ width: w, height: h });
-      await gotoReady(page, '/pick');
+      await gotoReady(page, u('/pick'));
       const bar = page.locator('nav.phone-bar');
       await expect(bar.getByRole('link', { name: /Sign in|Account/ })).toHaveCount(0);
       await bar.locator('button.phone-menu').click();
       await page.locator('dialog.nav-drawer').getByRole('link', { name: 'Sign in' }).click();
-      await expect(page).toHaveURL(/\/login\?redirectTo=%2Fpick$/);
+      await expect(page).toHaveURL(/\/login\?redirectTo=%2Fusers%2Ftester%2Fpick$/);
     });
   }
 });
@@ -14652,7 +14652,7 @@ test.describe('nav signed out', () => {
 // Help drills into the guide's page list like Stats does: a panel under three group headings, the current page marked (#161).
 navTest('nav-help-drill', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await gotoReady(page, '/coffees');
+  await gotoReady(page, u('/coffees'));
   const side = page.locator(SIDEBAR), url = page.url();
   const help = side.locator('.nav-panel[data-panel="help"]'), main = side.locator('.nav-panel[data-panel="main"]');
   await side.locator('.nav-foot button[data-drill="help"]').click();
@@ -14695,7 +14695,7 @@ navTest('nav-help-phone', async ({ page }) => {
 });
 
 navTest('nav-recap-no-chrome', async ({ page }) => {
-  await gotoReady(page, `/recaps/${recapYear()}?preview=1`);
+  await gotoReady(page, u(`/recaps/${recapYear()}?preview=1`));
   await expect(page.locator(SIDEBAR)).toHaveCount(0);
   await expect(page.locator('nav.phone-bar')).toHaveCount(0);
 });
@@ -14705,7 +14705,7 @@ navTest('nav-alerts-focus', async ({ page }) => {
   await page.setViewportSize({ width: 480, height: 909 });
   const drawer = page.locator('dialog.nav-drawer'), menu = page.locator('button.phone-menu');
   const alerts = page.getByRole('dialog', { name: 'Alerts' });
-  await gotoReady(page, '/coffees');
+  await gotoReady(page, u('/coffees'));
   for (const close of [() => page.keyboard.press('Escape'), () => alerts.getByRole('button', { name: 'Close' }).click()]) {
     await menu.click();
     await expect(drawer).toBeVisible();
@@ -14724,8 +14724,8 @@ navTest('nav-alerts-focus', async ({ page }) => {
 navTest('nav-drawer-closes', async ({ page }) => {
   await page.setViewportSize({ width: 480, height: 909 });
   const drawer = page.locator('dialog.nav-drawer'), menu = page.locator('button.phone-menu');
-  await gotoReady(page, '/coffees');
-  await page.route('**/login?/logout', (route) => route.fulfill({ json: { type: 'redirect', status: 303, location: '/coffees' } })); // never really signs out
+  await gotoReady(page, u('/coffees'));
+  await page.route('**/login?/logout', (route) => route.fulfill({ json: { type: 'redirect', status: 303, location: u('/coffees') } })); // never really signs out
   await menu.click();
   await expect(drawer).toBeVisible();
   await drawer.getByRole('button', { name: 'Sign out' }).click();
@@ -14748,10 +14748,10 @@ navTest('nav-sidebar-pinned', async ({ page }) => {
     expect(Math.abs(b.top), `${what}: top`).toBeLessThanOrEqual(1);
     expect(Math.abs(b.bottom - b.ih), `${what}: bottom at the viewport bottom`).toBeLessThanOrEqual(1);
   };
-  for (const url of ['/stats?tab=sweetspots', '/gear']) {
+  for (const url of [u('/stats?tab=sweetspots'), u('/gear')]) {
     await gotoReady(page, url);
     await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
-    if (url.startsWith('/stats')) expect(await page.evaluate(() => scrollY), 'the page scrolled').toBeGreaterThan(300);
+    if (url.startsWith(u('/stats'))) expect(await page.evaluate(() => scrollY), 'the page scrolled').toBeGreaterThan(300);
     await expectPinned(`${url} expanded`);
     await side.getByRole('button', { name: 'Collapse sidebar' }).click();
     await expectPinned(`${url} collapsed`);
@@ -14763,7 +14763,7 @@ navTest('nav-sidebar-pinned', async ({ page }) => {
 // Picking a view on /stats keeps the page's shallow-URL toggles and replaces the history entry (like Previous / Next).
 navTest('nav-view-pick-keeps-toggles', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await gotoReady(page, '/stats?tab=spend&range=12m&compare=1');
+  await gotoReady(page, u('/stats?tab=spend&range=12m&compare=1'));
   await page.locator('section.chart-panel:has(#spend-chart)').getByRole('group', { name: 'Show' }).getByRole('button', { name: '$ per g', exact: true }).click();
   await expect(page).toHaveURL(/spendView=ppg/);
   const len = await page.evaluate(() => history.length);
@@ -14776,10 +14776,10 @@ navTest('nav-view-pick-keeps-toggles', async ({ page }) => {
 // Arriving on /stats by any navigation shows the Stats panel (the main panel was showing, nothing drilled by hand).
 navTest('nav-drills-on-arrival', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await gotoReady(page, '/coffees');
+  await gotoReady(page, u('/coffees'));
   const side = page.locator(SIDEBAR);
   await expect(side.locator('.nav-panel[data-panel="main"]')).toBeVisible();
-  await page.evaluate(() => { const a = document.createElement('a'); a.href = '/stats?tab=habits'; a.id = 'probe-link'; document.querySelector('main')!.prepend(a); a.click(); });
+  await page.evaluate(() => { const a = document.createElement('a'); a.href = '/users/tester/stats?tab=habits'; a.id = 'probe-link'; document.querySelector('main')!.prepend(a); a.click(); });
   await expect(page).toHaveURL(/\/stats\?tab=habits/);
   const stats = side.locator('.nav-panel[data-panel="stats"]');
   await expect(stats).toBeVisible();
@@ -14790,7 +14790,7 @@ navTest('nav-drills-on-arrival', async ({ page }) => {
 // The phone bar's Stats tab, tapped while already on /stats, stays on the current view (a bare /stats would swap in the remembered one).
 navTest('nav-phone-bar-stats-stays', async ({ page }) => {
   await page.setViewportSize({ width: 480, height: 909 });
-  await gotoReady(page, '/stats?tab=habits');
+  await gotoReady(page, u('/stats?tab=habits'));
   await page.evaluate(() => localStorage.removeItem('bean-tracker-insights-view-state'));
   await page.locator('nav.phone-bar').getByRole('link', { name: 'Stats' }).click();
   await page.waitForTimeout(300);
@@ -14802,7 +14802,7 @@ navTest('nav-phone-bar-stats-stays', async ({ page }) => {
 for (const [label, w, h] of [['desktop', 1280, 800], ['phone', 480, 909], ['phone-landscape', 1003, 333]] as const) {
   navTest(`pick-nav-current-${label}`, async ({ page }) => {
     await page.setViewportSize({ width: w, height: h });
-    await gotoReady(page, '/pick?game=d20&rules=default');
+    await gotoReady(page, u('/pick?game=d20&rules=default'));
     const nav = page.locator(w === 1280 ? SIDEBAR : 'nav.phone-bar');
     const pick = nav.getByRole('link', { name: w === 1280 ? 'Pick for me' : 'Pick' });
     await expect(pick).toHaveAttribute('aria-current', 'page');
@@ -14822,14 +14822,14 @@ for (const [label, w, h] of [['desktop', 1280, 800], ['phone', 480, 909], ['phon
 navTest('pick-today-wheel-returns', async ({ browser }, info) => {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, baseURL: info.project.use.baseURL });
   const page = await ctx.newPage();
-  await gotoReady(page, '/coffees');
+  await gotoReady(page, u('/coffees'));
   await page.evaluate(() => {
     const date = new Intl.DateTimeFormat('en-CA').format(new Date());
     localStorage.setItem('bean-tracker-on-deck-coffees', JSON.stringify({ value: 'custom', lastUsed: Date.now() }));
     localStorage.setItem('pick.custom.list', JSON.stringify(['Kenya AA', 'Brazil Santos', 'Peru']));
     localStorage.setItem('pick.custom.today', JSON.stringify({ v: 1, date, out: [], brewed: [], game: 'wheel', board: null, result: null, wheelAngle: 0, d20Pose: null }));
   });
-  await gotoReady(page, '/pick');
+  await gotoReady(page, u('/pick'));
   await expect(page).toHaveURL(/\/pick\?game=wheel&coffees=custom$/);
   await expect(page.getByRole('group', { name: 'Game' }).getByRole('button', { name: 'Wheel' })).toHaveAttribute('aria-pressed', 'true');
   await page.locator(SIDEBAR).getByRole('link', { name: 'Coffees' }).click();
@@ -14847,7 +14847,7 @@ for (const [label, w, h] of [['desktop', 1280, 800], ['phone', 480, 909]] as con
       const ctx = await browser.newContext({ viewport: { width: w, height: h }, baseURL: info.project.use.baseURL }); // a visitor: today's state is in localStorage
       const page = await ctx.newPage();
       await page.emulateMedia({ reducedMotion: 'reduce' });
-      await gotoReady(page, '/coffees');
+      await gotoReady(page, u('/coffees'));
       await page.evaluate(() => {
         const date = new Intl.DateTimeFormat('en-CA').format(new Date());
         const t = (game: string) => ({ v: 1, date, out: [], brewed: [], game, board: null, result: null, wheelAngle: 0, d20Pose: null });
@@ -14863,7 +14863,7 @@ for (const [label, w, h] of [['desktop', 1280, 800], ['phone', 480, 909]] as con
         const set = Element.prototype.setAttribute;
         Element.prototype.setAttribute = function (n: string, v: string) { if (n === 'aria-pressed' && String(v) === 'false' && this.textContent?.includes('Use custom coffees')) w.__siteSeen = true; return set.call(this, n, v); };
       });
-      if (how === 'direct') await gotoReady(page, '/pick');
+      if (how === 'direct') await gotoReady(page, u('/pick'));
       else await page.locator(w === 1280 ? SIDEBAR : 'nav.phone-bar').getByRole('link', { name: w === 1280 ? 'Pick for me' : 'Pick' }).click();
       await expect(page.getByRole('button', { name: 'Use custom coffees' })).toHaveAttribute('aria-pressed', 'true');
       await page.waitForTimeout(1500); // a site instance's wheel restore would land by now
