@@ -107,7 +107,9 @@ export const actions: Actions = {
     }
     if (password.length < MIN_PASSWORD) return bad(`Use at least ${MIN_PASSWORD} characters`);
     if (password !== confirm) return bad('The two passwords differ');
-    updateAccount(getSharedDb(), a.id, { passwordHash: hashPassword(password) });
+    const db = getSharedDb();
+    updateAccount(db, a.id, { passwordHash: hashPassword(password) });
+    db.prepare(`DELETE FROM sessions WHERE account_id = ? AND id IS NOT ?`).run(a.id, locals.sessionId);
     return { secDone: 'Password saved' };
   },
   removePassword: ({ locals }) => {

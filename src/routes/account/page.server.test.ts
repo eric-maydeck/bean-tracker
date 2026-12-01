@@ -359,6 +359,10 @@ describe('account security block', () => {
     expect((await set({ current: PW, password: 'a-new-long-password', confirm: 'a-new-long-password' })).status).toBeUndefined();
     expect(getAccount(shared, u.id)!.passwordHash).not.toBe(before);
     const none = mkAccount('user', { discord: true });
+    const keep = mkSession(none.id); mkSession(none.id);
+    await actions.setPassword(ev(none, keep, { password: 'a-new-long-password', confirm: 'a-new-long-password' }));
+    expect(sessionCount(none.id)).toBe(1); // other sessions ended, this one kept
+    expect((shared.prepare(`SELECT id FROM sessions WHERE account_id = ?`).get(none.id) as { id: number }).id).toBe(keep);
     await actions.setPassword(ev(none, null, { password: 'a-new-long-password', confirm: 'a-new-long-password' }));
     expect(getAccount(shared, none.id)!.passwordHash).not.toBeNull();
   });

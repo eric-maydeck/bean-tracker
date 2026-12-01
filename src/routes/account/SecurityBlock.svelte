@@ -18,12 +18,12 @@
 <section data-row-scope class="chart-panel" data-section="security">
   <HeadingAnchor id="sign-in-security">Sign-in and security</HeadingAnchor>
   <p>Signed in as <strong>@{s.username}</strong> <span class="text-muted">({s.role})</span></p>
-  {#if form?.sec}<p class="badge badge-urgent">{form.sec}</p>{:else if form?.secDone}<p class="badge">{form.secDone}</p>{/if}
-  {#if s.discord}<p class="badge" class:badge-urgent={s.discord !== 'linked'}>{LINK_MESSAGE[s.discord]}</p>{/if}
+  {#if form?.sec}<p class="badge badge-urgent" role="alert">{form.sec}</p>{:else if form?.secDone}<p class="badge" role="status">{form.secDone}</p>{/if}
+  {#if s.discord}<p class="badge" class:badge-urgent={s.discord !== 'linked'} role={s.discord === 'linked' ? 'status' : 'alert'}>{LINK_MESSAGE[s.discord]}</p>{/if}
 
   <HeadingAnchor id="password" level={3}>Password</HeadingAnchor>
   {#if !s.hasPassword || editing}
-    <form method="POST" action="?/setPassword" use:enhance={() => async ({ update }) => { await update(); editing = false; }} class="sec-form">
+    <form method="POST" action="?/setPassword" use:enhance={() => async ({ result, update }) => { await update(); if (result.type === 'success') editing = false; }} class="sec-form">
       <input type="text" name="username" value={s.username} autocomplete="username" hidden />
       {#if s.hasPassword}
         <div class="form-field"><label for="sec-current">Current password</label><input id="sec-current" name="current" type="password" autocomplete="current-password" required /></div>
@@ -102,5 +102,4 @@
   .sec-devices .button, .action-buttons .button, section > .button, .sec-form .button, section > form .button { min-height: 44px; margin: 0; display: inline-flex; align-items: center; }
   p.badge { white-space: normal; max-width: 100%; border-radius: var(--radius); padding: 0.3rem 0.8rem; }
   .sec-what .badge { align-self: flex-start; }
-  .action-buttons { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-3); }
 </style>
