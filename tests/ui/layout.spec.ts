@@ -7299,7 +7299,7 @@ export const STATES: State[] = [
       const dlg = page.getByRole('dialog', { name: 'Change the rules' });
       await expect(dlg).toBeVisible();
       if (wide) {
-        await page.mouse.click(1200, 450); // outside the side bar, but a dialog is open
+        await page.mouse.click(900, 40); // the empty middle of the title bar: outside the side bar, but a dialog is open
         await expect(dlg).toBeVisible();
       }
       await dlg.getByRole('button', { name: 'Cancel' }).click();
@@ -7311,7 +7311,7 @@ export const STATES: State[] = [
       if (wide) {
         await panel.getByRole('heading', { name: 'Rules' }).click(); // inside the panel: stays open
         await expect(panel).toBeVisible();
-        await page.mouse.click(1200, 450);
+        await page.mouse.click(900, 40); // the empty title bar, not the result card (its coffee link navigates)
         await expect(panel).toBeHidden();
         await opener.click();
         await expect(profile, 'Close and a click outside keep the profile').toHaveValue('Shared Rules');

@@ -9,7 +9,7 @@
   import { page } from '$app/state';
   import { currentParams } from '#lib/pageUrlState.ts';
   import { loadChoice, serializeChoice } from '#lib/rememberedChoice.ts';
-  import { writeUrlParams, refreshTracked } from '#lib/urlState.ts';
+  import { writeUrlParams } from '#lib/urlState.ts';
   import ShareButton from '#lib/components/ShareButton.svelte';
   import PreviewMeta from '#lib/components/PreviewMeta.svelte';
   import { pickPreview } from '#lib/linkPreview.ts';
@@ -94,10 +94,6 @@
 <div class="toolbar">
   <h1>Pick for me</h1>
   <ShareButton path={sharePath} />
-</div>
-
-<div class="search-row">
-  <button class="button button-secondary" type="button" onclick={() => refreshTracked()}>Refresh</button>
 </div>
 
 <section class="detail-section">
