@@ -15,4 +15,4 @@ Everything below is on [Account](/account) (on a phone, open **Menu**, then **Ac
 - **Stats:** the default Caffeine filter, used when the Stats Caffeine filter is on Default.
 - **Recipes:** a count of saved and found recipes, with a link to [Recipes](/recipes).
 - **Visibility:** make your pages public or private, and pick which sections visitors can see. Account settings are always private.
-- **Username:** change the name in your page links (`/users/<name>`). Links to your old names keep working, and nobody else can take them.
+- **Username:** change the name in your page links (`/users/<name>`). You can change it once every 30 days. Links to your old names keep working, and nobody else can take them.
