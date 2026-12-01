@@ -123,11 +123,13 @@ describe('forced setup', () => {
     expect(r.headers.get('location')).toBe('/account/security/totp');
   });
 
-  it('fence: api 403; setup page, logout and assets pass', async () => {
-    expect((await fenced('/api/me')).status).toBe(403);
-    for (const [path, method] of [['/account/security/totp', 'GET'], ['/logout', 'POST'], ['/login', 'POST'], ['/_app/immutable/x.js', 'GET']]) {
+  it('fence: api and data endpoints stay closed; setup page, its data, logout action and _app pass', async () => {
+    for (const [path, method, status] of [
+      ['/api/me', 'GET', 403], ['/api/x.json', 'GET', 403], ['/coffees/__data.json', 'GET', 303], ['/login?/login', 'POST', 403], ['/logout', 'POST', 403],
+      ['/account/security/totp', 'GET', 200], ['/account/security/totp/__data.json', 'GET', 200], ['/login?/logout', 'POST', 200], ['/_app/immutable/x.js', 'GET', 200]
+    ] as const) {
       resetSharedDbForTests();
-      expect((await fenced(path, method)).status).toBe(200);
+      expect((await fenced(path, method)).status, `${method} ${path}`).toBe(status);
     }
   });
 

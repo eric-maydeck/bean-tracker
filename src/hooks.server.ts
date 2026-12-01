@@ -46,8 +46,11 @@ export const handle: Handle = async ({ event, resolve }) => {
   // isAdmin = role owner until #153 (requireOwner).
   event.locals.isAdmin = session?.account.role === 'owner';
   if (event.locals.needsTotpSetup) {
-    const { pathname } = event.url;
-    const allowed = pathname === '/account/security/totp' || pathname === '/logout' || pathname === '/login' || pathname.startsWith('/_app/') || /\.\w+$/.test(pathname);
+    const { pathname, search } = event.url;
+    // The repo has no static/ files; /_app/ is the only asset path. Sign-out is the ?/logout action on /login.
+    const allowed =
+      pathname === '/account/security/totp' || pathname === '/account/security/totp/__data.json' || pathname.startsWith('/_app/') ||
+      (pathname === '/login' && event.request.method === 'POST' && search === '?/logout');
     if (!allowed) {
       if (pathname.startsWith('/api/')) return secured(Response.json({ message: 'Set up two-step sign-in first' }, { status: 403 }));
       if (event.request.method === 'GET') return secured(new Response(null, { status: 303, headers: { location: '/account/security/totp' } }));
