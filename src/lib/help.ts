@@ -1,5 +1,6 @@
 import { Marked } from 'marked';
 import { parse } from 'yaml';
+import { at } from './paths.ts';
 
 // The user guide (docs/guide/*.md): parsing and rendering. Pure, so tests and scripts can use it; the files are loaded in src/routes/help/guides.ts.
 export const GROUPS = ['start', 'how-to', 'pages'] as const;
@@ -13,8 +14,8 @@ export function parseGuide(slug: string, src: string): Guide {
   return { slug, title: meta.title ?? slug, group, covers: meta.covers ?? [], toc: meta.toc === true, body: m ? m[2] : src };
 }
 
-// The one place an in-app path in the guide becomes a URL. Identity today; change it here when per-user pages move under /users/<username>.
-export const appHref = (path: string): string => path;
+// The one place an in-app path in the guide becomes a URL: guide links name account-relative pages, `home` (/users/<name>) is the reader's account, else the owner's.
+export const appHref = (path: string, home: string): string => at(home, path);
 
 const GUIDE_LINK = /^([\w-]+)\.md(#.*)?$/;
 
@@ -43,7 +44,7 @@ export function headingIds(body: string): { text: string; id: string }[] {
 }
 
 // `recipes.md` (works on GitHub) becomes /help/recipes; app paths go through appHref.
-export function renderGuide(body: string, toc = false): string {
+export function renderGuide(body: string, home: string, toc = false): string {
   const slug = slugger();
   const contents = toc ? `<nav class="toc" aria-label="On this page"><ul>${headingIds(body).map((h) => `<li><a href="#${h.id}">${h.text}</a></li>`).join('')}</ul></nav>` : '';
   return new Marked({
@@ -56,7 +57,7 @@ export function renderGuide(body: string, toc = false): string {
     walkTokens: (t) => {
       if (t.type !== 'link') return;
       const g = GUIDE_LINK.exec(t.href);
-      t.href = g ? `/help/${g[1]}${g[2] ?? ''}` : t.href.startsWith('/') ? appHref(t.href) : t.href;
+      t.href = g ? `/help/${g[1]}${g[2] ?? ''}` : t.href.startsWith('/') ? appHref(t.href, home) : t.href;
     }
   }).parse(body, { async: false });
 }
