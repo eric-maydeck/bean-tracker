@@ -30,6 +30,8 @@ function run(argv: string[], env: Record<string, string | undefined>): void {
     const i = rest.indexOf(name);
     return i < 0 ? undefined : (rest[i + 1] ?? bad(`${name} needs a value`));
   };
+  const allowed = cmd === 'invite' ? ['--role'] : cmd === 'mode' ? ['--guild'] : [];
+  for (const a of rest) if (a.startsWith('--') && !allowed.includes(a)) bad(`unknown flag ${a}\n${USAGE}`);
   const pos = rest.filter((a, i) => !a.startsWith('--') && !rest[i - 1]?.startsWith('--'));
   const db = getSharedDb();
   const account = (name = pos[0]) => (name && findByUsername(db, name)) || bad(`no such account: ${name ?? '(missing username)'}`);

@@ -31,6 +31,13 @@ describe('accounts cli', () => {
     expect(findLiveLink(getSharedDb(), m![1], 'invite')).toMatchObject({ role: 'admin' });
   });
 
+  it('rejects an unknown flag instead of ignoring it', () => {
+    expect(run('invite', '--rol', 'admin')).toBe(1);
+    expect(err[0]).toContain('unknown flag --rol');
+    expect(out).toHaveLength(0);
+    expect(run('list', '--role', 'admin')).toBe(1);
+  });
+
   it('reset prints a /reset/ URL for the account', () => {
     const a = createAccount(getSharedDb(), { username: 'amy', role: 'user' });
     expect(run('reset', 'amy')).toBe(0);
