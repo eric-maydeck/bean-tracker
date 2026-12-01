@@ -1,4 +1,5 @@
 <script lang="ts">
+  const home = $derived(page.data.home);
   import { formatDate } from '#lib/formatDate.ts';
   import Usd from '#lib/components/Usd.svelte';
   import TextTip from '#lib/components/TextTip.svelte';
@@ -166,7 +167,7 @@
     };
     patchFill(key, { filling: true });
     try {
-      const res = await fetch('/api/subscriptions/fill-from-url', {
+      const res = await fetch(`${home}/api/subscriptions/fill-from-url`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ url })
@@ -223,7 +224,7 @@
     const changes = Array.from(pending.entries()).map(([id, change]) => ({ id, ...change }));
 
     try {
-      const validateRes = await fetch('/api/subscriptions/validate-batch', {
+      const validateRes = await fetch(`${home}/api/subscriptions/validate-batch`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ changes })
@@ -239,7 +240,7 @@
         return;
       }
 
-      const commitRes = await fetch('/api/subscriptions/commit-batch', {
+      const commitRes = await fetch(`${home}/api/subscriptions/commit-batch`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ changes })
@@ -284,7 +285,7 @@
   // Posts a batch through validate then commit (the Undo of a pause/resume save and of an add).
   async function postBatch(changes: object[]) {
     for (const step of ['validate', 'commit']) {
-      const res = await fetch(`/api/subscriptions/${step}-batch`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ changes }) });
+      const res = await fetch(`${home}/api/subscriptions/${step}-batch`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ changes }) });
       const out = (await res.json().catch(() => null)) as { success?: boolean; errors?: unknown[] } | null;
       if (step === 'validate' ? !out?.errors || out.errors.length : !out?.success) throw new Error('Could not undo that.');
     }

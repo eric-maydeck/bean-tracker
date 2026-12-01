@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { page } from '$app/state';
+  const home = $derived(page.data.home);
   import { enhance } from '$app/forms';
   import Stamp from '#lib/components/Stamp.svelte';
   import HeadingAnchor from '#lib/components/HeadingAnchor.svelte';
@@ -63,7 +65,7 @@
   <HeadingAnchor id="authenticator" level={3}>Authenticator app</HeadingAnchor>
   <p class="text-muted">{s.totpOn ? 'Two-step sign-in is on.' : 'Two-step sign-in is off.'}</p>
   <div class="action-buttons">
-    <a class="button button-secondary" href="/account/security/totp">{s.totpOn ? 'Replace' : 'Set up'}</a>
+    <a class="button button-secondary" href="{home}/account/security/totp">{s.totpOn ? 'Replace' : 'Set up'}</a>
   </div>
   {#if s.totpOn && s.canTurnOffTotp}
     <form method="POST" action="?/turnOffTotp" use:enhance class="sec-form">

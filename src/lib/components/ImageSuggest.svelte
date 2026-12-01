@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { page } from '$app/state';
+  const home = $derived(page.data.home);
   import { tick } from 'svelte';
   import { hostOf, type Candidate, type SuggestResponse } from '#lib/imageSuggest.ts';
   import { backdrop } from '#lib/imageBackdrop.ts';
@@ -40,7 +42,7 @@
   async function loadFill(url: string) {
     if (!/^https?:\/\//i.test(url) || requested.has(url)) return;
     requested.add(url);
-    const res = await fetch('/api/coffees/image-fill', {
+    const res = await fetch(`${home}/api/coffees/image-fill`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ url })

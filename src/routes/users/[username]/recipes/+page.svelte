@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { at } from '#lib/paths.ts';
+  const home = $derived(page.data.home);
   import { formatDate } from '#lib/formatDate.ts';
   import { enhance } from '$app/forms';
   import { showToast } from '#lib/toast.svelte.ts';
@@ -126,11 +128,11 @@
     const { c } = ask, changes = [{ id: c.id, statusAction: 'open' }];
     asking = true; askError = '';
     let states: States;
-    try { states = await commitChanges(changes); } catch (e) { askError = e instanceof Error ? e.message : 'Could not open that coffee.'; asking = false; return; }
-    showToast(coffeeToast(changes, () => c.name) ?? '', { undo: async () => { await restoreStates(states); await refreshTracked(); } });
+    try { states = await commitChanges(home, changes); } catch (e) { askError = e instanceof Error ? e.message : 'Could not open that coffee.'; asking = false; return; }
+    showToast(coffeeToast(changes, () => c.name) ?? '', { undo: async () => { await restoreStates(home, states); await refreshTracked(); } });
     const slug = data.brewNow?.slug;
     ask = null; asking = false;
-    await goto(`/coffees/${c.slug}/brew?recipe=${slug}`);
+    await goto(`${home}/coffees/${c.slug}/brew?recipe=${slug}`);
   }
   const closePicker = () => document.getElementById('picker-close')?.click(); // the Close link keeps the scroll position
   const n = (c: number, one: string, many: string) => `${c} ${c === 1 ? one : many}`;
@@ -143,7 +145,7 @@
 
 <div class="recipes">
 <h1>Recipes</h1>
-{#if canEdit}<p><a class="button button-ghost" href="/account">Account</a></p>{/if}
+{#if canEdit}<p><a class="button button-ghost" href="{home}/account">Account</a></p>{/if}
 
 <p class="text-muted">
   Read from {data.totals.read} brews with flow data · {data.totals.lowConfidence} low confidence · {data.totals.notesOnly} with
@@ -174,7 +176,7 @@
           <div class="brew-head">
             <span>{formatDate(b.date)}</span>
             <span class="brew-coffee">
-              {#if b.slug}<a href="/coffees/{b.slug}"><CoffeeName name={b.coffeeName} /></a>{:else}<CoffeeName name={b.coffeeName} />{/if}
+              {#if b.slug}<a href="{home}/coffees/{b.slug}"><CoffeeName name={b.coffeeName} /></a>{:else}<CoffeeName name={b.coffeeName} />{/if}
             </span>
             <span>{b.rating ? b.rating : 'unrated'}</span>
             {#if b.dripper}<span class="text-muted">{b.dripper}</span>{/if}
@@ -235,7 +237,7 @@
       <ul class="items">
         {#each data.recipes as r (r.recipe.id)}
           <li class="item" class:open={isOpen({ recipe: r.recipe.id })} class:flash={flashId === r.recipe.id} id="recipe-{r.recipe.id}">
-            <h3 aria-labelledby="recipe-{r.recipe.id}-name" data-row-scope><a id="recipe-{r.recipe.id}-name" class="recipe-link" href="/recipes/{r.slug}" data-sveltekit-preload-data="false" data-sveltekit-reset="false">{r.recipe.name}</a><CopyLinkButton /></h3>
+            <h3 aria-labelledby="recipe-{r.recipe.id}-name" data-row-scope><a id="recipe-{r.recipe.id}-name" class="recipe-link" href="{home}/recipes/{r.slug}" data-sveltekit-preload-data="false" data-sveltekit-reset="false">{r.recipe.name}</a><CopyLinkButton /></h3>
             <PourTimeline timeline={r.timeline} label={r.description} />
             <div>{r.description}</div>
             <ol class="steps" aria-label="Steps">
@@ -264,7 +266,7 @@
               <RecipeEditor name={r.recipe.name} tags={r.recipe.tags} def={r.recipe.def} id={r.recipe.id} drippers={data.drippers} locked={data.locked} error={formError} focusId={data.focusId} ondone={closeEditor} />
             {/if}
             {#if deleting === r.recipe.id}
-              <form method="POST" action="?/deleteRecipe" use:enhance={() => async ({ result, update }) => { deleting = null; if (result.type === 'success') showToast(`Recipe "${r.recipe.name}" deleted.`); const to = recipeFollow(result, data.focusId); if (to) await goto(to, { refreshAll: true }); else await update({ navigate: false }); }} class="panel">
+              <form method="POST" action="?/deleteRecipe" use:enhance={() => async ({ result, update }) => { deleting = null; if (result.type === 'success') showToast(`Recipe "${r.recipe.name}" deleted.`); const to = recipeFollow(result, data.focusId); if (to) await goto(at(home, to), { refreshAll: true }); else await update({ navigate: false }); }} class="panel">
                 <p>Delete {r.recipe.name}? Its brews stay; they just lose the label.</p>
                 <input type="hidden" name="id" value={r.recipe.id} />
                 <div class="row-actions" data-button-row>
@@ -333,7 +335,7 @@
                     showToast(`Recipe "${formData.get('name')}" saved.`, { undo: () => postAction('?/deleteRecipe', { id }) });
                   }
                   const to = recipeFollow(result, data.focusId);
-                  if (to) { await goto(to, { refreshAll: true }); return; }
+                  if (to) { await goto(at(home, to), { refreshAll: true }); return; }
                   await update({ navigate: false });
                 }}
               >
@@ -444,7 +446,7 @@
         <ul class="picks">
           {#each bnShown as c (c.slug)}
             <li>
-              <a class="pick" class:untried={!c.brews} href="/coffees/{c.slug}/brew?recipe={bn.slug}"
+              <a class="pick" class:untried={!c.brews} href="{home}/coffees/{c.slug}/brew?recipe={bn.slug}"
                 onclick={(e) => { if (c.status === 'backlog' && canEdit && !e.metaKey && !e.ctrlKey && !e.shiftKey) { e.preventDefault(); ask = { c, opener: e.currentTarget }; } }}>
                 {#if c.image}<img class="card-thumb" src={c.image.src} alt={c.image.alt} style:background-color={c.image.fill} />{/if}
                 <span class="pick-name" title={c.name}><CoffeeName name={c.name} /></span>
@@ -468,7 +470,7 @@
         </ul>
       {:else}
         <p class="text-muted">
-          {#if bnView.q.trim()}No coffees match "{bnView.q.trim()}".{:else if bnBacklog}No backlog coffees.{:else}No open coffees. <a href="/coffees">Open one on Coffees</a> first.{/if}
+          {#if bnView.q.trim()}No coffees match "{bnView.q.trim()}".{:else if bnBacklog}No backlog coffees.{:else}No open coffees. <a href="{home}/coffees">Open one on Coffees</a> first.{/if}
         </p>
       {/if}
     </div>
@@ -481,7 +483,7 @@
       {#if askError}<p role="alert" class="badge badge-urgent">{askError}</p>{/if}
       <div class="action-buttons">
         <button class="button" type="button" disabled={asking} onclick={openAndBrew}>Open and brew</button>
-        <a class="button button-secondary" href="/coffees/{ask.c.slug}/brew?recipe={data.brewNow?.slug}" onclick={() => (ask = null)}>See recipe without opening</a>
+        <a class="button button-secondary" href="{home}/coffees/{ask.c.slug}/brew?recipe={data.brewNow?.slug}" onclick={() => (ask = null)}>See recipe without opening</a>
         <button class="button button-secondary" type="button" onclick={cancelAsk}>Cancel</button>
       </div>
     </div>

@@ -1,3 +1,4 @@
+import { R } from '#lib/paths.ts';
 import { pickOne } from '#lib/pageUrlState.ts';
 import { upsertFilter, type Filter } from '#lib/coffeeFilters.ts';
 import { fromParams, toParams } from '#lib/coffeeViewState.ts';
@@ -101,7 +102,7 @@ export const TAB_GROUPS: readonly { label: string; tabs: readonly Tab[] }[] = [
 export const TAB_LABEL: Record<Tab, string> = { overview: 'Overview', leaderboards: 'Leaderboards', habits: 'Habits', consumption: 'Consumption', records: 'Records', milestones: 'Milestones', insights: 'Insights', onhand: 'On hand', spend: 'Spend', sweetspots: 'Sweet spots', brewing: 'Brewing', pours: 'Pours', water: 'Water', gear: 'Gear', recaps: 'Recaps' };
 // A section link: the same URL choose({ tab }) builds (filters kept, old #anchor dropped).
 export function statsTabHref(explicit: InsightsUrlState, tab: Tab): string {
-  return `/stats?${insightsParams({ ...explicit, tab })}`; // the tab is always in it
+  return `${R.stats}?${insightsParams({ ...explicit, tab })}`; // the tab is always in it
 }
 // Habits: one Measure for every chart. Consumption: grams or bags, bucketed by day/week/month
 // (absent = auto from the tracked span, time.ts autoBy).
@@ -555,15 +556,15 @@ const PAGE_WIDE = ['range', 'compare', 'people', 'ratings', 'dial', 'caffeine', 
 // A /coffees list link instead takes the page's Coffees filter (`coffees`, as /coffees filters); its own column wins.
 export function withPageWide(href: string, s: InsightsUrlState, coffees: Filter[] = []): string {
   const u = new URL(href, 'http://x');
-  if (u.origin === 'http://x' && u.pathname === '/coffees') {
+  if (u.origin === 'http://x' && u.pathname === `${R.coffees}`) {
     const own = fromParams(u.searchParams);
-    return `/coffees?${toParams({ ...own, filters: own.filters.reduce(upsertFilter, coffees) })}${u.hash}`;
+    return `${R.coffees}?${toParams({ ...own, filters: own.filters.reduce(upsertFilter, coffees) })}${u.hash}`;
   }
-  if (u.origin !== 'http://x' || u.pathname !== '/stats') return href;
+  if (u.origin !== 'http://x' || u.pathname !== `${R.stats}`) return href;
   const p = insightsParams(s), out = new URLSearchParams();
   for (const k of PAGE_WIDE) if (p.has(k)) out.set(k, p.get(k)!);
   for (const [k, v] of u.searchParams) out.set(k, v);
-  return `/stats?${out}${u.hash}`;
+  return `${R.stats}?${out}${u.hash}`;
 }
 
 // The Coffees filter as one phrase for empty lines and chips ("Washed · Light"), '' when none is set.

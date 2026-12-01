@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { R } from '#lib/paths.ts';
   import { formatDate } from '#lib/formatDate.ts';
   import type { InsightsUrlState, RcCol, Top } from '#lib/insightsUrl.ts';
   import { RC_COLS } from '#lib/insightsUrl.ts';
@@ -94,7 +95,7 @@
   </div>
   <ShowMore count={rows.length} n={top} set={(v) => choose({ rcTop: v })} />
 </div>
-<p class="chart-note">Spend and $/g by origin, process and roast: <a href={link('/stats?tab=leaderboards&rank=ppg')}>Leaderboards</a></p>
+<p class="chart-note">Spend and $/g by origin, process and roast: <a href={link(`${R.stats}?tab=leaderboards&rank=ppg`)}>Leaderboards</a></p>
 
 <style>
   .rc {

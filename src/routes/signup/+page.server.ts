@@ -62,6 +62,6 @@ export const actions: Actions = {
       passwordHash: s.discord ? null : hashPassword(password)
     });
     if (s.discord) event.cookies.delete('bt_signup', COOKIE_OPTS);
-    completeSignIn(event, account, s.discord ? 'discord' : 'invite', { remember: false, redirectTo: '/coffees' });
+    completeSignIn(event, account, s.discord ? 'discord' : 'invite', { remember: false, redirectTo: '' });
   }
 };

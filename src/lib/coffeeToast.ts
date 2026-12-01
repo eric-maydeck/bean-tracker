@@ -24,8 +24,8 @@ export const undoable = (changes: { fields?: unknown; statusAction?: string }[])
   changes.length > 0 && changes.every((c) => !c.fields && !!c.statusAction && c.statusAction !== 'delete');
 
 // Posts a status batch (a tile or row action); returns the states for its Undo. Throws a readable message on failure.
-export async function commitChanges(changes: { id: number; statusAction: string }[]): Promise<States> {
-  const res = await fetch('/api/coffees/commit-batch', {
+export async function commitChanges(home: string, changes: { id: number; statusAction: string }[]): Promise<States> {
+  const res = await fetch(`${home}/api/coffees/commit-batch`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ changes })
@@ -36,8 +36,8 @@ export async function commitChanges(changes: { id: number; statusAction: string 
 }
 
 // Undo: restores the exact earlier state, but only while the coffees are still as the action left them.
-export async function restoreStates(states: States): Promise<void> {
-  const res = await fetch('/api/coffees/restore-state', {
+export async function restoreStates(home: string, states: States): Promise<void> {
+  const res = await fetch(`${home}/api/coffees/restore-state`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(states)

@@ -15,6 +15,9 @@
 </script>
 
 <script lang="ts">
+  import { page } from '$app/state';
+  const home = $derived(page.data.home);
+  import { at } from '#lib/paths.ts';
   import { useEmptyLine } from './coffeeNote';
   import { bottomInView } from '#lib/scrollToBottom.ts';
   import FloatTip from '#lib/components/FloatTip.svelte';
@@ -171,7 +174,7 @@
             <ol class="pair-bags">
               {#each all ? p.bags : p.bags.slice(0, SHOWN) as b, j (j)}
                 <li class="pair-row">
-                  <span class="bag">{#if b.href}<a href={b.href}><CoffeeName text={b.label} /></a>{:else}<CoffeeName text={b.label} />{/if}
+                  <span class="bag">{#if b.href}<a href={at(home, b.href)}><CoffeeName text={b.label} /></a>{:else}<CoffeeName text={b.label} />{/if}
 {#if b.tag}<small> {b.tag}</small>{/if}</span>
                   <span class="score a" class:win={b.win === 'a'}>{b.a.toFixed(2)}</span>
                   <span class="score b" class:win={b.win === 'b'}>{b.b.toFixed(2)}</span>

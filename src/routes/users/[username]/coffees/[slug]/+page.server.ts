@@ -28,7 +28,7 @@ export const load: PageServerLoad = ({ params, url, setHeaders, locals }) => {
       // no-store: a browser-cached 301 would loop if the coffee is later
       // renamed back to this slug (renaming back is allowed).
       setHeaders({ 'cache-control': 'no-store' });
-      redirect(301, `/coffees/${current}`);
+      redirect(301, `/users/${params.username}/coffees/${current}`);
     }
     error(404, 'Coffee not found');
   }

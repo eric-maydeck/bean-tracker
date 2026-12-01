@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { at } from '#lib/paths.ts';
+  const home = $derived(page.data.home);
   import { enhance, deserialize } from '$app/forms';
   import { goto } from '$app/navigation';
   import HeadingAnchor from '#lib/components/HeadingAnchor.svelte';
@@ -99,7 +101,7 @@
 
 {#snippet brewLine(b: BrewRow, withCoffee: boolean)}
   <span class="date">{formatDate(b.localTime)}</span>
-  {#if withCoffee}{#if b.slug}<a href="/coffees/{b.slug}">{b.coffeeName}</a>{:else}<span>{b.coffeeName}</span>{/if}{/if}
+  {#if withCoffee}{#if b.slug}<a href="{home}/coffees/{b.slug}">{b.coffeeName}</a>{:else}<span>{b.coffeeName}</span>{/if}{/if}
   {#if b.grinder || b.grind}<span>{[b.grinder, b.grind].filter(Boolean).join(' ')}</span>{/if}
   {#if b.tempC}<span>{b.tempC}°C</span>{/if}
   {#if gearText(b)}<span>{gearText(b)}</span>{/if}
@@ -118,11 +120,11 @@
         <li>
           <div class="ev-line">
             <span class="c date">{formatDate(b.localTime)}</span>
-            <span class="c" use:cutTip={b.coffeeName}>{#if b.slug}<a href="/coffees/{b.slug}">{b.coffeeName}</a>{:else}{b.coffeeName}{/if}</span>
+            <span class="c" use:cutTip={b.coffeeName}>{#if b.slug}<a href="{home}/coffees/{b.slug}">{b.coffeeName}</a>{:else}{b.coffeeName}{/if}</span>
             <span class="c" use:cutTip={grinder}>{grinder}</span>
             <span class="c">{b.tempC ? `${b.tempC}°C` : 'No temp'}</span>
             <span class="c" use:cutTip={gear}>{gear}</span>
-            <span class="c" class:muted={!b.recipeName} use:cutTip={b.recipeName ?? 'Not using saved recipe'}>{#if b.recipeName && b.recipeSlug}<a href={recipeHref(b.recipeSlug)}>{b.recipeName}</a>{:else}{b.recipeName ?? 'Not using saved recipe'}{/if}</span>
+            <span class="c" class:muted={!b.recipeName} use:cutTip={b.recipeName ?? 'Not using saved recipe'}>{#if b.recipeName && b.recipeSlug}<a href={at(home, recipeHref(b.recipeSlug))}>{b.recipeName}</a>{:else}{b.recipeName ?? 'Not using saved recipe'}{/if}</span>
             <span class="c ev-r">{#if b.best}<span class="badge badge-fresh">Best</span>{/if} <strong>{b.rating ?? '–'}</strong></span>
           </div>
           {#if b.notes}<p class="note">{b.notes}</p>{/if}
@@ -178,7 +180,7 @@
 {/snippet}
 
 <div class="bn">
-  <p><a href="/coffees/{c.slug}">← {c.coffeeName}</a></p>
+  <p><a href="{home}/coffees/{c.slug}">← {c.coffeeName}</a></p>
   <h1>Brew now</h1>
 
   <section class="bn-card hero" aria-label="Coffee">
@@ -205,7 +207,7 @@
         <div class="pk2-chips" role="group" aria-labelledby="pk-{p.key}">
           {#if p.key === 'recipe' && !sp.chips.length && !sp.rest.length}
             <span class="none pk2-none">{data.recipes.length ? 'No saved recipe for this dripper yet' : 'No saved recipes yet'}</span>
-            {#if data.canEdit}<a href="/recipes">Add a recipe</a>{/if}
+            {#if data.canEdit}<a href="{home}/recipes">Add a recipe</a>{/if}
           {/if}
           {#each sp.chips as o (o)}
             <button type="button" class="pk2-chip" aria-pressed={o === p.cur} onclick={() => { menu = null; go(pick(p.key, o)); }}>{nameOf(p.key, o)}</button>
@@ -274,7 +276,7 @@
             {:else}<span class="lab">{LABEL[r.setting]}</span>{/if}
             {#if r.value !== null}
               <strong class="val">{r.value}</strong>
-              {#if r.link}<a class="more" href={r.link}>{r.setting === 'recipe' ? 'Recipe' : 'Profile'}</a>{/if}
+              {#if r.link}<a class="more" href={at(home, r.link)}>{r.setting === 'recipe' ? 'Recipe' : 'Profile'}</a>{/if}
               {#if r.source === 'recipe'}<span class="badge badge-neutral rowconf">From the recipe</span>
               {:else}<span class="badge rowconf {BADGE[r.confidence]}">{CONFIDENCE_LABEL[r.confidence]}</span>{/if}
             {:else}
@@ -323,13 +325,13 @@
             <strong class="tip-title">Based on</strong>
             <ul class="basis-list">
               {#each data.suggestion.basisCoffees as b (b.slug)}
-                <li><a href="/coffees/{b.slug}">{b.name}, {b.roaster}</a> <span class="muted">{b.brews} {b.brews === 1 ? 'brew' : 'brews'}</span></li>
+                <li><a href="{home}/coffees/{b.slug}">{b.name}, {b.roaster}</a> <span class="muted">{b.brews} {b.brews === 1 ? 'brew' : 'brews'}</span></li>
               {/each}
             </ul>
             {#if data.similar.length}<button type="button" class="tip-link" onclick={seeCoffees}>Similar coffees</button>{/if}
           {:else if pop.kind === 'prefs'}
             <TipBody tip={{ title: 'Doses and ratios', lines: ['You can change your usual doses and ratios on the Account page.'] }} />
-            <a class="tip-link" href="/account#brew-now" onclick={() => (pop = null)}>Open Account</a>
+            <a class="tip-link" href="{home}/account#brew-now" onclick={() => (pop = null)}>Open Account</a>
           {:else if data.suggestion.dosePlan}
             {@const plan = data.suggestion.dosePlan}
             <TipBody tip={{ title: 'Rest of the bag', lines: [`${plan.brews.map((d) => `${d}g`).join(' + ')}`, `${Math.round(plan.leftover * 10) / 10}g left over`] }} />
@@ -361,7 +363,7 @@
           </div>
         {/if}
       </div>
-      <p class="rname"><a href={recipeHref(rc.slug)}>{rc.name}</a></p>
+      <p class="rname"><a href={at(home, recipeHref(rc.slug))}>{rc.name}</a></p>
       {#if rc.notes}<p class="muted">{rc.notes}</p>{/if}
       {#if rc.fitNote}<p class="muted">{rc.fitNote}</p>{/if}
       <PourTimeline timeline={rc.timeline} label={rc.description} />
@@ -413,7 +415,7 @@
       <ul class="brews">
         {#each data.similar as s (s.slug)}
           <li>
-            <a href="/coffees/{s.slug}">{s.roaster} {s.coffeeName}</a>
+            <a href="{home}/coffees/{s.slug}">{s.roaster} {s.coffeeName}</a>
             <span>{s.brews} {s.brews === 1 ? 'brew' : 'brews'}</span>
             {#if s.avgRating !== null}<span class="rate">{Math.round(s.avgRating * 10) / 10}</span>{/if}
             {#if s.grindRange}<span>grind {s.grindRange[0] === s.grindRange[1] ? s.grindRange[0] : `${s.grindRange[0]} to ${s.grindRange[1]}`}</span>{/if}

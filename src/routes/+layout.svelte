@@ -1,4 +1,5 @@
 <script lang="ts">
+  const home = $derived(page.data.home);
   import '../app.css';
   import { page, updated } from '$app/state';
   import { browser } from '$app/env';
@@ -73,7 +74,7 @@
   const recapPage = $derived(page.route.id === '/users/[username]/recaps/[year]' && !page.error); // a 404 keeps the site chrome
 
   async function markAlertReadClick(id: number) {
-    await fetch('/api/alerts/mark-read', {
+    await fetch(`${home}/api/alerts/mark-read`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ id })
@@ -82,7 +83,7 @@
   }
 
   async function dismissAlertClick(id: number) {
-    await fetch('/api/alerts/dismiss', {
+    await fetch(`${home}/api/alerts/dismiss`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ id })

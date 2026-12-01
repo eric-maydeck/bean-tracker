@@ -1,3 +1,4 @@
+import { R } from '#lib/paths.ts';
 import { toParams } from '#lib/coffeeViewState.ts';
 import { upsertFilter, type Filter } from '#lib/coffeeFilters.ts';
 import { WAIT_BUCKETS } from './facts';
@@ -6,7 +7,7 @@ import type { StatusTab } from '#lib/coffeeViewState.ts';
 
 // /coffees links for On hand's groups: the page's Coffees filter plus the group's own filters, from the existing filters.
 // Dates are today's, so a saved link goes stale (it names the day it was made).
-const href = (status: StatusTab[], filters: Filter[]) => `/coffees?${toParams({ status, filters })}`;
+const href = (status: StatusTab[], filters: Filter[]) => `${R.coffees}?${toParams({ status, filters })}`;
 const FAR_PAST = '1970-01-01';
 const FAR_FUTURE = '9999-12-31';
 const frozen = (value: boolean): Filter => ({ column: 'frozen', mode: 'bool', value });

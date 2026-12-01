@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { R as ROUTES } from '#lib/paths.ts';
   import FloatTip from '#lib/components/FloatTip.svelte';
   import { rove, takeFocus } from '#lib/components/Heatmap.svelte';
   import TipBody, { tipText, type Tip } from '#lib/components/TipBody.svelte';
@@ -48,7 +49,7 @@
     const el = (e.target as Element).closest<SVGGElement>('.pt');
     return el ? { el, p: shown[+el.dataset.i!] } : null;
   };
-  const href = (p: ValuePoint) => (p.slug ? link(`/coffees/${p.slug}`) : null);
+  const href = (p: ValuePoint) => (p.slug ? link(`${ROUTES.coffees}/${p.slug}`) : null);
   function hover(e: PointerEvent) {
     if (e.pointerType !== 'mouse' || tip?.pinned) return;
     const t = at(e);

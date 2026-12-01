@@ -1,5 +1,6 @@
 <script lang="ts">
   import { page } from '$app/state';
+  const home = $derived(page.data.home);
   import { afterNavigate } from '$app/navigation';
   import PreviewMeta from '#lib/components/PreviewMeta.svelte';
   import { gearPreview, gearsPreview } from '#lib/linkPreview.ts';
@@ -30,10 +31,10 @@
 <PreviewMeta preview={current ? gearPreview(current) : gearsPreview(data.trophies)} />
 
 <h1>Gear</h1>
-<p><a href="/stats?tab=gear">Charts and ratings for your gear on Stats →</a></p>
+<p><a href="{home}/stats?tab=gear">Charts and ratings for your gear on Stats →</a></p>
 
 {#if data.doubleFilter}
-  <p class="text-muted">{data.doubleFilter.brews} {data.doubleFilter.brews === 1 ? 'brew has' : 'brews have'} two filters ticked{#if data.doubleFilter.firstKey}: <a href="/gear?card={data.doubleFilter.firstKey}">check each tool's kind</a>{/if}</p>
+  <p class="text-muted">{data.doubleFilter.brews} {data.doubleFilter.brews === 1 ? 'brew has' : 'brews have'} two filters ticked{#if data.doubleFilter.firstKey}: <a href="{home}/gear?card={data.doubleFilter.firstKey}">check each tool's kind</a>{/if}</p>
 {/if}
 
 {#if data.trophies.length}

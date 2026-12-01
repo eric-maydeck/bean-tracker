@@ -55,23 +55,24 @@ describe('requireOwner', () => {
 });
 
 describe('safeRedirectTarget', () => {
+  const FB = '/users/a/coffees';
   it('keeps a same-site path with its query and hash', async () => {
-    expect(safeRedirectTarget('/coffees/ethiopia-guji?tab=bc#notes')).toBe('/coffees/ethiopia-guji?tab=bc#notes');
-    expect(safeRedirectTarget('/stats')).toBe('/stats');
+    expect(safeRedirectTarget('/coffees/ethiopia-guji?tab=bc#notes', FB)).toBe('/coffees/ethiopia-guji?tab=bc#notes');
+    expect(safeRedirectTarget('/stats', FB)).toBe('/stats');
   });
 
-  it('falls back to /coffees for anything off-site, empty or malformed', async () => {
+  it('falls back for anything off-site, empty or malformed', async () => {
     for (const bad of [
       null, '', 'coffees', '//evil.com', '///evil.com', '/.//evil.com', '/./\\evil.com', 'https://evil.com', '/\\evil.com',
       '\\evil.com', 'javascript:alert(1)', ' /stats', '/%0a/evil.com'.replace('%0a', '\n')
     ]) {
-      expect(safeRedirectTarget(bad), String(bad)).toBe('/coffees');
+      expect(safeRedirectTarget(bad, FB), String(bad)).toBe(FB);
     }
   });
 
   it('never sends you back to /login', async () => {
-    expect(safeRedirectTarget('/login')).toBe('/coffees');
-    expect(safeRedirectTarget('/login?redirectTo=/stats')).toBe('/coffees');
+    expect(safeRedirectTarget('/login', FB)).toBe(FB);
+    expect(safeRedirectTarget('/login?redirectTo=/stats', FB)).toBe(FB);
   });
 });
 

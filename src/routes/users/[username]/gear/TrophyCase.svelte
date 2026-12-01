@@ -1,4 +1,6 @@
 <script lang="ts">
+  const home = $derived(page.data.home);
+  import { at } from '#lib/paths.ts';
   import HeadingAnchor from '#lib/components/HeadingAnchor.svelte';
   import Icon from '#lib/components/Icon.svelte';
   import SampleNote from '#lib/components/SampleNote.svelte';
@@ -209,7 +211,7 @@
           </article>
           {/if}
             {@render usage(t)}
-          {#if !editing && links[t.key] && t.kind !== 'accessory'}<a class="stats-link" href={links[t.key]}>See stats for this gear</a>{/if}
+          {#if !editing && links[t.key] && t.kind !== 'accessory'}<a class="stats-link" href={at(home, links[t.key])}>See stats for this gear</a>{/if}
         </div>
         {#if leaving}
           <!-- Inside the dialog, so in the top layer; Escape = Keep editing (window keydown above). -->

@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { page } from '$app/state';
+  const home = $derived(page.data.home);
+  import { at } from '#lib/paths.ts';
   import { goto } from '$app/navigation';
   import { recipeFollow } from '#lib/recipeNav.ts';
   import { enhance } from '$app/forms';
@@ -165,10 +168,10 @@
     if (result.type === 'success') {
       ondone();
       const newId = (result.data as { saved?: number } | undefined)?.saved;
-      showToast(`Recipe "${saved}" saved.`, { undo: id == null ? () => postAction('?/deleteRecipe', { id: newId! }) : () => postAction('?/saveRecipe', { id, ...before }, async (d) => { const to = recipeFollow({ type: 'success', status: 200, data: d } as never, focusId); if (to) await goto(to, { refreshAll: true, reset: false }); else await refreshTracked(); }) });
+      showToast(`Recipe "${saved}" saved.`, { undo: id == null ? () => postAction('?/deleteRecipe', { id: newId! }) : () => postAction('?/saveRecipe', { id, ...before }, async (d) => { const to = recipeFollow({ type: 'success', status: 200, data: d } as never, focusId); if (to) await goto(at(home, to), { refreshAll: true, reset: false }); else await refreshTracked(); }) });
     }
     const to = recipeFollow(result, focusId);
-    if (to) { await goto(to, { refreshAll: true, reset: false }); return; } // reset: false: a goto resets to the page top; the closed editor already put its card there
+    if (to) { await goto(at(home, to), { refreshAll: true, reset: false }); return; } // reset: false: a goto resets to the page top; the closed editor already put its card there
     await update({ reset: false, navigate: false });
   };
   }}

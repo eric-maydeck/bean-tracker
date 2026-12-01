@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { page } from '$app/state';
+  const home = $derived(page.data.home);
   // "Your <year> recap is ready", admin only. A full-bleed strip at the very top of the page, above the nav, in the recap's cover tone; never takes focus.
   import { goto } from '$app/navigation';
   import { refreshTracked } from '#lib/urlState.ts';
@@ -10,12 +12,12 @@
 
   async function seen() {
     try { // a failed save must not block Open or Dismiss; the banner just returns next load
-      await fetch('/api/recaps/seen', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ year }) });
+      await fetch(`${home}/api/recaps/seen`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ year }) });
     } catch { /* offline */ }
   }
   async function open() {
     await seen();
-    await goto(`/recaps/${year}`, { refreshAll: true });
+    await goto(`${home}/recaps/${year}`, { refreshAll: true });
   }
   async function dismiss() {
     await seen();

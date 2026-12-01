@@ -1,3 +1,4 @@
+import { R } from '#lib/paths.ts';
 import { pooled, single, type Sample } from '#lib/sample.ts';
 import { DOSE_BANDS, MON, BREW_FILTER_KEYS, type BrewFilterKey, type BrewFilters, type Ratings, type Slice } from '#lib/insightsUrl.ts';
 import { slugify, gearSlugs } from '#lib/slugify.ts';
@@ -388,7 +389,7 @@ export function sweetSpotsTab(brews: readonly BrewFact[], bags: readonly BagFact
   const topBags = [...perBag].map(([id, bs]) => {
     const bag = byId.get(id!), like = likes.get(id!);
     return {
-      label: bag?.name ?? `Bag ${id}`, sub: bag?.roaster ?? '', href: bag?.slug ? `/coffees/${bag.slug}` : null, brews: bs.length,
+      label: bag?.name ?? `Bag ${id}`, sub: bag?.roaster ?? '', href: bag?.slug ? `${R.coffees}/${bag.slug}` : null, brews: bs.length,
       ...(like ? { like: { gap: like.gap, label: like.label } } : {}),
       roastedOn: bag?.purchaseDate ?? null, openedOn: bag?.firstBrew ?? null,
       score: (bs.reduce((s, b) => s + b.rating!, 0) + TOP_K * overall) / (bs.length + TOP_K),
@@ -600,7 +601,7 @@ function waterPairs(rows: readonly BrewFact[], byId: Map<number, BagFact>): Wate
     const flip = yw > xw || (yw === xw && mean(d) < 0);
     const bags = p.bags.map(({ id, x, y, nx, ny }) => {
       const bag = byId.get(id);
-      return { label: bag ? `${bag.roaster} · ${bag.name}` : `Bag ${id}`, href: bag?.slug ? `/coffees/${bag.slug}` : null,
+      return { label: bag ? `${bag.roaster} · ${bag.name}` : `Bag ${id}`, href: bag?.slug ? `${R.coffees}/${bag.slug}` : null,
         roastedOn: bag?.purchaseDate ?? null, openedOn: bag?.firstBrew ?? null, a: flip ? y : x, b: flip ? x : y, na: flip ? ny : nx, nb: flip ? nx : ny, win: Math.abs(x - y) < TIE ? null : (x > y) !== flip ? 'a' as const : 'b' as const };
     }).sort((u, v) => Math.abs(v.a - v.b) - Math.abs(u.a - u.b) || u.label.localeCompare(v.label)); // biggest gap first (the UI shows 5)
     const [a, b] = flip ? [p.y, p.x] : [p.x, p.y];

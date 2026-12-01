@@ -16,8 +16,9 @@ export const TRUST_COOKIE_OPTS = { path: '/', secure: !dev, httpOnly: true, same
 
 /** Where to send an account that must set up TOTP first, carrying its original target. */
 export function afterSignIn(account: Account, method: SignInMethod, redirectTo: string): string {
-  const target = safeRedirectTarget(redirectTo);
-  return mustSetUpTotp(account, method) ? `/account/security/totp?next=${encodeURIComponent(target)}` : target;
+  const home = `/users/${account.username}`;
+  const target = safeRedirectTarget(redirectTo, `${home}/coffees`);
+  return mustSetUpTotp(account, method) ? `${home}/account/security/totp?next=${encodeURIComponent(target)}` : target;
 }
 
 /** Every sign-in method ends here; the caller has already refused disabled accounts. */

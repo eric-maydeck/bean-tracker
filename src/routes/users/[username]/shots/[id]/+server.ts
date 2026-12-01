@@ -12,5 +12,6 @@ export const GET: RequestHandler = ({ params }) => {
        WHERE b.bc_uuid = ?`
     )
     .get(params.id) as { slug: string } | undefined;
-  redirect(303, row ? `/coffees/${row.slug}` : '/coffees');
+  const home = `/users/${params.username}`;
+  redirect(303, row ? `${home}/coffees/${row.slug}` : `${home}/coffees`);
 };

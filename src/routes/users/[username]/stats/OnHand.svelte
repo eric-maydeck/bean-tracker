@@ -10,6 +10,7 @@
 </script>
 
 <script lang="ts">
+  import { R } from '#lib/paths.ts';
   import type { Snippet } from 'svelte';
   import { useEmptyLine } from './coffeeNote';
   import { formatGrams } from '#lib/grams.ts';
@@ -72,7 +73,7 @@
           {#if g.bags.length}
             <ul>
               {#each g.bags.slice(0, CAP) as b (b.slug ?? b.name)}
-                <li>{#if b.slug}<a href={link(`/coffees/${b.slug}`)}><CoffeeName text={b.name} /></a>{:else}<CoffeeName text={b.name} />{/if}<small>{b.roaster}</small></li>
+                <li>{#if b.slug}<a href={link(`${R.coffees}/${b.slug}`)}><CoffeeName text={b.name} /></a>{:else}<CoffeeName text={b.name} />{/if}<small>{b.roaster}</small></li>
               {/each}
             </ul>
             {#if g.bags.length > CAP && g.href}
@@ -113,7 +114,7 @@
     <Chart type="bar" vertical stacked labels={t.age.labels} values={age.series[0].values} datasetLabel={age.series[0].label} legend format={ageFmt} tickFormat={ageFmt} tipOf={ageTip}
       series={age.series.slice(1)} colors={age.series.map((x) => x.color!)} tipLink={ageLink} label="Age profile" height={260} />
     <p class="chart-note">Waiting bags by days since roast, minus freezer days</p>
-    <p class="chart-note">On hand over time: <a href={link('/stats?tab=consumption&chart=consumption-chart-on-hand#consumption-chart-on-hand')}>Consumption</a></p>
+    <p class="chart-note">On hand over time: <a href={link(`${R.stats}?tab=consumption&chart=consumption-chart-on-hand#consumption-chart-on-hand`)}>Consumption</a></p>
   </section>
 {/if}
 

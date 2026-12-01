@@ -33,7 +33,7 @@ export function requireOwner(locals: Pick<App.Locals, 'canEdit'>): void {
 
 // Where to go after signing in: a same-site path only (never an open redirect),
 // resolved the way a browser would so `//host` and `/\host` count as off-site.
-export function safeRedirectTarget(target: string | null | undefined): string {
+export function safeRedirectTarget(target: string | null | undefined, fallback: string): string {
   if (target?.startsWith('/')) {
     try {
       const url = new URL(target, 'http://self');
@@ -44,5 +44,5 @@ export function safeRedirectTarget(target: string | null | undefined): string {
       // unparseable: fall through
     }
   }
-  return '/coffees';
+  return fallback;
 }

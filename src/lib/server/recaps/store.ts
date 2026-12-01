@@ -1,3 +1,4 @@
+import { R } from '#lib/paths.ts';
 import type { DatabaseSync } from 'node:sqlite';
 import { recapYears } from '#lib/recapsUrl.ts';
 import { bcLocalTime } from '#lib/server/insights/time.ts';
@@ -37,6 +38,6 @@ export function ensureRecapAlerts(db: DatabaseSync, today: string, canEdit: bool
   if (get(db, `recap_alert_${Number(today.slice(0, 4)) - 1}`) !== null) return;
   for (const y of recapYears(brewYears(db), today)) {
     const made = db.prepare(`INSERT OR IGNORE INTO app_meta (key, value) VALUES (?, '1')`).run(`recap_alert_${y}`);
-    if (made.changes) createAlert(db, { source: 'recap', message: `Your ${y} recap is ready`, severity: 'info', href: `/recaps/${y}` });
+    if (made.changes) createAlert(db, { source: 'recap', message: `Your ${y} recap is ready`, severity: 'info', href: `${R.recaps}/${y}` });
   }
 }

@@ -16,7 +16,7 @@ db.prepare(`INSERT INTO beanconqueror_brews (bc_uuid, bc_created_at, bean_id, im
 
 const call = async (id: string) => {
   try {
-    await GET({ params: { id } } as Parameters<typeof GET>[0]);
+    await GET({ params: { id, username: 'tester' } } as Parameters<typeof GET>[0]);
   } catch (e) {
     return e as { status: number; location?: string };
   }
@@ -25,10 +25,10 @@ const call = async (id: string) => {
 
 describe('GET /shots/[id]', () => {
   it('redirects a linked brew to its coffee page', async () => {
-    expect(await call(UUID)).toMatchObject({ status: 303, location: '/coffees/sey-x' });
+    expect(await call(UUID)).toMatchObject({ status: 303, location: '/users/tester/coffees/sey-x' });
   });
   it('redirects an unknown brew to /coffees', async () => {
-    expect(await call('11111111-1111-1111-1111-111111111111')).toMatchObject({ status: 303, location: '/coffees' });
+    expect(await call('11111111-1111-1111-1111-111111111111')).toMatchObject({ status: 303, location: '/users/tester/coffees' });
   });
   it('404s a non-uuid id', async () => {
     expect(await call('../x')).toMatchObject({ status: 404 });

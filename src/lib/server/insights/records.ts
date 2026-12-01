@@ -1,3 +1,4 @@
+import { R } from '#lib/paths.ts';
 import { usd } from '#lib/money.ts';
 import { BREWER_TYPES, type Avg, type Board, type BrewerType, type Ratings } from '#lib/insightsUrl.ts';
 import { grindValue, restDays, type BrewFact, type BagFact } from './facts';
@@ -74,7 +75,7 @@ export function pick(cands: readonly Candidate[], dir: 'max' | 'min', tie: (a: H
 
 export const bagHolder = (bags: readonly BagFact[], id: number | null, date: string, sub?: string): Holder => {
   const b = bags.find((x) => x.id === id);
-  return { label: b?.name ?? `Bag ${id}`, sub: sub ?? b?.roaster, ...(b?.slug ? { href: `/coffees/${b.slug}` } : {}), date };
+  return { label: b?.name ?? `Bag ${id}`, sub: sub ?? b?.roaster, ...(b?.slug ? { href: `${R.coffees}/${b.slug}` } : {}), date };
 };
 const brewHolder = (c: RecCtx, b: BrewFact): Holder =>
   bagHolder(c.bags, b.coffeeId, b.localDate, [b.roaster, b.brewer].filter(Boolean).join(' · ') || undefined);
@@ -242,7 +243,7 @@ const ratioIn = (b: BrewFact) => (b.dose && b.waterG ? `${g(b.dose)} to ${g(b.wa
 // group's latest brew is its date.
 // A holder's link to its board row's place: Leaderboards under the rank, Lowest first for the least ones.
 const boardHref = (board: Board, rank: 'rating' | 'grams', low = false) =>
-  `/stats?tab=leaderboards&rank=${rank}${low ? `&low=${board}` : ''}&chart=leaderboard-${board}#leaderboard-${board}`;
+  `${R.stats}?tab=leaderboards&rank=${rank}${low ? `&low=${board}` : ''}&chart=leaderboard-${board}#leaderboard-${board}`;
 // Each record def runs per window, and many defs share a RecCtx (see recordsTab's ctx): what they all
 // recompute (boards, last dates, speeds) is computed once per ctx. Weak, so a ctx's results go with it.
 const memos = new WeakMap<RecCtx, Map<string, unknown>>();
@@ -287,7 +288,7 @@ const speeds = (c: RecCtx): Candidate[] => memo(c, 'speeds', () => {
   const solid = speedTab(rows, () => null).speeds.filter((s) => s.solid && s.delta !== null);
   return solid.length < 2 ? [] : solid.map((s) => ({
     value: s.delta!, mean: s.delta!,
-    holder: { label: s.label, href: '/stats?tab=gear#gear-speeds', date: rows.filter((b) => band(b)?.label === s.label).map((b) => b.localDate).sort().pop()! }
+    holder: { label: s.label, href: `${R.stats}?tab=gear#gear-speeds`, date: rows.filter((b) => band(b)?.label === s.label).map((b) => b.localDate).sort().pop()! }
   }));
 });
 // Most or fewest grams brewed per board group (groups with ≥ minBags bags); a lone group decides nothing.

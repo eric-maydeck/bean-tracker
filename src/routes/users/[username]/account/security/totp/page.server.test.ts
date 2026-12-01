@@ -35,10 +35,10 @@ describe('totp setup secret cookie', () => {
     expect(await secret(jar, 2)).not.toBe(a);
   });
   it('next defaults to /coffees, keeps a same-site target, and rejects off-site', async () => {
-    expect((await loadAs(new Map(), 1)).next).toBe('/coffees');
+    expect((await loadAs(new Map(), 1)).next).toBe('/users/u1/coffees');
     expect((await loadAs(new Map(), 1, '/stats?tab=gear')).next).toBe('/stats?tab=gear');
-    expect((await loadAs(new Map(), 1, '//evil.com')).next).toBe('/coffees');
-    expect((await loadAs(new Map(), 1, 'https://evil.com')).next).toBe('/coffees');
+    expect((await loadAs(new Map(), 1, '//evil.com')).next).toBe('/users/u1/coffees');
+    expect((await loadAs(new Map(), 1, 'https://evil.com')).next).toBe('/users/u1/coffees');
   });
   it('comes with a QR code image of the otpauth link', async () => {
     expect((await loadAs(new Map(), 1)).qr).toMatch(/^data:image\/png;base64,/);

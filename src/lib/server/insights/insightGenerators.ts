@@ -1,3 +1,4 @@
+import { R } from '#lib/paths.ts';
 import { usd } from '#lib/money.ts';
 import { MON, type BrewFilters, type Ratings, type Theme } from '#lib/insightsUrl.ts';
 import { likeGap as gapText } from '#lib/components/deltaColor.ts'; // like gaps read the same as on Leaderboards ("−0.1")
@@ -83,7 +84,7 @@ const perBag = (rows: readonly BrewFact[]): Map<number, BrewFact[]> => groupBy(r
 // Supporting lists: `details(['Label', items], …)` keeps non-empty groups, DETAIL_ITEMS each, unique names.
 const DETAIL_ITEMS = 2;
 const detail = (name: string, value?: string, href?: string | null): DetailItem => ({ name, ...(value ? { value } : {}), ...(href ? { href } : {}) });
-const coffeeHref = (b: BagFact | undefined) => (b?.slug ? `/coffees/${b.slug}` : null);
+const coffeeHref = (b: BagFact | undefined) => (b?.slug ? `${R.coffees}/${b.slug}` : null);
 function details(...groups: [string, DetailItem[]][]): Pick<Finding, 'details'> {
   const out = groups.map(([label, items]) => ({ label, items: items.filter((x, i) => items.findIndex((y) => y.name === x.name) === i).slice(0, DETAIL_ITEMS) })).filter((g) => g.items.length);
   return out.length ? { details: out } : {};
@@ -135,9 +136,9 @@ function graded(f: Omit<Finding, 'z' | 'strength'>, z: number, enough: boolean, 
   return { ...f, z, strength, ...(early ? { ...settleText(z, n, unit, solidBar(tests)), caveat: caveatEarly ?? f.caveat } : {}) };
 }
 
-const LB = '/stats?tab=leaderboards';
-const DIAL_IN = '/stats?tab=brewing#brewing-dialin'; // rescues: the Brewing tab's Dial-in chart
-const SETTLE: Record<SettleDim, string> = { roastLevel: '/stats?tab=brewing#brewing-settle-roast', processGroup: '/stats?tab=brewing#brewing-settle-process', dripper: '/stats?tab=brewing#brewing-settle-dripper', water: '/stats?tab=brewing#brewing-settle-water' }; // dialinBy: its chart
+const LB = `${R.stats}?tab=leaderboards`;
+const DIAL_IN = `${R.stats}?tab=brewing#brewing-dialin`; // rescues: the Brewing tab's Dial-in chart
+const SETTLE: Record<SettleDim, string> = { roastLevel: `${R.stats}?tab=brewing#brewing-settle-roast`, processGroup: `${R.stats}?tab=brewing#brewing-settle-process`, dripper: `${R.stats}?tab=brewing#brewing-settle-dripper`, water: `${R.stats}?tab=brewing#brewing-settle-water` }; // dialinBy: its chart
 
 const dialinCurve: Generator = (c) => {
   const all = demeaned(counted(c));
@@ -391,7 +392,7 @@ const backlogRunway: Generator = (c) => {
     key: 'backlogRunway', whole: true, theme: 'money', kind: 'number', headline: `${formatGrams(c.onHandG)} on hand, about ${formatDays(daysToClear)}`,
     value: formatDays(daysToClear),
     body: `At ${Math.round(perDay)}g a day. Bought ${formatGrams(bought)}, brewed ${formatGrams(brewed)}.`,
-    sample: `${days} days`, href: '/stats?tab=consumption', z: null, strength: null,
+    sample: `${days} days`, href: `${R.stats}?tab=consumption`, z: null, strength: null,
     ...details(
       ['Most on hand', [...held].sort((x, y) => y.g - x.g || x.b.name.localeCompare(y.b.name)).map((x) => detail(x.b.name, formatGrams(x.g), coffeeHref(x.b)))],
       // Oldest off roast still on hand, rest net of freezer time.
@@ -434,7 +435,7 @@ const rVerdict = (r: number, n: number): 'none' | 'unclear' | 'up' | 'down' => {
   const b = rBand(n, r);
   return Math.abs(r) + b < WEAK_R ? 'none' : Math.abs(r) < b ? 'unclear' : r > 0 ? 'up' : 'down';
 };
-const HABITS = '/stats?tab=habits';
+const HABITS = `${R.stats}?tab=habits`;
 const DAY_NAMES = ['Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays', 'Sundays'];
 
 // ---- Habits ----
@@ -530,7 +531,7 @@ const periodVsPrevious: Generator = (c) => {
     key: 'periodVsPrevious', theme: 'habits', kind: 'versus',
     headline: `${Math.round(Math.abs(change) * 100)}% ${change < 0 ? 'fewer' : 'more'} brews than the comparison period`,
     sides: [{ label: 'This period', value: plural(c.brews.length, 'brew') }, { label: 'Comparison', value: plural(prev.length, 'brew') }],
-    body: lines.join(' '), sample: `${c.brews.length + prev.length} brews`, href: '/stats?tab=overview', z: null, strength: null
+    body: lines.join(' '), sample: `${c.brews.length + prev.length} brews`, href: `${R.stats}?tab=overview`, z: null, strength: null
   };
 };
 
@@ -849,7 +850,7 @@ const backlogWaitMyth: Generator = (c) => {
     key: 'backlogWaitMyth', theme: 'money',
     headline: { none: "Waiting in the backlog doesn't hurt", unclear: 'No clear link between backlog wait and rating yet', up: 'Bags that wait rate higher', down: 'Bags that wait rate lower' }[rVerdict(r, pts.length)],
     ...rValue(r, pts.length), body: `Across ${pts.length} bags, the wait from roast to first brew ${moves(r, 'went with higher ratings', 'went with lower ratings', 'made no difference')}.`,
-    sample: `${pts.length} bags`, href: '/stats?tab=consumption',
+    sample: `${pts.length} bags`, href: `${R.stats}?tab=consumption`,
     ...bars(thirds(pts, ['Shortest wait', 'Middle third', 'Longest wait']), true, true)
   });
 };
@@ -901,7 +902,7 @@ const calibration: Generator = (c) => {
     value: `${a.s.toFixed(2)} → ${b.s.toFixed(2)}`,
     body: `Monthly swings ${b.s < a.s - 0.1 ? 'shrank' : b.s > a.s + 0.1 ? 'grew' : 'went'} from ${a.s.toFixed(2)} to ${b.s.toFixed(2)}.` +
       (streak >= 10 ? ` Last ${streak} brews all rated.` : ''),
-    series: months.map((x) => ({ label: monthLabel(x.m), value: x.s })), sample: plural(months.length, 'month'), href: '/stats?tab=overview'
+    series: months.map((x) => ({ label: monthLabel(x.m), value: x.s })), sample: plural(months.length, 'month'), href: `${R.stats}?tab=overview`
   });
 };
 
@@ -1043,7 +1044,7 @@ const rescuedBags: Generator = (c) => {
 
 // ---- Pour findings (Pours tab): same-bag paired figures only, kept to POUR_FINDINGS_MAX in insightsTab ----
 export const POUR_FINDINGS_MAX = 3, POUR_MIN_DELTA = 0.3;
-const POURS = '/stats?tab=pours';
+const POURS = `${R.stats}?tab=pours`;
 // The per-bag test's z, or null when it points opposite to the bar's delta (the tab grades that Too early): no finding.
 const testZ = (x: { delta: number | null; z?: number | null }) => (x.z != null && x.delta !== null && Math.sign(x.z) === Math.sign(x.delta) ? x.z : null);
 const poursRecipe: Generator = (c) => {

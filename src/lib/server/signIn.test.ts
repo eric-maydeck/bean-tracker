@@ -76,7 +76,7 @@ describe('mfa step', () => {
     const a = mk('eric', 'user', true);
     mk('bob', 'user', true);
     const jar = new Map([['bt_trusted', trustDevice(getSharedDb(), a.id)]]);
-    expect(await run(() => loginActions.login(ev(jar, { username: 'eric', password: 'pw' })))).toMatchObject({ location: '/coffees' });
+    expect(await run(() => loginActions.login(ev(jar, { username: 'eric', password: 'pw' })))).toMatchObject({ location: '/users/eric/coffees' });
     expect(jar.get('bt_session')).toBeTruthy();
     jar.delete('bt_session');
     expect(await run(() => loginActions.login(ev(jar, { username: 'bob', password: 'pw' })))).toMatchObject({ location: '/login/mfa' });
@@ -113,13 +113,13 @@ describe('forced setup', () => {
 
   it('owner without TOTP signs in to the setup page', async () => {
     mk('owner1', 'owner');
-    expect(await run(() => loginActions.login(ev(new Map(), { username: 'owner1', password: 'pw' })))).toMatchObject({ location: '/account/security/totp?next=%2Fcoffees' });
+    expect(await run(() => loginActions.login(ev(new Map(), { username: 'owner1', password: 'pw' })))).toMatchObject({ location: '/users/owner1/account/security/totp?next=%2Fusers%2Fowner1%2Fcoffees' });
   });
 
   it('the setup redirect carries the original target', async () => {
     mk('owner1', 'owner');
     const e = ev(new Map(), { username: 'owner1', password: 'pw', redirectTo: '/stats?tab=gear' });
-    expect(await run(() => loginActions.login(e))).toMatchObject({ location: '/account/security/totp?next=%2Fstats%3Ftab%3Dgear' });
+    expect(await run(() => loginActions.login(e))).toMatchObject({ location: '/users/owner1/account/security/totp?next=%2Fstats%3Ftab%3Dgear' });
   });
 
   it('fence lets the setup page through with ?next=', async () => {

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { page as route } from '$app/state';
+  const home = $derived(route.data.home);
   import Icon from '#lib/components/Icon.svelte';
   import HeadingAnchor from '#lib/components/HeadingAnchor.svelte';
   import FloatTip from '#lib/components/FloatTip.svelte';
@@ -109,7 +111,7 @@
         </div>
         {#if open === c.key && anchors[c.key]}
           <FloatTip anchor={anchors[c.key]!} onclose={st.close}>
-            <StickyTipBody sticky={st} values href="/gear?card={c.key}" linkText="See details on the Gear page"><TipBody tip={tip(c)} /></StickyTipBody>
+            <StickyTipBody sticky={st} values href="{home}/gear?card={c.key}" linkText="See details on the Gear page"><TipBody tip={tip(c)} /></StickyTipBody>
           </FloatTip>
         {/if}
       </div>
@@ -119,7 +121,7 @@
   </div>
   <div class="go-row">
     <p class="blurb">Browse your drippers, grinders and filters, and see or edit their details, on the Gear page.</p>
-    <a class="button go" href="/gear">Open the Gear page →</a>
+    <a class="button go" href="{home}/gear">Open the Gear page →</a>
   </div>
 </section>
 

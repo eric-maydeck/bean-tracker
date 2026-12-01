@@ -1,3 +1,4 @@
+  import { at } from '#lib/paths.ts';
 import type { LayoutServerLoad } from './$types';
 import { getDb, getLastDeployed, getDisplayZone, getDateFormat } from '#lib/server/db.ts';
 import { getActiveAlerts } from '#lib/server/alerts.ts';
@@ -11,17 +12,8 @@ import { coverTone } from '#lib/server/recaps/select.ts';
 import { hasRecaps } from '#lib/server/recaps/recap.ts';
 import { helpGroups } from '#lib/help.ts';
 import { guides } from '#lib/server/guides.ts';
-import { getSharedDb } from '#lib/server/sharedDb.ts';
-import { ownerUsername } from '#lib/server/accounts.ts';
+import { homeOf } from '#lib/server/accountRoute.ts';
 import { version } from '../../package.json';
-
-function homeFor(locals: App.Locals): string {
-  try {
-    return `/users/${locals.target?.username ?? locals.account?.username ?? ownerUsername(getSharedDb())}`;
-  } catch {
-    return '/'; // no owner account yet (first-run setup)
-  }
-}
 
 export const load: LayoutServerLoad = ({ locals, url, cookies }) => {
   const lastDeployed = getLastDeployed();
@@ -31,7 +23,7 @@ export const load: LayoutServerLoad = ({ locals, url, cookies }) => {
     nav: ((v): 'collapsed' | 'expanded' | null => (v === 'collapsed' || v === 'expanded' ? v : null))(cookies.get('nav')),
     helpNav: helpGroups(guides), // the Help panel's page list
     // Where "home" goes: the page's account, else the signed-in account's, else the owner's.
-    home: homeFor(locals)
+    home: homeOf(locals)
   };
   // Pages off /users/<name> have no account: nothing to read, safe defaults.
   if (!locals.target)

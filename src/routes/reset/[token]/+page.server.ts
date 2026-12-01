@@ -27,6 +27,6 @@ export const actions: Actions = {
     updateAccount(db, account.id, { passwordHash: hashPassword(password) });
     clearTrustedDevices(db, account.id);
     signOutEverywhere(db, account.id);
-    completeSignIn(event, getAccount(db, account.id)!, 'reset', { remember: false, redirectTo: '/coffees' });
+    completeSignIn(event, getAccount(db, account.id)!, 'reset', { remember: false, redirectTo: '' });
   }
 };

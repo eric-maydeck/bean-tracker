@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { at } from '#lib/paths.ts';
+  const home = $derived(page.data.home);
   import { formatDate } from '#lib/formatDate.ts';
   import { showToast } from '#lib/toast.svelte.ts';
   import Icon from '#lib/components/Icon.svelte';
@@ -77,12 +79,12 @@
     const changes = [{ id: coffee.id, statusAction }];
     let states;
     try {
-      states = await commitChanges(changes);
+      states = await commitChanges(home, changes);
     } catch (e) {
       showToast(e instanceof Error ? e.message : 'Something went wrong.');
       return;
     }
-    showToast(coffeeToast(changes, () => coffee.coffee_name) ?? '', { undo: async () => { await restoreStates(states); await refreshTracked(); } });
+    showToast(coffeeToast(changes, () => coffee.coffee_name) ?? '', { undo: async () => { await restoreStates(home, states); await refreshTracked(); } });
     await refreshTracked();
   }
 </script>
@@ -121,14 +123,14 @@
   <!-- The same icon buttons, order and 2×2 places as /coffees' non-edit rows (Brew now / Open, Import, Edit, Clone). -->
   <div class="card-actions icons">
     {#if coffee.status === 'open'}
-      <a class="button button-secondary button-icon" href={`/coffees/${coffee.slug}/brew`} use:labelTip={'Brew now'} aria-label="Brew now"><Icon name="coffee" /></a>
+      <a class="button button-secondary button-icon" href={`${home}/coffees/${coffee.slug}/brew`} use:labelTip={'Brew now'} aria-label="Brew now"><Icon name="coffee" /></a>
     {:else if page.data.canEdit}
       <button class="button button-icon" type="button" onclick={() => tileAction(coffee, 'open')} use:labelTip={'Open'} aria-label="Open"><Icon name="open" /></button>
     {/if}
-    <a class="button button-secondary button-icon" href={bqImportHref(coffee.slug)} use:labelTip={'Import into Bean Conqueror'} aria-label="Import into Bean Conqueror"><Icon name="share-network" /></a>
+    <a class="button button-secondary button-icon" href={at(home, bqImportHref(coffee.slug))} use:labelTip={'Import into Bean Conqueror'} aria-label="Import into Bean Conqueror"><Icon name="share-network" /></a>
     {#if page.data.canEdit}
-      <a class="button button-secondary button-icon" href={editHref(coffee.slug)} use:labelTip={'Edit'} aria-label="Edit"><Icon name="edit" /></a>
-      <a class="button button-secondary button-icon" href={cloneHref(coffee.slug)} use:labelTip={'Clone'} aria-label="Clone"><Icon name="clone" /></a>
+      <a class="button button-secondary button-icon" href={at(home, editHref(coffee.slug))} use:labelTip={'Edit'} aria-label="Edit"><Icon name="edit" /></a>
+      <a class="button button-secondary button-icon" href={at(home, cloneHref(coffee.slug))} use:labelTip={'Clone'} aria-label="Clone"><Icon name="clone" /></a>
     {/if}
   </div>
 {/snippet}
@@ -143,7 +145,7 @@
         {#each current.open as coffee (coffee.id)}
           {@const img = coffeeImage(coffee, '')}
           <div class="card-wrap">
-          <a class="card" href={`/coffees/${coffee.slug}`}>
+          <a class="card" href={`${home}/coffees/${coffee.slug}`}>
             {#if img}
               <img src={img.src} alt={img.alt} class="card-thumb" style:background-color={img.fill} />
             {/if}
@@ -187,7 +189,7 @@
         {#each current.nextUp as coffee (coffee.id)}
           {@const img = coffeeImage(coffee, '')}
           <div class="card-wrap">
-          <a class="card" href={`/coffees/${coffee.slug}`}>
+          <a class="card" href={`${home}/coffees/${coffee.slug}`}>
             {#if img}
               <img src={img.src} alt={img.alt} class="card-thumb" style:background-color={img.fill} />
             {/if}

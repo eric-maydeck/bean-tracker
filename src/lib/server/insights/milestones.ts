@@ -1,3 +1,4 @@
+import { R } from '#lib/paths.ts';
 import type { Kind, Ratings } from '#lib/insightsUrl.ts';
 import type { BrewFact, BagFact } from './facts';
 import { countsForRating, RATINGS_SETTLED_FROM } from './ratings';
@@ -73,13 +74,13 @@ const byTime = (brews: readonly BrewFact[]) => [...brews].sort((a, b) => (a.loca
 // Every milestone links the coffee behind it: the brew or bag that crossed it.
 type Link = { detail?: string; href?: string };
 interface Step extends Link { date: string; v: number }
-const bagLink = (c: BagFact | undefined): Link => (c ? { detail: c.name, ...(c.slug ? { href: `/coffees/${c.slug}` } : {}) } : {});
+const bagLink = (c: BagFact | undefined): Link => (c ? { detail: c.name, ...(c.slug ? { href: `${R.coffees}/${c.slug}` } : {}) } : {});
 const brewLinker = (bags: readonly BagFact[]) => {
   const byId = new Map(bags.map((b) => [b.id, b]));
   return (b: BrewFact): Link => {
     const c = b.coffeeId === null ? undefined : byId.get(b.coffeeId);
     const detail = [c?.name, b.brewer].filter(Boolean).join(' · ');
-    return { ...(detail ? { detail } : {}), ...(c?.slug ? { href: `/coffees/${c.slug}` } : {}) };
+    return { ...(detail ? { detail } : {}), ...(c?.slug ? { href: `${R.coffees}/${c.slug}` } : {}) };
   };
 };
 // The first brew of each day, for day-level milestones (brew days, streaks, anniversaries).

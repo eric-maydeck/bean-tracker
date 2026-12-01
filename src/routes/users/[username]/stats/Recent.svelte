@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { page } from '$app/state';
+  const home = $derived(page.data.home);
   import { formatDate } from '#lib/formatDate.ts';
   import { RATING_MAX } from '#lib/rating.ts';
   import WholeNote from './WholeNote.svelte';
@@ -22,7 +24,7 @@
 
 {#snippet who(name: string, slug: string | null, sub: string)}
   <span class="who" use:truncTip={`${name} · ${sub}`}>
-    {#if slug}<a href="/coffees/{slug}"><CoffeeName {name} /></a>{:else}<span class="name"><CoffeeName {name} /></span>{/if}
+    {#if slug}<a href="{home}/coffees/{slug}"><CoffeeName {name} /></a>{:else}<span class="name"><CoffeeName {name} /></span>{/if}
     <small>{sub}</small>
   </span>
 {/snippet}

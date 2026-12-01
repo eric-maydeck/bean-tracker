@@ -1,5 +1,6 @@
 import type { RequestEvent } from '@sveltejs/kit';
 import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
+import { R } from '#lib/paths.ts';
 import { basicUsername, legacyTarget, parseAccountPath } from '#lib/server/accountRoute.ts';
 import { findByUsername, ownerUsername } from '#lib/server/accounts.ts';
 import { bodyTooLarge, crossSiteBlocked, SECURITY_HEADERS } from '#lib/server/csrf.ts';
@@ -87,7 +88,7 @@ export const handle: Handle = async ({ event, resolve }) => {
       (pathname === '/login' && event.request.method === 'POST' && search === '?/logout');
     if (!allowed) {
       if (pathname.startsWith('/api/') || pathname.includes('/api/')) return secured(Response.json({ message: 'Set up two-step sign-in first' }, { status: 403 }));
-      if (event.request.method === 'GET') return secured(new Response(null, { status: 303, headers: { location: pathname === '/account/security/totp' ? totp + search : totp } })); // the old path keeps ?next=
+      if (event.request.method === 'GET') return secured(new Response(null, { status: 303, headers: { location: pathname === `${R.account}/security/totp` ? totp + search : totp } })); // the old path keeps ?next=
       return secured(new Response('Set up two-step sign-in first', { status: 403 }));
     }
   }

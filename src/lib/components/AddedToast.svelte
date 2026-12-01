@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { page } from '$app/state';
+  const home = $derived(page.data.home);
   // "Coffee added!" popup after an Add. Set `slug` to show it (a new slug
   // restarts it): 3s fully visible (5s on touch screens, which can't hover),
   // then a 400ms fade, then gone. Pointer or focus inside pauses the countdown
@@ -48,7 +50,7 @@
   {#key slug}
     <div class="added-toast" class:fading role="status" onmouseenter={pause} onmouseleave={resume} onfocusin={pause} onfocusout={resume}>
       Coffee added!
-      <a class="button button-ghost" href="/coffees/{slug}" onclick={() => (slug = null)}>Open</a>
+      <a class="button button-ghost" href="{home}/coffees/{slug}" onclick={() => (slug = null)}>Open</a>
       {#if undo}<button class="button button-ghost" type="button" onclick={async () => { slug = null; await undo(); }}>Undo</button>{/if}
       <button class="button button-ghost" type="button" onclick={() => (slug = null)}>Close</button>
     </div>

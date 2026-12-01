@@ -28,7 +28,7 @@ export const load: PageServerLoad = async ({ locals, cookies, url }) => {
   const uri = otpauthUri(locals.account.username, secret);
   // A QR so a phone can scan the key off a laptop screen.
   const qr = await QRCode.toDataURL(uri, { margin: 1, width: 200 });
-  return { totpOn: !!getAccount(getSharedDb(), locals.account.id)?.totpSecret, secret, grouped: secret.match(/.{1,4}/g)!.join(' '), uri, qr, next: safeRedirectTarget(url.searchParams.get('next')) };
+  return { totpOn: !!getAccount(getSharedDb(), locals.account.id)?.totpSecret, secret, grouped: secret.match(/.{1,4}/g)!.join(' '), uri, qr, next: safeRedirectTarget(url.searchParams.get('next'), `/users/${locals.account.username}/coffees`) };
 };
 
 export const actions: Actions = {

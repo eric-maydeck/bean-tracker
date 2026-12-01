@@ -1,4 +1,5 @@
 <script lang="ts">
+  const home = $derived(page.data.home);
   import Stamp from '#lib/components/Stamp.svelte';
   import { enhance } from '$app/forms';
   import { refreshTracked } from '#lib/urlState.ts';
@@ -207,7 +208,7 @@
         </ul>
       {/if}
       <p class="bq-links">
-        <a class="button button-secondary" href="/stats">See your stats</a>
+        <a class="button button-secondary" href="{home}/stats">See your stats</a>
         {#if form && 'changes' in form && form.changes && form.changes.untracked.total > 0}
           <a class="button button-ghost" href="#not-tracked">Review untracked beans</a>
         {/if}
@@ -323,7 +324,7 @@
 <section data-row-scope class="chart-panel">
   <HeadingAnchor id="recipes">Recipes</HeadingAnchor>
   <p>{data.recipes.saved} saved · {data.recipes.groups} found in your brews.</p>
-  <p><a class="button button-secondary" href="/recipes">Open recipes</a></p>
+  <p><a class="button button-secondary" href="{home}/recipes">Open recipes</a></p>
 </section>
 
 <section data-row-scope class="chart-panel" data-section="brew-now">

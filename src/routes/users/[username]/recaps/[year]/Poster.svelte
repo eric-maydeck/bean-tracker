@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { page } from '$app/state';
+  const home = $derived(page.data.home);
+  import { at } from '#lib/paths.ts';
   import type { Slide as SlideT } from '#lib/server/recaps/types.ts';
   import { POSTER_ID, recapHref } from '#lib/recapsUrl.ts';
   import { posterSpans } from '#lib/recapsPoster.ts';
@@ -20,7 +23,7 @@
     <header>
       <h2>{poster.title}</h2>
       <p>{poster.sub}</p>
-      <ShareButton path={recapHref(year, { slide: POSTER_ID, ...(preview && { preview: true as const }) })} />
+      <ShareButton path={at(home, recapHref(year, { slide: POSTER_ID, ...(preview && { preview: true as const }) }))} />
     </header>
     <div class="recap-grid">
       {#each slides as s, i (s.id)}

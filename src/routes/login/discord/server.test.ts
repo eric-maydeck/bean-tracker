@@ -42,7 +42,7 @@ describe('GET /login/discord', () => {
     const url = new URL((r.result as { location: string }).location);
     expect(url.origin).toBe('https://discord.com');
     const c = readSigned<{ state: string; verifier: string; intent: string; redirectTo: string }>(r.jar.get('bt_oauth'));
-    expect(c).toMatchObject({ state: url.searchParams.get('state'), intent: 'invite:abc', redirectTo: '/coffees' });
+    expect(c).toMatchObject({ state: url.searchParams.get('state'), intent: 'invite:abc', redirectTo: '' });
     expect(c!.verifier).toBeTruthy();
   });
 
@@ -56,7 +56,7 @@ describe('GET /login/discord', () => {
     setSetting(getSharedDb(), 'signup_mode', 'discord_server');
     expect(scope(await run('intent=signin'))).toBe('identify guilds');
     expect(scope(await run('intent=invite:abc'))).toBe('identify guilds');
-    expect(scope(await run('intent=link', { account: { id: 1 }, sessionId: recent() }))).toBe('identify');
+    expect(scope(await run('intent=link', { account: { id: 1, username: 'amy' }, sessionId: recent() }))).toBe('identify');
   });
 
   it('a link intent without a session goes to /login', async () => {
@@ -64,10 +64,10 @@ describe('GET /login/discord', () => {
   });
 
   it('a link intent needs a recent sign-in', async () => {
-    const old = await run('intent=link', { account: { id: 1 }, sessionId: recent(11 * 60_000) });
-    expect(old.result).toMatchObject({ status: 303, location: '/account?discord=reauth' });
+    const old = await run('intent=link', { account: { id: 1, username: 'amy' }, sessionId: recent(11 * 60_000) });
+    expect(old.result).toMatchObject({ status: 303, location: '/users/amy/account?discord=reauth' });
     expect(old.jar.has('bt_oauth')).toBe(false);
-    const fresh = await run('intent=link', { account: { id: 1 }, sessionId: recent(60_000) });
+    const fresh = await run('intent=link', { account: { id: 1, username: 'amy' }, sessionId: recent(60_000) });
     expect((fresh.result as { location: string }).location).toContain('discord.com');
     expect(readSigned<{ accountId: number }>(fresh.jar.get('bt_oauth'))!.accountId).toBe(1);
   });

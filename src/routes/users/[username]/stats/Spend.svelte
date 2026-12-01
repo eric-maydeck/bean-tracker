@@ -8,6 +8,7 @@
 </script>
 
 <script lang="ts">
+  import { R } from '#lib/paths.ts';
   import type { Snippet } from 'svelte';
   import { useEmptyLine } from './coffeeNote';
   import type { InsightsUrlState, RcCol, SpendSeries, Top } from '#lib/insightsUrl.ts';
@@ -107,7 +108,7 @@
         series={bars.rest} colors={bars.colors} height={260} />
     {/if}
     <p class="chart-note" data-switched-note>{note}<br>{partial}</p>
-    <p class="chart-note">By roaster or coffee: <a href={link('/stats?tab=leaderboards&rank=spend&chart=leaderboard-roasters#leaderboard-roasters')}>Leaderboards</a></p>
+    <p class="chart-note">By roaster or coffee: <a href={link(`${R.stats}?tab=leaderboards&rank=spend&chart=leaderboard-roasters#leaderboard-roasters`)}>Leaderboards</a></p>
   </section>
 
   {#if vm.points.length}
@@ -129,7 +130,7 @@
                 <li class="board-row">
                   <span class="rank">{i + 1}</span>
                   <span class="who">
-                    {#if p.slug}<a href={link(`/coffees/${p.slug}`)}><CoffeeName text={p.name} /></a>{:else}<span class="name"><CoffeeName text={p.name} /></span>{/if}
+                    {#if p.slug}<a href={link(`${R.coffees}/${p.slug}`)}><CoffeeName text={p.name} /></a>{:else}<span class="name"><CoffeeName text={p.name} /></span>{/if}
                     <small>{p.roaster}</small>
                   </span>
                   <span class="val">{usd(p.ppg)}/g · {p.mean.toFixed(1)}</span>
@@ -176,7 +177,7 @@
     {#if t.plans.rows.length}
       <PlanPanel p={t.plans} {link} />
     {:else}
-      <p class="hl-empty">{emptyLine('No subscriptions yet.')} <a href={link('/subscriptions')}>Manage plans</a></p>
+      <p class="hl-empty">{emptyLine('No subscriptions yet.')} <a href={link(`${R.subscriptions}`)}>Manage plans</a></p>
     {/if}
   </section>
 {/if}

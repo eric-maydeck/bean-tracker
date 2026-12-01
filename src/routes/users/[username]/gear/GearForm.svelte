@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { page } from '$app/state';
+  const home = $derived(page.data.home);
   import { refreshTracked } from '#lib/urlState.ts';
   import { showToast } from '#lib/toast.svelte.ts';
   import { CONVERT_KEYS, KIND_LABEL, fieldsFor, isWebUrl, type GearKind } from '#lib/gear.ts';
@@ -43,7 +45,7 @@
   async function showPreview() {
     const url = (previewSrc = imageUrl.trim() || null);
     if (!url || !/^https?:\/\//i.test(url) || url in fills) return;
-    const res = await fetch('/api/coffees/image-fill', {
+    const res = await fetch(`${home}/api/coffees/image-fill`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url })
     }).catch(() => null);
     const data = res?.ok ? await res.json().catch(() => null) : null;
@@ -55,7 +57,7 @@
   const ok = $derived(isWebUrl(site));
   async function fill() {
     filling = true; error = ''; notes = [];
-    const res = await fetch('/api/gear/fill-from-url', {
+    const res = await fetch(`${home}/api/gear/fill-from-url`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: site, kind: trophy.kind })
     }).catch(() => null);
     const data = await res?.json().catch(() => null);
@@ -101,7 +103,7 @@
     if (badField) { error = `${badField.label} must be a number`; return; }
     saving = true; error = '';
     // Saved under the card's kind, then moved to `to` when it differs (Undo saves under the new kind and moves back).
-    const post = (v: unknown, image_url: string, kind = trophy.kind, to = toolKind) => fetch('/api/gear', {
+    const post = (v: unknown, image_url: string, kind = trophy.kind, to = toolKind) => fetch(`${home}/api/gear`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ kind, name: trophy.name, values: v, image_url, ...(trophy.tool ? { toolKind: to } : {}) })
     });
@@ -158,7 +160,7 @@
           <div class="mode-tip" id="gear-tip-{f.key}" popover onbeforetoggle={placeTip}>
             <strong class="tip-title">{f.label}</strong>
             <ul class="tip-lines">
-              <li><a href="/on-deck">Brew now</a> suggests grind settings, a brew temperature, and a recipe using data from your past brews.</li>
+              <li><a href="{home}/on-deck">Brew now</a> suggests grind settings, a brew temperature, and a recipe using data from your past brews.</li>
               <li><b>Yes:</b> also uses brews from similar gear (e.g. other ~60° cones) when there isn't much data.</li>
               <li><b>No:</b> uses only brews made with this exact gear. Choose this for gear that brews differently.</li>
             </ul>
@@ -185,7 +187,7 @@
     </div>
     <div class="cell-buttons image-buttons" style="--r:{act};--c:1" data-button-row>
       <button class="button button-secondary" type="button" onclick={showPreview}>Preview</button>
-      <ImageSuggest endpoint="/api/gear/image-suggest" label="Suggest" siteLabel="Maker website" setSiteText="set maker site" disabled={saving}
+      <ImageSuggest endpoint="{home}/api/gear/image-suggest" label="Suggest" siteLabel="Maker website" setSiteText="set maker site" disabled={saving}
         body={() => ({ kind: trophy.kind, name: trophy.name, brand: String(values.brand ?? ''), model: String(values.model ?? ''), site: ok ? site : undefined })}
         {matching} onpick={(c) => { imageUrl = c.image; showPreview(); }} />
       <button class="button button-danger button-ghost" type="button" aria-label="Discard image" onclick={() => { imageUrl = ''; previewSrc = null; }}>Discard</button>

@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { page } from '$app/state';
+  const home = $derived(page.data.home);
+  import { at } from '#lib/paths.ts';
   import type { Slide, Tone } from '#lib/server/recaps/types.ts';
   import { recapHref } from '#lib/recapsUrl.ts';
   import CoffeeName from '#lib/components/CoffeeName.svelte';
@@ -37,14 +40,14 @@
   {#if slide.traits}
     <ul class="traits">{#each slide.traits as t (t.label)}<li><b>{t.value}</b> {t.label}</li>{/each}</ul>
   {/if}
-  {#if !cover}<a class="more" href={slide.link.href} aria-label="See more in {slide.link.section}">{slide.link.section} <span aria-hidden="true">→</span></a>{/if}
+  {#if !cover}<a class="more" href={at(home, slide.link.href)} aria-label="See more in {slide.link.section}">{slide.link.section} <span aria-hidden="true">→</span></a>{/if}
 {/snippet}
 
 {#if tile}
   <article class="tone tile" class:wide={spans[2] > 1} style:--s1={spans[0]} style:--s2={spans[1]} style:--s3={spans[2]} data-id={slide.id} data-tone={tone} style:--bg="var(--t-{tone})" style:--fg={INK[tone]}>{@render body()}</article>
 {:else}
   <section class="tone slide" class:cover id={slide.id} data-id={slide.id} data-tone={tone} aria-label="{index + 1} of {total}" style:--bg="var(--t-{tone})" style:--fg={INK[tone]}>
-    <div class="share"><ShareButton path={shareHref ?? recapHref(year, { slide: slide.id, ...(preview && { preview: true as const }) })} /></div>
+    <div class="share"><ShareButton path={at(home, shareHref ?? recapHref(year, { slide: slide.id, ...(preview && { preview: true as const }) }))} /></div>
     <div class="inner">{@render body()}</div>
     {#if cover}<footer class="cover-foot"><a class="home" href="/">Bean Tracker</a><p class="hint">Swipe or tap to continue</p></footer>{/if}
   </section>

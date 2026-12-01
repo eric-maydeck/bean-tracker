@@ -13,7 +13,7 @@ import { load } from './+page.server';
 import { hasRecaps } from '#lib/server/recaps/recap.ts';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const run = (q = '') => load({ url: new URL(`http://localhost/stats${q}`) } as never) as any;
+const run = (q = '') => load({ url: new URL(`http://localhost/stats${q}`), params: { username: 'tester' } } as never) as any;
 
 // Dates come from today, so the tests never age out of their periods.
 getDb(); // boots the empty :memory: DB (which pins the process to UTC) before today is read
@@ -780,10 +780,10 @@ describe('brew filters', () => {
 
   it('old gear showcase addresses redirect (308) to /gear with only its params; other tabs and a bare gear tab stay', () => {
     const to = (q: string) => { try { run(q); } catch (e) { return e as { status: number; location: string }; } };
-    expect(to('?tab=gear&card=x')).toMatchObject({ status: 308, location: '/gear' }); // a junk card key is dropped, the address still moved
-    expect(to('?tab=gear&gear=grinder')).toMatchObject({ status: 308, location: '/gear' }); // the old kind filter is dropped
-    expect(to('?tab=gear&card=dripper-v60&range=1w')).toMatchObject({ status: 308, location: '/gear?card=dripper-v60' });
-    expect(to('?tab=gear&gear=grinder&retired=open&range=all')).toMatchObject({ status: 308, location: '/gear?retired=dripper%2Cfilter%2Cgrinder%2Caccessory' });
+    expect(to('?tab=gear&card=x')).toMatchObject({ status: 308, location: '/users/tester/gear' }); // a junk card key is dropped, the address still moved
+    expect(to('?tab=gear&gear=grinder')).toMatchObject({ status: 308, location: '/users/tester/gear' }); // the old kind filter is dropped
+    expect(to('?tab=gear&card=dripper-v60&range=1w')).toMatchObject({ status: 308, location: '/users/tester/gear?card=dripper-v60' });
+    expect(to('?tab=gear&gear=grinder&retired=open&range=all')).toMatchObject({ status: 308, location: '/users/tester/gear?retired=dripper%2Cfilter%2Cgrinder%2Caccessory' });
     expect(to('?tab=gear')).toBeUndefined();
     expect(to('?tab=overview&gear=dripper')).toBeUndefined();
   });

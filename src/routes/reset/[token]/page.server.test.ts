@@ -69,7 +69,7 @@ describe('reset page', () => {
   });
   it('an owner lands on TOTP setup', async () => {
     const { token } = setup('owner');
-    expect((await post(token, { password: GOOD, password2: GOOD })).result).toMatchObject({ location: '/account/security/totp?next=%2Fcoffees' });
+    expect((await post(token, { password: GOOD, password2: GOOD })).result).toMatchObject({ location: '/users/eric/account/security/totp?next=%2Fusers%2Feric%2Fcoffees' });
   });
   it('a disabled account is refused', async () => {
     const { db, a, token } = setup();

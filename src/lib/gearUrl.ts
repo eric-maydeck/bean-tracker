@@ -1,3 +1,4 @@
+import { R } from '#lib/paths.ts';
 import { GEAR_KINDS, type GearKind } from '#lib/gear.ts';
 
 // /gear view state: the kinds whose retired shelf is open, the open trophy card. Explicit choices only.
@@ -33,10 +34,10 @@ export function gearRedirect(url: URL): string | null {
   const p = url.searchParams;
   if (p.get('tab') !== 'gear' || !['gear', 'retired', 'card'].some((k) => p.has(k))) return null;
   const q = serializeGear(parseGear(p)).toString();
-  return q ? `/gear?${q}` : '/gear';
+  return q ? `${R.gear}?${q}` : `${R.gear}`;
 }
 
 // A gear card's link to its stats: the Overview filtered to it (dripper and filter by name, grinder by slug: the key minus "grinder-").
 export function statsLink(t: { kind: GearKind; key: string; name: string }): string {
-  return `/stats?${new URLSearchParams({ [t.kind]: t.kind === 'grinder' ? t.key.replace(/^grinder-/, '') : t.name })}`;
+  return `${R.stats}?${new URLSearchParams({ [t.kind]: t.kind === 'grinder' ? t.key.replace(/^grinder-/, '') : t.name })}`;
 }

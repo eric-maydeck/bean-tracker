@@ -47,7 +47,7 @@ describe('load (coffee detail page)', () => {
 
     const headers: Record<string, string> = {};
     const fakeEvent = {
-      params: { slug: oldSlug }, url: new URL('http://x/'),
+      params: { slug: oldSlug, username: 'tester' }, url: new URL('http://x/'),
       setHeaders: (h: Record<string, string>) => Object.assign(headers, h),
       locals: { canEdit: false }
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -61,7 +61,7 @@ describe('load (coffee detail page)', () => {
     } catch (err) {
       if (!isRedirect(err)) throw err;
       expect(err.status).toBe(301);
-      expect(err.location).toBe('/coffees/redirect-load-new-slug');
+      expect(err.location).toBe('/users/tester/coffees/redirect-load-new-slug');
       expect(headers['cache-control']).toBe('no-store');
     }
   });

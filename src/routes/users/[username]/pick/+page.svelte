@@ -3,6 +3,8 @@
 </script>
 
 <script lang="ts">
+  const home = $derived(page.data.home);
+  import { at } from '#lib/paths.ts';
   import type { Game } from '#lib/pick/types.ts';
   import type { SharedLink } from '#lib/pick/shared.ts';
   import { afterNavigate } from '$app/navigation';
@@ -57,10 +59,10 @@
   }
   // What the Share button adds: the loaded profile, or the default rules (set by PickForMe once it is ready).
   let shareRules = $state<{ profile?: string; rulesCode?: string; defaultRules?: boolean }>();
-  const sharePath = $derived(shareRules || custom ? pickHref(pickParams({ game: explicitGame, ...(custom ? {} : shareRules) })) : undefined);
+  const sharePath = $derived(shareRules || custom ? at(home, pickHref(pickParams({ game: explicitGame, ...(custom ? {} : shareRules) }))) : undefined);
   // The link that replays a result: the page's share link plus the result (a custom list shares `coffees=custom`, its own list deciding the coffee).
   const resultPath = (game: Game, link: SharedLink) =>
-    shareRules || custom ? pickHref(pickParams({ game, ...(custom ? { coffees: 'custom' } : shareRules), ...link })) : undefined;
+    shareRules || custom ? at(home, pickHref(pickParams({ game, ...(custom ? { coffees: 'custom' } : shareRules), ...link }))) : undefined;
   let loaded = $state(false);
 
   afterNavigate(({ shallow, type, from }) => {

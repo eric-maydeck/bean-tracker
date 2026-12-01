@@ -1,4 +1,6 @@
 <script lang="ts">
+  const home = $derived(page.data.home);
+  import { R, at } from '#lib/paths.ts';
   import { mirrorUrl } from '#lib/urlState.ts';
   import Stamp from '#lib/components/Stamp.svelte';
   import Recaps from './Recaps.svelte';
@@ -263,7 +265,7 @@
   }
 
   const groups = $derived(statsGroups(data.recapsTab || s.tab === 'recaps'));
-  const tabHref = (tab: Tab) => statsTabHref(explicit, tab);
+  const tabHref = (tab: Tab) => at(home, statsTabHref(explicit, tab));
   // Previous / Next at the end of every tab, in menu order.
   const flatTabs = $derived(groups.flatMap((g) => g.tabs));
   const tabIdx = $derived(flatTabs.indexOf(s.tab));
@@ -285,7 +287,7 @@
   const span = (p: { start: string | null; end: string }) => (p.start ? `${day(p.start)} – ${day(p.end)}` : 'All time');
 
   // Finding, leaderboard and Right now links keep the page's Period, Ratings, Caffeine and Coffees filter.
-  const link = (href: string) => withPageWide(href, explicit, data.coffeeFilters);
+  const link = (href: string) => at(home, withPageWide(href, explicit, data.coffeeFilters));
   // Right now tiles: a link to the /coffees list the number counts.
   const SEE: Partial<Record<string, { status: StatusTab[]; label: string }>> = {
     openedG: { status: ['open'], label: 'See coffees' }, opened: { status: ['open'], label: 'See coffees' },
@@ -382,8 +384,8 @@
     // The count is the household's bags (never divided); only the grams under it divide, and its line says so.
     { key: 'frozenBags', label: 'In the freezer', fmt: count, sub: () => (data.onHand ? `${formatGrams(data.onHand.tiles.frozenGrams)}${perPersonOn ? ' per person' : ''}` : null) },
     { key: 'avgBagCost', label: 'Avg bag cost', fmt: usd },
-    { key: 'oldest', label: 'Oldest unopened', fmt: count, suffix: 'days', sub: () => data.onHand?.tiles.oldest?.name ?? null, sub2: () => data.onHand?.tiles.oldest?.roaster ?? null, subHref: () => (data.onHand?.tiles.oldest?.slug ? `/coffees/${data.onHand.tiles.oldest.slug}` : null) },
-    { key: 'newest', label: 'Newest unopened', fmt: count, suffix: 'days', sub: () => data.onHand?.tiles.newest?.name ?? null, sub2: () => data.onHand?.tiles.newest?.roaster ?? null, subHref: () => (data.onHand?.tiles.newest?.slug ? `/coffees/${data.onHand.tiles.newest.slug}` : null) }
+    { key: 'oldest', label: 'Oldest unopened', fmt: count, suffix: 'days', sub: () => data.onHand?.tiles.oldest?.name ?? null, sub2: () => data.onHand?.tiles.oldest?.roaster ?? null, subHref: () => (data.onHand?.tiles.oldest?.slug ? `${R.coffees}/${data.onHand.tiles.oldest.slug}` : null) },
+    { key: 'newest', label: 'Newest unopened', fmt: count, suffix: 'days', sub: () => data.onHand?.tiles.newest?.name ?? null, sub2: () => data.onHand?.tiles.newest?.roaster ?? null, subHref: () => (data.onHand?.tiles.newest?.slug ? `${R.coffees}/${data.onHand.tiles.newest.slug}` : null) }
   ]);
   // Runway: the days left at the Period's pace and at the all-time pace (one tile when the Period is all time).
   // "last 12 months pace"; a custom window's dates stay as they are.
@@ -802,7 +804,7 @@
 <span id="ratings-help-all" hidden>{RATINGS_HELP.all}</span>
 <span id="dial-help-dialed" hidden>{DIAL_HELP.dialed}</span>
 <span id="dial-help-all" hidden>{DIAL_HELP.all}</span>
-{#if peopleOn}<div class="mode-tip" id="tip-people" popover onbeforetoggle={placeTip}><TipBody tip={{ title: 'People', lines: [`Per person: ${PEOPLE_HELP.person}`, `Household: ${PEOPLE_HELP.household}`] }} />{#if data.canEdit}<a class="tip-link people-tip-link" href="/account#household">Set it on Account</a>{/if}</div>
+{#if peopleOn}<div class="mode-tip" id="tip-people" popover onbeforetoggle={placeTip}><TipBody tip={{ title: 'People', lines: [`Per person: ${PEOPLE_HELP.person}`, `Household: ${PEOPLE_HELP.household}`] }} />{#if data.canEdit}<a class="tip-link people-tip-link" href="{home}/account#household">Set it on Account</a>{/if}</div>
 <span id="people-help-household" hidden>{PEOPLE_HELP.household}</span>
 <span id="people-help-person" hidden>{PEOPLE_HELP.person}</span>{/if}
 
@@ -858,7 +860,7 @@
                 ></CapItem>{/if}{/if}{#if pp}<CapItem><button class="mode-tip-button" popovertarget="tip-pp-{t.key}" aria-describedby="tip-pp-{t.key}"
                   ><span class="tip-text">per person</span><Icon name="question" /></button
                 ></CapItem>{/if}</span></span>{/if}</span
-            >{#if SEE[t.key]}<a class="tile-link" href={link(`/coffees?${toParams({ status: SEE[t.key]!.status, filters: [] })}`)}>{SEE[t.key]!.label}</a>{/if}
+            >{#if SEE[t.key]}<a class="tile-link" href={link(`${R.coffees}?${toParams({ status: SEE[t.key]!.status, filters: [] })}`)}>{SEE[t.key]!.label}</a>{/if}
           </div>
           {#if t.ratingSwitch}
             <div class="mode-tip" id="tip-{t.key}" popover onbeforetoggle={placeTip}><TipBody tip={{ title: RATINGS_LABEL[s.ratings], lines: [RATINGS_HELP[s.ratings], DIAL_HELP[s.dial]] }} /></div>
@@ -958,7 +960,7 @@
 {:else if s.tab === 'onhand' && data.onHand}
   {#snippet runwayChart()}
     <RunwayChart t={data.onHand!} today={data.today} paces={runwayPaces({ range: s.range, periodLabel, runwayDays: data.onHand!.runway.days, allDays: data.onHand!.runwayAll.days })} />
-    <p class="chart-note">{#if perPersonOn}Per person divides the pace, so the same shelf lasts longer.{' '}{/if}<a href={link('/stats?tab=insights&chart=insights-what-if#insights-what-if')}>Plan it: What if</a></p>
+    <p class="chart-note">{#if perPersonOn}Per person divides the pace, so the same shelf lasts longer.{' '}{/if}<a href={link(`${R.stats}?tab=insights&chart=insights-what-if#insights-what-if`)}>Plan it: What if</a></p>
   {/snippet}
   {#snippet runwayPanel()}{@render panel('Runway at your pace', RUNWAY, { paceDays: data.onHand!.runway.days, paceOut: data.onHand!.runway.days, pacePerDay: data.onHand!.runway.perDay, allDays: data.onHand!.runwayAll.days, allOut: data.onHand!.runwayAll.days, allPerDay: data.onHand!.runwayAll.perDay }, null, undefined, runwayChart)}{/snippet}
   <OnHand t={data.onHand} {link} runway={runwayPanel} {placeTip} unit={s.unit} waitBy={s.waitBy} {choose}>

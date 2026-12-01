@@ -65,7 +65,7 @@ export const load: PageServerLoad = ({ params, url, setHeaders, locals }) => {
     const current = getRedirectSlug(db, params.slug);
     if (current) {
       setHeaders({ 'cache-control': 'no-store' }); // as the coffee page: a cached 301 would loop after a rename back
-      redirect(301, `/coffees/${current}/brew${url.search}`);
+      redirect(301, `/users/${params.username}/coffees/${current}/brew${url.search}`);
     }
     error(404, 'Coffee not found');
   }

@@ -1,3 +1,4 @@
+import { R } from '#lib/paths.ts';
 import { pickOne } from '#lib/pageUrlState.ts';
 import { cleanName } from '#lib/pick/profiles.ts';
 import { MAX_NAME } from '#lib/pick/custom.ts';
@@ -83,4 +84,4 @@ export function pickParams(s: { game?: Game; coffees?: 'custom'; profile?: strin
   return p;
 }
 
-export const pickHref = (p?: URLSearchParams): string => (p?.size ? `/pick?${p}` : '/pick');
+export const pickHref = (p?: URLSearchParams): string => (p?.size ? `${R.pick}?${p}` : `${R.pick}`);

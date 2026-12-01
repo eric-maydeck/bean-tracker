@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { RESERVED_USERNAMES } from '../src/lib/server/accounts.ts';
+import { MOVED } from '../src/lib/server/accountRoute.ts';
 
 function walk(dir: string, match: (f: string) => boolean): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
@@ -28,6 +29,15 @@ describe('conventions', () => {
     expect(missing).toEqual([]);
     for (const n of ['owner', 'root', 'administrator', 'support', 'users', 'admin', 'api', 'login', 'logout', 'signup', 'invite', 'reset'])
       expect(RESERVED_USERNAMES).toContain(n);
+  });
+
+  it('no root-absolute per-account path literals in src (use at(home, path))', () => {
+    const re = new RegExp(`['"\`]/(${MOVED.join('|')})(\\b|/|\\?)`);
+    const skip = ['accountRoute.ts', 'paths.ts'];
+    const hits = walk('src', (f) => /\.(ts|svelte)$/.test(f) && !/\.test\.ts$/.test(f) && !skip.some((n) => f.endsWith('/' + n)))
+      .flatMap((f) => readFileSync(f, 'utf8').split('\n').flatMap((l, i) =>
+        re.test(l) && !l.trim().startsWith('//') ? [`${f}:${i + 1}`] : []));
+    expect(hits).toEqual([]);
   });
 
   it('no networkidle in tests/ui (use gotoReady/reloadReady)', () => {

@@ -30,8 +30,8 @@ import { acceptWaterWarning, importWarnings, unacceptWaterWarning, waterWarnings
 import { queueReadings } from '#lib/server/pourReadings.ts';
 import { discoverGroups, listRecipes } from '#lib/server/recipes.ts';
 import { uploadStatus } from '#lib/server/visualizerUpload.ts';
-import { getSharedDb, getSetting } from '#lib/server/sharedDb.ts';
-import { findByUsername, getAccount, newToken, updateAccount } from '#lib/server/accounts.ts';
+import { getSharedDb } from '#lib/server/sharedDb.ts';
+import { getAccount, newToken, updateAccount } from '#lib/server/accounts.ts';
 
 // Matches the "Showing top N of M" treatment elsewhere: a real export can have a couple hundred
 // unmatched beans, and rendering every one buries the rest of the page.

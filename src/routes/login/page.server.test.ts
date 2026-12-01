@@ -57,6 +57,6 @@ describe('login action', () => {
     const { result, jar } = await login({ username: 'Eric', password: 'pw', redirectTo: '/stats?tab=gear' });
     expect(result).toMatchObject({ status: 303, location: '/stats?tab=gear' });
     expect(jar.get('bt_session')).toBeTruthy();
-    expect((await login({ username: 'eric', password: 'pw', redirectTo: '//evil.com' })).result).toMatchObject({ location: '/coffees' });
+    expect((await login({ username: 'eric', password: 'pw', redirectTo: '//evil.com' })).result).toMatchObject({ location: '/users/eric/coffees' });
   });
 });

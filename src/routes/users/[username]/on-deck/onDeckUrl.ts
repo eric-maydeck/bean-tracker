@@ -15,7 +15,7 @@ export function onDeckParams(s: { show?: string; view?: 'next' }): URLSearchPara
   return p;
 }
 
-/** Old `/on-deck?view=pick&...` links: where they live now (every other param kept, `view` and `show` dropped), else null. */
+/** Old on-deck `?view=pick&...` links: where they live now (every other param kept, `view` and `show` dropped), else null. */
 export function pickRedirect(p: URLSearchParams): string | null {
   if (pickOne(p, 'view', ['pick']) !== 'pick') return null;
   const q = new URLSearchParams(p);

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { at } from '#lib/paths.ts';
+  const home = $derived(page.data.home);
   import { formatDate } from '#lib/formatDate.ts';
   import { labelTip } from '#lib/components/labelTip.ts';
   import { bqImportHref } from '#lib/bqImportUrl.ts';
@@ -181,12 +183,12 @@
     const changes = [{ id: coffee.id, statusAction: 'open' }];
     let states;
     try {
-      states = await commitChanges(changes);
+      states = await commitChanges(home, changes);
     } catch (e) {
       showToast(e instanceof Error ? e.message : 'Something went wrong.');
       return;
     }
-    showToast(coffeeToast(changes, () => coffee.coffee_name) ?? '', { undo: async () => { await restoreStates(states); await refreshTracked(); } });
+    showToast(coffeeToast(changes, () => coffee.coffee_name) ?? '', { undo: async () => { await restoreStates(home, states); await refreshTracked(); } });
     await refreshTracked();
   }
 
@@ -195,7 +197,7 @@
   let addedId = $state<number | null>(null);
   const undoAdded = $derived(addedId ? async () => {
     try {
-      await commitChanges([{ id: addedId!, statusAction: 'delete' }]);
+      await commitChanges(home, [{ id: addedId!, statusAction: 'delete' }]);
       await refreshTracked();
       showToast('Undone.');
     } catch (e) {
@@ -250,7 +252,7 @@
     }
 
     try {
-      const validateRes = await fetch('/api/coffees/validate-batch', {
+      const validateRes = await fetch(`${home}/api/coffees/validate-batch`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ changes })
@@ -268,7 +270,7 @@
         return;
       }
 
-      const commitRes = await fetch('/api/coffees/commit-batch', {
+      const commitRes = await fetch(`${home}/api/coffees/commit-batch`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ changes })
@@ -309,7 +311,7 @@
     // anything else here) must not be misattributed to the save as a
     // whole via the generic catch-all error message.
     const toastText = coffeeToast(changes, (id) => [...data.backlog, ...data.open, ...data.archive].find((c) => c.id === id)?.coffee_name ?? 'this coffee');
-    if (toastText) showToast(toastText, undoable(changes) && undoStates ? { undo: async () => { await restoreStates(undoStates!); await refreshTracked(); } } : {});
+    if (toastText) showToast(toastText, undoable(changes) && undoStates ? { undo: async () => { await restoreStates(home, undoStates!); await refreshTracked(); } } : {});
     if (onlyId != null) {
       saving = false;
       discardRow(onlyId);
@@ -544,12 +546,12 @@
   {#if coffee.status === 'backlog' && data.canEdit}
     <button class="button button-icon" type="button" onclick={() => quickOpen(coffee)} use:labelTip={'Open'} aria-label="Open"><Icon name="open" /></button>
   {:else if coffee.status === 'open'}
-    <a class="button button-secondary button-icon" href={`/coffees/${coffee.slug}/brew`} use:labelTip={'Brew now'} aria-label="Brew now"><Icon name="coffee" /></a>
+    <a class="button button-secondary button-icon" href={`${home}/coffees/${coffee.slug}/brew`} use:labelTip={'Brew now'} aria-label="Brew now"><Icon name="coffee" /></a>
   {/if}
 {/snippet}
 {#snippet importButton(coffee: CoffeeRow)}
   {#if coffee.status !== 'archive'}
-    <a class="button button-secondary button-icon" href={bqImportHref(coffee.slug)} use:labelTip={'Import into Bean Conqueror'} aria-label="Import into Bean Conqueror"><Icon name="share-network" /></a>
+    <a class="button button-secondary button-icon" href={at(home, bqImportHref(coffee.slug))} use:labelTip={'Import into Bean Conqueror'} aria-label="Import into Bean Conqueror"><Icon name="share-network" /></a>
   {/if}
 {/snippet}
 {#snippet cloneButton(coffee: CoffeeRow, icons = false)}
@@ -769,11 +771,11 @@
               {#if img}
                 <!-- Same target as the title link; out of the Tab order so each
                      card stays one stop. -->
-                <a class="card-thumb-link" href={`/coffees/${coffee.slug}`} tabindex="-1">
+                <a class="card-thumb-link" href={`${home}/coffees/${coffee.slug}`} tabindex="-1">
                   <img src={img.src} alt={img.alt} class="card-thumb" style:background-color={img.fill} />
                 </a>
               {/if}
-              <h2><a href={`/coffees/${coffee.slug}`}><CoffeeName name={coffee.coffee_name} /></a></h2>
+              <h2><a href={`${home}/coffees/${coffee.slug}`}><CoffeeName name={coffee.coffee_name} /></a></h2>
               <p class="text-muted">{coffee.roaster}</p>
               <p>{coffee.origin ? originWithFlag(coffee.origin) : 'Origin unknown'}</p>
               <p class="roast-row">
@@ -827,7 +829,7 @@
       {:else}
         {@const img = coffeeImage(coffee, '')}
         <div class="card-wrap">
-        <a class="card" href={`/coffees/${coffee.slug}`}>
+        <a class="card" href={`${home}/coffees/${coffee.slug}`}>
           {#if img}
             <img src={img.src} alt={img.alt} class="card-thumb" style:background-color={img.fill} />
           {/if}
@@ -868,7 +870,7 @@
             <span class="badge badge-frozen">Frozen</span>
           {/if}
         </a>
-        {#if coffee.status === 'open'}<a class="button brew-now-link" href={`/coffees/${coffee.slug}/brew`}>Brew now</a>{/if}
+        {#if coffee.status === 'open'}<a class="button brew-now-link" href={`${home}/coffees/${coffee.slug}/brew`}>Brew now</a>{/if}
         </div>
       {/if}
     {/each}
@@ -881,7 +883,7 @@
           <div class="compact-row">
             <div class="compact-row-main">
               <div class="compact-row-title">
-                <a href={`/coffees/${coffee.slug}`}><CoffeeName name={coffee.coffee_name} /></a>
+                <a href={`${home}/coffees/${coffee.slug}`}><CoffeeName name={coffee.coffee_name} /></a>
                 {#if coffee.decaf}<span class="badge badge-decaf">Decaf</span>{/if}{#if isFrozen(coffee)}<span class="badge badge-frozen">Frozen</span>{/if}
               </div>
               <div class="compact-row-sub text-muted">
@@ -951,7 +953,7 @@
           {/if}
           {#if expandedId === coffee.id}
             <div class="action-buttons">
-              <a class="button button-secondary button-icon" href={`/coffees/${coffee.slug}`} use:labelTip={'Open coffee page'} aria-label="Open coffee page"><Icon name="page" /></a>
+              <a class="button button-secondary button-icon" href={`${home}/coffees/${coffee.slug}`} use:labelTip={'Open coffee page'} aria-label="Open coffee page"><Icon name="page" /></a>
               {@render brewButton(coffee)}
               {@render importButton(coffee)}
               {#if data.canEdit}
@@ -1099,7 +1101,7 @@
         {#each sortedCoffees as coffee (coffee.id)}
           <tr>
             <td>{coffee.roaster}</td>
-            <td><div class="name-line"><a class="clamp2" use:labelTip={coffee.coffee_name} href={`/coffees/${coffee.slug}`}><CoffeeName name={coffee.coffee_name} /></a></div></td>
+            <td><div class="name-line"><a class="clamp2" use:labelTip={coffee.coffee_name} href={`${home}/coffees/${coffee.slug}`}><CoffeeName name={coffee.coffee_name} /></a></div></td>
             <td class="origin-cell">{coffee.origin ? originWithFlag(coffee.origin) : '—'}</td>
             <td>
               <RoastBeans degrees={degreesFor(coffee.roast_level)} label={coffee.roast_level} />

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { page } from '$app/state';
+  const home = $derived(page.data.home);
   import { asDateFormat } from '#lib/localDate.ts';
   import { formatDate } from '#lib/formatDate.ts';
   import { enhance } from '$app/forms';
@@ -61,7 +62,7 @@
   let addedId = $state<number | null>(null);
   const undoAdded = $derived(addedId ? async () => {
     try {
-      await commitChanges([{ id: addedId!, statusAction: 'delete' }]);
+      await commitChanges(home, [{ id: addedId!, statusAction: 'delete' }]);
       await refreshTracked();
       showToast('Undone.');
     } catch (e) {
@@ -77,7 +78,7 @@
     await refreshTracked();
   }
   const shown = $derived(showAll ? unmatched.beans : unmatched.beans.slice(0, UNTRACKED_CAP));
-  const toggle = () => goto((accountQuery({ untracked: showAll ? undefined : 'all' }) || '/account') + page.url.hash, { replace: true, reset: false });
+  const toggle = () => goto((accountQuery({ untracked: showAll ? undefined : 'all' }) || `${home}/account`) + page.url.hash, { replace: true, reset: false });
   const facts = (b: UnmatchedBean) => [b.roaster ?? 'Unknown roaster', b.origin, b.processing, b.roastDate ?? 'No roast date'].filter(Boolean).join(' · ');
 </script>
 
@@ -95,7 +96,7 @@
         <div class="text-muted">{facts(bean)}</div>
         {#if bean.likelyMatch}
           <p class="text-muted">
-            Possibly already tracked as <a href={`/coffees/${bean.likelyMatch.slug}`}><CoffeeName name={bean.likelyMatch.coffeeName} /></a>
+            Possibly already tracked as <a href={`${home}/coffees/${bean.likelyMatch.slug}`}><CoffeeName name={bean.likelyMatch.coffeeName} /></a>
             ({bean.likelyMatch.roastDate ? `Roasted ${formatDate(bean.likelyMatch.roastDate)}` : 'No roast date'} · {cap(bean.likelyMatch.status)})
           </p>
         {/if}

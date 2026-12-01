@@ -1,4 +1,5 @@
 <script lang="ts">
+  const home = $derived(page.data.home);
   import { COFFEE_ORIGIN_LABELS, type CoffeeOriginField } from '#lib/types.ts';
   import HeadingAnchor from '#lib/components/HeadingAnchor.svelte';
   import Usd from '#lib/components/Usd.svelte';
@@ -68,7 +69,7 @@
   let addedId = $state<number | null>(null);
   const undoAdded = $derived(addedId ? async () => {
     try {
-      await commitChanges([{ id: addedId!, statusAction: 'delete' }]);
+      await commitChanges(home, [{ id: addedId!, statusAction: 'delete' }]);
       await refreshTracked();
       showToast('Undone.');
     } catch (e) {
@@ -82,7 +83,7 @@
     return async ({ result, update }) => {
       await update({ navigate: false });
       if (result.type !== 'success' || !bean) return;
-      showToast(`Unlinked BQ bean "${bean.name}".`, { undo: () => postAction('/account?/linkBeanConqueror', { beanId: bean.id, coffeeId }) });
+      showToast(`Unlinked BQ bean "${bean.name}".`, { undo: () => postAction(`${home}/account?/linkBeanConqueror`, { beanId: bean.id, coffeeId }) });
     };
   };
 
@@ -209,7 +210,7 @@
     const wasDeleted = pending.get(data.coffee.id)?.statusAction === 'delete';
 
     try {
-      const validateRes = await fetch('/api/coffees/validate-batch', {
+      const validateRes = await fetch(`${home}/api/coffees/validate-batch`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ changes })
@@ -222,7 +223,7 @@
         return;
       }
 
-      const commitRes = await fetch('/api/coffees/commit-batch', {
+      const commitRes = await fetch(`${home}/api/coffees/commit-batch`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ changes })
@@ -255,17 +256,17 @@
     // not be misattributed to the save as a whole via the generic
     // catch-all error message.
     const toastText = coffeeToast(changes, () => data.coffee.coffee_name);
-    if (toastText) showToast(toastText, undoable(changes) && undoStates ? { undo: async () => { await restoreStates(undoStates!); await refreshTracked(); } } : {});
+    if (toastText) showToast(toastText, undoable(changes) && undoStates ? { undo: async () => { await restoreStates(home, undoStates!); await refreshTracked(); } } : {});
     pending = new SvelteMap();
     editMode = false;
     saving = false;
 
     if (wasDeleted) {
-      await goto('/coffees');
+      await goto(`${home}/coffees`);
       return;
     }
     if (savedSlug && savedSlug !== data.coffee.slug) {
-      await goto(`/coffees/${savedSlug}`);
+      await goto(`${home}/coffees/${savedSlug}`);
       return;
     }
     await refreshTracked();
@@ -277,7 +278,7 @@
     const changes = [{ id: data.coffee.id, statusAction }];
     let states: States;
     try {
-      states = await commitChanges(changes);
+      states = await commitChanges(home, changes);
     } catch (e) {
       showToast(e instanceof Error ? e.message : 'Something went wrong.');
       return;
@@ -285,10 +286,10 @@
     const text = coffeeToast(changes, () => data.coffee.coffee_name) ?? '';
     if (statusAction === 'delete') {
       showToast(text);
-      await goto('/coffees');
+      await goto(`${home}/coffees`);
       return;
     }
-    showToast(text, { undo: async () => { await restoreStates(states); await refreshTracked(); } });
+    showToast(text, { undo: async () => { await restoreStates(home, states); await refreshTracked(); } });
     await refreshTracked();
   }
 
@@ -338,7 +339,7 @@
 <PreviewMeta preview={coffeePreview(data.coffee, detailImage)} />
 
 <div class="detail-actions">
-  <a class="button button-ghost detail-back" href="/coffees" onclick={back}>&larr; Back</a>
+  <a class="button button-ghost detail-back" href="{home}/coffees" onclick={back}>&larr; Back</a>
   {#if data.canEdit}
     <div class="detail-status"><CoffeeStatusActions stable coffee={data.coffee} onaction={quickAction} /></div>
   {/if}
@@ -346,7 +347,7 @@
     <button class="button button-secondary detail-import" type="button" onclick={shareToBeanConqueror}>
       Import into Bean Conqueror
     </button>
-    <a class="button button-secondary detail-brew" href="/coffees/{data.coffee.slug}/brew">Brew now</a>
+    <a class="button button-secondary detail-brew" href="{home}/coffees/{data.coffee.slug}/brew">Brew now</a>
     {#if data.canEdit}
       <button class="button button-secondary detail-add" type="button" onclick={() => openModal({}, true)}>+ Add Coffee</button>
       <button class="button button-secondary detail-clone" type="button" onclick={() => openModal(clonePrefill(formCoffee))}>
@@ -395,7 +396,7 @@
       {/if}
       {#if data.credit}
         <p class="text-muted image-credit">
-          Image: <a href="/coffees/{data.coffee.slug}/go?to=credit" target="_blank" rel="noopener noreferrer">{data.credit.label}</a>
+          Image: <a href="{home}/coffees/{data.coffee.slug}/go?to=credit" target="_blank" rel="noopener noreferrer">{data.credit.label}</a>
         </p>
       {/if}
     </div>
@@ -422,7 +423,7 @@
           <p class="detail-roaster">{data.coffee.roaster}</p>
           {#if data.coffee.product_url}
             <p class="text-muted">
-              <a href="/coffees/{data.coffee.slug}/go?to=product" target="_blank" rel="noopener noreferrer">Product page ↗</a>
+              <a href="{home}/coffees/{data.coffee.slug}/go?to=product" target="_blank" rel="noopener noreferrer">Product page ↗</a>
             </p>
           {/if}
           <p class="text-muted">
@@ -506,7 +507,7 @@
           </div>
           <div class="stat">
             <span class="stat-label">Subscription</span>
-            <span class="stat-value">{#if data.subscription}<a href="/subscriptions">{data.subscription}</a>{:else}—{/if}</span>
+            <span class="stat-value">{#if data.subscription}<a href="{home}/subscriptions">{data.subscription}</a>{:else}—{/if}</span>
           </div>
           <div class="stat">
             <span class="stat-label">Urgency</span>
@@ -576,7 +577,7 @@
         {@const l = data.like}
         <section class="detail-section" data-section="like">
           <HeadingAnchor id="vs-like-coffees">Vs like coffees</HeadingAnchor>
-          <p class="text-muted">Compared with {data.coffee.decaf ? '' : 'caffeinated '}{l.label}: all time, <span class="setting-name">{lower(DIAL_LABEL[v.dial ?? 'dialed'])}</span>, <span class="setting-name">{lower(RATINGS_LABEL[v.ratings ?? 'current'])}</span>.{#if explicit}{' '}<a href="/coffees/{data.coffee.slug}" data-sveltekit-reset="false">Back to defaults</a>{/if}</p>
+          <p class="text-muted">Compared with {data.coffee.decaf ? '' : 'caffeinated '}{l.label}: all time, <span class="setting-name">{lower(DIAL_LABEL[v.dial ?? 'dialed'])}</span>, <span class="setting-name">{lower(RATINGS_LABEL[v.ratings ?? 'current'])}</span>.{#if explicit}{' '}<a href="{home}/coffees/{data.coffee.slug}" data-sveltekit-reset="false">Back to defaults</a>{/if}</p>
           <div class="stat-grid">
             <div class="stat">
               <span class="stat-label">Score</span>
@@ -595,7 +596,7 @@
           <p class="text-muted like-none">
             <TextTip label={n.why} tip={{ title: 'Why no comparison', rows: n.rows }} />
             {#if n.fix}<a href="?{insightsParams(n.fix)}" data-sveltekit-reset="false">Compare with {fixText(n.fix)}</a>{/if}
-            {#if explicit}<a href="/coffees/{data.coffee.slug}" data-sveltekit-reset="false">Back to defaults</a>{/if}
+            {#if explicit}<a href="{home}/coffees/{data.coffee.slug}" data-sveltekit-reset="false">Back to defaults</a>{/if}
           </p>
         </section>
       {/if}

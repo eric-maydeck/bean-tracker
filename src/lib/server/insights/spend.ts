@@ -1,3 +1,4 @@
+import { R } from '#lib/paths.ts';
 import type { By, Ratings } from '#lib/insightsUrl.ts';
 import type { BrewFact, BagFact } from './facts';
 import { autoBy, daysBetween, inPeriod, trackedBounds, trackedDays, type Period } from './time';
@@ -261,7 +262,7 @@ function plansPanel(scored: readonly BrewFact[], bags: readonly BagFact[], c: Sp
   // The /coffees list of the plan's bags the count counts: every status, roast dates in the Period.
   const { start, end } = c.period;
   const roast: Filter = start === null ? { column: 'roast_date', mode: 'range', op: '<=', a: end, b: '' } : { column: 'roast_date', mode: 'range', op: 'between', a: start, b: end };
-  const href = (id: number) => `/coffees?${toParams({ status: ['all'], filters: [{ column: 'subscription', mode: 'plan', value: id }, roast] })}`;
+  const href = (id: number) => `${R.coffees}?${toParams({ status: ['all'], filters: [{ column: 'subscription', mode: 'plan', value: id }, roast] })}`;
   const rows = c.plans.map((p) => ({ id: p.id, name: p.name, paused: p.paused, perMonth: perMonth(p), href: href(p.id), ...figures(inP.filter((b) => b.subscriptionId === p.id)) }));
   const one = figures(inP.filter((b) => b.subscriptionId === null));
   const all = figures(inP.filter((b) => b.subscriptionId !== null));

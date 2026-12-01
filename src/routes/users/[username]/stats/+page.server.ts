@@ -1,4 +1,5 @@
 import { redirect } from '@sveltejs/kit';
+import { at } from '#lib/paths.ts';
 import type { PageServerLoad } from './$types';
 import { gearRedirect } from '#lib/gearUrl.ts';
 import { getGearDetails } from '#lib/server/gearDetails.ts';
@@ -30,10 +31,10 @@ import { RANGES, BYS, BREWER_TYPES, LAB_TABS, EXACT_PARAM, VIEW_BOARDS, boardAvg
 
 // Public, like /stats.
 // Everything is computed from the URL, so toggles just navigate (goto).
-export const load: PageServerLoad = ({ url, locals }) => {
+export const load: PageServerLoad = ({ url, locals, params }) => {
   // The gear showcase moved to /gear: its old tab=gear&card/gear/retired addresses go there for good.
   const gone = gearRedirect(url);
-  if (gone) redirect(308, gone);
+  if (gone) redirect(308, at(`/users/${params.username}`, gone));
   const db = getDb();
   const { brews: everyBrew, bags: everyBag } = loadFacts(db);
   const householdSize = getHouseholdSize(db);

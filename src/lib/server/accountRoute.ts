@@ -1,3 +1,5 @@
+import { getSharedDb } from './sharedDb.ts';
+import { ownerUsername } from './accounts.ts';
 // URL shapes for per-account pages (#153): /users/<name>/…, the old root paths that moved there, and which section a path belongs to.
 export type Section = 'coffees' | 'stats' | 'recaps' | 'recipes' | 'water' | 'gear' | 'pick';
 
@@ -37,4 +39,13 @@ export function basicUsername(authorization: string | null): string | null {
   const decoded = m ? Buffer.from(m[1], 'base64').toString('utf8') : '';
   const i = decoded.indexOf(':');
   return i > 0 ? decoded.slice(0, i) : null;
+}
+
+/** Where "home" goes: the page's account, else the signed-in account's, else the owner's ('/' before first-run setup). */
+export function homeOf(locals: App.Locals): string {
+  try {
+    return `/users/${locals.target?.username ?? locals.account?.username ?? ownerUsername(getSharedDb())}`;
+  } catch {
+    return '/';
+  }
 }

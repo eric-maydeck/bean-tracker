@@ -4,6 +4,8 @@
 </script>
 
 <script lang="ts">
+  import { page } from '$app/state';
+  const home = $derived(page.data.home);
   import { tick } from 'svelte';
   import type { BeanCard, BeanSearch } from '#lib/server/beanBase.ts';
   import { formatDate } from '#lib/formatDate.ts';
@@ -45,7 +47,7 @@
       const b = body();
       typedRoaster = override.roaster ?? b.roaster;
       typedTerm = override.term ?? b.coffee_name.trim();
-      const res = await fetch('/api/coffees/bean-base-search', {
+      const res = await fetch(`${home}/api/coffees/bean-base-search`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...b, roaster: typedRoaster, coffee_name: typedTerm })

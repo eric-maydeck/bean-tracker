@@ -69,7 +69,7 @@ describe('password signup with an invite', () => {
   it('creates the account with the invite role, consumes it and signs in', async () => {
     const t = invite('admin');
     const { result, jar } = await post({ invite: t, username: 'Newbie', displayName: 'N', password: GOOD, password2: GOOD });
-    expect(result).toMatchObject({ status: 303, location: '/account/security/totp?next=%2Fcoffees' }); // admin: forced TOTP setup
+    expect(result).toMatchObject({ status: 303, location: '/users/newbie/account/security/totp?next=%2Fusers%2Fnewbie%2Fcoffees' }); // admin: forced TOTP setup
     expect(findByUsername(getSharedDb(), 'newbie')).toMatchObject({ role: 'admin', displayName: 'N' });
     expect(jar.get('bt_session')).toBeTruthy();
     expect(consumeLink(getSharedDb(), t, 'invite')).toBe(false);
@@ -86,7 +86,7 @@ describe('password signup with an invite', () => {
       post({ invite: t, username: 'one', password: GOOD, password2: GOOD }),
       post({ invite: t, username: 'two', password: GOOD, password2: GOOD })
     ]);
-    expect([a.result, b.result].filter((r) => (r as { location?: string }).location === '/coffees')).toHaveLength(1);
+    expect([a.result, b.result].filter((r) => /^\/users\/(one|two)\/coffees$/.test((r as { location?: string }).location ?? ''))).toHaveLength(1);
     expect(sessions()).toBe(1);
   });
 });
@@ -99,7 +99,7 @@ describe('modes and Discord signup', () => {
     setSetting(getSharedDb(), 'signup_mode', 'open');
     const jar = discordJar();
     const { result } = await post({ username: 'coolname' }, jar);
-    expect(result).toMatchObject({ status: 303, location: '/coffees' });
+    expect(result).toMatchObject({ status: 303, location: '/users/coolname/coffees' });
     expect(findByUsername(getSharedDb(), 'coolname')).toMatchObject({ role: 'user', discordId: 'd1', passwordHash: null });
     expect(jar.has('bt_signup')).toBe(false);
   });

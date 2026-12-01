@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { page } from '$app/state';
+  const home = $derived(page.data.home);
   import { onDestroy, onMount, tick, untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import { labelTip } from '#lib/components/labelTip.ts';
@@ -21,7 +23,7 @@
   import PickRulesPanel from './PickRules.svelte';
   import PickWheel from './PickWheel.svelte';
   import ShareButton from '#lib/components/ShareButton.svelte';
-  import { flushToday, loadCustomRules, loadCustomToday, loadList, loadProfiles, loadRules, loadSelected, loadToday, saveCustomRules, saveCustomToday, saveList, saveProfiles, saveRules, saveSelected, saveToday } from './store';
+  import { useHome, flushToday, loadCustomRules, loadCustomToday, loadList, loadProfiles, loadRules, loadSelected, loadToday, saveCustomRules, saveCustomToday, saveList, saveProfiles, saveRules, saveSelected, saveToday } from './store';
 
   type Shared = { name: string; rules: PickRules; code?: string } | { name: string; missing: true } | { unreadable: true } | { defaults: true } | null;
   // `shared`: a share link's rules (a saved profile, or the defaults) or a profile that was not found; `onunshare` drops them from the URL.
@@ -35,6 +37,7 @@
     pick: { coffees: PickCoffee[]; today: string; rulesLast: unknown; profiles: unknown; savedRules: unknown; todayState: unknown; selectedProfile: unknown };
     admin: boolean; custom: boolean; oncustom: (on: boolean) => void; enter: boolean; game: Game | undefined; ongame: (g: Game) => void; shared: Shared; onunshare: () => void; shareRules?: { profile?: string; rulesCode?: string; defaultRules?: boolean };
   } = $props();
+  $effect.pre(() => useHome(home));
   // The URL's game (none in a bare link); the game in play falls back to the D20 until today's last game is restored.
   const game = $derived(urlGame ?? 'd20');
   // Who the shared rules are: a change of it (another profile=, or none) re-seeds the rules; a missing profile plays the visitor's own.
@@ -366,10 +369,10 @@
     today = markBrewed(today, resultCoffee.id, rules);
     saveToday(admin, $state.snapshot(today));
     flushToday();
-    goto(`/coffees/${resultCoffee.slug}/brew`);
+    goto(`${home}/coffees/${resultCoffee.slug}/brew`);
   }
   const doDiscard = () => resultCoffee && (today = discard(today, resultCoffee.id));
-  const openPage = () => resultCoffee && goto(`/coffees/${resultCoffee.slug}`);
+  const openPage = () => resultCoffee && goto(`${home}/coffees/${resultCoffee.slug}`);
 
   function apply(next: PickRules, reset: boolean) {
     if (leaving) { leaving = false; leaveShared(); }

@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { page } from '$app/state';
+  const home = $derived(page.data.home);
+  import { at } from '#lib/paths.ts';
   import { unitGap } from '#lib/unitGap.ts';
   import { labelTip } from '#lib/components/labelTip.ts';
   import { pinnedBar } from '#lib/components/pinnedBar.svelte.ts';
@@ -218,7 +221,7 @@
       <div class="who">
         <HeadingAnchor id="milestones-on-this-day" level={3} class="otd-title">On this day a year ago</HeadingAnchor>
         <span>
-          {#if o.holder.href}<a href={o.holder.href}><CoffeeName text={o.holder.label} /></a>{:else}<CoffeeName text={o.holder.label} />{/if}
+          {#if o.holder.href}<a href={at(home, o.holder.href)}><CoffeeName text={o.holder.label} /></a>{:else}<CoffeeName text={o.holder.label} />{/if}
         </span>
         <small>{[o.brewer, o.holder.sub].filter(Boolean).join(' · ')}</small>
       </div>
@@ -270,7 +273,7 @@
                 <span class="who">
                   <span class="ev-title"><CoffeeName text={e.title} /></span>
                   {#if e.detail}
-                    <small>{#if e.href}<a href={e.href}><CoffeeName text={e.detail} /></a>{:else}<CoffeeName text={e.detail} />{/if}</small>
+                    <small>{#if e.href}<a href={at(home, e.href)}><CoffeeName text={e.detail} /></a>{:else}<CoffeeName text={e.detail} />{/if}</small>
 
                   {/if}
                 </span>

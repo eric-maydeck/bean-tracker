@@ -1,3 +1,4 @@
+import { R } from '#lib/paths.ts';
 import { slugify } from './slugify';
 
 // /recipes/<name-slug>: the recipe's name as a slug; the lowest id keeps the plain slug, a later recipe whose name
@@ -14,7 +15,7 @@ export function recipeSlugs(recipes: readonly { id: number; name: string }[]): M
   return out;
 }
 
-export const recipeHref = (slug: string) => `/recipes/${slug}`;
+export const recipeHref = (slug: string) => `${R.recipes}/${slug}`;
 
 export function recipeIdBySlug(recipes: readonly { id: number; name: string }[], slug: string): number | null {
   for (const [id, s] of recipeSlugs(recipes)) if (s === slug) return id;

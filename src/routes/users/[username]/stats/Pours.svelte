@@ -27,6 +27,7 @@
 
 <script lang="ts">
   import { page } from '$app/state';
+  const home = $derived(page.data.home);
   import { labelTip } from '#lib/components/labelTip.ts';
   import { assignCols, sortAgitation, sortContact } from './pourCols';
   import SampleNote from '#lib/components/SampleNote.svelte';
@@ -175,7 +176,7 @@
   <section class="chart-panel">
     <p class="hl-empty">{emptyLine('No rated brews with pour readings in this period.')}</p>
     {@render ratingsNote()}
-    {#if page.data.canEdit}<p class="chart-note empty-link"><a href="/recipes">Set up recipes</a></p>{/if}
+    {#if page.data.canEdit}<p class="chart-note empty-link"><a href="{home}/recipes">Set up recipes</a></p>{/if}
   </section>
 {:else}
   {#if t.recipes.length}
@@ -186,7 +187,7 @@
           {@const d = r.stat?.delta ?? null}
           <li>
             <span class="name">
-              {#if r.slug}<a class="nm" href="/recipes/{r.slug}" use:cutTip={r.name}>{r.name}</a>{:else}<span class="nm" use:cutTip={r.name}>{r.name}</span>{/if}
+              {#if r.slug}<a class="nm" href="{home}/recipes/{r.slug}" use:cutTip={r.name}>{r.name}</a>{:else}<span class="nm" use:cutTip={r.name}>{r.name}</span>{/if}
               {#if r.dripper}<span class="sub" use:cutTip={r.dripper}>{r.dripper}</span>{:else}<span class="sub"></span>{/if}
             </span>
             <span class="num">{plural(r.rated, 'rated brew')}</span>

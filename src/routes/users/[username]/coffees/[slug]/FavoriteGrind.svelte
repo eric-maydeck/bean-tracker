@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { page } from '$app/state';
+  const home = $derived(page.data.home);
   import { formatDate } from '#lib/formatDate.ts';
   import type { FavoriteGrind, OtherBag } from '#lib/server/favoriteGrind.ts';
   import { RATING_MAX } from '#lib/rating.ts';
@@ -66,7 +68,7 @@
   <FloatTip anchor={tip.el} onclose={() => (tip = null)} reveal={!!tip.reveal}>
     <!-- svelte-ignore a11y_no_static_element_interactions (a mouse-only bridge from the anchor onto the tip; the link is a real link) -->
     <div class="fg-tip" onpointerenter={keep} onpointerleave={(e) => e.pointerType === 'mouse' && !tip?.pinned && later()}>
-      <TipBody tip={tipOf(tip.o)} /><a class="tip-link" href="/coffees/{tip.o.slug}" onclick={() => (tip = null)}>See coffee</a>
+      <TipBody tip={tipOf(tip.o)} /><a class="tip-link" href="{home}/coffees/{tip.o.slug}" onclick={() => (tip = null)}>See coffee</a>
     </div>
   </FloatTip>
 {/if}

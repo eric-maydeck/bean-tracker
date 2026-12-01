@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { at } from '#lib/paths.ts';
+  const home = $derived(page.data.home);
   import { mirrorUrl } from '#lib/urlState.ts';
   import { onMount } from 'svelte';
   import { afterNavigate } from '$app/navigation';
@@ -73,7 +75,7 @@
 </script>
 
 <svelte:head><title>{r.poster.title}</title></svelte:head>
-<PreviewMeta preview={recapPreview(r, data.state.slide)} />
+<PreviewMeta preview={recapPreview(r, data.state.slide, home)} />
 <svelte:window onkeydown={key} />
 
 <nav class="recap-progress" data-layout-ignore="story progress segments: ui-rules rule 4 exemption (user, 2026-11-02)" class:solid={onPoster()} style:--pfg={pfg || undefined} aria-label="Slides">
@@ -83,8 +85,8 @@
 </nav>
 
 <nav class="recap-nav" class:solid={onPoster()} style:--pfg={pfg || undefined} aria-label="Recaps">
-  <a href="/stats?tab=recaps" onclick={back}>Back</a>
-  <a href="/stats?tab=recaps">All recaps</a>
+  <a href="{home}/stats?tab=recaps" onclick={back}>Back</a>
+  <a href="{home}/stats?tab=recaps">All recaps</a>
 </nav>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->

@@ -21,8 +21,12 @@ const write = (key: string, value: unknown) => {
   }
 };
 
+// ponytail: module state; PickForMe sets it once on mount (one account per page view)
+let home = '';
+export const useHome = (h: string) => { home = h; };
+
 const put = async (key: string, value: unknown) => {
-  const res = await fetch('/api/pick', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key, value }), keepalive: true });
+  const res = await fetch(`${home}/api/pick`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key, value }), keepalive: true });
   if (!res.ok) throw new Error(`Save failed (${res.status})`);
 };
 
