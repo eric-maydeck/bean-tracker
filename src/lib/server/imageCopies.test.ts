@@ -5,11 +5,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import sharp from 'sharp';
-import { createDb } from './db';
+import { createDb, withAccount, getDb, accountDir } from './db';
+import { getSharedDb } from './sharedDb';
+import { queueFillMissing } from './imageFills';
 import { createCoffee, type NewCoffeeInput } from './coffees';
 import { setRoasterImage } from './roasterImages';
 import { saveGearDetails } from './gearDetails';
-import { imagesRoot, copyPath, storeImageCopy, missingCopies, COPY_FILE_RE } from './imageCopies';
+import { sharedImagesRoot, accountImagesRoot, readCopy, copyPath, storeImageCopy, missingCopies, COPY_FILE_RE } from './imageCopies';
 
 const png = (w: number, h: number, background = '#6b4f3a') =>
   sharp({ create: { width: w, height: h, channels: 4, background } }).png().toBuffer();
@@ -31,10 +33,10 @@ const input_ = (over: Partial<NewCoffeeInput>): NewCoffeeInput => ({
 let n = 0; // distinct names → distinct slugs
 const coffee = (over: Partial<NewCoffeeInput>) => createCoffee(db, input_({ coffee_name: `C${n++}`, ...over }));
 
-describe('imagesRoot', () => {
-  it('is images/ next to the DB', () => {
-    expect(imagesRoot('/srv/data/bean-tracker.db')).toBe(join('/srv/data', 'images'));
-    expect(imagesRoot('data/bean-tracker.db')).toBe(join('data', 'images'));
+describe('image roots', () => {
+  it('shared: $DATA_DIR/images; account: users/<id>/images', () => {
+    expect(sharedImagesRoot()).toBe(join(process.env.DATA_DIR!, 'images'));
+    expect(accountImagesRoot(7)).toBe(join(accountDir(7), 'images'));
   });
 });
 
@@ -117,5 +119,54 @@ describe('missingCopies', () => {
     expect(missingCopies(db, root)).toEqual([]);
     unlinkSync(copyPath(root, 'coffees', file));
     expect(missingCopies(db, root)).toEqual([{ url: 'https://x/bag.png', kind: 'coffees' }]);
+  });
+});
+
+describe('copies per account', () => {
+  const OWNER = 31;
+  const mk = async () => {
+    const sh = getSharedDb();
+    if (!sh.prepare(`SELECT 1 FROM accounts WHERE id = ?`).get(OWNER)) sh.prepare(`INSERT INTO accounts (id, username, role, created_at) VALUES (?, 'own31', 'owner', 0)`).run(OWNER);
+    return png(12, 12, '#336699');
+  };
+  const fetchOf = (body: Buffer) => async () => ({ status: 200, body });
+
+  it("a non-owner's copies, roaster and gear included, land under users/<id>/images", async () => {
+    const body = await mk();
+    await withAccount(32, async () => {
+      const d = getDb();
+      createCoffee(d, input_({ coffee_name: 'NC', image_url: 'https://nc/bag.png' }));
+      setRoasterImage(d, 'NR', 'https://nc/logo.png');
+      await queueFillMissing(d, fetchOf(body));
+    });
+    expect(readdirSync(join(accountDir(32), 'images', 'coffees'))).toHaveLength(1);
+    expect(readdirSync(join(accountDir(32), 'images', 'roasters'))).toHaveLength(1);
+    expect(existsSync(join(sharedImagesRoot(), 'roasters'))).toBe(false);
+  });
+
+  it("the owner's coffee copy stays in the account, the roaster copy goes to the shared folder and shared.db", async () => {
+    const body = await mk();
+    await withAccount(OWNER, async () => {
+      const d = getDb();
+      createCoffee(d, input_({ coffee_name: 'OC', image_url: 'https://oc/bag.png' }));
+      setRoasterImage(d, 'OR', 'https://oc/logo.png'); // an account row here; the owner curates via curationDb in the app
+      saveGearDetails(d, { kind: 'grinder', name: 'OG', values: {}, imageUrl: 'https://oc/grinder.png' });
+      await queueFillMissing(d, fetchOf(body));
+      expect(readdirSync(join(accountImagesRoot(OWNER), 'coffees'))).toHaveLength(1);
+      expect(readdirSync(join(sharedImagesRoot(), 'roasters'))).toHaveLength(1);
+      expect(readdirSync(join(sharedImagesRoot(), 'gear'))).toHaveLength(1);
+      expect(existsSync(join(accountImagesRoot(OWNER), 'roasters'))).toBe(false);
+      expect(d.prepare(`SELECT kind FROM main.image_copies ORDER BY kind`).all()).toEqual([{ kind: 'coffees' }]);
+      expect(getSharedDb().prepare(`SELECT kind FROM image_copies WHERE url LIKE 'https://oc/%' ORDER BY kind`).all()).toEqual([{ kind: 'gear' }, { kind: 'roasters' }]);
+    });
+  });
+
+  it("readCopy finds a file in the account's folder, else the shared one", async () => {
+    const body = await mk();
+    const f = await storeImageCopy(db, accountImagesRoot(33), 'https://r/a.png', 'coffees', body);
+    const g = await storeImageCopy(db, sharedImagesRoot(), 'https://r/b.png', 'roasters', await png(9, 9, '#aa0000'));
+    expect((await withAccount(33, () => readCopy('coffees', f))).length).toBeGreaterThan(0);
+    expect((await withAccount(33, () => readCopy('roasters', g))).length).toBeGreaterThan(0);
+    await expect(withAccount(34, () => readCopy('coffees', f))).rejects.toThrow();
   });
 });

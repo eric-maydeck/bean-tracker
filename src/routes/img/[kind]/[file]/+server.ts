@@ -1,10 +1,9 @@
 // Our local image copies.
 // Public like /s: every viewer needs the images. Does no work beyond one file
-// read (no DB, no fetch, no sharp); names are content hashes, so responses are
+// read (no DB, no fetch, no sharp), from the account's folder, else the shared one; names are content hashes, so responses are
 // immutable and CDNs/browsers cache them for a year.
 import { error } from '@sveltejs/kit';
-import { readFile } from 'node:fs/promises';
-import { COPY_KINDS, COPY_FILE_RE, copyPath, imagesRoot } from '#lib/server/imageCopies.ts';
+import { COPY_KINDS, COPY_FILE_RE, readCopy } from '#lib/server/imageCopies.ts';
 import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = async ({ params }) => {
@@ -12,7 +11,7 @@ export const GET: RequestHandler = async ({ params }) => {
   if (!kind || !COPY_FILE_RE.test(params.file)) error(404, 'Not found');
   let body: Buffer;
   try {
-    body = await readFile(copyPath(imagesRoot(), kind, params.file));
+    body = await readCopy(kind, params.file);
   } catch {
     error(404, 'Not found');
   }

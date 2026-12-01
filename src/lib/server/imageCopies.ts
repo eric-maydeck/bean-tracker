@@ -1,21 +1,30 @@
 // Our own copies of displayed images.
-// Content-addressed files under images/<kind>/ next to the DB, plus the
-// image_copies table. Written only by the background run in imageFills.ts.
+// Content-addressed files under images/<kind>/: the owner's roaster and gear copies in the shared folder
+// ($DATA_DIR/images), everything else in the account's own (users/<id>/images). Plus the image_copies table. Written only by the background run in imageFills.ts.
 // Server-only (sharp, fs). Not imported by db.ts, so no .ts extensions.
 import type { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import sharp from 'sharp';
 import { dataDir } from './sharedDb';
+import { accountDir, currentAccount } from './db';
 
 export const COPY_KINDS = ['coffees', 'roasters', 'gear'] as const;
 export type CopyKind = (typeof COPY_KINDS)[number];
 export const COPY_FILE_RE = /^[0-9a-f]{64}\.webp$/;
 const MAX_SIDE = 800;
 
-export function imagesRoot(dbPath = join(dataDir(), 'x')): string {
-  return join(dirname(dbPath), 'images');
+export const sharedImagesRoot = (): string => join(dataDir(), 'images');
+export const accountImagesRoot = (id: number): string => join(accountDir(id), 'images');
+
+// A stored copy's bytes: the current account's folder, then the shared one. Throws when neither has it.
+export async function readCopy(kind: CopyKind, file: string): Promise<Buffer> {
+  const id = currentAccount()?.id;
+  for (const root of id ? [accountImagesRoot(id), sharedImagesRoot()] : [sharedImagesRoot()])
+    try { return await readFile(copyPath(root, kind, file)); } catch { /* try the next folder */ }
+  throw new Error('no such copy');
 }
 
 export function copyPath(root: string, kind: CopyKind, file: string): string {
@@ -52,8 +61,8 @@ export async function storeImageCopy(
 }
 
 // Displayed http(s) URLs per kind whose copy is missing: no row, or a row
-// whose file is gone (e.g. a DB restored without its images).
-export function missingCopies(db: DatabaseSync, root: string): { url: string; kind: CopyKind }[] {
+// whose file is in neither folder (e.g. a DB restored without its images).
+export function missingCopies(db: DatabaseSync, root: string, sharedRoot: string = sharedImagesRoot()): { url: string; kind: CopyKind }[] {
   const rows = db
     .prepare(
       `SELECT u.url, u.kind, ic.file FROM (
@@ -65,6 +74,6 @@ export function missingCopies(db: DatabaseSync, root: string): { url: string; ki
     )
     .all() as { url: string; kind: CopyKind; file: string | null }[];
   return rows
-    .filter((r) => !r.file || !existsSync(copyPath(root, r.kind, r.file)))
+    .filter((r) => !r.file || !(existsSync(copyPath(root, r.kind, r.file)) || existsSync(copyPath(sharedRoot, r.kind, r.file))))
     .map(({ url, kind }) => ({ url, kind }));
 }

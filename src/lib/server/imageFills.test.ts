@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import sharp from 'sharp';
-import { createDb, getDb } from './db';
+import { createDb, getDb, withAccount } from './db';
 import { getSharedDb } from './sharedDb';
 import { computeFill, getImageFill, setImageFill, fetchImageFill, missingFillUrls, queueFillMissing } from './imageFills';
 import { createCoffee, type NewCoffeeInput } from './coffees';
@@ -198,6 +198,22 @@ describe('fetching fills', () => {
     await run;
     expect(getImageFill(getSharedDb(), 'https://img.example/r-first.png')).toBe('#010203');
     expect(getImageFill(getSharedDb(), 'https://img.example/r-second.png')).toBe('#010203');
+  });
+
+  it("a run in one account is not handed to another account's call", async () => {
+    const body = await solid(8, 8, '#010203');
+    const gate = new Promise<void>((r) => setTimeout(r, 20));
+    const fetchBytes = vi.fn(async () => { await gate; return { status: 200, body }; });
+    const dbA = createDb(':memory:'), dbB = createDb(':memory:');
+    createCoffee(dbA, input({ coffee_name: 'A', image_url: 'https://img.example/pa.png' }));
+    createCoffee(dbB, input({ coffee_name: 'B', image_url: 'https://img.example/pb.png' }));
+    const runA = withAccount(21, () => queueFillMissing(dbA, fetchBytes, join(root, 'a')));
+    const runB = withAccount(22, () => queueFillMissing(dbB, fetchBytes, join(root, 'b')));
+    expect(runB).not.toBe(runA);
+    await Promise.all([runA, runB]);
+    expect(readdirSync(join(root, 'a', 'coffees'))).toHaveLength(1);
+    expect(readdirSync(join(root, 'b', 'coffees'))).toHaveLength(1);
+    expect(fetchBytes).toHaveBeenCalledTimes(2); // each account's run read its own rows
   });
 
   it('stores a copy per kind with one download per URL', async () => {

@@ -65,4 +65,37 @@ describe('conventions', () => {
         /^\s*(- )?uses:/.test(l) && !/@[0-9a-f]{40}(\s|$)/.test(l) ? [`${f}:${i + 1}`] : []));
     expect(hits).toEqual([]);
   });
+
+  // Several accounts share one process: module-level mutable state in src/lib/server must be per-account (and say so)
+  // or be a deliberate process-wide fact, listed here with its reason.
+  it('module-level state in src/lib/server is marked // per-account or allow-listed', () => {
+    const ALLOWED: Record<string, string> = {
+      'goLink.ts:cache': 'URL liveness, not account data',
+      'productFetch.ts:ratesCache': 'public exchange rates',
+      'siteConfig.ts:cached': 'site-wide config',
+      'shortLinks.ts:createdAt': 'site-wide short link rate limit',
+      'sharedDb.ts:singleton': 'the one shared.db connection',
+      'sharedDb.ts:singletonPath': 'the one shared.db connection',
+      'imageFills.ts:failed': 'URLs that failed to download, a fact about the URL',
+      'db.ts:testAccount': 'test-only fallback account',
+      'records.ts:memos': 'WeakMap keyed by the request context object',
+      'insightGenerators.ts:bagMaps': 'WeakMap keyed by the facts array',
+      'testFixtures.ts:id': 'fixture counter',
+      'loginRateLimit.ts:attempts': 'login rate limit, per IP and username',
+      'loginRateLimit.ts:globalFailures': 'login rate limit, site-wide',
+      'loginRateLimit.ts:globalWindowStart': 'login rate limit, site-wide',
+      'loginRateLimit.ts:inFlight': 'login rate limit, site-wide'
+    };
+    const decl = /^(?:export )?(?:let (\w+)|const (\w+)\b(?![^=\n]*readonly)[^=\n]*= (?:new (?:Map|Set|WeakMap|WeakSet)\b[^(]*\(\)|\[\]))/;
+    const hits = walk('src/lib/server', (f) => f.endsWith('.ts') && !f.endsWith('.test.ts')).flatMap((f) => {
+      const lines = readFileSync(f, 'utf8').split('\n');
+      return lines.flatMap((l, i) => {
+        const m = decl.exec(l);
+        const name = m && (m[1] ?? m[2]);
+        const ok = !m || l.includes('// per-account') || lines[i - 1]?.includes('// per-account') || `${f.split('/').at(-1)}:${name}` in ALLOWED;
+        return ok ? [] : [`${f}:${i + 1} ${name}`];
+      });
+    });
+    expect(hits).toEqual([]);
+  });
 });

@@ -24,7 +24,7 @@ export const load: LayoutServerLoad = ({ locals, url, cookies }) => {
       )`
     )
     .get() as { dataUpdated: string | null };
-  const lastDeployed = getLastDeployed(db);
+  const lastDeployed = getLastDeployed();
   const lastUpdated = [row.dataUpdated, lastDeployed].filter((v): v is string => v != null).sort().at(-1) ?? null;
   ensureRecapAlerts(db, localToday(), locals.isAdmin);
   const alerts = locals.isAdmin ? getActiveAlerts(db) : [];

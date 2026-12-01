@@ -4,6 +4,7 @@ import { DETECTOR_VERSION, type PourReading } from '#lib/pours.ts';
 import { expandFlow } from './bcFlow';
 import { readPours } from './pourDetector';
 import { rematchBrews } from './recipes';
+import { currentAccount } from './db';
 
 interface Row {
   bc_uuid: string;
@@ -80,28 +81,31 @@ export function readStale(db: DatabaseSync, limit = 25): number {
   return rows.length;
 }
 
-// ponytail: module-level flag, one node process
-let running: Promise<number> | null = null;
-let again = false;
+// Run flags per account (a run reads that account's rows); key 0 = no request (tests, scripts).
+const runs = new Map<number, { running: Promise<number> | null; again: boolean }>(); // per-account
 
 export function queueReadings(db: DatabaseSync): Promise<number> {
-  if (running) {
-    again = true;
-    return running;
+  const key = currentAccount()?.id ?? 0;
+  let st = runs.get(key);
+  if (!st) runs.set(key, st = { running: null, again: false });
+  const state = st;
+  if (state.running) {
+    state.again = true;
+    return state.running;
   }
-  running = (async () => {
+  state.running = (async () => {
     const t0 = Date.now();
     let total = 0;
     do {
-      again = false;
+      state.again = false;
       for (let n; (n = readStale(db)) > 0; ) {
         total += n;
         await new Promise((r) => setImmediate(r));
       }
-    } while (again);
+    } while (state.again);
     rematchBrews(db); // an import can change notes without changing a reading
     if (total) console.log(`pour readings: ${total} read in ${Date.now() - t0} ms`);
     return total;
-  })().finally(() => (running = null));
-  return running;
+  })().finally(() => (state.running = null));
+  return state.running;
 }

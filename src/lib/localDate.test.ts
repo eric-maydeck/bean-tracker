@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest';
-import { DATE_FORMATS, stampText, asDateFormat, formatDay, formatInstant, formatStamp, localDate, localDateTime, localStamp, wallToInstant } from './localDate';
+import { describe, it, expect, afterEach } from 'vitest';
+import { brewingZone, setZoneResolver, DATE_FORMATS, stampText, asDateFormat, formatDay, formatInstant, formatStamp, localDate, localDateTime, localStamp, wallToInstant } from './localDate';
 
 describe('localDate (a stored date as a local calendar date)', () => {
   it.each([
@@ -91,5 +91,16 @@ describe('formatDay', () => {
     expect(formatDay('2026-10-22')).toBe('2026-10-22');
     expect(formatDay('—', 'eu')).toBe('—');
     expect(formatDay('', 'us')).toBe('');
+  });
+});
+
+describe('zone resolver', () => {
+  afterEach(() => setZoneResolver(() => undefined));
+  it('wins over the process zone, and falls back to it when it answers undefined', () => {
+    setZoneResolver(() => 'Asia/Tokyo');
+    expect(brewingZone()).toBe('Asia/Tokyo');
+    expect(localDate('2026-10-05T18:00:00.000Z')).toBe('2026-10-06'); // 03:00 JST
+    setZoneResolver(() => undefined);
+    expect(brewingZone()).toBe('America/Denver'); // the process zone (vitest.setup)
   });
 });
