@@ -87,7 +87,7 @@ describe('applyRoasterImageDefaults', () => {
   it('runs once: a second run is a no-op', () => {
     const s = addCoffee(db);
     expect(applyRoasterImageDefaults(db, DEFAULTS, M)).not.toBeNull();
-    db.prepare(`DELETE FROM roaster_images`).run();
+    db.prepare(`DELETE FROM main.roaster_images`).run();
     db.prepare(`UPDATE coffees SET roaster = 'still' WHERE id = ?`).run(s);
     expect(applyRoasterImageDefaults(db, DEFAULTS, M)).toBeNull();
     expect(getRoasterImages(db)).toEqual({});

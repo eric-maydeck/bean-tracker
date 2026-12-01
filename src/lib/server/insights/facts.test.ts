@@ -206,7 +206,7 @@ describe('loadFacts', () => {
     const { db } = seed();
     const now = '2026-10-09T00:00:00.000Z';
     db.prepare(`UPDATE beanconqueror_grinders SET has_adjustable_speed = 1 WHERE id = 'g1'`).run();
-    db.prepare(`INSERT INTO gear_details (kind, name, fields, created_at, updated_at) VALUES ('grinder', 'ZP6 (1ZPresso)', ?, ?, ?)`).run(JSON.stringify({ rpmConvert: 'Yes', dialMin: 1, dialMax: 9, rpmMin: 200, rpmMax: 1700 }), now, now);
+    db.prepare(`INSERT INTO main.gear_details (kind, name, fields, created_at, updated_at) VALUES ('grinder', 'ZP6 (1ZPresso)', ?, ?, ?)`).run(JSON.stringify({ rpmConvert: 'Yes', dialMin: 1, dialMax: 9, rpmMin: 200, rpmMax: 1700 }), now, now);
     db.prepare(`INSERT INTO beanconqueror_grinders (id, name, imported_at) VALUES ('g2', 'Fixed', ?)`).run(now);
     db.prepare(`UPDATE beanconqueror_brews SET grind_speed_rpm = 4 WHERE mill_id = 'g1'`).run();
     db.prepare(`INSERT INTO beanconqueror_brews (bc_created_at, mill_id, grind_speed_rpm, imported_at) VALUES ('2026-07-04T15:00:00.000Z', 'g2', 4, ?)`).run(now);

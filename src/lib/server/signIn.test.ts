@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-process.env.DB_PATH = ':memory:';
 process.env.SESSION_SECRET = 's'.repeat(32);
 
 import { getSharedDb, resetSharedDbForTests } from './sharedDb.ts';

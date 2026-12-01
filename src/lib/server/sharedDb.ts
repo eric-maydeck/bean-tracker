@@ -1,6 +1,10 @@
 import { DatabaseSync } from 'node:sqlite';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, rmSync } from 'node:fs';
+import { sharedTablesSchema } from './schema.ts';
 import { dirname, join } from 'node:path';
+
+// Where the account folders and shared.db live.
+export const dataDir = (): string => process.env.DATA_DIR || 'data';
 
 // Timestamps are epoch milliseconds (INTEGER).
 const schema = `
@@ -58,7 +62,7 @@ CREATE TABLE IF NOT EXISTS site_settings (key TEXT PRIMARY KEY, value TEXT NOT N
 `;
 
 export type Role = 'owner' | 'admin' | 'user';
-type SettingKey = 'signup_mode' | 'discord_guild_id' | 'owner_username';
+type SettingKey = 'signup_mode' | 'discord_guild_id' | 'owner_username' | 'last_deployed';
 
 export function getSetting(db: DatabaseSync, key: SettingKey): string | null {
   const row = db.prepare(`SELECT value FROM site_settings WHERE key = ?`).get(key) as { value: string } | undefined;
@@ -84,30 +88,38 @@ export function bootstrapOwner(db: DatabaseSync, env: Record<string, string | un
 
 /** Boot-time checks (hooks init): fail loudly rather than serve a site nobody can sign in to or whose TOTP secrets can't be sealed. */
 export function checkBootConfig(db: DatabaseSync, env: Record<string, string | undefined> = process.env): void {
+  if (env.DB_PATH) throw new Error('DB_PATH is no longer used: set DATA_DIR (the folder that holds shared.db and users/)');
   if (!/^[0-9a-f]{64}$/i.test(env.TOTP_KEY ?? '')) throw new Error('TOTP_KEY must be 64 hex characters');
   if (db.prepare(`SELECT 1 FROM accounts WHERE role = 'owner'`).get()) return;
   for (const k of ['OWNER_USERNAME', 'ADMIN_PASSWORD_HASH']) if (!env[k]) throw new Error(`No owner account yet: set ${k}`);
 }
 
 let singleton: DatabaseSync | undefined;
+let singletonPath = '';
 
 export function getSharedDb(): DatabaseSync {
   if (singleton) return singleton;
-  const dbPath = process.env.DB_PATH;
-  const path = dbPath === ':memory:' ? ':memory:' : join(dirname(dbPath ?? 'data/bean-tracker.db'), 'shared.db');
-  if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
+  const path = join(dataDir(), 'shared.db');
+  mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
   db.exec(`PRAGMA foreign_keys = ON`);
   db.exec(`PRAGMA busy_timeout = 5000`);
   db.exec(schema);
+  db.exec(sharedTablesSchema);
   // dev DBs created before this column existed
   if (!db.prepare(`SELECT 1 FROM pragma_table_info('sessions') WHERE name = 'needs_totp_setup'`).get())
     db.exec(`ALTER TABLE sessions ADD COLUMN needs_totp_setup INTEGER NOT NULL DEFAULT 0`);
+  // Monthly Tavily search cap per account (tavily.ts).
+  if (!db.prepare(`SELECT 1 FROM pragma_table_info('accounts') WHERE name = 'search_cap'`).get())
+    db.exec(`ALTER TABLE accounts ADD COLUMN search_cap INTEGER NOT NULL DEFAULT 20`);
   bootstrapOwner(db);
+  singletonPath = path;
   return (singleton = db);
 }
 
 export function resetSharedDbForTests(): void {
   singleton?.close();
   singleton = undefined;
+  if (singletonPath) for (const ext of ['', '-wal', '-shm']) rmSync(singletonPath + ext, { force: true });
+  singletonPath = '';
 }

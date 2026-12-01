@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { DatabaseSync } from 'node:sqlite';
 import { createDb, applySchema } from './db';
+import { sharedTablesSchema } from './schema';
 import {
   createSubscription,
   getSubscriptions,
@@ -64,6 +65,7 @@ describe('subscriptions CRUD', () => {
     const old = new DatabaseSync(':memory:');
     old.exec(`CREATE TABLE subscriptions (id INTEGER PRIMARY KEY, roaster_service TEXT NOT NULL, subscription_name TEXT,
       price REAL, bag_count REAL, amount_per_bag_g REAL)`);
+    old.exec(sharedTablesSchema);
     old.exec(`INSERT INTO subscriptions (roaster_service) VALUES ('Old')`);
     applySchema(old);
     expect(old.prepare('SELECT paused, subscription_url FROM subscriptions').get()).toEqual({ paused: 0, subscription_url: null });

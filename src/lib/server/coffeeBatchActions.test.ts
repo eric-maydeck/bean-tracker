@@ -1,6 +1,7 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import type { DatabaseSync } from 'node:sqlite';
-import { createDb } from './db';
+import { getDb, setTestAccount } from './db';
+import { getSharedDb } from './sharedDb';
 import { createCoffee, getCoffeeById, getRedirectSlug, type NewCoffeeInput } from './coffees';
 import { validateCoffeeBatch, commitCoffeeBatch, commitCoffeeBatchWithStates, type CoffeeBatchChange } from './coffeeBatchActions';
 import { stageFieldChange, type PendingChange } from '../pendingChanges';
@@ -45,7 +46,10 @@ function fieldsFor(id: number, slug: string, overrides: Record<string, string> =
 let db: DatabaseSync;
 
 beforeEach(() => {
-  db = createDb(':memory:');
+  // The shared account db (curation writes land in getDb()), reset per test; account 99 is the owner so account 1 writes its own override.
+  getSharedDb().prepare(`INSERT OR IGNORE INTO accounts (id, username, role, created_at) VALUES (99, 'owner', 'owner', 0)`).run();
+  db = getDb();
+  db.exec('DELETE FROM coffees; DELETE FROM main.roaster_images; DELETE FROM main.roaster_websites');
 });
 
 describe('validateCoffeeBatch', () => {
@@ -340,5 +344,57 @@ describe('commitCoffeeBatch: roaster_website', () => {
       ])
     ).toThrow();
     expect(getRoasterWebsite(db, 'Test Roasters')).toBeNull();
+  });
+});
+
+describe('commitCoffeeBatch as the owner', () => {
+  beforeEach(() => setTestAccount(99)); // the owner: curation writes go to shared.db, a separate file
+  afterEach(() => setTestAccount(1));
+
+  it('a batch whose first change reads the roaster default and a later one sets a shared website commits (no lock wait)', () => {
+    const odb = getDb();
+    odb.exec('DELETE FROM coffees');
+    getSharedDb().exec('DELETE FROM roaster_images; DELETE FROM roaster_websites');
+    const a = createCoffee(odb, sampleInput({ coffee_name: 'A' }));
+    const b = createCoffee(odb, sampleInput({ coffee_name: 'B' }));
+    const slugs = commitCoffeeBatch(odb, [
+      { id: a.id, fields: fieldsFor(a.id, a.slug, { image_url: 'https://x.test/a.png' }) },
+      { id: b.id, fields: fieldsFor(b.id, b.slug, { roaster_website: 'https://testroasters.test' }) }
+    ]);
+    expect(Object.keys(slugs)).toHaveLength(2);
+    expect(getRoasterWebsite(getSharedDb(), 'Test Roasters')).toBe('https://testroasters.test');
+    expect(getCoffeeById(odb, a.id)?.image_url).toBe('https://x.test/a.png');
+  });
+
+  it('a batch whose later change fails to parse leaves shared defaults unchanged', () => {
+    const odb = getDb();
+    odb.exec('DELETE FROM coffees');
+    getSharedDb().exec('DELETE FROM roaster_images; DELETE FROM roaster_websites');
+    const a = createCoffee(odb, sampleInput({ coffee_name: 'A' }));
+    const b = createCoffee(odb, sampleInput({ coffee_name: 'B' }));
+    expect(() =>
+      commitCoffeeBatch(odb, [
+        { id: a.id, fields: fieldsFor(a.id, a.slug, { image_url: 'https://x.test/a.png', set_roaster_default: '1', roaster_website: 'https://testroasters.test' }) },
+        { id: b.id, fields: fieldsFor(b.id, b.slug, { amount_g: 'nope' }) }
+      ])
+    ).toThrow();
+    expect(getRoasterImage(getSharedDb(), 'Test Roasters')).toBeNull();
+    expect(getRoasterWebsite(getSharedDb(), 'Test Roasters')).toBeNull();
+  });
+
+  it('a batch that fails inside the transaction restores prior shared defaults', () => {
+    const odb = getDb();
+    odb.exec('DELETE FROM coffees');
+    getSharedDb().exec('DELETE FROM roaster_images; DELETE FROM roaster_websites');
+    setRoasterImage(getSharedDb(), 'Test Roasters', 'https://x.test/old.png');
+    const a = createCoffee(odb, sampleInput({ coffee_name: 'A' }));
+    expect(() =>
+      commitCoffeeBatch(odb, [
+        { id: a.id, fields: fieldsFor(a.id, a.slug, { image_url: 'https://x.test/new.png', set_roaster_default: '1', roaster_website: 'https://testroasters.test' }) },
+        { id: 999999, statusAction: 'archive' }
+      ])
+    ).toThrow();
+    expect(getRoasterImage(getSharedDb(), 'Test Roasters')).toBe('https://x.test/old.png');
+    expect(getRoasterWebsite(getSharedDb(), 'Test Roasters')).toBeNull();
   });
 });

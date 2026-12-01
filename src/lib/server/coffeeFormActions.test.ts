@@ -1,9 +1,10 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeAll } from 'vitest';
 import type { DatabaseSync } from 'node:sqlite';
 import { getRoasterImage } from './roasterImages';
 import { getRoasterWebsite } from './roasterWebsites';
 import { isActionFailure, type ActionFailure } from '@sveltejs/kit';
-import { createDb } from './db';
+import { createDb, getDb } from './db';
+import { getSharedDb } from './sharedDb';
 import { handleCoffeeCreate, handleCoffeeCreateAndLink } from './coffeeFormActions';
 import { importBeanConquerorData } from './beanconqueror';
 
@@ -91,7 +92,7 @@ describe('handleCoffeeCreate: set_roaster_default', () => {
   const coffeeImage = (db: DatabaseSync) => db.prepare(`SELECT image_url FROM coffees`).get();
 
   it("saves the default and stores the coffee's image as NULL", () => {
-    const db = createDb(':memory:');
+    const db = freshAccountDb();
     const result = handleCoffeeCreate(db, formData({ ...validFields, roaster: 'Norml', image_url: LOGO, set_roaster_default: '1' }));
     expect(result).toMatchObject({ success: true });
     expect(getRoasterImage(db, 'Norml')).toBe(LOGO);
@@ -99,20 +100,20 @@ describe('handleCoffeeCreate: set_roaster_default', () => {
   });
 
   it('leaves roaster_images alone without the flag', () => {
-    const db = createDb(':memory:');
+    const db = freshAccountDb();
     handleCoffeeCreate(db, formData({ ...validFields, roaster: 'Norml', image_url: LOGO }));
     expect(defaults(db)).toEqual([]);
     expect(coffeeImage(db)).toEqual({ image_url: LOGO });
   });
 
   it('ignores the flag when the image is empty', () => {
-    const db = createDb(':memory:');
+    const db = freshAccountDb();
     handleCoffeeCreate(db, formData({ ...validFields, roaster: 'Norml', image_url: '', set_roaster_default: '1' }));
     expect(defaults(db)).toEqual([]);
   });
 
   it('rolls the default back when the coffee insert fails', () => {
-    const db = createDb(':memory:');
+    const db = freshAccountDb();
     db.exec(`CREATE TRIGGER no_insert BEFORE INSERT ON coffees BEGIN SELECT RAISE(ABORT, 'boom'); END`);
     expect(() =>
       handleCoffeeCreate(db, formData({ ...validFields, roaster: 'Norml', image_url: LOGO, set_roaster_default: '1' }))
@@ -121,7 +122,7 @@ describe('handleCoffeeCreate: set_roaster_default', () => {
   });
 
   it("works inside handleCoffeeCreateAndLink's transaction", () => {
-    const db = createDb(':memory:');
+    const db = freshAccountDb();
     db.prepare(`INSERT INTO beanconqueror_beans (id, name, imported_at) VALUES ('b1', 'x', 'x')`).run();
     const result = handleCoffeeCreateAndLink(
       db,
@@ -137,16 +138,26 @@ describe('handleCoffeeCreate: set_roaster_default', () => {
 
 describe('handleCoffeeCreate: roaster_website', () => {
   it('writes the roaster website with the new coffee', () => {
-    const db = createDb(':memory:');
+    const db = freshAccountDb();
     const result = handleCoffeeCreate(db, formData({ ...validFields, roaster: 'Lume', roaster_website: 'https://lume.coffee' }));
     expect(result).toMatchObject({ success: true });
     expect(getRoasterWebsite(db, 'lume')).toBe('https://lume.coffee');
   });
 
   it('rolls the website back when the coffee insert fails', () => {
-    const db = createDb(':memory:');
+    const db = freshAccountDb();
     db.exec(`CREATE TRIGGER no_insert BEFORE INSERT ON coffees BEGIN SELECT RAISE(ABORT, 'boom'); END`);
     expect(() => handleCoffeeCreate(db, formData({ ...validFields, roaster: 'Lume', roaster_website: 'https://lume.coffee' }))).toThrow('boom');
     expect(getRoasterWebsite(db, 'Lume')).toBeNull();
   });
 });
+
+// Roaster defaults are curation writes: a non-owner's land in the account db (getDb()), which these tests share, so reset it.
+beforeAll(() => {
+  getSharedDb().prepare(`INSERT OR IGNORE INTO accounts (id, username, role, created_at) VALUES (99, 'owner', 'owner', 0)`).run();
+});
+function freshAccountDb() {
+  const db = getDb();
+  db.exec(`DROP TRIGGER IF EXISTS no_insert; DELETE FROM beanconqueror_beans; DELETE FROM coffees; DELETE FROM main.roaster_images; DELETE FROM main.roaster_websites`);
+  return db;
+}

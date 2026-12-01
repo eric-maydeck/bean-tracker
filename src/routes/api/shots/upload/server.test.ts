@@ -37,7 +37,6 @@ const rows = () => (h.db as ReturnType<typeof createDb>).prepare(`SELECT COUNT(*
 describe('POST /api/shots/upload', () => {
   beforeEach(() => {
     h.db = createDb(':memory:');
-    process.env.DB_PATH = ':memory:';
     resetSharedDbForTests();
     const acct = createAccount(getSharedDb(), { username: 'eric', role: 'owner' });
     getSharedDb().prepare(`UPDATE accounts SET upload_key_hash = ? WHERE id = ?`).run(hashToken(pw), acct.id);

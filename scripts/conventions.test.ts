@@ -65,4 +65,50 @@ describe('conventions', () => {
         /^\s*(- )?uses:/.test(l) && !/@[0-9a-f]{40}(\s|$)/.test(l) ? [`${f}:${i + 1}`] : []));
     expect(hits).toEqual([]);
   });
+
+  // Several accounts share one process: module-level mutable state in src/lib/server must be per-account (and say so)
+  // or be a deliberate process-wide fact, listed here with its reason.
+  it('module-level state in src/lib/server is marked // per-account or allow-listed', () => {
+    const ALLOWED: Record<string, string> = {
+      'goLink.ts:cache': 'URL liveness, not account data',
+      'productFetch.ts:ratesCache': 'public exchange rates',
+      'siteConfig.ts:cached': 'site-wide config',
+      'shortLinks.ts:createdAt': 'site-wide short link rate limit',
+      'sharedDb.ts:singleton': 'the one shared.db connection',
+      'sharedDb.ts:singletonPath': 'the one shared.db connection',
+      'imageFills.ts:failed': 'URLs that failed to download, a fact about the URL',
+      'db.ts:testAccount': 'test-only fallback account',
+      'records.ts:memos': 'WeakMap keyed by the request context object',
+      'insightGenerators.ts:bagMaps': 'WeakMap keyed by the facts array',
+      'testFixtures.ts:id': 'fixture counter',
+      'loginRateLimit.ts:attempts': 'login rate limit, per IP and username',
+      'loginRateLimit.ts:globalFailures': 'login rate limit, site-wide',
+      'loginRateLimit.ts:globalWindowStart': 'login rate limit, site-wide',
+      'loginRateLimit.ts:inFlight': 'login rate limit, site-wide'
+    };
+    // let a, b | const x[: type] = new Map/Set/WeakMap/WeakSet(...) (seeded or not, type args may hold parens) | {} | []
+    const decl = /^(?:export )?(?:let ([\w$]+(?:\s*,\s*[\w$]+)*)|const (\w+)\b(?![^=\n]*readonly)(?:[^=\n]|=>)*= (?:new (?:Map|Set|WeakMap|WeakSet)\b|\{\}|\[\]|Object\.create\(null\)))/i;
+    const hits = walk('src/lib/server', (f) => f.endsWith('.ts') && !f.endsWith('.test.ts')).flatMap((f) => {
+      const lines = readFileSync(f, 'utf8').split('\n');
+      return lines.flatMap((l, i) => {
+        const m = decl.exec(l);
+        const marked = l.includes('// per-account') || lines[i - 1]?.includes('// per-account');
+        return (m?.[1]?.split(/\s*,\s*/) ?? (m ? [m[2]] : []))
+          .filter((name) => !marked && !(`${f.split('/').at(-1)}:${name}` in ALLOWED))
+          .map((name) => `${f}:${i + 1} ${name}`);
+      });
+    });
+    expect(hits).toEqual([]);
+  });
+
+  // The override tables are read through temp views that shadow them; a write must name the real table.
+  it('writes to roaster_images, roaster_websites, gear_details, image_copies are main.-qualified', () => {
+    const write = /\b(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|REPLACE\s+INTO|UPDATE|DELETE\s+FROM)\s+(?!main\.)(?:roaster_images|roaster_websites|gear_details|image_copies)\b/gi;
+    const files = [...walk('src', (f) => /\.(ts|svelte)$/.test(f) && !f.endsWith('.test.ts')), ...walk('scripts', (f) => /\.(ts|js|mjs|sh)$/.test(f) && !f.endsWith('.test.ts'))];
+    const hits = files.flatMap((f) => {
+      const text = readFileSync(f, 'utf8');
+      return [...text.matchAll(write)].map((m) => `${f}:${text.slice(0, m.index).split('\n').length} ${m[0]}`);
+    });
+    expect(hits).toEqual([]);
+  });
 });

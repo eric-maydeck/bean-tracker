@@ -18,7 +18,6 @@ const call = (authorization?: string) =>
 const PW = 'upload-key';
 describe('GET /api/me', () => {
   beforeEach(() => {
-    process.env.DB_PATH = ':memory:';
     resetSharedDbForTests();
     const acct = createAccount(getSharedDb(), { username: 'eric', role: 'owner' });
     getSharedDb().prepare(`UPDATE accounts SET upload_key_hash = ? WHERE id = ?`).run(hashToken(PW), acct.id);

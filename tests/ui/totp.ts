@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -8,6 +9,20 @@ import { checkLayout } from './checkLayout';
 // Main server's recovery codes; the empty-DB server keeps its own file.
 export const RECOVERY = '.ui-test/main/recovery.json';
 export const EMPTY_RECOVERY = '.ui-test/empty/recovery.json';
+
+// The server's shared.db: the owner's roaster images, gear details, websites and image copies live here.
+export const uiSharedDbPath = (server: 'main' | 'empty'): string => `.ui-test/${server}/shared.db`;
+
+// The owner's account.db of a UI server: .ui-test/<server>/users/<owner id>/account.db (owner read from its shared.db).
+export function uiDbPath(server: 'main' | 'empty'): string {
+  const shared = new DatabaseSync(uiSharedDbPath(server), { readOnly: true });
+  try {
+    const { id } = shared.prepare(`SELECT id FROM accounts WHERE role = 'owner'`).get() as { id: number };
+    return `.ui-test/${server}/users/${id}/account.db`;
+  } finally {
+    shared.close();
+  }
+}
 
 // Sign in as tester/test. A fresh account lands on the TOTP setup page (set it up, save the
 // recovery codes); an account with TOTP on gets the code step (spend one saved recovery code).

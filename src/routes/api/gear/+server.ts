@@ -1,5 +1,5 @@
 import type { RequestHandler } from './$types';
-import { getDb } from '#lib/server/db.ts';
+import { curationDb, getDb } from '#lib/server/db.ts';
 import { requireAdmin } from '#lib/server/auth.ts';
 import { GEAR_KINDS, isWebUrl, parseGearValues, type GearKind } from '#lib/gear.ts';
 import { saveGearDetails, setToolKind } from '#lib/server/gearDetails.ts';
@@ -24,8 +24,9 @@ export const POST: RequestHandler = async ({ request, locals }) => {
   const toolKind = body?.toolKind === undefined ? undefined : (['filter', 'accessory'] as const).find((k) => k === body.toolKind);
   if (body?.toolKind !== undefined && !toolKind) return bad('Unknown tool kind');
   const db = getDb();
-  saveGearDetails(db, { kind, name, values: parsed.values, imageUrl: url || null });
-  if (toolKind && toolKind !== kind && (kind === 'filter' || kind === 'accessory')) setToolKind(db, name, toolKind);
+  const cur = curationDb(); // the owner edits the shared default, others their own override
+  saveGearDetails(cur, { kind, name, values: parsed.values, imageUrl: url || null });
+  if (toolKind && toolKind !== kind && (kind === 'filter' || kind === 'accessory')) setToolKind(db, name, toolKind, new Date(), cur);
   void queueFillMissing(db);
   return Response.json({ ok: true });
 };

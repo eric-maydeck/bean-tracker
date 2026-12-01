@@ -46,7 +46,7 @@ describe('/preview.png', () => {
 
   it('draws a coffee card with its saved photo, and the card without it when the file is gone', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'pc-'));
-    vi.stubEnv('DB_PATH', join(dir, 'db.sqlite'));
+    vi.stubEnv('DATA_DIR', dir);
     const file = `${'b'.repeat(64)}.webp`;
     mkdirSync(join(dir, 'images', 'coffees'), { recursive: true });
     writeFileSync(join(dir, 'images', 'coffees', file), await sharp({ create: { width: 300, height: 500, channels: 3, background: '#336699' } }).webp({ lossless: true }).toBuffer());
@@ -60,6 +60,11 @@ describe('/preview.png', () => {
     expect(await at(await png(file))).toEqual([0x33, 0x66, 0x99]);
     expect(await at(await png(`${'c'.repeat(64)}.webp`))).toEqual([0xfa, 0xf7, 0xf2]);
     rmSync(dir, { recursive: true });
+  });
+
+  it.each(['https://x.example/a.webp', `/img/coffees/../${'a'.repeat(64)}.webp`, '/img/coffees'])('a signed card whose photo src is malformed (%s) is a 404, never a 500', async (src) => {
+    const html = signPreviewUrls(`<meta content="http://x/preview.png?c=${encodeCard({ big: 'A', label: 'B', coffee: { photo: { src, fill: '#e6ddd2' } } })}">`);
+    await expect(get(html.match(/\?(.*)"/)![1].replace('&amp;', '&'))).rejects.toMatchObject({ status: 404 });
   });
 
   it('404s unsigned or tampered text', async () => {

@@ -1,11 +1,11 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeAll } from 'vitest';
 
-process.env.DB_PATH = ':memory:';
 
 import { handle } from './hooks.server';
 import { getSharedDb } from '#lib/server/sharedDb.ts';
 import { createAccount } from '#lib/server/accounts.ts';
 import { startSession } from '#lib/server/sessions.ts';
+import { currentAccountId, ownerId } from '#lib/server/db.ts';
 
 // svelte.config.js turns SvelteKit's own form-origin check off (trustedOrigins), so this pins the hook that replaces it.
 const run = (path: string, headers: Record<string, string> = {}) => {
@@ -15,6 +15,9 @@ const run = (path: string, headers: Record<string, string> = {}) => {
   const event = { request, url, cookies: { get: () => undefined }, locals: {} };
   return { resolve, res: handle({ event, resolve } as never) };
 };
+
+// Every request runs as the owner account, so one must exist.
+beforeAll(() => void createAccount(getSharedDb(), { username: 'u-owner', role: 'owner' }));
 
 describe('handle: origin check', () => {
   it('403s a multipart POST with no Origin', async () => {
@@ -95,7 +98,7 @@ describe('handle: sessions', () => {
   const asCookie = async (role: 'owner' | 'admin' | 'user') => {
     const m = new Map<string, string>();
     const jar = { get: (k: string) => m.get(k), set: (k: string, v: string) => void m.set(k, v), delete: () => {} };
-    const a = createAccount(getSharedDb(), { username: `u-${role}`, role });
+    const a = getSharedDb().prepare(`SELECT id FROM accounts WHERE username = ?`).get(`u-${role}`) as { id: number } | undefined ?? createAccount(getSharedDb(), { username: `u-${role}`, role });
     startSession({ cookies: jar, request: new Request('http://localhost/'), getClientAddress: () => '1.1.1.1' } as never, a.id, 'password', false);
     return jar;
   };
@@ -110,6 +113,18 @@ describe('handle: sessions', () => {
     expect(await locals(await asCookie('owner'))).toMatchObject({ isAdmin: true, account: { username: 'u-owner' } });
     expect(await locals(await asCookie('admin'))).toMatchObject({ isAdmin: false, account: { username: 'u-admin' } });
     expect(await locals(await asCookie('user'))).toMatchObject({ isAdmin: false });
+  });
+
+  it('runs every request as the owner account, signed in or not', async () => {
+    const seen: number[] = [];
+    const resolve = async () => (seen.push(currentAccountId()), new Response('ok'));
+    const go = async (cookies: { get: (k: string) => string | undefined }) => {
+      const url = new URL('http://localhost/stats');
+      await handle({ event: { request: new Request(url), url, cookies, locals: {}, getClientAddress: () => '1.1.1.1' }, resolve } as never);
+    };
+    await go({ get: () => undefined });
+    await go(await asCookie('user'));
+    expect(seen).toEqual([ownerId(), ownerId()]);
   });
 
   it('an old-format signed cookie is signed out', async () => {

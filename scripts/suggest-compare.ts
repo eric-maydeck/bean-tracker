@@ -2,23 +2,24 @@
 // (spec "Provider comparison"). Runs against a DB COPY (it writes schema,
 // the website backfill and Tavily usage rows into it). Run with vite-node
 // (extensionless imports, no .ts-extension churn):
-//   npx vite-node --config scripts/vite-node.config.mjs scripts/suggest-compare.ts <db copy> [n=8] [out=suggest-compare.html]
+//   npx vite-node --config scripts/vite-node.config.mjs scripts/suggest-compare.ts <data dir copy> [n=8] [out=suggest-compare.html]
 // Serve only the output's own directory: never the DB copy.
 import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-const [dbPath, n = '8', out = 'suggest-compare.html'] = process.argv.slice(2);
-if (!dbPath || resolve(dbPath) === resolve('data/bean-tracker.db')) {
-  console.error('usage: suggest-compare.ts <db copy> [n] [out]  (a copy, never data/bean-tracker.db)');
+const [dataCopy, n = '8', out = 'suggest-compare.html'] = process.argv.slice(2);
+if (!dataCopy || resolve(dataCopy) === resolve('data')) {
+  console.error('usage: suggest-compare.ts <data dir copy> [n] [out]  (a copy of the data dir, never data/)');
   process.exit(1);
 }
-process.env.DB_PATH = dbPath; // before getDb(): Tavily's budget rows land in the copy
-const { getDb } = await import('../src/lib/server/db');
+process.env.DATA_DIR = dataCopy; // before getDb(): Tavily's budget rows land in the copy
+const { getDb, curationDb, withOwner } = await import('../src/lib/server/db');
 const { backfillRoasterWebsites, getRoasterWebsite } = await import('../src/lib/server/roasterWebsites');
 const { suggest, providers } = await import('../src/lib/server/imageSuggest/index');
 
+await withOwner(async () => {
 const db = getDb();
-backfillRoasterWebsites(db);
+backfillRoasterWebsites(db, curationDb());
 const coffees = db
   .prepare(
     `SELECT c.roaster, c.coffee_name, c.origin, c.roast_date, COALESCE(c.image_url, ri.image_url) AS current
@@ -59,3 +60,4 @@ img{width:96px;height:96px;object-fit:contain;background:#e6ddd2;margin:2px}</st
 <table><tr><th>Coffee</th><th>Current</th>${list.map((p) => `<th>${p.name}</th>`).join('')}</tr>${rows.join('\n')}</table>`
 );
 console.log(`wrote ${out}`);
+});

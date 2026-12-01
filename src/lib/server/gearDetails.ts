@@ -22,29 +22,39 @@ export function saveGearDetails(
   db: DatabaseSync, d: { kind: GearKind; name: string; values: GearValues; imageUrl: string | null }, now = new Date()
 ): void {
   if (!Object.keys(d.values).length && !d.imageUrl) {
-    db.prepare(`DELETE FROM gear_details WHERE kind = ? AND name = ?`).run(d.kind, d.name);
+    db.prepare(`DELETE FROM main.gear_details WHERE kind = ? AND name = ?`).run(d.kind, d.name);
     return;
   }
   const at = now.toISOString();
   db.prepare(
-    `INSERT INTO gear_details (kind, name, fields, image_url, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+    `INSERT INTO main.gear_details (kind, name, fields, image_url, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)
      ON CONFLICT(kind, name) DO UPDATE SET fields = excluded.fields, image_url = excluded.image_url, updated_at = excluded.updated_at`
   ).run(d.kind, d.name, JSON.stringify(d.values), d.imageUrl, at, at);
 }
 
 // Switches a Bean Conqueror tool between Filter and Accessory: stores the choice, then moves the gear row (and its image) to the
 // new kind, replacing any row already there. A rerun changes nothing.
-export function setToolKind(db: DatabaseSync, name: string, kind: ToolKind, now = new Date()): void {
+// gearDb is where the gear row lives: the account db, or shared.db when the owner edits the shared default.
+export function setToolKind(db: DatabaseSync, name: string, kind: ToolKind, now = new Date(), gearDb: DatabaseSync = db): void {
   const other = kind === 'filter' ? 'accessory' : 'filter';
-  db.exec('BEGIN');
-  try {
-    db.prepare(`INSERT INTO tool_kinds (name, kind, updated_at) VALUES (?, ?, ?)
+  const tx = (d: DatabaseSync, fn: () => void) => {
+    d.exec('BEGIN');
+    try {
+      fn();
+      d.exec('COMMIT');
+    } catch (err) {
+      d.exec('ROLLBACK');
+      throw err;
+    }
+  };
+  const moveGear = () => {
+    gearDb.prepare(`DELETE FROM main.gear_details WHERE kind = ? AND name = ? AND EXISTS (SELECT 1 FROM main.gear_details WHERE kind = ? AND name = ?)`).run(kind, name, other, name);
+    gearDb.prepare(`UPDATE main.gear_details SET kind = ? WHERE kind = ? AND name = ?`).run(kind, other, name);
+  };
+  const store = () => db.prepare(`INSERT INTO tool_kinds (name, kind, updated_at) VALUES (?, ?, ?)
                 ON CONFLICT(name) DO UPDATE SET kind = excluded.kind, updated_at = excluded.updated_at`).run(name, kind, now.toISOString());
-    db.prepare(`DELETE FROM gear_details WHERE kind = ? AND name = ? AND EXISTS (SELECT 1 FROM gear_details WHERE kind = ? AND name = ?)`).run(kind, name, other, name);
-    db.prepare(`UPDATE gear_details SET kind = ? WHERE kind = ? AND name = ?`).run(kind, other, name);
-    db.exec('COMMIT');
-  } catch (err) {
-    db.exec('ROLLBACK');
-    throw err;
-  }
+  if (gearDb === db) return tx(db, () => { store(); moveGear(); });
+  // ponytail: two transactions (two files), so a crash between them leaves the kind stored and the shared row unmoved; a rerun fixes it.
+  tx(db, store);
+  tx(gearDb, moveGear);
 }

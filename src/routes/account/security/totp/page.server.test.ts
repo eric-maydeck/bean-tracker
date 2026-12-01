@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 
-process.env.DB_PATH = ':memory:';
 process.env.SESSION_SECRET = 'test-secret';
 process.env.TOTP_KEY = 'a'.repeat(64);
 

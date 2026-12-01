@@ -75,7 +75,7 @@
   function update() {
     if (!feed || !nav || !ticks.length) return;
     const secs = sections(), top = vertical ? barH : Math.max(barH, nav.getBoundingClientRect().bottom);
-    const k = scale(secs, top), y = top + 8; // a few px in: a header just under the bars counts as in view
+    const k = scale(secs, top), y = top + 0.5; // a header just under the bars counts as in view
     pos = feedToRuler(ticks, secs, k ? secs[0].top + (y - secs[0].top) / k : y);
   }
   // The ruler spans the scroll from the first month's header under the bars to the panel's bottom at

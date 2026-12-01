@@ -1,6 +1,6 @@
 import { test, expect, type Page, type Locator } from '@playwright/test';
 import { gotoReady, reloadReady, waitReady } from './ready';
-import { takeRecoveryCode } from './totp';
+import { takeRecoveryCode, uiDbPath, uiSharedDbPath } from './totp';
 import { localToday } from '../../src/lib/server/localToday';
 import { DatabaseSync } from 'node:sqlite';
 import { truncate, writeFile, rm } from 'node:fs/promises';
@@ -17,19 +17,23 @@ const LOGO = 'data:image/svg+xml,' + encodeURIComponent(
 
 const A = 'Ethiopia Bensa Bombe';
 const B = 'Rwanda Gitega Natural';
-const read = (sql: string, ...args: string[]) => () => {
+const read = (sql: string, ...args: string[]) => () => readFrom(uiDbPath('main'), sql, ...args);
+const readShared = (sql: string, ...args: string[]) => () => readFrom(uiSharedDbPath('main'), sql, ...args);
+function readFrom(path: string, sql: string, ...args: string[]) {
   // The server writes in the background; wait on a lock instead of failing.
-  const db = new DatabaseSync('.ui-test/main/ui.db', { timeout: 5000 });
+  const db = new DatabaseSync(path, { timeout: 5000 });
   try { return db.prepare(sql).get(...args); } finally { db.close(); }
-};
+}
 let aProcessing: { processing: string | null };
 test.beforeAll(() => {
   aProcessing = read(`SELECT processing FROM coffees WHERE coffee_name = ?`, A)() as typeof aProcessing;
 });
 
 test.afterAll(() => {
-  const db = new DatabaseSync('.ui-test/main/ui.db', { timeout: 5000 });
-  db.prepare(`DELETE FROM roaster_images WHERE roaster = 'Hydrangea'`).run();
+  const shared = new DatabaseSync(uiSharedDbPath('main'), { timeout: 5000 });
+  shared.prepare(`DELETE FROM roaster_images WHERE roaster = 'Hydrangea'`).run();
+  shared.close();
+  const db = new DatabaseSync(uiDbPath('main'), { timeout: 5000 });
   db.prepare(`UPDATE coffees SET processing = ? WHERE coffee_name = ?`).run(aProcessing.processing, A);
   db.prepare(`DELETE FROM app_meta WHERE key IN ('household_size', 'display_time_zone', 'date_format', 'default_caffeine')`).run();
   db.close();
@@ -42,7 +46,7 @@ test('cards: edit overlay, Set as roaster default, Save writes the default', { t
   await page.getByRole('button', { name: 'Set as roaster default' }).click();
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByRole('img', { name: 'Hydrangea logo', exact: true })).toBeVisible();
-  await expect.poll(read(`SELECT image_url FROM roaster_images WHERE roaster = 'Hydrangea'`)).toEqual({ image_url: LOGO });
+  await expect.poll(readShared(`SELECT image_url FROM roaster_images WHERE roaster = 'Hydrangea'`)).toEqual({ image_url: LOGO });
   await expect.poll(read(`SELECT image_url FROM coffees WHERE coffee_name = ?`, NAME)).toEqual({ image_url: null });
 });
 
@@ -130,7 +134,7 @@ test('household of one hides the people switch everywhere', { tag: '@stats' }, a
 // just before Save, so its 3s (5s touch) / 2s / 400ms timings step exactly.
 test.describe('coffee added popup', { tag: '@coffees' }, () => {
   test.afterAll(() => {
-    const db = new DatabaseSync('.ui-test/main/ui.db', { timeout: 5000 });
+    const db = new DatabaseSync(uiDbPath('main'), { timeout: 5000 });
     db.prepare(`DELETE FROM coffees WHERE roaster = 'Popup Test Roaster'`).run();
     db.close();
   });
@@ -239,7 +243,7 @@ test.describe('coffee added popup', { tag: '@coffees' }, () => {
 
 test('trophy card: Edit the grinder burr size, Save, the card shows it after reload', { tag: '@gear' }, async ({ page }) => {
   const restore = () => {
-    const db = new DatabaseSync('.ui-test/main/ui.db', { timeout: 5000 });
+    const db = new DatabaseSync(uiSharedDbPath('main'), { timeout: 5000 });
     db.prepare(`UPDATE gear_details SET fields = ?, created_at = ?, updated_at = ? WHERE kind = 'grinder' AND name = 'ZP6 Special'`).run(JSON.stringify({ brand: 'Timemore', burrSize: 64 }), '2026-09-02T12:00:00.000Z', '2026-09-02T12:00:00.000Z');
     db.close();
   };
@@ -257,7 +261,7 @@ test('trophy card: Edit the grinder burr size, Save, the card shows it after rel
 });
 
 test('trophy card: adjustable grinder converts dial to RPM, Save names the missing field', { tag: '@gear' }, async ({ page }) => {
-  const flag = (v: number) => { const db = new DatabaseSync('.ui-test/main/ui.db', { timeout: 5000 }); db.prepare(`UPDATE beanconqueror_grinders SET has_adjustable_speed = ? WHERE name = 'ZP6 Special'`).run(v); db.close(); };
+  const flag = (v: number) => { const db = new DatabaseSync(uiDbPath('main'), { timeout: 5000 }); db.prepare(`UPDATE beanconqueror_grinders SET has_adjustable_speed = ? WHERE name = 'ZP6 Special'`).run(v); db.close(); };
   flag(1);
   try {
     await gotoReady(page, '/gear?card=grinder-zp6-special');
@@ -309,7 +313,7 @@ test.describe('favorite grind: other bag', () => {
   const TWIN = 'favgrind-twin';
   const ELDORADO = '/coffees/2026-the-picky-chemist-el-dorado-double-ferment-gesha';
   test.beforeAll(() => {
-    const db = new DatabaseSync('.ui-test/main/ui.db', { timeout: 5000 });
+    const db = new DatabaseSync(uiDbPath('main'), { timeout: 5000 });
     const at = '2026-08-01T00:00:00.000Z';
     db.prepare(`INSERT INTO coffees (roaster, coffee_name, roast_date, slug, status, created_at, updated_at) VALUES ('The Picky Chemist', 'El Dorado Double Ferment Gesha', '2026-08-01', ?, 'archive', ?, ?)`).run(TWIN, at, at);
     const id = (db.prepare(`SELECT id FROM coffees WHERE slug = ?`).get(TWIN) as { id: number }).id;
@@ -318,7 +322,7 @@ test.describe('favorite grind: other bag', () => {
     db.close();
   });
   test.afterAll(() => {
-    const db = new DatabaseSync('.ui-test/main/ui.db', { timeout: 5000 });
+    const db = new DatabaseSync(uiDbPath('main'), { timeout: 5000 });
     db.prepare(`DELETE FROM beanconqueror_brews WHERE bean_id = 'bean-fave-twin'`).run();
     db.prepare(`DELETE FROM beanconqueror_beans WHERE id = 'bean-fave-twin'`).run();
     db.prepare(`DELETE FROM coffees WHERE slug = ?`).run(TWIN);
@@ -383,7 +387,7 @@ test.describe('favorite grind: other bag', () => {
 
 test.describe('recipes', { tag: '@account' }, () => {
   test.afterAll(() => {
-    const db = new DatabaseSync('.ui-test/main/ui.db', { timeout: 5000 });
+    const db = new DatabaseSync(uiDbPath('main'), { timeout: 5000 });
     db.prepare(`DELETE FROM recipes WHERE name = 'Test joocy'`).run();
     db.prepare(`DELETE FROM app_meta WHERE key = 'agitation_note_words'`).run();
     db.prepare(`DELETE FROM brew_recipe_matches WHERE recipe_id NOT IN (SELECT id FROM recipes)`).run(); // the app's rematchBrews, for a test that died midway
@@ -486,7 +490,7 @@ test('recap banner: geometry, dismiss records it', { tag: '@recaps' }, async ({ 
   const Y = Number(localToday().slice(0, 4)) - 1;
   const key = `recap_seen_${Y}`;
   const alertKey = `recap_alert_${Y}`;
-  const runK = (sql: string, ...k: string[]) => { const db = new DatabaseSync('.ui-test/main/ui.db', { timeout: 5000 }); try { db.prepare(sql).run(...k); } finally { db.close(); } };
+  const runK = (sql: string, ...k: string[]) => { const db = new DatabaseSync(uiDbPath('main'), { timeout: 5000 }); try { db.prepare(sql).run(...k); } finally { db.close(); } };
   const run = (sql: string) => runK(sql, key);
   run(`DELETE FROM app_meta WHERE key = ?`);
   runK(`DELETE FROM app_meta WHERE key = ?`, alertKey); // unalerted too: the first load creates the inbox alert
@@ -692,7 +696,7 @@ test.describe('coffee form data standards', { tag: '@coffees' }, () => {
   const MODAL = '.coffee-edit-modal'; // the add/clone/edit overlay; its Save sits in the sticky header
 
   const withDb = <T>(fn: (d: DatabaseSync) => T): T => {
-    const d = new DatabaseSync('.ui-test/main/ui.db', { timeout: 5000 });
+    const d = new DatabaseSync(uiDbPath('main'), { timeout: 5000 });
     try { return fn(d); } finally { d.close(); }
   };
   const coffeeRow = (name: string) => () => withDb((d) => d.prepare(`SELECT * FROM coffees WHERE coffee_name = ?`).get(name) as Record<string, unknown> | undefined);

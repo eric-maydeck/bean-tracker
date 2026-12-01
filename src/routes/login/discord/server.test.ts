@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-process.env.DB_PATH = ':memory:';
 
 import { getSharedDb, resetSharedDbForTests, setSetting } from '#lib/server/sharedDb.ts';
 import { readSigned } from '#lib/server/signedCookie.ts';

@@ -5,7 +5,9 @@ import type { DatabaseSync } from 'node:sqlite';
 import sharp from 'sharp';
 import { LIGHT_BACKDROP, DARK_BACKDROP, NEUTRAL_BACKDROP } from '../imageBackdrop';
 import { FillError, safeFetchBytes } from './productFetch';
-import { imagesRoot, storeImageCopy, missingCopies, type CopyKind } from './imageCopies';
+import { getSharedDb } from './sharedDb';
+import { currentAccount, currentAccountId, isOwner } from './db';
+import { accountImagesRoot, sharedImagesRoot, storeImageCopy, missingCopies, type CopyKind } from './imageCopies';
 
 const SAMPLE = 64;
 const OPAQUE = 128; // alpha at or above this counts as opaque
@@ -73,7 +75,7 @@ export async function fetchImageFill(db: DatabaseSync, url: string, fetchBytes: 
   } catch {
     throw new FillError("Couldn't read that as an image");
   }
-  setImageFill(db, url, fill);
+  setImageFill(getSharedDb(), url, fill);
   return fill;
 }
 
@@ -95,22 +97,22 @@ export function missingFillUrls(db: DatabaseSync): string[] {
 
 // ponytail: in-memory skip list, so a failing URL is retried on the next boot
 // only; persist failures with a timestamp if retrying needs to be smarter.
-const failed = new Set<string>();
-let running: Promise<void> | null = null;
-let again = false;
+const failed = new Set<string>(); // URL fact, not account data
+// Run flags per account (a run reads that account's rows); key 0 = no request (tests, scripts).
+const runs = new Map<number, { running: Promise<void> | null; again: boolean }>(); // per-account
 
 // Everything a URL still needs from one download: its fill and/or its copies.
-function pendingWork(db: DatabaseSync, root: string): Map<string, { fill: boolean; kinds: CopyKind[] }> {
+function pendingWork(db: DatabaseSync, root: string, sharedRoot: string): Map<string, { fill: boolean; kinds: CopyKind[] }> {
   const work = new Map<string, { fill: boolean; kinds: CopyKind[] }>();
   const entry = (url: string) => work.get(url) ?? work.set(url, { fill: false, kinds: [] }).get(url)!;
   for (const url of missingFillUrls(db)) entry(url).fill = true;
-  for (const { url, kind } of missingCopies(db, root)) entry(url).kinds.push(kind);
+  for (const { url, kind } of missingCopies(db, root, sharedRoot)) entry(url).kinds.push(kind);
   return work;
 }
 
 async function processUrl(
   db: DatabaseSync,
-  root: string,
+  roots: Roots,
   url: string,
   need: { fill: boolean; kinds: CopyKind[] },
   fetchBytes: FetchBytes
@@ -124,10 +126,16 @@ async function processUrl(
     } catch {
       throw new FillError("Couldn't read that as an image");
     }
-    setImageFill(db, url, fill);
+    setImageFill(getSharedDb(), url, fill);
   }
-  for (const kind of need.kinds) await storeImageCopy(db, root, url, kind, res.body);
+  for (const kind of need.kinds) {
+    // The owner's roaster and gear images are the shared defaults: their copies go beside shared.db's rows.
+    const shared = roots.owner && kind !== 'coffees';
+    await storeImageCopy(shared ? getSharedDb() : db, shared ? roots.shared : roots.account, url, kind, res.body);
+  }
 }
+
+type Roots = { account: string; shared: string; owner: boolean };
 
 // Fills and copies missing URLs one at a time, one download per URL. Callers
 // never await it (a save or boot must not wait on the network); a call during
@@ -136,29 +144,35 @@ async function processUrl(
 export function queueFillMissing(
   db: DatabaseSync,
   fetchBytes: FetchBytes = safeFetchBytes,
-  root: string = imagesRoot()
+  root: string = accountImagesRoot(currentAccountId()),
+  sharedRoot: string = sharedImagesRoot()
 ): Promise<void> {
-  if (running) {
-    again = true;
-    return running;
+  const key = currentAccount()?.id ?? 0;
+  let st = runs.get(key);
+  if (!st) runs.set(key, st = { running: null, again: false });
+  const state = st;
+  if (state.running) {
+    state.again = true;
+    return state.running;
   }
-  running = (async () => {
+  const roots: Roots = { account: root, shared: sharedRoot, owner: isOwner(currentAccountId()) };
+  state.running = (async () => {
     do {
-      again = false;
-      for (const [url, need] of pendingWork(db, root)) {
+      state.again = false;
+      for (const [url, need] of pendingWork(db, root, sharedRoot)) {
         if (failed.has(url)) continue;
         try {
-          await processUrl(db, root, url, need, fetchBytes);
+          await processUrl(db, roots, url, need, fetchBytes);
         } catch (err) {
           failed.add(url);
           console.error(`image fill/copy failed for ${url}:`, err instanceof Error ? err.message : err);
         }
       }
-    } while (again);
+    } while (state.again);
   })()
     .catch((err) => console.error('image fill run failed:', err))
     .finally(() => {
-      running = null;
+      state.running = null;
     });
-  return running;
+  return state.running;
 }

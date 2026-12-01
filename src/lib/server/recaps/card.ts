@@ -1,7 +1,8 @@
 import { mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync, existsSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import satori from 'satori';
 import sharp from 'sharp';
+import { accountDir, currentAccountId } from '../db';
 import { glue } from '#lib/unitGap.ts';
 import { FLAG_SVG } from './flags';
 import karlaLatin from './fonts/karla-latin-700-normal.woff?inline';
@@ -259,10 +260,8 @@ export async function cardSvg(c: CardIn): Promise<string> {
 
 export const cardPng = (svg: string): Promise<Buffer> => sharp(Buffer.from(svg)).png().toBuffer();
 
-// Next to the DB, outside data/images. ':memory:' (tests) falls back to data/.
-export function cardsRoot(dbPath = process.env.DB_PATH ?? 'data/bean-tracker.db'): string {
-  return join(dbPath === ':memory:' ? 'data' : dirname(dbPath), 'recap-cards');
-}
+// The account's own folder, outside its images.
+export const cardsRoot = (): string => join(accountDir(currentAccountId()), 'recap-cards');
 
 // "_" can't occur in a slide id, so a prefix is exact. Written to a temp name (no "_" prefix match) then renamed: readers never see a partial file.
 export async function cachedCard(key: { year: number; slide: string; stamp: string }, make: () => Promise<Buffer>): Promise<Buffer> {

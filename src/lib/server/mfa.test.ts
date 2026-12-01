@@ -8,7 +8,6 @@ import {
 } from './mfa.ts';
 
 beforeEach(() => {
-  process.env.DB_PATH = ':memory:';
   vi.stubEnv('TOTP_KEY', 'a'.repeat(64));
   resetSharedDbForTests();
 });

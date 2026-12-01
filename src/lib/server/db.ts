@@ -1,9 +1,12 @@
 import { DatabaseSync } from 'node:sqlite';
-import { mkdirSync } from 'node:fs';
-import { dirname } from 'node:path';
-import { schema } from './schema.ts';
+import { existsSync, mkdirSync } from 'node:fs';
+import { dirname, join, resolve, sep } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { schema, sharedTablesSchema } from './schema.ts';
+import { dataDir, getSharedDb, getSetting, setSetting } from './sharedDb.ts';
 import { canonicalZone } from '../displayZone.ts';
-import { STORE_ZONE, setBrewingZone as setProcessZone, DATE_FORMATS, DEFAULT_DATE_FORMAT, type DateFormat } from '../localDate.ts';
+import { STORE_ZONE, setBrewingZone as setProcessZone, setZoneResolver, DATE_FORMATS, DEFAULT_DATE_FORMAT, type DateFormat } from '../localDate.ts';
 import { COFFEE_ORIGIN_FIELDS } from '../types.ts';
 import { backfillBeanConquerorLinks } from './beanConquerorLinks.ts';
 import { applyLegacyFixes } from './legacyFixes.ts';
@@ -123,14 +126,14 @@ export function applySchema(db: DatabaseSync): void {
     db.exec(`BEGIN; ALTER TABLE image_copies RENAME TO image_copies_old;
       CREATE TABLE image_copies (url TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('coffees', 'roasters', 'gear')),
         file TEXT NOT NULL, PRIMARY KEY (url, kind));
-      INSERT INTO image_copies SELECT url, kind, file FROM image_copies_old; DROP TABLE image_copies_old; COMMIT;`);
+      INSERT INTO main.image_copies SELECT url, kind, file FROM image_copies_old; DROP TABLE image_copies_old; COMMIT;`);
   }
   // gear_details lost its kind CHECK (tools add kinds like 'accessory'): rebuild an older table once.
   if ((db.prepare(`SELECT sql FROM sqlite_master WHERE name = 'gear_details'`).get() as { sql: string }).sql.includes('CHECK')) {
     db.exec(`BEGIN; ALTER TABLE gear_details RENAME TO gear_details_old;
       CREATE TABLE gear_details (kind TEXT NOT NULL, name TEXT NOT NULL, fields TEXT NOT NULL DEFAULT '{}', image_url TEXT,
         created_at TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (kind, name));
-      INSERT INTO gear_details SELECT kind, name, fields, image_url, created_at, updated_at FROM gear_details_old;
+      INSERT INTO main.gear_details SELECT kind, name, fields, image_url, created_at, updated_at FROM gear_details_old;
       DROP TABLE gear_details_old; COMMIT;`);
   }
   dropColumnIfExists(db, 'subscriptions', 'purchased');
@@ -161,22 +164,13 @@ export function applySchema(db: DatabaseSync): void {
   db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_coffees_slug ON coffees(slug)`);
 }
 
-// Called once per process start (createDb runs once via the getDb() singleton),
-// so this timestamp tracks "when this server process booted" — which, since the
-// container is recreated on every real deploy, doubles as "last deployed" without
-// needing any CI/build-time wiring.
-function recordDeploy(db: DatabaseSync): void {
-  const now = new Date().toISOString();
-  db.prepare(`INSERT INTO app_meta (key, value) VALUES ('last_deployed', ?)
-    ON CONFLICT(key) DO UPDATE SET value = excluded.value`).run(now);
+// Called once per process start (hooks init). Since the container is recreated on every real deploy, the boot
+// time doubles as "last deployed" without CI wiring. Site-wide, so it lives in shared.db.
+export function recordDeploy(): void {
+  setSetting(getSharedDb(), 'last_deployed', new Date().toISOString());
 }
 
-export function getLastDeployed(db: DatabaseSync): string | null {
-  const row = db.prepare(`SELECT value FROM app_meta WHERE key = 'last_deployed'`).get() as
-    | { value: string }
-    | undefined;
-  return row?.value ?? null;
-}
+export const getLastDeployed = (): string | null => getSetting(getSharedDb(), 'last_deployed');
 
 export class InvalidHouseholdSizeError extends Error {}
 
@@ -220,13 +214,19 @@ export function getBrewingZone(db: DatabaseSync): string {
 }
 
 
-// Saves the zone and applies it to this process.
+// Saves the zone and applies it to the current account (the process zone outside a request: tests, scripts).
 export function setBrewingZone(db: DatabaseSync, input: string): void {
   const z = canonicalZone(input);
   if (!z) throw new InvalidTimeZoneError(`unknown time zone: ${input}`);
-  db.prepare(`INSERT INTO app_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`).run(BREWING_ZONE_KEY, z);
-  setProcessZone(z);
+  storeBrewingZone(db, z);
+  const e = currentAccount();
+  if (!e) setProcessZone(z);
+  else if (e.db === db) e.zone = z;
 }
+
+const storeBrewingZone = (db: DatabaseSync, z: string): void => {
+  db.prepare(`INSERT INTO app_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`).run(BREWING_ZONE_KEY, z);
+};
 
 const DISPLAY_ZONE_KEY = 'display_time_zone';
 
@@ -275,16 +275,29 @@ export function setDefaultCaffeine(db: DatabaseSync, c: string): void {
 
 // First boot with the setting absent: an account that already has brews or bags was America/Denver before the setting
 // existed (it keeps its numbers); an empty one starts on UTC. Either way the choice is stored, so it never flips later.
-function bootBrewingZone(db: DatabaseSync): void {
+export function bootBrewingZone(db: DatabaseSync): void {
   const has = (t: string) => db.prepare(`SELECT 1 FROM ${t} LIMIT 1`).get() !== undefined;
   if (!db.prepare(`SELECT 1 FROM app_meta WHERE key = ?`).get(BREWING_ZONE_KEY))
-    setBrewingZone(db, has('beanconqueror_brews') || has('coffees') ? STORE_ZONE : 'UTC');
-  setProcessZone(getBrewingZone(db));
+    storeBrewingZone(db, has('beanconqueror_brews') || has('coffees') ? STORE_ZONE : 'UTC');
 }
 
-export function createDb(path: string): DatabaseSync {
+// The four tables an account can override. The temp views below shadow them: reads (unqualified) see the account's own row
+// first, else the shared default; writes say `main.` and only ever touch the account's own table.
+const OVERRIDES: [table: string, key: string][] = [
+  ['roaster_images', 'm.roaster = s.roaster'],
+  ['roaster_websites', 'm.roaster = s.roaster'],
+  ['gear_details', 'm.kind = s.kind AND m.name = s.name'],
+  ['image_copies', 'm.url = s.url AND m.kind = s.kind']
+];
+
+// sharedPath is shared.db for real connections (attached read-only); ':memory:' gives a throwaway writable shared schema.
+export function createDb(path: string, sharedPath?: string): DatabaseSync {
   if (path !== ':memory:') {
     mkdirSync(dirname(path), { recursive: true });
+    if (sharedPath === undefined) {
+      getSharedDb(); // the read-only attach needs shared.db to exist
+      sharedPath = join(dataDir(), 'shared.db');
+    }
   }
   const db = new DatabaseSync(path);
   // node:sqlite's default for this pragma isn't guaranteed across versions;
@@ -293,16 +306,98 @@ export function createDb(path: string): DatabaseSync {
   // Outside readers (test read(), external tools) can hold a lock; wait instead of SQLITE_BUSY.
   db.exec(`PRAGMA busy_timeout = 5000`);
   applySchema(db);
-  recordDeploy(db);
-  bootBrewingZone(db);
+  if (path === ':memory:') {
+    db.exec(`ATTACH ':memory:' AS shared`);
+    db.exec(`PRAGMA shared.foreign_keys = ON`);
+    const tmp = sharedTablesSchema.replace(/CREATE TABLE IF NOT EXISTS (\w+)/g, 'CREATE TABLE IF NOT EXISTS shared.$1')
+      .replace(/INSERT OR IGNORE INTO (\w+)/g, 'INSERT OR IGNORE INTO shared.$1')
+      .replace(/CREATE INDEX IF NOT EXISTS (\w+) ON/g, 'CREATE INDEX IF NOT EXISTS shared.$1 ON');
+    db.exec(tmp);
+  } else {
+    db.prepare(`ATTACH DATABASE ? AS shared`).run(`${pathToFileURL(resolve(sharedPath!)).href}?mode=ro`);
+  }
+  for (const [t, key] of OVERRIDES) {
+    // Named columns on both sides: a legacy-moved table may order them differently from shared's.
+    const cols = (db.prepare(`PRAGMA main.table_info(${t})`).all() as { name: string }[]).map((c) => c.name).join(', ');
+    db.exec(`CREATE TEMP VIEW ${t} AS SELECT ${cols} FROM main.${t}
+      UNION ALL SELECT ${cols} FROM shared.${t} s WHERE NOT EXISTS (SELECT 1 FROM main.${t} m WHERE ${key})`);
+  }
   return db;
 }
 
-let singleton: DatabaseSync | undefined;
+export type AccountEntry = { id: number; db: DatabaseSync; zone: string };
+
+// Account folder: built from a positive safe integer only, and must resolve under the data dir.
+export function accountDir(id: number): string {
+  if (!Number.isSafeInteger(id) || id <= 0) throw new Error('Bad account id');
+  const dir = resolve(dataDir(), 'users', String(id));
+  if (!dir.startsWith(resolve(dataDir()) + sep)) throw new Error('Bad account id');
+  return dir;
+}
+
+// ponytail: open account connections are never closed (one small connection each); add an LRU close if accounts reach the hundreds.
+const accounts = new Map<number, AccountEntry>(); // per-account
+
+export function openAccount(id: number): AccountEntry {
+  let e = accounts.get(id);
+  if (!e) {
+    // A script run before the first boot would create a second layout and make the next boot throw "Both layouts present".
+    if (existsSync(join(dataDir(), 'bean-tracker.db'))) throw new Error('Data dir not moved yet: boot the app once (it moves bean-tracker.db)');
+    // Schema-time fixes (applyCoffeeFixes) call curationDb()/currentAccountId(), so the id must be current while the file opens.
+    // ponytail: the store has no db yet; those fixes only touch the owner's shared writes, never getDb().
+    const db = als.run({ id, db: undefined as unknown as DatabaseSync, zone: 'UTC' }, () => createDb(join(accountDir(id), 'account.db')));
+    bootBrewingZone(db);
+    e = { id, db, zone: getBrewingZone(db) };
+    accounts.set(id, e);
+  }
+  return e;
+}
+
+const als = new AsyncLocalStorage<AccountEntry>();
+let testAccount: number | null = null;
+
+export function withAccount<T>(id: number, fn: () => T): T {
+  return als.run(openAccount(id), fn);
+}
+
+export const currentAccount = (): AccountEntry | undefined => als.getStore();
+setZoneResolver(() => currentAccount()?.zone);
+
+// The request's account, else the test fallback (tests have no request).
+const effective = (): AccountEntry | undefined => currentAccount() ?? (testAccount === null ? undefined : openAccount(testAccount));
+
+export function currentAccountId(): number {
+  const e = effective();
+  if (!e) throw new Error('No account set');
+  return e.id;
+}
+
+// Only vitest.setup.ts and tests call this.
+export function setTestAccount(id: number | null): void {
+  testAccount = id;
+}
 
 export function getDb(): DatabaseSync {
-  if (!singleton) {
-    singleton = createDb(process.env.DB_PATH ?? 'data/bean-tracker.db');
-  }
-  return singleton;
+  const e = effective();
+  if (!e) throw new Error('No account set');
+  return e.db;
+}
+
+export function ownerId(): number {
+  const row = getSharedDb().prepare(`SELECT id FROM accounts WHERE role = 'owner'`).get() as { id: number } | undefined;
+  if (!row) throw new Error('No owner account');
+  return row.id;
+}
+
+export const isOwner = (id: number): boolean => getSharedDb().prepare(`SELECT 1 FROM accounts WHERE id = ? AND role = 'owner'`).get(id) !== undefined;
+
+// Where curated defaults (roaster images, gear details, websites, image copies) are written: the owner edits the
+// shared default, everyone else their own override.
+export function curationDb(): DatabaseSync {
+  return isOwner(currentAccountId()) ? getSharedDb() : getDb();
+}
+
+// For scripts: run as the owner account.
+export function withOwner<T>(fn: () => T): T {
+  return withAccount(ownerId(), fn);
 }

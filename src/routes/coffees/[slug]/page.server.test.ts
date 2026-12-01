@@ -2,10 +2,9 @@ import { describe, it, expect, vi } from 'vitest';
 import { setBrewingZone } from '#lib/localDate.ts';
 import { isRedirect, isActionFailure } from '@sveltejs/kit';
 
-// getDb() is a lazily-created singleton keyed off DB_PATH — set before the
+// getDb() is a lazily-created singleton keyed off DATA_DIR — set before the
 // first import touches it so this file gets its own in-memory database
 // (vitest isolates modules per test file, so this doesn't leak elsewhere).
-process.env.DB_PATH = ':memory:';
 
 import { getDb, setDefaultCaffeine } from '#lib/server/db.ts';
 import { createCoffee, updateCoffee, getRedirectSlug, type NewCoffeeInput } from '#lib/server/coffees.ts';

@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import sharp from 'sharp';
-import { createDb } from './db';
+import { createDb, getDb, withAccount } from './db';
+import { getSharedDb } from './sharedDb';
 import { computeFill, getImageFill, setImageFill, fetchImageFill, missingFillUrls, queueFillMissing } from './imageFills';
 import { createCoffee, type NewCoffeeInput } from './coffees';
 import { setRoasterImage } from './roasterImages';
@@ -115,7 +116,10 @@ describe('fetching fills', () => {
   let db: DatabaseSync;
   let root: string;
   beforeEach(() => {
-    db = createDb(':memory:');
+    // The account db is attached to the real shared.db, where fills are written; reset both.
+    db = getDb();
+    db.exec('DELETE FROM coffees; DELETE FROM main.roaster_images; DELETE FROM main.gear_details; DELETE FROM main.image_copies');
+    getSharedDb().exec('DELETE FROM image_fills');
     root = mkdtempSync(join(tmpdir(), 'bt-images-'));
   });
   afterEach(() => rmSync(root, { recursive: true, force: true }));
@@ -129,7 +133,7 @@ describe('fetching fills', () => {
   it('computes, caches, then answers from the cache without fetching', async () => {
     const fetchBytes = ok(await solid(10, 10, '#123456'));
     expect(await fetchImageFill(db, 'https://img.example/f1.png', fetchBytes)).toBe('#123456');
-    expect(getImageFill(db, 'https://img.example/f1.png')).toBe('#123456');
+    expect(getImageFill(getSharedDb(), 'https://img.example/f1.png')).toBe('#123456');
     expect(await fetchImageFill(db, 'https://img.example/f1.png', fetchBytes)).toBe('#123456');
     expect(fetchBytes).toHaveBeenCalledTimes(1);
   });
@@ -142,8 +146,8 @@ describe('fetching fills', () => {
     await expect(fetchImageFill(db, 'https://img.example/f3.png', ok(Buffer.from('<html></html>')))).rejects.toThrow(
       new FillError("Couldn't read that as an image")
     );
-    expect(getImageFill(db, 'https://img.example/f2.png')).toBeNull();
-    expect(getImageFill(db, 'https://img.example/f3.png')).toBeNull();
+    expect(getImageFill(getSharedDb(), 'https://img.example/f2.png')).toBeNull();
+    expect(getImageFill(getSharedDb(), 'https://img.example/f3.png')).toBeNull();
   });
 
   it('missingFillUrls: displayed http(s) URLs with no fill, once each', () => {
@@ -152,7 +156,7 @@ describe('fetching fills', () => {
     createCoffee(db, input({ coffee_name: 'C', image_url: 'data:image/png;base64,AAAA' }));
     createCoffee(db, input({ coffee_name: 'D', image_url: 'https://img.example/done.png' }));
     setRoasterImage(db, 'Norml', 'https://img.example/logo.png');
-    setImageFill(db, 'https://img.example/done.png', '#000000');
+    setImageFill(getSharedDb(), 'https://img.example/done.png', '#000000');
     expect(missingFillUrls(db).sort()).toEqual(['https://img.example/bag.png', 'https://img.example/logo.png']);
   });
 
@@ -170,8 +174,8 @@ describe('fetching fills', () => {
     );
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     await queueFillMissing(db, fetchBytes, root);
-    expect(getImageFill(db, 'https://img.example/q-good.png')).toBe('#abcdef');
-    expect(getImageFill(db, 'https://img.example/q-bad.png')).toBeNull();
+    expect(getImageFill(getSharedDb(), 'https://img.example/q-good.png')).toBe('#abcdef');
+    expect(getImageFill(getSharedDb(), 'https://img.example/q-bad.png')).toBeNull();
     expect(log).toHaveBeenCalledTimes(1);
     await queueFillMissing(db, fetchBytes, root);
     expect(fetchBytes).toHaveBeenCalledTimes(2);
@@ -192,8 +196,24 @@ describe('fetching fills', () => {
     expect(queueFillMissing(db, fetchBytes, root)).toBe(run);
     release();
     await run;
-    expect(getImageFill(db, 'https://img.example/r-first.png')).toBe('#010203');
-    expect(getImageFill(db, 'https://img.example/r-second.png')).toBe('#010203');
+    expect(getImageFill(getSharedDb(), 'https://img.example/r-first.png')).toBe('#010203');
+    expect(getImageFill(getSharedDb(), 'https://img.example/r-second.png')).toBe('#010203');
+  });
+
+  it("a run in one account is not handed to another account's call", async () => {
+    const body = await solid(8, 8, '#010203');
+    const gate = new Promise<void>((r) => setTimeout(r, 20));
+    const fetchBytes = vi.fn(async () => { await gate; return { status: 200, body }; });
+    const dbA = createDb(':memory:'), dbB = createDb(':memory:');
+    createCoffee(dbA, input({ coffee_name: 'A', image_url: 'https://img.example/pa.png' }));
+    createCoffee(dbB, input({ coffee_name: 'B', image_url: 'https://img.example/pb.png' }));
+    const runA = withAccount(21, () => queueFillMissing(dbA, fetchBytes, join(root, 'a')));
+    const runB = withAccount(22, () => queueFillMissing(dbB, fetchBytes, join(root, 'b')));
+    expect(runB).not.toBe(runA);
+    await Promise.all([runA, runB]);
+    expect(readdirSync(join(root, 'a', 'coffees'))).toHaveLength(1);
+    expect(readdirSync(join(root, 'b', 'coffees'))).toHaveLength(1);
+    expect(fetchBytes).toHaveBeenCalledTimes(2); // each account's run read its own rows
   });
 
   it('stores a copy per kind with one download per URL', async () => {
@@ -204,18 +224,18 @@ describe('fetching fills', () => {
     const fetch = vi.fn(async () => ({ status: 200, body }));
     await queueFillMissing(db, fetch, root);
     expect(fetch).toHaveBeenCalledTimes(1);
-    expect(getImageFill(db, 'https://x/logo.png')).toBe('#6b4f3a');
+    expect(getImageFill(getSharedDb(), 'https://x/logo.png')).toBe('#6b4f3a');
     expect(readdirSync(join(root, 'coffees'))).toHaveLength(1);
     expect(readdirSync(join(root, 'roasters'))).toHaveLength(1);
   });
 
   it('a URL with a fill but no copy is fetched for its copy only', async () => {
     createCoffee(db, input({ coffee_name: 'F', image_url: 'https://x/bag.png' }));
-    setImageFill(db, 'https://x/bag.png', '#123456');
+    setImageFill(getSharedDb(), 'https://x/bag.png', '#123456');
     const fetch = vi.fn(async () => ({ status: 200, body: await solid(10, 10, '#ffffff') }));
     await queueFillMissing(db, fetch, root);
     expect(fetch).toHaveBeenCalledTimes(1);
-    expect(getImageFill(db, 'https://x/bag.png')).toBe('#123456'); // not recomputed
+    expect(getImageFill(getSharedDb(), 'https://x/bag.png')).toBe('#123456'); // not recomputed
     expect(readdirSync(join(root, 'coffees'))).toHaveLength(1);
   });
 

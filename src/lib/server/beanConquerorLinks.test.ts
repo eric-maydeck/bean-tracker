@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { DatabaseSync } from 'node:sqlite';
 import { createDb, applySchema } from './db';
-import { schema } from './schema';
+import { schema, sharedTablesSchema } from './schema';
 import { createCoffee, type NewCoffeeInput } from './coffees';
 import { importBeanConquerorData, getUnmatchedBeanConquerorBeans, countUnmatchedBeanConquerorBeans } from './beanconqueror';
 import { linkBeanConquerorBean, unlinkBeanConquerorBean, getLinkedBean, getLinkableCoffees, BeanLinkError, applyBeanConquerorPairs, PAIRS_MARKER } from './beanConquerorLinks';
@@ -68,6 +68,7 @@ describe('backfill (runs only when the column is added)', () => {
     expect(schema).toContain(COLUMN);
     const raw = new DatabaseSync(':memory:');
     raw.exec(schema.replace(COLUMN, ''));
+    raw.exec(sharedTablesSchema); // an old database still holds the tables that moved to shared.db
     return raw;
   }
   const coffeeRow = (raw: DatabaseSync, slug: string, name: string, roastDate: string | null) =>

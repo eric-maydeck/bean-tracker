@@ -21,6 +21,8 @@ describe('missingDocs', () => {
   });
   it('a "docs: none" line in the PR body opts out', () => {
     expect(missingDocs(['src/routes/coffees/+page.svelte'], guides, 'Fix\n\ndocs: none\n')).toEqual([]);
+    expect(missingDocs(['src/routes/coffees/+page.svelte'], guides, 'docs: none (bug fix, guide already right)')).toEqual([]);
+    expect(missingDocs(['src/routes/coffees/+page.svelte'], guides, 'docs: none - bug fix')).toEqual([]);
     expect(missingDocs(['src/routes/coffees/+page.svelte'], guides, 'docs: none needed? no')).toHaveLength(1);
   });
 });

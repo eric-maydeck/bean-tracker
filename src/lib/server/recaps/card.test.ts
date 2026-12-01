@@ -1,14 +1,12 @@
 import { describe, it, expect, beforeAll, vi } from 'vitest';
-import { existsSync, mkdtempSync, readdirSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import sharp from 'sharp';
+import { accountDir, withAccount } from '../db';
 import { localToday } from '#lib/server/localToday.ts';
 vi.mock('node:fs', async (orig) => { const a = await orig<typeof import('node:fs')>(); return { ...a, unlinkSync: vi.fn(a.unlinkSync) }; });
 import { cardFontSize, cardPng, cardSvg, cardsRoot, cachedCard, linePath, pickTicks, valueSizes } from './card';
 
-const dir = mkdtempSync(join(tmpdir(), 'card-'));
-process.env.DB_PATH = join(dir, 't.db');
 const cur = Number(localToday().slice(0, 4));
 
 describe('card', () => {
@@ -31,9 +29,13 @@ describe('card', () => {
     const { channels } = await sharp(png).stats();
     expect(channels[0].stdev).toBeGreaterThan(5);
   });
-  it('cardsRoot: next to the DB; :memory: falls back to data/', () => {
-    expect(cardsRoot('/x/y/a.db')).toBe('/x/y/recap-cards');
-    expect(cardsRoot(':memory:')).toBe('data/recap-cards');
+  it("cardsRoot: the current account's folder; two accounts' cards land in two folders", async () => {
+    expect(cardsRoot()).toBe(join(accountDir(1), 'recap-cards'));
+    const k = { year: 2023, slide: 'total', stamp: 'a' };
+    await withAccount(5, () => cachedCard(k, async () => Buffer.from('five')));
+    await withAccount(6, () => cachedCard(k, async () => Buffer.from('six')));
+    expect(readdirSync(join(accountDir(5), 'recap-cards'))).toEqual(['2023_total_a_v2.png']);
+    expect(readdirSync(join(accountDir(6), 'recap-cards'))).toEqual(['2023_total_a_v2.png']);
   });
   it('cachedCard: builds once per key; a new stamp replaces the old file', async () => {
     const make = vi.fn(async () => Buffer.from('png'));

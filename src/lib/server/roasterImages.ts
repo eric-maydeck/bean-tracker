@@ -3,9 +3,10 @@
 // so any value import added here needs an explicit .ts extension.
 import type { DatabaseSync } from 'node:sqlite';
 
+// Writes say main. (or hit the shared db directly): reads go through a view that shadows the table.
 export function setRoasterImage(db: DatabaseSync, roaster: string, url: string): void {
   db.prepare(
-    `INSERT INTO roaster_images (roaster, image_url) VALUES (?, ?)
+    `INSERT INTO main.roaster_images (roaster, image_url) VALUES (?, ?)
      ON CONFLICT(roaster) DO UPDATE SET image_url = excluded.image_url`
   ).run(roaster.trim(), url.trim());
 }

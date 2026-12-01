@@ -1,12 +1,12 @@
 import { describe, it, expect, afterEach } from 'vitest';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { createDb, applySchema, lastImportedAt, getHouseholdSize, setHouseholdSize, InvalidHouseholdSizeError, getBrewingZone, setBrewingZone, InvalidTimeZoneError, getDisplayZone, setDisplayZone, getDateFormat, setDateFormat, getDefaultCaffeine, setDefaultCaffeine, InvalidSettingError } from './db';
+import { openAccount, createDb, applySchema, bootBrewingZone, withAccount, getDb, recordDeploy, getLastDeployed, lastImportedAt, getHouseholdSize, setHouseholdSize, InvalidHouseholdSizeError, getBrewingZone, setBrewingZone, InvalidTimeZoneError, getDisplayZone, setDisplayZone, getDateFormat, setDateFormat, getDefaultCaffeine, setDefaultCaffeine, InvalidSettingError } from './db';
 import { canonicalZone } from '../displayZone';
 import { brewingZone, setBrewingZone as setProcessZone } from '../localDate';
-import { schema } from './schema';
+import { schema, sharedTablesSchema } from './schema';
 import { OWN_DATA_ONLY, OWN_DATA_SIMILAR } from '../gear';
 import { createSubscription, deleteSubscription } from './subscriptions';
 
@@ -37,15 +37,10 @@ describe('createDb', () => {
       'dismissed_structures',
       'gear_details',
       'image_copies',
-      'image_fills',
       'locked_drippers',
       'recipes',
-      'roast_levels',
       'roaster_images',
-      'roaster_recipes',
       'roaster_websites',
-      'search_usage',
-      'short_links',
       'slug_redirects',
       'subscriptions',
       'tool_kinds',
@@ -82,18 +77,20 @@ describe('fresh database', () => {
     const db = createDb(':memory:');
     const tables = (db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`).all() as { name: string }[]).map((r) => r.name);
     const filled = tables.filter((t) => (db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get() as { n: number }).n > 0).sort();
-    expect(filled).toEqual(['app_meta', 'roast_levels']);
+    expect(filled).toEqual(['app_meta']);
     const keys = (db.prepare(`SELECT key FROM app_meta ORDER BY key`).all() as { key: string }[]).map((r) => r.key);
-    expect(keys).toEqual(['brewing_time_zone', 'fresh_db', 'last_deployed']);
+    expect(keys).toEqual(['fresh_db']); // the zone is stored when an account first opens, the deploy stamp lives in shared.db
   });
 
   it('a second boot still skips the owner fixes; a legacy db (no fresh_db) runs them', () => {
     const dir = mkdtempSync(join(tmpdir(), 'fresh-'));
     try {
       const file = join(dir, 't.db');
-      createDb(file).close();
+      const old = createDb(file);
+      old.exec(sharedTablesSchema); // a database from before the split holds these tables itself
+      old.close();
       const again = createDb(file);
-      expect((again.prepare(`SELECT COUNT(*) AS n FROM app_meta`).get() as { n: number }).n).toBe(3);
+      expect((again.prepare(`SELECT COUNT(*) AS n FROM app_meta`).get() as { n: number }).n).toBe(1);
       again.exec(`DELETE FROM app_meta WHERE key = 'fresh_db'`);
       again.close();
       const legacy = createDb(file);
@@ -142,6 +139,7 @@ describe('legacy data migration', () => {
 
   it('adds coffees.subscription_id to an older DB, null by default', () => {
     const db = new DatabaseSync(':memory:');
+    db.exec(sharedTablesSchema);
     // the current coffees table minus the new column
     db.exec(schema.match(/CREATE TABLE IF NOT EXISTS coffees \([\s\S]*?\n\);/)![0].replace(/.*subscription_id.*\n/, ''));
     db.exec(`INSERT INTO coffees (roaster, coffee_name, slug, created_at, updated_at) VALUES ('R', 'C', 'r-c', '2026-01-01', '2026-01-01')`);
@@ -153,6 +151,7 @@ describe('legacy data migration', () => {
 
   it('adds beanconqueror_grinders.has_adjustable_speed to an older DB, 0 by default', () => {
     const db = new DatabaseSync(':memory:');
+    db.exec(sharedTablesSchema);
     db.exec(schema.match(/CREATE TABLE IF NOT EXISTS beanconqueror_grinders \([\s\S]*?\n\);/)![0].replace(/,\n.*has_adjustable_speed.*/, ''));
     db.exec(`INSERT INTO beanconqueror_grinders (id, name, imported_at) VALUES ('g1', 'G', '2026-01-01')`);
     applySchema(db);
@@ -194,6 +193,7 @@ describe('legacy data migration', () => {
     // already had it (it's an original schema field, never added via
     // ensureColumn) — unlike this test's other omitted columns.
     const raw = new DatabaseSync(':memory:');
+    raw.exec(sharedTablesSchema);
     raw.exec(`
       CREATE TABLE coffees (
         id INTEGER PRIMARY KEY,
@@ -248,6 +248,8 @@ describe('legacy data migration', () => {
 
   it('marks only S&W Teddy\'s Terror as a blend when the column is added, once', () => {
     const raw = new DatabaseSync(':memory:');
+    raw.exec(sharedTablesSchema);
+    raw.exec(sharedTablesSchema);
     raw.exec(`CREATE TABLE coffees (id INTEGER PRIMARY KEY, roaster TEXT NOT NULL, coffee_name TEXT NOT NULL,
       origin TEXT, processing TEXT, roast_date TEXT, slug TEXT, status TEXT NOT NULL DEFAULT 'backlog',
       drank INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`);
@@ -269,6 +271,7 @@ describe('legacy data migration', () => {
 
   it('adds the product_url column to a pre-existing coffees table', () => {
     const raw = new DatabaseSync(':memory:');
+    raw.exec(sharedTablesSchema);
     // processing is included (unlike the brief's original snippet) because
     // applySchema's decaf backfill unconditionally references it — see the
     // decaf backfill test above, which needs it for the same reason.
@@ -349,6 +352,7 @@ describe('image fill recompute', () => {
     try {
       const file = join(dir, 'test.db');
       const first = createDb(file);
+      first.exec(sharedTablesSchema); // a database from before the split holds these tables itself
       first.prepare(`INSERT INTO image_fills (url, fill) VALUES ('https://a/x.png', '#000000')`).run();
       // Simulate a DB from before the marker existed.
       first.prepare(`DELETE FROM app_meta WHERE key IN ('image_fills_recompute_2026_10_06', 'fresh_db')`).run();
@@ -369,6 +373,7 @@ describe('image fill recompute', () => {
 describe('Bean Conqueror JSON import schema', () => {
   it('upgrades a pre-JSON-import database: waters table, new brew columns, UUID indexes', () => {
     const db = new DatabaseSync(':memory:');
+    db.exec(sharedTablesSchema); // an old database still holds the tables that moved to shared.db
     db.exec(`PRAGMA foreign_keys = ON`);
     // The brews table and identity index exactly as prod had them before this change.
     db.exec(`
@@ -405,7 +410,8 @@ describe('Bean Conqueror JSON import schema', () => {
 
 describe('image_copies gear kind', () => {
   it('rebuilds an older table (CHECK without gear) keeping its rows', () => {
-    const db = createDb(':memory:');
+    const db = new DatabaseSync(':memory:'); // bare: applySchema's rebuild runs before the temp views exist
+    db.exec(schema + sharedTablesSchema);
     db.exec(`DROP TABLE image_copies; CREATE TABLE image_copies (url TEXT NOT NULL,
       kind TEXT NOT NULL CHECK (kind IN ('coffees', 'roasters')), file TEXT NOT NULL, PRIMARY KEY (url, kind));
       INSERT INTO image_copies VALUES ('u', 'coffees', 'f.webp')`);
@@ -417,7 +423,8 @@ describe('image_copies gear kind', () => {
 
 describe('gear_details kind CHECK removal', () => {
   it('accepts a new kind, and rebuilds an older CHECK table keeping its rows', () => {
-    const db = createDb(':memory:');
+    const db = new DatabaseSync(':memory:'); // bare: applySchema's rebuild runs before the temp views exist
+    db.exec(schema + sharedTablesSchema);
     const ins = `INSERT INTO gear_details (kind, name, created_at, updated_at) VALUES (?, ?, 'x', 'x')`;
     db.prepare(ins).run('accessory', 'Scale');
     db.exec(`DROP TABLE gear_details; CREATE TABLE gear_details (kind TEXT NOT NULL CHECK (kind IN ('dripper', 'grinder', 'filter')),
@@ -432,7 +439,7 @@ describe('gear_details kind CHECK removal', () => {
 
 describe('ownData gear migration', () => {
   const seed = (db: ReturnType<typeof createDb>) => {
-    const ins = db.prepare(`INSERT INTO gear_details (kind, name, fields, created_at, updated_at) VALUES (?, ?, ?, 'x', 'x')`);
+    const ins = db.prepare(`INSERT INTO main.gear_details (kind, name, fields, created_at, updated_at) VALUES (?, ?, ?, 'x', 'x')`);
     ins.run('dripper', 'Graycano', '{"shape":"Conical"}');
     ins.run('filter', 'Sibarist Fast', '{}');
     ins.run('dripper', 'Other', '{}');
@@ -447,6 +454,7 @@ describe('ownData gear migration', () => {
     const path = join(dir, 't.db');
     const db = createDb(path); // no rows yet: marker set, nothing thrown
     seed(db);
+    db.exec(sharedTablesSchema); // a database from before the split holds these tables itself
     db.exec(`DELETE FROM app_meta WHERE key IN ('brew_now_own_data_2026_10c', 'fresh_db')`);
     db.close();
     const db2 = createDb(path);
@@ -455,7 +463,7 @@ describe('ownData gear migration', () => {
     expect(fields(db2, 'dripper', 'Other')).toEqual({});
     expect(fields(db2, 'dripper', 'Old own')).toEqual({ ownData: OWN_DATA_ONLY }); // earlier wording carried over
     expect(fields(db2, 'filter', 'Old similar')).toEqual({ ownData: OWN_DATA_SIMILAR });
-    db2.prepare(`UPDATE gear_details SET fields = '{}' WHERE name = 'Graycano'`).run();
+    db2.prepare(`UPDATE main.gear_details SET fields = '{}' WHERE name = 'Graycano'`).run();
     db2.close();
     expect(fields(createDb(path), 'dripper', 'Graycano')).toEqual({});
     rmSync(dir, { recursive: true });
@@ -465,6 +473,7 @@ describe('ownData gear migration', () => {
 describe('createDb origin columns', () => {
   it('createDb adds the columns to an existing DB', () => {
     const raw = new DatabaseSync(':memory:');
+    raw.exec(sharedTablesSchema);
     raw.exec(`CREATE TABLE coffees (id INTEGER PRIMARY KEY, roaster TEXT NOT NULL, coffee_name TEXT NOT NULL,
       processing TEXT, roast_date TEXT, slug TEXT, status TEXT NOT NULL DEFAULT 'backlog', drank INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`);
@@ -495,10 +504,12 @@ describe('brewing zone', () => {
       first.close();
       setProcessZone('UTC');
       const again = createDb(join(dir, 'a.db'));
+      bootBrewingZone(again);
       expect(getBrewingZone(again)).toBe('America/Denver');
-      expect(brewingZone()).toBe('America/Denver');
       setBrewingZone(again, 'Asia/Tokyo');
-      expect(getBrewingZone(createDb(join(dir, 'a.db')))).toBe('Asia/Tokyo'); // a set zone is not overwritten
+      const third = createDb(join(dir, 'a.db'));
+      bootBrewingZone(third);
+      expect(getBrewingZone(third)).toBe('Asia/Tokyo'); // a set zone is not overwritten
       again.close();
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
@@ -506,10 +517,12 @@ describe('brewing zone', () => {
     const dir = mkdtempSync(join(tmpdir(), 'zone-'));
     try {
       const first = createDb(join(dir, 'b.db'));
+      bootBrewingZone(first);
       expect(getBrewingZone(first)).toBe('UTC');
       first.prepare(`INSERT INTO coffees (roaster, coffee_name, slug, created_at, updated_at) VALUES ('R', 'C', 'c', 'x', 'x')`).run();
       first.close();
       const again = createDb(join(dir, 'b.db'));
+      bootBrewingZone(again);
       expect(getBrewingZone(again)).toBe('UTC');
       again.close();
     } finally { rmSync(dir, { recursive: true, force: true }); }
@@ -561,5 +574,79 @@ describe('date format and default caffeine', () => {
     expect(() => setDefaultCaffeine(db, 'zz')).toThrow(InvalidSettingError);
     db.prepare(`UPDATE app_meta SET value = 'zz' WHERE key IN ('date_format', 'default_caffeine')`).run();
     expect([getDateFormat(db), getDefaultCaffeine(db)]).toEqual(['iso12', 'caffeinated']);
+  });
+});
+
+describe('per-account zone and deploy stamp', () => {
+  it('concurrent accounts each see their own zone; setBrewingZone changes only the current one', async () => {
+    withAccount(41, () => setBrewingZone(getDb(), 'UTC'));
+    withAccount(42, () => setBrewingZone(getDb(), 'America/Denver'));
+    const tick = () => new Promise((r) => setTimeout(r, 5));
+    const zoneAfterTick = async () => { await tick(); return brewingZone(); };
+    expect(await Promise.all([withAccount(41, zoneAfterTick), withAccount(42, zoneAfterTick)])).toEqual(['UTC', 'America/Denver']);
+    withAccount(41, () => setBrewingZone(getDb(), 'Europe/Paris'));
+    expect(withAccount(41, () => brewingZone())).toBe('Europe/Paris');
+    expect(withAccount(42, () => brewingZone())).toBe('America/Denver');
+    expect(brewingZone()).toBe('America/Denver'); // outside any request: the process zone, untouched
+  });
+
+  it('createDb writes no deploy stamp; recordDeploy stamps shared.db', () => {
+    const db = createDb(':memory:');
+    expect(db.prepare(`SELECT 1 FROM app_meta WHERE key = 'last_deployed'`).get()).toBeUndefined();
+    recordDeploy();
+    expect(getLastDeployed()).toMatch(/^\d{4}-\d\d-\d\dT/);
+  });
+});
+
+describe('openAccount on an unmoved data dir', () => {
+  it('refuses while bean-tracker.db still exists, so a script cannot create a second layout', async () => {
+    const { resetSharedDbForTests } = await import('./sharedDb');
+    const prev = process.env.DATA_DIR;
+    const dir = mkdtempSync(join(tmpdir(), 'bt-unmoved-'));
+    process.env.DATA_DIR = dir;
+    resetSharedDbForTests();
+    try {
+      writeFileSync(join(dir, 'bean-tracker.db'), '');
+      expect(() => openAccount(987654)).toThrow(/not moved yet/);
+    } finally {
+      resetSharedDbForTests();
+      process.env.DATA_DIR = prev;
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('openAccount on a non-owner legacy-style file', () => {
+  it('applies pending website fixes to its own main without touching the placeholder store', async () => {
+    const { accountDir } = await import('./db');
+    const { mkdirSync } = await import('node:fs');
+    mkdirSync(accountDir(77), { recursive: true });
+    const path = join(accountDir(77), 'account.db');
+    const d = createDb(path);
+    d.exec(`INSERT INTO coffees (roaster, coffee_name, slug, origin, roast_level, processing, amount_g, cost, roast_date, status, created_at, updated_at)
+      VALUES ('Z', 'Z', 'z', 'x', 'Light', 'Washed', 1, 1, '2026-01-01', 'resting', 0, 0)`);
+    d.exec(`DELETE FROM app_meta WHERE key = 'fresh_db'; CREATE TABLE IF NOT EXISTS image_fills (url TEXT PRIMARY KEY, fill TEXT NOT NULL)`); // a legacy file still has it
+    d.close();
+    const e = openAccount(77);
+    expect((e.db.prepare(`SELECT COUNT(*) AS n FROM main.roaster_websites`).get() as { n: number }).n).toBeGreaterThan(0);
+  });
+});
+
+describe('override views name their columns', () => {
+  it('a main table with a different column order still unions with the shared rows correctly', async () => {
+    const { accountDir } = await import('./db');
+    const { getSharedDb } = await import('./sharedDb');
+    const { mkdirSync } = await import('node:fs');
+    mkdirSync(accountDir(78), { recursive: true });
+    const path = join(accountDir(78), 'account.db');
+    const pre = new DatabaseSync(path);
+    pre.exec(`CREATE TABLE gear_details (updated_at TEXT NOT NULL, created_at TEXT NOT NULL, image_url TEXT, fields TEXT NOT NULL DEFAULT '{}',
+      name TEXT NOT NULL, kind TEXT NOT NULL, PRIMARY KEY (kind, name));
+      CREATE TABLE app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL); INSERT INTO app_meta VALUES ('fresh_db', 'x');`);
+    pre.close();
+    getSharedDb().exec(`INSERT OR REPLACE INTO gear_details (kind, name, fields, image_url, created_at, updated_at) VALUES ('dripper', 'ordertest', '{}', NULL, 'c', 'u')`);
+    const db = createDb(path);
+    expect(db.prepare(`SELECT kind, name, created_at, updated_at FROM gear_details WHERE name = 'ordertest'`).get()).toMatchObject({ kind: 'dripper', created_at: 'c', updated_at: 'u' });
+    getSharedDb().exec(`DELETE FROM gear_details WHERE name = 'ordertest'`);
   });
 });

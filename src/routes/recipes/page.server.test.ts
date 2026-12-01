@@ -1,8 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 
-// Own in-memory DB for this file (getDb is a DB_PATH-keyed singleton).
-process.env.DB_PATH = ':memory:';
+// Own in-memory DB for this file (getDb is a per-account connection).
 
 import { getDb } from '#lib/server/db.ts';
 import { compactFlow } from '#lib/server/bcFlow.ts';

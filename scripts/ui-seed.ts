@@ -1,8 +1,10 @@
-// Builds the throwaway DB the UI layout checks run against. Never real data:
-// it refuses any path outside .ui-test/. Usage: npx vite-node --config scripts/vite-node.config.mjs scripts/ui-seed.ts .ui-test/main/ui.db
+// Builds the throwaway data dir (shared.db plus the owner's account.db) the UI layout checks run against. Never real data:
+// it refuses any path outside .ui-test/. The owner comes from ADMIN_PASSWORD_HASH and OWNER_USERNAME (getSharedDb creates it).
+// Usage: npx vite-node --config scripts/vite-node.config.mjs scripts/ui-seed.ts .ui-test/main
 import { rmSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
-import { createDb, setBrewingZone } from '../src/lib/server/db.ts';
+import { getDb, setBrewingZone, withOwner } from '../src/lib/server/db.ts';
+import { getSharedDb } from '../src/lib/server/sharedDb.ts';
 import { createCoffee, type NewCoffeeInput } from '../src/lib/server/coffees.ts';
 import { setUserKv } from '../src/lib/server/userKv.ts';
 import { DEFAULT_RULES } from '../src/lib/pick/rules.ts';
@@ -20,7 +22,8 @@ if (!resolve(path).startsWith(resolve('.ui-test') + sep)) {
   console.error('ui-seed: path must be under .ui-test/ (got "' + path + '")');
   process.exit(1);
 }
-for (const p of [path, `${path}-wal`, `${path}-shm`]) rmSync(p, { force: true });
+rmSync(path, { recursive: true, force: true });
+process.env.DATA_DIR = path;
 rmSync('.ui-test/screenshots', { recursive: true, force: true });
 mkdirSync('.ui-test', { recursive: true });
 
@@ -36,7 +39,8 @@ const daysAgo = (n: number) => isoDaysAgo(n).slice(0, 10);
 const LONG_ROASTER = 'The Extraordinarily Long-Named Specialty Roasting Collective of Portland';
 const LONG_NAME = 'Finca El Paraíso Lychee Double Anaerobic Thermal Shock Gesha Lot 42 Competition Reserve';
 
-const db = createDb(path);
+withOwner(() => {
+const db = getDb();
 setBrewingZone(db, 'America/Denver'); // the states were drawn in America/Denver; the seed's dates assume it
 
 function coffee(over: Partial<NewCoffeeInput> & Pick<NewCoffeeInput, 'roaster' | 'coffee_name'>) {
@@ -68,7 +72,7 @@ const frozen = coffee({ roaster: 'Moonwake', coffee_name: 'Ethiopia Bensa Bombe'
   frozen_start_date: daysAgo(30) });
 // Moonwake has no image of its own: its cards show only the roaster default.
 // A data: URI so the check never needs the network.
-setRoasterImage(db, 'Moonwake', 'data:image/svg+xml,' + encodeURIComponent(
+setRoasterImage(getSharedDb(), 'Moonwake', 'data:image/svg+xml,' + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="#6b4f3a"/></svg>'));
 coffee({ roaster: 'Hydrangea', coffee_name: 'Colombia Pink Bourbon', status: 'archive', roast_date: daysAgo(90) });
 const linked = coffee({ roaster: 'The Picky Chemist', coffee_name: 'El Dorado Double Ferment Gesha', status: 'open',
@@ -79,7 +83,7 @@ const WIDE = 'data:image/svg+xml,' + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="40"><rect width="160" height="40" fill="#f2c14e"/></svg>');
 const wide = coffee({ roaster: 'Flower Child', coffee_name: 'Rwanda Gitega Natural', roast_date: daysAgo(9), image_url: WIDE,
   image_source_url: 'https://www.shop.flowerchildcoffee.com/products/rwanda-gitega-natural' });
-db.prepare(`INSERT INTO image_fills (url, fill) VALUES (?, ?)`).run(WIDE, '#f2c14e');
+getSharedDb().prepare(`INSERT INTO image_fills (url, fill) VALUES (?, ?)`).run(WIDE, '#f2c14e');
 // Open + linked, so "grams left" shows: "2kg (2kg left)", "999g (999g left)", "1.5kg (1.2kg left)".
 const GRAMS_NAMES = {
   big: 'Ethiopia Guji Hambela Natural Bulk Bag',
@@ -284,8 +288,9 @@ const priorYear = Number(daysAgo(0).slice(0, 4)) - 1;
 // with a 2-line name and no rated brew (one unrated brew on the unlinked decaf bean, so no coffee page's brew count moves).
 const GEAR_IMG = 'data:image/svg+xml,' + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="40"><rect width="160" height="40" fill="#7fb7a4"/></svg>');
-db.prepare(`INSERT INTO image_fills (url, fill) VALUES (?, ?)`).run(GEAR_IMG, '#7fb7a4');
-const gearRow = db.prepare(`INSERT INTO gear_details (kind, name, fields, image_url, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`);
+getSharedDb().prepare(`INSERT INTO image_fills (url, fill) VALUES (?, ?)`).run(GEAR_IMG, '#7fb7a4');
+// Owner curation (roaster images, gear details) lives in shared.db, where the app's owner writes go (curationDb).
+const gearRow = getSharedDb().prepare(`INSERT INTO main.gear_details (kind, name, fields, image_url, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`);
 gearRow.run('dripper', 'V60', JSON.stringify({ brand: 'Hario', model: 'V60-02', cost: 24, website: 'https://www.hario.com/v60', shape: 'Conical',
   coneAngle: 60, material: 'Ceramic' }), GEAR_IMG, '2026-09-01T12:00:00.000Z', '2026-10-10T12:00:00.000Z');
 gearRow.run('grinder', 'ZP6 Special', JSON.stringify({ brand: 'Timemore', burrSize: 64 }), null, '2026-09-02T12:00:00.000Z', '2026-09-02T12:00:00.000Z');
@@ -394,7 +399,7 @@ const bnNew = coffee({ roaster: 'Nobody Brewed Roasters', coffee_name: 'Brew See
 db.prepare(`UPDATE coffees SET producer = ?, farm = ?, variety = ?, region = ?, elevation = ?, harvest_time = ?, certification = ?, tasting_notes = ?, bean_base_id = ? WHERE id = ?`).run(
   'Ana Maria Gutierrez', 'Finca La Esperanza de los Altos de Huila, Cooperativa Norte', 'SL28, SL34', 'Nyeri', '1,900 - 2,100 masl', 'Nov 2025', 'Organic', 'Peach, Jasmine, Black Tea, A Long Run Of Tasting Notes That Must Wrap Inside Its Stat', 'bb1', bnNew.id);
 // A stored roaster recipe (long unbroken title and snippet) for the never-brewed roaster.
-db.prepare(`INSERT INTO roaster_recipes (roaster, url, title, snippet, searched_at) VALUES (?, ?, ?, ?, ?)`).run(
+getSharedDb().prepare(`INSERT INTO roaster_recipes (roaster, url, title, snippet, searched_at) VALUES (?, ?, ?, ?, ?)`).run(
   'Nobody Brewed Roasters', 'https://example.com/brew-guide', 'Brew guide: ' + 'Pour-over-recipe-with-a-very-long-title-'.repeat(3),
   '15 g coffee to 250 g water at 93 C. ' + 'Pour in three stages, then swirl and let it drain. '.repeat(5).slice(0, 240), now);
 
@@ -433,4 +438,5 @@ writeFileSync('.ui-test/seed.json', JSON.stringify({
   names: { long: LONG_NAME, everyAction: 'Ethiopia Bensa Bombe', ...GRAMS_NAMES }
 }));
 db.close();
+});
 console.log(`ui-seed: wrote ${path}`);
