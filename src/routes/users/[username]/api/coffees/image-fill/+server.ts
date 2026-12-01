@@ -1,6 +1,6 @@
 import type { RequestHandler } from './$types';
 import { getDb } from '#lib/server/db.ts';
-import { requireAdmin } from '#lib/server/auth.ts';
+import { requireOwner } from '#lib/server/auth.ts';
 import { FillError } from '#lib/server/productFetch.ts';
 import { fetchImageFill } from '#lib/server/imageFills.ts';
 
@@ -8,7 +8,7 @@ import { fetchImageFill } from '#lib/server/imageFills.ts';
 // fetched and computed now). POST like fill-from-url, so SvelteKit's CSRF
 // check covers it: the server fetches a URL of the caller's choosing.
 export const POST: RequestHandler = async ({ request, locals }) => {
-  requireAdmin(locals);
+  requireOwner(locals);
   const body = (await request.json().catch(() => null)) as { url?: unknown } | null;
   const url = typeof body?.url === 'string' ? body.url.trim() : '';
   if (!url) return Response.json({ error: 'No image URL' }, { status: 400 });

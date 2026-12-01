@@ -14,11 +14,11 @@ import { actions, load, _loadRecipes } from './+page.server';
 
 const flow = compactFlow(JSON.parse(readFileSync(new URL('../../../../lib/server/fixtures/bcflow/bbs.json', import.meta.url), 'utf8')))!;
 const uuid = (i: number) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`;
-const event = (isAdmin: boolean, query = '', fields: Record<string, string> = {}) => {
+const event = (canEdit: boolean, query = '', fields: Record<string, string> = {}) => {
   const body = new FormData();
   for (const [k, v] of Object.entries(fields)) body.set(k, v);
   return {
-    locals: { isAdmin },
+    locals: { canEdit },
     url: new URL(`https://beans.example/recipes${query}`),
     request: new Request('http://localhost/recipes', { method: 'POST', body })
   } as never;
@@ -237,7 +237,7 @@ describe('recipes page', () => {
         body.append('word', w);
         body.append('agitation', a);
       }
-      return { locals: { isAdmin: true }, request: new Request('http://localhost/recipes', { method: 'POST', body }) } as never;
+      return { locals: { canEdit: true }, request: new Request('http://localhost/recipes', { method: 'POST', body }) } as never;
     };
     it('stores a valid list and load returns it', async () => {
       await actions.saveNoteWords(post([['fast', 'high'], ['gentle', 'medium']]));

@@ -4,13 +4,13 @@ import { POST } from './+server';
 // The server fetches pages of the caller's choosing here (like fill-from-url),
 // so it must never be reachable anonymously; bad input is refused before any
 // DB read or fetch.
-const call = (body: unknown, isAdmin = true) =>
+const call = (body: unknown, canEdit = true) =>
   POST({
     request: new Request('http://localhost/api/coffees/image-suggest', {
       method: 'POST',
       body: body === undefined ? undefined : JSON.stringify(body)
     }),
-    locals: { isAdmin }
+    locals: { canEdit }
   } as Parameters<typeof POST>[0]);
 
 describe('POST /api/coffees/image-suggest', () => {

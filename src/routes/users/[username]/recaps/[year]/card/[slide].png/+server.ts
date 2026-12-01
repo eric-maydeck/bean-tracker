@@ -15,7 +15,7 @@ export const GET: RequestHandler = async ({ params, url, locals }) => {
   const db = getDb();
   const today = localToday();
   const state = parseRecapUrl(url.searchParams);
-  const preview = !!(state.preview && locals.isAdmin && year === Number(today.slice(0, 4)));
+  const preview = !!(state.preview && locals.canSeePrivate && year === Number(today.slice(0, 4)));
   if (!preview && today < `${year + 1}-01-01`) error(404, 'Not found');
   if (!SLIDE_ID.test(params.slide) || !isKnownSlide(params.slide)) error(404, 'Not found'); // before any recap is built
   // The cache is checked before the recap is built: a file exists only for a slide that was valid at this stamp, and a public request never reads the preview ('p') stamp.

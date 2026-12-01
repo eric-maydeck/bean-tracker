@@ -802,7 +802,7 @@
 <span id="ratings-help-all" hidden>{RATINGS_HELP.all}</span>
 <span id="dial-help-dialed" hidden>{DIAL_HELP.dialed}</span>
 <span id="dial-help-all" hidden>{DIAL_HELP.all}</span>
-{#if peopleOn}<div class="mode-tip" id="tip-people" popover onbeforetoggle={placeTip}><TipBody tip={{ title: 'People', lines: [`Per person: ${PEOPLE_HELP.person}`, `Household: ${PEOPLE_HELP.household}`] }} />{#if data.isAdmin}<a class="tip-link people-tip-link" href="/account#household">Set it on Account</a>{/if}</div>
+{#if peopleOn}<div class="mode-tip" id="tip-people" popover onbeforetoggle={placeTip}><TipBody tip={{ title: 'People', lines: [`Per person: ${PEOPLE_HELP.person}`, `Household: ${PEOPLE_HELP.household}`] }} />{#if data.canEdit}<a class="tip-link people-tip-link" href="/account#household">Set it on Account</a>{/if}</div>
 <span id="people-help-household" hidden>{PEOPLE_HELP.household}</span>
 <span id="people-help-person" hidden>{PEOPLE_HELP.person}</span>{/if}
 
@@ -965,7 +965,7 @@
     {#snippet tiles()}{@render panel('On the shelf', ONHAND, { ...data.onHand!.tiles, oldest: data.onHand!.tiles.oldest?.days ?? null, newest: data.onHand!.tiles.newest?.days ?? null }, null)}{/snippet}
   </OnHand>
 {:else if s.tab === 'recaps' && data.recaps}
-  <Recaps tiles={data.recaps} admin={data.isAdmin} period={data.recapsTab ? span(data.period) : null} />
+  <Recaps tiles={data.recaps} admin={data.canSeePrivate} period={data.recapsTab ? span(data.period) : null} />
 {:else if s.tab === 'spend' && data.spend}
   <Spend t={data.spend} {choose} {placeTip} spendView={s.spendView} spendSeries={s.spendSeries} rcSort={s.rcSort} rcDir={s.rcDir} rcTop={s.rcTop} {compareLabel} {compareDates} {link}>
     {#snippet tiles()}{@render panel('Spending', SPEND, data.spend!.tiles, data.spend!.deltas)}{/snippet}

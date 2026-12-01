@@ -150,7 +150,7 @@
 
 {#snippet roasterRecipe()}
   {@const rr = data.roasterRecipe}
-  {#if rr || data.isAdmin}
+  {#if rr || data.canEdit}
     <section class="bn-card rr" aria-labelledby="roasters-recipe-text">
       <HeadingAnchor id="roasters-recipe">Roaster's recipe</HeadingAnchor>
       {#if rr?.url}
@@ -167,7 +167,7 @@
         <p class="none">Nothing found {data.roasterHost ? `on ${c.roaster}'s site` : `for ${c.roaster}`}</p>
         <p class="rr-meta"><span>Searched {formatDate(rr.searchedAt)}</span></p>
       {/if}
-      {#if data.isAdmin}
+      {#if data.canEdit}
         <form method="POST" action="?/findRecipe" use:enhance={() => async ({ update }) => { await update({ reset: false, navigate: false }); }}>
           <button type="submit" class="button">{rr ? 'Search again' : 'Find roaster recipe'}</button>
           {#if recipeError}<span role="alert">{recipeError}</span>{/if}
@@ -205,7 +205,7 @@
         <div class="pk2-chips" role="group" aria-labelledby="pk-{p.key}">
           {#if p.key === 'recipe' && !sp.chips.length && !sp.rest.length}
             <span class="none pk2-none">{data.recipes.length ? 'No saved recipe for this dripper yet' : 'No saved recipes yet'}</span>
-            {#if data.isAdmin}<a href="/recipes">Add a recipe</a>{/if}
+            {#if data.canEdit}<a href="/recipes">Add a recipe</a>{/if}
           {/if}
           {#each sp.chips as o (o)}
             <button type="button" class="pk2-chip" aria-pressed={o === p.cur} onclick={() => { menu = null; go(pick(p.key, o)); }}>{nameOf(p.key, o)}</button>
@@ -337,7 +337,7 @@
         </div>
       </FloatTip>
     {/if}
-    {#if data.isAdmin}
+    {#if data.canEdit}
       <form class="mark" method="POST" action="?/brewThis" bind:this={brewForm} use:enhance={() => { submitting = true; return async ({ result, update }) => { try { await update({ reset: false, navigate: false }); if (result.type === 'success') { const id = (result.data as { markId?: number } | undefined)?.markId; showToast('Marked. Your next BQ brew of this coffee will be compared.', id === undefined ? {} : { undo: () => post('deleteMark', { id: String(id) }) }); } } finally { submitting = false; } }; }}>
         {#each ['grinder', 'dripper', 'filter'] as const as k (k)}{#if data.gear[k]}<input type="hidden" name={k} value={data.gear[k]} />{/if}{/each}
         {#if data.recipe}<input type="hidden" name="recipe" value={data.recipe.slug} />{/if}
@@ -385,7 +385,7 @@
           <li>
             <span class="date">{formatDate(m.markedLocal)}</span>
             {#if m.status === 'pending'}<span class="badge badge-neutral">Waiting for your next BQ brew</span>
-              {#if data.isAdmin}
+              {#if data.canEdit}
                 <form method="POST" action="?/deleteMark" use:enhance={() => async ({ result, update }) => { await update({ reset: false, navigate: false }); if (result.type === 'success') showToast('Brew mark canceled.'); }}>
                   <input type="hidden" name="id" value={m.id} /><button type="submit" class="button button-ghost">Cancel</button>
                 </form>

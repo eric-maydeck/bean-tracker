@@ -10,7 +10,7 @@ import { getRoasterImages } from '#lib/server/roasterImages.ts';
 import { getRoastLevels } from '#lib/server/roastLevels.ts';
 import { buildShareUrl } from '#lib/beanConquerorShare.ts';
 import { withComputedFields } from '#lib/server/urgency.ts';
-import { requireAdmin } from '#lib/server/auth.ts';
+import { requireOwner } from '#lib/server/auth.ts';
 import { handleCoffeeCreate } from '#lib/server/coffeeFormActions.ts';
 import { queueFillMissing } from '#lib/server/imageFills.ts';
 import { getLinkedBean, unlinkBeanConquerorBean } from '#lib/server/beanConquerorLinks.ts';
@@ -51,22 +51,22 @@ export const load: PageServerLoad = ({ params, url, setHeaders, locals }) => {
     like: like && { ...like, place: `${ordinal(like.rank)} of ${like.of}` },
     noLike: r && !('like' in r) ? r : null,
     likeView,
-    restHistory: locals.isAdmin ? getFillHistory(db) : [],
-    subscriptions: locals.isAdmin ? getSubscriptionOptions(db) : [],
+    restHistory: locals.canEdit ? getFillHistory(db) : [],
+    subscriptions: locals.canEdit ? getSubscriptionOptions(db) : [],
     subscription: subscriptionOf(db, coffee.subscription_id)
   };
 };
 
 export const actions: Actions = {
   create: async ({ request, locals }) => {
-    requireAdmin(locals);
+    requireOwner(locals);
     const db = getDb();
     const result = handleCoffeeCreate(db, await request.formData());
     void queueFillMissing(db); // a new image → its backdrop fill, in the background
     return result;
   },
   unlinkBeanConqueror: async ({ params, locals }) => {
-    requireAdmin(locals);
+    requireOwner(locals);
     const db = getDb();
     const coffee = getCoffeeBySlug(db, params.slug);
     if (!coffee || !unlinkBeanConquerorBean(db, coffee.id)) {

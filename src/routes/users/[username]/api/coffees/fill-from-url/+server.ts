@@ -1,6 +1,6 @@
 import type { RequestHandler } from './$types';
 import { getDb } from '#lib/server/db.ts';
-import { requireAdmin } from '#lib/server/auth.ts';
+import { requireOwner } from '#lib/server/auth.ts';
 import { getDistinctFieldValues, getFillHistory } from '#lib/server/coffees.ts';
 import { getRoastLevels } from '#lib/server/roastLevels.ts';
 import { fetchProductData, getUsdRates, FillError } from '#lib/server/productFetch.ts';
@@ -14,7 +14,7 @@ const NO_PAGE: ProductData = {
 };
 
 export const POST: RequestHandler = async ({ request, locals }) => {
-  requireAdmin(locals);
+  requireOwner(locals);
   const body = (await request.json().catch(() => null)) as { url?: unknown } | null;
   const url = typeof body?.url === 'string' ? body.url.trim() : '';
   if (!url) return Response.json({ error: 'Paste a product page URL first' }, { status: 400 });

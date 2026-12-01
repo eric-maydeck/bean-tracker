@@ -1,6 +1,6 @@
 import type { RequestHandler } from './$types';
 import { getDb } from '#lib/server/db.ts';
-import { requireAdmin } from '#lib/server/auth.ts';
+import { requireOwner } from '#lib/server/auth.ts';
 import { getDistinctFieldValues } from '#lib/server/coffees.ts';
 import { getRoastLevels } from '#lib/server/roastLevels.ts';
 import { searchBeanBase } from '#lib/server/beanBase.ts';
@@ -11,7 +11,7 @@ const MAX = 200;
 const EMPTY_FILL: FillSuccess = { fields: {}, variants: [], selected: null, notes: [], restNote: null, beanBase: null };
 
 export const POST: RequestHandler = async ({ request, locals }) => {
-  requireAdmin(locals);
+  requireOwner(locals);
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
   const roaster = str(body?.roaster);

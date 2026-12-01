@@ -12,9 +12,9 @@ export const load: PageServerLoad = ({ params, url, locals }) => {
   const db = getDb();
   const today = localToday();
   const state = parseRecapUrl(url.searchParams);
-  const preview = !!(state.preview && locals.isAdmin && year === Number(today.slice(0, 4)));
+  const preview = !!(state.preview && locals.canSeePrivate && year === Number(today.slice(0, 4)));
   if (!preview && today < `${year + 1}-01-01`) error(404, 'Not found'); // a year without brews 404s below (recap is null)
   const r = recap(db, year, { today, preview });
   if (!r) error(404, 'Not found');
-  return { recap: r, state, isAdmin: locals.isAdmin };
+  return { recap: r, state, canEdit: locals.canEdit };
 };

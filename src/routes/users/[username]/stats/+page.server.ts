@@ -57,7 +57,7 @@ export const load: PageServerLoad = ({ url, locals }) => {
   const defaultCaffeine = getDefaultCaffeine(db);
   const caffeine = s.caffeine ?? defaultCaffeine;
   // The Recaps group's flag (recapsTab) comes from the root layout; tab=recaps itself always renders (an empty state says why).
-  const isAdmin = !!locals?.isAdmin;
+  const canEdit = !!locals?.canEdit, canSeePrivate = !!locals?.canSeePrivate;
   const lab = (LAB_TABS as readonly string[]).includes(s.tab) ? opts : null;
   const grinder = lab ? (lab.grinders.find((g) => g.slug === s.grinder) ?? lab.grinders[0])?.name ?? null : null;
   const period = periodBounds(s.range, today);
@@ -242,9 +242,9 @@ export const load: PageServerLoad = ({ url, locals }) => {
       }) : null,
     // The Your gear panel: the same all-time call as /gear, so it agrees with that page whatever the Period.
     gearPanel: s.tab === 'gear' ? gearPanel(trophyCase(everyBrew, gearArchive(db), today, { ratings: 'current', scored: onceDialed(everyBrew, dialIn) }, getGearDetails(db))) : null,
-    recaps: s.tab === 'recaps' ? recapTiles(db, today, isAdmin, period) : null,
+    recaps: s.tab === 'recaps' ? recapTiles(db, today, canSeePrivate, period) : null,
     // The last-brews and finished-bags lists show every coffee and its rating, whatever the Caffeine filter says.
-    recent: s.tab === 'overview' ? recent(ownBrews, cafBags, 50, { all: everyBrew, dialIn, day: (d) => formatDay(d, isAdmin ? getDateFormat(db) : DEFAULT_DATE_FORMAT), extra: (b, g) => recentExtra(db, b, g) }) : null,
+    recent: s.tab === 'overview' ? recent(ownBrews, cafBags, 50, { all: everyBrew, dialIn, day: (d) => formatDay(d, canEdit ? getDateFormat(db) : DEFAULT_DATE_FORMAT), extra: (b, g) => recentExtra(db, b, g) }) : null,
     rightNow: now,
     rightNowDeltas: nowPrev && {
       finished: paceDelta(now.finished, nowPrev.finished, days(period), days(prev!), pace),

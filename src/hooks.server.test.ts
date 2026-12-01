@@ -167,11 +167,11 @@ describe('handle: sessions', () => {
 
   it('viewer flags', async () => {
     const v = await go('/users/u-owner/coffees');
-    expect(v.locals).toMatchObject({ canEdit: false, canSeePrivate: false, isAdmin: false, target: { username: 'u-owner' } });
+    expect(v.locals).toMatchObject({ canEdit: false, canSeePrivate: false, target: { username: 'u-owner' } });
     expect(v.resolve).toHaveBeenCalledOnce();
     expect((await go('/users/u-owner/coffees', { cookies: await asCookie('admin') })).locals).toMatchObject({ canEdit: false, canSeePrivate: true });
     expect((await go('/users/u-owner/coffees', { cookies: await asCookie('user') })).locals).toMatchObject({ canEdit: false, canSeePrivate: false });
-    expect((await go('/users/u-owner/coffees', { cookies: await asCookie('owner') })).locals).toMatchObject({ canEdit: true, canSeePrivate: true, isAdmin: true });
+    expect((await go('/users/u-owner/coffees', { cookies: await asCookie('owner') })).locals).toMatchObject({ canEdit: true, canSeePrivate: true });
     expect((await go('/users/u-user/coffees', { cookies: await asCookie('user') })).locals).toMatchObject({ canEdit: true });
   });
 
@@ -205,7 +205,7 @@ describe('handle: sessions', () => {
 
   it('an old-format signed cookie is signed out', async () => {
     const r = await go('/help', { cookies: { get: () => '2026-12-01T00:00:00.000Z.' + 'ab'.repeat(32) } });
-    expect(r.locals).toEqual({ account: null, sessionId: null, needsTotpSetup: false, isAdmin: false, canEdit: false, canSeePrivate: false, target: null });
+    expect(r.locals).toEqual({ account: null, sessionId: null, needsTotpSetup: false, canEdit: false, canSeePrivate: false, target: null });
   });
 });
 

@@ -1,10 +1,10 @@
 import type { RequestHandler } from './$types';
 import { getDb } from '#lib/server/db.ts';
-import { requireAdmin } from '#lib/server/auth.ts';
+import { requireOwner } from '#lib/server/auth.ts';
 import { validateCoffeeBatch, type CoffeeBatchChange } from '#lib/server/coffeeBatchActions.ts';
 
 export const POST: RequestHandler = async ({ request, locals }) => {
-  requireAdmin(locals);
+  requireOwner(locals);
   const body = await request.json();
   if (!Array.isArray(body.changes)) {
     return Response.json({ error: 'Invalid request: changes must be an array' }, { status: 400 });

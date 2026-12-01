@@ -25,8 +25,8 @@ export const SESSION_COOKIE_NAME = 'bt_session';
 export const SESSION_DURATION_MS = 24 * 60 * 60 * 1000;
 export const REMEMBERED_SESSION_DURATION_MS = 30 * 24 * 60 * 60 * 1000;
 
-export function requireAdmin(locals: Pick<App.Locals, 'isAdmin'>): void {
-  if (!locals.isAdmin) {
+export function requireOwner(locals: Pick<App.Locals, 'canEdit'>): void {
+  if (!locals.canEdit) {
     error(401, 'Unauthorized');
   }
 }

@@ -12,7 +12,7 @@ export const load: PageServerLoad = ({ locals, url }) => {
   const db = getDb();
   const today = localTodayDate();
   // Stored rules and today's state are the signed-in user's; visitors get nulls.
-  const kv = (key: string) => (locals.isAdmin ? getUserKv(db, 'admin', key) : null);
+  const kv = (key: string) => (locals.canEdit ? getUserKv(db, 'admin', key) : null);
   // A shared link names one of the owner's profiles ('admin' until there are per-user paths; anyone may read that one) or asks for the default rules.
   const asked = parseProfile(url.searchParams);
   const found = asked ? getSharedProfile(db, 'admin', asked) : null;

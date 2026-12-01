@@ -27,8 +27,8 @@ for (const [i, mill] of ['g1', 'g1', 'g2'].entries())
     water_amount_g, best_brew, imported_at) VALUES (?, ?, 'm1', ?, '5.5', 8, 15, 94, 250, ?, 'x')`).run(`${today}T08:00:0${i}.000Z`, `bean${brewed.id}`, mill, i === 0 ? 1 : 0);
 
 db.prepare(`UPDATE beanconqueror_brews SET notes = 'try finer next' WHERE best_brew = 1`).run();
-const run = (slug: string, qs = '', isAdmin = false) =>
-  load({ params: { slug }, url: new URL(`http://x/coffees/${slug}/brew${qs}`), setHeaders: () => {}, locals: { isAdmin } } as never) as Promise<any>;
+const run = (slug: string, qs = '', canSeePrivate = false) =>
+  load({ params: { slug }, url: new URL(`http://x/coffees/${slug}/brew${qs}`), setHeaders: () => {}, locals: { canSeePrivate, canEdit: canSeePrivate } } as never) as Promise<any>;
 
 describe('brew now load', () => {
   it('404 for an unknown slug', async () => {
@@ -115,7 +115,7 @@ describe('dose / ratio overrides (R19)', () => {
 });
 
 describe('?/openCoffee', () => {
-  const open = (isAdmin: boolean, slug: string) => actions.openCoffee({ params: { slug }, locals: { isAdmin } } as never) as Promise<any>;
+  const open = (canEdit: boolean, slug: string) => actions.openCoffee({ params: { slug }, locals: { canEdit } } as never) as Promise<any>;
   it('401s without admin; opens a backlog coffee; page data shows its status', async () => {
     expect((await run(fresh.slug)).coffee.status).toBe('backlog');
     await expect(open(false, fresh.slug)).rejects.toMatchObject({ status: 401 });
@@ -127,7 +127,7 @@ describe('?/openCoffee', () => {
 });
 
 describe('?/unopenCoffee', () => {
-  const act = (name: 'openCoffee' | 'unopenCoffee', isAdmin: boolean, slug: string) => actions[name]({ params: { slug }, locals: { isAdmin } } as never) as Promise<any>;
+  const act = (name: 'openCoffee' | 'unopenCoffee', canEdit: boolean, slug: string) => actions[name]({ params: { slug }, locals: { canEdit } } as never) as Promise<any>;
   it('401s without admin; an admin sends an open coffee back to the backlog', async () => {
     await act('openCoffee', true, fresh.slug);
     await expect(act('unopenCoffee', false, fresh.slug)).rejects.toMatchObject({ status: 401 });
@@ -148,8 +148,8 @@ describe('this coffee summary', () => {
 });
 
 describe('?/brewThis', () => {
-  const post = (slug: string, isAdmin: boolean, fields: Record<string, string> = {}) =>
-    actions.brewThis({ params: { slug }, locals: { isAdmin }, request: new Request('http://x', { method: 'POST', body: new URLSearchParams(fields) }) } as never);
+  const post = (slug: string, canEdit: boolean, fields: Record<string, string> = {}) =>
+    actions.brewThis({ params: { slug }, locals: { canEdit }, request: new Request('http://x', { method: 'POST', body: new URLSearchParams(fields) }) } as never);
   it('401s without admin and stores nothing', async () => {
     await expect(post(brewed.slug, false)).rejects.toMatchObject({ status: 401 });
     expect((await run(brewed.slug)).marks).toEqual([]);
@@ -165,8 +165,8 @@ describe('?/brewThis', () => {
 });
 
 describe('?/deleteMark', () => {
-  const del = (isAdmin: boolean, id: string) =>
-    actions.deleteMark({ locals: { isAdmin }, request: new Request('http://x', { method: 'POST', body: new URLSearchParams({ id }) }) } as never) as Promise<any>;
+  const del = (canEdit: boolean, id: string) =>
+    actions.deleteMark({ locals: { canEdit }, request: new Request('http://x', { method: 'POST', body: new URLSearchParams({ id }) }) } as never) as Promise<any>;
   it('401s without admin; deletes a pending mark; refuses an unknown or non-pending one', async () => {
     const id = (await run(brewed.slug)).marks[0].id;
     await expect(del(false, String(id))).rejects.toMatchObject({ status: 401 });
@@ -250,7 +250,7 @@ describe('recipe-aware brew now', () => {
     expect((await run(brewed.slug, `?recipe=${slug}`)).suggestion.switchable).toBe(true);
     const mark = async (from: string) => {
       db.exec(`DELETE FROM brew_now_marks`);
-      await actions.brewThis({ params: { slug: brewed.slug }, locals: { isAdmin: true },
+      await actions.brewThis({ params: { slug: brewed.slug }, locals: { canEdit: true },
         request: new Request('http://x', { method: 'POST', body: new URLSearchParams({ recipe: slug, ...(from && { from }) }) }) } as never);
       return JSON.parse((db.prepare(`SELECT suggestion FROM brew_now_marks`).get() as { suggestion: string }).suggestion).temp as string;
     };
@@ -262,7 +262,7 @@ describe('recipe-aware brew now', () => {
   });
   it('brewThis stores the posted recipe name in the mark', async () => {
     const bare = await run(brewed.slug);
-    await actions.brewThis({ params: { slug: brewed.slug }, locals: { isAdmin: true },
+    await actions.brewThis({ params: { slug: brewed.slug }, locals: { canEdit: true },
       request: new Request('http://x', { method: 'POST', body: new URLSearchParams({ recipe: slugOf(bare, 1), from: 'recipe' }) }) } as never);
     const mark = db.prepare(`SELECT suggestion FROM brew_now_marks ORDER BY id DESC LIMIT 1`).get() as { suggestion: string };
     expect(JSON.parse(mark.suggestion).recipe).toBe('Beta');

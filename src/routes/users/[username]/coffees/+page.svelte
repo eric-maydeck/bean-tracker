@@ -104,7 +104,7 @@
   let editAll = $state(false);
   let editingId = $state<number | null>(null);
   function canEdit(_id: number) {
-    return editAll && data.isAdmin;
+    return editAll && data.canEdit;
   }
   // Rows whose inline edit form is open; several can be open at once, each
   // closing only via its own Save/Cancel/Update (or the toolbar's).
@@ -541,7 +541,7 @@
 <PreviewMeta preview={coffeesPreview({ count: sortedCoffees.length, grams: visibleTotalGrams, status: lit, query, chips: explicit.filters.map((f) => previewChip(f, data.plans)) })} />
 
 {#snippet brewButton(coffee: CoffeeRow)}
-  {#if coffee.status === 'backlog' && data.isAdmin}
+  {#if coffee.status === 'backlog' && data.canEdit}
     <button class="button button-icon" type="button" onclick={() => quickOpen(coffee)} use:labelTip={'Open'} aria-label="Open"><Icon name="open" /></button>
   {:else if coffee.status === 'open'}
     <a class="button button-secondary button-icon" href={`/coffees/${coffee.slug}/brew`} use:labelTip={'Brew now'} aria-label="Brew now"><Icon name="coffee" /></a>
@@ -679,7 +679,7 @@
   <FilterBar bind:filters={explicit.filters} coffees={source} plans={data.plans} />
   <button class="button button-secondary" type="button" onclick={refresh}>Refresh</button>
   <button class="button button-secondary" type="button" onclick={reset}>Reset</button>
-  {#if data.isAdmin}
+  {#if data.canEdit}
     {#if editAll}
       <button class="button button-success button-solid" type="button" aria-label="Save changes" disabled={saving} onclick={() => saveChanges()}>
         {#if saving}Saving…{:else}Save <span class="more">changes</span>{/if}
@@ -701,7 +701,7 @@
   <span class="text-muted results">
     {sortedCoffees.length} coffee{sortedCoffees.length === 1 ? '' : 's'} · {formatGrams(visibleTotalGrams)}
   </span>
-  {#if data.isAdmin}
+  {#if data.canEdit}
     <button class="button add-coffee-button" type="button" onclick={openAdd}>+ Add Coffee</button>
   {/if}
   {@render sortControl('row')}
@@ -713,7 +713,7 @@
 {/snippet}
 </CollapsibleBar>
 
-{#if data.isAdmin}
+{#if data.canEdit}
   {#if expandedId === 'new'}
     <!-- Keyed so a second clone while the overlay is open starts from a fresh form. -->
     {#key addPrefill}
@@ -754,7 +754,7 @@
 {#if view === 'cards'}
   <section class="grid grid-max-3">
     {#each sortedCoffees as coffee (coffee.id)}
-      {#if data.isAdmin}
+      {#if data.canEdit}
         <div class="card">
           {#if canEdit(coffee.id) && openForms.has(coffee.id)}
             {@render expandedForm(coffee)}
@@ -954,7 +954,7 @@
               <a class="button button-secondary button-icon" href={`/coffees/${coffee.slug}`} use:labelTip={'Open coffee page'} aria-label="Open coffee page"><Icon name="page" /></a>
               {@render brewButton(coffee)}
               {@render importButton(coffee)}
-              {#if data.isAdmin}
+              {#if data.canEdit}
                 {@render editButton(coffee, true)}
                 {@render cloneButton(coffee, true)}
               {/if}
@@ -981,7 +981,7 @@
         <col style="width: 7%" />
         <col style="width: 8%" />
         <col style="width: 5%" />
-        {#if data.isAdmin}
+        {#if data.canEdit}
           <col style="width: 11%" />
         {/if}
       </colgroup>
@@ -1092,7 +1092,7 @@
             </button>
           </th>
           <!-- Signed out the column holds only Brew now, so it skips the admin width (col-actions). -->
-          <th class={['actions-cell', data.isAdmin && 'col-actions']}>Actions</th>
+          <th class={['actions-cell', data.canEdit && 'col-actions']}>Actions</th>
         </tr>
       </thead>
       <tbody>
@@ -1124,7 +1124,7 @@
             <td style={urgencyColorStyle(coffee.urgency_rating)}>
               {coffee.urgency_rating === 'Done' ? 'Done' : Math.round(Number(coffee.urgency_rating))}
             </td>
-            {#if !data.isAdmin}
+            {#if !data.canEdit}
               <td class="actions-cell"><div class="action-buttons">{@render brewButton(coffee)}</div></td>
             {:else}
               <td class="actions-cell">

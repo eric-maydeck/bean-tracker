@@ -6,11 +6,11 @@ vi.mock('#lib/server/db.ts', async (orig) => ({ ...(await orig<object>()), getDb
 const { GET, PUT } = await import('./+server');
 
 const get = (key: string) =>
-  GET({ url: new URL(`http://localhost/api/pick?key=${key}`), locals: { isAdmin: true } } as Parameters<typeof GET>[0]);
+  GET({ url: new URL(`http://localhost/api/pick?key=${key}`), locals: { canEdit: true } } as Parameters<typeof GET>[0]);
 const put = (body: unknown) =>
   PUT({
     request: new Request('http://localhost/api/pick', { method: 'PUT', body: JSON.stringify(body) }),
-    locals: { isAdmin: true }
+    locals: { canEdit: true }
   } as Parameters<typeof PUT>[0]);
 
 describe('/api/pick', () => {

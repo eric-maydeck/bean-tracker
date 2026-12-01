@@ -4,7 +4,7 @@ import {
   getDb, getHouseholdSize, lastImportedAt, setHouseholdSize, InvalidHouseholdSizeError, InvalidTimeZoneError, InvalidSettingError,
   getBrewingZone, setBrewingZone, getDisplayZone, setDisplayZone, getDateFormat, setDateFormat, getDefaultCaffeine, setDefaultCaffeine
 } from '#lib/server/db.ts';
-import { SESSION_COOKIE_NAME, hashPassword, requireAdmin, verifyPassword } from '#lib/server/auth.ts';
+import { SESSION_COOKIE_NAME, hashPassword, requireOwner, verifyPassword } from '#lib/server/auth.ts';
 import { attemptLogin, resolveClientIp } from '#lib/server/loginRateLimit.ts';
 import { canTurnOffTotp, clearTrustedDevices, disableTotp, verifyCode } from '#lib/server/mfa.ts';
 import { discordConfigured } from '#lib/server/discord.ts';
@@ -64,9 +64,9 @@ function securityData(locals: App.Locals, url: URL) {
 }
 
 export const load: PageServerLoad = ({ locals, url }) => {
-  if (!locals.isAdmin && !locals.account) redirect(303, '/login?redirectTo=%2Faccount');
+  if (!locals.canEdit && !locals.account) redirect(303, '/login?redirectTo=%2Faccount');
   const security = securityData(locals, url);
-  if (!locals.isAdmin) return { owner: false as const, security };
+  if (!locals.canEdit) return { owner: false as const, security };
   const db = getDb();
   const { owner } = ownerAccount();
   // Without ORIGIN, adapter-node builds url.origin from the Host header, so each domain shows its own URL.
@@ -158,7 +158,7 @@ export const actions: Actions = {
     redirect(303, '/login');
   },
   newUploadKey: ({ locals }) => {
-    requireAdmin(locals);
+    requireOwner(locals);
     const { shared, owner } = ownerAccount();
     if (!owner) return fail(400, { uploadKeyError: 'No owner account to attach a key to' });
     const { token, hash } = newToken();
@@ -166,7 +166,7 @@ export const actions: Actions = {
     return { uploadKey: token };
   },
   importBeanConqueror: async ({ request, locals }) => {
-    requireAdmin(locals);
+    requireOwner(locals);
     const formData = await request.formData();
     const file = formData.get('file');
     if (!(file instanceof File)) {
@@ -190,7 +190,7 @@ export const actions: Actions = {
     return { success: true as const, changes };
   },
   create: async ({ request, locals }) => {
-    requireAdmin(locals);
+    requireOwner(locals);
     // The Create modal from "Not yet tracked" sends beanconqueror_id: link it too.
     const db = getDb();
     const result = handleCoffeeCreateAndLink(db, await request.formData());
@@ -198,7 +198,7 @@ export const actions: Actions = {
     return result;
   },
   linkBeanConqueror: async ({ request, locals }) => {
-    requireAdmin(locals);
+    requireOwner(locals);
     const formData = await request.formData();
     const beanId = formData.get('beanId');
     const coffeeId = Number(formData.get('coffeeId'));
@@ -217,7 +217,7 @@ export const actions: Actions = {
     return { success: true as const };
   },
   dismissBeanConqueror: async ({ request, locals }) => {
-    requireAdmin(locals);
+    requireOwner(locals);
     const id = (await request.formData()).get('id');
     if (typeof id !== 'string' || !id) {
       return fail(400, { error: 'Missing bean id' });
@@ -226,7 +226,7 @@ export const actions: Actions = {
     return { success: true as const };
   },
   acceptWaterWarning: async ({ request, locals }) => {
-    requireAdmin(locals);
+    requireOwner(locals);
     const id = (await request.formData()).get('id');
     if (typeof id !== 'string' || !id) return fail(400, { error: 'Missing water id' });
     acceptWaterWarning(getDb(), id);
@@ -234,7 +234,7 @@ export const actions: Actions = {
   },
   // Undo of an accepted water warning.
   unacceptWaterWarning: async ({ request, locals }) => {
-    requireAdmin(locals);
+    requireOwner(locals);
     const id = (await request.formData()).get('id');
     if (typeof id !== 'string' || !id) return fail(400, { error: 'Missing water id' });
     unacceptWaterWarning(getDb(), id);
@@ -242,7 +242,7 @@ export const actions: Actions = {
   },
   // Undo of a dismissal.
   undismissBeanConqueror: async ({ request, locals }) => {
-    requireAdmin(locals);
+    requireOwner(locals);
     const id = (await request.formData()).get('id');
     if (typeof id !== 'string' || !id) return fail(400, { error: 'Missing bean id' });
     undismissBeanConquerorBean(getDb(), id);
@@ -250,13 +250,13 @@ export const actions: Actions = {
   },
   // Undo of a Link (the coffee page's unlink is slug-keyed).
   unlinkBeanConqueror: async ({ request, locals }) => {
-    requireAdmin(locals);
+    requireOwner(locals);
     const coffeeId = Number((await request.formData()).get('coffeeId'));
     if (!Number.isInteger(coffeeId) || !unlinkBeanConquerorBean(getDb(), coffeeId)) return fail(400, { error: 'Nothing to unlink' });
     return { success: true as const };
   },
   updateHouseholdSize: async ({ request, locals }) => {
-    requireAdmin(locals);
+    requireOwner(locals);
     const n = Number((await request.formData()).get('householdSize'));
     try {
       setHouseholdSize(getDb(), n);
@@ -279,14 +279,14 @@ export const actions: Actions = {
 };
 
 async function editList({ request, locals }: RequestEvent, name: 'doses' | 'ratios', op: 'add' | 'remove') {
-  requireAdmin(locals);
+  requireOwner(locals);
   const error = editBrewList(getDb(), name, op, String((await request.formData()).get('value') ?? ''));
   return error ? fail(400, { listError: error, list: name }) : { listSaved: true as const };
 }
 
 // One select's save: the form field is named `value`; an unknown value is a 400 (the setters validate).
 async function saveSetting({ request, locals }: RequestEvent, name: string, set: (db: ReturnType<typeof getDb>, v: string) => void) {
-  requireAdmin(locals);
+  requireOwner(locals);
   const v = String((await request.formData()).get('value') ?? '');
   try {
     set(getDb(), v);

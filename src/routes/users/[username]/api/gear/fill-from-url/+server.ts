@@ -1,5 +1,5 @@
 import type { RequestHandler } from './$types';
-import { requireAdmin } from '#lib/server/auth.ts';
+import { requireOwner } from '#lib/server/auth.ts';
 import { fetchProductData, getUsdRates, FillError } from '#lib/server/productFetch.ts';
 import { buildGearFill } from '#lib/server/gearFill.ts';
 import { getDb } from '#lib/server/db.ts';
@@ -7,7 +7,7 @@ import { getGearDetails } from '#lib/server/gearDetails.ts';
 import { GEAR_KINDS, type GearKind } from '#lib/gear.ts';
 
 export const POST: RequestHandler = async ({ request, locals }) => {
-  requireAdmin(locals);
+  requireOwner(locals);
   const body = (await request.json().catch(() => null)) as { url?: unknown; kind?: unknown } | null;
   const url = typeof body?.url === 'string' ? body.url.trim() : '';
   if (!url) return Response.json({ error: 'Enter the official website first' }, { status: 400 });

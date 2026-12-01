@@ -1,6 +1,6 @@
 import type { RequestHandler } from './$types';
 import { getDb } from '#lib/server/db.ts';
-import { requireAdmin } from '#lib/server/auth.ts';
+import { requireOwner } from '#lib/server/auth.ts';
 import { getFillHistory } from '#lib/server/coffees.ts';
 import { getSubscriptions } from '#lib/server/subscriptions.ts';
 import { fetchProductData, getUsdRates, FillError } from '#lib/server/productFetch.ts';
@@ -8,7 +8,7 @@ import { buildSubscriptionFill } from '#lib/server/subscriptionFill.ts';
 
 // The subscription twin of /api/coffees/fill-from-url (same errors).
 export const POST: RequestHandler = async ({ request, locals }) => {
-  requireAdmin(locals);
+  requireOwner(locals);
   const body = (await request.json().catch(() => null)) as { url?: unknown } | null;
   const url = typeof body?.url === 'string' ? body.url.trim() : '';
   if (!url) return Response.json({ error: 'Paste the subscription page URL first' }, { status: 400 });

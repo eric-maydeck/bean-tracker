@@ -132,7 +132,7 @@
     if (!edit && !clone) return;
     q.delete('edit'); // dropped for everyone; only an admin gets the mode
     q.delete('clone');
-    if (data.isAdmin) {
+    if (data.canEdit) {
       if (edit) editMode = true;
       if (clone) openModal(clonePrefill(formCoffee));
     }
@@ -339,7 +339,7 @@
 
 <div class="detail-actions">
   <a class="button button-ghost detail-back" href="/coffees" onclick={back}>&larr; Back</a>
-  {#if data.isAdmin}
+  {#if data.canEdit}
     <div class="detail-status"><CoffeeStatusActions stable coffee={data.coffee} onaction={quickAction} /></div>
   {/if}
   <div class="detail-right">
@@ -347,13 +347,13 @@
       Import into Bean Conqueror
     </button>
     <a class="button button-secondary detail-brew" href="/coffees/{data.coffee.slug}/brew">Brew now</a>
-    {#if data.isAdmin}
+    {#if data.canEdit}
       <button class="button button-secondary detail-add" type="button" onclick={() => openModal({}, true)}>+ Add Coffee</button>
       <button class="button button-secondary detail-clone" type="button" onclick={() => openModal(clonePrefill(formCoffee))}>
         Clone
       </button>
     {/if}
-    {#if data.isAdmin}
+    {#if data.canEdit}
       <button class="button button-secondary detail-edit" type="button" onclick={() => (editMode = true)}>Edit</button>
     {/if}
     <ShareButton />
@@ -433,7 +433,7 @@
               <span>
                 {'Bean Conqueror: '}<CoffeeName name={data.beanConqueror.name} />{` · ${data.beanConqueror.brewCount} ${data.beanConqueror.brewCount === 1 ? 'brew' : 'brews'}`}
               </span>
-              {#if data.isAdmin}
+              {#if data.canEdit}
                 <form method="POST" action="?/unlinkBeanConqueror" use:enhance={unlinking}>
                   <button class="button button-ghost" type="submit">Unlink</button>
                 </form>
@@ -602,7 +602,7 @@
     </div>
   </article>
 
-{#if data.isAdmin && editMode}
+{#if data.canEdit && editMode}
   <CoffeeEditModal
     bind:this={modalRef}
     mode="edit"

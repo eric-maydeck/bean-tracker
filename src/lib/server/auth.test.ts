@@ -5,7 +5,7 @@ import {
   hashPassword,
   verifyPassword,
   SESSION_COOKIE_NAME,
-  requireAdmin,
+  requireOwner,
   safeRedirectTarget
 } from './auth';
 
@@ -39,15 +39,15 @@ describe('session constants', () => {
   });
 });
 
-describe('requireAdmin', () => {
-  it('does not throw when isAdmin is true', async () => {
-    expect(() => requireAdmin({ isAdmin: true })).not.toThrow();
+describe('requireOwner', () => {
+  it('does not throw when canEdit is true', async () => {
+    expect(() => requireOwner({ canEdit: true })).not.toThrow();
   });
 
-  it('throws a 401 HttpError when isAdmin is false', async () => {
+  it('throws a 401 HttpError when canEdit is false', async () => {
     try {
-      requireAdmin({ isAdmin: false });
-      expect.unreachable('requireAdmin should have thrown');
+      requireOwner({ canEdit: false });
+      expect.unreachable('requireOwner should have thrown');
     } catch (err) {
       expect((err as { status: number }).status).toBe(401);
     }

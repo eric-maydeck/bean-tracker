@@ -21,7 +21,7 @@
   let { data, form } = $props();
 
   let editMode = $state(false);
-  let canEdit = $derived(editMode && data.isAdmin);
+  let canEdit = $derived(editMode && data.canEdit);
 
   type View = 'compact' | 'list';
   const VIEWS = ['compact', 'list'] as const satisfies readonly View[];
@@ -377,7 +377,7 @@
   <ShareButton />
 </div>
 
-{#if data.isAdmin}
+{#if data.canEdit}
   <div class="search-row">
     {#if editMode}
       <button class="button button-success button-solid" type="button" disabled={saving} onclick={saveChanges}>

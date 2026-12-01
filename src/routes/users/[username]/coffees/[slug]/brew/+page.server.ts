@@ -1,6 +1,6 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
-import { requireAdmin } from '#lib/server/auth.ts';
+import { requireOwner } from '#lib/server/auth.ts';
 import { addMark, deleteMark, marksFor, biasLine } from '#lib/server/brewNow/outcome.ts';
 import { getRoasterWebsite } from '#lib/server/roasterWebsites.ts';
 import { getDb } from '#lib/server/db.ts';
@@ -78,7 +78,7 @@ export const load: PageServerLoad = ({ params, url, setHeaders, locals }) => {
   const roaster = coffee.roaster.trim().toLowerCase();
   const mine = rows.filter((r) => tierOf(coffee, r) === 1).reverse(); // rows are oldest first
   // R9: brew notes are private; strip them server-side for anyone not signed in.
-  const strip = <T extends { notes: string | null }>(b: T): T => (locals.isAdmin ? b : { ...b, notes: null });
+  const strip = <T extends { notes: string | null }>(b: T): T => (locals.canSeePrivate ? b : { ...b, notes: null });
   return {
     image: coffeeImage(getCoffeeBySlug(db, params.slug)!, ''),
     coffee, gear, defaults, options, why: view.why, from, amounts, chosenRecipe: view.recipe ?? null, // the URL's own pick (null = following the suggestion)
@@ -86,23 +86,23 @@ export const load: PageServerLoad = ({ params, url, setHeaders, locals }) => {
     recipes: orderRecipes(recipes, sug0.recipeRank, rows, gear.dripper).map((r) => ({ slug: r.slug, name: r.name, fits: fitsDripper(r, gear.dripper) })),
     recipe: recipe && { slug: recipe.slug, name: recipe.name, description: recipe.description, notes: recipe.notes, timeline: recipe.timeline,
       steps: brewSteps(db, recipe.id, water), hasAmounts: recipe.hasAmounts && water !== null, fitNote },
-    suggestion: locals.isAdmin ? sug : { ...sug, lastNote: null, rows: sug.rows.map((r) => ({ ...r, evidence: r.evidence.map(strip) })) },
+    suggestion: locals.canSeePrivate ? sug : { ...sug, lastNote: null, rows: sug.rows.map((r) => ({ ...r, evidence: r.evidence.map(strip) })) },
     thisCoffee: [...mine.filter((r) => r.best), ...mine.filter((r) => !r.best)].map(strip), // Best brew pinned
-    thisCoffeeSummary: thisCoffeeSummary(coffee, rows, gear, locals.isAdmin), // notes only for the admin (R9)
+    thisCoffeeSummary: thisCoffeeSummary(coffee, rows, gear, locals.canSeePrivate), // notes only for canSeePrivate (R9)
     similar: similarCoffees(coffee, rows, gear, gc),
     roasterRecipe: getRoasterRecipe(db, coffee.roaster),
     neverBrewedRoaster: !rows.some((r) => r.roaster.trim().toLowerCase() === roaster),
     roasterHost: roasterHost(db, coffee.roaster),
     ...recipeHost(db, coffee.roaster),
     marks, bias: biasLine(marks), // no notes: safe for anyone
-    isAdmin: locals.isAdmin
+    canEdit: locals.canEdit
   };
 };
 
 export const actions: Actions = {
   // Never trusts posted values: only the gear params are read, the suggestion is re-derived here.
   brewThis: async ({ params, request, locals }) => {
-    requireAdmin(locals);
+    requireOwner(locals);
     const db = getDb();
     const coffee = coffeeDetails(db, params.slug, localToday());
     if (!coffee) error(404, 'Coffee not found');
@@ -116,14 +116,14 @@ export const actions: Actions = {
   },
   // Cancels a pending mark (admin).
   deleteMark: async ({ request, locals }) => {
-    requireAdmin(locals);
+    requireOwner(locals);
     const id = Number((await request.formData()).get('id'));
     if (!Number.isInteger(id) || !deleteMark(getDb(), id)) return fail(400, { markError: 'Only a pending mark can be cancelled' });
     return { deleted: true as const };
   },
   // Opens a backlog coffee (the same server logic as On Deck / the coffee page); the page asks first, then calls brewThis.
   openCoffee: async ({ params, locals }) => {
-    requireAdmin(locals);
+    requireOwner(locals);
     const db = getDb();
     const coffee = coffeeDetails(db, params.slug, localToday());
     if (!coffee) error(404, 'Coffee not found');
@@ -133,7 +133,7 @@ export const actions: Actions = {
   },
   // The Undo of "marked as open" (an open coffee goes back to the backlog).
   unopenCoffee: async ({ params, locals }) => {
-    requireAdmin(locals);
+    requireOwner(locals);
     const db = getDb();
     const coffee = coffeeDetails(db, params.slug, localToday());
     if (!coffee) error(404, 'Coffee not found');
@@ -141,7 +141,7 @@ export const actions: Actions = {
     return { unopened: true as const };
   },
   findRecipe: async ({ params, locals }) => {
-    requireAdmin(locals);
+    requireOwner(locals);
     const db = getDb();
     const coffee = coffeeDetails(db, params.slug, localToday());
     if (!coffee) error(404, 'Coffee not found');

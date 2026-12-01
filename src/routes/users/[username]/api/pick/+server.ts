@@ -1,6 +1,6 @@
 import type { RequestHandler } from './$types';
 import { getDb } from '#lib/server/db.ts';
-import { requireAdmin } from '#lib/server/auth.ts';
+import { requireOwner } from '#lib/server/auth.ts';
 import { getUserKv, setUserKv } from '#lib/server/userKv.ts';
 import { MAX_NAME } from '#lib/pick/profiles.ts';
 
@@ -10,14 +10,14 @@ const MAX_BYTES = 64 * 1024;
 
 // Admin-only storage for Pick's saved rules, last-used rules and today's state.
 export const GET: RequestHandler = async ({ url, locals }) => {
-  requireAdmin(locals);
+  requireOwner(locals);
   const key = url.searchParams.get('key') ?? '';
   if (!PICK_KEYS.includes(key)) return Response.json({ error: 'Unknown key' }, { status: 400 });
   return Response.json({ value: getUserKv(getDb(), 'admin', key) });
 };
 
 export const PUT: RequestHandler = async ({ request, locals }) => {
-  requireAdmin(locals);
+  requireOwner(locals);
   // The global 64KB cap skips admins, so cap here (by characters read, not content-length).
   const text = await request.text();
   if (text.length > MAX_BYTES) return Response.json({ error: 'Too large' }, { status: 413 });

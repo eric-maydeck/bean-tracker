@@ -21,8 +21,8 @@ import { actions, load } from './+page.server';
 
 vi.mock('#lib/server/brewNow/outcome.ts', () => ({ linkMarks: vi.fn(() => 0) }));
 
-const event = (isAdmin: boolean) =>
-  ({ locals: { isAdmin }, url: new URL('https://beans.example/account'), request: new Request('http://localhost/account', { method: 'POST', body: new FormData() }) }) as never;
+const event = (canEdit: boolean) =>
+  ({ locals: { canEdit }, url: new URL('https://beans.example/account'), request: new Request('http://localhost/account', { method: 'POST', body: new FormData() }) }) as never;
 
 describe('account load', () => {
   it('redirects a signed-out visitor to sign in', () => {
@@ -70,7 +70,7 @@ describe('account action: newUploadKey', () => {
 function upload(bytes: Uint8Array, name = 'Beanconqueror.zip') {
   const body = new FormData();
   body.set('file', new File([bytes as BlobPart], name));
-  return { request: new Request('http://localhost/account', { method: 'POST', body }), locals: { isAdmin: true } } as never;
+  return { request: new Request('http://localhost/account', { method: 'POST', body }), locals: { canEdit: true } } as never;
 }
 function failure(result: unknown) {
   expect(isActionFailure(result)).toBe(true);
@@ -110,10 +110,10 @@ describe('?/importBeanConqueror', () => {
 });
 
 describe('brew now dose and ratio lists', () => {
-  const post = (value: string, isAdmin = true) => {
+  const post = (value: string, canEdit = true) => {
     const body = new FormData();
     body.set('value', value);
-    return { request: new Request('http://localhost/account', { method: 'POST', body }), locals: { isAdmin } } as never;
+    return { request: new Request('http://localhost/account', { method: 'POST', body }), locals: { canEdit } } as never;
   };
   const data = () => load(event(true)) as unknown as { doses: number[]; ratios: { ratios: number[]; derived: boolean } };
   it('adds and removes doses; load returns them', async () => {
@@ -140,10 +140,10 @@ describe('brew now dose and ratio lists', () => {
   });
 });
 
-function post(fields: Record<string, string>, isAdmin = true) {
+function post(fields: Record<string, string>, canEdit = true) {
   const body = new FormData();
   for (const [k, v] of Object.entries(fields)) body.set(k, v);
-  return { request: new Request('http://localhost/account', { method: 'POST', body }), locals: { isAdmin } } as never;
+  return { request: new Request('http://localhost/account', { method: 'POST', body }), locals: { canEdit } } as never;
 }
 
 function addBeanAndCoffee(name: string) {
@@ -303,7 +303,7 @@ describe('account security block', () => {
     for (const [k, v] of Object.entries(fields)) body.set(k, v);
     const deleted: string[] = [];
     return {
-      locals: { isAdmin: a?.role === 'owner', account: a, sessionId },
+      locals: { canEdit: a?.role === 'owner', account: a, sessionId },
       url: new URL(`https://beans.example/account${search}`), request: new Request('http://localhost/account', { method: 'POST', body }),
       cookies: { get: () => 'tok', delete: (k: string) => deleted.push(k) }, getClientAddress: () => '1.2.3.4', deleted
     } as never;

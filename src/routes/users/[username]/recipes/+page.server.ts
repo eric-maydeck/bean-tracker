@@ -1,7 +1,7 @@
 import { error, fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '#lib/server/db.ts';
-import { requireAdmin } from '#lib/server/auth.ts';
+import { requireOwner } from '#lib/server/auth.ts';
 import {
   MIN_GROUP, RecipeError, recipeBrewTimes, brewCount, brewsFor, deleteRecipe, discoverGroups, dismissStructure, getNoteWords, setNoteWords, listDrippers, listRecipes, lockedDrippers, matchedBy, saveRecipe,
   smallGroupCount, undismissStructure
@@ -21,7 +21,7 @@ import { localTodayDate } from '#lib/server/localToday.ts';
 // The page for /recipes and /recipes/<name-slug> (the latter scrolls to, highlights and previews that recipe).
 export function _loadRecipes({ locals, url }: { locals: App.Locals; url: URL }, slug?: string) {
   // Public read; structures found in brews, hidden ones and note words are the admin's workbench.
-  const admin = locals.isAdmin;
+  const admin = locals.canEdit;
   const db = getDb();
   const view = parseRecipesView(url.searchParams);
   if (!admin) {
@@ -174,7 +174,7 @@ const text = (f: FormData, k: string) => {
 
 export const actions: Actions = {
   saveRecipe: async ({ request, locals }) => {
-    requireAdmin(locals);
+    requireOwner(locals);
     const f = await request.formData();
     let json: unknown;
     try {
@@ -205,21 +205,21 @@ export const actions: Actions = {
     }
   },
   deleteRecipe: async ({ request, locals }) => {
-    requireAdmin(locals);
+    requireOwner(locals);
     const id = Number(text(await request.formData(), 'id'));
     if (!Number.isInteger(id)) return fail(400, { error: 'Invalid recipe' });
     deleteRecipe(getDb(), id);
     return { deleted: id };
   },
   dismiss: async ({ request, locals }) => {
-    requireAdmin(locals);
+    requireOwner(locals);
     const key = text(await request.formData(), 'key');
     if (!key) return fail(400, { error: 'Invalid structure' });
     dismissStructure(getDb(), key);
     return { dismissed: key };
   },
   saveNoteWords: async ({ request, locals }) => {
-    requireAdmin(locals);
+    requireOwner(locals);
     const f = await request.formData();
     const agit = f.getAll('agitation');
     const parsed = parseNoteWords(f.getAll('word').map((w, i) => ({ word: w, agitation: agit[i] })));
@@ -228,7 +228,7 @@ export const actions: Actions = {
     return { noteWordsSaved: true };
   },
   undismiss: async ({ request, locals }) => {
-    requireAdmin(locals);
+    requireOwner(locals);
     const key = text(await request.formData(), 'key');
     if (!key) return fail(400, { error: 'Invalid structure' });
     const db = getDb();

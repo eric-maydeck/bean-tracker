@@ -1,13 +1,13 @@
 import type { RequestHandler } from './$types';
 import { getDb } from '#lib/server/db.ts';
-import { requireAdmin } from '#lib/server/auth.ts';
+import { requireOwner } from '#lib/server/auth.ts';
 import { getRoasterWebsite, toOrigin } from '#lib/server/roasterWebsites.ts';
 import { suggest } from '#lib/server/imageSuggest/index.ts';
 
 // The coffee form's Suggest. POST like fill-from-url, so SvelteKit's CSRF
 // check covers it: the server fetches pages it found for this coffee.
 export const POST: RequestHandler = async ({ request, locals }) => {
-  requireAdmin(locals);
+  requireOwner(locals);
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
   const roaster = str(body?.roaster);

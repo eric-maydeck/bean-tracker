@@ -1,5 +1,5 @@
 import type { RequestHandler } from './$types';
-import { requireAdmin } from '#lib/server/auth.ts';
+import { requireOwner } from '#lib/server/auth.ts';
 import { toOrigin } from '#lib/server/roasterWebsites.ts';
 import { suggest } from '#lib/server/imageSuggest/index.ts';
 import { GEAR_KINDS, type GearKind } from '#lib/gear.ts';
@@ -8,7 +8,7 @@ const TERM: Record<GearKind, string> = { dripper: 'dripper', grinder: 'coffee gr
 
 // The gear form's Suggest: the coffee one's search, worded for gear. POST, so SvelteKit's CSRF check covers it.
 export const POST: RequestHandler = async ({ request, locals }) => {
-  requireAdmin(locals);
+  requireOwner(locals);
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
   const kind = body?.kind as GearKind;

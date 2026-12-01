@@ -6,10 +6,10 @@ const h = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock('#lib/server/db.ts', async (orig) => ({ ...(await orig<object>()), getDb: () => h.db }));
 const { POST } = await import('./+server');
 
-const call = (isAdmin: boolean, body: unknown) =>
+const call = (canEdit: boolean, body: unknown) =>
   POST({
     request: new Request('http://localhost/api/recaps/seen', { method: 'POST', body: JSON.stringify(body) }),
-    locals: { isAdmin }
+    locals: { canEdit }
   } as Parameters<typeof POST>[0]);
 
 describe('POST /api/recaps/seen', () => {

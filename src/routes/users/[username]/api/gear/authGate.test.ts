@@ -11,13 +11,13 @@ beforeAll(() => {
 
 
 // Admin-only save of a piece of gear's details; refused before the body is read.
-const call = (body: unknown, isAdmin = true) =>
+const call = (body: unknown, canEdit = true) =>
   POST({
     request: new Request('http://localhost/api/gear', {
       method: 'POST',
       body: body === undefined ? undefined : JSON.stringify(body)
     }),
-    locals: { isAdmin }
+    locals: { canEdit }
   } as Parameters<typeof POST>[0]);
 
 describe('POST /api/gear', () => {

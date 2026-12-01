@@ -18,7 +18,7 @@ const { load } = await import('./+layout.server');
 const { resetSiteConfig } = await import('#lib/server/siteConfig.ts');
 
 const siteOf = async (host: string) => {
-  const r = (await (load as any)({ locals: { isAdmin: false }, url: new URL(`https://${host}/`), cookies: { get: () => undefined } })) as { site: unknown };
+  const r = (await (load as any)({ locals: { canEdit: false }, url: new URL(`https://${host}/`), cookies: { get: () => undefined } })) as { site: unknown };
   return r.site;
 };
 
@@ -32,15 +32,15 @@ describe('root layout load: site', () => {
 
 describe('root layout load: signedIn', () => {
   const run = async (locals: object) =>
-    (await (load as any)({ locals, url: new URL('https://a.test/'), cookies: { get: () => undefined } })) as { signedIn: boolean; isAdmin: boolean };
+    (await (load as any)({ locals, url: new URL('https://a.test/'), cookies: { get: () => undefined } })) as { signedIn: boolean; canEdit: boolean };
   it('a signed-in non-owner is signedIn but not admin', async () =>
-    expect(await run({ isAdmin: false, account: { id: 2, username: 'u', role: 'user' } })).toMatchObject({ signedIn: true, isAdmin: false }));
-  it('signed out is not signedIn', async () => expect(await run({ isAdmin: false, account: null })).toMatchObject({ signedIn: false }));
+    expect(await run({ canEdit: false, account: { id: 2, username: 'u', role: 'user' } })).toMatchObject({ signedIn: true, canEdit: false }));
+  it('signed out is not signedIn', async () => expect(await run({ canEdit: false, account: null })).toMatchObject({ signedIn: false }));
 });
 
 describe('root layout load: no target account', () => {
   it('returns safe defaults and a home without touching the account db', async () => {
-    const r = (await (load as any)({ locals: { isAdmin: false, target: null, account: { id: 2, username: 'sam', role: 'user' } }, url: new URL('https://a.test/'), cookies: { get: () => undefined } })) as Record<string, unknown>;
+    const r = (await (load as any)({ locals: { canEdit: false, target: null, account: { id: 2, username: 'sam', role: 'user' } }, url: new URL('https://a.test/'), cookies: { get: () => undefined } })) as Record<string, unknown>;
     expect(r).toMatchObject({ home: '/users/sam', alerts: [], coloredNames: [], recapReady: null, recapsTab: false, lastUpdated: r.lastDeployed });
   });
 });

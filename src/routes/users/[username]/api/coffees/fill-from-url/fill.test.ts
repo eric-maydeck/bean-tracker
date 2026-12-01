@@ -12,7 +12,7 @@ import { FillError } from '#lib/server/productFetch.ts';
 const URL_ = 'https://acme.example/products/lot-7';
 const page = { title: 'Lot 7', vendor: 'Acme', siteName: null, brand: null, tags: [], description: '', attributes: { origin: 'Kenya' }, image: null, currency: 'USD', variants: [] };
 const bean = { id: 9, roaster: 'Acme', 'roast-name': 'Lot 7', link: URL_, origin: 'Ethiopia', region: null, producer: 'Ana', variety: null, process: null, harvest: null, tasting: 'Peach', degree: null, 'min-elev': null, 'max-elev': null, date: '' };
-const call = () => POST({ request: new Request('http://x', { method: 'POST', body: JSON.stringify({ url: URL_ }) }), locals: { isAdmin: true } } as Parameters<typeof POST>[0]);
+const call = () => POST({ request: new Request('http://x', { method: 'POST', body: JSON.stringify({ url: URL_ }) }), locals: { canEdit: true } } as Parameters<typeof POST>[0]);
 
 describe('POST /api/coffees/fill-from-url with Bean Base', () => {
   const fetchMock = vi.fn();

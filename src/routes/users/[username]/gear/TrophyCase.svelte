@@ -88,7 +88,7 @@
 
 {#snippet heading(t: Trophy)}
   <div class="detail-header">
-    <h2 id="trophy-title" class="trophy-name" class:admin={page.data.isAdmin} class:editing>{t.name}
+    <h2 id="trophy-title" class="trophy-name" class:admin={page.data.canEdit} class:editing>{t.name}
       <span class="badge badge-neutral">{KIND_LABEL[t.kind]}</span>
       {#if t.retired}<span class="badge badge-warm">Retired</span>{/if}
     </h2>
@@ -120,7 +120,7 @@
 {#snippet topbar(tools?: Snippet)}
   <div class="trophy-top">
     {#if tools}{@render tools()}{/if}
-    {#if page.data.isAdmin && !editing}
+    {#if page.data.canEdit && !editing}
       <button type="button" class="button button-secondary" onclick={() => (editing = true)}><Icon name="edit" /> Edit</button>
     {/if}
     <button type="button" class="trophy-close" aria-label="Close" onclick={() => { const c = editing ? form?.changes() ?? [] : []; if (c.length) leaving = c; else dlg?.close(); }}>✕</button>
@@ -203,7 +203,7 @@
                   {/each}
                 </div>
               {:else}
-                <p class="text-muted no-specs">No details yet.{#if page.data.isAdmin}{' '}Use Edit to add specs, cost and a photo.{/if}</p>
+                <p class="text-muted no-specs">No details yet.{#if page.data.canEdit}{' '}Use Edit to add specs, cost and a photo.{/if}</p>
               {/if}
             </div>
           </article>

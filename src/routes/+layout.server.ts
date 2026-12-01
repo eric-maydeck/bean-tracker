@@ -26,7 +26,7 @@ function homeFor(locals: App.Locals): string {
 export const load: LayoutServerLoad = ({ locals, url, cookies }) => {
   const lastDeployed = getLastDeployed();
   const base = {
-    isAdmin: locals.isAdmin, signedIn: !!locals.account, version, site: siteFor(url.host), brewingZone: brewingZone(), lastDeployed,
+    canEdit: locals.canEdit, canSeePrivate: locals.canSeePrivate, signedIn: !!locals.account, version, site: siteFor(url.host), brewingZone: brewingZone(), lastDeployed,
     // The sidebar's remembered collapse (cookie, so the first render has the right width); null = CSS decides by width.
     nav: ((v): 'collapsed' | 'expanded' | null => (v === 'collapsed' || v === 'expanded' ? v : null))(cookies.get('nav')),
     helpNav: helpGroups(guides), // the Help panel's page list
@@ -48,14 +48,14 @@ export const load: LayoutServerLoad = ({ locals, url, cookies }) => {
     )
     .get() as { dataUpdated: string | null };
   const lastUpdated = [row.dataUpdated, lastDeployed].filter((v): v is string => v != null).sort().at(-1) ?? null;
-  ensureRecapAlerts(db, localToday(), locals.isAdmin);
-  const alerts = locals.isAdmin ? getActiveAlerts(db) : [];
+  ensureRecapAlerts(db, localToday(), locals.canEdit);
+  const alerts = locals.canEdit ? getActiveAlerts(db) : [];
   // Coffee names in a keyword color, for CoffeeName's `text` mode (names inside headlines, labels and tips).
   // ponytail: scans every name per request (a few hundred rows); filter in SQL if that ever shows up in timings.
   const names = db.prepare('SELECT coffee_name AS n FROM coffees UNION SELECT name FROM beanconqueror_beans').all() as { n: string }[];
   const coloredNames = names.map((r) => r.n).filter((n) => nameColor(n));
-  const recapReady = recapReadyYear(db, localToday(), locals.isAdmin);
+  const recapReady = recapReadyYear(db, localToday(), locals.canSeePrivate);
   return { ...base, lastUpdated, alerts, coloredNames, recapReady, recapTone: recapReady ? coverTone(recapReady) : null,
-    displayZone: resolveDisplayZone({ signedIn: locals.isAdmin, setting: getDisplayZone(db), cookie: cookies.get('tz') ?? null }),
-    dateFormat: locals.isAdmin ? getDateFormat(db) : DEFAULT_DATE_FORMAT, recapsTab: hasRecaps(db, localToday(), locals.isAdmin) };
+    displayZone: resolveDisplayZone({ signedIn: locals.canEdit, setting: getDisplayZone(db), cookie: cookies.get('tz') ?? null }),
+    dateFormat: locals.canEdit ? getDateFormat(db) : DEFAULT_DATE_FORMAT, recapsTab: hasRecaps(db, localToday(), locals.canSeePrivate) };
 };

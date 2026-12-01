@@ -2,7 +2,7 @@ import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '#lib/server/db.ts';
 import { localTodayDate } from '#lib/server/localToday.ts';
 import { getSubscriptions, createSubscription, withTotalGrams, withNextRenewalDate } from '#lib/server/subscriptions.ts';
-import { requireAdmin } from '#lib/server/auth.ts';
+import { requireOwner } from '#lib/server/auth.ts';
 import { parseSubscriptionUrl } from '#lib/subscriptionView.ts';
 
 function readSubscriptionFields(formData: FormData) {
@@ -25,7 +25,7 @@ export const load: PageServerLoad = () => {
 
 export const actions: Actions = {
   create: async ({ request, locals }) => {
-    requireAdmin(locals);
+    requireOwner(locals);
     const formData = await request.formData();
     const roasterService = String(formData.get('roaster_service') ?? '').trim();
     if (!roasterService) {

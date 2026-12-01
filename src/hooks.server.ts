@@ -78,7 +78,6 @@ export const handle: Handle = async ({ event, resolve }) => {
   event.locals.target = null;
   event.locals.canEdit = false;
   event.locals.canSeePrivate = false;
-  event.locals.isAdmin = false; // alias of canEdit until Task 3 removes it
   if (event.locals.needsTotpSetup) {
     const { search } = event.url;
     const totp = `/users/${session!.account.username}/account/security/totp`;
@@ -103,7 +102,7 @@ export const handle: Handle = async ({ event, resolve }) => {
     const mine = event.locals.account?.id === found.id;
     const role = event.locals.account?.role;
     event.locals.target = { id: found.id, username: found.username };
-    event.locals.canEdit = event.locals.isAdmin = mine;
+    event.locals.canEdit = mine;
     event.locals.canSeePrivate = mine || role === 'owner' || role === 'admin';
     // Write gate: every non-read method under /users/<x>/ needs the target's own session, before anything resolves.
     if (!READ.includes(event.request.method) && !event.locals.canEdit) return refuse(event, 'Sign in as this account to make changes');

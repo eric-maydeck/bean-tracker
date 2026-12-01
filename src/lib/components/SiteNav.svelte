@@ -7,8 +7,8 @@
   import { TAB_LABEL, statsTabHref, type Tab } from '#lib/insightsUrl.ts';
   import { INSIGHTS_STORAGE_KEY, loadInsightsState, withoutDeepLinks } from '#lib/insightsMemory.ts';
 
-  let { isAdmin, signedIn, unread, theme, navPref, recapsTab, helpNav, onTheme, onAlerts }: {
-    isAdmin: boolean; signedIn: boolean; unread: number; theme: 'light' | 'dark'; navPref: 'collapsed' | 'expanded' | null;
+  let { canEdit, signedIn, unread, theme, navPref, recapsTab, helpNav, onTheme, onAlerts }: {
+    canEdit: boolean; signedIn: boolean; unread: number; theme: 'light' | 'dark'; navPref: 'collapsed' | 'expanded' | null;
     recapsTab: boolean; helpNav: { label: string; pages: { slug: string; title: string }[] }[]; onTheme: () => void; onAlerts: () => void;
   } = $props();
 
@@ -183,7 +183,7 @@
         <button class="nav-row" type="submit" data-tip="Sign out"><Icon name="sign-out" /><span class="lbl">Sign out</span></button>
       </form>
     {/if}
-    {#if isAdmin}
+    {#if canEdit}
       <button class="nav-row" type="button" data-tip="Alerts" onclick={() => { closeDrawer(true); setTimeout(onAlerts); }}
         aria-label={`Alerts${unread > 0 ? ` (${unread} unread)` : ''}`}>
         <span class="bellwrap"><Icon name="bell" />{#if unread > 0}<span class="unread">{unread}</span>{/if}</span><span class="lbl">Alerts</span>

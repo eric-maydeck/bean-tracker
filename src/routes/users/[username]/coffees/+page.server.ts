@@ -6,7 +6,7 @@ import { getBacklogCoffees, getOpenCoffees, getArchivedCoffees, getDistinctField
 import { getRoasterImages } from '#lib/server/roasterImages.ts';
 import { getRoastLevels } from '#lib/server/roastLevels.ts';
 import { withComputedFields } from '#lib/server/urgency.ts';
-import { requireAdmin } from '#lib/server/auth.ts';
+import { requireOwner } from '#lib/server/auth.ts';
 import { handleCoffeeCreate } from '#lib/server/coffeeFormActions.ts';
 import { queueFillMissing } from '#lib/server/imageFills.ts';
 
@@ -22,7 +22,7 @@ export const load: PageServerLoad = ({ locals }) => {
     open,
     archive,
     roastLevels,
-    subscriptions: locals.isAdmin ? getSubscriptionOptions(db) : [],
+    subscriptions: locals.canEdit ? getSubscriptionOptions(db) : [],
     plans: getSubscriptionOptions(db).map(({ id, label }) => ({ id, label })), // public: the Subscription filter
     roasters: getDistinctFieldValues(db, 'roaster'),
     origins: getDistinctFieldValues(db, 'origin'),
@@ -33,7 +33,7 @@ export const load: PageServerLoad = ({ locals }) => {
 
 export const actions: Actions = {
   create: async ({ request, locals }) => {
-    requireAdmin(locals);
+    requireOwner(locals);
     const db = getDb();
     const result = handleCoffeeCreate(db, await request.formData());
     void queueFillMissing(db); // a new image → its backdrop fill, in the background

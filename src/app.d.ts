@@ -14,8 +14,6 @@ declare global {
       canEdit: boolean;
       // canEdit, or role owner/admin
       canSeePrivate: boolean;
-      // alias of canEdit until #153 task 3 removes it
-      isAdmin: boolean;
     }
     // interface PageData {}
     // interface PageState {}

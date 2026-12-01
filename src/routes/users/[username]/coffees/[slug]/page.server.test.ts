@@ -49,7 +49,7 @@ describe('load (coffee detail page)', () => {
     const fakeEvent = {
       params: { slug: oldSlug }, url: new URL('http://x/'),
       setHeaders: (h: Record<string, string>) => Object.assign(headers, h),
-      locals: { isAdmin: false }
+      locals: { canEdit: false }
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } as any;
 
@@ -72,7 +72,7 @@ describe('coffee page Bean Conqueror link', () => {
     const db = getDb();
     const { id, slug } = createCoffee(db, sampleInput({ coffee_name: 'Linked Page Test' }));
     db.prepare(`INSERT INTO beanconqueror_beans (id, name, imported_at, coffee_id) VALUES ('pb1', 'BQ Name', '2026-10-01', ?)`).run(id);
-    const event = (isAdmin: boolean) => ({ params: { slug }, url: new URL('http://x/'), setHeaders: () => {}, locals: { isAdmin } }) as never;
+    const event = (canEdit: boolean) => ({ params: { slug }, url: new URL('http://x/'), setHeaders: () => {}, locals: { canEdit } }) as never;
 
     const data = (await load(event(false))) as { beanConqueror: unknown };
     expect(data.beanConqueror).toEqual({ id: 'pb1', name: 'BQ Name', brewCount: 0 });
@@ -90,7 +90,7 @@ describe("coffee page counts days on the local date", () => {
     vi.setSystemTime(new Date('2026-10-14T03:00:00Z')); // 2026-10-13 21:00 MDT
     try {
       const { slug } = createCoffee(getDb(), sampleInput({ coffee_name: 'local Day Test', roast_date: '2026-10-01' }));
-      const data = (await load({ params: { slug }, url: new URL('http://x/'), setHeaders: () => {}, locals: { isAdmin: false } } as never)) as {
+      const data = (await load({ params: { slug }, url: new URL('http://x/'), setHeaders: () => {}, locals: { canEdit: false } } as never)) as {
         coffee: { days_since_roast: number };
       };
       expect(data.coffee.days_since_roast).toBe(12);
@@ -103,7 +103,7 @@ describe("coffee page counts days on the local date", () => {
 describe('coffee page vs like coffees', () => {
   it('ranks a bag among like coffees; none without rated brews', () => {
     const db = getDb();
-    const ev = (slug: string) => ({ params: { slug }, url: new URL('http://x/'), setHeaders: () => {}, locals: { isAdmin: false } }) as never;
+    const ev = (slug: string) => ({ params: { slug }, url: new URL('http://x/'), setHeaders: () => {}, locals: { canEdit: false } }) as never;
     const ratings = [9, 8, 8, 7];
     const made = ratings.map((r, k) => {
       const c = createCoffee(db, sampleInput({ coffee_name: `Like ${k}`, roaster: `Roaster ${k}`, origin: ['Kenya', 'Peru', 'Brazil', 'Ethiopia'][k], roast_level: 'Light', processing: 'Washed' }));
@@ -138,7 +138,7 @@ describe('coffee page vs like coffees', () => {
     expect((load(ev(bare.slug)) as any).noLike).toBeNull();
 
     // Gate P4: why there's no panel, its counts, and the nearest view that has one (?ratings=all).
-    const at = (slug: string, q = '') => load({ params: { slug }, url: new URL(`http://x/?${q}`), setHeaders: () => {}, locals: { isAdmin: false } } as never) as any; // eslint-disable-line @typescript-eslint/no-explicit-any
+    const at = (slug: string, q = '') => load({ params: { slug }, url: new URL(`http://x/?${q}`), setHeaders: () => {}, locals: { canEdit: false } } as never) as any; // eslint-disable-line @typescript-eslint/no-explicit-any
     // A decaf coffee compares only with decafs, a caffeinated one only with caffeinated, whatever caffeine= or the default says.
     expect(at(dec.slug).noLike).toMatchObject({ why: 'No comparison yet: too few similar decaf coffees to compare with.' });
     expect(at(dec.slug, 'caffeine=all').like).toBeNull();

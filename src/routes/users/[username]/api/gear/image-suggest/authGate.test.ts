@@ -3,7 +3,7 @@ import { POST } from './+server';
 
 type Ev = Parameters<typeof POST>[0];
 const call = (admin: boolean, body?: unknown) =>
-  POST({ request: new Request('http://localhost/api/gear/image-suggest', { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) }), locals: { isAdmin: admin } } as Ev);
+  POST({ request: new Request('http://localhost/api/gear/image-suggest', { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) }), locals: { canEdit: admin } } as Ev);
 
 describe('POST /api/gear/image-suggest', () => {
   it('rejects an unauthenticated request with a 401 first', async () => {

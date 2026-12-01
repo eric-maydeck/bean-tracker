@@ -26,7 +26,7 @@
   import { coffeeToast, commitChanges, restoreStates, type States } from '#lib/coffeeToast.ts';
   import type { Timeline } from '#lib/pours.ts';
   let { data, form } = $props();
-  const isAdmin = $derived(!!page.data.isAdmin);
+  const canEdit = $derived(!!page.data.canEdit);
   // The legend lists the bloom colors and the steady-rate fill only when a chart on the page draws them.
   const timelines = $derived([...data.recipes.map((r: { timeline: Timeline }) => r.timeline), ...(data.brews ?? []).map((b: { timeline: Timeline | null }) => b.timeline)].filter((t): t is Timeline => !!t));
   const bloomBands = $derived([0, 1, 2].filter((n) => timelines.some((t) => t.windows?.some((w) => Math.min(w.bloom, 2) === n))));
@@ -143,7 +143,7 @@
 
 <div class="recipes">
 <h1>Recipes</h1>
-{#if isAdmin}<p><a class="button button-ghost" href="/account">Account</a></p>{/if}
+{#if canEdit}<p><a class="button button-ghost" href="/account">Account</a></p>{/if}
 
 <p class="text-muted">
   Read from {data.totals.read} brews with flow data · {data.totals.lowConfidence} low confidence · {data.totals.notesOnly} with
@@ -255,7 +255,7 @@
             <div class="row-actions" data-button-row>
               <a class="button" class:button-secondary={!isOpen({ recipe: r.recipe.id })} href={brewsHref({ recipe: r.recipe.id })} aria-expanded={isOpen({ recipe: r.recipe.id })} data-sveltekit-reset="false">{isOpen({ recipe: r.recipe.id }) ? 'Hide brews' : 'See brews'}</a>
               <a class="button button-secondary" href={brewNowHref(r.slug)} data-sveltekit-replacestate data-sveltekit-reset="false">Brew now</a>
-              {#if isAdmin}
+              {#if canEdit}
                 <button class="button button-secondary" type="button" onclick={() => (editing = 'r' + r.recipe.id)}>Edit</button>
                 <button class="button button-danger button-ghost" type="button" onclick={() => (deleting = r.recipe.id)}>Delete</button>
               {/if}
@@ -278,11 +278,11 @@
         {/each}
       </ul>
     {:else}
-      <p class="text-muted">{isAdmin ? 'No saved recipes yet. Name one from the structures below.' : 'No saved recipes yet.'}</p>
+      <p class="text-muted">{canEdit ? 'No saved recipes yet. Name one from the structures below.' : 'No saved recipes yet.'}</p>
     {/if}
   </section>
 
-  {#if isAdmin}
+  {#if canEdit}
   <section class="chart-panel">
     <HeadingAnchor id="found-in-your-brews">Found in your brews</HeadingAnchor>
     {#if data.unlisted}
@@ -363,7 +363,7 @@
   </section>
 
   {/if}
-  {#if isAdmin}
+  {#if canEdit}
   <section class="chart-panel">
     <HeadingAnchor id="words-in-your-notes">Words in your notes</HeadingAnchor>
     <p class="text-muted">A brew whose note contains one of these as a word gets that agitation, unless its recipe sets one.</p>
@@ -445,7 +445,7 @@
           {#each bnShown as c (c.slug)}
             <li>
               <a class="pick" class:untried={!c.brews} href="/coffees/{c.slug}/brew?recipe={bn.slug}"
-                onclick={(e) => { if (c.status === 'backlog' && isAdmin && !e.metaKey && !e.ctrlKey && !e.shiftKey) { e.preventDefault(); ask = { c, opener: e.currentTarget }; } }}>
+                onclick={(e) => { if (c.status === 'backlog' && canEdit && !e.metaKey && !e.ctrlKey && !e.shiftKey) { e.preventDefault(); ask = { c, opener: e.currentTarget }; } }}>
                 {#if c.image}<img class="card-thumb" src={c.image.src} alt={c.image.alt} style:background-color={c.image.fill} />{/if}
                 <span class="pick-name" title={c.name}><CoffeeName name={c.name} /></span>
                 <span class="text-muted pick-line">{c.roaster}</span>
