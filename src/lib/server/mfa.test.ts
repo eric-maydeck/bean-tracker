@@ -35,6 +35,14 @@ describe('mfa', () => {
     expect(codes[0]).toMatch(/^[a-z2-7]{4}-[a-z2-7]{4}-[a-z2-7]{4}$/);
   });
 
+  it('a replayed code fails even with a stale account row (atomic step)', () => {
+    const { db, a } = enabled();
+    const next = totpAt(raw, currentStep() + 1);
+    expect(verifyCode(db, a, next)).toBe(true);
+    expect(verifyCode(db, a, next)).toBe(false);
+    expect(verifyCode(db, a, totpAt(raw, currentStep() - 1))).toBe(false);
+  });
+
   it('totp code verifies once per step', () => {
     const { db, a } = enabled();
     const next = totpAt(raw, currentStep() + 1);

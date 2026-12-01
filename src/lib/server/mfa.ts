@@ -20,8 +20,10 @@ export function verifyCode(db: DatabaseSync, account: Account, code: string): bo
   if (/^\d{6}$/.test(c) && account.totpSecret) {
     const step = matchStep(base32Decode(decryptSecret(account.totpSecret)), c, account.totpLastStep);
     if (step === null) return false;
-    updateAccount(db, account.id, { totpLastStep: step });
-    return true;
+    const r = db
+      .prepare(`UPDATE accounts SET totp_last_step = ? WHERE id = ? AND (totp_last_step IS NULL OR totp_last_step < ?)`)
+      .run(step, account.id, step);
+    return Number(r.changes) === 1;
   }
   const r = db
     .prepare(`UPDATE recovery_codes SET used_at = ? WHERE account_id = ? AND code_hash = ? AND used_at IS NULL`)
