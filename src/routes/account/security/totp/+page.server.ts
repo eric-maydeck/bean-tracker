@@ -54,7 +54,7 @@ export const actions: Actions = {
     if (!r.ok) return denied(r);
     db.prepare(`UPDATE sessions SET needs_totp_setup = 0 WHERE account_id = ?`).run(locals.account.id);
     locals.needsTotpSetup = false;
-    cookies.delete(COOKIE, { path: '/' });
+    cookies.delete(COOKIE, { path: '/', secure: !dev });
     return { codes };
   }
 };

@@ -70,7 +70,7 @@ describe('password signup with an invite', () => {
   it('creates the account with the invite role, consumes it and signs in', async () => {
     const t = invite('admin');
     const { result, jar } = await post({ invite: t, username: 'Newbie', displayName: 'N', password: GOOD, password2: GOOD });
-    expect(result).toMatchObject({ status: 303, location: '/account/security/totp' }); // admin: forced TOTP setup
+    expect(result).toMatchObject({ status: 303, location: '/account/security/totp?next=%2Fcoffees' }); // admin: forced TOTP setup
     expect(findByUsername(getSharedDb(), 'newbie')).toMatchObject({ role: 'admin', displayName: 'N' });
     expect(jar.get('bt_session')).toBeTruthy();
     expect(consumeLink(getSharedDb(), t, 'invite')).toBe(false);

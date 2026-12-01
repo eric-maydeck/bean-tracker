@@ -15,7 +15,7 @@ type Method = 'password' | 'discord' | 'reset' | 'invite';
 
 const TOUCH_MS = 60_000;
 export const RECENT_AUTH_MS = 10 * 60_000;
-const cookieOpts = { path: '/', secure: !dev };
+export const cookieOpts = { path: '/', secure: !dev };
 
 export function locationFrom(h: Headers): string | null {
   return ['cf-ipcity', 'cf-region', 'cf-ipcountry'].map((k) => h.get(k)).filter(Boolean).join(', ') || null;

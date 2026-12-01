@@ -8,7 +8,7 @@ import { SESSION_COOKIE_NAME, hashPassword, requireAdmin, verifyPassword } from 
 import { attemptLogin, resolveClientIp } from '#lib/server/loginRateLimit.ts';
 import { canTurnOffTotp, clearTrustedDevices, disableTotp, verifyCode } from '#lib/server/mfa.ts';
 import { discordConfigured } from '#lib/server/discord.ts';
-import { endSession, isRecentSignIn, listSessions, signOutEverywhere, signOutSession } from '#lib/server/sessions.ts';
+import { cookieOpts, endSession, isRecentSignIn, listSessions, signOutEverywhere, signOutSession } from '#lib/server/sessions.ts';
 import {
   importBeanConquerorData,
   getUnmatchedBeanConquerorBeans,
@@ -151,7 +151,7 @@ export const actions: Actions = {
     const db = getSharedDb();
     signOutEverywhere(db, a.id);
     clearTrustedDevices(db, a.id);
-    cookies.delete(SESSION_COOKIE_NAME, { path: '/' });
+    cookies.delete(SESSION_COOKIE_NAME, cookieOpts);
     redirect(303, '/login');
   },
   newUploadKey: ({ locals }) => {

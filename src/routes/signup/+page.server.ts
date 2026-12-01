@@ -1,6 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
 import type { RequestEvent } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
+import { COOKIE_OPTS } from '#lib/server/discord.ts';
 import { createAccount, findByDiscordId, suggestUsername, usernameProblem, type Role } from '#lib/server/accounts.ts';
 import { hashPassword } from '#lib/server/auth.ts';
 import { consumeLink, findLiveLink } from '#lib/server/links.ts';
@@ -60,7 +61,7 @@ export const actions: Actions = {
       discordId: s.discord?.discordId ?? null,
       passwordHash: s.discord ? null : hashPassword(password)
     });
-    if (s.discord) event.cookies.delete('bt_signup', { path: '/' });
+    if (s.discord) event.cookies.delete('bt_signup', COOKIE_OPTS);
     completeSignIn(event, account, s.discord ? 'discord' : 'invite', { remember: false, redirectTo: '/coffees' });
   }
 };
