@@ -132,6 +132,17 @@ export function commitCoffeeBatchWithStates(db: DatabaseSync, changes: CoffeeBat
 
 export function commitCoffeeBatch(db: DatabaseSync, changes: CoffeeBatchChange[]): Record<number, string> {
   const slugs: Record<number, string> = {};
+  // The owner's roaster defaults and websites live in shared.db. updateCoffee's dedupe reads that file through a view
+  // inside the transaction, which holds a lock there until COMMIT and would make a later shared write wait out
+  // busy_timeout and fail. So write them first. ponytail: they stay if the batch then rolls back (separate file).
+  const own = curationDb() !== db;
+  if (own)
+    for (const change of changes) {
+      if (!change.fields) continue;
+      const input = parseCoffeeForm(toFormData(change.fields));
+      if (input.set_roaster_default) setRoasterImage(curationDb(), input.roaster, input.image_url!);
+      if (input.roaster_website) setRoasterWebsite(curationDb(), input.roaster, input.roaster_website);
+    }
   db.exec('BEGIN');
   try {
     for (const change of changes) {
@@ -142,11 +153,12 @@ export function commitCoffeeBatch(db: DatabaseSync, changes: CoffeeBatchChange[]
       if (change.fields) {
         const formData = toFormData(change.fields);
         const input = parseCoffeeForm(formData);
-        // Before updateCoffee, so its dedupe sees the new default (input.roaster is the
-        // roaster typed in this save). An account's own default rolls back with the batch; the owner's shared one
-        // does not (ponytail: separate file, no shared rollback).
-        if (input.set_roaster_default) setRoasterImage(curationDb(), input.roaster, input.image_url!);
-        if (input.roaster_website) setRoasterWebsite(curationDb(), input.roaster, input.roaster_website);
+        // Before updateCoffee, so its dedupe sees the new default (input.roaster is the roaster typed in this save).
+        // An account's own default rolls back with the batch; the owner's was written before BEGIN (above).
+        if (!own) {
+          if (input.set_roaster_default) setRoasterImage(curationDb(), input.roaster, input.image_url!);
+          if (input.roaster_website) setRoasterWebsite(curationDb(), input.roaster, input.roaster_website);
+        }
         const rawSlug = parseSlugField(formData);
         if (!rawSlug) throw new Error(`Missing slug for coffee ${change.id}`);
         const slug = nextSlug(db, before, input, slugify(rawSlug));

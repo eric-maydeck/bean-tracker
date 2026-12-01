@@ -1,6 +1,6 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import type { DatabaseSync } from 'node:sqlite';
-import { getDb } from './db';
+import { getDb, setTestAccount } from './db';
 import { getSharedDb } from './sharedDb';
 import { createCoffee, getCoffeeById, getRedirectSlug, type NewCoffeeInput } from './coffees';
 import { validateCoffeeBatch, commitCoffeeBatch, commitCoffeeBatchWithStates, type CoffeeBatchChange } from './coffeeBatchActions';
@@ -344,5 +344,25 @@ describe('commitCoffeeBatch: roaster_website', () => {
       ])
     ).toThrow();
     expect(getRoasterWebsite(db, 'Test Roasters')).toBeNull();
+  });
+});
+
+describe('commitCoffeeBatch as the owner', () => {
+  beforeEach(() => setTestAccount(99)); // the owner: curation writes go to shared.db, a separate file
+  afterEach(() => setTestAccount(1));
+
+  it('a batch whose first change reads the roaster default and a later one sets a shared website commits (no lock wait)', () => {
+    const odb = getDb();
+    odb.exec('DELETE FROM coffees');
+    getSharedDb().exec('DELETE FROM roaster_images; DELETE FROM roaster_websites');
+    const a = createCoffee(odb, sampleInput({ coffee_name: 'A' }));
+    const b = createCoffee(odb, sampleInput({ coffee_name: 'B' }));
+    const slugs = commitCoffeeBatch(odb, [
+      { id: a.id, fields: fieldsFor(a.id, a.slug, { image_url: 'https://x.test/a.png' }) },
+      { id: b.id, fields: fieldsFor(b.id, b.slug, { roaster_website: 'https://testroasters.test' }) }
+    ]);
+    expect(Object.keys(slugs)).toHaveLength(2);
+    expect(getRoasterWebsite(getSharedDb(), 'Test Roasters')).toBe('https://testroasters.test');
+    expect(getCoffeeById(odb, a.id)?.image_url).toBe('https://x.test/a.png');
   });
 });

@@ -16,7 +16,9 @@ export function handleCoffeeCreate(db: DatabaseSync, formData: FormData) {
     const input = parseCoffeeForm(formData);
     db.exec('SAVEPOINT coffee_create');
     try {
-      // Before createCoffee, so its dedupe sees the new default and the coffee inherits it.
+      // Before createCoffee, so its dedupe sees the new default and the coffee inherits it. The owner's shared writes are
+      // safe here only because they are the first statements after the SAVEPOINT: nothing has read shared.db through a view yet
+      // (that would hold a lock until COMMIT and block this write), including inside CreateAndLink's BEGIN.
       if (input.set_roaster_default) setRoasterImage(curationDb(), input.roaster, input.image_url!);
       if (input.roaster_website) setRoasterWebsite(curationDb(), input.roaster, input.roaster_website);
       const { id, slug } = createCoffee(db, input);
