@@ -3,7 +3,7 @@ import type { Actions, PageServerLoad } from './$types';
 import { getAccount, updateAccount } from '#lib/server/accounts.ts';
 import { hashPassword } from '#lib/server/auth.ts';
 import { consumeLink, findLiveLink } from '#lib/server/links.ts';
-import { disableTotp } from '#lib/server/mfa.ts';
+import { clearTrustedDevices } from '#lib/server/mfa.ts';
 import { signOutEverywhere } from '#lib/server/sessions.ts';
 import { getSharedDb } from '#lib/server/sharedDb.ts';
 import { completeSignIn } from '#lib/server/signIn.ts';
@@ -25,7 +25,7 @@ export const actions: Actions = {
     // Consume first: only the winner of a double submit resets.
     if (!consumeLink(db, event.params.token, 'reset')) return fail(400, { error: GONE });
     updateAccount(db, account.id, { passwordHash: hashPassword(password) });
-    disableTotp(db, account.id);
+    clearTrustedDevices(db, account.id);
     signOutEverywhere(db, account.id);
     completeSignIn(event, getAccount(db, account.id)!, 'reset', { remember: false, redirectTo: '/coffees' });
   }

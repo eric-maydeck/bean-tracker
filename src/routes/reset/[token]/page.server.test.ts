@@ -49,7 +49,7 @@ describe('reset page', () => {
     expect((await post(token, { password: GOOD, password2: GOOD + 'x' })).result).toMatchObject({ status: 400 });
     expect(live(token)).toEqual({ live: true });
   });
-  it('sets the password, clears MFA, signs out everywhere, consumes the link and signs in', async () => {
+  it('sets the password, keeps MFA, signs out everywhere, consumes the link and sends the account to the code step', async () => {
     const { db, a, token } = setup();
     updateAccount(db, a.id, { totpSecret: 'SECRET' });
     db.prepare(`INSERT INTO recovery_codes (account_id, code_hash) VALUES (?, 'h')`).run(a.id);
@@ -58,18 +58,19 @@ describe('reset page', () => {
       Date.now() + 1e6
     );
     const { result, jar } = await post(token, { password: GOOD, password2: GOOD });
-    expect(result).toMatchObject({ status: 303, location: '/coffees' });
+    expect(result).toMatchObject({ status: 303, location: '/login/mfa' });
     const after = getAccount(db, a.id)!;
     expect(await verifyPassword(GOOD, after.passwordHash!)).toBe(true);
-    expect(after.totpSecret).toBeNull();
-    expect(db.prepare(`SELECT COUNT(*) AS n FROM recovery_codes`).get()).toEqual({ n: 0 });
+    expect(after.totpSecret).toBe('SECRET');
+    expect(db.prepare(`SELECT COUNT(*) AS n FROM recovery_codes`).get()).toEqual({ n: 1 });
     expect(db.prepare(`SELECT COUNT(*) AS n FROM sessions WHERE token_hash = 'old'`).get()).toEqual({ n: 0 });
-    expect(jar.get('bt_session')).toBeTruthy();
+    expect(jar.get('bt_session')).toBeUndefined();
+    expect(jar.get('bt_mfa')).toBeTruthy();
     expect(consumeLink(db, token, 'reset')).toBe(false);
   });
   it('an owner lands on TOTP setup', async () => {
     const { token } = setup('owner');
-    expect((await post(token, { password: GOOD, password2: GOOD })).result).toMatchObject({ location: '/account/security/totp' });
+    expect((await post(token, { password: GOOD, password2: GOOD })).result).toMatchObject({ location: '/account/security/totp?next=%2Fcoffees' });
   });
   it('a disabled account is refused', async () => {
     const { db, a, token } = setup();
