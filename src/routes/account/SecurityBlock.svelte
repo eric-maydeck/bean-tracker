@@ -97,6 +97,7 @@
   .sec-devices { list-style: none; padding: 0; margin: 0 0 var(--space-3); }
   .sec-devices li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) 0; border-bottom: 1px solid var(--color-border); }
   .sec-devices li:last-child { border-bottom: 0; }
+  .action-buttons { margin-top: var(--space-4); }
   .sec-what { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
   .sec-what .text-muted { font-size: 0.85rem; }
   .sec-devices .button, .action-buttons .button, section > .button, .sec-form .button, section > form .button { min-height: 44px; margin: 0; display: inline-flex; align-items: center; }
