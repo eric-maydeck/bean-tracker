@@ -32,13 +32,16 @@ const coffee = {
   roast_date: '2026-01-01', frozen_start_date: null, frozen_end_date: null, rest_days_low: 10, rest_days_high: 20, image_url: null
 };
 const bean = { id: 'iso-b', name: 'Iso bean', roaster: 'Iso', roastDate: null, roastType: null, degreeOfRoast: null, customDegreeOfRoast: null, blend: null, weightG: 200, cost: 1, aromatics: null, cuppingPoints: null, decaffeinated: false, url: null, eanArticleNumber: null, notes: null, rating: null, bcCreatedAt: null, bcArchived: false };
+const method = { id: 'iso-m', preparationMethod: 'V60', name: 'V60', preparationStyle: null, preparationTools: null, tools: [], notes: null, bcArchived: false, bcCreatedAt: null };
+const grinder = { id: 'iso-g', name: 'Grinder', notes: null, bcArchived: false, bcCreatedAt: null, hasAdjustableSpeed: false };
+const brew = { bcCreatedAt: '2026-06-01T12:00:00.000Z', beanId: 'iso-b', preparationId: 'iso-m', millId: 'iso-g', grindSetting: null, groundCoffeeG: 20, brewTemperature: 91, beanType: null, grindSpeedRpm: null, grindTime: null, profile: null, preparationTools: null, toolUuids: [], temperatureTime: null, brewTime: null, bloomTime: null, firstDripTime: null, waterAmountG: 300, coffeeType: null, coffeeConcentration: null, rating: 8, notes: null, beverageQuantity: null, tdsPercent: null, extractionYieldPercent: null, brewRatio: null, beanAgeDays: null, bcArchived: false, water: null };
 const def = { v: 1, pours: [], pourCount: { min: 1, max: 1 }, ratio: { targets: [16], tol: 1 }, tempC: null, totalS: null, notes: null, drippers: [], anySpeed: false, equalSplit: false } as never;
 
 // Per-account kinds: write in A, read in A / B / owner.
 const kinds: [string, () => void, () => unknown][] = [
   ['coffees', () => createCoffee(getDb(), coffee), () => getBacklogCoffees(getDb()).length],
   ['subscriptions', () => createSubscription(getDb(), { roaster_service: 'Iso', subscription_name: null, price: 10, bag_count: 1, amount_per_bag_g: 250, renewal_day: 1 }), () => getSubscriptions(getDb()).length],
-  ['BQ beans (importer)', () => importBeanConquerorData(getDb(), { beans: [bean], beanOrigins: [], methods: [], grinders: [], brews: [] }), () => (getDb().prepare(`SELECT COUNT(*) n FROM beanconqueror_beans`).get() as { n: number }).n],
+  ['BQ beans and brews (importer)', () => importBeanConquerorData(getDb(), { beans: [bean], beanOrigins: [], methods: [method], grinders: [grinder], brews: [brew] }), () => ['beans', 'brews'].map((t) => (getDb().prepare(`SELECT COUNT(*) n FROM beanconqueror_${t}`).get() as { n: number }).n)],
   ['recipes', () => saveRecipe(getDb(), { name: 'Iso', tags: [], def }), () => listRecipes(getDb()).length],
   ['app_meta settings', () => setHouseholdSize(getDb(), 7), () => getHouseholdSize(getDb())],
   ['user_kv', () => setUserKv(getDb(), 'u', 'k', { v: 1 }), () => getUserKv(getDb(), 'u', 'k')],
@@ -88,6 +91,13 @@ describe('image copies', () => {
   });
 });
 
+describe('owner', () => {
+  it('has no override rows in its own account file: its curation writes live in shared.db', () => {
+    const n = (t: string) => as(owner, () => (getDb().prepare(`SELECT COUNT(*) n FROM main.${t}`).get() as { n: number }).n);
+    expect(['roaster_images', 'gear_details', 'roaster_websites', 'image_copies'].map(n)).toEqual([0, 0, 0, 0]);
+  });
+});
+
 describe('recap cards', () => {
   it("land under A's folder only", async () => {
     await as(A, () => cachedCard({ year: 2025, slide: 'iso', stamp: 's' }, async () => Buffer.from('png')));
@@ -100,13 +110,13 @@ describe('tavily', () => {
   it("A's calls count against A's cap, not B's; the owner is exempt", () => {
     const now = new Date();
     const s = getSharedDb();
-    s.prepare(`UPDATE accounts SET search_cap = 2 WHERE id IN (?, ?)`).run(A, B);
+    s.prepare(`UPDATE accounts SET search_cap = 2 WHERE id IN (?, ?, ?)`).run(A, B, owner);
     for (let i = 0; i < 2; i++) as(A, () => recordTavilyCall(now));
     expect(tavilyCallsInWindow(s, now, A)).toBe(2);
     expect(tavilyCallsInWindow(s, now, B)).toBe(0);
     expect(as(A, () => tavilyAvailable(now))).toBe(ACCOUNT_CAP_NOTE);
     expect(as(B, () => tavilyAvailable(now))).toBe(true);
-    for (let i = 0; i < 5; i++) as(owner, () => recordTavilyCall(now));
+    for (let i = 0; i < 3; i++) as(owner, () => recordTavilyCall(now));
     expect(as(owner, () => tavilyAvailable(now))).toBe(true);
   });
 });
