@@ -663,6 +663,12 @@ test('hidden coffees: a visitor gets no links into Coffees, the owner keeps them
         await expect(vpage.locator(INTO_COFFEES), `visitor ${path} at ${v.name}`).toHaveCount(0);
         await checkLayout(vpage);
       }
+      await gotoReady(page, u('/recipes'));
+      const slug = (await page.locator('a.recipe-link').first().getAttribute('href'))!.split('/').pop();
+      await gotoReady(page, u(`/recipes?brewnow=${slug}`));
+      await expect(page.locator('.modal.picker'), 'the owner gets the picker').toHaveCount(1);
+      await gotoReady(vpage, u(`/recipes?brewnow=${slug}`));
+      await expect(vpage.locator('.modal.picker'), 'no Brew now picker while coffees are hidden').toHaveCount(0);
       const nav = v.viewport.width > 640 ? 'nav.site-sidebar .nav-panel[data-panel="main"] .nav-row .lbl' : 'nav.phone-bar > *';
       expect((await vpage.locator(nav).allTextContents()).map((t) => t.trim())).toEqual(
         v.viewport.width > 640 ? ['Pick for me', 'Stats', 'Gear', 'Water', 'Recipes'] : ['Pick', 'Stats', 'Menu']);

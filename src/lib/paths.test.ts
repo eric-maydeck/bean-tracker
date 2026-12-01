@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { sectionOf } from './server/accountRoute';
 import { alertHref, at, inAccount, linkable } from './paths';
 
 describe('at', () => {
@@ -37,5 +38,17 @@ describe('linkable', () => {
     expect(linkable(v, '/help')).toBe(true);
     expect(linkable(undefined, '/coffees/a')).toBe(true);
     expect(linkable(v, null)).toBe(true);
+  });
+});
+
+describe('linkable parity with sectionOf', () => {
+  it('agrees on which section a path is in', () => {
+    const all = ['coffees', 'stats', 'recaps', 'recipes', 'water', 'gear', 'pick'];
+    for (const path of ['/coffees', '/coffees/x', '/on-deck', '/subscriptions', '/stats?tab=gear', '/recaps/2025', '/recipes/x', '/gear', '/water', '/pick']) {
+      const section = sectionOf(path.split('?')[0]);
+      expect(all).toContain(section);
+      expect(linkable(all.filter((x) => x !== section), path), path).toBe(false);
+      expect(linkable([section], path), path).toBe(true);
+    }
   });
 });
