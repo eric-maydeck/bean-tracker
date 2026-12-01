@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 process.env.DB_PATH = ':memory:';
 
@@ -6,7 +6,7 @@ import { getSharedDb, resetSharedDbForTests } from '#lib/server/sharedDb.ts';
 import { createAccount } from '#lib/server/accounts.ts';
 import { hashPassword } from '#lib/server/auth.ts';
 import { _resetForTests } from '#lib/server/loginRateLimit.ts';
-import { actions } from './+page.server';
+import { actions, load } from './+page.server';
 
 const login = async (fields: Record<string, string>, jar = new Map<string, string>()) => {
   const body = new FormData();
@@ -24,6 +24,21 @@ beforeEach(() => {
   resetSharedDbForTests();
   _resetForTests();
   createAccount(getSharedDb(), { username: 'eric', role: 'user', passwordHash: hashPassword('pw') });
+});
+
+describe('login load', () => {
+  it('shows the Discord button only when configured, and maps ?discord= to a message', () => {
+    vi.stubEnv('DISCORD_CLIENT_ID', 'c');
+    vi.stubEnv('DISCORD_CLIENT_SECRET', '');
+    const call = (q: string) => load({ url: new URL(`http://x/login${q}`) } as never) as { discordEnabled: boolean; discordError: string | null };
+    expect(call('').discordEnabled).toBe(false);
+    vi.stubEnv('DISCORD_CLIENT_SECRET', 's');
+    expect(call('').discordEnabled).toBe(true);
+    expect(call('?discord=none').discordError).toMatch(/Ask for an invite/);
+    expect(call('?discord=failed').discordError).toMatch(/failed/);
+    expect(call('').discordError).toBeNull();
+    vi.unstubAllEnvs();
+  });
 });
 
 describe('login action', () => {

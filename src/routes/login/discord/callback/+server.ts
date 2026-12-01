@@ -1,0 +1,62 @@
+import { error, redirect } from '@sveltejs/kit';
+import type { RequestHandler } from './$types';
+import { findByDiscordId, updateAccount } from '#lib/server/accounts.ts';
+import { COOKIE_OPTS, discordConfigured, exchangeCode, fetchDiscordUser, fetchGuildIds, OAUTH_COOKIE } from '#lib/server/discord.ts';
+import { findLiveLink } from '#lib/server/links.ts';
+import { completeSignIn } from '#lib/server/signIn.ts';
+import { getSetting, getSharedDb, signupMode } from '#lib/server/sharedDb.ts';
+import { readSigned, signValue } from '#lib/server/signedCookie.ts';
+
+type Oauth = { state: string; verifier: string; intent: string; redirectTo: string };
+
+export const GET: RequestHandler = async (event) => {
+  if (!discordConfigured()) error(404);
+  const { url, cookies, locals } = event;
+  const saved = readSigned<Oauth>(cookies.get(OAUTH_COOKIE));
+  cookies.delete(OAUTH_COOKIE, { path: '/' });
+  if (!saved) redirect(303, '/login?discord=failed');
+  const code = url.searchParams.get('code');
+  const fail = saved.intent === 'link' ? '/account?discord=failed' : '/login?discord=failed';
+  if (!code || url.searchParams.get('state') !== saved.state) redirect(303, fail);
+
+  const db = getSharedDb();
+  const mode = signupMode(db);
+  const guild = getSetting(db, 'discord_guild_id');
+  const inviteToken = saved.intent.startsWith('invite:') ? saved.intent.slice(7) : null;
+  let user: Awaited<ReturnType<typeof fetchDiscordUser>>;
+  let inGuild = false;
+  try {
+    const token = await exchangeCode(url.origin, code, saved.verifier);
+    user = await fetchDiscordUser(token);
+    // Only a stranger without a live invite needs the server check.
+    if (saved.intent !== 'link' && mode === 'discord_server' && guild && !findByDiscordId(db, user.id)) {
+      inGuild = (await fetchGuildIds(token)).includes(guild);
+    }
+  } catch (e) {
+    console.error('Discord sign-in failed', e);
+    redirect(303, fail);
+  }
+
+  if (saved.intent === 'link') {
+    if (!locals.account) redirect(303, '/login');
+    const owner = findByDiscordId(db, user.id);
+    if (owner && owner.id !== locals.account.id) redirect(303, '/account?discord=taken');
+    updateAccount(db, locals.account.id, { discordId: user.id });
+    redirect(303, '/account?discord=linked');
+  }
+
+  const known = findByDiscordId(db, user.id);
+  if (known) {
+    if (known.status !== 'active') redirect(303, '/login?discord=none');
+    completeSignIn(event, known, 'discord', { remember: false, redirectTo: saved.redirectTo });
+  }
+
+  const invited = !!inviteToken && !!findLiveLink(db, inviteToken, 'invite');
+  if (!invited && mode !== 'open' && !inGuild) redirect(303, '/login?discord=none');
+  cookies.set(
+    'bt_signup',
+    signValue({ discordId: user.id, discordName: user.globalName ?? user.username, inviteToken: invited ? inviteToken : null }, 600_000),
+    COOKIE_OPTS
+  );
+  redirect(303, '/signup');
+};
