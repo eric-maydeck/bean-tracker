@@ -56,7 +56,11 @@ export function resolveSession(
   if (!r) return null;
   const now = Date.now();
   if (r.expires_at <= now || r.status !== 'active') {
-    db.prepare(`DELETE FROM sessions WHERE id = ?`).run(r.id);
+    try {
+      db.prepare(`DELETE FROM sessions WHERE id = ?`).run(r.id);
+    } catch {
+      // read-only or busy: the row is cleaned up on a later request
+    }
     return null;
   }
   if (now - r.last_seen_at >= TOUCH_MS) {

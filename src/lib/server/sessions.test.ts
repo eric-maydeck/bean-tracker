@@ -79,6 +79,14 @@ describe('resolveSession', () => {
     expect(rows()).toHaveLength(0);
   });
 
+  it('a failing cleanup delete returns null instead of throwing', () => {
+    const token = start();
+    getSharedDb().prepare(`UPDATE sessions SET expires_at = ?`).run(Date.now() - 1);
+    const db = getSharedDb();
+    const broken = { prepare: (q: string) => (q.startsWith('DELETE') ? { run: () => { throw new Error('readonly'); } } : db.prepare(q)) };
+    expect(resolveSession(broken as never, token)).toBeNull();
+  });
+
   it('last_seen_at updates at most once a minute', () => {
     vi.useFakeTimers();
     vi.setSystemTime(1_000_000);
