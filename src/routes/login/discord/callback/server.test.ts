@@ -101,7 +101,11 @@ describe('GET /login/discord/callback', () => {
     const del = vi.fn();
     const jar = new Map<string, string>([['bt_oauth', signValue(oauth(), 60_000)]]);
     const cookies = { get: (k: string) => jar.get(k), set: () => {}, delete: del };
-    await GET({ url: new URL('https://x.test/cb?code=c&state=bad'), cookies, locals: {}, request: new Request('https://x.test/'), getClientAddress: () => '1.1.1.1' } as never).catch(() => {});
+    try {
+      await GET({ url: new URL('https://x.test/cb?code=c&state=bad'), cookies, locals: {}, request: new Request('https://x.test/'), getClientAddress: () => '1.1.1.1' } as never));
+    } catch {
+      // the redirect
+    }
     expect(del).toHaveBeenCalledWith('bt_oauth', expect.objectContaining({ path: '/', secure: expect.any(Boolean) }));
   });
 
