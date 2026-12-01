@@ -32,6 +32,7 @@ import { RANGES, BYS, BREWER_TYPES, LAB_TABS, EXACT_PARAM, VIEW_BOARDS, boardAvg
 // Public, like /stats.
 // Everything is computed from the URL, so toggles just navigate (goto).
 export const load: PageServerLoad = ({ url, locals, params }) => {
+  params.username; // rerun when the account in the url changes
   // The gear showcase moved to /gear: its old tab=gear&card/gear/retired addresses go there for good.
   const gone = gearRedirect(url);
   if (gone) redirect(308, at(`/users/${params.username}`, gone));

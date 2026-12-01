@@ -16,7 +16,7 @@ describe("subscriptions load: next renewal counts from the local date", () => {
     try {
       createSubscription(getDb(), { roaster_service: 'R', subscription_name: null, price: 20, bag_count: 1,
         amount_per_bag_g: 250, renewal_day: 13 });
-      const data = (await load({} as never)) as { subscriptions: { next_renewal_date: string | null }[] };
+      const data = (await load({ params: { username: "x" } } as never)) as { subscriptions: { next_renewal_date: string | null }[] };
       expect(data.subscriptions[0].next_renewal_date).toBe('2026-10-13');
     } finally {
       vi.useRealTimers();

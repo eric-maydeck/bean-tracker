@@ -12,6 +12,7 @@ import { base32Decode, base32Encode, currentStep, totpAt } from '#lib/server/tot
 
 const ev = (jar: Map<string, string>, id: number) =>
   ({
+    params: { username: "x" },
     locals: { account: { id, username: `u${id}` } },
     cookies: { get: (k: string) => jar.get(k), set: (k: string, v: string) => void jar.set(k, v), delete: (k: string) => void jar.delete(k) }
   }) as never;

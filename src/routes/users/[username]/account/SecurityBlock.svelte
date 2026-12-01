@@ -57,7 +57,7 @@
     {/if}
   {:else if s.discordConfigured}
     <p class="text-muted">Link Discord to sign in with one click.</p>
-    <a class="button button-secondary" href="/login/discord?intent=link&redirectTo=%2Faccount" data-sveltekit-reload>Link Discord</a>
+    <a class="button button-secondary" href="/login/discord?intent=link" data-sveltekit-reload>Link Discord</a>
   {:else}
     <p class="text-muted">Discord sign-in is not set up on this server.</p>
   {/if}

@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { at } from '#lib/paths.ts';
   import { mirrorUrl } from '#lib/urlState.ts';
   import { onMount } from 'svelte';
   import { afterNavigate } from '$app/navigation';

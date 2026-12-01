@@ -14,7 +14,8 @@ import { guides } from '#lib/server/guides.ts';
 import { homeOf } from '#lib/server/accountRoute.ts';
 import { version } from '../../package.json';
 
-export const load: LayoutServerLoad = ({ locals, url, cookies }) => {
+export const load: LayoutServerLoad = ({ locals, url, cookies, params }) => {
+  params.username; // rerun when the account in the url changes (the shared defaults and the account data differ)
   const lastDeployed = getLastDeployed();
   const base = {
     canEdit: locals.canEdit, canSeePrivate: locals.canSeePrivate, signedIn: !!locals.account, version, site: siteFor(url.host), brewingZone: brewingZone(), lastDeployed,

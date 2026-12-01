@@ -23,7 +23,7 @@ vi.mock('#lib/server/brewNow/outcome.ts', () => ({ linkMarks: vi.fn(() => 0) }))
 
 const user2 = () => findByUsername(getSharedDb(), 'user2') ?? createAccount(getSharedDb(), { username: 'user2', role: 'owner' });
 const event = (canEdit: boolean) =>
-  ({ locals: { canEdit, account: canEdit ? user2() : null }, url: new URL('https://beans.example/account'), request: new Request('http://localhost/account', { method: 'POST', body: new FormData() }) }) as never;
+  ({ params: { username: "x" }, locals: { canEdit, account: canEdit ? user2() : null }, url: new URL('https://beans.example/account'), request: new Request('http://localhost/account', { method: 'POST', body: new FormData() }) }) as never;
 
 describe('account load', () => {
   it('redirects a signed-out visitor to sign in', () => {
@@ -303,6 +303,7 @@ describe('account security block', () => {
     for (const [k, v] of Object.entries(fields)) body.set(k, v);
     const deleted: string[] = [];
     return {
+      params: { username: "x" },
       locals: { canEdit: edit, account: a, sessionId },
       url: new URL(`https://beans.example/account${search}`), request: new Request('http://localhost/account', { method: 'POST', body }),
       cookies: { get: () => 'tok', delete: (k: string) => deleted.push(k) }, getClientAddress: () => '1.2.3.4', deleted

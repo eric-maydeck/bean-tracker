@@ -10,7 +10,8 @@ import { requireOwner } from '#lib/server/auth.ts';
 import { handleCoffeeCreate } from '#lib/server/coffeeFormActions.ts';
 import { queueFillMissing } from '#lib/server/imageFills.ts';
 
-export const load: PageServerLoad = ({ locals }) => {
+export const load: PageServerLoad = ({ locals, params }) => {
+  params.username; // rerun when the account in the url changes
   const db = getDb();
   const today = localTodayDate();
   const backlog = getBacklogCoffees(db).map((c) => withComputedFields(c, today));

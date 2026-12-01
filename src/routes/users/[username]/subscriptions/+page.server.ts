@@ -15,7 +15,8 @@ function readSubscriptionFields(formData: FormData) {
   };
 }
 
-export const load: PageServerLoad = () => {
+export const load: PageServerLoad = ({ params }) => {
+  params.username; // rerun when the account in the url changes
   const today = localTodayDate();
   const subscriptions = getSubscriptions(getDb())
     .map(withTotalGrams)

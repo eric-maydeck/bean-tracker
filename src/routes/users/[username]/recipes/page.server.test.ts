@@ -18,6 +18,7 @@ const event = (canEdit: boolean, query = '', fields: Record<string, string> = {}
   const body = new FormData();
   for (const [k, v] of Object.entries(fields)) body.set(k, v);
   return {
+    params: { username: "x" },
     locals: { canEdit },
     url: new URL(`https://beans.example/recipes${query}`),
     request: new Request('http://localhost/recipes', { method: 'POST', body })
@@ -41,7 +42,7 @@ describe('recipes page', () => {
   it('/recipes/<name-slug> focuses that recipe; an unknown slug is a 404', () => {
     const admin = load(event(true)) as Data;
     const id = saveRecipe(db, { name: 'Floral One', tags: [], def: admin.groups[0].draft });
-    const slugEvent = (slug: string) => ({ ...(event(false) as object), params: { slug } }) as never;
+    const slugEvent = (slug: string) => ({ ...(event(false) as object), params: { slug, username: "x" } }) as never;
     const d = _loadRecipes(slugEvent('floral-one') as never, 'floral-one') as Data;
     expect(d.focusId).toBe(id);
     expect(d.recipes.find((r: { recipe: { id: number } }) => r.recipe.id === id)?.slug).toBe('floral-one');

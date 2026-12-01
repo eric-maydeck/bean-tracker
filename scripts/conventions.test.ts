@@ -40,6 +40,12 @@ describe('conventions', () => {
     expect(hits).toEqual([]);
   });
 
+  it('every load under users/[username] (and the root layout) reads params.username, so Kit reruns it across accounts', () => {
+    const loads = [...walk('src/routes/users/[username]', (f) => /\/\+(page|layout)(\.server)?\.ts$/.test(f)), 'src/routes/+layout.server.ts'];
+    const bad = loads.filter((f) => !/params\.username|_loadRecipes\(/.test(readFileSync(f, 'utf8')));
+    expect(bad).toEqual([]);
+  });
+
   it('no networkidle in tests/ui (use gotoReady/reloadReady)', () => {
     expect(uiTestHits(/networkidle/)).toEqual([]);
   });

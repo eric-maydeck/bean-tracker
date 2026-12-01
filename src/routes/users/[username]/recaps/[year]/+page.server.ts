@@ -7,6 +7,7 @@ import { recap } from '#lib/server/recaps/recap.ts';
 
 // Public for opened years (a year opens Jan 1 after it); the current year only as an admin's ?preview=1.
 export const load: PageServerLoad = ({ params, url, locals }) => {
+  params.username; // rerun when the account in the url changes
   const year = parseYear(params.year);
   if (year === null) error(404, 'Not found');
   const db = getDb();

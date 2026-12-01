@@ -9,7 +9,7 @@ import { trophyCase, gearArchive } from '#lib/server/insights/trophies.ts';
 import { load } from './+page.server';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const run = () => load({} as never) as any;
+const run = () => load({ params: { username: "x" } } as never) as any;
 
 describe('/gear load', () => {
   it('an empty database has no trophies', () => {

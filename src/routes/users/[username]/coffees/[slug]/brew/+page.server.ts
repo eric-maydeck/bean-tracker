@@ -58,6 +58,7 @@ function recipeHost(db: ReturnType<typeof getDb>, roaster: string) {
 }
 
 export const load: PageServerLoad = ({ params, url, setHeaders, locals }) => {
+  params.username; // rerun when the account in the url changes
   const db = getDb();
   const today = localToday();
   const coffee = coffeeDetails(db, params.slug, today);

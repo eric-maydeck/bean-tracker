@@ -19,7 +19,8 @@ import { withComputedFields } from '#lib/server/urgency.ts';
 import { localTodayDate } from '#lib/server/localToday.ts';
 
 // The page for /recipes and /recipes/<name-slug> (the latter scrolls to, highlights and previews that recipe).
-export function _loadRecipes({ locals, url }: { locals: App.Locals; url: URL }, slug?: string) {
+export function _loadRecipes({ locals, url, params }: { locals: App.Locals; url: URL; params: { username: string } }, slug?: string) {
+  params.username; // rerun when the account in the url changes
   // Public read; structures found in brews, hidden ones and note words are the admin's workbench.
   const admin = locals.canEdit;
   const db = getDb();

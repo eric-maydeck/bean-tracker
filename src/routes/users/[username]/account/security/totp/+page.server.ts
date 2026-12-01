@@ -22,7 +22,8 @@ function secretFor(cookies: Jar, accountId: number): string {
   return s;
 }
 
-export const load: PageServerLoad = async ({ locals, cookies, url }) => {
+export const load: PageServerLoad = async ({ locals, cookies, url, params }) => {
+  params.username; // rerun when the account in the url changes
   if (!locals.account) redirect(303, '/login');
   const secret = secretFor(cookies, locals.account.id);
   const uri = otpauthUri(locals.account.username, secret);

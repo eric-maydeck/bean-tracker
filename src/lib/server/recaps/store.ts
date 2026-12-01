@@ -27,8 +27,8 @@ export function brewYears(db: DatabaseSync): number[] {
   return [...new Set(rows.map((r) => Number(bcLocalTime(r.t).slice(0, 4))).filter(Boolean))].sort((a, b) => a - b);
 }
 // The newest open year the admin hasn't seen; the layout shows its banner.
-export function recapReadyYear(db: DatabaseSync, today: string, canSeePrivate: boolean): number | null {
-  return canSeePrivate ? (recapYears(brewYears(db), today).find((y) => !recapSeen(db, y)) ?? null) : null;
+export function recapReadyYear(db: DatabaseSync, today: string, canEdit: boolean): number | null {
+  return canEdit ? (recapYears(brewYears(db), today).find((y) => !recapSeen(db, y)) ?? null) : null;
 }
 // One inbox alert per open year for the admin, created the first time we see the year open. The app_meta guard keeps it
 // from coming back after the admin dismisses it, and the banner's seen flag is separate (neither touches the other).

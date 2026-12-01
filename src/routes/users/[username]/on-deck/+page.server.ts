@@ -8,6 +8,7 @@ import { pickRedirect } from './onDeckUrl';
 import { buildOnDeckData } from './onDeckData';
 
 export const load: PageServerLoad = ({ url, params }) => {
+  params.username; // rerun when the account in the url changes
   const to = pickRedirect(url.searchParams);
   if (to) redirect(307, at(`/users/${params.username}`, to)); // old /on-deck?view=pick links
   const db = getDb();

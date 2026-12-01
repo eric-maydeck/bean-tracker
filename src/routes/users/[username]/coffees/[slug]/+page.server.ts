@@ -20,6 +20,7 @@ import { favoriteGrind } from '#lib/server/favoriteGrind.ts';
 import { parseLikeView } from '#lib/insightsUrl.ts';
 
 export const load: PageServerLoad = ({ params, url, setHeaders, locals }) => {
+  params.username; // rerun when the account in the url changes
   const db = getDb();
   const coffee = getCoffeeBySlug(db, params.slug);
   if (!coffee) {

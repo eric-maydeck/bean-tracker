@@ -9,7 +9,8 @@ import { trophyCase, gearArchive, statsLinks } from '#lib/server/insights/trophi
 
 // Public, like /stats. Every piece of gear, all time, with Stats' defaults ("current" ratings, "once dialed" scoring),
 // so a card matches Stats' All time view.
-export const load: PageServerLoad = () => {
+export const load: PageServerLoad = ({ params }) => {
+  params.username; // rerun when the account in the url changes
   const db = getDb();
   const { brews: everyBrew, bags } = loadFacts(db);
   const trophies = trophyCase(everyBrew, gearArchive(db), localToday(), { ratings: 'current', scored: onceDialed(everyBrew, dialInIds(everyBrew)) }, getGearDetails(db));

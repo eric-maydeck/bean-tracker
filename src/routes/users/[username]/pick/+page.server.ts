@@ -8,7 +8,8 @@ import { getSharedProfile } from '#lib/server/pickShared.ts';
 import { decodeRulesLink, parseDefaultRules, parseProfile, parseRulesCode } from './pickUrl';
 import { buildPickCoffees } from './pickData';
 
-export const load: PageServerLoad = ({ locals, url }) => {
+export const load: PageServerLoad = ({ locals, url, params }) => {
+  params.username; // rerun when the account in the url changes
   const db = getDb();
   const today = localTodayDate();
   // Stored rules and today's state are the signed-in user's; visitors get nulls.

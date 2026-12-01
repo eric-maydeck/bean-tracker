@@ -57,7 +57,8 @@ function securityData(locals: App.Locals, url: URL) {
   };
 }
 
-export const load: PageServerLoad = ({ locals, url }) => {
+export const load: PageServerLoad = ({ locals, url, params }) => {
+  params.username; // rerun when the account in the url changes
   if (!locals.account) redirect(303, `/login?redirectTo=${encodeURIComponent(url.pathname + url.search)}`);
   if (!locals.canEdit) error(403, 'This section is private');
   const security = securityData(locals, url);
