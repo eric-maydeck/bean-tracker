@@ -1,7 +1,8 @@
-import { describe, it, expect, vi, beforeEach, afterAll } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createDb } from '#lib/server/db.ts';
-import { hashPassword } from '#lib/server/auth.ts';
+import { getSharedDb, resetSharedDbForTests } from '#lib/server/sharedDb.ts';
+import { createAccount, hashToken } from '#lib/server/accounts.ts';
 import { MAX_SHOT_BYTES } from '#lib/server/visualizerUpload.ts';
 import { _resetForTests, isLockedOut } from '#lib/server/loginRateLimit.ts';
 
@@ -17,13 +18,8 @@ const payload = (over: Record<string, unknown> = {}) => ({
   brewFlow: bbs,
   ...over
 });
-const basic = (pw: string) => 'Basic ' + Buffer.from(`bean-tracker:${pw}`).toString('base64');
-const pw = 'sign-in-pw';
-const savedHash = process.env.ADMIN_PASSWORD_HASH;
-afterAll(() => {
-  if (savedHash === undefined) delete process.env.ADMIN_PASSWORD_HASH;
-  else process.env.ADMIN_PASSWORD_HASH = savedHash;
-});
+const basic = (pw: string) => 'Basic ' + Buffer.from(`eric:${pw}`).toString('base64');
+const pw = 'upload-key';
 const call = (body: unknown, { auth = basic(pw), ip = '1.1.1.1', headers = {} as Record<string, string> } = {}) => {
   const form = new FormData();
   form.set('file', new Blob([typeof body === 'string' ? body : JSON.stringify(body)]), 'visualizer.json');
@@ -41,7 +37,10 @@ const rows = () => (h.db as ReturnType<typeof createDb>).prepare(`SELECT COUNT(*
 describe('POST /api/shots/upload', () => {
   beforeEach(() => {
     h.db = createDb(':memory:');
-    process.env.ADMIN_PASSWORD_HASH = hashPassword(pw);
+    process.env.DB_PATH = ':memory:';
+    resetSharedDbForTests();
+    const acct = createAccount(getSharedDb(), { username: 'eric', role: 'owner' });
+    getSharedDb().prepare(`UPDATE accounts SET upload_key_hash = ? WHERE id = ?`).run(hashToken(pw), acct.id);
     _resetForTests();
   });
 

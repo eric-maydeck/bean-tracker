@@ -282,7 +282,7 @@
   <ol>
     <li>In Bean Conqueror, open Settings → Visualizer.</li>
     <li>Choose a custom server and enter the URL <code>{data.uploadUrl}</code>.</li>
-    <li>Username: <code>{data.username}</code>. Password: your Bean Tracker sign-in password.</li>
+    <li>Username: <code>{data.username}</code>. Password: your upload key (below).</li>
     <li>Turn on "Upload each brewing automatically".</li>
     <li>Tap "Upload all brews" once to send your past brews.</li>
   </ol>
@@ -290,7 +290,15 @@
     "Upload all" sends only brews Bean Conqueror hasn't uploaded before. If you tried another server first, those brews
     won't be sent again; edit and save a brew to resend it.
   </p>
-  <p class="text-muted">If you change your sign-in password, update it in Bean Conqueror too.</p>
+  {#if form && 'uploadKey' in form && form.uploadKey}
+    <p>Your upload key (shown once): <code>{form.uploadKey}</code></p>
+    <p class="text-muted">Copy it into Bean Conqueror now. Regenerating stops the old key working.</p>
+  {:else if form && 'uploadKeyError' in form && form.uploadKeyError}
+    <p class="badge badge-urgent">{form.uploadKeyError}</p>
+  {/if}
+  <form method="POST" action="?/newUploadKey" use:enhance>
+    <button class="button button-secondary" type="submit">{data.hasUploadKey ? 'Regenerate key' : 'Generate key'}</button>
+  </form>
 </section>
 
 <section data-row-scope class="chart-panel" data-section="household">

@@ -13,6 +13,8 @@ import type { ImportChanges } from '#lib/server/beanconqueror.ts';
 import { createCoffee } from '#lib/server/coffees.ts';
 import { brewingZone, localDate } from '#lib/localDate.ts';
 import { localToday } from '#lib/server/localToday.ts';
+import { getSharedDb, setSetting } from '#lib/server/sharedDb.ts';
+import { createAccount, findByUsername, hashToken } from '#lib/server/accounts.ts';
 import { actions, load } from './+page.server';
 
 vi.mock('#lib/server/brewNow/outcome.ts', () => ({ linkMarks: vi.fn(() => 0) }));
@@ -45,6 +47,21 @@ describe('account load', () => {
 describe('account actions: auth', () => {
   it('rejects a signed-out import with 401', async () => {
     await expect(actions.importBeanConqueror(event(false))).rejects.toMatchObject({ status: 401 });
+  });
+});
+
+describe('account action: newUploadKey', () => {
+  it('401s signed out; the owner gets a key once, and it replaces the old one', async () => {
+    expect(() => actions.newUploadKey(event(false))).toThrow(expect.objectContaining({ status: 401 }));
+    const shared = getSharedDb();
+    createAccount(shared, { username: 'eric', role: 'owner' });
+    setSetting(shared, 'owner_username', 'eric');
+    const a = (await actions.newUploadKey(event(true))) as { uploadKey: string };
+    expect(findByUsername(shared, 'eric')!.uploadKeyHash).toBe(hashToken(a.uploadKey));
+    expect((load(event(true)) as { username: string; hasUploadKey: boolean })).toMatchObject({ username: 'eric', hasUploadKey: true });
+    const b = (await actions.newUploadKey(event(true))) as { uploadKey: string };
+    expect(b.uploadKey).not.toBe(a.uploadKey);
+    expect(findByUsername(shared, 'eric')!.uploadKeyHash).toBe(hashToken(b.uploadKey));
   });
 });
 
