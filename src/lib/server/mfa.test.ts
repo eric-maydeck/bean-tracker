@@ -35,6 +35,15 @@ describe('mfa', () => {
     expect(codes[0]).toMatch(/^[a-z2-7]{4}-[a-z2-7]{4}-[a-z2-7]{4}$/);
   });
 
+  it('enableTotp is all or nothing', () => {
+    const db = getSharedDb();
+    const a = mk('rollback');
+    db.exec(`DROP TABLE trusted_devices`); // the last step fails
+    expect(() => enableTotp(db, a.id, b32, totpAt(raw, currentStep()))).toThrow();
+    expect(getAccount(db, a.id)!.totpSecret).toBeNull();
+    expect(db.prepare(`SELECT COUNT(*) AS n FROM recovery_codes WHERE account_id = ?`).get(a.id)).toEqual({ n: 0 });
+  });
+
   it('a replayed code fails even with a stale account row (atomic step)', () => {
     const { db, a } = enabled();
     const next = totpAt(raw, currentStep() + 1);

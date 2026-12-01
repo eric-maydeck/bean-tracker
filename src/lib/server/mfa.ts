@@ -36,11 +36,18 @@ export function enableTotp(db: DatabaseSync, accountId: number, secretB32: strin
   if (step === null) return null;
   // 12 base32 chars (60 bits) per code, shown as xxxx-xxxx-xxxx
   const codes = Array.from({ length: 10 }, () => base32Encode(randomBytes(8)).slice(0, 12).toLowerCase());
-  updateAccount(db, accountId, { totpSecret: encryptSecret(secretB32), totpLastStep: step });
-  db.prepare(`DELETE FROM recovery_codes WHERE account_id = ?`).run(accountId);
-  const ins = db.prepare(`INSERT INTO recovery_codes (account_id, code_hash) VALUES (?, ?)`);
-  for (const c of codes) ins.run(accountId, hashToken(c));
-  clearTrustedDevices(db, accountId);
+  db.exec('BEGIN');
+  try {
+    updateAccount(db, accountId, { totpSecret: encryptSecret(secretB32), totpLastStep: step });
+    db.prepare(`DELETE FROM recovery_codes WHERE account_id = ?`).run(accountId);
+    const ins = db.prepare(`INSERT INTO recovery_codes (account_id, code_hash) VALUES (?, ?)`);
+    for (const c of codes) ins.run(accountId, hashToken(c));
+    clearTrustedDevices(db, accountId);
+    db.exec('COMMIT');
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  }
   return codes.map((c) => c.match(/.{4}/g)!.join('-'));
 }
 
