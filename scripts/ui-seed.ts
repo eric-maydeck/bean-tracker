@@ -1,5 +1,5 @@
 // Builds the throwaway DB the UI layout checks run against. Never real data:
-// it refuses any path outside .ui-test/. Usage: npx vite-node --config scripts/vite-node.config.mjs scripts/ui-seed.ts .ui-test/ui.db
+// it refuses any path outside .ui-test/. Usage: npx vite-node --config scripts/vite-node.config.mjs scripts/ui-seed.ts .ui-test/main/ui.db
 import { rmSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
 import { createDb, setBrewingZone } from '../src/lib/server/db.ts';
