@@ -1,9 +1,9 @@
 import { describe, it, expect, afterEach } from 'vitest';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { createDb, applySchema, bootBrewingZone, withAccount, getDb, recordDeploy, getLastDeployed, lastImportedAt, getHouseholdSize, setHouseholdSize, InvalidHouseholdSizeError, getBrewingZone, setBrewingZone, InvalidTimeZoneError, getDisplayZone, setDisplayZone, getDateFormat, setDateFormat, getDefaultCaffeine, setDefaultCaffeine, InvalidSettingError } from './db';
+import { openAccount, createDb, applySchema, bootBrewingZone, withAccount, getDb, recordDeploy, getLastDeployed, lastImportedAt, getHouseholdSize, setHouseholdSize, InvalidHouseholdSizeError, getBrewingZone, setBrewingZone, InvalidTimeZoneError, getDisplayZone, setDisplayZone, getDateFormat, setDateFormat, getDefaultCaffeine, setDefaultCaffeine, InvalidSettingError } from './db';
 import { canonicalZone } from '../displayZone';
 import { brewingZone, setBrewingZone as setProcessZone } from '../localDate';
 import { schema, sharedTablesSchema } from './schema';
@@ -595,5 +595,23 @@ describe('per-account zone and deploy stamp', () => {
     expect(db.prepare(`SELECT 1 FROM app_meta WHERE key = 'last_deployed'`).get()).toBeUndefined();
     recordDeploy();
     expect(getLastDeployed()).toMatch(/^\d{4}-\d\d-\d\dT/);
+  });
+});
+
+describe('openAccount on an unmoved data dir', () => {
+  it('refuses while bean-tracker.db still exists, so a script cannot create a second layout', async () => {
+    const { resetSharedDbForTests } = await import('./sharedDb');
+    const prev = process.env.DATA_DIR;
+    const dir = mkdtempSync(join(tmpdir(), 'bt-unmoved-'));
+    process.env.DATA_DIR = dir;
+    resetSharedDbForTests();
+    try {
+      writeFileSync(join(dir, 'bean-tracker.db'), '');
+      expect(() => openAccount(987654)).toThrow(/not moved yet/);
+    } finally {
+      resetSharedDbForTests();
+      process.env.DATA_DIR = prev;
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

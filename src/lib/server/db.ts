@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -338,6 +338,8 @@ const accounts = new Map<number, AccountEntry>(); // per-account
 export function openAccount(id: number): AccountEntry {
   let e = accounts.get(id);
   if (!e) {
+    // A script run before the first boot would create a second layout and make the next boot throw "Both layouts present".
+    if (existsSync(join(dataDir(), 'bean-tracker.db'))) throw new Error('Data dir not moved yet: boot the app once (it moves bean-tracker.db)');
     const db = createDb(join(accountDir(id), 'account.db'));
     bootBrewingZone(db);
     e = { id, db, zone: getBrewingZone(db) };
