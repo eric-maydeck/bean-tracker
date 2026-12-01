@@ -631,3 +631,22 @@ describe('openAccount on a non-owner legacy-style file', () => {
     expect((e.db.prepare(`SELECT COUNT(*) AS n FROM main.roaster_websites`).get() as { n: number }).n).toBeGreaterThan(0);
   });
 });
+
+describe('override views name their columns', () => {
+  it('a main table with a different column order still unions with the shared rows correctly', async () => {
+    const { accountDir } = await import('./db');
+    const { getSharedDb } = await import('./sharedDb');
+    const { mkdirSync } = await import('node:fs');
+    mkdirSync(accountDir(78), { recursive: true });
+    const path = join(accountDir(78), 'account.db');
+    const pre = new DatabaseSync(path);
+    pre.exec(`CREATE TABLE gear_details (updated_at TEXT NOT NULL, created_at TEXT NOT NULL, image_url TEXT, fields TEXT NOT NULL DEFAULT '{}',
+      name TEXT NOT NULL, kind TEXT NOT NULL, PRIMARY KEY (kind, name));
+      CREATE TABLE app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL); INSERT INTO app_meta VALUES ('fresh_db', 'x');`);
+    pre.close();
+    getSharedDb().exec(`INSERT OR REPLACE INTO gear_details (kind, name, fields, image_url, created_at, updated_at) VALUES ('dripper', 'ordertest', '{}', NULL, 'c', 'u')`);
+    const db = createDb(path);
+    expect(db.prepare(`SELECT kind, name, created_at, updated_at FROM gear_details WHERE name = 'ordertest'`).get()).toMatchObject({ kind: 'dripper', created_at: 'c', updated_at: 'u' });
+    getSharedDb().exec(`DELETE FROM gear_details WHERE name = 'ordertest'`);
+  });
+});

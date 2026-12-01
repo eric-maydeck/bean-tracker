@@ -316,9 +316,12 @@ export function createDb(path: string, sharedPath?: string): DatabaseSync {
   } else {
     db.prepare(`ATTACH DATABASE ? AS shared`).run(`${pathToFileURL(resolve(sharedPath!)).href}?mode=ro`);
   }
-  for (const [t, key] of OVERRIDES)
-    db.exec(`CREATE TEMP VIEW ${t} AS SELECT * FROM main.${t}
-      UNION ALL SELECT * FROM shared.${t} s WHERE NOT EXISTS (SELECT 1 FROM main.${t} m WHERE ${key})`);
+  for (const [t, key] of OVERRIDES) {
+    // Named columns on both sides: a legacy-moved table may order them differently from shared's.
+    const cols = (db.prepare(`PRAGMA main.table_info(${t})`).all() as { name: string }[]).map((c) => c.name).join(', ');
+    db.exec(`CREATE TEMP VIEW ${t} AS SELECT ${cols} FROM main.${t}
+      UNION ALL SELECT ${cols} FROM shared.${t} s WHERE NOT EXISTS (SELECT 1 FROM main.${t} m WHERE ${key})`);
+  }
   return db;
 }
 
