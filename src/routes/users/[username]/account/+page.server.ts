@@ -31,7 +31,7 @@ import { queueReadings } from '#lib/server/pourReadings.ts';
 import { discoverGroups, listRecipes } from '#lib/server/recipes.ts';
 import { uploadStatus } from '#lib/server/visualizerUpload.ts';
 import { getSharedDb } from '#lib/server/sharedDb.ts';
-import { getAccount, newToken, updateAccount } from '#lib/server/accounts.ts';
+import { getAccount, newToken, renameAccount, updateAccount } from '#lib/server/accounts.ts';
 import { SECTIONS, setVisibility } from '#lib/server/visibility.ts';
 import type { Section } from '#lib/server/accountRoute.ts';
 
@@ -118,6 +118,13 @@ export const actions: Actions = {
     if (!a.discordId) return bad('Link Discord before removing the password');
     updateAccount(getSharedDb(), a.id, { passwordHash: null });
     return { secDone: 'Password removed' };
+  },
+  rename: async ({ request, locals }) => {
+    const a = me(locals);
+    const name = String((await request.formData()).get('username') ?? '').trim().toLowerCase();
+    const problem = renameAccount(getSharedDb(), a.id, name);
+    if (problem) return fail(400, { renameError: problem });
+    redirect(303, `/users/${name}/account`);
   },
   visibility: async ({ request, locals }) => {
     const a = me(locals);

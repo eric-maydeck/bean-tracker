@@ -625,6 +625,21 @@ test('visibility settings: switch, disabled boxes, save keeps values', { tag: '@
   }
 });
 
+// Layout only: the rename form is never submitted here (it would rename the shared UI account).
+test('rename form: fits each viewport, Save waits for a changed name', { tag: '@account' }, async ({ page }) => {
+  for (const v of VIEWPORTS) {
+    await page.setViewportSize(v.viewport);
+    await gotoReady(page, u('/account'));
+    const panel = page.locator('[data-section="rename"]');
+    const save = panel.getByRole('button', { name: 'Save' });
+    await expect(save).toBeDisabled();
+    await panel.getByLabel('New username').fill('tester-x');
+    await expect(save).toBeEnabled();
+    await expect(panel).toContainText('Your Bean Conqueror upload username changes too.');
+    await checkLayout(page);
+  }
+});
+
 // Kit 3's enhance navigates to the action URL minus `?/name`, which drops the page's own query: every form passes navigate: false.
 test('enhanced form on a URL with a query stays put: same URL, no history entry', { tag: '@stats' }, async ({ page }) => {
   await gotoReady(page, u('/account?untracked=all'));

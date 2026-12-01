@@ -2,7 +2,7 @@ import type { RequestEvent } from '@sveltejs/kit';
 import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
 import { R } from '#lib/paths.ts';
 import { basicUsername, legacyTarget, parseAccountPath, sectionOf } from '#lib/server/accountRoute.ts';
-import { findByUsername, ownerUsername } from '#lib/server/accounts.ts';
+import { findByUsername, getAccount, heldBy, ownerUsername } from '#lib/server/accounts.ts';
 import { bodyTooLarge, crossSiteBlocked, SECURITY_HEADERS } from '#lib/server/csrf.ts';
 import { SESSION_COOKIE_NAME } from '#lib/server/auth.ts';
 import { resolveClientIp } from '#lib/server/loginRateLimit.ts';
@@ -100,6 +100,12 @@ export const handle: Handle = async ({ event, resolve }) => {
   const parsed = parseAccountPath(pathname);
   if (parsed) {
     const found = findByUsername(shared, parsed.username);
+    if (!found) {
+      // A renamed-away name: the hold points at the account id, so any old name lands on the current one.
+      const holder = heldBy(shared, parsed.username);
+      const current = holder === null ? null : getAccount(shared, holder);
+      if (current?.status === 'active') return moved(event, `/users/${current.username}${parsed.rest === '/' ? '' : encode(parsed.rest)}${event.url.search}`);
+    }
     if (!found || found.status !== 'active') return secured(new Response('Not found', { status: 404 }));
     if (found.username !== parsed.username)
       return moved(event, `/users/${found.username}${parsed.rest === '/' ? '' : encode(parsed.rest)}${event.url.search}`);

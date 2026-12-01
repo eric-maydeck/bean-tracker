@@ -25,10 +25,38 @@ export const RESERVED_USERNAMES: readonly string[] = [
   'subscriptions', 'support', 'users', 'water'
 ];
 
-export function usernameProblem(name: string): string | null {
+/** The name's holder (an account that renamed away from it), or null. */
+export const heldBy = (db: DatabaseSync, name: string) =>
+  (db.prepare(`SELECT account_id FROM held_usernames WHERE name = ?`).get(name.toLowerCase()) as { account_id: number } | undefined)?.account_id ?? null;
+
+/** `self`: the account asking, who may take back a name it holds. */
+export function usernameProblem(name: string, self?: number): string | null {
   if (!/^[a-z0-9_-]{3,30}$/.test(name)) return '3 to 30 characters: lowercase letters, numbers, - and _';
   if (RESERVED_USERNAMES.includes(name)) return 'That name is reserved';
   if (findByUsername(getSharedDb(), name)) return 'That name is taken';
+  const holder = heldBy(getSharedDb(), name);
+  if (holder !== null && holder !== self) return 'That name is taken';
+  return null;
+}
+
+/** Renames in one transaction: the old name is held for this account (its old links keep redirecting). Returns the problem or null. */
+export function renameAccount(db: DatabaseSync, id: number, next: string): string | null {
+  const name = next.trim().toLowerCase();
+  const cur = getAccount(db, id);
+  if (!cur) return 'No such account';
+  if (name === cur.username) return null;
+  const problem = usernameProblem(name, id);
+  if (problem) return problem;
+  db.exec('BEGIN');
+  try {
+    db.prepare(`DELETE FROM held_usernames WHERE name = ?`).run(name); // taking an old name back releases the hold
+    db.prepare(`INSERT INTO held_usernames (name, account_id, held_at) VALUES (?, ?, ?)`).run(cur.username, id, Date.now());
+    db.prepare(`UPDATE accounts SET username = ? WHERE id = ?`).run(name, id);
+    db.exec('COMMIT');
+  } catch (e) {
+    db.exec('ROLLBACK');
+    throw e;
+  }
   return null;
 }
 

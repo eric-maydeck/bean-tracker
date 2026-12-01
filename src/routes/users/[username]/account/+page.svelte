@@ -21,6 +21,7 @@
   const data = $derived(all as Extract<typeof all, { owner: true }>);
   // Visibility: Private disables the checkboxes but keeps them checked (and posts them via hidden inputs), so Public restores them.
   const VIS_SECTIONS = [['coffees', 'Coffees and backlog'], ['stats', 'Stats'], ['recaps', 'Recaps'], ['recipes', 'Recipes'], ['water', 'Water'], ['gear', 'Gear'], ['pick', 'Pick for me']] as const;
+  let newName = $state(page.params.username ?? '');
   let vis = $state(data.visibility);
   let visChecked = $state<string[]>([...data.publicSections]);
   const saveVisibility: import('$app/forms').SubmitFunction = () => async ({ result, update }) => {
@@ -150,6 +151,18 @@
 <h1>Account</h1>
 
 {#if all.security}<SecurityBlock security={all.security} {form} />{/if}
+
+<section data-row-scope class="chart-panel" data-section="rename">
+  <HeadingAnchor id="username">Username</HeadingAnchor>
+  <p class="text-muted">Your page lives at /users/{page.params.username}. Links to your old names keep working, and nobody else can take those names. Your Bean Conqueror upload username changes too.</p>
+  <form method="POST" action="?/rename" use:enhance>
+    <label class="rename-field">New username
+      <input name="username" bind:value={newName} autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="30" required />
+    </label>
+    {#if form && 'renameError' in form && form.renameError}<p class="badge badge-urgent" role="alert">{form.renameError}</p>{/if}
+    <div class="form-actions"><button class="button button-solid button-success" type="submit" disabled={newName.trim().toLowerCase() === page.params.username}>Save</button></div>
+  </form>
+</section>
 
 {#if all.owner}
 <section data-row-scope class="chart-panel" data-section="visibility">
@@ -442,6 +455,7 @@
   .warn-row { padding: var(--space-3) 0; border-bottom: 1px solid var(--color-border); overflow-wrap: anywhere; }
   .warn-row:last-child { border-bottom: 0; }
   .warn-what { color: var(--color-urgent); font-weight: 600; }
+  .rename-field { display: grid; gap: var(--space-1); max-width: 24rem; margin-bottom: var(--space-3); }
   .vis-switch, .vis-sections { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin-bottom: var(--space-3); }
   .vis-switch label, .vis-sections label { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px; }
   .vis-sections label:has(:disabled) { color: var(--color-text-muted, inherit); }
