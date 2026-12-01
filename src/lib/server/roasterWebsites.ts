@@ -34,7 +34,8 @@ const roasterKey = (roaster: string) => roaster.trim().replace(/[A-Z]/g, (ch) =>
 // Boot (init hook): each roaster with no row gets the most common origin among
 // its coffees' product URLs; ties go to the most recent coffee (rows come
 // newest first and Map keeps first-seen order). Idempotent; never overwrites.
-export function backfillRoasterWebsites(db: DatabaseSync): number {
+// Reads through db (the account's effective rows); inserts go to target (curationDb(): shared.db for the owner).
+export function backfillRoasterWebsites(db: DatabaseSync, target: DatabaseSync = db): number {
   const rows = db
     .prepare(
       `SELECT roaster, product_url FROM coffees c
@@ -52,7 +53,7 @@ export function backfillRoasterWebsites(db: DatabaseSync): number {
     const counts = byRoaster.get(key)!.counts;
     counts.set(origin, (counts.get(origin) ?? 0) + 1);
   }
-  const insert = db.prepare(`INSERT OR IGNORE INTO main.roaster_websites (roaster, url) VALUES (?, ?)`);
+  const insert = target.prepare(`INSERT OR IGNORE INTO main.roaster_websites (roaster, url) VALUES (?, ?)`);
   let added = 0;
   for (const { roaster, counts } of byRoaster.values()) {
     let best = '';

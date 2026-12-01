@@ -1,10 +1,15 @@
 import { describe, it, expect, beforeAll, afterEach } from 'vitest';
-import { getDb, withAccount, curationDb, accountDir, setTestAccount, ownerId, isOwner } from './db.ts';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { sharedTablesSchema } from './schema.ts';
+import { getDb, withAccount, curationDb, accountDir, setTestAccount, ownerId, isOwner, createDb } from './db.ts';
 import { getSharedDb } from './sharedDb.ts';
 import { getImageFill } from './imageFills.ts';
 import { getRoasterImage, setRoasterImage } from './roasterImages.ts';
 import { getGearDetails, saveGearDetails } from './gearDetails.ts';
-import { getRoasterWebsite, setRoasterWebsite } from './roasterWebsites.ts';
+import { getRoasterWebsite, setRoasterWebsite, backfillRoasterWebsites } from './roasterWebsites.ts';
 import { POST } from '../../routes/s/+server.ts';
 import { load } from '../../routes/s/[code]/+page.server.ts';
 
@@ -89,6 +94,47 @@ describe('override tables', () => {
     expect(withAccount(3, () => getRoasterWebsite(getDb(), 'Acme'))).toBe('https://acme.example');
     expect(withAccount(OWNER, count.bind(null, 'roaster_websites'))).toBe(0);
     expect(getRoasterWebsite(getSharedDb(), 'Acme')).toBe('https://acme.example');
+  });
+});
+
+describe('boot backfill of roaster websites', () => {
+  const addCoffee = () =>
+    getDb().prepare(`INSERT INTO coffees (roaster, coffee_name, product_url, created_at, updated_at) VALUES ('Backfilled', 'C', 'https://bf.example/p/1', 'x', 'x')`).run();
+
+  it("the owner's results go to shared.db, never the owner's own file", () => {
+    withAccount(OWNER, () => {
+      addCoffee();
+      expect(backfillRoasterWebsites(getDb(), curationDb())).toBe(1);
+      expect(backfillRoasterWebsites(getDb(), curationDb())).toBe(0); // the shared row is seen as existing
+    });
+    expect(getRoasterWebsite(getSharedDb(), 'Backfilled')).toBe('https://bf.example');
+    expect(withAccount(OWNER, count.bind(null, 'roaster_websites'))).toBe(0);
+  });
+
+  it("a non-owner's results stay in its own file", () => {
+    getSharedDb().prepare(`DELETE FROM roaster_websites WHERE roaster = 'Backfilled'`).run();
+    withAccount(4, () => {
+      addCoffee();
+      expect(backfillRoasterWebsites(getDb(), curationDb())).toBe(1);
+    });
+    expect(withAccount(4, count.bind(null, 'roaster_websites'))).toBe(1);
+    expect(getRoasterWebsite(getSharedDb(), 'Backfilled')).toBeNull();
+  });
+});
+
+describe('data dir with a quote in its path', () => {
+  it('still attaches shared', () => {
+    const dir = mkdtempSync(join(tmpdir(), "it's-"));
+    try {
+      const shared = new DatabaseSync(join(dir, 'shared.db'));
+      shared.exec(sharedTablesSchema);
+      shared.close();
+      const db = createDb(join(dir, 'a.db'), join(dir, 'shared.db'));
+      expect(db.prepare('SELECT COUNT(*) n FROM roast_levels').get()).toMatchObject({ n: 11 });
+      db.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

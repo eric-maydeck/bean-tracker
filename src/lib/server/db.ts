@@ -320,7 +320,7 @@ export function createDb(path: string, sharedPath?: string): DatabaseSync {
       .replace(/CREATE INDEX IF NOT EXISTS (\w+) ON/g, 'CREATE INDEX IF NOT EXISTS shared.$1 ON');
     db.exec(tmp);
   } else {
-    db.exec(`ATTACH DATABASE '${pathToFileURL(resolve(sharedPath!)).href}?mode=ro' AS shared`);
+    db.prepare(`ATTACH DATABASE ? AS shared`).run(`${pathToFileURL(resolve(sharedPath!)).href}?mode=ro`);
   }
   for (const [t, key] of OVERRIDES)
     db.exec(`CREATE TEMP VIEW ${t} AS SELECT * FROM main.${t}

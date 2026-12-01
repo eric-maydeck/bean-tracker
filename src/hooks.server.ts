@@ -4,7 +4,7 @@ import { SESSION_COOKIE_NAME } from '#lib/server/auth.ts';
 import { resolveClientIp } from '#lib/server/loginRateLimit.ts';
 import { locationFrom, resolveSession } from '#lib/server/sessions.ts';
 import { checkBootConfig, getSharedDb } from '#lib/server/sharedDb.ts';
-import { getDb, withOwner } from '#lib/server/db.ts';
+import { curationDb, getDb, withOwner } from '#lib/server/db.ts';
 import { signPreviewUrls } from '#lib/server/previewCard.ts';
 import { queueFillMissing } from '#lib/server/imageFills.ts';
 import { queueReadings } from '#lib/server/pourReadings.ts';
@@ -18,7 +18,7 @@ export const init: ServerInit = () => {
   withOwner(() => {
     const db = getDb();
     // Sync and local: roaster sites from known product URLs (image Suggest).
-    backfillRoasterWebsites(db);
+    backfillRoasterWebsites(db, curationDb()); // the owner's results are the shared default
     void queueFillMissing(db);
     queueReadings(db).catch((e) => console.error('pour readings failed', e));
   });
