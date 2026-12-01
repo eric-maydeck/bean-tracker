@@ -1,3 +1,48 @@
+# [3.0.0](https://github.com/eric-maydeck/bean-tracker/compare/v2.14.0...v3.0.0) (2026-12-01)
+
+
+### Bug Fixes
+
+* account link follows the signed-in account and logout never redirects to //coffees ([#153](https://github.com/eric-maydeck/bean-tracker/issues/153)) ([f5ddebd](https://github.com/eric-maydeck/bean-tracker/commit/f5ddebd2a65dcd2828eaafeb1d694d160f918206))
+* account save buttons are green and the visibility save sits in form actions ([#153](https://github.com/eric-maydeck/bean-tracker/issues/153)) ([1edd9c2](https://github.com/eric-maydeck/bean-tracker/commit/1edd9c2cdd6943cd0395b627e22a347cf9c3922a))
+* blocked pages carry no account data and the account root goes to a visible section ([#153](https://github.com/eric-maydeck/bean-tracker/issues/153)) ([80c784f](https://github.com/eric-maydeck/bean-tracker/commit/80c784f2de0e89af80d20ce8081d958ef90e3c97))
+* endpoints under hidden sections refuse visitors ([#153](https://github.com/eric-maydeck/bean-tracker/issues/153)) ([306642c](https://github.com/eric-maydeck/bean-tracker/commit/306642cff9781ca6f7c75f3878e11b673a92c4b2))
+* held-name redirects are temporary, renames once per 30 days ([#153](https://github.com/eric-maydeck/bean-tracker/issues/153)) ([0c9a8b4](https://github.com/eric-maydeck/bean-tracker/commit/0c9a8b429edda7ad43ea0b61b59e388a0c819bb4))
+* hook matches the decoded path so percent-encoding cannot dodge the write gate ([#153](https://github.com/eric-maydeck/bean-tracker/issues/153)) ([81fa6b3](https://github.com/eric-maydeck/bean-tracker/commit/81fa6b3d18ea2a546b05f6d9171a7c1674602785))
+* imgBase refuses usernames that are unsafe to inline ([#153](https://github.com/eric-maydeck/bean-tracker/issues/153)) ([c7df3ff](https://github.com/eric-maydeck/bean-tracker/commit/c7df3ff8943c8bd5fa0e120c1def4ca1f64a21fa))
+* loads rerun when the account in the url changes ([#153](https://github.com/eric-maydeck/bean-tracker/issues/153)) ([484c529](https://github.com/eric-maydeck/bean-tracker/commit/484c52972f3185173d48f7fda1bf68c5d9bd5635))
+* old /account redirect is never cached and totp setup stays on your own url ([#153](https://github.com/eric-maydeck/bean-tracker/issues/153)) ([3e0a6a3](https://github.com/eric-maydeck/bean-tracker/commit/3e0a6a380b90730e85116e20b0104009a173386b))
+* recap banner, account page and upload key follow the target account ([#153](https://github.com/eric-maydeck/bean-tracker/issues/153)) ([755f187](https://github.com/eric-maydeck/bean-tracker/commit/755f1872a9788aed54551060a25dd123123ab7cc))
+* recipes brew picker stays off when coffees are hidden ([#153](https://github.com/eric-maydeck/bean-tracker/issues/153)) ([2d0bc16](https://github.com/eric-maydeck/bean-tracker/commit/2d0bc164abfd92a867307af45f1b19ca6001acb1))
+* rename note keeps its space and the ui test expects the new text ([#153](https://github.com/eric-maydeck/bean-tracker/issues/153)) ([d9c79dc](https://github.com/eric-maydeck/bean-tracker/commit/d9c79dc9a21d97a7025260539fed9b254f7caccd))
+* signed-out account page goes to sign in and visibility sits above the columns ([#153](https://github.com/eric-maydeck/bean-tracker/issues/153)) ([e4e933c](https://github.com/eric-maydeck/bean-tracker/commit/e4e933ccb4168d5241d4823a5a0c46f84bf12d82))
+* stats recaps tab carries no recap data when recaps are hidden ([#153](https://github.com/eric-maydeck/bean-tracker/issues/153)) ([f5409f6](https://github.com/eric-maydeck/bean-tracker/commit/f5409f6b9821dd5a067ea12e9b1baf0aa0524915))
+* stored path rewrite never blocks boot and tolerates url collisions ([#153](https://github.com/eric-maydeck/bean-tracker/issues/153)) ([46ff17a](https://github.com/eric-maydeck/bean-tracker/commit/46ff17a2d67a2cb57929f8450a1c0e70d971eecf))
+* uploads and preview cards follow a renamed account ([#153](https://github.com/eric-maydeck/bean-tracker/issues/153)) ([5c24a37](https://github.com/eric-maydeck/bean-tracker/commit/5c24a37c88502cdd1fb96df37f5f8e7734911eda))
+
+
+### Features
+
+* account images at /users/<name>/img ([#153](https://github.com/eric-maydeck/bean-tracker/issues/153)) ([a9af4a5](https://github.com/eric-maydeck/bean-tracker/commit/a9af4a5fcd5d827f4c370c58490f8e4da8364cd8))
+* guide links follow the reader's account ([#153](https://github.com/eric-maydeck/bean-tracker/issues/153)) ([4d16b87](https://github.com/eric-maydeck/bean-tracker/commit/4d16b87a9f0e5d32dbdf63b46b1c19affe75255a))
+* hook resolves the url's account, gates writes and redirects old paths ([#153](https://github.com/eric-maydeck/bean-tracker/issues/153)) ([2e25013](https://github.com/eric-maydeck/bean-tracker/commit/2e250136402ece4000432d7bd7fe1d3a5f7a6e69))
+* links into hidden sections are off for visitors ([#153](https://github.com/eric-maydeck/bean-tracker/issues/153)) ([3c54128](https://github.com/eric-maydeck/bean-tracker/commit/3c54128671a729b3724e1b7d4c888b1b03f187e7))
+* per-account visibility and the section gate ([#153](https://github.com/eric-maydeck/bean-tracker/issues/153)) ([c334a77](https://github.com/eric-maydeck/bean-tracker/commit/c334a77979f6b0df29ece416b700c69e57ae22ee))
+* rename your username; old names redirect and stay held ([#153](https://github.com/eric-maydeck/bean-tracker/issues/153)) ([41fbf2c](https://github.com/eric-maydeck/bean-tracker/commit/41fbf2cc94220565efb6d9e341dc00a750621476))
+* share links and stored alert paths use /users/<name> ([#153](https://github.com/eric-maydeck/bean-tracker/issues/153)) ([f92c7fe](https://github.com/eric-maydeck/bean-tracker/commit/f92c7fece4b0a422a8a3e71ea87f44a7af90481a))
+* visibility settings on the account page ([#153](https://github.com/eric-maydeck/bean-tracker/issues/153)) ([853389f](https://github.com/eric-maydeck/bean-tracker/commit/853389f599c69e22816704696bd09074f13bf359))
+
+
+### Tests
+
+* ui tests and guide links under /users/<name> ([#153](https://github.com/eric-maydeck/bean-tracker/issues/153)) ([cca1dce](https://github.com/eric-maydeck/bean-tracker/commit/cca1dcefa315c51e0858f3469c5927f09f77be5e))
+
+
+### BREAKING CHANGES
+
+* per-account pages move to /users/<username>/; old paths redirect to the
+owner's pages.
+
 # [2.14.0](https://github.com/eric-maydeck/bean-tracker/compare/v2.13.0...v2.14.0) (2026-12-01)
 
 
