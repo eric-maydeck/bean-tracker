@@ -23,7 +23,9 @@ export const load: LayoutServerLoad = ({ locals, url, cookies }) => {
     nav: ((v): 'collapsed' | 'expanded' | null => (v === 'collapsed' || v === 'expanded' ? v : null))(cookies.get('nav')),
     helpNav: helpGroups(guides), // the Help panel's page list
     // Where "home" goes: the page's account, else the signed-in account's, else the owner's.
-    home: homeOf(locals)
+    home: homeOf(locals),
+    // The signed-in account's own page (the Account link), whatever account the page shows.
+    accountHome: locals.account ? `/users/${locals.account.username}` : null
   };
   // Pages off /users/<name> have no account: nothing to read, safe defaults.
   if (!locals.target)

@@ -41,11 +41,11 @@ export function basicUsername(authorization: string | null): string | null {
   return i > 0 ? decoded.slice(0, i) : null;
 }
 
-/** Where "home" goes: the page's account, else the signed-in account's, else the owner's ('/' before first-run setup). */
+/** Where "home" goes: the page's account, else the signed-in account's, else the owner's ('' before first-run setup, so `${home}/x` is still a root path, never `//x`). */
 export function homeOf(locals: App.Locals): string {
   try {
     return `/users/${locals.target?.username ?? locals.account?.username ?? ownerUsername(getSharedDb())}`;
   } catch {
-    return '/';
+    return '';
   }
 }

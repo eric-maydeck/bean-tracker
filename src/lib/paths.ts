@@ -7,7 +7,7 @@ export const R = {
 
 /** A path inside `home`: at('/users/a', '/stats?x=1') -> '/users/a/stats?x=1'; at('/users/a', '/') -> '/users/a'. */
 export function at(home: string, path: string): string {
-  return path === '/' ? home : home + path;
+  return path === '/' ? home || '/' : home + path;
 }
 
 /** A pathname below /users/<name> (`/users/a/stats` -> `/stats`, `/users/a` -> `/`); other paths unchanged. */

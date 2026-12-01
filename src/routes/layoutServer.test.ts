@@ -38,6 +38,17 @@ describe('root layout load: signedIn', () => {
   it('signed out is not signedIn', async () => expect(await run({ canEdit: false, account: null })).toMatchObject({ signedIn: false }));
 });
 
+describe('root layout load: accountHome', () => {
+  it('is the signed-in account, not the page\'s account', async () => {
+    const r = (await (load as any)({ locals: { canEdit: false, target: { id: 1, username: 'a' }, account: { id: 2, username: 'b', role: 'user' } }, url: new URL('https://a.test/'), cookies: { get: () => undefined } })) as { home: string; accountHome: string | null };
+    expect(r).toMatchObject({ home: '/users/a', accountHome: '/users/b' });
+  });
+  it('is null signed out', async () => {
+    const r = (await (load as any)({ locals: { canEdit: false, target: { id: 1, username: 'a' }, account: null }, url: new URL('https://a.test/'), cookies: { get: () => undefined } })) as { accountHome: string | null };
+    expect(r.accountHome).toBeNull();
+  });
+});
+
 describe('root layout load: no target account', () => {
   it('returns safe defaults and a home without touching the account db', async () => {
     const r = (await (load as any)({ locals: { canEdit: false, target: null, account: { id: 2, username: 'sam', role: 'user' } }, url: new URL('https://a.test/'), cookies: { get: () => undefined } })) as Record<string, unknown>;

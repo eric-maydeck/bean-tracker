@@ -41,6 +41,16 @@ describe('login load', () => {
   });
 });
 
+describe('logout action', () => {
+  it('with no owner account the redirect is /coffees, never protocol-relative //coffees', async () => {
+    const cookies = { get: () => undefined, delete: () => {} };
+    let loc = '';
+    try { await actions.logout({ locals: {}, cookies } as never); } catch (e) { loc = (e as { location: string }).location; }
+    expect(loc).toBe('/coffees');
+    expect(loc.startsWith('//')).toBe(false);
+  });
+});
+
 describe('login action', () => {
   it('a wrong password is a 400 with a message that does not say which part was wrong', async () => {
     const { result } = await login({ username: 'eric', password: 'bad' });

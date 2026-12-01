@@ -179,7 +179,7 @@
 
   <div class="nav-foot">
     {#if signedIn}
-      <a class="nav-row" class:on={onAccount} href="{home}/account" data-tip="Account" aria-current={onAccount ? 'page' : undefined} onclick={nav}>
+      <a class="nav-row" class:on={onAccount} href="{page.data.accountHome}/account" data-tip="Account" aria-current={onAccount ? 'page' : undefined} onclick={nav}>
         <Icon name={onAccount ? 'user-circle-fill' : 'user-circle'} /><span class="lbl">Account</span>
       </a>
       <form method="POST" action="/login?/logout" use:enhance onsubmit={nav}>
