@@ -55,7 +55,8 @@ else
   npx vite-node --config scripts/vite-node.config.mjs scripts/ui-seed.ts "$scratch"
   export CONFIG_PATH=tests/ui/fixtures/config.yaml
 fi
-export DB_PATH="$scratch" SESSION_SECRET="$(openssl rand -hex 32)" OWNER_USERNAME=tester TOTP_KEY="$(openssl rand -hex 32)"
+# TOTP_KEY is a fixed preview-only key: the preview shared.db persists, so a random one could not decrypt it.
+export DB_PATH="$scratch" SESSION_SECRET="$(openssl rand -hex 32)" OWNER_USERNAME=tester TOTP_KEY=00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff
 ADMIN_PASSWORD_HASH="$(node scripts/hash-password.ts test)"
 export ADMIN_PASSWORD_HASH
 echo "Preview: http://$ip:$port  password: test  (db: $scratch, $kind)"

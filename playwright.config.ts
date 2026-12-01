@@ -18,6 +18,10 @@ const ADMIN_PASSWORD_HASH = execFileSync('node', ['scripts/hash-password.ts', 't
 const PORT = Number(process.env.UI_PORT) || 5198;
 // Empty-DB server: +1000 keeps it clear of other worktrees' UI (5200-5299) and preview (5300-5399) ports.
 const EMPTY_PORT = PORT + 1000;
+// Fixed test-only key (64 hex) so each server's stored TOTP secret stays decryptable.
+const TOTP_KEY = '00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff';
+// shared.db sits next to DB_PATH, so each server gets its own dir and clears it before starting.
+const rmDb = (dir: string, db: string) => `node -e "for (const f of ['${db}', 'shared.db']) for (const s of ['', '-wal', '-shm']) require('fs').rmSync('${dir}/' + f + s, { force: true })" && mkdir -p ${dir}`;
 
 export default defineConfig({
   testDir: 'tests/ui',
@@ -36,7 +40,7 @@ export default defineConfig({
   webServer: [{
     // Fresh seed every run; never reuse a server (it could be on a real DB).
     // UI_BUILD=prod: a production build (adapter-node assumes https without ORIGIN, failing CSRF).
-    command: `npx vite-node --config scripts/vite-node.config.mjs scripts/ui-seed.ts .ui-test/ui.db && ${
+    command: `${rmDb('.ui-test/main', 'ui.db')} && npx vite-node --config scripts/vite-node.config.mjs scripts/ui-seed.ts .ui-test/main/ui.db && ${
       process.env.UI_BUILD === 'prod'
         ? `npx vite build && PORT=${PORT} ORIGIN=http://localhost:${PORT} node build`
         : `npx vite dev --port ${PORT} --strictPort`
@@ -44,14 +48,14 @@ export default defineConfig({
     url: `http://localhost:${PORT}/login`,
     reuseExistingServer: false,
     timeout: 120_000,
-    env: { CONFIG_PATH: 'tests/ui/fixtures/config.yaml', DB_PATH: '.ui-test/ui.db', ADMIN_PASSWORD_HASH, SESSION_SECRET: 'ui-test-only-session-secret' }
+    env: { CONFIG_PATH: 'tests/ui/fixtures/config.yaml', DB_PATH: '.ui-test/main/ui.db', ADMIN_PASSWORD_HASH, OWNER_USERNAME: 'tester', TOTP_KEY, SESSION_SECRET: 'ui-test-only-session-secret' }
   }, {
     // A brand-new empty database (never seeded), for tests/ui/emptyDb.spec.ts. Dev server only.
-    command: `node -e "for (const s of ['', '-wal', '-shm']) require('fs').rmSync('.ui-test/empty.db' + s, { force: true })" && npx vite dev --port ${EMPTY_PORT} --strictPort`,
+    command: `${rmDb('.ui-test/empty', 'empty.db')} && npx vite dev --port ${EMPTY_PORT} --strictPort`,
     url: `http://localhost:${EMPTY_PORT}/login`,
     reuseExistingServer: false,
     timeout: 120_000,
-    env: { CONFIG_PATH: 'tests/ui/fixtures/config.yaml', DB_PATH: '.ui-test/empty.db', ADMIN_PASSWORD_HASH, SESSION_SECRET: 'ui-test-only-session-secret' }
+    env: { CONFIG_PATH: 'tests/ui/fixtures/config.yaml', DB_PATH: '.ui-test/empty/empty.db', ADMIN_PASSWORD_HASH, OWNER_USERNAME: 'tester', TOTP_KEY, SESSION_SECRET: 'ui-test-only-session-secret' }
   }],
   projects: [
     { name: 'setup', testMatch: /auth\.setup\.ts/ },
