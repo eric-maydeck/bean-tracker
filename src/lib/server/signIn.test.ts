@@ -146,7 +146,7 @@ describe('forced setup', () => {
     const a = mk('owner1', 'owner');
     const jar = new Map<string, string>();
     await run(() => loginActions.login(ev(jar, { username: 'owner1', password: 'pw' })));
-    const locals = { account: a, needsTotpSetup: true };
+    const locals = { account: a, needsTotpSetup: true, canEdit: true };
     const call = (fields: Record<string, string>) => ({ ...(ev(jar, fields) as object), params: { username: "x" }, locals, url: new URL('http://localhost/account/security/totp') }) as never;
     const loaded = (await setupLoad(call({}))) as { secret: string };
     expect(loaded.secret).toMatch(/^[A-Z2-7]+$/);
