@@ -65,7 +65,7 @@
   </div>
   {#if s.totpOn && s.canTurnOffTotp}
     <form method="POST" action="?/turnOffTotp" use:enhance class="sec-form">
-      <div class="form-field"><label for="sec-code">Code to turn it off</label><input id="sec-code" name="code" inputmode="numeric" autocomplete="one-time-code" required /></div>
+      <div class="form-field"><label for="sec-code">Code to turn it off</label><input id="sec-code" name="code" autocomplete="one-time-code" required /></div>
       <button class="button button-danger" type="submit">Turn off</button>
     </form>
   {:else if s.totpOn}

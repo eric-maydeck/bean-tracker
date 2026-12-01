@@ -18,7 +18,7 @@
 <form method="POST" use:enhance={stay}>
   <div class="form-field">
     <label for="code">Code</label>
-    <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" required autofocus />
+    <input id="code" name="code" autocomplete="one-time-code" required autofocus />
     <p class="hint">Use a recovery code instead? Type it in the same field.</p>
   </div>
   <div class="form-field form-field-checkbox">
