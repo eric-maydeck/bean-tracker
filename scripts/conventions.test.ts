@@ -86,15 +86,28 @@ describe('conventions', () => {
       'loginRateLimit.ts:globalWindowStart': 'login rate limit, site-wide',
       'loginRateLimit.ts:inFlight': 'login rate limit, site-wide'
     };
-    const decl = /^(?:export )?(?:let (\w+)|const (\w+)\b(?![^=\n]*readonly)[^=\n]*= (?:new (?:Map|Set|WeakMap|WeakSet)\b[^(]*\(\)|\[\]))/;
+    // let a, b | const x[: type] = new Map/Set/WeakMap/WeakSet(...) (seeded or not, type args may hold parens) | {} | []
+    const decl = /^(?:export )?(?:let ([\w$]+(?:\s*,\s*[\w$]+)*)|const (\w+)\b(?![^=\n]*readonly)(?:[^=\n]|=>)*= (?:new (?:Map|Set|WeakMap|WeakSet)\b|\{\}|\[\]|Object\.create\(null\)))/i;
     const hits = walk('src/lib/server', (f) => f.endsWith('.ts') && !f.endsWith('.test.ts')).flatMap((f) => {
       const lines = readFileSync(f, 'utf8').split('\n');
       return lines.flatMap((l, i) => {
         const m = decl.exec(l);
-        const name = m && (m[1] ?? m[2]);
-        const ok = !m || l.includes('// per-account') || lines[i - 1]?.includes('// per-account') || `${f.split('/').at(-1)}:${name}` in ALLOWED;
-        return ok ? [] : [`${f}:${i + 1} ${name}`];
+        const marked = l.includes('// per-account') || lines[i - 1]?.includes('// per-account');
+        return (m?.[1]?.split(/\s*,\s*/) ?? (m ? [m[2]] : []))
+          .filter((name) => !marked && !(`${f.split('/').at(-1)}:${name}` in ALLOWED))
+          .map((name) => `${f}:${i + 1} ${name}`);
       });
+    });
+    expect(hits).toEqual([]);
+  });
+
+  // The override tables are read through temp views that shadow them; a write must name the real table.
+  it('writes to roaster_images, roaster_websites, gear_details, image_copies are main.-qualified', () => {
+    const write = /\b(?:INSERT(?:\s+OR\s+\w+)?\s+INTO|REPLACE\s+INTO|UPDATE|DELETE\s+FROM)\s+(?!main\.)(?:roaster_images|roaster_websites|gear_details|image_copies)\b/gi;
+    const files = [...walk('src', (f) => /\.(ts|svelte)$/.test(f) && !f.endsWith('.test.ts')), ...walk('scripts', (f) => /\.(ts|js|mjs|sh)$/.test(f) && !f.endsWith('.test.ts'))];
+    const hits = files.flatMap((f) => {
+      const text = readFileSync(f, 'utf8');
+      return [...text.matchAll(write)].map((m) => `${f}:${text.slice(0, m.index).split('\n').length} ${m[0]}`);
     });
     expect(hits).toEqual([]);
   });
