@@ -1,11 +1,13 @@
 import { describe, it, expect, vi, beforeAll } from 'vitest';
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
 
 
 import { handle } from './hooks.server';
 import { getSharedDb } from '#lib/server/sharedDb.ts';
 import { createAccount } from '#lib/server/accounts.ts';
 import { startSession } from '#lib/server/sessions.ts';
-import { currentAccountId, ownerId } from '#lib/server/db.ts';
+import { currentAccountId, setTestAccount } from '#lib/server/db.ts';
 
 // svelte.config.js turns SvelteKit's own form-origin check off (trustedOrigins), so this pins the hook that replaces it.
 const run = (path: string, headers: Record<string, string> = {}) => {
@@ -42,7 +44,7 @@ describe('handle: origin check', () => {
   });
 
   it('answers an oversized anonymous form action with an ActionResult', async () => {
-    const url = new URL('http://localhost/account?/upload');
+    const url = new URL('http://localhost/login?/upload');
     const request = new Request(url, { method: 'POST', body: 'x', headers: { origin: 'http://localhost', 'content-length': '70000', 'x-sveltekit-action': 'true' } });
     const r = await handle({ event: { request, url, cookies: { get: () => undefined }, locals: {} }, resolve: async () => new Response('ok') } as never);
     expect(r.status).toBe(413);
@@ -50,7 +52,7 @@ describe('handle: origin check', () => {
   });
 
   it('reports app time in Server-Timing', async () => {
-    const url = new URL('http://localhost/stats');
+    const url = new URL('http://localhost/help');
     const res = await handle({ event: { request: new Request(url), url, cookies: { get: () => undefined }, locals: {} }, resolve: async () => new Response('ok') } as never);
     expect(res.headers.get('server-timing')).toMatch(/^app;dur=\d+\.\d$/);
   });
@@ -74,7 +76,7 @@ describe('handle: origin check', () => {
   });
 
   it('keeps a page\'s own CSP over the fallback', async () => {
-    const url = new URL('http://localhost/stats');
+    const url = new URL('http://localhost/help');
     const res = await handle({ event: { request: new Request(url), url, cookies: { get: () => undefined }, locals: {} }, resolve: async () => new Response('ok', { headers: { 'content-security-policy': "default-src 'self'" } }) } as never);
     expect(res.headers.get('content-security-policy')).toBe("default-src 'self'");
   });
@@ -99,36 +101,140 @@ describe('handle: sessions', () => {
     const m = new Map<string, string>();
     const jar = { get: (k: string) => m.get(k), set: (k: string, v: string) => void m.set(k, v), delete: () => {} };
     const a = getSharedDb().prepare(`SELECT id FROM accounts WHERE username = ?`).get(`u-${role}`) as { id: number } | undefined ?? createAccount(getSharedDb(), { username: `u-${role}`, role });
+    getSharedDb().prepare(`UPDATE accounts SET totp_secret = 'x' WHERE id = ?`).run(a.id); // owner/admin without TOTP are fenced
     startSession({ cookies: jar, request: new Request('http://localhost/'), getClientAddress: () => '1.1.1.1' } as never, a.id, 'password', false);
     return jar;
   };
-  const locals = async (cookies: { get: (k: string) => string | undefined }) => {
-    const url = new URL('http://localhost/stats');
-    const event = { request: new Request(url), url, cookies, locals: {} as Record<string, unknown>, getClientAddress: () => '1.1.1.1' };
-    await handle({ event, resolve: async () => new Response('ok') } as never);
-    return event.locals;
+  const none = { get: () => undefined as string | undefined };
+  const go = async (path: string, o: { method?: string; cookies?: { get: (k: string) => string | undefined }; headers?: Record<string, string> } = {}) => {
+    const url = new URL(path, 'http://localhost');
+    const method = o.method ?? 'GET';
+    const headers = method === 'GET' ? o.headers : { origin: 'http://localhost', ...o.headers };
+    const request = new Request(url, method === 'GET' ? { headers } : { method, body: new FormData(), headers });
+    const event = { request, url, cookies: o.cookies ?? none, locals: {} as Record<string, unknown>, getClientAddress: () => '1.1.1.1' };
+    const resolve = vi.fn(async () => (seen.push(currentAccountIdOrNull()), new Response('ok')));
+    const res = await handle({ event, resolve } as never);
+    return { res, resolve, locals: event.locals };
   };
+  const seen: (number | null)[] = [];
+  const currentAccountIdOrNull = () => { try { return currentAccountId(); } catch { return null; } };
+  const idOf = (name: string) => (getSharedDb().prepare(`SELECT id FROM accounts WHERE username = ?`).get(name) as { id: number }).id;
 
-  it('isAdmin is true only for the owner role', async () => {
-    expect(await locals(await asCookie('owner'))).toMatchObject({ isAdmin: true, account: { username: 'u-owner' } });
-    expect(await locals(await asCookie('admin'))).toMatchObject({ isAdmin: false, account: { username: 'u-admin' } });
-    expect(await locals(await asCookie('user'))).toMatchObject({ isAdmin: false });
+  it('unknown and disabled accounts are 404, no redirect', async () => {
+    expect((await go('/users/nobody/coffees')).res.status).toBe(404);
+    createAccount(getSharedDb(), { username: 'u-gone', role: 'user' });
+    getSharedDb().prepare(`UPDATE accounts SET status = 'disabled' WHERE username = 'u-gone'`).run();
+    const r = await go('/users/u-gone/coffees');
+    expect(r.res.status).toBe(404);
+    expect(r.res.headers.get('location')).toBeNull();
+    expect((await go('/users/U-Gone/coffees')).res.status).toBe(404); // no redirect chain to a disabled name
   });
 
-  it('runs every request as the owner account, signed in or not', async () => {
-    const seen: number[] = [];
-    const resolve = async () => (seen.push(currentAccountId()), new Response('ok'));
-    const go = async (cookies: { get: (k: string) => string | undefined }) => {
-      const url = new URL('http://localhost/stats');
-      await handle({ event: { request: new Request(url), url, cookies, locals: {}, getClientAddress: () => '1.1.1.1' }, resolve } as never);
-    };
-    await go({ get: () => undefined });
-    await go(await asCookie('user'));
-    expect(seen).toEqual([ownerId(), ownerId()]);
+  it('a mixed-case name 301s to the lowercase path, query kept; 308 for writes', async () => {
+    const r = await go('/users/U-Owner/stats?tab=gear');
+    expect([r.res.status, r.res.headers.get('location')]).toEqual([301, '/users/u-owner/stats?tab=gear']);
+    expect((await go('/users/U-Owner', { method: 'POST' })).res.status).toBe(308);
+  });
+
+  it('old paths redirect to the owner, even for another signed-in account', async () => {
+    for (const cookies of [none, await asCookie('user')]) {
+      const r = await go('/stats?tab=gear', { cookies });
+      expect([r.res.status, r.res.headers.get('location')]).toEqual([301, '/users/u-owner/stats?tab=gear']);
+      expect(r.resolve).not.toHaveBeenCalled();
+    }
+  });
+
+  it('old /account goes to the signed-in account\'s own page (never a cached 301); signed out it goes to login', async () => {
+    const mine = await go('/account/security?x=1', { cookies: await asCookie('user') });
+    expect([mine.res.status, mine.res.headers.get('location')]).toEqual([302, '/users/u-user/account/security?x=1']);
+    const out = (await go('/account?x=1')).res;
+    expect([out.status, out.headers.get('location')]).toEqual([303, '/login?redirectTo=%2Faccount%3Fx%3D1']);
+  });
+
+  it('a POST to an old path is 308, then hits the write gate, never writing as the owner', async () => {
+    const r = await go('/coffees', { method: 'POST' });
+    expect([r.res.status, r.res.headers.get('location')]).toEqual([308, '/users/u-owner/coffees']);
+    const follow = await go(r.res.headers.get('location')!, { method: 'POST', cookies: await asCookie('user') });
+    expect(follow.res.status).toBe(403);
+    expect(follow.resolve).not.toHaveBeenCalled();
+  });
+
+  it('write gate: visitor 403 with the action-result shape, other account 403, owner resolves', async () => {
+    const path = '/users/u-owner/coffees?/save';
+    const v = await go(path, { method: 'POST', headers: { 'x-sveltekit-action': 'true' } });
+    expect(v.res.status).toBe(403);
+    expect((await v.res.json()).type).toBe('error');
+    expect(v.resolve).not.toHaveBeenCalled();
+    expect((await go(path, { method: 'POST', cookies: await asCookie('user') })).res.status).toBe(403);
+    expect((await go(path, { method: 'POST', cookies: await asCookie('admin') })).res.status).toBe(403);
+    const o = await go(path, { method: 'POST', cookies: await asCookie('owner') });
+    expect(o.res.status).toBe(200);
+    expect(o.resolve).toHaveBeenCalledOnce();
+  });
+
+  it('viewer flags', async () => {
+    const v = await go('/users/u-owner/coffees');
+    expect(v.locals).toMatchObject({ canEdit: false, canSeePrivate: false, target: { username: 'u-owner' } });
+    expect(v.resolve).toHaveBeenCalledOnce();
+    expect((await go('/users/u-owner/coffees', { cookies: await asCookie('admin') })).locals).toMatchObject({ canEdit: false, canSeePrivate: true });
+    expect((await go('/users/u-owner/coffees', { cookies: await asCookie('user') })).locals).toMatchObject({ canEdit: false, canSeePrivate: false });
+    expect((await go('/users/u-owner/coffees', { cookies: await asCookie('owner') })).locals).toMatchObject({ canEdit: true, canSeePrivate: true });
+    expect((await go('/users/u-user/coffees', { cookies: await asCookie('user') })).locals).toMatchObject({ canEdit: true });
+  });
+
+  it('runs inside the url account; account-less pages run with none; uploads use the Basic username', async () => {
+    seen.length = 0;
+    setTestAccount(null);
+    await go('/users/u-user/coffees');
+    await go('/help');
+    const basic = 'Basic ' + Buffer.from('U-Admin:k').toString('base64');
+    await go('/api/me', { headers: { authorization: basic } });
+    await go('/api/me');
+    expect(seen).toEqual([idOf('u-user'), null, idOf('u-admin'), null]);
+    setTestAccount(1);
+  });
+
+  it('percent-encoded letters do not dodge the gate or the redirects', async () => {
+    const w = await go('/%75sers/u-owner/coffees?/save', { method: 'POST' });
+    expect(w.res.status).toBe(403);
+    expect(w.resolve).not.toHaveBeenCalled();
+    const r = await go('/%75sers/u-owner/coffees');
+    expect(r.locals).toMatchObject({ target: { username: 'u-owner' } });
+    const old = await go('/%63offees?x=1');
+    expect([old.res.status, old.res.headers.get('location')]).toEqual([301, '/users/u-owner/coffees?x=1']);
+    seen.length = 0;
+    setTestAccount(null);
+    await go('/%61pi/me', { headers: { authorization: 'Basic ' + Buffer.from('u-admin:k').toString('base64') } });
+    setTestAccount(1);
+    expect(seen).toEqual([idOf('u-admin')]);
+    expect((await go('/users/%E0%A4%A')).res.status).toBe(400);
   });
 
   it('an old-format signed cookie is signed out', async () => {
-    const l = await locals({ get: () => '2026-12-01T00:00:00.000Z.' + 'ab'.repeat(32) });
-    expect(l).toEqual({ account: null, sessionId: null, needsTotpSetup: false, isAdmin: false });
+    const r = await go('/help', { cookies: { get: () => '2026-12-01T00:00:00.000Z.' + 'ab'.repeat(32) } });
+    expect(r.locals).toEqual({ account: null, sessionId: null, needsTotpSetup: false, canEdit: false, canSeePrivate: false, target: null });
+  });
+});
+
+// A new route is covered by listing the disk, not by editing this test.
+describe('write gate coverage', () => {
+  const root = 'src/routes/users/[username]';
+  const files = (dir: string): string[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(dir, e.name)) : [join(dir, e.name)]));
+  const urlOf = (f: string) =>
+    '/' + relative('src/routes', dirname(f)).replace('[username]', 'u-owner').replace(/\[(\.\.\.)?\w+\]/g, 'x').replace(/\([^)]*\)\//g, '');
+  const writers = files(root).filter((f) => {
+    const src = readFileSync(f, 'utf8');
+    if (f.endsWith('+server.ts')) return /export (const|async function|function) (POST|PUT|PATCH|DELETE)\b/.test(src);
+    return f.endsWith('+page.server.ts') && /export const actions\b/.test(src);
+  });
+  it('finds writers', () => expect(writers.length).toBeGreaterThan(10));
+  it.each(writers)('a visitor POST to %s is 403 before resolve', async (f) => {
+    const url = new URL(urlOf(f), 'http://localhost');
+    const request = new Request(url, { method: 'POST', body: new FormData(), headers: { origin: 'http://localhost' } });
+    const resolve = vi.fn(async () => new Response('ok'));
+    const res = await handle({ event: { request, url, cookies: { get: () => undefined }, locals: {}, getClientAddress: () => '1.1.1.1' }, resolve } as never);
+    expect(res.status).toBe(403);
+    expect(resolve).not.toHaveBeenCalled();
   });
 });

@@ -1,3 +1,4 @@
+import { R } from '#lib/paths.ts';
 import { weightedMedian, spearman } from '../insights/stats';
 import { daysBetween } from '../insights/time';
 import { normalizeRoastLevel } from '../insights/facts';
@@ -349,7 +350,7 @@ export function suggest(target: CoffeeDetails, rows: BrewRow[], gear: Gear, gc: 
   const rowsOut = [
     grindRow(), tempRow, doseRow, ratioRow,
     groupRow('recipe', (r) => r.recipeId, (r) => r.recipeName ?? '', (r) => recipeHref(r.recipeSlug ?? '')),
-    groupRow('water', (r) => r.water?.trim() || null, (r) => r.water!, (r) => `/stats?tab=water&water=${encodeURIComponent(r.water!)}`)
+    groupRow('water', (r) => r.water?.trim() || null, (r) => r.water!, (r) => `${R.stats}?tab=water&water=${encodeURIComponent(r.water!)}`)
   ];
   const ri = rowsOut.findIndex((r) => r.setting === 'recipe');
   if (recipe && recipeRank[0] !== recipe.id) {

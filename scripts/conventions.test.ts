@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { RESERVED_USERNAMES } from '../src/lib/server/accounts.ts';
+import { MOVED } from '../src/lib/server/accountRoute.ts';
 
 function walk(dir: string, match: (f: string) => boolean): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
@@ -30,6 +31,21 @@ describe('conventions', () => {
       expect(RESERVED_USERNAMES).toContain(n);
   });
 
+  it('no root-absolute per-account path literals in src (use at(home, path))', () => {
+    const re = new RegExp(`['"\`]/(${MOVED.join('|')})(\\b|/|\\?)`);
+    const skip = ['accountRoute.ts', 'paths.ts'];
+    const hits = walk('src', (f) => /\.(ts|svelte)$/.test(f) && !/\.test\.ts$/.test(f) && !skip.some((n) => f.endsWith('/' + n)))
+      .flatMap((f) => readFileSync(f, 'utf8').split('\n').flatMap((l, i) =>
+        re.test(l) && !l.trim().startsWith('//') ? [`${f}:${i + 1}`] : []));
+    expect(hits).toEqual([]);
+  });
+
+  it('every load under users/[username] (and the root layout) reads params.username, so Kit reruns it across accounts', () => {
+    const loads = [...walk('src/routes/users/[username]', (f) => /\/\+(page|layout)(\.server)?\.ts$/.test(f)), 'src/routes/+layout.server.ts'];
+    const bad = loads.filter((f) => !/params\.username|_loadRecipes\(/.test(readFileSync(f, 'utf8')));
+    expect(bad).toEqual([]);
+  });
+
   it('no networkidle in tests/ui (use gotoReady/reloadReady)', () => {
     expect(uiTestHits(/networkidle/)).toEqual([]);
   });
@@ -38,8 +54,8 @@ describe('conventions', () => {
     expect(uiTestHits(/console\.log\(/)).toEqual([]);
   });
 
-  it('every src/routes/api/**/+server.ts has a sibling authGate.test.ts', () => {
-    const missing = walk('src/routes/api', (f) => f.endsWith('/+server.ts'))
+  it('every src/routes/{api,users/[username]/api}/**/+server.ts has a sibling authGate.test.ts', () => {
+    const missing = [...walk('src/routes/api', (f) => f.endsWith('/+server.ts')), ...walk('src/routes/users/[username]/api', (f) => f.endsWith('/+server.ts'))]
       .map((f) => f.replace('+server.ts', 'authGate.test.ts'))
       .filter((t) => !existsSync(t));
     expect(missing).toEqual([]);
@@ -55,6 +71,13 @@ describe('conventions', () => {
   it('no personal vocabulary (yeet, melodrip) in src (tests and fixtures excepted)', () => {
     const hits = walk('src', (f) => /\.(ts|svelte)$/.test(f) && !f.endsWith('.test.ts') && !f.includes('/fixtures/') && !['src/lib/server/recipes.ts', 'src/lib/server/recipeFixes.ts'].includes(f)).filter(
       (f) => /\b(yeets?|melodrip)\b/i.test(readFileSync(f, 'utf8'))
+    );
+    expect(hits).toEqual([]);
+  });
+
+  it('no real names (eric, fuhnoo, maydeck) in src, tests or scripts, test files included (the public repo URL is fine)', () => {
+    const hits = ['src', 'tests', 'scripts'].flatMap((d) => walk(d, (f) => /\.(ts|svelte)$/.test(f) && f !== 'scripts/conventions.test.ts')).filter(
+      (f) => /\b(eric|fuhnoo|maydeck)\b/i.test(readFileSync(f, 'utf8').replaceAll('github.com/eric-maydeck/', ''))
     );
     expect(hits).toEqual([]);
   });

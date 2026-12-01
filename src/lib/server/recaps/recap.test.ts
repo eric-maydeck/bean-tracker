@@ -133,10 +133,10 @@ describe('route load', () => {
     process.env.DATA_DIR = mkdtempSync(join(tmpdir(), 'recap-'));
     const { getDb } = await import('#lib/server/db.ts');
     seed(getDb(), [cur - 1, cur]);
-    load = (await import('../../../routes/recaps/[year]/+page.server')).load as never;
+    load = (await import('../../../routes/users/[username]/recaps/[year]/+page.server')).load as never;
   });
-  const call = (year: string, q: string, isAdmin: boolean) => {
-    try { return load({ params: { year }, url: new URL(`http://x/recaps/${year}${q}`), locals: { isAdmin } }); } catch (e) { return e as { status: number }; }
+  const call = (year: string, q: string, canSeePrivate: boolean) => {
+    try { return load({ params: { year }, url: new URL(`http://x/recaps/${year}${q}`), locals: { canSeePrivate } }); } catch (e) { return e as { status: number }; }
   };
   it('404 for a bad year, an unopened year, a public preview, a year without brews', () => {
     expect(call('abc', '', false)).toMatchObject({ status: 404 });
@@ -145,8 +145,8 @@ describe('route load', () => {
     expect(call(String(cur - 5), '', true)).toMatchObject({ status: 404 });
   });
   it('opened year is public; admin previews the current year', () => {
-    expect(call(String(cur - 1), '', false)).toMatchObject({ isAdmin: false, recap: { year: cur - 1, preview: false } });
-    expect(call(String(cur), '?preview=1', true)).toMatchObject({ isAdmin: true, recap: { preview: true }, state: { preview: true } });
+    expect(call(String(cur - 1), '', false)).toMatchObject({ recap: { year: cur - 1, preview: false } });
+    expect(call(String(cur), '?preview=1', true)).toMatchObject({ recap: { preview: true }, state: { preview: true } });
   });
 });
 

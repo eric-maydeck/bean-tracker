@@ -199,20 +199,20 @@ describe('recapPreview', () => {
     poster: { title: '2026 in coffee', sub: 'Things.', footer: 'Picked from 5 brews.' }
   } as unknown as Recap;
   it('slide title from lead, big and unit; context; card image; cover by default', () => {
-    const p = recapPreview(r, 'streak');
+    const p = recapPreview(r, 'streak', '');
     expect(p.title).toBe('2026 in coffee · You brewed every day for 124 days');
     expect(p.description).toBe('ctx');
     expect(p.image!.src).toBe('/recaps/2026/card/streak.png');
-    expect(recapPreview(r, 'rest').title).toBe('2026 in coffee · You rested beans 59d');
-    expect(recapPreview(r, undefined)).toMatchObject({ title: '2026 in coffee', description: 'Things. Picked from 5 brews.', image: { src: '/recaps/2026/card/cover.png' } });
-    expect(recapPreview(r, 'gone').image!.src).toBe('/recaps/2026/card/cover.png');
-    expect(recapPreview(r, 'hour').description.length).toBeLessThanOrEqual(DESCRIPTION_MAX);
+    expect(recapPreview(r, 'rest', '').title).toBe('2026 in coffee · You rested beans 59d');
+    expect(recapPreview(r, undefined, '')).toMatchObject({ title: '2026 in coffee', description: 'Things. Picked from 5 brews.', image: { src: '/recaps/2026/card/cover.png' } });
+    expect(recapPreview(r, 'gone', '').image!.src).toBe('/recaps/2026/card/cover.png');
+    expect(recapPreview(r, 'hour', '').description.length).toBeLessThanOrEqual(DESCRIPTION_MAX);
   });
   it('two-line names and preview carry into the card URL', () => {
-    expect(recapPreview(r, 'record').title).toBe("2026 in coffee · Your best bag of the year was Bean's Beans · La Terrazan Java");
-    expect(recapPreview(r, 'streak').image!.src).toBe('/recaps/2026/card/streak.png');
-    expect(recapPreview({ ...r, preview: true }, undefined).image!.src).toBe('/recaps/2026/card/cover.png?preview=1');
-    expect(recapPreview(r, 'poster').image!.src).toBe('/recaps/2026/card/poster.png');
+    expect(recapPreview(r, 'record', '').title).toBe("2026 in coffee · Your best bag of the year was Bean's Beans · La Terrazan Java");
+    expect(recapPreview(r, 'streak', '').image!.src).toBe('/recaps/2026/card/streak.png');
+    expect(recapPreview({ ...r, preview: true }, undefined, '').image!.src).toBe('/recaps/2026/card/cover.png?preview=1');
+    expect(recapPreview(r, 'poster', '').image!.src).toBe('/recaps/2026/card/poster.png');
   });
 });
 

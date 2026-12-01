@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { GearKind, GearValues } from '#lib/gear.ts';
+import { imgBase } from './db.ts';
 import type { ToolKind } from './brewGear.ts';
 
 export interface GearDetail {
@@ -10,7 +11,7 @@ export interface GearDetail {
 export function getGearDetails(db: DatabaseSync): GearDetail[] {
   const rows = db.prepare(
     `SELECT g.kind, g.name, g.fields, g.image_url AS imageUrl, g.created_at AS createdAt, g.updated_at AS updatedAt,
-            (SELECT '/img/gear/' || ic.file FROM image_copies ic WHERE ic.url = g.image_url AND ic.kind = 'gear') AS imageCopy,
+            (SELECT '${imgBase()}/gear/' || ic.file FROM image_copies ic WHERE ic.url = g.image_url AND ic.kind = 'gear') AS imageCopy,
             (SELECT fill FROM image_fills f WHERE f.url = g.image_url) AS imageFill
      FROM gear_details g`
   ).all() as (Omit<GearDetail, 'values'> & { fields: string })[];

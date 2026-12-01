@@ -1,6 +1,6 @@
 // The docs-coverage rule: a PR that changes a .svelte file under a route a guide page `covers:` must also change that page.
 // A `covers:` entry names the SvelteKit route folder exactly (`/x/[y]`) and maps to the prefix `src/routes/x/[y]/`, so `/coffees`
-// covers `src/routes/coffees/[slug]/+page.svelte` too. #153 (pages moving under /users/[username]) must update the covers entries.
+// covers `src/routes/users/[username]/coffees/[slug]/+page.svelte` too (per-account pages are `/users/[username]/…`).
 import type { Guide } from '../src/lib/help.ts';
 
 // A line in the PR body opts out, bare or with a reason after a dash, colon or paren (`docs: none (bug fix)`).

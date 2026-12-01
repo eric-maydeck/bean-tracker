@@ -1,3 +1,4 @@
+import { R } from '#lib/paths.ts';
 import { BOARDS, LIKE_BOARDS, boardAvg, lowFirst, type Avg, type Board, type By, type Caffeine, type Rank, type Ratings, type RowWhy } from '#lib/insightsUrl.ts';
 import { toParams } from '#lib/coffeeViewState.ts';
 import type { ColumnKey, Filter } from '#lib/coffeeFilters.ts';
@@ -84,7 +85,7 @@ const confident = (rank: Rank, avg: Avg) => (rank === 'rating' && avg === 'min3'
 
 // `status`: all by default; a Leaderboards row follows its rank (statusFor): Backlog bags have no brews.
 export const listHref = (column: ColumnKey, values: (string | null)[], status: ('all' | 'open' | 'archive')[] = ['all']) =>
-  `/coffees?${toParams({ status, filters: [{ column, mode: 'any', values }] })}`;
+  `${R.coffees}?${toParams({ status, filters: [{ column, mode: 'any', values }] })}`;
 const statusFor = (rank: Rank): ('all' | 'open' | 'archive')[] => (rank === 'spend' || rank === 'ppg' ? ['all'] : ['open', 'archive']);
 
 // The distinct `processing` labels of the bags in a process group (a /coffees filter spells them out).
@@ -108,7 +109,7 @@ function decorate(r: BoardRow, board: Board, rank: Rank, bags: readonly BagFact[
     // One bag each: the one-bag rule, on the bag's size (bagSizes: dial-in brews included).
     return {
       ...r, sample: r.sample && single(sizes.get(Number(r.key)) ?? r.brews, r.brews), label: bag?.name ?? r.label, sub: bag?.roaster,
-      ...(bag?.slug ? { href: `/coffees/${bag.slug}` } : {})
+      ...(bag?.slug ? { href: `${R.coffees}/${bag.slug}` } : {})
     };
   }
   if (board === 'process') {

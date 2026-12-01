@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { GROUPS, guideLinks, headingIds, helpGroups, navOrder, neighbours, pageFor, parseGuide, renderGuide } from './help.ts';
+import { GROUPS, guideLinks, appHref, headingIds, helpGroups, navOrder, neighbours, pageFor, parseGuide, renderGuide } from './help.ts';
 import { TABS } from './insightsUrl.ts';
 
 const guides = readdirSync('docs/guide').filter((f) => f.endsWith('.md')).map((f) => parseGuide(f.slice(0, -3), readFileSync(`docs/guide/${f}`, 'utf8')));
@@ -34,7 +34,7 @@ describe('guide pages', () => {
         }
         const u = new URL(href, 'http://x');
         expect(href.startsWith('/'), where).toBe(true);
-        expect(routeExists(u.pathname), where).toBe(true);
+        expect(routeExists(appHref(u.pathname, '/users/x')), where).toBe(true);
         if (u.pathname === '/stats' && u.searchParams.has('tab')) expect(TABS as readonly string[], where).toContain(u.searchParams.get('tab'));
       }
     }
@@ -65,9 +65,9 @@ describe('heading ids and contents', () => {
   it('slugs like GitHub, repeats get a suffix, and the contents list matches the ids', () => {
     const md = '# T\n\n## Why is it, "so"?\n\n## Why is it so\n\n## Why is it so\n';
     expect(headingIds(md).map((h) => h.id)).toEqual(['why-is-it-so', 'why-is-it-so-1', 'why-is-it-so-2']);
-    const html = renderGuide(md, true);
+    const html = renderGuide(md, '/users/x', true);
     for (const h of headingIds(md)) { expect(html).toContain(`<h2 id="${h.id}">`); expect(html).toContain(`href="#${h.id}"`); }
-    expect(renderGuide(md)).not.toContain('class="toc"');
+    expect(renderGuide(md, '/users/x')).not.toContain('class="toc"');
   });
   it('every faq heading id is unique', () => {
     const ids = headingIds(guides.find((g) => g.slug === 'faq')!.body).map((h) => h.id);
@@ -99,10 +99,10 @@ describe('/help/[page] slug', () => {
 
 describe('renderGuide', () => {
   it('rewrites guide links to /help and leaves app links alone', () => {
-    const html = renderGuide('[a](recipes.md) [b](recipes.md#x) [c](/stats?tab=habits) [d](https://example.com)');
+    const html = renderGuide('[a](recipes.md) [b](recipes.md#x) [c](/stats?tab=habits) [d](https://example.com)', '/users/x');
     expect(html).toContain('href="/help/recipes"');
     expect(html).toContain('href="/help/recipes#x"');
-    expect(html).toContain('href="/stats?tab=habits"');
+    expect(html).toContain('href="/users/x/stats?tab=habits"');
     expect(html).toContain('href="https://example.com"');
   });
   it('parseGuide strips the frontmatter', () => {

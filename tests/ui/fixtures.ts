@@ -35,3 +35,6 @@ export const test = base.extend<{ page: Page }, { sharedContext: BrowserContext 
     await sharedContext.addCookies(cookies);
   }
 });
+
+// A per-account page path under the test owner's account (OWNER_USERNAME is `tester`, playwright.config.ts).
+export const u = (path: string): string => `/users/tester${path}`;

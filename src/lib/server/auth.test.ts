@@ -5,7 +5,7 @@ import {
   hashPassword,
   verifyPassword,
   SESSION_COOKIE_NAME,
-  requireAdmin,
+  requireOwner,
   safeRedirectTarget
 } from './auth';
 
@@ -39,15 +39,15 @@ describe('session constants', () => {
   });
 });
 
-describe('requireAdmin', () => {
-  it('does not throw when isAdmin is true', async () => {
-    expect(() => requireAdmin({ isAdmin: true })).not.toThrow();
+describe('requireOwner', () => {
+  it('does not throw when canEdit is true', async () => {
+    expect(() => requireOwner({ canEdit: true })).not.toThrow();
   });
 
-  it('throws a 401 HttpError when isAdmin is false', async () => {
+  it('throws a 401 HttpError when canEdit is false', async () => {
     try {
-      requireAdmin({ isAdmin: false });
-      expect.unreachable('requireAdmin should have thrown');
+      requireOwner({ canEdit: false });
+      expect.unreachable('requireOwner should have thrown');
     } catch (err) {
       expect((err as { status: number }).status).toBe(401);
     }
@@ -55,23 +55,24 @@ describe('requireAdmin', () => {
 });
 
 describe('safeRedirectTarget', () => {
+  const FB = '/users/a/coffees';
   it('keeps a same-site path with its query and hash', async () => {
-    expect(safeRedirectTarget('/coffees/ethiopia-guji?tab=bc#notes')).toBe('/coffees/ethiopia-guji?tab=bc#notes');
-    expect(safeRedirectTarget('/stats')).toBe('/stats');
+    expect(safeRedirectTarget('/coffees/ethiopia-guji?tab=bc#notes', FB)).toBe('/coffees/ethiopia-guji?tab=bc#notes');
+    expect(safeRedirectTarget('/stats', FB)).toBe('/stats');
   });
 
-  it('falls back to /coffees for anything off-site, empty or malformed', async () => {
+  it('falls back for anything off-site, empty or malformed', async () => {
     for (const bad of [
       null, '', 'coffees', '//evil.com', '///evil.com', '/.//evil.com', '/./\\evil.com', 'https://evil.com', '/\\evil.com',
       '\\evil.com', 'javascript:alert(1)', ' /stats', '/%0a/evil.com'.replace('%0a', '\n')
     ]) {
-      expect(safeRedirectTarget(bad), String(bad)).toBe('/coffees');
+      expect(safeRedirectTarget(bad, FB), String(bad)).toBe(FB);
     }
   });
 
   it('never sends you back to /login', async () => {
-    expect(safeRedirectTarget('/login')).toBe('/coffees');
-    expect(safeRedirectTarget('/login?redirectTo=/stats')).toBe('/coffees');
+    expect(safeRedirectTarget('/login', FB)).toBe(FB);
+    expect(safeRedirectTarget('/login?redirectTo=/stats', FB)).toBe(FB);
   });
 });
 

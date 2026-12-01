@@ -1,9 +1,11 @@
 <script lang="ts">
+  import { page } from '$app/state';
   import { tick } from 'svelte';
   import { hostOf, type Candidate, type SuggestResponse } from '#lib/imageSuggest.ts';
   import { backdrop } from '#lib/imageBackdrop.ts';
   import { formatDate } from '#lib/formatDate.ts';
   import SuggestSheet from './SuggestSheet.svelte';
+  const home = $derived(page.data.home);
 
   // Image Suggest, shared by the coffee and gear forms: the Suggest
   // button and its results dialog. Inline state, never in the URL. The parent owns the fields: body() reads
@@ -40,7 +42,7 @@
   async function loadFill(url: string) {
     if (!/^https?:\/\//i.test(url) || requested.has(url)) return;
     requested.add(url);
-    const res = await fetch('/api/coffees/image-fill', {
+    const res = await fetch(`${home}/api/coffees/image-fill`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ url })

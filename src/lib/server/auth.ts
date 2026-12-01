@@ -25,15 +25,15 @@ export const SESSION_COOKIE_NAME = 'bt_session';
 export const SESSION_DURATION_MS = 24 * 60 * 60 * 1000;
 export const REMEMBERED_SESSION_DURATION_MS = 30 * 24 * 60 * 60 * 1000;
 
-export function requireAdmin(locals: Pick<App.Locals, 'isAdmin'>): void {
-  if (!locals.isAdmin) {
+export function requireOwner(locals: Pick<App.Locals, 'canEdit'>): void {
+  if (!locals.canEdit) {
     error(401, 'Unauthorized');
   }
 }
 
 // Where to go after signing in: a same-site path only (never an open redirect),
 // resolved the way a browser would so `//host` and `/\host` count as off-site.
-export function safeRedirectTarget(target: string | null | undefined): string {
+export function safeRedirectTarget(target: string | null | undefined, fallback: string): string {
   if (target?.startsWith('/')) {
     try {
       const url = new URL(target, 'http://self');
@@ -44,5 +44,5 @@ export function safeRedirectTarget(target: string | null | undefined): string {
       // unparseable: fall through
     }
   }
-  return '/coffees';
+  return fallback;
 }

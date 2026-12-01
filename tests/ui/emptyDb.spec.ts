@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { u } from './fixtures';
 import { TABS } from '../../src/lib/insightsUrl';
 import { waitReady } from './ready';
 import { EMPTY_RECOVERY, signIn } from './totp';
@@ -6,8 +7,8 @@ import { EMPTY_RECOVERY, signIn } from './totp';
 // Every page route on a brand-new empty database (second webServer in playwright.config.ts): signed out
 // and signed in, nothing may crash or hit the error page. /api, /img, /s and /preview.png are not pages.
 const PAGES = [
-  '/', '/coffees', '/recaps', '/recipes', '/water', '/account', '/on-deck', '/pick', '/subscriptions', '/insights', '/login',
-  ...TABS.map((t) => `/stats?tab=${t}`)
+  '/', u('/coffees'), u('/recaps'), u('/recipes'), u('/water'), u('/account'), u('/on-deck'), u('/pick'), u('/subscriptions'), '/insights', '/login',
+  ...TABS.map((t) => u(`/stats?tab=${t}`))
 ];
 
 async function visitAll(page: Page) {

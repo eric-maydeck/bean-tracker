@@ -1,3 +1,4 @@
+import { R } from '#lib/paths.ts';
 import type { CoffeeRow, SubscriptionRow } from './types';
 import { TIP_LABEL, type Drops, type Mode, type Tip } from './lotus';
 import type { StatusTab } from './coffeeViewState';
@@ -26,7 +27,7 @@ export type Thumb =
 // `coffee`: a coffee's card layout (name from the top, roaster at the bottom), with its saved photo on the right when there is one
 // (a local /img/ copy only, never a remote URL) on its backdrop fill.
 export interface Card { big: string; label: string; timeline?: ChartTimeline; thumb?: Thumb; coffee?: { photo?: { src: string; fill: string } } }
-export const PHOTO_RE = /^\/img\/(coffees|roasters|gear)\/[0-9a-f]{64}\.webp$/;
+export const PHOTO_RE = /^(?:\/users\/[a-z0-9_-]{3,30})?\/img\/(coffees|roasters|gear)\/[0-9a-f]{64}\.webp$/;
 export interface Preview { title: string; description: string; image?: { src: string; alt: string } | null; card?: Card }
 
 // "Stats: Roasters" -> big "Roasters", label "Stats"; a title without "Page: " is big alone.
@@ -150,7 +151,7 @@ export function coffeesPreview(v: { count: number; grams: number; status: Status
 
 // A recap link: the cover (bare URL, an unknown slide) or one slide, with its card image (server/recaps/card.ts).
 // The card URL carries, for an admin's preview year, preview=1 (the card endpoint 404s it otherwise).
-export function recapPreview(r: Recap, slideId: string | undefined): Preview {
+export function recapPreview(r: Recap, slideId: string | undefined, home: string): Preview {
   const s = r.slides.find((x) => x.id === slideId);
   const id = s ? s.id : slideId === 'poster' ? 'poster' : 'cover';
   const head = `${r.year} in coffee`;
@@ -163,7 +164,7 @@ export function recapPreview(r: Recap, slideId: string | undefined): Preview {
   return {
     title,
     description: fitList([s ? s.context : `${r.poster.sub} ${r.poster.footer}`], ' ', false),
-    image: { src: `/recaps/${r.year}/card/${id}.png${qs}`, alt: title }
+    image: { src: `${home}${R.recaps}/${r.year}/card/${id}.png${qs}`, alt: title }
   };
 }
 

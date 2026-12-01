@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import { u } from './fixtures';
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -40,7 +41,7 @@ export async function signIn(page: Page, file = RECOVERY) {
     await page.locator('#password').fill('test');
     await page.locator('#password').press('Enter');
     await page.waitForURL(/\/(coffees|login\/mfa|account\/security\/totp)/);
-    if (page.url().includes('/account/security/totp')) {
+    if (page.url().includes(u('/account/security/totp'))) {
       // Layout of the setup page (QR + key) and of the recovery codes it shows next.
       await page.locator('img.totp-qr').waitFor();
       await checkLayout(page);

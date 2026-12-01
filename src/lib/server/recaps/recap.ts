@@ -55,17 +55,17 @@ export function recap(db: DatabaseSync, year: number, o: { today: string; previe
 export interface RecapTileData { year: number; href: string; tone: Tone; preview: boolean; headlines: { big: string; label: string }[] }
 
 // The Recaps tab/index years: open years newest first; an admin also gets the current year as a preview.
-const tileYears = (db: DatabaseSync, today: string, isAdmin: boolean, period?: { start: string | null; end: string }): { year: number; preview: boolean }[] => {
+const tileYears = (db: DatabaseSync, today: string, canSeePrivate: boolean, period?: { start: string | null; end: string }): { year: number; preview: boolean }[] => {
   const ys = brewYears(db), cur = Number(today.slice(0, 4));
-  return [...(isAdmin && ys.includes(cur) ? [{ year: cur, preview: true }] : []), ...recapYears(ys, today).map((year) => ({ year, preview: false }))]
+  return [...(canSeePrivate && ys.includes(cur) ? [{ year: cur, preview: true }] : []), ...recapYears(ys, today).map((year) => ({ year, preview: false }))]
     .filter(({ year }) => !period || (`${year}-12-31` >= (period.start ?? '') && `${year}-01-01` <= period.end)) // the year overlaps the Period
     .sort((a, b) => b.year - a.year);
 };
-export const hasRecaps = (db: DatabaseSync, today: string, isAdmin: boolean): boolean => tileYears(db, today, isAdmin).length > 0;
+export const hasRecaps = (db: DatabaseSync, today: string, canSeePrivate: boolean): boolean => tileYears(db, today, canSeePrivate).length > 0;
 
 // A public viewer never gets a preview year. Tiles never freeze a year's ids (they read the frozen ones, else the would-be pick).
-export function recapTiles(db: DatabaseSync, today: string, isAdmin: boolean, period?: { start: string | null; end: string }): RecapTileData[] {
-  return tileYears(db, today, isAdmin, period).flatMap(({ year, preview }) => {
+export function recapTiles(db: DatabaseSync, today: string, canSeePrivate: boolean, period?: { start: string | null; end: string }): RecapTileData[] {
+  return tileYears(db, today, canSeePrivate, period).flatMap(({ year, preview }) => {
     const r = recap(db, year, { today, preview, freeze: false });
     // Total first, then the next fact(s) in the reel's order: 3 headlines (the personality slide only fills a short recap).
     return r ? [{ year, preview, tone: r.cover.tone,

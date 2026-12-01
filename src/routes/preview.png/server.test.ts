@@ -5,6 +5,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { encodeCard } from '#lib/linkPreview.ts';
 import { signPreviewUrls } from '#lib/server/previewCard.ts';
+import { createAccount } from '#lib/server/accounts.ts';
+import { accountImagesRoot } from '#lib/server/imageCopies.ts';
+import { getSharedDb } from '#lib/server/sharedDb.ts';
 import { GET } from './+server';
 
 const get = (q: string) => GET({ url: new URL(`http://x/preview.png?${q}`) } as never);
@@ -60,6 +63,17 @@ describe('/preview.png', () => {
     expect(await at(await png(file))).toEqual([0x33, 0x66, 0x99]);
     expect(await at(await png(`${'c'.repeat(64)}.webp`))).toEqual([0xfa, 0xf7, 0xf2]);
     rmSync(dir, { recursive: true });
+  });
+
+  it('draws a coffee card whose photo is an account image (/users/<name>/img)', async () => {
+    const acct = createAccount(getSharedDb(), { username: 'owner1', role: 'owner' });
+    const file = `${'d'.repeat(64)}.webp`;
+    const root = join(accountImagesRoot(acct.id), 'coffees');
+    mkdirSync(root, { recursive: true });
+    writeFileSync(join(root, file), await sharp({ create: { width: 300, height: 500, channels: 3, background: '#336699' } }).webp({ lossless: true }).toBuffer());
+    const html = signPreviewUrls(`<meta content="http://x/preview.png?c=${encodeCard({ big: 'K', label: 'S', coffee: { photo: { src: `/users/owner1/img/coffees/${file}`, fill: '#e6ddd2' } } })}">`);
+    const img = sharp(Buffer.from(await (await get(html.match(/\?(.*)"/)![1].replace('&amp;', '&'))).arrayBuffer()));
+    expect([...(await img.extract({ left: 928, top: 240, width: 1, height: 1 }).raw().toBuffer())].slice(0, 3)).toEqual([0x33, 0x66, 0x99]);
   });
 
   it.each(['https://x.example/a.webp', `/img/coffees/../${'a'.repeat(64)}.webp`, '/img/coffees'])('a signed card whose photo src is malformed (%s) is a 404, never a 500', async (src) => {

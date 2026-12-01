@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { page } from '$app/state';
   import { usd } from '#lib/money.ts';
   import { costAfterPlanChange, type CostMemo, type SubscriptionOption } from '#lib/planBagCost.ts';
   import { onMount, tick } from 'svelte';
@@ -18,6 +19,7 @@
   import StandardsDialog from './StandardsDialog.svelte';
   import { CHECKED_FIELDS, needsDialog, resolve, type Decision, type StdRow } from '#lib/standardsDialog.ts';
   import { toParams } from '#lib/coffeeViewState.ts';
+  const home = $derived(page.data.home);
 
   let {
     coffee = null,
@@ -85,10 +87,10 @@
     dialog = null;
     d?.done(r);
   }
-  const roasterLink = (name: string) => `/coffees?${toParams({ status: ['all'], filters: [{ column: 'roaster', mode: 'any', values: [name] }] })}`;
+  const roasterLink = (name: string) => `${home}/coffees?${toParams({ status: ['all'], filters: [{ column: 'roaster', mode: 'any', values: [name] }] })}`;
   async function standardize(body: object): Promise<StdRow[] | null> {
     try {
-      const res = await fetch('/api/coffees/standardize', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const res = await fetch(`${home}/api/coffees/standardize`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       return res.ok ? ((await res.json()).rows as StdRow[]) : null;
     } catch {
       return null;
@@ -127,7 +129,7 @@
   async function loadFill(url: string) {
     if (!/^https?:\/\//i.test(url) || requested.has(url)) return;
     requested.add(url);
-    const res = await fetch('/api/coffees/image-fill', {
+    const res = await fetch(`${home}/api/coffees/image-fill`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ url })
@@ -347,7 +349,7 @@
     }
     filling = true;
     try {
-      const res = await fetch('/api/coffees/fill-from-url', {
+      const res = await fetch(`${home}/api/coffees/fill-from-url`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ url })
@@ -653,7 +655,7 @@
         <div class="inline-row-actions" data-button-row>
           <button class="button button-secondary" type="button" onclick={() => showPreview(fieldValue('image_url'))}>Preview</button>
           <ImageSuggest
-            endpoint="/api/coffees/image-suggest"
+            endpoint="{home}/api/coffees/image-suggest"
             body={() => ({
               roaster: fieldValue('roaster'),
               name: fieldValue('coffee_name'),

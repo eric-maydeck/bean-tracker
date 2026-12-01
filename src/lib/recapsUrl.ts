@@ -1,3 +1,4 @@
+import { R } from '#lib/paths.ts';
 import type { Tab } from './insightsUrl';
 
 export const parseYear = (s: string): number | null => (/^\d{4}$/.test(s) ? Number(s) : null);
@@ -26,7 +27,7 @@ export function seeMoreHref(year: number, tab: Tab, extra: Record<string, string
   q.set('range', String(year));
   q.set('caffeine', 'all');
   for (const [k, v] of Object.entries(extra)) q.set(k, v);
-  return `/stats?${q}`;
+  return `${R.stats}?${q}`;
 }
 
 export function recapHref(year: number, s: RecapUrlState): string {
@@ -34,5 +35,5 @@ export function recapHref(year: number, s: RecapUrlState): string {
   if (s.slide) q.set('slide', s.slide);
   if (s.preview) q.set('preview', '1');
   const qs = q.toString();
-  return `/recaps/${year}${qs ? `?${qs}` : ''}`;
+  return `${R.recaps}/${year}${qs ? `?${qs}` : ''}`;
 }

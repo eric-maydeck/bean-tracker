@@ -2,7 +2,7 @@
 // A src/ file's tags are the tagged routes that import it, transitively (import lines parsed here,
 // no dependency). Reaching the root layout/hooks, an untagged route, or no route at all, or any
 // file outside src/, runs everything. One narrowing: a file the stats page reaches only through tab components
-// (src/routes/stats/<Tab>.svelte) runs just those tabs' states (@stats:<tab>, from each state's ?tab=).
+// (src/routes/users/[username]/stats/<Tab>.svelte) runs just those tabs' states (@stats:<tab>, from each state's ?tab=).
 // A tab state reached by clicking the View select from another tab's URL isn't matched; the release gate is.
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, normalize } from 'node:path';
@@ -12,11 +12,11 @@ export type Scope = { kind: 'full'; reason: string } | { kind: 'tags'; tags: str
 const NO_UI = [/^docs\//, /\.md$/, /\.test\.ts$/, /^deploy\//, /^\.claude\//,
   /^src\/lib\/server\/fixtures\//, /^\.github\/(?!workflows\/ci\.yml$)/];
 // The test:ui tag is a state's first path segment (routeTag in tests/ui/layout.spec.ts).
-const TAGGED = /^src\/routes\/(coffees|gear|help|insights|stats|on-deck|pick|subscriptions|recaps)\//;
+const TAGGED = /^src\/routes\/(?:users\/\[username\]\/)?(coffees|gear|help|insights|stats|on-deck|pick|subscriptions|recaps)\//;
 // Shared by every route: the root layout/page, hooks, app.css, app.html.
 const EVERY_ROUTE = /^src\/(routes\/\+|hooks|app\.)/;
-const INSIGHTS_PAGE = 'src/routes/stats/+page.svelte';
-const TAB = /^src\/routes\/stats\/(Leaderboards|Habits|Consumption|Records|Milestones|Insights|SweetSpots|Brewing|Water|Gear)\.svelte$/;
+const INSIGHTS_PAGE = 'src/routes/users/[username]/stats/+page.svelte';
+const TAB = /^src\/routes\/users\/\[username\]\/stats\/(Leaderboards|Habits|Consumption|Records|Milestones|Insights|SweetSpots|Brewing|Water|Gear)\.svelte$/;
 const EXTS = ['', '.ts', '.js', '.svelte', '/index.ts', '/index.js'];
 // A '/api/...' string in a caller counts as importing that endpoint's +server.ts.
 const API_CALL = /['"`](\/api\/[\w/-]+)/g;
@@ -44,8 +44,9 @@ function importers(sources: Record<string, string>) {
       if (target) out.set(target, [...(out.get(target) ?? []), file]);
     }
     for (const [, path] of text.matchAll(API_CALL)) {
-      const target = `src/routes${path}/+server.ts`;
-      if (target in sources) out.set(target, [...(out.get(target) ?? []), file]);
+      // Per-account endpoints live under users/[username]/api; callers still write '/api/...' until #153 task 7.
+      for (const target of [`src/routes${path}/+server.ts`, `src/routes/users/[username]${path}/+server.ts`])
+        if (target in sources) out.set(target, [...(out.get(target) ?? []), file]);
     }
   }
   return out;
@@ -70,11 +71,11 @@ export function scopeFor(files: string[], sources?: Record<string, string>): Sco
     const viaTabs = !reach((from, to) => TAB.test(from) && to === INSIGHTS_PAGE).has(INSIGHTS_PAGE);
     // API endpoints only pass through to the pages that call them.
     const routes = [...seen].filter((p) => EVERY_ROUTE.test(p)
-      || (p.startsWith('src/routes/') && !p.startsWith('src/routes/api/')));
+      || (p.startsWith('src/routes/') && !/^src\/routes\/(users\/\[username\]\/)?api\//.test(p)));
     if (!routes.length) return full(`${f} reaches no route`);
     const tabs = routes.flatMap((r) => TAB.exec(r)?.[1].toLowerCase() ?? []);
     // Stats files that are entries (+page.server.ts ...) or not behind a tab keep the whole route.
-    const narrow = viaTabs && tabs.length && !routes.some((r) => r.startsWith('src/routes/stats/+') && r !== INSIGHTS_PAGE);
+    const narrow = viaTabs && tabs.length && !routes.some((r) => r.startsWith('src/routes/users/[username]/stats/+') && r !== INSIGHTS_PAGE);
     for (const r of routes) {
       const m = TAGGED.exec(r);
       if (!m) return full(`${f} reaches ${r}`);

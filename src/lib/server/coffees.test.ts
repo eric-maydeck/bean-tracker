@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { setBrewingZone } from '#lib/localDate.ts';
 import type { DatabaseSync } from 'node:sqlite';
-import { createDb, getDb, setTestAccount } from './db';
+import { createDb, getDb, setTestAccount, withAccount } from './db';
+import { createAccount } from './accounts';
 import { getSharedDb } from './sharedDb';
 import { setImageFill } from './imageFills';
 import {
@@ -512,6 +513,20 @@ describe('image_fill on list rows', () => {
   it('is null while the displayed image has no fill yet', () => {
     createCoffee(db, sampleInput({ image_url: 'https://img.example/new.png', status: 'open' }));
     expect(getOpenCoffees(db)[0].image_fill).toBeNull();
+  });
+});
+
+describe('image_copy prefix', () => {
+  it('is /users/<name>/img for a named account, /img when the account has no username', () => {
+    const acct = createAccount(getSharedDb(), { username: 'owner1', role: 'user' });
+    const slugIn = (id: number) => withAccount(id, () => {
+      const adb = getDb();
+      const slug = createCoffee(adb, sampleInput({ roaster: 'Norml', image_url: 'https://x/bag.png' })).slug;
+      adb.prepare(`INSERT INTO main.image_copies (url, kind, file) VALUES (?, 'coffees', 'a.webp')`).run('https://x/bag.png');
+      return getCoffeeBySlug(adb, slug)?.image_copy;
+    });
+    expect(slugIn(acct.id)).toBe('/users/owner1/img/coffees/a.webp');
+    expect(slugIn(acct.id + 50)).toBe('/img/coffees/a.webp');
   });
 });
 

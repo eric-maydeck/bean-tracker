@@ -1,14 +1,17 @@
 <script lang="ts">
+  import { page } from '$app/state';
+  import { at } from '#lib/paths.ts';
   import type { RecapTileData } from '#lib/server/recaps/recap.ts';
   import { glue } from '#lib/unitGap.ts';
   import CoffeeName from '#lib/components/CoffeeName.svelte';
+  const home = $derived(page.data.home);
 
   let { tile }: { tile: RecapTileData } = $props();
   // Dark ink on the light tones (as Slide.svelte), cream text on the rest.
   const ink = $derived(['sun', 'amber', 'cream'].includes(tile.tone) ? '#2b211b' : '#faf7f2');
 </script>
 
-<a class="recap-tile" href={tile.href} style:--bg="var(--t-{tile.tone})" style:--fg={ink}>
+<a class="recap-tile" href={at(home, tile.href)} style:--bg="var(--t-{tile.tone})" style:--fg={ink}>
   <header><h2>{tile.year}</h2>{#if tile.preview}<span class="badge">Preview</span>{/if}</header>
   <ul>
     {#each tile.headlines as h (h.label)}

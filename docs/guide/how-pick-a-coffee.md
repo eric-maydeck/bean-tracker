@@ -2,7 +2,7 @@
 title: Spin or roll for a coffee
 group: how-to
 covers:
-  - /pick
+  - /users/[username]/pick
 ---
 
 # Spin or roll for a coffee

@@ -11,7 +11,7 @@ import { signValue } from './signedCookie.ts';
 import { base32Decode, base32Encode, currentStep, totpAt } from './totp.ts';
 import { actions as loginActions } from '../../routes/login/+page.server';
 import { actions as mfaActions, load as mfaLoad } from '../../routes/login/mfa/+page.server';
-import { actions as setupActions, load as setupLoad } from '../../routes/account/security/totp/+page.server';
+import { actions as setupActions, load as setupLoad } from '../../routes/users/[username]/account/security/totp/+page.server';
 import { handle } from '../../hooks.server';
 
 const raw = Buffer.from('12345678901234567890');
@@ -47,16 +47,16 @@ const nextCode = () => totpAt(raw, currentStep() + 1);
 
 describe('mfa step', () => {
   it('password sign-in with TOTP goes to /login/mfa without a session', async () => {
-    mk('eric', 'user', true);
+    mk('sam', 'user', true);
     const jar = new Map();
-    const r = await run(() => loginActions.login(ev(jar, { username: 'eric', password: 'pw', redirectTo: '/stats' })));
+    const r = await run(() => loginActions.login(ev(jar, { username: 'sam', password: 'pw', redirectTo: '/stats' })));
     expect(r).toMatchObject({ status: 303, location: '/login/mfa' });
     expect(jar.get('bt_mfa')).toBeTruthy();
     expect(jar.get('bt_session')).toBeUndefined();
   });
 
   it('right code starts the session; "trust this device" sets bt_trusted', async () => {
-    const a = mk('eric', 'user', true);
+    const a = mk('sam', 'user', true);
     const jar = new Map([['bt_mfa', pending(a.id)]]);
     const r = await run(() => mfaActions.default(ev(jar, { code: nextCode(), trust: 'on' })));
     expect(r).toMatchObject({ status: 303, location: '/stats' });
@@ -66,31 +66,31 @@ describe('mfa step', () => {
   });
 
   it('a wrong code is a 400 and starts nothing', async () => {
-    const a = mk('eric', 'user', true);
+    const a = mk('sam', 'user', true);
     const jar = new Map([['bt_mfa', pending(a.id)]]);
     expect(await run(() => mfaActions.default(ev(jar, { code: '000000' })))).toMatchObject({ status: 400 });
     expect(jar.has('bt_session')).toBe(false);
   });
 
   it('trusted device skips the step for the same account only', async () => {
-    const a = mk('eric', 'user', true);
+    const a = mk('sam', 'user', true);
     mk('bob', 'user', true);
     const jar = new Map([['bt_trusted', trustDevice(getSharedDb(), a.id)]]);
-    expect(await run(() => loginActions.login(ev(jar, { username: 'eric', password: 'pw' })))).toMatchObject({ location: '/coffees' });
+    expect(await run(() => loginActions.login(ev(jar, { username: 'sam', password: 'pw' })))).toMatchObject({ location: '/users/sam/coffees' });
     expect(jar.get('bt_session')).toBeTruthy();
     jar.delete('bt_session');
     expect(await run(() => loginActions.login(ev(jar, { username: 'bob', password: 'pw' })))).toMatchObject({ location: '/login/mfa' });
   });
 
   it('expired bt_mfa goes back to /login', async () => {
-    const a = mk('eric', 'user', true);
+    const a = mk('sam', 'user', true);
     const jar = new Map([['bt_mfa', signValue({ accountId: a.id, method: 'password', remember: false, redirectTo: '' }, -1)]]);
     expect(await run(() => mfaLoad(ev(jar)))).toMatchObject({ status: 303, location: '/login' });
     expect(await run(() => mfaActions.default(ev(jar, { code: nextCode() })))).toMatchObject({ location: '/login' });
   });
 
   it('code step is rate limited', async () => {
-    const a = mk('eric', 'user', true);
+    const a = mk('sam', 'user', true);
     const jar = new Map([['bt_mfa', pending(a.id)]]);
     for (let i = 0; i < 5; i++) await run(() => mfaActions.default(ev(jar, { code: '000000' })));
     expect(await run(() => mfaActions.default(ev(jar, { code: nextCode() })))).toMatchObject({ status: 429 });
@@ -113,29 +113,29 @@ describe('forced setup', () => {
 
   it('owner without TOTP signs in to the setup page', async () => {
     mk('owner1', 'owner');
-    expect(await run(() => loginActions.login(ev(new Map(), { username: 'owner1', password: 'pw' })))).toMatchObject({ location: '/account/security/totp?next=%2Fcoffees' });
+    expect(await run(() => loginActions.login(ev(new Map(), { username: 'owner1', password: 'pw' })))).toMatchObject({ location: '/users/owner1/account/security/totp?next=%2Fusers%2Fowner1%2Fcoffees' });
   });
 
   it('the setup redirect carries the original target', async () => {
     mk('owner1', 'owner');
     const e = ev(new Map(), { username: 'owner1', password: 'pw', redirectTo: '/stats?tab=gear' });
-    expect(await run(() => loginActions.login(e))).toMatchObject({ location: '/account/security/totp?next=%2Fstats%3Ftab%3Dgear' });
+    expect(await run(() => loginActions.login(e))).toMatchObject({ location: '/users/owner1/account/security/totp?next=%2Fstats%3Ftab%3Dgear' });
   });
 
   it('fence lets the setup page through with ?next=', async () => {
-    expect((await fenced('/account/security/totp?next=%2Fcoffees')).status).toBe(200);
+    expect((await fenced('/users/owner1/account/security/totp?next=%2Fcoffees')).status).toBe(200);
   });
 
   it('owner without TOTP is fenced to setup', async () => {
     const r = await fenced('/coffees');
     expect(r.status).toBe(303);
-    expect(r.headers.get('location')).toBe('/account/security/totp');
+    expect(r.headers.get('location')).toBe('/users/owner1/account/security/totp');
   });
 
   it('fence: api and data endpoints stay closed; setup page, its data, logout action and _app pass', async () => {
     for (const [path, method, status] of [
       ['/api/me', 'GET', 403], ['/api/x.json', 'GET', 403], ['/coffees/__data.json', 'GET', 303], ['/login?/login', 'POST', 403], ['/logout', 'POST', 403],
-      ['/account/security/totp', 'GET', 200], ['/account/security/totp/__data.json', 'GET', 200], ['/login?/logout', 'POST', 200], ['/_app/immutable/x.js', 'GET', 200]
+      ['/users/owner1/account/security/totp', 'GET', 200], ['/users/owner1/account/security/totp/__data.json', 'GET', 200], ['/account/security/totp', 'GET', 303], ['/login?/logout', 'POST', 200], ['/_app/immutable/x.js', 'GET', 200]
     ] as const) {
       resetSharedDbForTests();
       expect((await fenced(path, method)).status, `${method} ${path}`).toBe(status);
@@ -146,8 +146,8 @@ describe('forced setup', () => {
     const a = mk('owner1', 'owner');
     const jar = new Map<string, string>();
     await run(() => loginActions.login(ev(jar, { username: 'owner1', password: 'pw' })));
-    const locals = { account: a, needsTotpSetup: true };
-    const call = (fields: Record<string, string>) => ({ ...(ev(jar, fields) as object), locals, url: new URL('http://localhost/account/security/totp') }) as never;
+    const locals = { account: a, needsTotpSetup: true, canEdit: true };
+    const call = (fields: Record<string, string>) => ({ ...(ev(jar, fields) as object), params: { username: "x" }, locals, url: new URL('http://localhost/account/security/totp') }) as never;
     const loaded = (await setupLoad(call({}))) as { secret: string };
     expect(loaded.secret).toMatch(/^[A-Z2-7]+$/);
     expect(await run(() => setupActions.default(call({ code: '000000' })))).toMatchObject({ status: 400 });

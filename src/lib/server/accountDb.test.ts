@@ -140,12 +140,12 @@ describe('data dir with a quote in its path', () => {
 
 describe('short links', () => {
   it('round-trips with its row only in shared.db', async () => {
-    const res = await POST({ request: new Request('http://x/s', { method: 'POST', body: JSON.stringify({ url: '/stats?tab=gear' }) }), locals: { isAdmin: true }, getClientAddress: () => '1.1.1.1' } as never);
+    const res = await POST({ request: new Request('http://x/s', { method: 'POST', body: JSON.stringify({ url: '/users/tester/stats?tab=gear' }) }), locals: { canEdit: true }, getClientAddress: () => '1.1.1.1' } as never);
     const { code } = await res.json();
     expect(getSharedDb().prepare('SELECT COUNT(*) n FROM short_links').get()).toMatchObject({ n: 1 });
     expect(() => getDb().prepare('SELECT 1 FROM main.short_links').get()).toThrow();
     let location = '';
     try { await load({ params: { code } } as never); } catch (e) { location = (e as { location: string }).location; }
-    expect(location).toBe('/stats?tab=gear');
+    expect(location).toBe('/users/tester/stats?tab=gear');
   });
 });

@@ -116,8 +116,8 @@ describe('verifyUploadAuth', () => {
   beforeEach(() => {
     resetSharedDbForTests();
     const db = getSharedDb();
-    createAccount(db, { username: 'eric', role: 'owner', passwordHash: hashPassword('sign-in-pw') });
-    key = setKey('eric');
+    createAccount(db, { username: 'ivy', role: 'owner', passwordHash: hashPassword('sign-in-pw') });
+    key = setKey('ivy');
   });
   const setKey = (name: string) => {
     const db = getSharedDb();
@@ -127,15 +127,15 @@ describe('verifyUploadAuth', () => {
   };
 
   it('right username and key accepted', async () => {
-    expect(await verifyUploadAuth(basic('eric', key))).toBe(true);
-    expect(await verifyUploadAuth(basic('ERIC', key))).toBe(true);
+    expect(await verifyUploadAuth(basic('ivy', key))).toBe(true);
+    expect(await verifyUploadAuth(basic('IVY', key))).toBe(true);
     expect(await verifyUploadAuth(basic('u', key).replace('Basic', 'basic'))).toBe(false);
   });
 
   it('wrong key, other username, disabled owner, non-owner account, malformed header → false', async () => {
     const db = getSharedDb();
-    expect(await verifyUploadAuth(basic('eric', 'wrong'))).toBe(false);
-    expect(await verifyUploadAuth(basic('eric', ''))).toBe(false);
+    expect(await verifyUploadAuth(basic('ivy', 'wrong'))).toBe(false);
+    expect(await verifyUploadAuth(basic('ivy', ''))).toBe(false);
     expect(await verifyUploadAuth(basic('nobody', key))).toBe(false);
     createAccount(db, { username: 'sam', role: 'admin' });
     expect(await verifyUploadAuth(basic('sam', setKey('sam')))).toBe(false);
@@ -143,26 +143,26 @@ describe('verifyUploadAuth', () => {
     expect(await verifyUploadAuth('Basic ' + Buffer.from('nocolon').toString('base64'))).toBe(false);
     expect(await verifyUploadAuth('Bearer ' + key)).toBe(false);
     expect(await verifyUploadAuth(null)).toBe(false);
-    updateAccount(db, findByUsername(db, 'eric')!.id, { status: 'disabled' });
-    expect(await verifyUploadAuth(basic('eric', key))).toBe(false);
+    updateAccount(db, findByUsername(db, 'ivy')!.id, { status: 'disabled' });
+    expect(await verifyUploadAuth(basic('ivy', key))).toBe(false);
   });
 
   it('an owner with no key set accepts nothing', async () => {
     const db = getSharedDb();
-    updateAccount(db, findByUsername(db, 'eric')!.id, { uploadKeyHash: null });
-    expect(await verifyUploadAuth(basic('eric', ''))).toBe(false);
-    expect(await verifyUploadAuth(basic('eric', 'x'))).toBe(false);
+    updateAccount(db, findByUsername(db, 'ivy')!.id, { uploadKeyHash: null });
+    expect(await verifyUploadAuth(basic('ivy', ''))).toBe(false);
+    expect(await verifyUploadAuth(basic('ivy', 'x'))).toBe(false);
   });
 
   it('the admin password no longer works', async () => {
     process.env.ADMIN_PASSWORD_HASH = hashPassword('sign-in-pw');
-    expect(await verifyUploadAuth(basic('eric', 'sign-in-pw'))).toBe(false);
+    expect(await verifyUploadAuth(basic('ivy', 'sign-in-pw'))).toBe(false);
     delete process.env.ADMIN_PASSWORD_HASH;
   });
 
   it('regenerating invalidates the old key', async () => {
-    const fresh = setKey('eric');
-    expect(await verifyUploadAuth(basic('eric', key))).toBe(false);
-    expect(await verifyUploadAuth(basic('eric', fresh))).toBe(true);
+    const fresh = setKey('ivy');
+    expect(await verifyUploadAuth(basic('ivy', key))).toBe(false);
+    expect(await verifyUploadAuth(basic('ivy', fresh))).toBe(true);
   });
 });

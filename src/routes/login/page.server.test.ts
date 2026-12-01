@@ -22,7 +22,7 @@ const login = async (fields: Record<string, string>, jar = new Map<string, strin
 beforeEach(() => {
   resetSharedDbForTests();
   _resetForTests();
-  createAccount(getSharedDb(), { username: 'eric', role: 'user', passwordHash: hashPassword('pw') });
+  createAccount(getSharedDb(), { username: 'sam', role: 'user', passwordHash: hashPassword('pw') });
 });
 
 describe('login load', () => {
@@ -41,22 +41,32 @@ describe('login load', () => {
   });
 });
 
+describe('logout action', () => {
+  it('with no owner account the redirect is /coffees, never protocol-relative //coffees', async () => {
+    const cookies = { get: () => undefined, delete: () => {} };
+    let loc = '';
+    try { await actions.logout({ locals: {}, cookies } as never); } catch (e) { loc = (e as { location: string }).location; }
+    expect(loc).toBe('/coffees');
+    expect(loc.startsWith('//')).toBe(false);
+  });
+});
+
 describe('login action', () => {
   it('a wrong password is a 400 with a message that does not say which part was wrong', async () => {
-    const { result } = await login({ username: 'eric', password: 'bad' });
+    const { result } = await login({ username: 'sam', password: 'bad' });
     expect(result).toMatchObject({ status: 400, data: { error: 'Incorrect username or password' } });
     expect((await login({ username: 'nobody', password: 'pw' })).result).toMatchObject({ status: 400, data: { error: 'Incorrect username or password' } });
   });
 
   it('the 6th attempt from one IP is a 429', async () => {
-    for (let i = 0; i < 5; i++) await login({ username: 'eric', password: 'bad' });
-    expect((await login({ username: 'eric', password: 'pw' })).result).toMatchObject({ status: 429 });
+    for (let i = 0; i < 5; i++) await login({ username: 'sam', password: 'bad' });
+    expect((await login({ username: 'sam', password: 'pw' })).result).toMatchObject({ status: 429 });
   });
 
   it('success sets the bt_session cookie and redirects to a safe target', async () => {
-    const { result, jar } = await login({ username: 'Eric', password: 'pw', redirectTo: '/stats?tab=gear' });
+    const { result, jar } = await login({ username: 'Sam', password: 'pw', redirectTo: '/stats?tab=gear' });
     expect(result).toMatchObject({ status: 303, location: '/stats?tab=gear' });
     expect(jar.get('bt_session')).toBeTruthy();
-    expect((await login({ username: 'eric', password: 'pw', redirectTo: '//evil.com' })).result).toMatchObject({ location: '/coffees' });
+    expect((await login({ username: 'sam', password: 'pw', redirectTo: '//evil.com' })).result).toMatchObject({ location: '/users/sam/coffees' });
   });
 });

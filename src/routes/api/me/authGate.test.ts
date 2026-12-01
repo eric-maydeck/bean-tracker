@@ -8,7 +8,7 @@ const h = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock('#lib/server/db.ts', async (orig) => ({ ...(await orig<object>()), getDb: () => h.db }));
 const { GET } = await import('./+server');
 
-const basic = (pw: string) => 'Basic ' + Buffer.from(`eric:${pw}`).toString('base64');
+const basic = (pw: string) => 'Basic ' + Buffer.from(`sam:${pw}`).toString('base64');
 const call = (authorization?: string) =>
   GET({
     request: new Request('http://localhost/api/me', { headers: authorization ? { authorization } : {} }),
@@ -19,7 +19,7 @@ const PW = 'upload-key';
 describe('GET /api/me', () => {
   beforeEach(() => {
     resetSharedDbForTests();
-    const acct = createAccount(getSharedDb(), { username: 'eric', role: 'owner' });
+    const acct = createAccount(getSharedDb(), { username: 'sam', role: 'owner' });
     getSharedDb().prepare(`UPDATE accounts SET upload_key_hash = ? WHERE id = ?`).run(hashToken(PW), acct.id);
     h.db = createDb(':memory:');
     _resetForTests();

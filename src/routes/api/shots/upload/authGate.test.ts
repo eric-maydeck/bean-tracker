@@ -8,7 +8,7 @@ const h = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock('#lib/server/db.ts', async (orig) => ({ ...(await orig<object>()), getDb: () => h.db }));
 const { POST } = await import('./+server');
 
-const basic = (pw: string) => 'Basic ' + Buffer.from(`eric:${pw}`).toString('base64');
+const basic = (pw: string) => 'Basic ' + Buffer.from(`sam:${pw}`).toString('base64');
 // The csrf exemption for this path relies on these refusals happening before the body is read.
 const call = (authorization?: string) => {
   const request = new Request('http://localhost/api/shots/upload', {
@@ -26,7 +26,7 @@ const call = (authorization?: string) => {
 describe('POST /api/shots/upload', () => {
   beforeEach(() => {
     resetSharedDbForTests();
-    const acct = createAccount(getSharedDb(), { username: 'eric', role: 'owner' });
+    const acct = createAccount(getSharedDb(), { username: 'sam', role: 'owner' });
     getSharedDb().prepare(`UPDATE accounts SET upload_key_hash = ? WHERE id = ?`).run(hashToken('upload-key'), acct.id);
     h.db = createDb(':memory:');
     _resetForTests();

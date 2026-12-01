@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { createDb } from '#lib/server/db.ts';
+import { createDb, getDb, withAccount } from '#lib/server/db.ts';
+import { createAccount } from './accounts';
+import { getSharedDb } from './sharedDb';
 import { getGearDetails, saveGearDetails, setToolKind } from './gearDetails';
 
 const d = { kind: 'dripper' as const, name: 'V60', values: { brand: 'Hario', coneAngle: 60 }, imageUrl: 'https://x/v60.png' };
@@ -11,6 +13,17 @@ describe('gear details', () => {
     saveGearDetails(db, { ...d, values: { brand: 'Hario' } }, new Date('2026-10-05T10:00:00Z'));
     expect(getGearDetails(db)).toEqual([{ kind: 'dripper', name: 'V60', values: { brand: 'Hario' }, imageUrl: 'https://x/v60.png',
       imageCopy: null, imageFill: null, createdAt: '2026-10-01T10:00:00.000Z', updatedAt: '2026-10-05T10:00:00.000Z' }]);
+  });
+  it('image copy URL is /users/<name>/img for a named account, /img when it has no username', () => {
+    const acct = createAccount(getSharedDb(), { username: 'owner1', role: 'user' });
+    const copyIn = (id: number) => withAccount(id, () => {
+      const adb = getDb();
+      saveGearDetails(adb, d);
+      adb.prepare(`INSERT INTO main.image_copies (url, kind, file) VALUES (?, 'gear', 'a.webp')`).run(d.imageUrl);
+      return getGearDetails(adb)[0].imageCopy;
+    });
+    expect(copyIn(acct.id)).toBe('/users/owner1/img/gear/a.webp');
+    expect(copyIn(acct.id + 50)).toBe('/img/gear/a.webp');
   });
   it('saving nothing deletes the row', () => {
     const db = createDb(':memory:');

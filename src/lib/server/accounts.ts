@@ -63,6 +63,11 @@ export const getAccount = (db: DatabaseSync, id: number) =>
   toAccount(db.prepare(`SELECT * FROM accounts WHERE id = ?`).get(id) as Row | undefined);
 export const findByUsername = (db: DatabaseSync, name: string) =>
   toAccount(db.prepare(`SELECT * FROM accounts WHERE username = ?`).get(name.toLowerCase()) as Row | undefined);
+export function ownerUsername(db: DatabaseSync): string {
+  const r = db.prepare(`SELECT username FROM accounts WHERE role = 'owner'`).get() as { username: string } | undefined;
+  if (!r) throw new Error('no owner account');
+  return r.username;
+}
 export const findByDiscordId = (db: DatabaseSync, id: string) =>
   toAccount(db.prepare(`SELECT * FROM accounts WHERE discord_id = ?`).get(id) as Row | undefined);
 

@@ -3,6 +3,7 @@
   import { page, updated } from '$app/state';
   import { browser } from '$app/env';
   import { refreshTracked } from '#lib/urlState.ts';
+  import { alertHref } from '#lib/paths.ts';
   import type { AlertRow } from '#lib/types.ts';
   import AiNote from '#lib/components/AiNote.svelte';
   import RecapBanner from '#lib/components/RecapBanner.svelte';
@@ -17,6 +18,7 @@
   import { captionItems } from '#lib/capItems.ts';
   import { tipOver, tipOut, tipClick } from '#lib/components/modeTip.ts';
   import { scrollBehavior } from '#lib/scrollToBottom.ts';
+  const home = $derived(page.data.home);
   let { children, data } = $props();
   // The brewing zone, applied before anything renders so the client's local dates match the server's.
   setBrewingZone(data.brewingZone);
@@ -70,10 +72,10 @@
 
   const unreadAlertCount = $derived(data.alerts.filter((a: AlertRow) => a.read_at === null).length);
   // The recap story is full-screen: no site header, tab bar or footer.
-  const recapPage = $derived(page.route.id === '/recaps/[year]' && !page.error); // a 404 keeps the site chrome
+  const recapPage = $derived(page.route.id === '/users/[username]/recaps/[year]' && !page.error); // a 404 keeps the site chrome
 
   async function markAlertReadClick(id: number) {
-    await fetch('/api/alerts/mark-read', {
+    await fetch(`${home}/api/alerts/mark-read`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ id })
@@ -82,7 +84,7 @@
   }
 
   async function dismissAlertClick(id: number) {
-    await fetch('/api/alerts/dismiss', {
+    await fetch(`${home}/api/alerts/dismiss`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ id })
@@ -122,7 +124,7 @@
 <NavProgress />
 <div class="site-shell">
 {#if !recapPage}
-  <SiteNav isAdmin={data.isAdmin} signedIn={data.signedIn} unread={unreadAlertCount} {theme} navPref={data.nav} recapsTab={data.recapsTab} helpNav={data.helpNav} onTheme={toggleTheme} onAlerts={() => (showAlerts = true)} />
+  <SiteNav canEdit={data.canEdit} signedIn={data.signedIn} unread={unreadAlertCount} {theme} navPref={data.nav} recapsTab={data.recapsTab} helpNav={data.helpNav} onTheme={toggleTheme} onAlerts={() => (showAlerts = true)} />
 {/if}
 <div class="site-content">
 {#if data.recapReady && !recapPage}<RecapBanner year={data.recapReady} tone={data.recapTone!} />{/if}
@@ -171,7 +173,7 @@
         <ul class="alert-list">
           {#each data.alerts as alert (alert.id)}
             <li class="alert-list-item" class:alert-unread={alert.read_at === null}>
-              <p class="alert-message">{#if alert.href}<a href={alert.href} onclick={() => (showAlerts = false)}>{alert.message}</a>{:else}{alert.message}{/if}</p>
+              <p class="alert-message">{#if alert.href}<a href={alertHref(home, alert.href)} onclick={() => (showAlerts = false)}>{alert.message}</a>{:else}{alert.message}{/if}</p>
               <p class="alert-meta">{#if alert.source !== 'recap'}{alert.source} · {/if}<Stamp iso={alert.created_at} minute /></p>
               <div class="alert-actions">
                 {#if alert.read_at === null}

@@ -2,7 +2,7 @@
 title: Change your account settings
 group: how-to
 covers:
-  - /account
+  - /users/[username]/account
 ---
 
 # Change your account settings

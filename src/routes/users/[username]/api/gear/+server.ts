@@ -1,0 +1,32 @@
+import type { RequestHandler } from './$types';
+import { curationDb, getDb } from '#lib/server/db.ts';
+import { requireOwner } from '#lib/server/auth.ts';
+import { GEAR_KINDS, isWebUrl, parseGearValues, type GearKind } from '#lib/gear.ts';
+import { saveGearDetails, setToolKind } from '#lib/server/gearDetails.ts';
+import { queueFillMissing } from '#lib/server/imageFills.ts';
+
+// Admin save of a piece of gear's stored details and photo URL. The photo's copy and
+// backdrop are made in the background, never awaited.
+export const POST: RequestHandler = async ({ request, locals }) => {
+  requireOwner(locals);
+  const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+  const bad = (error: string) => Response.json({ error }, { status: 400 });
+  const kind = GEAR_KINDS.find((k) => k === body?.kind) as GearKind | undefined;
+  if (!kind) return bad('Unknown kind');
+  // Not trimmed: grinder names are matched raw against Bean Conqueror's.
+  const name = typeof body?.name === 'string' ? body.name : '';
+  if (!name.trim()) return bad('Name is required');
+  if (name.length > 200) return bad('Name is too long (200 characters at most)');
+  const parsed = parseGearValues(kind, body?.values);
+  if ('error' in parsed) return bad(parsed.error);
+  const url = typeof body?.image_url === 'string' ? body.image_url.trim() : body?.image_url == null ? '' : null;
+  if (url !== '' && !(url !== null && isWebUrl(url))) return bad("That image isn't a web address");
+  const toolKind = body?.toolKind === undefined ? undefined : (['filter', 'accessory'] as const).find((k) => k === body.toolKind);
+  if (body?.toolKind !== undefined && !toolKind) return bad('Unknown tool kind');
+  const db = getDb();
+  const cur = curationDb(); // the owner edits the shared default, others their own override
+  saveGearDetails(cur, { kind, name, values: parsed.values, imageUrl: url || null });
+  if (toolKind && toolKind !== kind && (kind === 'filter' || kind === 'accessory')) setToolKind(db, name, toolKind, new Date(), cur);
+  void queueFillMissing(db);
+  return Response.json({ ok: true });
+};

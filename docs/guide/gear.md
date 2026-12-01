@@ -2,7 +2,7 @@
 title: Gear
 group: pages
 covers:
-  - /gear
+  - /users/[username]/gear
 ---
 
 # Gear

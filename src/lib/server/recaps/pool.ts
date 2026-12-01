@@ -1,3 +1,4 @@
+import { R } from '#lib/paths.ts';
 import { MON } from '#lib/insightsUrl.ts';
 import { fmtInt, fmtKg, fmtLitres, usd } from '#lib/recapFormat.ts';
 import { seeMoreHref } from '#lib/recapsUrl.ts';
@@ -286,7 +287,7 @@ const record: FactDef = {
     const win = pick(cands, 'max');
     if (!win) return null;
     const bagOf = (h: { href?: string; label: string; sub?: string }) =>
-      y.bags.find((b) => (h.href ? h.href === `/coffees/${b.slug}` : b.name === h.label && b.roaster === h.sub));
+      y.bags.find((b) => (h.href ? h.href === `${R.coffees}/${b.slug}` : b.name === h.label && b.roaster === h.sub));
     const stats = bagStats(y.scored, 'current');
     const bag = bagOf(win.holder);
     if (!bag) return null;
@@ -558,7 +559,7 @@ const bestValue: FactDef = {
     const win = pick(cands, 'max');
     if (!win) return null;
     const bagOf = (h: { href?: string; label: string; sub?: string }) =>
-      y.bags.find((b) => (h.href ? h.href === `/coffees/${b.slug}` : b.name === h.label && b.roaster === h.sub));
+      y.bags.find((b) => (h.href ? h.href === `${R.coffees}/${b.slug}` : b.name === h.label && b.roaster === h.sub));
     const stats = bagStats(y.scored, 'current');
     const top = cands.slice(0, 3).map((c) => ({ c, bag: bagOf(c.holder) }));
     if (top.some((x) => !x.bag)) return null;
@@ -584,7 +585,7 @@ const consistent: FactDef = {
     const def = RECORDS.find((r) => r.key === 'consistent')!;
     const win = pick(def.run({ brews: y.scored, bags: y.bags, ratings: 'current', today: y.today }), 'min');
     if (!win || win.value > 0.5) return null;
-    const bag = y.bags.find((b) => (win.holder.href ? win.holder.href === `/coffees/${b.slug}` : b.name === win.holder.label && b.roaster === win.holder.sub));
+    const bag = y.bags.find((b) => (win.holder.href ? win.holder.href === `${R.coffees}/${b.slug}` : b.name === win.holder.label && b.roaster === win.holder.sub));
     const rated = bag && bagStats(y.scored, 'current').get(bag.id)?.rated;
     if (!bag || !rated) return null;
     const lo = Math.min(...rated), hi = Math.max(...rated), at = (r: number) => rated.filter((x) => x === r).length;

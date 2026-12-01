@@ -5,10 +5,11 @@
   import Icon from '#lib/components/Icon.svelte';
   import { MAIN_ROWS, PHONE_BAR, isCurrent, panelFor, pendingStatsTab, statsGroups, statsTabOf, statsViewHref, icon } from '#lib/nav.ts';
   import { TAB_LABEL, statsTabHref, type Tab } from '#lib/insightsUrl.ts';
+  import { R, at, inAccount } from '#lib/paths.ts';
   import { INSIGHTS_STORAGE_KEY, loadInsightsState, withoutDeepLinks } from '#lib/insightsMemory.ts';
 
-  let { isAdmin, signedIn, unread, theme, navPref, recapsTab, helpNav, onTheme, onAlerts }: {
-    isAdmin: boolean; signedIn: boolean; unread: number; theme: 'light' | 'dark'; navPref: 'collapsed' | 'expanded' | null;
+  let { canEdit, signedIn, unread, theme, navPref, recapsTab, helpNav, onTheme, onAlerts }: {
+    canEdit: boolean; signedIn: boolean; unread: number; theme: 'light' | 'dark'; navPref: 'collapsed' | 'expanded' | null;
     recapsTab: boolean; helpNav: { label: string; pages: { slug: string; title: string }[] }[]; onTheme: () => void; onAlerts: () => void;
   } = $props();
 
@@ -19,20 +20,22 @@
   const collapsed = $derived(pref ? pref === 'collapsed' : autoCollapsed);
   let ready = $state(false); // motion only after first paint, so landing on /stats doesn't animate
 
-  const pathname = $derived(page.url.pathname); // a derived dedupes: query-only changes don't re-run the effect below
-  const onStats = $derived(pathname === '/stats');
+  const home = $derived(page.data.home);
+  // The path below the account (/users/<name>/stats -> /stats); a derived dedupes: query-only changes don't re-run the effect below.
+  const pathname = $derived(inAccount(page.url.pathname));
+  const onStats = $derived(pathname === R.stats);
   // The second panel slides in over the main one; `sub` is which list it holds (kept while it slides away).
-  let drilled = $state(panelFor(page.url.pathname) !== 'main');
-  let sub = $state<'stats' | 'help'>(panelFor(page.url.pathname) === 'help' ? 'help' : 'stats');
+  let drilled = $state(panelFor(inAccount(page.url.pathname)) !== 'main');
+  let sub = $state<'stats' | 'help'>(panelFor(inAccount(page.url.pathname)) === 'help' ? 'help' : 'stats');
   $effect(() => { const p = panelFor(pathname); drilled = p !== 'main'; if (p !== 'main') sub = p; });
 
   const shownTab = $derived(pendingStatsTab(navigating.to?.url) ?? (onStats ? statsTabOf(page.url) : null));
   const groups = $derived(statsGroups(recapsTab || shownTab === 'recaps'));
   const onLogin = $derived(pathname === '/login');
-  const onAccount = $derived(isCurrent('/account', pathname));
+  const onAccount = $derived(isCurrent(R.account, pathname));
   const onHelp = $derived(isCurrent('/help', pathname));
   const helpSlug = $derived(pathname.replace(/\/$/, '').split('/')[2]?.toLowerCase() ?? 'index');
-  const viewHref = (t: Tab) => (onStats && page.data.explicit ? statsTabHref(page.data.explicit, t) : statsViewHref(t, null));
+  const viewHref = (t: Tab) => (onStats && page.data.explicit ? at(home, statsTabHref(page.data.explicit, t)) : at(home, statsViewHref(t, null)));
   const here = (r: { href: string }) => isCurrent(r.href, pathname);
 
   function viewClick(e: MouseEvent & { currentTarget: HTMLAnchorElement }, t: Tab) {
@@ -41,12 +44,12 @@
       const p = new URLSearchParams(location.search);
       p.set('tab', t);
       p.delete('chart');
-      e.currentTarget.href = `/stats?${p}`;
+      e.currentTarget.href = `${home}/stats?${p}`;
       return;
     }
     try { // off /stats the link restores the remembered filters; read at click time (the signInHere pattern)
       const saved = loadInsightsState(localStorage.getItem(INSIGHTS_STORAGE_KEY), Date.now());
-      if (saved) e.currentTarget.href = statsViewHref(t, withoutDeepLinks(saved));
+      if (saved) e.currentTarget.href = at(home, statsViewHref(t, withoutDeepLinks(saved)));
     } catch { /* storage unavailable: the plain link */ }
   }
   // Already on the row's own page (Stats, Pick), the link keeps the current URL: a bare path would swap in the remembered state.
@@ -54,7 +57,7 @@
     const a = e.currentTarget; // the path never changes, only the kept query comes and goes
     a.href = location.pathname === a.pathname ? location.pathname + location.search : a.pathname;
   }
-  const keepsUrl = (href: string) => href === '/stats' || href === '/pick';
+  const keepsUrl = (href: string) => href === R.stats || href === R.pick;
   function signInHere(event: MouseEvent & { currentTarget: HTMLAnchorElement }) {
     nav();
     if (location.pathname === '/login') return;
@@ -143,7 +146,7 @@
               <Icon name={icon(row, on)} /><span class="lbl">{row.label}</span><span class="chev"><Icon name="caret-right" /></span>
             </button>
           {:else}
-            <a class="nav-row" class:on href={row.href} data-tip={row.label} aria-current={on ? 'page' : undefined} onclick={(e) => { nav(); if (keepsUrl(row.href)) keepUrl(e); }}>
+            <a class="nav-row" class:on href={at(home, row.href)} data-tip={row.label} aria-current={on ? 'page' : undefined} onclick={(e) => { nav(); if (keepsUrl(row.href)) keepUrl(e); }}>
               <Icon name={icon(row, on)} /><span class="lbl">{row.label}</span>
             </a>
           {/if}
@@ -176,14 +179,14 @@
 
   <div class="nav-foot">
     {#if signedIn}
-      <a class="nav-row" class:on={onAccount} href="/account" data-tip="Account" aria-current={onAccount ? 'page' : undefined} onclick={nav}>
+      <a class="nav-row" class:on={onAccount} href="{page.data.accountHome}/account" data-tip="Account" aria-current={onAccount ? 'page' : undefined} onclick={nav}>
         <Icon name={onAccount ? 'user-circle-fill' : 'user-circle'} /><span class="lbl">Account</span>
       </a>
       <form method="POST" action="/login?/logout" use:enhance onsubmit={nav}>
         <button class="nav-row" type="submit" data-tip="Sign out"><Icon name="sign-out" /><span class="lbl">Sign out</span></button>
       </form>
     {/if}
-    {#if isAdmin}
+    {#if canEdit}
       <button class="nav-row" type="button" data-tip="Alerts" onclick={() => { closeDrawer(true); setTimeout(onAlerts); }}
         aria-label={`Alerts${unread > 0 ? ` (${unread} unread)` : ''}`}>
         <span class="bellwrap"><Icon name="bell" />{#if unread > 0}<span class="unread">{unread}</span>{/if}</span><span class="lbl">Alerts</span>
@@ -212,7 +215,7 @@
   {#each PHONE_BAR as href (href)}
     {@const row = MAIN_ROWS.find((r) => r.href === href)!}
     {@const on = here(row)}
-    <a {href} class:on aria-current={on ? 'page' : undefined} onclick={keepsUrl(href) ? keepUrl : undefined}><Icon name={icon(row, on)} /><span>{row.bar ?? row.label}</span></a>
+    <a href={at(home, href)} class:on aria-current={on ? 'page' : undefined} onclick={keepsUrl(href) ? keepUrl : undefined}><Icon name={icon(row, on)} /><span>{row.bar ?? row.label}</span></a>
   {/each}
   <button class="phone-menu" class:on={drawerOpen} type="button" aria-haspopup="dialog" aria-expanded={drawerOpen} onclick={openDrawer}>
     <Icon name="list" /><span>Menu</span>
