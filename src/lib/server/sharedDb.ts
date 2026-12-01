@@ -120,8 +120,10 @@ export function getSharedDb(): DatabaseSync {
     db.exec(`ALTER TABLE accounts ADD COLUMN search_cap INTEGER NOT NULL DEFAULT 20`);
   // Per-account visibility (#153): new accounts are Private.
   if (!db.prepare(`SELECT 1 FROM pragma_table_info('accounts') WHERE name = 'visibility'`).get()) {
-    db.exec(`ALTER TABLE accounts ADD COLUMN visibility TEXT NOT NULL DEFAULT 'private' CHECK (visibility IN ('public','private'))`);
-    db.exec(`ALTER TABLE accounts ADD COLUMN public_sections TEXT NOT NULL DEFAULT 'coffees,stats,recaps,recipes,water,gear,pick'`);
+    db.exec(`BEGIN;
+      ALTER TABLE accounts ADD COLUMN visibility TEXT NOT NULL DEFAULT 'private' CHECK (visibility IN ('public','private'));
+      ALTER TABLE accounts ADD COLUMN public_sections TEXT NOT NULL DEFAULT 'coffees,stats,recaps,recipes,water,gear,pick';
+      COMMIT`);
   }
   bootstrapOwner(db);
   publishOwnerOnce(db);
