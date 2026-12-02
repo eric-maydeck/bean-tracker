@@ -90,4 +90,10 @@ describe('export', () => {
     expect(Object.keys(zip.files)).toContain('account.db');
     expect(shared.prepare(`SELECT action FROM audit_log WHERE account_id = ?`).all(a.id)).toEqual([{ action: 'export' }]);
   });
+
+  it('is a 403 for a non-owner and a sign-in redirect when signed out', async () => {
+    const url = new URL('https://beans.example/users/x/account/data/export');
+    expect(await run(GET({ locals: { canEdit: false, account: mk() }, url } as never))).toMatchObject({ status: 403 });
+    expect(await run(GET({ locals: { canEdit: false, account: null }, url } as never))).toMatchObject({ status: 303 });
+  });
 });

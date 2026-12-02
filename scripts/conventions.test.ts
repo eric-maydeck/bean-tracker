@@ -31,10 +31,10 @@ describe('conventions', () => {
       expect(RESERVED_USERNAMES).toContain(n);
   });
 
-  it('page endpoints under users/[username] refuse a blocked section (they skip the layout load)', () => {
+  it('page endpoints under users/[username] refuse a blocked section or, under account, guard with requireAccountPage (they skip the layout load)', () => {
     const root = 'src/routes/users/[username]';
-    const missing = walk(root, (f) => f.endsWith('/+server.ts') && !f.startsWith(`${root}/api/`) && !f.startsWith(`${root}/img/`) && !f.startsWith(`${root}/account/`)) // account is owner-only, not a visitor section
-      .filter((f) => !readFileSync(f, 'utf8').includes('sectionBlocked'));
+    const missing = walk(root, (f) => f.endsWith('/+server.ts') && !f.startsWith(`${root}/api/`) && !f.startsWith(`${root}/img/`))
+      .filter((f) => !/sectionBlocked|requireAccountPage/.test(readFileSync(f, 'utf8'))); // owner-only account endpoints use requireAccountPage instead
     expect(missing).toEqual([]);
   });
 
