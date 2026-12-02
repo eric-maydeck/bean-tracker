@@ -9,8 +9,8 @@
   <title>Bean Tracker - Invitation</title>
 </svelte:head>
 
-<SetupSteps current={1} />
 <h1>You're invited to Bean Tracker</h1>
+<SetupSteps current={1} />
 
 {#if !data.live}
   <p class="closed">This link has expired or been used. Ask the person who invited you for a new one.</p>

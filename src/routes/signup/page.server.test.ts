@@ -45,6 +45,11 @@ describe('signup load', () => {
     expect(await doLoad('http://x/signup')).toMatchObject({ closed: 'invite-only' });
     expect(await doLoad('http://x/signup?invite=bad')).toMatchObject({ closed: 'expired' });
   });
+  it('outside invite mode the closed page points at Discord, even with a dead invite', async () => {
+    setSetting(getSharedDb(), 'signup_mode', 'open');
+    expect(await doLoad('http://x/signup')).toMatchObject({ closed: 'discord' });
+    expect(await doLoad('http://x/signup?invite=bad')).toMatchObject({ closed: 'discord' });
+  });
   it('Discord route: display name defaults to the Discord name', async () => {
     setSetting(getSharedDb(), 'signup_mode', 'open');
     expect(await doLoad('http://x/signup', discordJar())).toMatchObject({ displayName: 'Cool Name!' });

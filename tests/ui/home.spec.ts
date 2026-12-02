@@ -30,3 +30,13 @@ test('login: ?method=password opens the password form', async ({ page }) => {
   await expect(page.locator('#username')).toBeVisible();
   await checkLayout(page);
 });
+
+test('home: a wrong password shows the error on the home page', async ({ page }) => {
+  await page.goto('/');
+  await waitReady(page);
+  await page.getByText('Use a username and password').click();
+  await page.locator('#username').fill('nobody');
+  await page.locator('#password').fill('wrong-password');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.locator('.sign-in .badge-urgent')).toHaveText('Incorrect username or password');
+});

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { page } from '$app/state';
   import SignInBox from '#lib/components/SignInBox.svelte';
-  let { data } = $props();
+  let { data, form } = $props();
 
   const FEATURES = [
     ['Coffees and backlog', "what's open, frozen, up next"],
@@ -31,9 +31,9 @@
     <SignInBox
       discordEnabled={data.discordEnabled}
       signupMode={data.signupMode}
-      error={data.discordError}
+      error={form?.error ?? data.discordError}
       redirectTo={page.url.searchParams.get('redirectTo') ?? ''}
-      passwordOpen={false}
+      passwordOpen={!!form?.error}
     />
   </section>
 </div>

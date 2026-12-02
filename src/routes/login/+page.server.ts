@@ -6,12 +6,11 @@ import type { Account } from '#lib/server/accounts.ts';
 import { attemptLogin, resolveClientIp } from '#lib/server/loginRateLimit.ts';
 import { endSession, passwordSignIn } from '#lib/server/sessions.ts';
 import { completeSignIn } from '#lib/server/signIn.ts';
-import { homeOf } from '#lib/server/accountRoute.ts';
 
 export const load: PageServerLoad = ({ url }) => ({
   discordEnabled: discordConfigured(),
   signupMode: signupMode(getSharedDb()),
-  passwordOpen: url.searchParams.get('method') === 'password',
+  passwordOpen: url.searchParams.get('method')?.toLowerCase() === 'password',
   discordError: discordErrorFor(url.searchParams.get('discord'))
 });
 
@@ -37,8 +36,7 @@ export const actions: Actions = {
     });
   },
   logout: async (event) => {
-    const home = homeOf(event.locals);
     endSession(event);
-    redirect(303, `${home}/coffees`);
+    redirect(303, '/');
   }
 };

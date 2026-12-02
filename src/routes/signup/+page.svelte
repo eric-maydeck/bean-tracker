@@ -16,14 +16,18 @@
   <title>Bean Tracker - Create Account</title>
 </svelte:head>
 
-<SetupSteps current={2} />
 <h1>Create your account</h1>
+<SetupSteps current={2} />
 
 {#if data.closed}
   <p class="closed">
-    {data.closed === 'expired'
-      ? 'This link has expired or been used. Ask the person who invited you for a new one.'
-      : 'Sign-up is invite-only for now. Ask the person who runs this site for an invite.'}
+    {#if data.closed === 'expired'}
+      This link has expired or been used. Ask the person who invited you for a new one.
+    {:else if data.closed === 'discord'}
+      Sign up with Discord from the <a href="/">home page</a>.
+    {:else}
+      Sign-up is invite-only for now. Ask the person who runs this site for an invite.
+    {/if}
   </p>
   <p><a href="/">Back to the home page</a></p>
 {:else}

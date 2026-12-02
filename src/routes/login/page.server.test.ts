@@ -39,6 +39,7 @@ describe('login load', () => {
     expect(call('').discordError).toBeNull();
     expect(call('').signupMode).toBe('invite');
     expect(call('?method=password').passwordOpen).toBe(true);
+    expect(call('?method=PASSWORD').passwordOpen).toBe(true);
     expect(call('?method=x').passwordOpen).toBe(false);
     expect(call('').passwordOpen).toBe(false);
     vi.unstubAllEnvs();
@@ -46,12 +47,11 @@ describe('login load', () => {
 });
 
 describe('logout action', () => {
-  it('with no owner account the redirect is /coffees, never protocol-relative //coffees', async () => {
+  it('logging out lands on the home page', async () => {
     const cookies = { get: () => undefined, delete: () => {} };
     let loc = '';
     try { await actions.logout({ locals: {}, cookies } as never); } catch (e) { loc = (e as { location: string }).location; }
-    expect(loc).toBe('/coffees');
-    expect(loc.startsWith('//')).toBe(false);
+    expect(loc).toBe('/');
   });
 });
 

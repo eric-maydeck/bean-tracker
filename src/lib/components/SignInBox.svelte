@@ -58,13 +58,7 @@
 
   <p class="signup">
     New here?
-    {#if signupMode === 'invite'}
-      Sign-up is invite-only for now.
-    {:else if discordEnabled}
-      <a href={discordHref} data-sveltekit-reload>Sign up with Discord</a>
-    {:else}
-      Sign-up is invite-only for now.
-    {/if}
+    {#if signupMode !== 'invite' && discordEnabled}<a href={discordHref} data-sveltekit-reload>Sign up with Discord</a>{:else}Sign-up is invite-only for now.{/if}
   </p>
 </div>
 

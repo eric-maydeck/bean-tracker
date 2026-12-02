@@ -27,7 +27,10 @@ function source(event: RequestEvent, inviteParam: string | null, passwordForm = 
 
 export const load: PageServerLoad = (event) => {
   const s = source(event, event.url.searchParams.get('invite'));
-  if (!s.ok) return { closed: s.invite ? ('expired' as const) : ('invite-only' as const) };
+  if (!s.ok) {
+    if (signupMode(getSharedDb()) !== 'invite') return { closed: 'discord' as const };
+    return { closed: s.invite ? ('expired' as const) : ('invite-only' as const) };
+  }
   return {
     closed: null,
     invite: s.link ? s.invite : null,
