@@ -43,6 +43,15 @@ describe('your data guard', () => {
   });
 });
 
+describe('load', () => {
+  it('tells the page whether the account is the owner', () => {
+    const o = createAccount(shared, { username: `own${++n}`, role: 'owner' });
+    const ld = (a: { id: number }) => (load as (e: unknown) => unknown)(ev(a, null, {}));
+    expect(ld(o)).toMatchObject({ isOwner: true });
+    expect(ld(mk())).toMatchObject({ isOwner: false });
+  });
+});
+
 describe('?/delete', () => {
   it('a wrong password is a 400 and changes nothing', async () => {
     const a = mk({ password: true });
@@ -54,6 +63,12 @@ describe('?/delete', () => {
     const a = mk();
     expect(await actions.delete(ev(a, mkSession(a.id, 1), { mode: 'delete' }))).toMatchObject({ status: 400, data: { del: REAUTH_MESSAGE } });
     expect(getAccount(shared, a.id)!.deletedAt).toBeNull();
+  });
+
+  it('the owner cannot delete their account here', async () => {
+    const o = createAccount(shared, { username: `boss${++n}`, role: 'owner', passwordHash: hashPassword(PW) });
+    expect(await actions.delete(ev(o, mkSession(o.id), { mode: 'now', current: PW }))).toMatchObject({ status: 400, data: { del: "The owner account can't be deleted here" } });
+    expect(getAccount(shared, o.id)).toMatchObject({ status: 'active', deletedAt: null });
   });
 
   it('an unknown mode is refused', async () => {

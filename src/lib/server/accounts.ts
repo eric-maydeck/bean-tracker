@@ -137,16 +137,19 @@ export function createAccount(
   db: DatabaseSync,
   a: { username: string; displayName?: string | null; role: Role; discordId?: string | null; passwordHash?: string | null }
 ): Account {
-  const r = db
-    .prepare(`INSERT INTO accounts (username, display_name, role, discord_id, password_hash, created_at) VALUES (?, ?, ?, ?, ?, ?)`)
-    .run(a.username.toLowerCase(), a.displayName ?? null, a.role, a.discordId ?? null, a.passwordHash ?? null, Date.now());
-  return getAccount(db, Number(r.lastInsertRowid))!;
+  // Explicit id: one past anything ever used, so a purged account's id (gone with its tombstone) is never reused with its audit history.
+  const { id } = db.prepare(
+    `SELECT MAX((SELECT COALESCE(MAX(id), 0) FROM accounts), (SELECT COALESCE(MAX(account_id), 0) FROM audit_log), (SELECT COALESCE(MAX(actor_id), 0) FROM audit_log)) + 1 AS id`
+  ).get() as { id: number };
+  db.prepare(`INSERT INTO accounts (id, username, display_name, role, discord_id, password_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`)
+    .run(id, a.username.toLowerCase(), a.displayName ?? null, a.role, a.discordId ?? null, a.passwordHash ?? null, Date.now());
+  return getAccount(db, id)!;
 }
 
 const COLUMNS = {
   displayName: 'display_name', discordId: 'discord_id', passwordHash: 'password_hash', totpSecret: 'totp_secret',
   totpLastStep: 'totp_last_step', uploadKeyHash: 'upload_key_hash', role: 'role', status: 'status', helpUntil: 'help_until',
-  deletedAt: 'deleted_at', purgedAt: 'purged_at', sizeLimitMb: 'size_limit_mb', searchCap: 'search_cap'
+  deletedAt: 'deleted_at', lastActiveAt: 'last_active_at', purgedAt: 'purged_at', sizeLimitMb: 'size_limit_mb', searchCap: 'search_cap'
 } as const;
 
 export function updateAccount(db: DatabaseSync, id: number, patch: Partial<Pick<Account, keyof typeof COLUMNS>>): void {

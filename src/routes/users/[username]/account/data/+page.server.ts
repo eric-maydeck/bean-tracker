@@ -10,7 +10,7 @@ import { me, requireAccountPage, REAUTH_MESSAGE } from '#lib/server/accountPage.
 export const load: PageServerLoad = ({ locals, url, params }) => {
   params.username; // rerun when the account in the url changes
   const account = requireAccountPage(locals, url);
-  return { hasPassword: !!me(locals).passwordHash, username: account.username };
+  return { hasPassword: !!me(locals).passwordHash, username: account.username, isOwner: account.role === 'owner' };
 };
 
 export const actions: Actions = {
@@ -19,6 +19,7 @@ export const actions: Actions = {
     const { request, locals, getClientAddress } = event;
     const bad = (del: string) => fail(400, { del });
     const a = me(locals);
+    if (a.role === 'owner') return bad("The owner account can't be deleted here"); // nobody can restore an owner
     const f = await request.formData();
     const mode = String(f.get('mode') ?? '');
     if (mode !== 'delete' && mode !== 'now') return bad('Choose how to delete your account');

@@ -23,6 +23,9 @@
 </SettingCard>
 
 <SettingCard title="Delete my account" id="delete">
+  {#if data.isOwner}
+    <p class="del-form text-muted">The owner account can't be deleted here.</p>
+  {:else}
   <form method="POST" action="?/delete" use:enhance={ask} class="del-form">
     <p>Download your data first if you want a copy. An admin can restore a deleted account within 90 days if you ask. Delete now erases everything at once.</p>
     <fieldset class="del-choice">
@@ -39,6 +42,7 @@
     {#if form?.del}<p class="badge badge-urgent" role="alert">{form.del}</p>{/if}
     <button class="button button-danger" type="submit">{mode === 'now' ? 'Delete now' : 'Delete my account'}</button>
   </form>
+  {/if}
 </SettingCard>
 
 <style>

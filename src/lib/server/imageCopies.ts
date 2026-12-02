@@ -10,7 +10,7 @@ import { dirname, join } from 'node:path';
 import sharp from 'sharp';
 import { dataDir } from './sharedDb';
 import { accountDir, currentAccount } from './db';
-import { assertUnderLimit, checkSizeAlert } from './accountSize';
+import { assertUnderLimit, checkSizeAlert, forgetSize } from './accountSize';
 
 export const COPY_KINDS = ['coffees', 'roasters', 'gear'] as const;
 export type CopyKind = (typeof COPY_KINDS)[number];
@@ -61,7 +61,7 @@ export async function storeImageCopy(
     `INSERT INTO main.image_copies (url, kind, file) VALUES (?, ?, ?)
      ON CONFLICT(url, kind) DO UPDATE SET file = excluded.file`
   ).run(url, kind, file);
-  if (own) checkSizeAlert(db, id);
+  if (own) { forgetSize(id); checkSizeAlert(db, id); }
   return file;
 }
 

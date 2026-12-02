@@ -50,6 +50,16 @@ describe('delete and restore', () => {
     expect([count('recovery_codes'), count('trusted_devices'), count('held_usernames')]).toEqual([1, 1, 1]);
   });
 
+  it('delete uses up the account\'s pending invites and leaves other invites alone', () => {
+    const ins = db.prepare(`INSERT INTO links (token_hash, kind, account_id, created_by, created_at, expires_at, used_at) VALUES (?, 'invite', NULL, ?, 0, ?, ?)`);
+    ins.run('i-open', t.id, 9999, null);
+    ins.run('i-expired', t.id, 50, null);
+    ins.run('i-other', 1, 9999, null);
+    deleteAccount(db, admin, t, 100);
+    const used = (h: string) => (db.prepare(`SELECT used_at FROM links WHERE token_hash = ?`).get(h) as { used_at: number | null }).used_at;
+    expect([used('i-open'), used('i-expired'), used('i-other')]).toEqual([100, null, null]);
+  });
+
   it('restore within the window brings sign-in back; day 91 is too late; not deleted is refused', async () => {
     expect(restoreAccount(db, admin, t)).toBe('not_deleted');
     deleteAccount(db, admin, t, 1000);
@@ -64,6 +74,16 @@ describe('delete and restore', () => {
 });
 
 describe('purge', () => {
+  it('keeps the folder when the transaction rolls back', () => {
+    withAccount(t.id, () => undefined);
+    deleteAccount(db, admin, t, 10);
+    db.exec(`CREATE TRIGGER boom BEFORE INSERT ON audit_log WHEN NEW.action = 'purge' BEGIN SELECT RAISE(ABORT, 'boom'); END`);
+    expect(() => purgeAccount(db, admin, t, 20)).toThrow('boom');
+    db.exec('DROP TRIGGER boom');
+    expect(existsSync(accountDir(t.id))).toBe(true);
+    expect(getAccount(db, t.id)!.purgedAt).toBeNull();
+  });
+
   it('needs a prior delete', () => {
     expect(() => purgeAccount(db, admin, t)).toThrow();
   });
@@ -71,11 +91,12 @@ describe('purge', () => {
   it('removes the folder, nulls credentials, drops side rows, keeps the name blocked and the row as a tombstone', () => {
     withAccount(t.id, () => undefined); // cache the connection first
     expect(existsSync(accountDir(t.id))).toBe(true);
+    db.prepare(`UPDATE accounts SET last_active_at = 5 WHERE id = ?`).run(t.id);
     deleteAccount(db, admin, t, 10);
     purgeAccount(db, admin, t, 20);
     expect(existsSync(accountDir(t.id))).toBe(false);
-    expect(db.prepare(`SELECT username, status, display_name, discord_id, password_hash, totp_secret, totp_last_step, upload_key_hash, help_until, deleted_at, purged_at FROM accounts WHERE id = ?`).get(t.id))
-      .toEqual({ username: 'sam', status: 'disabled', display_name: null, discord_id: null, password_hash: null, totp_secret: null, totp_last_step: null, upload_key_hash: null, help_until: null, deleted_at: 10, purged_at: 20 });
+    expect(db.prepare(`SELECT username, status, display_name, discord_id, password_hash, totp_secret, totp_last_step, upload_key_hash, help_until, last_active_at, deleted_at, purged_at FROM accounts WHERE id = ?`).get(t.id))
+      .toEqual({ username: 'sam', status: 'disabled', display_name: null, discord_id: null, password_hash: null, totp_secret: null, totp_last_step: null, upload_key_hash: null, help_until: null, last_active_at: null, deleted_at: 10, purged_at: 20 });
     expect(['sessions', 'links', 'recovery_codes', 'trusted_devices', 'held_usernames'].map(count)).toEqual([0, 0, 0, 0, 0]);
     expect(usernameProblem('sam')).toBe('That name is taken');
     expect(restoreAccount(db, admin, t, 30)).toBe('too_late');
@@ -93,6 +114,18 @@ describe('purge', () => {
     purgeAccount(db, admin, t, 20);
     const log = listAudit(db, {});
     expect(log.map((e) => [e.action, e.actorName, e.accountName, e.accountId])).toEqual([['purge', 'boss', null, t.id], ['delete', 'boss', null, t.id]]);
+  });
+});
+
+describe('account ids', () => {
+  it('a new account never reuses a purged account\'s id or its audit history', () => {
+    deleteAccount(db, admin, t, 10);
+    purgeAccount(db, admin, t, 20);
+    releaseName(db, admin, 'sam', 30);
+    expect(getAccount(db, t.id)).toBeNull();
+    const n = createAccount(db, { username: 'sam', role: 'user' });
+    expect(n.id).toBeGreaterThan(t.id);
+    expect(listAudit(db, { accountId: n.id })).toEqual([]);
   });
 });
 

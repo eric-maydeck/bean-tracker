@@ -27,6 +27,7 @@ export function deleteAccount(db: DatabaseSync, actor: Actor, target: Target, no
   updateAccount(db, target.id, { status: 'disabled', deletedAt: now });
   endSessions(db, target.id);
   db.prepare(`UPDATE links SET used_at = ? WHERE account_id = ? AND kind = 'reset' AND used_at IS NULL`).run(now, target.id);
+  db.prepare(`UPDATE links SET used_at = ? WHERE created_by = ? AND kind = 'invite' AND used_at IS NULL AND expires_at > ?`).run(now, target.id, now);
   logAudit(db, { actor: who(actor, target), account: target, action: 'delete', at: now });
 }
 
@@ -43,12 +44,11 @@ export function restoreAccount(db: DatabaseSync, actor: Actor, target: Target, n
 export function purgeAccount(db: DatabaseSync, actor: Actor | null, target: Target, now = Date.now()): void {
   if (!getAccount(db, target.id)?.deletedAt) throw new Error('Delete the account before purging it');
   closeAccount(target.id);
-  rmSync(accountDir(target.id), { recursive: true, force: true });
   db.exec('BEGIN');
   try {
     updateAccount(db, target.id, {
       displayName: null, discordId: null, passwordHash: null, totpSecret: null, totpLastStep: null, uploadKeyHash: null,
-      helpUntil: null, status: 'disabled', purgedAt: now
+      helpUntil: null, lastActiveAt: null, status: 'disabled', purgedAt: now
     });
     for (const t of ['sessions', 'links', 'recovery_codes', 'trusted_devices', 'held_usernames'])
       db.prepare(`DELETE FROM ${t} WHERE account_id = ?`).run(target.id);
@@ -59,6 +59,8 @@ export function purgeAccount(db: DatabaseSync, actor: Actor | null, target: Targ
     db.exec('ROLLBACK');
     throw e;
   }
+  // After commit: a rollback must never leave a restorable account without its data.
+  try { rmSync(accountDir(target.id), { recursive: true, force: true }); } catch (e) { console.error(`folder removal failed for account ${target.id}`, e); }
 }
 
 /** Daily: purge accounts deleted 90+ days ago, then drop tombstones that old (the name is free again). */

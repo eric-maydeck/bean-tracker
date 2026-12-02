@@ -87,7 +87,7 @@ describe('disable, enable, delete, restore, purge', () => {
     await call('restore', admin, 'ursula');
     expect(get(user.id).deletedAt).toBeNull();
     await call('delete', admin, 'ursula');
-    await call('purge', admin, 'ursula', { confirm: 'ursula' });
+    expect(status(await call('purge', admin, 'ursula', { confirm: 'ursula' }))).toBe(303); // redirects to /admin: the page would 404 after
     expect(get(user.id).purgedAt).not.toBeNull();
     expect(rows().map((r) => r.action)).toEqual(['purge', 'delete', 'restore', 'delete', 'enable', 'disable']);
     expect(rows().every((r) => !JSON.stringify(r.detail).includes('ursula'))).toBe(true);

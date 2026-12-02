@@ -1,4 +1,4 @@
-import { error, fail } from '@sveltejs/kit';
+import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { updateAccount } from '#lib/server/accounts.ts';
 import { canChangeRole } from '#lib/server/adminRules.ts';
@@ -74,7 +74,7 @@ export const actions: Actions = {
     if (!target.deletedAt) return fail(400, { error: 'Delete the account before erasing it' });
     if (String((await request.formData()).get('confirm') ?? '').trim().toLowerCase() !== target.username) return fail(400, { error: 'Type the username to erase everything' });
     purgeAccount(getSharedDb(), actor, target);
-    return { done: 'Account erased.' };
+    redirect(303, '/admin');
   },
   resetLink: async ({ locals, params, url }) => {
     const { actor, target } = adminTarget(locals, params.username);
