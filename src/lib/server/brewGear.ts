@@ -1,11 +1,11 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { isCatalogFilter } from '#lib/filterCatalog.ts';
-import { BREWER_LABEL, BREWER_TYPES, type BrewerType } from '#lib/insightsUrl.ts';
-import { parseMethod } from './insights/facts';
+import { ESPRESSO_TOOL_KINDS, TOOL_KINDS, type ToolKind } from '#lib/gear.ts';
+import { BREWER_LABEL, BREWER_TYPES, brewGroup, type BrewerType, type BrewGroup } from '#lib/insightsUrl.ts';
+import { brewerType, parseMethod } from './insights/facts';
 
 export type { ToolKind } from '#lib/gear.ts';
-import type { ToolKind } from '#lib/gear.ts';
-export interface BrewGear { dripper: string | null; filter: string | null; filters: string[]; accessories: string[] }
+export interface BrewGear { dripper: string | null; filter: string | null; filters: string[]; tools: Partial<Record<ToolKind, string[]>> }
 
 // Select columns for a brew's ticked tool names and its method's tool names (char(31)-joined). One fragment for every reader.
 export const toolColumns = (brew = 'b', method = 'm') =>
@@ -15,27 +15,74 @@ export const toolColumns = (brew = 'b', method = 'm') =>
 const stripName = (n: string) => n.replace(/ filters$/i, '').trim();
 export const splitTools = (s: string | null): string[] => (s ?? '').split('\x1f').map(stripName).filter(Boolean);
 
-// Kind of every tool name ticked on a brew or saved in tool_kinds (spec section 5, step 1).
-export function loadToolKinds(db: DatabaseSync): Map<string, ToolKind> {
-  const byBrew = new Map<string, string[]>();
-  for (const r of db.prepare(`SELECT bt.brew_uuid AS brew, t.name FROM beanconqueror_brew_tools bt JOIN beanconqueror_method_tools t ON t.uuid = bt.tool_uuid`).all() as { brew: string; name: string }[])
-    byBrew.set(r.brew, [...(byBrew.get(r.brew) ?? []), stripName(r.name)]);
-  const kinds = new Map<string, ToolKind>();
-  for (const names of byBrew.values()) {
-    const beside = names.some(isCatalogFilter);
-    for (const n of names) if (!isCatalogFilter(n) && beside) kinds.set(n, 'accessory');
-  }
-  for (const names of byBrew.values()) for (const n of names) if (!kinds.has(n)) kinds.set(n, 'filter');
-  for (const r of db.prepare(`SELECT name, kind FROM tool_kinds`).all() as { name: string; kind: string }[]) kinds.set(r.name, r.kind === 'accessory' ? 'accessory' : 'filter');
-  return kinds;
+// A tool name's likely kind, first match (filter before paper, so "paper filter" is a Filter).
+export function guessToolKind(name: string): ToolKind {
+  if (/basket|vst|ims|pullman|\b\d{1,2}(\.\d)?\s?g\b/i.test(name)) return 'basket';
+  if (/portafilter|bottomless|naked|spouted/i.test(name)) return 'portafilter';
+  if (/tamp/i.test(name)) return 'tamper';
+  if (/filter/i.test(name)) return 'filter';
+  if (/screen|mesh/i.test(name)) return 'puckscreen';
+  if (/paper/i.test(name)) return 'puckpaper';
+  return 'accessory';
 }
 
-const isFilter = (kinds: Map<string, ToolKind>, n: string) => kinds.get(n) !== 'accessory';
+// A method's brew group: its style, or the brewer type set on its name (or the dripper part of it).
+function methodGroup(style: string | null, name: string | null, tools: string | null, overrides: Map<string, BrewerType>): BrewGroup {
+  const n = name?.trim() ?? '';
+  return brewGroup(brewerType(style, overrides.get(n) ?? overrides.get(parseMethod(n, tools).dripper ?? '')));
+}
 
-export function readGear(method: string | null, methodTools: string[], ticked: string[], kinds: Map<string, ToolKind>, legacyTools: string | null): BrewGear {
-  const pick = (dripper: string | null, fs: string[], accessories: string[]): BrewGear => ({ dripper, filter: fs.length === 1 ? fs[0] : null, filters: fs, accessories });
+// Kind of every tool name ticked on a brew, listed on an espresso/soup method, or saved in tool_kinds (spec section 5, step 1).
+function resolveToolKinds(db: DatabaseSync): { kinds: Map<string, ToolKind>; guessed: Set<string> } {
+  const overrides = loadBrewTypeOverrides(db);
+  const group = new Map<string, BrewGroup>();
+  for (const m of db.prepare(`SELECT id, name, preparation_style AS style, preparation_tools AS tools FROM beanconqueror_methods`).all() as { id: string; name: string | null; style: string | null; tools: string | null }[])
+    group.set(m.id, methodGroup(m.style, m.name, m.tools, overrides));
+  type Tool = { name: string; group: BrewGroup };
+  const byBrew = new Map<string, Tool[]>();
+  for (const r of db.prepare(`SELECT bt.brew_uuid AS brew, t.name, t.method_id AS method FROM beanconqueror_brew_tools bt JOIN beanconqueror_method_tools t ON t.uuid = bt.tool_uuid`).all() as { brew: string; name: string; method: string }[])
+    byBrew.set(r.brew, [...(byBrew.get(r.brew) ?? []), { name: stripName(r.name), group: group.get(r.method) ?? 'filter' }]);
+  const kinds = new Map<string, ToolKind>();
+  const onFilter = (all: Tool[]) => all.filter((x) => x.group === 'filter').map((x) => x.name);
+  // (a) the #184 rule, then (b) the rest ticked on filter brews are filters (so a tool also on a shot keeps its kind)
+  for (const all of byBrew.values()) {
+    const names = onFilter(all), beside = names.some(isCatalogFilter);
+    for (const n of names) if (!isCatalogFilter(n) && beside) kinds.set(n, 'accessory');
+  }
+  for (const all of byBrew.values()) for (const n of onFilter(all)) if (!kinds.has(n)) kinds.set(n, 'filter');
+  // (c) names ticked on, or listed on, an espresso/soup method: guess from the name
+  const guessed = new Set<string>();
+  const listed = (db.prepare(`SELECT name, method_id AS method FROM beanconqueror_method_tools`).all() as { name: string; method: string }[])
+    .map((r): Tool => ({ name: stripName(r.name), group: group.get(r.method) ?? 'filter' }));
+  for (const x of [...byBrew.values()].flat().concat(listed))
+    if (x.group !== 'filter' && !kinds.has(x.name)) { kinds.set(x.name, guessToolKind(x.name)); guessed.add(x.name); }
+  for (const all of byBrew.values()) for (const x of all) if (!kinds.has(x.name)) kinds.set(x.name, 'filter');
+  for (const r of db.prepare(`SELECT name, kind FROM tool_kinds`).all() as { name: string; kind: string }[]) {
+    const kind = TOOL_KINDS.find((k) => k === r.kind);
+    if (kind) { kinds.set(r.name, kind); guessed.delete(r.name); }
+  }
+  return { kinds, guessed };
+}
+export const loadToolKinds = (db: DatabaseSync): Map<string, ToolKind> => resolveToolKinds(db).kinds;
+// Tool names whose kind is only a guess from the name (no saved kind).
+export const guessedTools = (db: DatabaseSync): Set<string> => resolveToolKinds(db).guessed;
+
+const kindOf = (kinds: Map<string, ToolKind>, n: string): ToolKind => kinds.get(n) ?? 'filter';
+const isFilter = (kinds: Map<string, ToolKind>, n: string) => kindOf(kinds, n) === 'filter';
+const byKind = (kinds: Map<string, ToolKind>, names: string[]): BrewGear['tools'] => {
+  const out: BrewGear['tools'] = {};
+  for (const n of names) { const k = kindOf(kinds, n); if (k !== 'filter') (out[k] ??= []).push(n); }
+  return out;
+};
+
+export function readGear(method: string | null, methodTools: string[], ticked: string[], kinds: Map<string, ToolKind>, legacyTools: string | null, group: BrewGroup = 'filter'): BrewGear {
+  const pick = (dripper: string | null, fs: string[], rest: string[]): BrewGear => ({ dripper, filter: fs.length === 1 ? fs[0] : null, filters: fs, tools: byKind(kinds, rest) });
   if (!method) return pick(null, [], []);
   if (ticked.length) return pick(method.trim(), ticked.filter((n) => isFilter(kinds, n)), ticked.filter((n) => !isFilter(kinds, n)));
+  if (group !== 'filter' && methodTools.length) { // nothing ticked on a shot or soup: the method's only tool of each kind
+    const only = (k: ToolKind) => { const xs = methodTools.filter((n) => kindOf(kinds, n) === k); return xs.length === 1 ? xs : []; };
+    return pick(method.trim(), only('filter'), [...ESPRESSO_TOOL_KINDS, 'accessory' as const].flatMap(only));
+  }
   const old = parseMethod(method, legacyTools);
   if (methodTools.length >= 2) { // nothing ticked on a multi-tool method: its one Filter-kind tool, else unknown
     const fs = methodTools.filter((n) => isFilter(kinds, n));
@@ -45,9 +92,13 @@ export function readGear(method: string | null, methodTools: string[], ticked: s
   return pick(old.dripper, old.filter ? [old.filter] : [], []);
 }
 
-// The shared reader step: a query row that selected toolColumns() plus method/tools -> its gear.
-export const gearOfRow = (r: { method: string | null; tools: string | null; ticked: string | null; mtools: string | null }, kinds: Map<string, ToolKind>) =>
-  readGear(r.method, splitTools(r.mtools), splitTools(r.ticked), kinds, r.tools);
+// The shared reader step: a query row that selected toolColumns() plus method/tools (and style, for the brew group) -> its gear.
+export function gearOfRow(r: { method: string | null; tools: string | null; ticked: string | null; mtools: string | null; style?: string | null }, kinds: Map<string, ToolKind>, overrides?: Map<string, BrewerType>): BrewGear {
+  const args = [r.method, splitTools(r.mtools), splitTools(r.ticked), kinds, r.tools] as const;
+  const gear = readGear(...args);
+  const group = brewGroup(brewerType(r.style ?? null, gear.dripper ? overrides?.get(gear.dripper) : null));
+  return group === 'filter' ? gear : readGear(...args, group);
+}
 
 // Dripper name -> the brew type this account set on it (brewer_types, per person; never gear_details).
 export function loadBrewTypeOverrides(db: DatabaseSync): Map<string, BrewerType> {

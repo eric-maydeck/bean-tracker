@@ -97,7 +97,7 @@ export function trophyCase(brews: readonly BrewFact[], archive: GearArchive, tod
   const groups = new Map<string, { kind: TrophyKind; name: string; all: BrewFact[]; xs: BrewFact[] }>();
   for (const b of brews)
     for (const kind of TROPHY_KINDS) {
-      for (const name of kind === 'accessory' ? b.accessories ?? [] : [b[kind]]) {
+      for (const name of kind === 'accessory' ? b.tools?.accessory ?? [] : [b[kind]]) {
         if (!name) continue;
         const k = `${kind}\0${name}`;
         if (!groups.has(k)) groups.set(k, { kind, name, all: [], xs: [] });

@@ -4,7 +4,7 @@ import { generalHardness, carbonateHardness, isZeroWater } from '#lib/water.ts';
 import { BREWER_LABEL, brewGroup, brewerKindLabel, brewerListLabel, type BrewerNoun, type BrewerType } from '#lib/insightsUrl.ts';
 import { bcLocalTime, daysBetween } from './time';
 import { localDate as toLocalDate } from '#lib/localDate.ts';
-import type { GearValues } from '#lib/gear.ts';
+import type { GearValues, ToolKind } from '#lib/gear.ts';
 import { gearOfRow, loadBrewTypeOverrides, loadToolKinds, toolColumns } from '../brewGear';
 
 // Method names are "Dripper - Filter".
@@ -39,7 +39,7 @@ export function accountBrewerWords(db: DatabaseSync) {
   ).all() as unknown as (Parameters<typeof gearOfRow>[0] & { style: string | null })[];
   const kinds = loadToolKinds(db), overrides = loadBrewTypeOverrides(db);
   return brewerWords(rows.map((r) => {
-    const dripper = gearOfRow(r, kinds).dripper;
+    const dripper = gearOfRow(r, kinds, overrides).dripper;
     return { dripper, brewerType: brewerType(r.style, dripper ? overrides.get(dripper) : null) };
   }));
 }
@@ -141,7 +141,7 @@ export interface BrewFact {
   dripper: string | null;
   filter: string | null;
   filters?: string[]; // every ticked filter; `filter` is the one when exactly one (optional: test factories omit them)
-  accessories?: string[];
+  tools?: Partial<Record<ToolKind, string[]>>; // every ticked non-filter tool by kind
   grinder: string | null;
   water: string | null;
   waterProfile: WaterProfile | null;
@@ -234,7 +234,7 @@ export function loadFacts(db: DatabaseSync, noCost = false): { brews: BrewFact[]
     const localTime = bcLocalTime(r.bc_created_at);
     const localDate = localTime.slice(0, 10);
     const waterG = r.water_amount_g && r.water_amount_g > 0 ? r.water_amount_g : null;
-    const gear = gearOfRow(r, kinds);
+    const gear = gearOfRow(r, kinds, overrides);
     const type = brewerType(r.style, gear.dripper ? overrides.get(gear.dripper) : null);
     const group = brewGroup(type);
     const yieldG = r.beverage_quantity && r.beverage_quantity > 0 ? r.beverage_quantity : null;
