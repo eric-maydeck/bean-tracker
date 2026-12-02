@@ -2,8 +2,8 @@
   import { page } from '$app/state';
   import { refreshTracked } from '#lib/urlState.ts';
   import { showToast } from '#lib/toast.svelte.ts';
-  import { CONVERT_KEYS, KIND_LABEL, fieldsFor, isWebUrl, type GearKind } from '#lib/gear.ts';
-  import { BREWER_LABEL, BREWER_TYPES } from '#lib/insightsUrl.ts';
+  import { COMMON_FIELDS, CONVERT_KEYS, KIND_LABEL, fieldsFor, isWebUrl, type GearKind } from '#lib/gear.ts';
+  import { BREWER_LABEL, BREWER_TYPES, brewerKindLabel } from '#lib/insightsUrl.ts';
   import ImageSuggest from '#lib/components/ImageSuggest.svelte';
   import Icon from '#lib/components/Icon.svelte';
   import TipBody from '#lib/components/TipBody.svelte';
@@ -21,13 +21,14 @@
 
   // Two to a row. A brewer's fields follow the form's Brew type live (blank = the card's BQ type); hidden types' values stay in `values` and are saved unchanged.
   // Brew type and Learn from similar gear? lead the type-specific fields, so the Brew type select keeps its cell when the set swaps.
-  const shown = (key: string, v: string | number) => (key === 'cost' && String(v).trim() !== '' && Number.isFinite(+v) ? (+v).toFixed(2) : String(v));
+  // Money shows cents ("24.00"), by the field's type (money fields are the common ones, so no brew type is needed).
+  const shown = (key: string, v: string | number) => (fieldsFor(trophy.kind, { adjustableSpeed: trophy.adjustableSpeed }).find((f) => f.key === key)?.type === 'money' && String(v).trim() !== '' && Number.isFinite(+v) ? (+v).toFixed(2) : String(v));
   // svelte-ignore state_referenced_locally
   let values = $state<Record<string, string | number | null>>(Object.fromEntries(Object.entries(trophy.values).map(([k, v]) => [k, shown(k, v)])));
   const formType = $derived(BREWER_TYPES.find((x) => BREWER_LABEL[x] === values.brewType) ?? trophy.brewType ?? undefined);
   const fields = $derived.by(() => {
     const all = fieldsFor(trophy.kind, { adjustableSpeed: trophy.adjustableSpeed, brewType: formType });
-    return trophy.kind !== 'dripper' ? all : [...all.slice(0, 4), ...all.filter((f) => f.key === 'brewType' || f.key === 'ownData'), ...all.slice(4).filter((f) => f.key !== 'brewType' && f.key !== 'ownData')];
+    return trophy.kind !== 'dripper' ? all : [...all.slice(0, COMMON_FIELDS.length), ...all.filter((f) => f.key === 'brewType' || f.key === 'ownData'), ...all.slice(COMMON_FIELDS.length).filter((f) => f.key !== 'brewType' && f.key !== 'ownData')];
   });
   // A tool card's Kind select is the first field, so the grid counts one more.
   const count = $derived(fields.length + (trophy.tool ? 1 : 0)), at = $derived(trophy.tool ? 1 : 0);
@@ -118,7 +119,7 @@
       const [kind, name, was, wasImage] = [trophy.kind, trophy.name, { ...trophy.values }, trophy.imageUrl ?? ''];
       await refreshTracked(); onclose();
       // Undo posts the details and photo URL this form opened with.
-      showToast(`${kind[0].toUpperCase() + kind.slice(1)} "${name}" saved.`, {
+      showToast(`${kind === 'dripper' ? brewerKindLabel(formType ?? 'pourover') : KIND_LABEL[kind]} "${name}" saved.`, {
         undo: async () => { if (!(await post(was, wasImage, toolKind as GearKind, kind)).ok) throw new Error('Could not undo that.'); await refreshTracked(); }
       });
       return;
