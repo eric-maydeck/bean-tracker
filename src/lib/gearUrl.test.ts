@@ -1,23 +1,31 @@
 import { describe, expect, it } from 'vitest';
-import { GEAR_KINDS } from './gear.ts';
+import { GEAR_SECTIONS } from './gear.ts';
 import { gearRedirect, parseGear, serializeGear, statsLink, type GearUrlState } from './gearUrl.ts';
 
 describe('gear url state', () => {
   it('parses the two params; a legacy gear= is ignored', () => {
     expect(parseGear(new URLSearchParams('gear=grinder&retired=open&card=Grinder-ZP6-Special'))).toEqual({
-      retired: [...GEAR_KINDS], card: 'grinder-zp6-special'
+      retired: [...GEAR_SECTIONS], card: 'grinder-zp6-special'
     });
     expect(parseGear(new URLSearchParams('gear=kettle&retired=yes'))).toEqual({});
   });
   it('parses an accessory card and its retired shelf', () => {
-    expect(parseGear(new URLSearchParams('card=accessory-switch-base&retired=accessory'))).toEqual({ retired: ['accessory'], card: 'accessory-switch-base' });
+    expect(parseGear(new URLSearchParams('card=accessory-switch-base&retired=accessory'))).toEqual({ retired: ['accessories'], card: 'accessory-switch-base' });
   });
-  it('reads the retired kind list in GEAR_KINDS order, dropping junk and repeats', () => {
-    expect(parseGear(new URLSearchParams('retired=filter,kettle,dripper,dripper'))).toEqual({ retired: ['dripper', 'filter'] });
+  it('reads the retired section list in GEAR_SECTIONS order, dropping junk and repeats', () => {
+    expect(parseGear(new URLSearchParams('retired=Filters,kettle,dripper,dripper'))).toEqual({ retired: ['drippers', 'filters', 'machines', 'brewers'] });
     expect(parseGear(new URLSearchParams('retired=,'))).toEqual({});
   });
+  it('parses section slugs, old kind keys and espresso cards', () => {
+    expect(parseGear(new URLSearchParams('retired=machines,puck-screens'))).toEqual({ retired: ['machines', 'puck-screens'] });
+    expect(parseGear(new URLSearchParams('retired=dripper'))).toEqual({ retired: ['drippers', 'machines', 'brewers'] });
+    expect(parseGear(new URLSearchParams('retired=Open')).retired).toEqual([...GEAR_SECTIONS]);
+    expect(parseGear(new URLSearchParams('card=PuckScreen-IMS-200')).card).toBe('puckscreen-ims-200');
+    expect(parseGear(new URLSearchParams('card=tamper-x')).card).toBe('tamper-x');
+    expect(parseGear(new URLSearchParams('card=kettle-x')).card).toBeUndefined();
+  });
   it('round-trips', () => {
-    const states: GearUrlState[] = [{ retired: ['filter'] }, { retired: ['dripper', 'filter', 'grinder'], card: 'filter-abc' }, { card: 'grinder-zp6-special' }];
+    const states: GearUrlState[] = [{ retired: ['filters'] }, { retired: ['machines', 'puck-screens'], card: 'filter-abc' }, { card: 'grinder-zp6-special' }];
     for (const s of states) expect(parseGear(serializeGear(s))).toEqual(s);
     expect(serializeGear({}).toString()).toBe('');
   });

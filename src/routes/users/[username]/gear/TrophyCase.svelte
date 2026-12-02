@@ -3,7 +3,7 @@
   import HeadingAnchor from '#lib/components/HeadingAnchor.svelte';
   import Icon from '#lib/components/Icon.svelte';
   import SampleNote from '#lib/components/SampleNote.svelte';
-  import { GEAR_KINDS, KIND_PLURAL, kindLine, kindPlural, fieldsFor, specText, shownTrophies, type GearKind } from '#lib/gear.ts';
+  import { GEAR_KINDS, GEAR_SECTIONS, sectionOf, KIND_PLURAL, kindLine, kindPlural, fieldsFor, specText, shownTrophies, type GearKind } from '#lib/gear.ts';
   import { formatDate } from '#lib/formatDate.ts';
   import Stamp from '#lib/components/Stamp.svelte';
   import { formatGrams } from '#lib/grams.ts';
@@ -25,8 +25,8 @@
   // One section per kind that has gear, in GEAR_KINDS order, each with its own retired shelf.
   const sections = $derived(GEAR_KINDS.filter((k) => list.some((t) => t.kind === k)).map((kind) => ({ kind, ...shownTrophies(list.filter((t) => t.kind === kind)) })));
   function toggleShelf(k: GearKind) {
-    const open = s.retired ?? [];
-    const next = GEAR_KINDS.filter((x) => (x === k ? !open.includes(x) : open.includes(x)));
+    const open = s.retired ?? [], sec = sectionOf(k);
+    const next = GEAR_SECTIONS.filter((x) => (x === sec ? !open.includes(x) : open.includes(x)));
     choose({ retired: next.length ? next : undefined });
   }
   // A dripper-kind card is named for its own brewer type; headings use the list's shared word.
@@ -154,7 +154,7 @@
       {#each sections as { kind } (kind)}<a href="#gear-{slug(kind)}">{kindPlural(kind, page.data.brewer.label)}</a>{/each}
     </nav>
     {#each sections as { kind, active, retired } (kind)}
-      {@const shelf = !!s.retired?.includes(kind)}
+      {@const shelf = !!s.retired?.includes(sectionOf(kind))}
       <section class="chart-panel kind-section" data-section="gear-{slug(kind)}">
         <HeadingAnchor id="gear-{slug(kind)}">{kindPlural(kind, page.data.brewer.label)} <span class="kind-count">{active.length}</span></HeadingAnchor>
         {#if active.length}{@render grid(active, false)}{/if}
