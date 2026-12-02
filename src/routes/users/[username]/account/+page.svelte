@@ -26,8 +26,10 @@
     </a>
   {/each}
 </div>
+<p class="acct-data"><a href="{home}/account/data">Your data</a>: download a copy or delete your account.</p>
 
 <style>
+  .acct-data { margin: var(--space-4) 0 0; }
   .acct-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-3); }
   .acct-tile {
     display: grid; grid-template-rows: 1.75rem 2.5em 3.2em 2.6em; align-content: start; justify-items: center; text-align: center; gap: var(--space-1);
