@@ -5,6 +5,7 @@ import { COOKIE_OPTS } from '#lib/server/discord.ts';
 import { createAccount, findByDiscordId, suggestUsername, usernameProblem, type Role } from '#lib/server/accounts.ts';
 import { withAccount, getDb } from '#lib/server/db.ts';
 import { startSetup } from '#lib/server/setup.ts';
+import { checkPassword } from '#lib/server/passwordRules.ts';
 import { hashPassword } from '#lib/server/auth.ts';
 import { consumeLink, findLiveLink } from '#lib/server/links.ts';
 import { getSharedDb, signupMode } from '#lib/server/sharedDb.ts';
@@ -57,7 +58,8 @@ export const actions: Actions = {
     if (s.discord) {
       if (findByDiscordId(db, s.discord.discordId)) redirect(303, '/login');
     } else {
-      if (password.length < 12) return fail(400, { error: 'Use at least 12 characters', ...values });
+      const weak = await checkPassword(password, { username, name: displayName });
+      if (weak) return fail(400, { pwError: weak, ...values });
       if (password !== String(f.get('password2') ?? '')) return fail(400, { error: 'The passwords do not match', ...values });
     }
     // Consume first: only the winner of a double submit gets an account.

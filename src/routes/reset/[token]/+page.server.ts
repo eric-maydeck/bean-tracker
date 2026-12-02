@@ -3,6 +3,7 @@ import type { Actions, PageServerLoad } from './$types';
 import { getAccount, updateAccount } from '#lib/server/accounts.ts';
 import { hashPassword } from '#lib/server/auth.ts';
 import { consumeLink, findLiveLink } from '#lib/server/links.ts';
+import { checkPassword } from '#lib/server/passwordRules.ts';
 import { clearTrustedDevices } from '#lib/server/mfa.ts';
 import { signOutEverywhere } from '#lib/server/sessions.ts';
 import { getSharedDb } from '#lib/server/sharedDb.ts';
@@ -20,7 +21,8 @@ export const actions: Actions = {
     if (!link || !account || account.status !== 'active') return fail(400, { error: GONE });
     const f = await event.request.formData();
     const password = String(f.get('password') ?? '');
-    if (password.length < 12) return fail(400, { error: 'Use at least 12 characters' });
+    const weak = await checkPassword(password, { username: account.username, name: account.displayName });
+    if (weak) return fail(400, { pwError: weak });
     if (password !== String(f.get('password2') ?? '')) return fail(400, { error: 'The passwords do not match' });
     // Consume first: only the winner of a double submit resets.
     if (!consumeLink(db, event.params.token, 'reset')) return fail(400, { error: GONE });

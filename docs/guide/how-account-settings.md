@@ -19,7 +19,7 @@ Open [Account](/account) (on a phone, open **Menu**, then **Account**). The over
 
 ## First-time setup
 
-A new account gets a six-step setup: **Sign in** (link Discord or set a password), **Your name**, **Privacy**, **Basics** (time zone, date format, household size and default caffeine filter), **Import from BQ** and **Add a coffee**. Skip any step. Skipped Privacy and Basics stay open (Import from BQ and Add a coffee are optional, so skipping them finishes them); Sign in and Your name can be revisited until you finish. Each step says where to change it later: [Sign-in and security](/account/security), [Profile](/account/profile), [Privacy](/account/privacy), [Time and dates](/account/time) and [Bean Conqueror](/account/bean-conqueror). Until the open steps are done or you press **Dismiss**, the Account overview offers **Finish setting up** and lists what is still open.
+A new account gets a six-step setup: **Sign in** (link Discord or set a password that meets the rules below), **Your name**, **Privacy**, **Basics** (time zone, date format, household size and default caffeine filter), **Import from BQ** and **Add a coffee**. Skip any step. Skipped Privacy and Basics stay open (Import from BQ and Add a coffee are optional, so skipping them finishes them); Sign in and Your name can be revisited until you finish. Each step says where to change it later: [Sign-in and security](/account/security), [Profile](/account/profile), [Privacy](/account/privacy), [Time and dates](/account/time) and [Bean Conqueror](/account/bean-conqueror). Until the open steps are done or you press **Dismiss**, the Account overview offers **Finish setting up** and lists what is still open.
 
 ## Profile
 
@@ -63,7 +63,17 @@ A new account gets a six-step setup: **Sign in** (link Discord or set a password
 
 ## Sign-in and security
 
-[Sign-in and security](/account/security) is where you change your password, connect Discord, set up or turn off an authenticator app, and sign out of signed-in devices (one at a time or **Sign out everywhere**).
+[Sign-in and security](/account/security) is where you change your password, connect Discord, set up or turn off an authenticator app, and sign out of signed-in devices (one at a time or **Sign out everywhere**). A password has to meet these rules:
+
+- 12 or more characters
+- an uppercase letter
+- a lowercase letter
+- a number
+- a symbol (spaces count)
+- not your username or name
+- hard to guess (no common words or patterns)
+
+A checklist under the field lists the rules and ticks them off as you type; "Hard to guess" is checked when you save, and if the password is refused the reason shows under that line. If your older password misses these rules, you are asked to change it the next time you sign in.
 
 ## Your data
 

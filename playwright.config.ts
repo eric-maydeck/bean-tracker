@@ -13,7 +13,7 @@ if (profile.nice) setPriority(profile.nice);
 if (profile.background) execFileSync('taskpolicy', ['-b', '-p', String(process.pid)]);
 
 // Throwaway admin password "test" (same convention as the LAN test server).
-const ADMIN_PASSWORD_HASH = execFileSync('node', ['scripts/hash-password.ts', 'test']).toString().trim();
+const ADMIN_PASSWORD_HASH = execFileSync('node', ['scripts/hash-password.ts', 'Quiet-Heron-Pours-7']).toString().trim();
 // UI_PORT: per-worktree port from scripts/ports.ts, so parallel worktrees can run UI tests.
 const PORT = Number(process.env.UI_PORT) || 5198;
 // Empty-DB server: +1000 keeps it clear of other worktrees' UI (5200-5299) and preview (5300-5399) ports.

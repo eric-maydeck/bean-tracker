@@ -122,21 +122,22 @@ describe('setup actions', () => {
     it('sets the password the way the security page does', async () => {
       reset(); startSetup(getDb());
       updateAccount(getSharedDb(), acct.id, { passwordHash: null });
-      expect(await actions.password(pw({ password: 'a-long-enough-pw', confirm: 'a-long-enough-pw' }))).toMatchObject({ passwordSet: true });
+      expect(await actions.password(pw({ password: 'Quiet-Heron-Pours-7', confirm: 'Quiet-Heron-Pours-7' }))).toMatchObject({ passwordSet: true });
       expect(hash()).toBeTruthy();
     });
     it('a short password or a mismatch is 400 and saves nothing', async () => {
       reset(); startSetup(getDb());
       updateAccount(getSharedDb(), acct.id, { passwordHash: null });
-      for (const f of [{ password: 'short', confirm: 'short' }, { password: 'a-long-enough-pw', confirm: 'a-different-one' }]) {
+      for (const f of [{ password: 'short', confirm: 'short' }, { password: 'Quiet-Heron-Pours-7', confirm: 'a-different-one' }]) {
         const r = await actions.password(pw(f));
         expect(isActionFailure(r) && r.status).toBe(400);
+        if (f.password === 'short') expect(r).toMatchObject({ data: { pwError: 'Use at least 12 characters' } });
       }
       expect(hash()).toBeNull();
     });
     it('is refused for an account that is not in the wizard', async () => {
       reset();
-      expect(await redirected(actions.password(pw({ password: 'a-long-enough-pw', confirm: 'a-long-enough-pw' })))).toMatchObject({ status: 303 });
+      expect(await redirected(actions.password(pw({ password: 'Quiet-Heron-Pours-7', confirm: 'Quiet-Heron-Pours-7' })))).toMatchObject({ status: 303 });
       expect(hash()).toBeNull();
     });
   });

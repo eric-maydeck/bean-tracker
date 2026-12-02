@@ -10,7 +10,7 @@ import { withAccount, getDb } from '#lib/server/db.ts';
 import { setupDone } from '#lib/server/setup.ts';
 import { actions, load } from './+page.server';
 
-const GOOD = 'a-long-enough-pw';
+const GOOD = 'Quiet-Heron-Pours-7';
 const mk = (jar: Map<string, string>, url: string, fields?: Record<string, string>, locals: object = {}) => {
   const body = new FormData();
   for (const [k, v] of Object.entries(fields ?? {})) body.set(k, v);
@@ -91,7 +91,7 @@ describe('password signup with an invite', () => {
   });
   it('refuses a short or mismatched password', async () => {
     const t = invite();
-    expect((await post({ invite: t, username: 'newbie', password: 'short', password2: 'short' })).result).toMatchObject({ status: 400 });
+    expect((await post({ invite: t, username: 'newbie', password: 'short', password2: 'short' })).result).toMatchObject({ status: 400, data: { pwError: 'Use at least 12 characters' } });
     expect((await post({ invite: t, username: 'newbie', password: GOOD, password2: GOOD + 'x' })).result).toMatchObject({ status: 400 });
     expect(findByUsername(getSharedDb(), 'newbie')).toBeNull();
   });

@@ -9,9 +9,9 @@ import { uiSharedDbPath } from './totp';
 // The account is a plain user (no two-step sign-in needed) with setup_steps = '' written into its own account.db.
 
 async function signInAsWizard(page: Page, NAME: string) {
-  const shared = new DatabaseSync(uiSharedDbPath('empty'));
+  const shared = new DatabaseSync(uiSharedDbPath('empty'), { timeout: 5000 });
   try {
-    const hash = execFileSync('node', ['scripts/hash-password.ts', 'test']).toString().trim();
+    const hash = execFileSync('node', ['scripts/hash-password.ts', 'Quiet-Heron-Pours-7']).toString().trim();
     shared.prepare(`INSERT OR IGNORE INTO accounts (username, role, password_hash, created_at) VALUES (?, 'user', ?, ?)`).run(NAME, hash, Date.now());
   } finally {
     shared.close();
@@ -19,13 +19,13 @@ async function signInAsWizard(page: Page, NAME: string) {
   await page.goto('/login?method=password'); // opens the form: a click before hydration was undone by it (CI)
   await waitReady(page);
   await page.locator('#username').fill(NAME);
-  await page.locator('#password').fill('test');
+  await page.locator('#password').fill('Quiet-Heron-Pours-7');
   await page.locator('#password').press('Enter');
   await page.waitForURL(`**/users/${NAME}/coffees`);
-  const reader = new DatabaseSync(uiSharedDbPath('empty'), { readOnly: true });
+  const reader = new DatabaseSync(uiSharedDbPath('empty'), { readOnly: true, timeout: 5000 });
   const { id } = reader.prepare(`SELECT id FROM accounts WHERE username = ?`).get(NAME) as { id: number };
   reader.close();
-  const db = new DatabaseSync(`.ui-test/empty/users/${id}/account.db`);
+  const db = new DatabaseSync(`.ui-test/empty/users/${id}/account.db`, { timeout: 5000 });
   try {
     db.exec('PRAGMA busy_timeout = 5000');
     db.prepare(`INSERT INTO app_meta (key, value) VALUES ('setup_steps', '') ON CONFLICT(key) DO UPDATE SET value = ''`).run();
@@ -199,13 +199,22 @@ test('account pages: the setup banner on a subpage, Dismiss in place, and the pa
   await waitReady(page);
   await expect(page.getByRole('link', { name: 'Finish setting up' })).toBeVisible();
   await page.getByRole('button', { name: 'Change password' }).click();
-  const match = page.locator('.pw-match');
-  await expect(match).toHaveText('');
+  const match = page.locator('.pw-rules li').filter({ hasText: 'Passwords match' });
+  await expect(match).toHaveCount(0);
   await page.locator('#sec-new').fill('correct horse battery');
   await page.locator('#sec-confirm').fill('correct horse');
-  await expect(match).toHaveText("Passwords don't match yet");
+  await expect(match).toContainText('Passwords match: not met');
   await page.locator('#sec-confirm').fill('correct horse battery');
-  await expect(match).toHaveText('Passwords match');
+  await expect(match).toContainText('Passwords match: met');
+  // A weak password the server refuses shows its reason as the checklist's last line, and drops it on the next edit.
+  await page.locator('#sec-current').fill('Quiet-Heron-Pours-7');
+  await page.locator('#sec-new').fill('Password1234!');
+  await page.locator('#sec-confirm').fill('Password1234!');
+  await page.getByRole('button', { name: 'Change password' }).last().click();
+  await expect(page.locator('.pw-error')).toContainText('Hard to guess');
+  await checkLayout(page);
+  await page.locator('#sec-new').fill('Password1234!x');
+  await expect(page.locator('.pw-error')).toHaveCount(0);
   await checkLayout(page);
   await page.goto(`/users/${NAME}/account/time`);
   await waitReady(page);
@@ -221,10 +230,10 @@ test('account pages: the setup banner on a subpage, Dismiss in place, and the pa
 test("jump links: a non-owner account's product link opens the leaving dialog", async ({ page }, info) => {
   const NAME = `wizgo-${info.project.name.replace('empty-', '').replace(/\W/g, '')}${info.retry}`.toLowerCase();
   await signInAsWizard(page, NAME);
-  const reader = new DatabaseSync(uiSharedDbPath('empty'), { readOnly: true });
+  const reader = new DatabaseSync(uiSharedDbPath('empty'), { readOnly: true, timeout: 5000 });
   const { id } = reader.prepare(`SELECT id FROM accounts WHERE username = ?`).get(NAME) as { id: number };
   reader.close();
-  const db = new DatabaseSync(`.ui-test/empty/users/${id}/account.db`);
+  const db = new DatabaseSync(`.ui-test/empty/users/${id}/account.db`, { timeout: 5000 });
   const href = 'https://a-rather-long-unknown-roaster-domain.example/collections/all/products/a-very-long-product-slug-that-must-wrap-on-phones';
   try {
     db.exec('PRAGMA busy_timeout = 5000');
