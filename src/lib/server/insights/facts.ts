@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { processGroup, type ProcessGroup } from '#lib/processGroups.ts';
 import { generalHardness, carbonateHardness, isZeroWater } from '#lib/water.ts';
-import { BREWER_LABEL, brewGroup, brewerKindLabel, brewerListLabel, type BrewerNoun, type BrewerType } from '#lib/insightsUrl.ts';
+import { BREWER_LABEL, brewGroup, brewerKindLabel, brewerListLabel, type BrewerNoun, type BrewerType, type BrewGroup } from '#lib/insightsUrl.ts';
 import { bcLocalTime, daysBetween } from './time';
 import { localDate as toLocalDate } from '#lib/localDate.ts';
 import type { GearValues, ToolKind } from '#lib/gear.ts';
@@ -132,6 +132,7 @@ export interface BrewFact {
   decaf: boolean;
   brewer: string | null; // full method name, e.g. "V60 - Cafec Abaca"
   brewerType: BrewerType;
+  group: BrewGroup; // brewGroup(brewerType)
   waterG: number | null; // water_amount_g; null when not entered
   ratio: number | null; // water / dose; espresso yield / dose; soup yield / dose when weighed, else water / dose
   yieldG?: number | null; // beverage_quantity > 0 (optional: test factories omit the shot facts)
@@ -264,6 +265,7 @@ export function loadFacts(db: DatabaseSync, noCost = false): { brews: BrewFact[]
       decaf: r.decaf === 1,
       brewer: r.method,
       brewerType: type,
+      group,
       waterG,
       ratio: over && dose ? over / dose : null,
       yieldG,
@@ -338,4 +340,11 @@ export function loadFacts(db: DatabaseSync, noCost = false): { brews: BrewFact[]
   }));
 
   return { brews, bags };
+}
+
+// Groups with at least one brew, most brews first; ties in filter, espresso, soup order.
+export function groupsOf(brews: readonly Pick<BrewFact, 'group'>[]): BrewGroup[] {
+  const n: Record<BrewGroup, number> = { filter: 0, espresso: 0, soup: 0 };
+  for (const b of brews) n[b.group]++;
+  return (Object.keys(n) as BrewGroup[]).filter((g) => n[g] > 0).sort((a, b) => n[b] - n[a]);
 }

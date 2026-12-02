@@ -1,3 +1,4 @@
+import { brewGroup } from '#lib/insightsUrl.ts';
 import { describe, it, expect } from 'vitest';
 import { restZ, strengthOf } from './stats';
 import { breakdown, brewingTab, emptyStat, fillGrind, trimBlank, cellOf, groupsFor, matchesCoffee, labFn, labOptions, matchesBrew, exceptOwn, ladder, HEAD_FIT, MAYBE_FIT, TIE_MARGIN, mightBe, thinOf, tieHead, pairedDeltas, ratedIn, SLICE_OF, sweetSpotsTab, verdictOf, waterTab, gearTab, ranked } from './lab';
@@ -9,7 +10,7 @@ const brew = (o: Partial<BrewFact>): BrewFact => ({
   id: ++n, coffeeId: 1, localTime: '2026-09-15T08:00', localDate: '2026-09-15', backfilled: false, dose: null, rating: null, roaster: null,
   origin: null, processGroup: 'Washed', roastLevel: null, decaf: false, brewer: null, brewerType: 'pourover', waterG: null, ratio: null,
   grind: null, dripper: null, filter: null, water: null, waterProfile: null, restDays: null, costPerBrew: null, brewTimeSeconds: null,
-  bloomSeconds: null, grinder: null, hasNote: false, brewIndex: 0, tempC: null, ...o
+  bloomSeconds: null, grinder: null, hasNote: false, brewIndex: 0, tempC: null, ...o, group: o.group ?? brewGroup(o.brewerType ?? 'pourover')
 });
 // k brews of one bag at one temp, ratings r-0.1 / r / r+0.1 cycling (non-zero SDs).
 const many = (k: number, coffeeId: number, tempC: number, r: number, o: Partial<BrewFact> = {}) =>
@@ -904,5 +905,17 @@ describe('brewingTab wait', () => {
     expect(brewingTab(rows, { ...c, all: rows }).wait).toBeNull();
     expect(brewingTab(rows, { ...c, all: rows, bags }).wait?.byWait[0]).toMatchObject({ bags: 1 });
     expect(brewingTab([], { ...c, all: [], bags }).wait).toBeNull();
+  });
+});
+
+describe('labOptions types and filters', () => {
+  it('types: two or more non-other types, BREWER_TYPES order', () => {
+    expect(labOptions([brew({ brewerType: 'pourover' })], []).types).toEqual([]);
+    expect(labOptions([brew({ brewerType: 'pourover' }), brew({ brewerType: 'other' })], []).types).toEqual([]);
+    expect(labOptions([brew({ brewerType: 'soup', group: 'soup' }), brew({ brewerType: 'pourover' })], []).types).toEqual(['pourover', 'soup']);
+  });
+  it('filters: only with filter-group brews', () => {
+    expect(labOptions([brew({ brewerType: 'espresso', group: 'espresso', filter: 'Puck paper' })], []).filters).toEqual([]);
+    expect(labOptions([brew({ filter: 'Abaca' }), brew({ brewerType: 'espresso', group: 'espresso', filter: 'Puck paper' })], []).filters).toEqual(['Abaca', 'Puck paper']);
   });
 });
