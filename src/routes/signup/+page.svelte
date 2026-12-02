@@ -2,7 +2,7 @@
   import { enhance } from '$app/forms';
   import { stay } from '#lib/stay.ts';
   import AlreadySignedUp from '#lib/components/AlreadySignedUp.svelte';
-  import PasswordMatch from '#lib/components/PasswordMatch.svelte';
+  import PasswordRules from '#lib/components/PasswordRules.svelte';
   import SetupSteps from '#lib/components/SetupSteps.svelte';
   let { data, form } = $props();
   // svelte-ignore state_referenced_locally
@@ -65,7 +65,7 @@
     <div class="form-field">
       <label for="password2">Password again</label>
       <input id="password2" name="password2" type="password" autocomplete="new-password" minlength="12" required bind:value={pw2} />
-      <PasswordMatch a={pw} b={pw2} />
+      <PasswordRules {pw} {pw2} {username} />
     </div>
   {/if}
   <button class="button" type="submit">Create account</button>

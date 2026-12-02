@@ -199,13 +199,13 @@ test('account pages: the setup banner on a subpage, Dismiss in place, and the pa
   await waitReady(page);
   await expect(page.getByRole('link', { name: 'Finish setting up' })).toBeVisible();
   await page.getByRole('button', { name: 'Change password' }).click();
-  const match = page.locator('.pw-match');
-  await expect(match).toHaveText('');
+  const match = page.locator('.pw-rules li').filter({ hasText: 'Passwords match' });
+  await expect(match).toHaveCount(0);
   await page.locator('#sec-new').fill('correct horse battery');
   await page.locator('#sec-confirm').fill('correct horse');
-  await expect(match).toHaveText("Passwords don't match yet");
+  await expect(match).toContainText('Passwords match: not met');
   await page.locator('#sec-confirm').fill('correct horse battery');
-  await expect(match).toHaveText('Passwords match');
+  await expect(match).toContainText('Passwords match: met');
   await checkLayout(page);
   await page.goto(`/users/${NAME}/account/time`);
   await waitReady(page);

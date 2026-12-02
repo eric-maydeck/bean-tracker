@@ -2,7 +2,7 @@
   import { applyAction, deserialize, enhance } from '$app/forms';
   import { onMount } from 'svelte';
   import { page } from '$app/state';
-  import PasswordMatch from '#lib/components/PasswordMatch.svelte';
+  import PasswordRules from '#lib/components/PasswordRules.svelte';
   import SetupSteps from '#lib/components/SetupSteps.svelte';
   import VisibilityControls from '#lib/components/VisibilityControls.svelte';
   import Icon from '#lib/components/Icon.svelte';
@@ -93,7 +93,7 @@
           <div class="form-field">
             <label for="confirm">Password again</label>
             <input id="confirm" name="confirm" type="password" autocomplete="new-password" minlength="12" required bind:value={pw2} />
-            <PasswordMatch a={pw} b={pw2} />
+            <PasswordRules {pw} {pw2} {username} />
           </div>
         </div>
         {@render errorLine()}

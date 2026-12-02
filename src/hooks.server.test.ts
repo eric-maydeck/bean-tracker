@@ -287,9 +287,26 @@ describe('handle: sessions', () => {
     expect((await go('/users/%E0%A4%A')).res.status).toBe(400);
   });
 
+  it('a session flagged for a password change is fenced to the security page', async () => {
+    const m = new Map<string, string>();
+    const jar = { get: (k: string) => m.get(k), set: (k: string, v: string) => void m.set(k, v), delete: () => {} };
+    const a = createAccount(getSharedDb(), { username: 'u-weak', role: 'user' });
+    startSession({ cookies: jar, request: new Request('http://localhost/'), getClientAddress: () => '1.1.1.1' } as never, a.id, 'password', false, true);
+    const sec = '/users/u-weak/account/security';
+    const r = await go('/users/u-weak/coffees', { cookies: jar });
+    expect([r.res.status, r.res.headers.get('location')]).toEqual([303, sec]);
+    expect((await go(sec, { cookies: jar })).res.status).toBe(200);
+    expect((await go(`${sec}/__data.json`, { cookies: jar })).res.status).toBe(200);
+    expect((await go(`${sec}?/setPassword`, { method: 'POST', cookies: jar })).res.status).toBe(200);
+    expect((await go(`${sec}?/removePassword`, { method: 'POST', cookies: jar })).res.status).toBe(403);
+    expect((await go('/api/me', { cookies: jar })).res.status).toBe(403);
+    expect((await go('/_app/x.js', { cookies: jar })).res.status).toBe(200);
+    expect((await go('/login?/logout', { method: 'POST', cookies: jar })).res.status).toBe(200);
+  });
+
   it('an old-format signed cookie is signed out', async () => {
     const r = await go('/help', { cookies: { get: () => '2026-12-01T00:00:00.000Z.' + 'ab'.repeat(32) } });
-    expect(r.locals).toEqual({ account: null, sessionId: null, needsTotpSetup: false, canEdit: false, canSeePrivate: false, target: null });
+    expect(r.locals).toEqual({ account: null, sessionId: null, needsTotpSetup: false, needsPasswordChange: false, canEdit: false, canSeePrivate: false, target: null });
   });
 });
 

@@ -51,6 +51,9 @@
     "vitest": "^5.1.1"
   },
   "dependencies": {
+    "@zxcvbn-ts/core": "4.3.0",
+    "@zxcvbn-ts/language-common": "4.2.0",
+    "@zxcvbn-ts/language-en": "4.1.2",
     "cannon-es": "0.20.0",
     "chart.js": "^4.6.1",
     "chartjs-plugin-datalabels": "^2.2.0",

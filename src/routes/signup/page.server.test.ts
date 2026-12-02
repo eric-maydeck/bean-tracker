@@ -10,7 +10,7 @@ import { withAccount, getDb } from '#lib/server/db.ts';
 import { setupDone } from '#lib/server/setup.ts';
 import { actions, load } from './+page.server';
 
-const GOOD = 'a-long-enough-pw';
+const GOOD = 'velvet-ostrich-quarry-tundra-9';
 const mk = (jar: Map<string, string>, url: string, fields?: Record<string, string>, locals: object = {}) => {
   const body = new FormData();
   for (const [k, v] of Object.entries(fields ?? {})) body.set(k, v);

@@ -9,6 +9,8 @@ declare global {
       sessionId: number | null;
       // owner/admin without TOTP: fenced to /account/security/totp until set up
       needsTotpSetup: boolean;
+      // signed in with a password that misses the rules: fenced to /account/security until changed
+      needsPasswordChange: boolean;
       // the /users/<name> account this request is about, null off those paths
       target: { id: number; username: string; visible: Set<Section> } | null;
       // signed in as the target account

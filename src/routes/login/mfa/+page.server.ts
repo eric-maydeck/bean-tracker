@@ -28,7 +28,7 @@ export const actions: Actions = {
     }
     if (form.get('trust') != null) event.cookies.set(TRUSTED_COOKIE, trustDevice(db, account.id), TRUST_COOKIE_OPTS);
     event.cookies.delete(MFA_COOKIE, TRUST_COOKIE_OPTS);
-    startSession(event, account.id, p.method, p.remember);
-    redirect(303, afterSignIn(account, p.method, p.redirectTo));
+    startSession(event, account.id, p.method, p.remember, !!p.weak);
+    redirect(303, afterSignIn(account, p.method, p.redirectTo, p.weak));
   }
 };

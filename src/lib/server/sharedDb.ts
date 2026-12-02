@@ -40,7 +40,8 @@ CREATE TABLE IF NOT EXISTS sessions (
   ip TEXT,
   location TEXT,
   user_agent TEXT,
-  needs_totp_setup INTEGER NOT NULL DEFAULT 0
+  needs_totp_setup INTEGER NOT NULL DEFAULT 0,
+  needs_password_change INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS sessions_account ON sessions(account_id);
 CREATE TABLE IF NOT EXISTS trusted_devices (
@@ -133,6 +134,8 @@ export function getSharedDb(): DatabaseSync {
   // dev DBs created before this column existed
   if (!db.prepare(`SELECT 1 FROM pragma_table_info('sessions') WHERE name = 'needs_totp_setup'`).get())
     db.exec(`ALTER TABLE sessions ADD COLUMN needs_totp_setup INTEGER NOT NULL DEFAULT 0`);
+  if (!db.prepare(`SELECT 1 FROM pragma_table_info('sessions') WHERE name = 'needs_password_change'`).get())
+    db.exec(`ALTER TABLE sessions ADD COLUMN needs_password_change INTEGER NOT NULL DEFAULT 0`);
   // Monthly Tavily search cap per account (tavily.ts).
   if (!db.prepare(`SELECT 1 FROM pragma_table_info('accounts') WHERE name = 'search_cap'`).get())
     db.exec(`ALTER TABLE accounts ADD COLUMN search_cap INTEGER NOT NULL DEFAULT 20`);
