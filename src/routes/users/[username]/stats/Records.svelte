@@ -1,21 +1,12 @@
 <script lang="ts" module>
-  import { BREWER_LABEL, type BrewerType } from '#lib/insightsUrl.ts';
   import type { RecordsTab } from '#lib/server/insights/records.ts';
   import type { JumpLink } from './JumpNav.svelte';
   import { RECORD_TITLE } from './chartLink';
 
   const TITLE = RECORD_TITLE;
-  function sectionList(t: RecordsTab, brewer: BrewerType | undefined) {
-    const out = t.sections.map((s) => ({ ...s, title: TITLE[s.key] }));
-    // The brewer switch lives in Brew extremes: keep the panel when a brewer has nothing here.
-    if (brewer && !out.some((s) => s.key === 'extremes')) {
-      const i = out.findIndex((s) => s.key === 'gentle');
-      out.splice(i < 0 ? out.length : i, 0, { key: 'extremes', tiles: [], title: TITLE.extremes });
-    }
-    return out;
-  }
-  export function jumpLinks(t: RecordsTab, brewer: BrewerType | undefined): JumpLink[] {
-    return sectionList(t, brewer).map((s) => [`records-${s.key}`, s.title] as const);
+  const sectionList = (t: RecordsTab) => t.sections.map((s) => ({ ...s, title: TITLE[s.key] }));
+  export function jumpLinks(t: RecordsTab): JumpLink[] {
+    return sectionList(t).map((s) => [`records-${s.key}`, s.title] as const);
   }
 </script>
 
@@ -42,9 +33,9 @@
   import CapItem from '#lib/components/CapItem.svelte';
 
   let {
-    t, wholeKeys, ratings, dial, brewer, top, topc, perPerson, allRange, compareLabel, ratingsHelp, personHelp, placeTip, choose, link: pageLink
+    t, wholeKeys, ratings, dial, top, topc, perPerson, allRange, compareLabel, ratingsHelp, personHelp, placeTip, choose, link: pageLink
   }: {
-    t: RecordsTab; wholeKeys: BrewFilterKey[]; ratings: Ratings; dial: Dial; brewer: BrewerType | undefined; top: Top | undefined; topc: Top | undefined; perPerson: boolean;
+    t: RecordsTab; wholeKeys: BrewFilterKey[]; ratings: Ratings; dial: Dial; top: Top | undefined; topc: Top | undefined; perPerson: boolean;
     allRange: boolean; compareLabel: string;
     ratingsHelp: Record<Ratings, string>; personHelp: string; placeTip: (e: ToggleEvent) => void; choose: (c: InsightsUrlState) => void; link: (href: string) => string;
   } = $props();
@@ -101,7 +92,7 @@
     return { destroy: () => { ro.disconnect(); hide(); for (const [e, f] of on) el.removeEventListener(e, f); } };
   }
 
-  let sections = $derived(sectionList(t, brewer));
+  let sections = $derived(sectionList(t));
   const emptyLine = useEmptyLine();
 </script>
 
@@ -210,20 +201,9 @@
 {#each sections as s (s.key)}
   {@const vars = rowVars(s.tiles.length)}
   <section class="chart-panel">
-    {#if s.key === 'extremes' && t.brewerTypes.length > 1}
-      <div class="chart-panel-header">
-        <HeadingAnchor id="records-{s.key}">{s.title}</HeadingAnchor>
-        <div class="tab-group tab-group-compact brewer-switch" role="group" aria-label="Brewer">
-          {#each [undefined, ...t.brewerTypes] as b (b ?? 'all')}
-            <button aria-pressed={brewer === b} onclick={() => choose({ brewer: b })}>{b ? BREWER_LABEL[b] : 'All'}</button>
-          {/each}
-        </div>
-      </div>
-    {:else}
-      <HeadingAnchor id="records-{s.key}">{s.title}</HeadingAnchor>
-    {/if}
+    <HeadingAnchor id="records-{s.key}">{s.title}</HeadingAnchor>
     {#if !s.tiles.length}
-      <p class="hl-empty">{emptyLine(`No ${brewer ? `${BREWER_LABEL[brewer].toLowerCase()} ` : ''}brews in this period.`)}</p>
+      <p class="hl-empty">{emptyLine('No brews in this period.')}</p>
     {:else}
       <div class="hl-grid record-grid">
         {#each s.tiles as r, i (r.key)}{@render tile(r, `${s.key}-${i}`, vars[i])}{/each}
@@ -259,18 +239,6 @@
      needs no room in the card: 100% would squeeze its text out of a narrow card. */
   button.hl-line {
     max-width: none;
-  }
-  .brewer-switch button {
-    margin: 0;
-    white-space: nowrap;
-  }
-  @media (max-width: 640px) {
-    .brewer-switch button {
-      min-width: 44px;
-    }
-  }
-  .chart-panel-header :global(h2) {
-    margin: 0;
   }
   /* Captions keep their lines (ui-rules 44): two, three on mid cards (3-up, 520-719px grid), four on the narrowest (360 px), top aligned, so the first
      lines sit level across a row however many a caption wraps to. */

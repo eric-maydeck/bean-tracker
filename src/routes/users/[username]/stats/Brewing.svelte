@@ -124,7 +124,7 @@
                 <BarLabels series={rows} full />
               </div>
             </div>
-            <p class="chart-note">Median settle brew per {by}{#if (k === 'dripper' || k === 'water') && s[k]}{@const word = k === 'dripper' ? route.data.brewer.filterLabel : by}{' · '}{word[0].toUpperCase() + word.slice(1)} filter not applied{/if}{#if s.dial === 'dialed'}{' · '}<span class="setting-name">Always all brews</span>{/if}</p>
+            <p class="chart-note">Median settle brew per {by}{#if (k === 'dripper' || k === 'water') && s[k === 'dripper' ? 'brewer' : k]}{@const word = k === 'dripper' ? route.data.brewer.filterLabel : by}{' · '}{word[0].toUpperCase() + word.slice(1)} filter not applied{/if}{#if s.dial === 'dialed'}{' · '}<span class="setting-name">Always all brews</span>{/if}</p>
           </section>
         {/if}
       {/each}

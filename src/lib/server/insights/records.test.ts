@@ -1,8 +1,7 @@
-import { brewGroup } from '#lib/insightsUrl.ts';
 import { describe, it, expect } from 'vitest';
 import { pick, RECORDS, recordsTab, type RecordsCtx } from './records';
 import type { BrewFact, BagFact } from './facts';
-import { lowFirst, type Ratings } from '#lib/insightsUrl.ts';
+import { brewGroup, lowFirst, type Ratings } from '#lib/insightsUrl.ts';
 import { leaderboard } from './leaderboards';
 
 const brew = (o: Partial<BrewFact>): BrewFact => ({
@@ -260,8 +259,6 @@ describe('floors and junk', () => {
     expect(ex.find((x) => x.key === 'grindFine:A4Z')!.detail).toBe('2.4.1');
     expect(ex.find((x) => x.key === 'grindCoarse:A4Z')!.detail).toBe('3.2');
   });
-  it('brewer with no brews hides extremes', () =>
-    expect(recordsTab([brew({ dose: 20 })], BAGS, { ...CTX, brewer: 'soup' }).sections.find((s) => s.key === 'extremes')).toBeUndefined());
 });
 
 describe('gentle', () => {
@@ -406,9 +403,9 @@ describe('recordsTab', () => {
       expect(tileOf(t, 'mostBrewedBag')).toMatchObject({ value: 2, holder: { label: 'Zeta' }, ties: [{ label: 'Alpha' }] });
     });
   });
-  it('brewerTypes: present all-time, in BREWER_TYPES order; sections in order, empty omitted', () => {
+  it('has no brewer switch; sections in order, empty omitted', () => {
     const t = recordsTab([brew({ brewerType: 'soup', dose: 10 }), brew({ brewerType: 'pourover', dose: 12 })], BAGS, CTX);
-    expect(t.brewerTypes).toEqual(['pourover', 'soup']);
+    expect(t).not.toHaveProperty('brewerTypes');
     expect(t.sections.map((s) => s.key)).toEqual(['volume', 'extremes']);
   });
   it('topCoffees: bags with 4+ rated brews by mean, best first', () => {
@@ -424,12 +421,6 @@ describe('recordsTab', () => {
     const later = [...b, brew({ localDate: '2026-10-01', dose: 10 })];
     expect(recordsTab(later, BAGS, { ...CTX, period: { start: '2026-08-01', end: '2026-09-01' } }).coversAll).toBe(false);
     expect(recordsTab(later, BAGS, { ...CTX, period: { start: '2026-08-01', end: '2026-10-01' } }).coversAll).toBe(true);
-  });
-  it('brewer switch limits extremes only', () => {
-    const b = [brew({ brewerType: 'soup', dose: 40 }), brew({ brewerType: 'pourover', dose: 15 })];
-    const t = recordsTab(b, BAGS, { ...CTX, brewer: 'pourover' });
-    expect(tileOf(t, 'doseHeavy')!.value).toBe(15);
-    expect(tileOf(t, 'mostBrewedBag')!.value).toBe(2);
   });
 });
 

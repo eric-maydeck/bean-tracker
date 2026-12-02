@@ -412,10 +412,6 @@ describe('/stats custom Period', () => {
     expect(run().records).toBeNull();
   });
 
-  it('drops a brewer with no brews', () => {
-    seed([[today, 15]]);
-    expect(run('?tab=records&brewer=soup').explicit.brewer).toBeUndefined();
-  });
 });
 
 describe('brewing lab tabs', () => {
@@ -706,18 +702,18 @@ describe('brew filters', () => {
     seedBrews();
     const d = run('?range=all&dripper=V60');
     expect(d.tiles.brews).toBe(6);
-    expect(d.brewFilters).toEqual({ dripper: 'V60' });
+    expect(d.brewFilters).toEqual({ brewer: 'V60' });
   });
   it('whole-bag figures ignore brew filters', () => {
     seedBrews();
-    const [u, f] = [run('?range=all'), run('?range=all&dripper=V60')];
+    const [u, f] = [run('?range=all'), run('?range=all&brewer=V60')];
     expect(f.rightNow).toEqual(u.rightNow);
     expect(f.consumption.daysToClear).toBe(u.consumption.daysToClear);
     expect(f.consumption.daysToClear).not.toBeNull();
     expect(f.tiles.spend).toBe(u.tiles.spend);
     expect(f.tiles.bagsFinished).toBe(u.tiles.bagsFinished);
     expect(f.consumption.perDay).toBeLessThan(u.consumption.perDay);
-    const [cu, cf] = [run('?range=all&tab=consumption'), run('?range=all&tab=consumption&dripper=V60')];
+    const [cu, cf] = [run('?range=all&tab=consumption'), run('?range=all&tab=consumption&brewer=V60')];
     for (const k of ['onHand', 'net', 'daysToClear'] as const) expect(cf.consumptionTab.tiles[k]).toBe(cu.consumptionTab.tiles[k]);
     expect(cf.consumptionTab.backlog).toEqual(cu.consumptionTab.backlog);
     expect(cf.consumptionTab.tiles.brewed).toBeLessThan(cu.consumptionTab.tiles.brewed);
@@ -728,15 +724,15 @@ describe('brew filters', () => {
     // Unfiltered: A's first 2 and B's first 1 are dial-in.
     expect(hidden('').hidden.brews).toBe(3);
     // V60 is A's brews 3-8: none is a dial-in brew, so none is hidden (not re-numbered from 1 on the subset).
-    expect(hidden('&dripper=V60').hidden.brews).toBe(0);
-    expect(hidden('&dripper=V60').tiles.rated).toBe(6);
+    expect(hidden('&brewer=V60').hidden.brews).toBe(0);
+    expect(hidden('&brewer=V60').tiles.rated).toBe(6);
     // Origami keeps A's first 2 and B's first as dial-in.
-    expect(hidden('&dripper=Origami').hidden.brews).toBe(3);
-    expect(hidden('&dripper=Origami').tiles.rated).toBe(5);
+    expect(hidden('&brewer=Origami').hidden.brews).toBe(3);
+    expect(hidden('&brewer=Origami').tiles.rated).toBe(5);
   });
   it('every leaderboard applies every brew filter, its own dimension included', () => {
     seedBrews();
-    const d = run('?range=all&tab=leaderboards&rank=brews&dripper=V60&water=W1');
+    const d = run('?range=all&tab=leaderboards&rank=brews&brewer=V60&water=W1');
     const counts = (rows: { label: string; value: number }[]) => Object.fromEntries(rows.map((r) => [r.label, r.value]));
     expect(counts(d.boards.dripper)).toEqual({ V60: 6 });
     expect(counts(d.boards.water)).toEqual({ W1: 6 });
@@ -744,18 +740,18 @@ describe('brew filters', () => {
   });
   it('filters not offered on this tab do nothing', () => {
     seedBrews();
-    const g = run('?tab=spend&dripper=V60');
+    const g = run('?tab=spend&brewer=V60');
     expect(g.brewFilters).toEqual({});
-    expect(g.explicit.dripper).toBe('V60');
+    expect(g.explicit.brewer).toBe('V60');
   });
   it('gear filters narrow the tabs that gained them', () => {
     seedBrews();
     const matching = (q: string) => run(`?range=all&ratings=all&dial=all&tab=sweetspots${q}`).sweetSpots.matching.brews;
-    expect(matching('&dripper=V60')).toBeLessThan(matching(''));
+    expect(matching('&brewer=V60')).toBeLessThan(matching(''));
     const brews = (tab: string, q: string) => run(`?range=all&tab=${tab}${q}`).milestones.totals.find((x: { key: string }) => x.key === 'brews').value;
-    expect(brews('milestones', '&dripper=V60')).toBe(6);
+    expect(brews('milestones', '&brewer=V60')).toBe(6);
     expect(run('?range=all&tab=milestones').milestones.totals.find((x: { key: string }) => x.key === 'brews').value).toBe(14);
-    expect(run('?range=all&tab=gear&dripper=V60').brewFilters).toEqual({ dripper: 'V60' });
+    expect(run('?range=all&tab=gear&brewer=V60').brewFilters).toEqual({ brewer: 'V60' });
   });
   it('grinder is a brew filter by slug, applied by name', () => {
     seedBrews();
@@ -770,15 +766,15 @@ describe('brew filters', () => {
   });
   it('a brew filter that empties the period', () => {
     seedBrews();
-    expect(run('?dripper=Nope').explicit.dripper).toBeUndefined();
-    const w = `?range=${A(0)}..${A(1)}&dripper=V60`; // only A's two Origami brews
+    expect(run('?brewer=Nope').explicit.brewer).toBeUndefined();
+    const w = `?range=${A(0)}..${A(1)}&brewer=V60`; // only A's two Origami brews
     const d = run(w);
     expect(d.tiles).toMatchObject({ brews: 0, avgRating: null });
     for (const tab of ['overview', 'consumption', 'records', 'insights']) expect(JSON.stringify(run(`${w}&tab=${tab}`))).not.toMatch(/NaN/);
   });
   it('brew options come from unfiltered data', () => {
     seedBrews();
-    expect(run('?dripper=V60').brewOptions.drippers).toEqual(['Origami', 'V60']);
+    expect(run('?brewer=V60').brewOptions.drippers).toEqual(['Origami', 'V60']);
   });
 
   it('old gear showcase addresses redirect (308) to /gear with only its params; other tabs and a bare gear tab stay', () => {
@@ -850,13 +846,38 @@ describe('brew filters', () => {
     expect(run().brewer.filterLabel).toBe('Dripper');
     m.run('bw2', 'Harbor Twin - Basket', 'ESPRESSO', today);
     db.prepare(`UPDATE beanconqueror_brews SET preparation_id = 'bw2' WHERE bc_created_at LIKE '%02T%'`).run();
-    const d = run('?tab=overview&dripper=V60');
+    const d = run('?tab=overview&brewer=V60');
     expect(d.brewer.filterLabel).toBe('Brewing device'); // the filter's own word stays the account's while you pick
     expect(d.brewer.label).toBe('Dripper'); // only V60 brews are left
     expect(d.brewer.byName['Harbor Twin']).toBe('Machine');
-    expect(run('?tab=overview&dripper=Harbor%20Twin').brewer.label).toBe('Machine');
+    expect(run('?tab=overview&brewer=Harbor%20Twin').brewer.label).toBe('Machine');
     expect(run('?tab=overview').brewer.label).toBe('Brewing device');
     db.exec("UPDATE beanconqueror_brews SET preparation_id = NULL; DELETE FROM beanconqueror_methods WHERE id LIKE 'bw%'");
+  });
+
+  describe('brew type', () => {
+    // V60 POUR OVER + Harbor Twin ESPRESSO, one brew each
+    const seedTypes = () => {
+      seed([['2020-05-01', 15], ['2020-05-02', 15]]);
+      const db = getDb();
+      db.exec("DELETE FROM beanconqueror_methods WHERE id LIKE 'bw%'");
+      const m = db.prepare(`INSERT INTO beanconqueror_methods (id, name, preparation_style, imported_at) VALUES (?, ?, ?, ?)`);
+      m.run('bw1', 'V60 - Cafec', 'POUR OVER', today);
+      m.run('bw2', 'Harbor Twin - Basket', 'ESPRESSO', today);
+      db.prepare(`UPDATE beanconqueror_brews SET preparation_id = 'bw1'`).run();
+      db.prepare(`UPDATE beanconqueror_brews SET preparation_id = 'bw2' WHERE bc_created_at LIKE '%02T%'`).run();
+    };
+    it("Records' old brewer=<type> link: type= when the person has it, else dropped", () => {
+      seedTypes();
+      expect(run('?tab=records&brewer=espresso').explicit).toMatchObject({ type: 'espresso', brewer: undefined });
+      expect(run('?tab=records&brewer=soup').explicit).toMatchObject({ type: undefined, brewer: undefined });
+    });
+    it('type= narrows the whole tab; options need two types', () => {
+      seedTypes();
+      expect(run('?range=all&type=espresso').tiles.brews).toBe(1);
+      expect(run('?range=all&type=espresso').brewFilters).toEqual({ type: 'espresso' });
+      expect(run().brewOptions.types).toEqual(['pourover', 'espresso']);
+    });
   });
 });
 

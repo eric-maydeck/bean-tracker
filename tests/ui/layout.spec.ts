@@ -3033,7 +3033,7 @@ export const STATES: State[] = [
       await expect.poll(async () => { const v = await y(); const same = v === last; last = v; return same; }).toBe(true);
       const y0 = await y();
       await page.getByRole('group', { name: 'Brewing device' }).locator('button[aria-pressed="false"]:not([aria-haspopup])').first().evaluate((b: HTMLElement) => b.click()); // no scroll-into-view
-      await expect(page).toHaveURL(/dripper=.*#start-here$/);
+      await expect(page).toHaveURL(/brewer=.*#start-here$/);
       await expect(page.locator('#start-here')).toBeVisible();
       expect(Math.abs((await y()) - y0)).toBeLessThanOrEqual(2);
       expect(Math.abs(await top())).toBeGreaterThan(100);
@@ -3047,14 +3047,14 @@ export const STATES: State[] = [
       let done = false;
       for (const name of names) {
         await group('Brewing device').getByRole('button', { name, exact: true }).click();
-        await expect(page).toHaveURL(new RegExp(`dripper=${encodeURIComponent(name).replace(/%20/g, '(\\+|%20)')}`));
+        await expect(page).toHaveURL(new RegExp(`brewer=${encodeURIComponent(name).replace(/%20/g, '(\\+|%20)')}`));
         const chip = group('Filter').locator('button[aria-pressed="false"]:not([aria-haspopup])').first();
         const other = group('Filter').locator('button[aria-haspopup]');
         if (await chip.count()) await chip.click();
         else if (await other.count()) { await other.click(); await page.getByRole('menuitem').first().click(); }
         else continue;
         await expect(page).toHaveURL(/filter=/);
-        await expect(page).toHaveURL(new RegExp(`dripper=${encodeURIComponent(name).replace(/%20/g, '(\\+|%20)')}`));
+        await expect(page).toHaveURL(new RegExp(`brewer=${encodeURIComponent(name).replace(/%20/g, '(\\+|%20)')}`));
         await expect(group('Brewing device').getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'true');
         done = true;
         break;
@@ -8313,7 +8313,7 @@ export const STATES: State[] = [
         await expect(sec.locator('.chart-note')).not.toContainText('filter not applied');
       }
     } },
-  { name: 'insights-settle-own-axis', viewports: 'two', path: () => u('/stats?tab=brewing&range=all&dripper=V60'),
+  { name: 'insights-settle-own-axis', viewports: 'two', path: () => u('/stats?tab=brewing&range=all&brewer=V60'),
     act: async (page) => {
       const sec = page.locator('[data-section="brewing-settle-dripper"]');
       await expect(sec).toBeVisible();
@@ -9386,7 +9386,24 @@ export const STATES: State[] = [
       expect(await gap()).toBeLessThanOrEqual(16);
     } },
   { name: 'insights-records-soup', viewports: 'two', path: () => u('/stats?tab=records&brewer=soup'),
-    act: async (page) => expect(page.getByRole('button', { name: 'Soup', pressed: true })).toBeVisible() },
+    act: async (page) => {
+      await expect(page.locator('.filter-chip-label', { hasText: 'Soup' })).toBeVisible();
+      await expect(page.locator('.brewer-switch')).toHaveCount(0);
+    } },
+  { name: 'insights-brew-type', viewports: 'two', path: () => u('/stats?type=soup'),
+    act: async (page) => {
+      await expect(page.locator('.filter-chip-label', { hasText: 'Soup' })).toBeVisible();
+      await page.locator('.filters-button').click();
+      const dlg = page.getByRole('dialog', { name: 'Filters' });
+      const sel = dlg.getByLabel('Brew type', { exact: true });
+      await expect(sel).toBeVisible();
+      await expect(sel.locator('option', { hasText: 'Soup' })).toHaveCount(1);
+      await expect(sel.locator('option', { hasText: 'Pour-over' })).toHaveCount(1);
+      await expect(sel.locator('option', { hasText: 'Other' })).toHaveCount(0);
+      await sel.selectOption('');
+      await dlg.getByRole('button', { name: 'Apply' }).click();
+      await expect(page).not.toHaveURL(/type=/);
+    } },
   { name: 'insights-records-compare', path: () => u('/stats?tab=records&range=1w&compare=1') },
   { name: 'insights-records-all-ratings', viewports: 'two', path: () => u('/stats?tab=records&ratings=all'),
     act: async (page) => {
@@ -10451,7 +10468,7 @@ export const STATES: State[] = [
       expect(box.y + box.height).toBeLessThanOrEqual(page.viewportSize()!.height);
       expect(await dlg.evaluate((d) => d.scrollHeight - d.clientHeight)).toBeLessThanOrEqual(1);
       await dlg.getByRole('button', { name: 'Apply' }).click();
-      await expect(page).toHaveURL(/dripper=V60/);
+      await expect(page).toHaveURL(/brewer=V60/);
       await expect(page).toHaveURL(/brewDose=15/);
     } },
   { name: 'insights-brew-dialog-gear', viewports: 'two', path: () => u('/stats?tab=gear'),
@@ -10467,17 +10484,17 @@ export const STATES: State[] = [
       const dlg = page.getByRole('dialog', { name: 'Filters' });
       await dlg.getByLabel('Brewing device', { exact: true }).selectOption('V60');
       await dlg.getByRole('button', { name: 'Apply' }).click();
-      await expect(page).toHaveURL(/dripper=V60/);
+      await expect(page).toHaveURL(/brewer=V60/);
       await expect(page.locator('.coffee-chips .filter-chip')).toHaveCount(1);
       await page.locator('.filters-button').click();
       await dlg.getByLabel('Brewing device', { exact: true }).selectOption('');
       await dlg.getByRole('button', { name: 'Apply' }).click();
-      await expect(page).not.toHaveURL(/dripper=/);
+      await expect(page).not.toHaveURL(/brewer=/);
       await expect(page.locator('.coffee-chips .filter-chip')).toHaveCount(0);
       await page.waitForTimeout(500);
-      await expect(page).not.toHaveURL(/dripper=/);
+      await expect(page).not.toHaveURL(/brewer=/);
     } },
-  { name: 'insights-brew-chips-muted', path: () => u('/stats?tab=habits&dripper=V60&water=Lab%20Water%20A'),
+  { name: 'insights-brew-chips-muted', path: () => u('/stats?tab=habits&brewer=V60&water=Lab%20Water%20A'),
     act: async (page) => {
       const chips = page.locator('.coffee-chips .filter-chip');
       await expect(chips).toHaveCount(2);
@@ -10490,23 +10507,23 @@ export const STATES: State[] = [
       await expect(page.getByRole('dialog', { name: 'Filters' })).toBeHidden();
       await expectChipsFit(page);
       await page.getByRole('button', { name: 'Remove filter: V60' }).click();
-      await expect(page).not.toHaveURL(/dripper=/);
+      await expect(page).not.toHaveURL(/brewer=/);
       await expect(page).toHaveURL(/water=Lab(%20|\+)Water(%20|\+)A/);
     } },
-  { name: 'insights-brew-clear', viewports: 'two', path: () => u('/stats?dripper=V60&process=Washed'),
+  { name: 'insights-brew-clear', viewports: 'two', path: () => u('/stats?brewer=V60&process=Washed'),
     act: async (page) => {
       await expect(page.locator('.coffee-chips .filter-chip')).toHaveCount(2);
       await page.getByRole('button', { name: 'Clear all' }).click();
       await expect(page).toHaveURL(/\/stats$/);
     } },
-  { name: 'insights-brew-remembered', viewports: 'two', path: () => u('/stats?tab=gear&dripper=V60'),
+  { name: 'insights-brew-remembered', viewports: 'two', path: () => u('/stats?tab=gear&brewer=V60'),
     act: async (page) => {
       await gotoReady(page, u('/coffees'));
       await gotoReady(page, u('/stats'));
-      await expect(page).toHaveURL(/dripper=V60/);
+      await expect(page).toHaveURL(/brewer=V60/);
     } },
   // Whole-bag notes (Part 1, Task 6): one .chart-note per panel of whole-bag figures, none on brew-level panels.
-  { name: 'insights-brew-overview', path: () => u('/stats?dripper=V60'),
+  { name: 'insights-brew-overview', path: () => u('/stats?brewer=V60'),
     act: async (page) => {
       const note = (t: RegExp) => page.locator('.chart-panel', { has: page.getByRole('heading', { name: t }) }).locator('.chart-note');
       await expect(note(/^Totals$/)).toHaveText("Spend and Bags finished count whole bags: the brewing device filter doesn't apply.");
@@ -10516,12 +10533,12 @@ export const STATES: State[] = [
       await expect(note(/^Averages$/)).toHaveCount(0);
       await expect(page.locator('.chart-panel.recent .chart-note')).toHaveText("Whole bags: the brewing device filter doesn't apply.");
     } },
-  { name: 'insights-brew-leaderboards-spend', path: () => u('/stats?tab=leaderboards&rank=spend&dripper=V60'),
+  { name: 'insights-brew-leaderboards-spend', path: () => u('/stats?tab=leaderboards&rank=spend&brewer=V60'),
     act: async (page) => {
       await expect(page.locator('.chart-note', { hasText: "Whole bags: the brewing device filter doesn't apply." })).toHaveCount(1);
       await expectEmptyGearCards(page);
     } },
-  { name: 'insights-brew-leaderboards', viewports: 'two', path: () => u('/stats?tab=leaderboards&dripper=V60'),
+  { name: 'insights-brew-leaderboards', viewports: 'two', path: () => u('/stats?tab=leaderboards&brewer=V60'),
     act: async (page) => {
       // Every board applies every filter, its own included: the Drippers board lists only V60.
       const board = page.locator('[data-board="dripper"]');
@@ -10531,7 +10548,7 @@ export const STATES: State[] = [
     } },
   { name: 'insights-brew-habits', viewports: 'two', path: () => u('/stats?tab=habits&brewDose=15'),
     act: async (page) => { await expect(page.locator('.chart-note', { hasText: 'whole bags' })).toHaveCount(0); } },
-  { name: 'insights-brew-consumption', path: () => u('/stats?tab=consumption&dripper=V60'),
+  { name: 'insights-brew-consumption', path: () => u('/stats?tab=consumption&brewer=V60'),
     act: async (page) => {
       const notes = page.locator('.chart-note', { hasText: "the brewing device filter doesn't apply" });
       await expect(notes.first()).toBeVisible();
@@ -10541,33 +10558,33 @@ export const STATES: State[] = [
       await expect(page.locator('.chart-panel', { has: page.getByRole('heading', { name: 'Brewed over time' }) }).locator('.chart-note')).toHaveCount(1);
       await expect(notes).toHaveCount(4);
     } },
-  { name: 'insights-brew-records', path: () => u('/stats?tab=records&dripper=V60'),
+  { name: 'insights-brew-records', path: () => u('/stats?tab=records&brewer=V60'),
     act: async (page) => {
       const notes = page.locator('.chart-note', { hasText: 'count whole bags' });
       expect(await notes.count()).toBeGreaterThan(0);
       await expect(page.locator('.chart-panel', { has: page.getByRole('heading', { name: 'Volume' }) }).locator('.chart-note', { hasText: 'whole bags' })).toHaveCount(0);
     } },
-  { name: 'insights-brew-insights', path: () => u('/stats?tab=insights&dripper=V60'),
+  { name: 'insights-brew-insights', path: () => u('/stats?tab=insights&brewer=V60'),
     act: async (page) => {
       const notes = page.locator('.chart-note', { hasText: "whole bags: the brewing device filter doesn't apply." });
       expect(await notes.count()).toBeGreaterThan(0);
     } },
   { name: 'insights-brew-brewing', viewports: 'two', path: () => u('/stats?tab=brewing&water=Lab%20Water%20A'),
     act: async (page) => { await expect(page.locator('.chart-note', { hasText: 'whole bags' })).toHaveCount(0); } },
-  { name: 'insights-brew-water', viewports: 'two', path: () => u('/stats?tab=water&dripper=V60'),
+  { name: 'insights-brew-water', viewports: 'two', path: () => u('/stats?tab=water&brewer=V60'),
     act: async (page) => { await expect(page.locator('.chart-note', { hasText: 'whole bags' })).toHaveCount(0); } },
   { name: 'insights-brew-gear', viewports: 'two', path: () => u('/stats?tab=gear&brewTemp=93'),
     act: async (page) => { await expect(page.locator('.chart-note', { hasText: 'whole bags' })).toHaveCount(0); } },
   // A tile or section link keeps the brew filter; a /coffees link doesn't.
-  { name: 'insights-brew-link-carries', viewports: 'two', path: () => u('/stats?dripper=V60'),
+  { name: 'insights-brew-link-carries', viewports: 'two', path: () => u('/stats?brewer=V60'),
     act: async (page) => {
       // Rail tab links (?tab=…) and finding links (/stats?…) carry the filter.
       const hrefs = await page.locator('a[href^="?"], a[href^="/users/tester/stats"]').evaluateAll((as) => as.map((a) => a.getAttribute('href') ?? ''));
       expect(hrefs.length).toBeGreaterThan(0);
-      expect(hrefs.some((h) => h.includes('dripper=V60'))).toBe(true);
+      expect(hrefs.some((h) => h.includes('brewer=V60'))).toBe(true);
       const coffees = await page.locator('a[href^="/users/tester/coffees?"]').evaluateAll((as) => as.map((a) => a.getAttribute('href') ?? ''));
       expect(coffees.length).toBeGreaterThan(0);
-      expect(coffees.every((h) => !h.includes('dripper='))).toBe(true);
+      expect(coffees.every((h) => !h.includes('brewer='))).toBe(true);
     } },
   { name: 'insights-coffees-chips', viewports: 'two', path: () => u('/stats?tab=brewing&process=Washed&origin=Ethiopia&caffeine=all'),
     act: async (page) => {

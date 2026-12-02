@@ -1,5 +1,5 @@
-import { brewGroup } from '#lib/insightsUrl.ts';
 import { describe, it, expect } from 'vitest';
+import { brewGroup } from '#lib/insightsUrl.ts';
 import { LADDERS, thresholds, crossed, nextThreshold, brewDayThresholds, brewDayTitle, countEvents, streakEvents, firstEvents, bestEvents, gearEvents, anniversaryEvents, milestonesTab } from './milestones';
 import { periodBounds } from './time';
 import type { BrewFact, BagFact } from './facts';

@@ -1,5 +1,5 @@
-import { brewGroup } from '#lib/insightsUrl.ts';
 import { describe, it, expect } from 'vitest';
+import { brewGroup } from '#lib/insightsUrl.ts';
 import { recent } from './overview';
 import { cutNote } from './recentTips';
 import type { BagFact, BrewFact } from './facts';

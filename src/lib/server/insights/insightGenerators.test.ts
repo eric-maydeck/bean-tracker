@@ -1084,7 +1084,7 @@ describe('dialinBy: dripper', () => {
   });
   it('ignores the dripper filter', () => {
     const a = gen('dialinBy:dripper', all, gb, { allBrews: all })!;
-    const b = gen('dialinBy:dripper', all, gb, { allBrews: all, brewFilters: { dripper: 'V60' } })!;
+    const b = gen('dialinBy:dripper', all, gb, { allBrews: all, brewFilters: { brewer: 'V60' } })!;
     expect(b.headline).toBe(a.headline);
   });
 });
@@ -1097,10 +1097,10 @@ describe('rescuedBags under a brew filter', () => {
   const gb = [1, 2, 3, 4].map((id) => bag({ id }));
   const v60 = whole.filter((b) => b.dripper === 'V60');
   it('skips bags whose first two brews were filtered out', () =>
-    expect(gen('rescuedBags', v60, gb, { allBrews: v60, wholeBrews: whole, brewFilters: { dripper: 'V60' } })).toBeNull());
+    expect(gen('rescuedBags', v60, gb, { allBrews: v60, wholeBrews: whole, brewFilters: { brewer: 'V60' } })).toBeNull());
   it('still counts a bag whose first two brews match', () => {
     const own = [1, 2, 3].flatMap((id) => mk(id, [5, 5.5, 8.5, 9, 9]).map((b) => ({ ...b, dripper: 'V60' })));
-    expect(gen('rescuedBags', own, gb, { allBrews: own, wholeBrews: own, brewFilters: { dripper: 'V60' } })?.headline).toBe('3 bags rescued after a rough start');
+    expect(gen('rescuedBags', own, gb, { allBrews: own, wholeBrews: own, brewFilters: { brewer: 'V60' } })?.headline).toBe('3 bags rescued after a rough start');
   });
 });
 

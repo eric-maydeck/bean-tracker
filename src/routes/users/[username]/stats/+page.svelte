@@ -95,7 +95,7 @@
 
   // Brew filters: one select each, on the tabs that use them (BREW_FILTERS_ON); a chip for every one set, any tab.
   const BREW_OPTIONS = $derived({
-    dripper: data.brewOptions.drippers, filter: data.brewOptions.filters, water: data.brewOptions.waters,
+    type: data.brewOptions.types, brewer: data.brewOptions.drippers, filter: data.brewOptions.filters, water: data.brewOptions.waters,
     brewDose: data.brewOptions.doses, brewTemp: data.brewOptions.temps,
     grinder: data.brewOptions.grinders.length > 1 ? data.brewOptions.grinders.map((g) => g.slug) : [] // one grinder: nothing to pick
   });
@@ -570,7 +570,7 @@
     if (s.tab === 'habits' && data.habits) return habitsLinks(data.habits);
     if (s.tab === 'consumption' && data.consumptionTab) return consumptionLinks(data.consumptionTab, s.trend);
     if (s.tab === 'sweetspots' && data.sweetSpots && data.lab) return [];
-    if (s.tab === 'records' && data.records) return recordsLinks(data.records, s.brewer);
+    if (s.tab === 'records' && data.records) return recordsLinks(data.records);
     if (s.tab === 'milestones' && data.milestones) return [];
     if (s.tab === 'insights' && data.insights) return insightsLinks(data.insights);
     if (s.tab === 'brewing' && data.brewing && data.lab) return brewingLinks(data.brewing, data.brewer.label.toLowerCase());
@@ -925,7 +925,6 @@
     t={data.records}
     ratings={s.ratings}
     dial={s.dial}
-    brewer={s.brewer}
     top={s.top}
     topc={s.topc}
     perPerson={perPersonOn}

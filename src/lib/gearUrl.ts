@@ -41,7 +41,7 @@ export function gearRedirect(url: URL): string | null {
   return q ? `${R.gear}?${q}` : R.gear;
 }
 
-// A gear card's link to its stats: the Overview filtered to it (dripper and filter by name, grinder by slug: the key minus "grinder-").
+// A gear card's link to its stats: the Overview filtered to it (brewer and filter by name, grinder by slug: the key minus "grinder-").
 export function statsLink(t: { kind: GearKind; key: string; name: string }): string {
-  return `${R.stats}?${new URLSearchParams({ [t.kind]: t.kind === 'grinder' ? t.key.replace(/^grinder-/, '') : t.name })}`;
+  return `${R.stats}?${new URLSearchParams({ [t.kind === 'dripper' ? 'brewer' : t.kind]: t.kind === 'grinder' ? t.key.replace(/^grinder-/, '') : t.name })}`;
 }

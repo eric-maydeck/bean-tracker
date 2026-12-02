@@ -4,7 +4,7 @@ import {
   lowFirst,
   parseInsightsUrl, insightsParams, boardAvg, EXACT_PARAM, resetInsights, withDefaults, DEFAULTS, compareOptions, isCustom, keepCompare, customRange,
   BREW_FILTERS_ON, activeBrewFilters, wholeNote,
-  parsePeople, parseRange, pickNumber, BOARDS, BAG_BOARDS, BYS, windowLabel, periodLabel, compareLabel, coffeeNote, emptyLine, type BrewerType, BREWER_TYPES, type LabValues, TABS, TAB_GROUPS, ratingsMenuOn, hiddenNote, phoneWords, withPageWide, parseLikeView, statsTabHref, boardNoun, brewerKindLabel, brewerListLabel, brewerPlural
+  parsePeople, parseRange, pickNumber, BOARDS, BAG_BOARDS, BYS, windowLabel, periodLabel, compareLabel, coffeeNote, emptyLine, type BrewerType, BREWER_TYPES, NO_LAB, brewFilterLabel, brewFilterText, type LabValues, TABS, TAB_GROUPS, ratingsMenuOn, hiddenNote, phoneWords, withPageWide, parseLikeView, statsTabHref, boardNoun, brewerKindLabel, brewerListLabel, brewerPlural
 } from './insightsUrl';
 import type { Filter } from '#lib/coffeeFilters.ts';
 import { compareFits } from '#lib/server/insights/time.ts';
@@ -487,17 +487,15 @@ describe('sticky tab choices and reset', () => {
 });
 
 describe('highlights params', () => {
-  const parse = (q: string, types: readonly BrewerType[] = ['pourover', 'soup']) =>
-    parseInsightsUrl(new URLSearchParams(q), [2026], [2026], () => false, 1, () => true, '2026-10-11', types);
+  const parse = (q: string) => parseInsightsUrl(new URLSearchParams(q), [2026], [2026], () => false, 1, () => true, '2026-10-11', { ...NO_LAB, types: ['pourover', 'soup'] });
   it('reads the new tabs', () => {
     expect(parse('tab=records').tab).toBe('records');
     expect(parse('tab=Milestones').tab).toBe('milestones');
   });
-  it('brewer: only types present in the data', () => {
-    expect(parse('brewer=soup').brewer).toBe('soup');
-    expect(parse('brewer=espresso').brewer).toBeUndefined();
-    expect(parse('brewer=batch', [...BREWER_TYPES]).brewer).toBe('batch');
-    expect(parse('brewer=nonsense').brewer).toBeUndefined();
+  it('type: only types the person has', () => {
+    expect(parse('type=soup').type).toBe('soup');
+    expect(parse('type=espresso').type).toBeUndefined();
+    expect(parse('type=nonsense').type).toBeUndefined();
   });
   it('kinds: comma list, allowed order, junk dropped', () => {
     expect(parse('kinds=bests,Firsts,junk').kinds).toEqual(['firsts', 'bests']);
@@ -518,14 +516,14 @@ describe('highlights params', () => {
     expect(insightsParams({ views: {} }).toString()).toBe('');
   });
   it('round-trips and omits defaults', () => {
-    const s = parse('tab=records&brewer=soup&kinds=firsts,bests');
-    expect(insightsParams(s).toString()).toBe('tab=records&brewer=soup&kinds=firsts%2Cbests');
+    const s = parse('tab=records&type=soup&kinds=firsts,bests');
+    expect(insightsParams(s).toString()).toBe('tab=records&kinds=firsts%2Cbests&type=soup');
     expect(insightsParams(parse('')).toString()).toBe('');
   });
   it('reset clears dial and the coffees filter (caffeine too), keeps a non-default tab', () =>
     expect(resetInsights(parse('tab=brewing&dial=all&range=1w&caffeine=all&roast=light'))).toEqual({ tab: 'brewing' }));
   it('reset keeps the tab only', () =>
-    expect(resetInsights(parse('tab=records&brewer=soup&caffeine=decaf&top=20'))).toEqual({ tab: 'records' }));
+    expect(resetInsights(parse('tab=records&type=soup&caffeine=decaf&top=20'))).toEqual({ tab: 'records' }));
   it('caffeine: absent = Default; caffeinated, decaf and all explicit, old caf and junk drop, sticky across tabs', () => {
     expect(parse('').caffeine).toBeUndefined();
     expect(parse('caffeine=Decaf').caffeine).toBe('decaf');
@@ -603,8 +601,8 @@ describe('insights params', () => {
 describe('brewing lab params', () => {
   const LAB: LabValues = { bags: ['2026-sey-kiambu', '2025-old-bag'], roasts: ['Light', 'Ultralight'], processes: ['Natural', 'Washed'],
     origins: ['Kenya'], roasters: ['Sey', 'Moonwake'], grinders: ['a4z-femobook', 'zp6-1zpresso'],
-    drippers: [], filters: [], waters: [], doses: [], temps: [] };
-  const parse = (q: string) => parseInsightsUrl(new URLSearchParams(q), [2026], [2026], () => false, 1, () => true, '2026-10-12', BREWER_TYPES, LAB);
+    drippers: [], filters: [], waters: [], doses: [], temps: [], types: [] };
+  const parse = (q: string) => parseInsightsUrl(new URLSearchParams(q), [2026], [2026], () => false, 1, () => true, '2026-10-12', LAB);
   it('reads the four tabs', () => {
     for (const t of ['sweetspots', 'brewing', 'water', 'gear']) expect(parse(`tab=${t.toUpperCase()}`).tab).toBe(t);
   });
@@ -857,30 +855,30 @@ describe('parseLikeView (coffee page Vs like coffees)', () => {
 
 describe('brew filters', () => {
   const lab: LabValues = { bags: [], roasts: [], processes: [], origins: [], roasters: [], grinders: [],
-    drippers: ['V60', 'Origami'], filters: ['Cafec Abaca'], waters: ['Lotus 900'], doses: ['15', '18'], temps: ['93'] };
-  const p = (q: string) => parseInsightsUrl(new URLSearchParams(q), YEARS, [], undefined, 2, undefined, '2026-06-01', BREWER_TYPES, lab);
+    drippers: ['V60', 'Origami'], filters: ['Cafec Abaca'], waters: ['Lotus 900'], doses: ['15', '18'], temps: ['93'], types: [] };
+  const p = (q: string) => parseInsightsUrl(new URLSearchParams(q), YEARS, [], undefined, 2, undefined, '2026-06-01', lab);
   it('brew params: case-insensitive', () => {
-    const s = p('dripper=v60&filter=CAFEC%20ABACA&water=lotus%20900&brewDose=18&brewTemp=93');
-    expect(s).toMatchObject({ dripper: 'V60', filter: 'Cafec Abaca', water: 'Lotus 900', brewDose: '18', brewTemp: '93' });
+    const s = p('brewer=v60&filter=CAFEC%20ABACA&water=lotus%20900&brewDose=18&brewTemp=93');
+    expect(s).toMatchObject({ brewer: 'V60', filter: 'Cafec Abaca', water: 'Lotus 900', brewDose: '18', brewTemp: '93' });
   });
   it('brew params: unknown values drop', () => {
-    const s = p('water=Mars&brewDose=99&brewTemp=hot&dripper=');
-    for (const k of ['dripper', 'filter', 'water', 'brewDose', 'brewTemp'] as const) expect(s[k]).toBeUndefined();
+    const s = p('water=Mars&brewDose=99&brewTemp=hot&brewer=');
+    for (const k of ['brewer', 'filter', 'water', 'brewDose', 'brewTemp'] as const) expect(s[k]).toBeUndefined();
   });
   it('brew params round-trip', () => {
-    const q = 'dripper=V60&filter=Cafec+Abaca&water=Lotus+900&brewDose=18&brewTemp=93';
+    const q = 'brewer=V60&filter=Cafec+Abaca&water=Lotus+900&brewDose=18&brewTemp=93';
     const out = insightsParams(p(q));
     for (const [k, v] of new URLSearchParams(q)) expect(out.get(k)).toBe(v);
     expect(insightsParams({}).toString()).toBe('');
   });
   it("dose keeps What-if's meaning", () => expect(p('dose=12&brewDose=15')).toMatchObject({ dose: 12, brewDose: '15' }));
   it('withPageWide carries brew filters to /stats links, not /coffees', () => {
-    expect(withPageWide('/stats?tab=gear', { dripper: 'V60' })).toContain('dripper=V60');
-    expect(withPageWide('/coffees?view=list', { dripper: 'V60' })).not.toContain('dripper');
+    expect(withPageWide('/stats?tab=gear', { brewer: 'V60' })).toContain('brewer=V60');
+    expect(withPageWide('/coffees?view=list', { brewer: 'V60' })).not.toContain('brewer');
   });
   it('BREW_FILTERS_ON covers every tab', () => {
     expect(Object.keys(BREW_FILTERS_ON).sort()).toEqual([...TABS].sort());
-    const gear = ['dripper', 'filter', 'grinder'];
+    const gear = ['type', 'brewer', 'filter', 'grinder'];
     for (const x of ['milestones', 'sweetspots'] as const) expect(BREW_FILTERS_ON[x]).toEqual(gear);
     for (const x of ['onhand', 'spend', 'recaps'] as const) expect(BREW_FILTERS_ON[x]).toEqual([]);
     expect(BREW_FILTERS_ON.brewing).toEqual([...gear, 'water']);
@@ -889,23 +887,60 @@ describe('brew filters', () => {
     expect(BREW_FILTERS_ON.records).toEqual([...gear, 'water', 'brewDose']);
     expect(BREW_FILTERS_ON.habits).toEqual([...gear, 'brewDose']);
     expect(BREW_FILTERS_ON.consumption).toEqual([...gear, 'brewDose']);
-    for (const t of ['overview', 'leaderboards', 'insights', 'gear'] as const) expect(BREW_FILTERS_ON[t]).toHaveLength(6);
+    for (const t of ['overview', 'leaderboards', 'insights', 'gear'] as const) expect(BREW_FILTERS_ON[t]).toHaveLength(7);
   });
   it('activeBrewFilters keeps only offered ones', () =>
-    expect(activeBrewFilters(withDefaults({ tab: 'spend', dripper: 'V60', grinder: 'zp6' }))).toEqual({}));
+    expect(activeBrewFilters(withDefaults({ tab: 'spend', brewer: 'V60', grinder: 'zp6' }))).toEqual({}));
   it('grinder is a brew filter on every brew tab, carried to page-wide links', () => {
     expect(activeBrewFilters(withDefaults({ tab: 'sweetspots', grinder: 'zp6' }))).toEqual({ grinder: 'zp6' });
     expect(insightsParams({ tab: 'habits', grinder: 'zp6' }).toString()).toBe('tab=habits&grinder=zp6');
     expect(withPageWide('/stats?tab=gear', { grinder: 'zp6' })).toContain('grinder=zp6');
   });
   it('wholeNote', () => {
-    expect(wholeNote(['dripper'])).toBe("Whole bags: the dripper filter doesn't apply.");
-    expect(wholeNote(['dripper', 'water'])).toBe("Whole bags: the dripper and water filters don't apply.");
-    expect(wholeNote(['dripper'], ['Time to clear'])).toBe("Time to clear counts whole bags: the dripper filter doesn't apply.");
-    expect(wholeNote(['dripper'], ['Bought', 'Net', 'On hand'])).toBe("Bought, Net and On hand count whole bags: the dripper filter doesn't apply.");
+    expect(wholeNote(['brewer'])).toBe("Whole bags: the dripper filter doesn't apply.");
+    expect(wholeNote(['brewer', 'water'])).toBe("Whole bags: the dripper and water filters don't apply.");
+    expect(wholeNote(['brewer'], ['Time to clear'])).toBe("Time to clear counts whole bags: the dripper filter doesn't apply.");
+    expect(wholeNote(['brewer'], ['Bought', 'Net', 'On hand'])).toBe("Bought, Net and On hand count whole bags: the dripper filter doesn't apply.");
     expect(wholeNote(['brewDose'], ['Spend', 'Bags finished'])).toBe("Spend and Bags finished count whole bags: the dose filter doesn't apply.");
   });
   it('resetInsights drops brew filters', () => expect(resetInsights({ tab: 'gear', water: 'x' })).toEqual({ tab: 'gear' }));
+});
+
+describe('brew type and brewer params', () => {
+  const lab: LabValues = { ...NO_LAB, drippers: ['V60', 'Harbor Twin', 'Espresso'], types: ['pourover', 'espresso', 'soup'] };
+  const p = (q: string, l = lab) => parseInsightsUrl(new URLSearchParams(q), YEARS, [], undefined, 1, undefined, '2026-06-01', l);
+  it('type= reads an offered type, case-insensitive', () => expect(p('type=Espresso').type).toBe('espresso'));
+  it('type= drops other, unoffered and unknown values', () => { for (const q of ['type=other', 'type=batch', 'type=nope']) expect(p(q).type).toBeUndefined(); });
+  it('type= with fewer than two types is never offered', () => expect(p('type=pourover', { ...lab, types: [] }).type).toBeUndefined());
+  it('brewer= reads a brewer name, case-insensitive', () => expect(p('brewer=harbor%20twin').brewer).toBe('Harbor Twin'));
+  it('dripper= is read as brewer= and written back as brewer=', () => {
+    const s = p('dripper=v60');
+    expect(s.brewer).toBe('V60');
+    expect(insightsParams(s).toString()).toBe('brewer=V60');
+  });
+  it('brewer= wins over dripper=', () => expect(p('brewer=V60&dripper=Harbor%20Twin').brewer).toBe('V60'));
+  it("Records' old brewer=<type> becomes type=", () => {
+    const s = p('tab=records&brewer=soup');
+    expect(s).toMatchObject({ type: 'soup', brewer: undefined });
+    expect(insightsParams(s).toString()).toBe('tab=records&type=soup');
+  });
+  it('an old brewer=<type> the person lacks is dropped, not read as a name', () => expect(p('brewer=batch')).toMatchObject({ type: undefined, brewer: undefined }));
+  it('a brewer named like a type is read as the type', () => expect(p('brewer=Espresso')).toMatchObject({ type: 'espresso', brewer: undefined }));
+  it('type= wins over an old brewer=<type>', () => expect(p('type=pourover&brewer=soup').type).toBe('pourover'));
+  it('an old brewer=<type> with dripper=<name> keeps both', () => expect(p('brewer=espresso&dripper=V60')).toMatchObject({ type: 'espresso', brewer: 'V60' }));
+  it('round-trips, type first', () => expect(insightsParams(p('brewer=V60&type=soup')).toString()).toBe('type=soup&brewer=V60'));
+  it('withPageWide carries type and brewer to /stats links', () => {
+    const href = withPageWide('/stats?tab=gear', { type: 'soup', brewer: 'V60' });
+    expect(href).toContain('type=soup');
+    expect(href).toContain('brewer=V60');
+  });
+  it('labels', () => {
+    expect(brewFilterLabel('type')).toBe('Brew type');
+    expect(brewFilterLabel('brewer', 'Machine')).toBe('Machine');
+    expect(brewFilterText('type', 'pourover')).toBe('Pour-over');
+    expect(wholeNote(['type'])).toBe("Whole bags: the brew type filter doesn't apply.");
+  });
+  it('reset drops type and brewer', () => expect(resetInsights(p('tab=records&type=soup&brewer=V60'))).toEqual({ tab: 'records' }));
 });
 
 describe('gear and chart params', () => {
@@ -927,8 +962,8 @@ describe('gear and chart params', () => {
     expect(resetInsights(parse('tab=records&chart=records-taste&range=1m'))).toEqual({ tab: 'records' });
   });
   it('gear filters brews by every brew filter', () => {
-    expect(BREW_FILTERS_ON.gear).toHaveLength(6);
-    expect(activeBrewFilters(withDefaults({ tab: 'gear', dripper: 'V60' }))).toEqual({ dripper: 'V60' });
+    expect(BREW_FILTERS_ON.gear).toHaveLength(7);
+    expect(activeBrewFilters(withDefaults({ tab: 'gear', brewer: 'V60' }))).toEqual({ brewer: 'V60' });
   });
 });
 

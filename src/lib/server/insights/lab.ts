@@ -299,7 +299,6 @@ export function labOptions(brews: readonly BrewFact[], bags: readonly BagFact[])
   const uniq = (f: (b: BrewFact) => string | null) =>
     [...new Set(brews.map(f).filter((v): v is string => !!v))].sort((a, b) => a.localeCompare(b));
   const present = BREWER_TYPES.filter((t) => t !== 'other' && brews.some((b) => b.brewerType === t));
-  const types = present.length >= 2 ? [...present] : [];
   const dosesPresent = new Set(brews.map((b) => doseBand(b.dose)));
   return {
     bags: bags.filter((b) => b.slug).map((b) => ({ slug: b.slug!, label: `${b.roaster} ${b.name}`, onHand: b.status !== 'archive', roast: b.roastLevel, process: b.processGroup })),
@@ -307,20 +306,21 @@ export function labOptions(brews: readonly BrewFact[], bags: readonly BagFact[])
     grinders: grinders.map((name) => ({ slug: grinderSlugs.get(name)!, name })),
     drippers: uniq((b) => b.dripper), filters: groupsOf(brews).includes('filter') ? uniq((b) => b.filter) : [], waters: uniq((b) => b.water),
     doses: DOSE_BANDS.map((d) => d.slug).filter((s) => dosesPresent.has(s)),
-    types,
+    types: present.length >= 2 ? present : [],
     temps: [...new Set(brews.map((b) => b.tempC).filter((t): t is number => t !== null))].sort((a, b) => a - b).map(String)
   };
 }
 
 // The brew filters: each set key must match; a missing value never does.
 export const matchesBrew = (f: BrewFilters) => (b: BrewFact): boolean =>
-  (!f.dripper || b.dripper === f.dripper) && (!f.filter || b.filter === f.filter) &&
+  (!f.type || b.brewerType === f.type) && (!f.brewer || b.dripper === f.brewer) && (!f.filter || b.filter === f.filter) &&
   (!f.grinder || b.grinder === f.grinder) && (!f.water || b.water === f.water) && (!f.brewDose || doseBand(b.dose) === f.brewDose) &&
   (!f.brewTemp || (b.tempC !== null && b.tempC === Number(f.brewTemp)));
 // A control's own filter doesn't narrow its own options.
 export const exceptOwn = (f: BrewFilters, k: BrewFilterKey | string): BrewFilters => {
-  if (!(BREW_FILTER_KEYS as readonly string[]).includes(k)) return f;
-  const { [k as BrewFilterKey]: _, ...rest } = f;
+  const key = k === 'dripper' ? 'brewer' : k; // the settle dimension and gear usage subject are still called dripper
+  if (!(BREW_FILTER_KEYS as readonly string[]).includes(key)) return f;
+  const { [key as BrewFilterKey]: _, ...rest } = f;
   return rest;
 };
 
