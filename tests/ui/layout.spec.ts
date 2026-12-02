@@ -8371,8 +8371,12 @@ export const STATES: State[] = [
       await expectBarHover(page);
       // Brew rows lead their sub line with the roaster.
       const subs = await lists.first().locator('small').allTextContents();
-      for (const sub of subs) expect(sub).toMatch(/^(.+ · )?\d{4}-\d{2}-\d{2}$/);
+      for (const sub of subs) expect(sub).toMatch(/^(.+ · )?\d{4}-\d{2}-\d{2}( · Link the coffee)?$/);
       expect(subs.some((sub) => sub.includes(' · '))).toBe(true);
+      // A brew of a BQ bean not linked to a coffee shows the bean and its roaster, and links the owner to the bean triage list (#265).
+      const bq = lists.first().locator('.board-row', { hasText: 'Rwanda Gitega Natural Anaerobic' }).first();
+      await expect(bq.locator('small')).toContainText(/^Flower Child · .+ · Link the coffee$/);
+      await expect(bq.getByRole('link', { name: 'Link the coffee' })).toHaveAttribute('href', '/users/tester/account/bean-conqueror#not-tracked');
       const tip = page.locator('[popover]:popover-open');
       const inView = async () => {
         const r = await tip.evaluate((e) => { const b = e.getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom, w: innerWidth, h: innerHeight, clipped: [...e.querySelectorAll('*')].filter((c) => getComputedStyle(c).display !== 'inline' && c.scrollWidth > c.clientWidth + 1).map((c) => `${c.outerHTML.slice(0, 120)} ${c.scrollWidth}>${c.clientWidth}`) }; });
@@ -8382,7 +8386,8 @@ export const STATES: State[] = [
       if (await page.evaluate(() => matchMedia('(hover: hover)').matches)) {
         // One tip per row (on .who: the link's overlay covers its parts), cut when the name or the sub line is.
         const who = panel.locator('.board-row .who');
-        const cells = await who.evaluateAll((els) => els.map((e, i) => ({ i, cut: [...e.children].some((c) => c.scrollWidth > c.clientWidth + 1) })));
+        // Unlinked BQ rows are left out: their Link the coffee overlay carries its own tip over the whole row (#265, checked below).
+        const cells = (await who.evaluateAll((els) => els.map((e, i) => ({ i, bq: !!e.querySelector('a[href$="#not-tracked"]'), cut: [...e.children].some((c) => c.scrollWidth > c.clientWidth + 1) })))).filter((c) => !c.bq);
         for (const want of [false, true]) {
           const c = cells.find((x) => x.cut === want);
           if (!c) continue;
@@ -8393,6 +8398,10 @@ export const STATES: State[] = [
           else { await page.waitForTimeout(150); await expect(tip).toHaveCount(0); }
           await page.mouse.move(0, 0);
         }
+        await bq.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+        await bq.locator('.who').hover({ position: { x: 4, y: 4 } });
+        await expect(tip).toContainText("This BQ bean isn't linked to a coffee on the Coffees page.");
+        await page.mouse.move(0, 0);
       }
       // Rating tip: hover on desktop, tap on phones; brew details, then a finished coffee's.
       for (const [i, want] of [[0, /Roaster[\s\S]*Brew/], [1, /Roaster[\s\S]*Brews/]] as const) {
@@ -14443,6 +14452,16 @@ test.describe('signed out', () => {
     await gotoReady(page, u('/stats?tab=recaps'));
     await expectRecapTiles(page, [String(recapYear() - 1)]);
     await expect(page.locator('.recap-tile .badge')).toHaveCount(0);
+    await checkLayout(page);
+  });
+  // A visitor sees an unlinked BQ bean's brew marked Not linked (with its tip), no link to the owner's account page (#265).
+  test('insights-recent-unlinked-visitor', { tag: ['@stats', '@stats:overview', '@two'] }, async ({ page }) => {
+    await gotoReady(page, u('/stats'));
+    const bq = page.locator('section.recent .board-rows').first().locator('.board-row', { hasText: 'Rwanda Gitega Natural Anaerobic' }).first();
+    await expect(bq.locator('small')).toContainText(/^Flower Child · .+ · Not linked$/);
+    await expect(bq.getByRole('link', { name: 'Link the coffee' })).toHaveCount(0);
+    await bq.locator('small span').filter({ hasText: 'Not linked' }).click();
+    await expect(page.locator('[popover]:popover-open')).toContainText("This BQ bean isn't linked to a coffee on the Coffees page.");
     await checkLayout(page);
   });
   // Signed out, nothing to show: the tab says so and offers Sign in (it never bounces to another tab).

@@ -191,7 +191,8 @@ export function consumption(
   };
 }
 
-export type RecentBrew = { id: number; name: string | null; slug: string | null; roaster: string | null; date: string; rating: number | null; tip: Tip };
+// `unlinked`: the name is the brew's BQ bean, which isn't linked to a coffee.
+export type RecentBrew = { id: number; name: string | null; slug: string | null; roaster: string | null; date: string; rating: number | null; unlinked?: boolean; tip: Tip };
 export type RecentBag = { id: number; name: string; slug: string | null; roaster: string; finished: string; days: number; rating: number | null; tip: Tip };
 
 // Overview's Recent panel: the household's last 10 brews and last 10 bags finished, newest first,
@@ -211,7 +212,12 @@ export function recent(brews: readonly BrewFact[], bags: readonly BagFact[], n =
   return {
     brews: shownBrews.map((b) => {
       const g = b.coffeeId === null ? undefined : byId.get(b.coffeeId);
-      return { id: b.id, name: g?.name ?? null, slug: g?.slug ?? null, roaster: g?.roaster ?? b.roaster, date: b.localDate, rating: b.rating, tip: brewTip(b, g?.name ?? null, g, c, x.brews.get(b.id)) };
+      const bq = g ? null : b.bqBean;
+      const name = g?.name ?? bq?.name ?? null;
+      return {
+        id: b.id, name, slug: g?.slug ?? null, roaster: g?.roaster ?? b.roaster ?? bq?.roaster ?? null, date: b.localDate, rating: b.rating,
+        ...(bq ? { unlinked: true } : {}), tip: brewTip(b, name, g, c, x.brews.get(b.id))
+      };
     }),
     bags: shownBags.map((g) => ({
       id: g.id, name: g.name, slug: g.slug, roaster: g.roaster, finished: g.lastBrew!, days: Math.max(1, daysBetween(g.firstBrew!, g.lastBrew!) + 1), rating: g.bagRating,

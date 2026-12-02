@@ -207,6 +207,15 @@ describe('loadFacts', () => {
     return { db, coffeeId };
   }
 
+  it('a brew of a BQ bean not linked to a coffee carries the bean name and roaster; linked and beanless brews do not (#265)', () => {
+    const { db } = seed();
+    db.exec(`INSERT INTO beanconqueror_beans (id, name, roaster, imported_at) VALUES ('b2', 'Gichathaini', ' Sey ', 'x');
+      INSERT INTO beanconqueror_brews (bc_created_at, bean_id, imported_at) VALUES ('2026-08-01T08:00:01.000Z', 'b2', 'x')`);
+    const brews = loadFacts(db).brews;
+    expect(brews.at(-1)!.bqBean).toEqual({ name: 'Gichathaini', roaster: 'Sey' });
+    expect(brews.slice(0, -1).map((b) => b.bqBean)).toEqual([null, null, null]);
+  });
+
   it('accountBrewerFacts: one row per brewer with a brew, override included', () => {
     const { db } = seed();
     db.exec(`INSERT INTO beanconqueror_methods (id, name, preparation_style, imported_at) VALUES ('m8', 'OXO Rapid Brewer', 'ESPRESSO', 'x');
