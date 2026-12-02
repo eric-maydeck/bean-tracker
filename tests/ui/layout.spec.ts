@@ -4138,6 +4138,7 @@ export const STATES: State[] = [
       const help = page.locator('#help');
       await expect(page.locator('form:has(#costs) .form-actions').getByRole('button', { name: 'Save' })).toBeDisabled();
       await expect(sw('Hide costs in stats')).toBeDisabled();
+      await sw('Hide cost data').evaluate((e) => e.scrollIntoView({ block: 'center' })); // clear of the phone bottom bar
       await sw('Hide cost data').setChecked(true, { force: true });
       await expect(sw('Hide costs in stats')).toBeEnabled();
       await expect(sw('Hide costs in backlog and subscriptions')).toBeEnabled();
