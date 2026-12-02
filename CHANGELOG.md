@@ -1,3 +1,41 @@
+# [3.1.0](https://github.com/eric-maydeck/bean-tracker/compare/v3.0.0...v3.1.0) (2026-12-02)
+
+
+### Bug Fixes
+
+* account overview caption keys and duplicate profile name ([#155](https://github.com/eric-maydeck/bean-tracker/issues/155)) ([96f45f1](https://github.com/eric-maydeck/bean-tracker/commit/96f45f1e0606936743a72f1b2cbea7637fe6f602))
+* account tiles lead with a large title and the overview row gets an icon ([#155](https://github.com/eric-maydeck/bean-tracker/issues/155)) ([330bce4](https://github.com/eric-maydeck/bean-tracker/commit/330bce4be5749445cb79c6d0575bc68132e91acb))
+* any seven stat tiles go three across on phones, privacy test leaves costs shown ([#155](https://github.com/eric-maydeck/bean-tracker/issues/155)) ([0c9caa7](https://github.com/eric-maydeck/bean-tracker/commit/0c9caa7bc88b20e77c3db41504f70c9b2c111261))
+* brew type override is stored per account ([#186](https://github.com/eric-maydeck/bean-tracker/issues/186)) ([48a4b44](https://github.com/eric-maydeck/bean-tracker/commit/48a4b446e882ffc9f8b1a3ce8e909302160fba4b))
+* brew type review fixes, seed soup brewer, override-only cards, soup script readings ([#186](https://github.com/eric-maydeck/bean-tracker/issues/186)) ([6486f1a](https://github.com/eric-maydeck/bean-tracker/commit/6486f1a19c431bb834ff1b7ef68a1c3bc2f64b59))
+* help length shows the saved window and save restarts it ([#155](https://github.com/eric-maydeck/bean-tracker/issues/155)) ([0d1a9b8](https://github.com/eric-maydeck/bean-tracker/commit/0d1a9b8e5c4af18262c6c78e2f3b466ebe9668ba))
+* hide backlog costs on on-deck and bq share link, tidy account settings ([#155](https://github.com/eric-maydeck/bean-tracker/issues/155)) ([3733c68](https://github.com/eric-maydeck/bean-tracker/commit/3733c6823eaf75b18ac773e85de32aadcc507668))
+* import reads split bean files and converts bq rating scales ([#186](https://github.com/eric-maydeck/bean-tracker/issues/186)) ([16a8237](https://github.com/eric-maydeck/bean-tracker/commit/16a82375ca93d72484f0c18f05593fe4988612f8))
+* records brewer count follows brew type ([#186](https://github.com/eric-maydeck/bean-tracker/issues/186)) ([d6ada06](https://github.com/eric-maydeck/bean-tracker/commit/d6ada06b6f1c1764b43068cbbdf9497630a246da))
+* remaining brewer labels follow brew type ([#186](https://github.com/eric-maydeck/bean-tracker/issues/186)) ([96806ad](https://github.com/eric-maydeck/bean-tracker/commit/96806adb142fefc90cab3c5d9fbe63b0e4dce479))
+* shot summary on every brew holder and one shot row in the brew tooltip ([#186](https://github.com/eric-maydeck/bean-tracker/issues/186)) ([3ea7057](https://github.com/eric-maydeck/bean-tracker/commit/3ea7057038500f112ce6969e90b1d9c7244ff07e))
+* sort buttons fit their label and arrow in any font ([9660341](https://github.com/eric-maydeck/bean-tracker/commit/9660341e5f2668ab5dabb791fe2b42c7b6be7ec6))
+* soup fix script runs under vite-node ([#186](https://github.com/eric-maydeck/bean-tracker/issues/186)) ([e8e9375](https://github.com/eric-maydeck/bean-tracker/commit/e8e9375ada0c40cb99713eabf82f2fb788c0a1ff))
+* whole-bag note drops spend while stats costs are hidden ([#186](https://github.com/eric-maydeck/bean-tracker/issues/186)) ([c275f38](https://github.com/eric-maydeck/bean-tracker/commit/c275f3812633266bce1810b20628312f044d00ff))
+
+
+### Features
+
+* account overview tiles and menu panel ([#155](https://github.com/eric-maydeck/bean-tracker/issues/155)) ([54b8e44](https://github.com/eric-maydeck/bean-tracker/commit/54b8e44a33b13a20e0f215207fd7bbc5c9a84fcc))
+* account tiles pair a descriptor with a stat line ([#155](https://github.com/eric-maydeck/bean-tracker/issues/155)) ([566da48](https://github.com/eric-maydeck/bean-tracker/commit/566da48c9c3740c6df4ead03d18a01867e695f3f))
+* brew tooltip shows the brew type beside the brewer ([#186](https://github.com/eric-maydeck/bean-tracker/issues/186)) ([7291bed](https://github.com/eric-maydeck/bean-tracker/commit/7291beded131f6517424b07dd290f32b0b2f06ab))
+* brew type mapping, batch type, brew type override and shot facts ([#186](https://github.com/eric-maydeck/bean-tracker/issues/186)) ([681cdf4](https://github.com/eric-maydeck/bean-tracker/commit/681cdf41fbab8374d3190a9bbc61935b1ac82e3b))
+* brewer labels follow brew type ([#186](https://github.com/eric-maydeck/bean-tracker/issues/186)) ([42e00fc](https://github.com/eric-maydeck/bean-tracker/commit/42e00fccad556bea4a37d3861f9ead9e291e3b86))
+* display name, privacy costs and admin help ([#155](https://github.com/eric-maydeck/bean-tracker/issues/155)) ([78476af](https://github.com/eric-maydeck/bean-tracker/commit/78476af7fb659a376134558481a381ac26859f96))
+* gear cards show brew type, record and milestone wording ([#186](https://github.com/eric-maydeck/bean-tracker/issues/186)) ([a673de2](https://github.com/eric-maydeck/bean-tracker/commit/a673de20ef46c845db44af20c778317518f1a55e))
+* hide costs in backlog and subscriptions ([#155](https://github.com/eric-maydeck/bean-tracker/issues/155)) ([6e5e0a2](https://github.com/eric-maydeck/bean-tracker/commit/6e5e0a278bb00073f7f16e92e57d7f3a9dcbaad1))
+* hide costs in stats, recaps and gear ([#155](https://github.com/eric-maydeck/bean-tracker/issues/155)) ([ef9b616](https://github.com/eric-maydeck/bean-tracker/commit/ef9b6165aacdfa0ea3a6e26d6eae1462167b6eeb))
+* pour readings skip espresso brews; brew type change re-reads ([#186](https://github.com/eric-maydeck/bean-tracker/issues/186)) ([7eadf60](https://github.com/eric-maydeck/bean-tracker/commit/7eadf60901dc5e44b604cdfbcdb2c14d118a7a97))
+* shot summary line on espresso and soup brews ([#186](https://github.com/eric-maydeck/bean-tracker/issues/186)) ([35dc243](https://github.com/eric-maydeck/bean-tracker/commit/35dc2439ce3abeab01bc4262dd8a0bec59e97b59))
+* shot warnings, espresso floors and yield in water figures ([#186](https://github.com/eric-maydeck/bean-tracker/issues/186)) ([22c7cf9](https://github.com/eric-maydeck/bean-tracker/commit/22c7cf9bcaf54fd03826aeb767fd18861e26d9db))
+* split the account page into subpages ([#155](https://github.com/eric-maydeck/bean-tracker/issues/155)) ([dd1f28d](https://github.com/eric-maydeck/bean-tracker/commit/dd1f28d1cd43ed6ed43046aa2221fbc186ac6d8a))
+* upload keys work for every account ([#155](https://github.com/eric-maydeck/bean-tracker/issues/155)) ([b4828df](https://github.com/eric-maydeck/bean-tracker/commit/b4828df98dfe5b788b58692b704ee47cdb048bf4))
+
 # [3.0.0](https://github.com/eric-maydeck/bean-tracker/compare/v2.14.0...v3.0.0) (2026-12-01)
 
 
