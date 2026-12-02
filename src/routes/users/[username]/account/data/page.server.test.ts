@@ -33,7 +33,7 @@ const ev = (a: { id: number } | null, sessionId: number | null, fields: Record<s
     cookies: { get: () => 'tok', delete: (k: string) => deleted.push(k) }, getClientAddress: () => '1.2.3.4', deleted
   } as never;
 };
-const run = (p: Promise<unknown>) => p.then(() => null, (e) => e);
+const run = (p: unknown) => Promise.resolve(p).then(() => null, (e) => e);
 
 describe('your data guard', () => {
   it('signed out goes to sign in, another account is a 403', () => {
