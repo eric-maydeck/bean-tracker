@@ -2,7 +2,7 @@
 title: Link BQ beans to your coffees
 group: how-to
 covers:
-  - /users/[username]/account
+  - /users/[username]/account/bean-conqueror
   - /users/[username]/coffees/[slug]
 ---
 
@@ -11,7 +11,7 @@ covers:
 A BQ bean and a coffee here are linked one to one. That link is what ties your brews to the right coffee. Most links are made for you at import time, when the roaster, name and roast date match exactly. The rest wait on your Account page. You need to be signed in.
 
 1. [Import your BQ brews](how-import-bq.md).
-2. On [Account](/account), under **Bean Conqueror**, find **Not yet tracked**. Each row is a BQ bean with no coffee here. A line like "Possibly already tracked as …" points to a likely match.
+2. On [Bean Conqueror](/account/bean-conqueror), find **Not yet tracked**. Each row is a BQ bean with no coffee here. A line like "Possibly already tracked as …" points to a likely match.
 3. Choose one of three buttons:
    - **Link:** pick the coffee it belongs to in the picker, then press **Link**.
    - **Create:** opens an add form filled in from the bean. Save it to make the coffee and link it in one go.
