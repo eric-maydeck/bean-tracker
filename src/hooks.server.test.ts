@@ -258,6 +258,37 @@ describe('handle: sessions', () => {
     }
   });
 
+  it('view as: account is the target, actingAdmin the admin; when help ends the view stops', async () => {
+    const jar = await asCookie('admin');
+    const sam = getSharedDb().prepare(`SELECT id FROM accounts WHERE username = 'u-user'`).get() as { id: number };
+    getSharedDb().prepare(`UPDATE accounts SET help_until = ? WHERE id = ?`).run(Date.now() + 60_000, sam.id);
+    getSharedDb().prepare(`UPDATE sessions SET acting_as = ?`).run(sam.id);
+    const on = (await go('/help', { cookies: jar })).locals;
+    expect([(on.account as { username: string }).username, (on.actingAdmin as { username: string }).username]).toEqual(['u-user', 'u-admin']);
+    getSharedDb().prepare(`UPDATE accounts SET help_until = ? WHERE id = ?`).run(Date.now() - 1, sam.id);
+    const off = (await go('/help', { cookies: jar })).locals;
+    expect([(off.account as { username: string }).username, off.actingAdmin]).toEqual(['u-admin', null]);
+  });
+
+  it('view as: refuses a security POST and /admin with the friendly message, allows a coffee save', async () => {
+    const jar = await asCookie('admin');
+    const sam = getSharedDb().prepare(`SELECT id FROM accounts WHERE username = 'u-user'`).get() as { id: number };
+    getSharedDb().prepare(`UPDATE accounts SET help_until = ? WHERE id = ?`).run(Date.now() + 60_000, sam.id);
+    getSharedDb().prepare(`UPDATE sessions SET acting_as = ?`).run(sam.id);
+    const sec = await go('/users/u-user/account/security?/setPassword', { method: 'POST', cookies: jar });
+    expect(sec.res.status).toBe(403);
+    expect(await sec.res.text()).toBe('Not available while viewing as someone');
+    expect((await go('/admin', { cookies: jar })).res.status).toBe(403);
+    // An HTML page GET goes on to the site's error page (flag for the users layout load); a data request keeps the plain refusal.
+    const html = await go('/users/u-user/account/security', { cookies: jar, headers: { accept: 'text/html' } });
+    expect(html.res.status).toBe(200);
+    expect(html.locals.viewAsBlocked).toBe(true);
+    expect((await go('/users/u-user/account/security/__data.json', { cookies: jar, headers: { accept: 'text/html' } })).res.status).toBe(403);
+    expect((await go('/users/u-user/account/security', { cookies: jar })).res.status).toBe(403);
+    const ok = await go('/users/u-user/coffees?/save', { method: 'POST', cookies: jar });
+    expect(ok.res.status).toBe(200);
+  });
+
   it('runs inside the url account; account-less pages run with none; uploads use the Basic username', async () => {
     seen.length = 0;
     setTestAccount(null);
@@ -306,7 +337,7 @@ describe('handle: sessions', () => {
 
   it('an old-format signed cookie is signed out', async () => {
     const r = await go('/help', { cookies: { get: () => '2026-12-01T00:00:00.000Z.' + 'ab'.repeat(32) } });
-    expect(r.locals).toEqual({ account: null, sessionId: null, needsTotpSetup: false, needsPasswordChange: false, canEdit: false, canSeePrivate: false, target: null });
+    expect(r.locals).toEqual({ account: null, actingAdmin: null, sessionId: null, needsTotpSetup: false, needsPasswordChange: false, canEdit: false, canSeePrivate: false, target: null });
   });
 });
 

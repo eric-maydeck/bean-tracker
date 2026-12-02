@@ -106,6 +106,13 @@ describe('export', () => {
     expect(shared.prepare(`SELECT action FROM audit_log WHERE account_id = ?`).all(a.id)).toEqual([{ action: 'export' }]);
   });
 
+  it('while viewing as, the real admin is the actor and the target the account', async () => {
+    const a = mk();
+    const admin = { id: 999, username: 'boss', displayName: null, role: 'owner' as const };
+    await GET({ locals: { canEdit: true, account: a, actingAdmin: admin }, url: new URL('https://beans.example/users/x/account/data/export') } as never);
+    expect(shared.prepare(`SELECT actor_id, account_id FROM audit_log WHERE action = 'export' AND account_id = ?`).all(a.id)).toEqual([{ actor_id: 999, account_id: a.id }]);
+  });
+
   it('is a 403 for a non-owner and a sign-in redirect when signed out', async () => {
     const url = new URL('https://beans.example/users/x/account/data/export');
     expect(await run(GET({ locals: { canEdit: false, account: mk() }, url } as never))).toMatchObject({ status: 403 });

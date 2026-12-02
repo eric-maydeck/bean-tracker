@@ -85,7 +85,7 @@
   .traits b { display: block; font-family: var(--font-display); font-size: 1.7rem; }
 
   /* Story slides: one fact per screen. */
-  .slide { height: 100dvh; scroll-snap-align: start; scroll-snap-stop: always; display: grid; place-items: center; padding: 56px 20px 28px; cursor: pointer; }
+  .slide { height: calc(100dvh - var(--viewas-h, 0px)); scroll-snap-align: start; scroll-snap-stop: always; display: grid; place-items: center; padding: 56px 20px 28px; cursor: pointer; }
   .inner { width: 100%; max-width: 34rem; display: flex; flex-direction: column; gap: clamp(12px, 1.6vh, 28px); }
   .slide .big { font-size: clamp(4.5rem, min(24vw, 12vh), 8.5rem); }
   .slide .big.long { font-size: clamp(3rem, min(15vw, 8vh), 5.6rem); }

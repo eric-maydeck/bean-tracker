@@ -26,6 +26,12 @@ const secret = async (jar: Map<string, string>, id: number) => (await loadAs(jar
 beforeEach(() => resetSharedDbForTests());
 
 describe('totp setup secret cookie', () => {
+  it('mints no secret while an admin views as someone', async () => {
+    const jar = new Map<string, string>();
+    const e = { ...(ev(jar, 1) as object), locals: { account: { id: 1, username: 'u1' }, canEdit: true, viewAsBlocked: true }, url: new URL('http://x/users/u1/account/security/totp') };
+    await expect((load as (e: unknown) => Promise<unknown>)(e)).rejects.toMatchObject({ status: 403 });
+    expect(jar.size).toBe(0);
+  });
   it("another account's url sends you to your own setup page", async () => {
     const e = { ...(ev(new Map(), 1) as object), locals: { account: { id: 1, username: 'u1' }, canEdit: false }, url: new URL('http://x/users/b/account/security/totp?next=%2Fx') };
     await expect((load as (e: unknown) => Promise<unknown>)(e)).rejects.toMatchObject({ status: 303, location: '/users/u1/account/security/totp?next=%2Fx' });

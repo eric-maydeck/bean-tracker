@@ -41,6 +41,7 @@ CREATE TABLE IF NOT EXISTS sessions (
   location TEXT,
   user_agent TEXT,
   needs_totp_setup INTEGER NOT NULL DEFAULT 0,
+  acting_as INTEGER REFERENCES accounts(id) ON DELETE SET NULL,
   needs_password_change INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS sessions_account ON sessions(account_id);
@@ -134,6 +135,9 @@ export function getSharedDb(): DatabaseSync {
   // dev DBs created before this column existed
   if (!db.prepare(`SELECT 1 FROM pragma_table_info('sessions') WHERE name = 'needs_totp_setup'`).get())
     db.exec(`ALTER TABLE sessions ADD COLUMN needs_totp_setup INTEGER NOT NULL DEFAULT 0`);
+  // View as (#156): the account an admin is acting as in this session.
+  if (!db.prepare(`SELECT 1 FROM pragma_table_info('sessions') WHERE name = 'acting_as'`).get())
+    db.exec(`ALTER TABLE sessions ADD COLUMN acting_as INTEGER REFERENCES accounts(id) ON DELETE SET NULL`);
   if (!db.prepare(`SELECT 1 FROM pragma_table_info('sessions') WHERE name = 'needs_password_change'`).get())
     db.exec(`ALTER TABLE sessions ADD COLUMN needs_password_change INTEGER NOT NULL DEFAULT 0`);
   // Monthly Tavily search cap per account (tavily.ts).

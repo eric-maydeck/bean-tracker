@@ -151,9 +151,13 @@
   {:else if form && 'uploadKeyError' in form && form.uploadKeyError}
     <p class="badge badge-urgent">{form.uploadKeyError}</p>
   {/if}
+  {#if page.data.viewingAs}
+    <p class="viewas-note">Not available while viewing as someone.</p>
+  {:else}
   <form method="POST" action="?/newUploadKey" use:enhance>
     <button class="button button-secondary" type="submit">{data.hasUploadKey ? 'Regenerate key' : 'Generate key'}</button>
   </form>
+  {/if}
 </div>
 </SettingCard>
 

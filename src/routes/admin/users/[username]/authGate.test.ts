@@ -58,6 +58,20 @@ describe('/admin/users/[username] gate', () => {
     expect(listAudit(getSharedDb(), {}).map((r) => [r.action, r.detail])).toEqual([['audit_export', { scope: 'all' }], ['audit_export', { scope: 'account' }]]);
     await expect(Promise.resolve().then(() => (logCsv as (e: never) => unknown)(ev(null, 99, 'x')))).rejects.toMatchObject({ status: 404 });
   });
+  it('an owner viewing an admin gets 404 from the load, an action and the csv exports', async () => {
+    const db = getSharedDb();
+    const boss = createAccount(db, { username: 'boss', role: 'owner' });
+    const adm = createAccount(db, { username: 'adm', role: 'admin' });
+    const viewing = () => {
+      const e = ev('admin', adm.id, 'target') as { locals: Record<string, unknown> };
+      e.locals.actingAdmin = { id: boss.id, username: 'boss', displayName: null, role: 'owner' };
+      return e as never;
+    };
+    expect(() => loadOf(viewing())).toThrow(expect.objectContaining({ status: 404 }));
+    await expect(actions.save(viewing())).rejects.toMatchObject({ status: 404 });
+    expect(() => (activityCsv as (e: never) => unknown)(viewing())).toThrow(expect.objectContaining({ status: 404 }));
+    expect(() => (logCsv as (e: never) => unknown)(viewing())).toThrow(expect.objectContaining({ status: 404 }));
+  });
   it('an admin passes for a user, and the export is a zip', async () => {
     const adm = createAccount(getSharedDb(), { username: 'adm', role: 'admin' });
     expect(() => loadOf(ev('admin', adm.id, 'target'))).not.toThrow();

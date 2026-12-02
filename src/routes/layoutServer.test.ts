@@ -39,6 +39,11 @@ describe('root layout load: signedIn', () => {
     const admin = async (role: string | null) => ((await run({ canEdit: false, account: role && { id: 2, username: 'u', role } })) as unknown as { isAdmin: boolean }).isAdmin;
     expect([await admin('owner'), await admin('admin'), await admin('user'), await admin(null)]).toEqual([true, true, false, false]);
   });
+  it('viewingAs names the viewed account only while an admin is acting as it', async () => {
+    const acct = { id: 2, username: 'sam', displayName: 'Sam S', role: 'user' };
+    expect(await run({ canEdit: false, account: acct, actingAdmin: { id: 1, username: 'boss', role: 'owner' } })).toMatchObject({ viewingAs: { name: 'Sam S', username: 'sam' } });
+    expect(await run({ canEdit: false, account: acct, actingAdmin: null })).toMatchObject({ viewingAs: null });
+  });
   it('signed out is not signedIn', async () => expect(await run({ canEdit: false, account: null })).toMatchObject({ signedIn: false }));
 });
 
@@ -57,6 +62,19 @@ describe('root layout load: no target account', () => {
   it('returns safe defaults and a home without touching the account db', async () => {
     const r = (await (load as any)({ params: {}, locals: { canEdit: false, target: null, account: { id: 2, username: 'sam', role: 'user' } }, url: new URL('https://a.test/'), cookies: { get: () => undefined } })) as Record<string, unknown>;
     expect(r).toMatchObject({ home: '/users/sam', alerts: [], coloredNames: [], recapReady: null, recapsTab: false, lastUpdated: r.lastDeployed });
+  });
+});
+
+describe('root layout load: alerts while viewing as someone', () => {
+  it('loading the layout leaves the person\'s alerts unread and undismissed', async () => {
+    const { getDb } = await import('#lib/server/db.ts');
+    const { createAlert } = await import('#lib/server/alerts.ts');
+    createAlert(getDb(), { source: 'view_as', message: 'boss viewed your account while help was off.', severity: 'warning' });
+    const locals = { canEdit: true, canSeePrivate: true, target: { id: 1, username: 'u', visible: new Set() }, account: { id: 2, username: 'sam', role: 'user' }, actingAdmin: { id: 1, username: 'boss', role: 'owner' } };
+    const r = (await (load as any)({ params: {}, locals, url: new URL('https://a.test/'), cookies: { get: () => undefined } })) as { alerts: { message: string; read_at: string | null; dismissed_at: string | null }[] };
+    expect(r.alerts.find((a) => a.message.startsWith('boss viewed'))).toMatchObject({ read_at: null, dismissed_at: null });
+    const again = (await (load as any)({ params: {}, locals, url: new URL('https://a.test/'), cookies: { get: () => undefined } })) as typeof r;
+    expect(again.alerts.find((a) => a.message.startsWith('boss viewed'))!.read_at).toBeNull();
   });
 });
 

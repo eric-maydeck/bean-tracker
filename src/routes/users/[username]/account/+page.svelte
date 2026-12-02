@@ -16,7 +16,7 @@
 
 <!-- Same rules as the /stats tiles (ui-rules 28, 44, 55): a fixed column count, every tile the same size, titles and first caption lines level. -->
 <div class="acct-tiles">
-  {#each data.tiles as t (t.slug)}
+  {#each data.tiles.filter((t: { slug: string }) => !(page.data.viewingAs && t.slug === 'security')) as t (t.slug)}
     {@const p = ACCOUNT_PAGES.find((x) => x.slug === t.slug)!}
     <a class="acct-tile" href="{home}/account/{t.slug}" data-tile={t.slug}>
       <span class="at-icon"><Icon name={p.icon} /></span>

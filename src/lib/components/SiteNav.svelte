@@ -3,7 +3,7 @@
   import { enhance } from '$app/forms';
   import { onMount, tick, untrack } from 'svelte';
   import Icon from '#lib/components/Icon.svelte';
-  import { ACCOUNT_PAGES, MAIN_ROWS, PHONE_BAR, rowsFor, isCurrent, panelFor, pendingStatsTab, statsGroups, statsTabOf, statsViewHref, icon } from '#lib/nav.ts';
+  import { accountPagesFor, MAIN_ROWS, PHONE_BAR, rowsFor, isCurrent, panelFor, pendingStatsTab, statsGroups, statsTabOf, statsViewHref, icon } from '#lib/nav.ts';
   import { TAB_LABEL, statsTabHref, type Tab } from '#lib/insightsUrl.ts';
   import { R, at, inAccount, linkable } from '#lib/paths.ts';
   import { INSIGHTS_STORAGE_KEY, loadInsightsState, withoutDeepLinks } from '#lib/insightsMemory.ts';
@@ -160,7 +160,7 @@
       <div class="nav-panel panel-sub" data-panel={sub} role="group" aria-label={sub === 'help' ? 'Help pages' : sub === 'account' ? 'Account pages' : 'Stats views'} inert={!drilled}>
         <button class="nav-row nav-back" type="button" onclick={back}><Icon name="caret-left" /><span class="lbl">Main menu</span></button>
         {#if sub === 'account'}
-          {#each [{ slug: '', title: 'Overview', icon: 'list' } as const, ...ACCOUNT_PAGES] as p (p.slug)}
+          {#each [{ slug: '', title: 'Overview', icon: 'list' } as const, ...accountPagesFor(!!page.data.viewingAs)] as p (p.slug)}
             {@const on = onAccount && accountSlug === p.slug}
             <a class="nav-row sub" class:on href="{page.data.accountHome}/account{p.slug && `/${p.slug}`}" aria-current={on ? 'page' : undefined} onclick={nav}>
               <Icon name={p.icon} /><span class="lbl">{p.title}</span>
@@ -255,7 +255,7 @@
     display: flex; flex-direction: column; box-sizing: border-box; font-size: 0.875rem;
     background: color-mix(in srgb, var(--color-accent) 6%, var(--color-bg)); border-right: 1px solid var(--color-border);
   }
-  .site-sidebar { --nav-w: 248px; z-index: 45; position: sticky; top: 0; height: 100dvh; width: var(--nav-w); flex: none; }
+  .site-sidebar { --nav-w: 248px; z-index: 45; position: sticky; top: var(--viewas-h, 0px); height: calc(100dvh - var(--viewas-h, 0px)); width: var(--nav-w); flex: none; }
   .site-sidebar.ready { transition: width 0.24s cubic-bezier(0.2, 0, 0, 1); }
   /* Collapsed: a cookie says so, or no cookie and a mid-width window (641-1100px). The main icons only.
      Keep in sync: the two blocks below set the same properties (CSS can't share one block between an attribute and a media query). */

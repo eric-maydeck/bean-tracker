@@ -23,6 +23,8 @@ export const load: LayoutServerLoad = ({ locals, url, cookies, params }) => {
     // The sidebar's remembered collapse (cookie, so the first render has the right width); null = CSS decides by width.
     nav: ((v): 'collapsed' | 'expanded' | null => (v === 'collapsed' || v === 'expanded' ? v : null))(cookies.get('nav')),
     helpNav: helpGroups(guides), // the Help panel's page list
+    // Set while an admin views as another account: the bar and the hidden controls read it.
+    viewingAs: locals.actingAdmin && locals.account ? { name: locals.account.displayName ?? locals.account.username, username: locals.account.username } : null,
     // Where "home" goes: the page's account, else the signed-in account's, else the owner's.
     home: homeOf(locals),
     // The signed-in account's own page (the Account link), whatever account the page shows.

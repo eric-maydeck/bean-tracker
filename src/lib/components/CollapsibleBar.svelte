@@ -117,7 +117,7 @@
 <style>
   .cbar {
     position: sticky;
-    top: 0;
+    top: var(--viewas-h, 0px);
     z-index: 30; /* above cards and rows, below the phone tab bar (40), toasts (90) and modals */
     background: var(--color-bg);
     padding-top: var(--space-2);
@@ -126,7 +126,7 @@
   }
   .cbar-mini {
     position: fixed;
-    top: 0;
+    top: var(--viewas-h, 0px);
     left: 0;
     right: 0;
     z-index: 30;
@@ -180,7 +180,7 @@
     }
     .cbar.overlay {
       position: fixed;
-      top: 0;
+      top: var(--viewas-h, 0px);
       left: 0;
       right: 0;
       box-sizing: border-box;

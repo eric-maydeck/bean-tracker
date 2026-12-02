@@ -62,7 +62,8 @@ describe('resolveSession', () => {
       account: { id, username: 'sam', displayName: null, role: 'owner' },
       sessionId: rows()[0].id,
       needsTotpSetup: true,
-      needsPasswordChange: false
+      needsPasswordChange: false,
+      actingAs: null
     });
   });
 

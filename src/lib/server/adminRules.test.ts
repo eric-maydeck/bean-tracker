@@ -19,6 +19,10 @@ describe('adminRules', () => {
     expect(canChangeRole({ role: 'admin' })).toBe(false);
     expect(canChangeRole({ role: 'user' })).toBe(false);
   });
+  it('requireAdmin 404s while viewing as someone, even if the viewed account is an admin', () => {
+    const acc = (role: Role) => ({ id: 1, username: 'a', displayName: null, role });
+    expect(() => requireAdmin({ account: acc('admin'), actingAdmin: acc('owner') } as App.Locals)).toThrow(expect.objectContaining({ status: 404 }));
+  });
   it('requireAdmin returns owner/admin and 404s anyone else', () => {
     const acc = (role: Role) => ({ id: 1, username: 'a', displayName: null, role });
     expect(requireAdmin({ account: acc('admin') } as App.Locals).role).toBe('admin');

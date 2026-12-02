@@ -5,7 +5,7 @@ import { getDb, InvalidTimeZoneError, InvalidSettingError } from './db.ts';
 import { checkPassword } from './passwordRules.ts';
 import { hashPassword, requireOwner, verifyPassword } from './auth.ts';
 import { attemptLogin, resolveClientIp } from './loginRateLimit.ts';
-import { isRecentSignIn } from './sessions.ts';
+import { deleteSessions, isRecentSignIn } from './sessions.ts';
 import { updateAccount } from './accounts.ts';
 
 /** The guard every account subpage's load runs: signed out goes to sign-in (and back), another account's page is a 403. */
@@ -52,7 +52,7 @@ export async function setPasswordAction({ request, locals, getClientAddress }: R
   if (password !== confirm) return bad('The two passwords differ');
   const db = getSharedDb();
   updateAccount(db, a.id, { passwordHash: hashPassword(password) });
-  db.prepare(`DELETE FROM sessions WHERE account_id = ? AND id IS NOT ?`).run(a.id, locals.sessionId);
+  deleteSessions(db, 'account_id = ? AND id IS NOT ?', [a.id, locals.sessionId ?? -1], 'signed_out');
   db.prepare(`UPDATE sessions SET needs_password_change = 0 WHERE id = ?`).run(locals.sessionId);
   locals.needsPasswordChange = false;
   return { secDone: 'Password saved' };

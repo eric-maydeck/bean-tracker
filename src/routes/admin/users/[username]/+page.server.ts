@@ -6,6 +6,7 @@ import { helpActive } from '#lib/server/adminHelp.ts';
 import { listAudit, logAudit } from '#lib/server/audit.ts';
 import { deleteAccount, disableAccount, enableAccount, purgeAccount, restoreAccount, RESTORE_MS } from '#lib/server/accountLifecycle.ts';
 import { accountSizeBytes } from '#lib/server/accountSize.ts';
+import { startViewAs } from '#lib/server/viewAs.ts';
 import { bqUpload } from '#lib/server/bqUpload.ts';
 import { getDb, withAccount } from '#lib/server/db.ts';
 import { createLink } from '#lib/server/links.ts';
@@ -26,7 +27,13 @@ export const load: PageServerLoad = ({ locals, params }) => {
     mode,
     id: t.id, username: t.username, displayName: t.displayName, role: t.role,
     status: t.deletedAt ? ('deleted' as const) : t.status, eraseAt: t.deletedAt ? t.deletedAt + RESTORE_MS : null,
-    helpActive: helpActive(t), helpUntil: t.helpUntil, canMakeRole: mode === 'full' && canChangeRole(actor),
+    helpActive: helpActive(t),
+    viewAsAlerts: actor.role === 'owner' && !helpActive(t), // the owner may view with help off; the person gets an alert
+    // why "View as" is off (null = allowed); only meaningful in mode full
+    viewAsBlocked: mode !== 'full' ? 'You can only view as someone you manage.'
+      : t.deletedAt || t.status !== 'active' ? 'This account is disabled or deleted.'
+      : !helpActive(t) && actor.role !== 'owner' ? 'Help is off for this account.' : null,
+    helpUntil: t.helpUntil, canMakeRole: mode === 'full' && canChangeRole(actor),
     hasPassword: !!t.passwordHash, hasAuthenticator: !!t.totpSecret, hasDiscord: !!t.discordId,
     visibility: t.visibility, publicSections: t.publicSections.split(',').filter(Boolean),
     sizeBytes: accountSizeBytes(t.id), sizeLimitMb: t.sizeLimitMb, searchCap: t.searchCap,
@@ -118,6 +125,14 @@ export const actions: Actions = {
       redirect(303, '/admin');
     }
     return { done: 'Changes saved.', ...(changes ? { changes } : {}) };
+  },
+  // Navigation, not a staged setting: starts the view and goes to the person's page.
+  viewAs: async ({ locals, params }) => {
+    const { actor, target } = adminTarget(locals, params.username);
+    if (locals.sessionId === null) error(404);
+    const r = startViewAs(getSharedDb(), actor, target, locals.sessionId);
+    if (r !== 'ok') return fail(400, { error: r === 'help_off' ? 'Help is off for this account' : 'This account cannot be viewed' });
+    redirect(303, `/users/${target.username}`);
   },
   resetLink: async ({ locals, params, url }) => {
     const { actor, target } = adminTarget(locals, params.username);
