@@ -73,12 +73,15 @@ export const actions: Actions = {
     if (vis !== null && (!['public', 'private'].includes(vis) || f.getAll('section').some((s) => !SECTIONS.includes(String(s) as Section))))
       return fail(400, { error: 'Could not save visibility' });
     if (vis === 'public' && !sections.length) return fail(400, { error: 'Pick at least one section to make public, or choose Private' });
-    const sizeLimitMb = Number(f.get('sizeLimitMb') ?? target.sizeLimitMb);
-    const searchCap = Number(f.get('searchCap') ?? target.searchCap);
+    // Absent = unchanged. Sent blank is a mistake (Number('') is 0), so it fails the range check below.
+    const num = (k: string, keep: number) => (f.get(k) === null ? keep : String(f.get(k)).trim() === '' ? NaN : Number(f.get(k)));
+    const sizeLimitMb = num('sizeLimitMb', target.sizeLimitMb);
+    const searchCap = num('searchCap', target.searchCap);
     if (hasLimits && !inRange(sizeLimitMb, 50, 100_000)) return fail(400, { error: 'Size limit must be 50 to 100000 MB' });
     if (hasLimits && !inRange(searchCap, 0, 10_000)) return fail(400, { error: 'Monthly searches must be 0 to 10000' });
 
     // The import can still be refused (over the size limit, a bad zip), so it runs before anything is written.
+    // ponytail: the import commits first, so a later DB error leaves it applied; wrap it in one transaction if that ever bites.
     let changes: unknown;
     if (upload) {
       const r = await withAccount(target.id, () => bqUpload(getDb(), upload));

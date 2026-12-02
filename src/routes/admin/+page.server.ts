@@ -49,17 +49,18 @@ export const actions: Actions = {
     const actor = requireAdmin(locals);
     const db = getSharedDb();
     const f = await request.clone().formData();
-    const list = (name: string) => f.getAll(name).map((v) => String(v).trim()).filter(Boolean);
+    const list = (name: string) => [...new Set(f.getAll(name).map((v) => String(v).trim()).filter(Boolean))];
     const mode = f.get('mode') === null ? null : String(f.get('mode'));
     const guild = String(f.get('guild') ?? '').trim();
-    const adds = list('addHost');
-    const removes = list('removeHost');
-    const releases = list('release').map((n) => n.toLowerCase());
-    const revokes = list('revoke').map(Number);
+    const rawAdds = list('addHost');
+    const adds = [...new Set(rawAdds.map((h) => bareHost(h)))];
+    const removes = [...new Set(list('removeHost').map((h) => bareHost(h) ?? h))];
+    const releases = [...new Set(list('release').map((n) => n.toLowerCase()))];
+    const revokes = [...new Set(list('revoke').map(Number))];
 
     if (mode !== null && mode !== 'invite' && mode !== 'open' && mode !== 'discord_server') return fail(400, { siteError: 'Pick a sign-up mode' });
     if (mode === 'discord_server' && !guild) return fail(400, { siteError: 'Discord server mode needs a server id' });
-    for (const h of adds) if (!bareHost(h)) return fail(400, { siteError: `Not a web address: ${h}` });
+    for (const [i, h] of adds.entries()) if (!h) return fail(400, { siteError: `Not a web address: ${rawAdds[i]}` });
     for (const name of releases) {
       // The holder: the account that renamed away from the name, or a purged account's tombstone. Same limits as managing it.
       const held = db.prepare(`SELECT account_id FROM held_usernames WHERE name = ?`).get(name) as { account_id: number } | undefined;
@@ -80,10 +81,17 @@ export const actions: Actions = {
       setSetting(db, 'signup_mode', mode);
       logAudit(db, { actor, action: 'signup_mode', detail: { mode } });
     }
-    for (const h of adds) logAudit(db, { actor, action: 'trusted_host_add', detail: { host: addTrustedHost(db, h) } });
+    const listed = (h: string) => listTrustedHosts(db).some((x) => x.host === h);
+    // Logged only when the list really changed: adding a listed host or removing an unlisted one is a no-op.
+    for (const h of adds as string[]) {
+      const had = listed(h);
+      addTrustedHost(db, h);
+      if (!had) logAudit(db, { actor, action: 'trusted_host_add', detail: { host: h } });
+    }
     for (const h of removes) {
+      const had = listed(h);
       removeTrustedHost(db, h);
-      logAudit(db, { actor, action: 'trusted_host_remove', detail: { host: h } });
+      if (had) logAudit(db, { actor, action: 'trusted_host_remove', detail: { host: h } });
     }
     for (const name of releases) releaseName(db, actor, name);
     for (const id of revokes) {

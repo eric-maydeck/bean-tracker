@@ -6,6 +6,7 @@
   import { AUDIT_ACTION as ACTION, auditDetailText as detailText } from '#lib/adminLabels.ts';
   import { formatInstant } from '#lib/localDate.ts';
   import { showToast } from '#lib/toast.svelte.ts';
+  import { bareHost } from '#lib/bareHost.ts';
   import SaveBar from './SaveBar.svelte';
   import './admin.css';
   let { data, form } = $props();
@@ -31,8 +32,8 @@
   let newHost = $state('');
   const flip = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
   const stageHost = () => {
-    const h = newHost.trim();
-    if (h && !adds.includes(h)) adds = [...adds, h];
+    const h = bareHost(newHost) ?? newHost.trim();
+    if (h && !adds.includes(h) && !(data.tab === 'site' && data.hosts.some((x) => x.host === h))) adds = [...adds, h];
     newHost = '';
   };
   const siteCount = $derived(

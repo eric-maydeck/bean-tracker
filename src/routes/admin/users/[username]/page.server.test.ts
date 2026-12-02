@@ -76,7 +76,7 @@ describe('every staged change 404s on a target the actor cannot manage', () => {
   it.each(Object.keys(STAGED).filter((n) => !SELF_OK.includes(n)))('%s: refused for the owner and for an admin on their own page', async (name) => {
     for (const [actor, who] of [[owner, 'olive'], [admin, 'adam']] as const) {
       const r = await call('save', actor, who, stage(name));
-      expect([404, 403]).toContain(status(r));
+      expect(status(r), `${name} as ${who}`).toBe(name === 'role' ? 403 : 404); // role is checked after the gate: 403; the rest never reach it
     }
     expect(await call('resetLink', owner, 'olive')).toMatchObject({ status: 404 });
     expect(await call('resetLink', admin, 'adam')).toMatchObject({ status: 404 });
@@ -179,8 +179,11 @@ describe('disable, enable, delete, restore, purge', () => {
   it('purge needs a deleted account and the typed username', async () => {
     expect(status(await call('save', admin, 'ursula', { lifecycle: 'purge', confirm: 'ursula' }))).toBe(400);
     await call('save', admin, 'ursula', { lifecycle: 'delete' });
-    expect(status(await call('save', admin, 'ursula', { lifecycle: 'purge',}))).toBe(400);
-    expect(status(await call('save', admin, 'ursula', { lifecycle: 'purge', confirm: 'ursu' }))).toBe(400);
+    // Deleted, so only the typed name can be what is wrong.
+    for (const fields of [{ lifecycle: 'purge' }, { lifecycle: 'purge', confirm: 'ursu' }] as Record<string, string>[]) {
+      const r = (await call('save', admin, 'ursula', fields)) as { status: number; data: { error: string } };
+      expect([r.status, r.data.error]).toEqual([400, 'Type the username to erase everything']);
+    }
     expect(get(user.id).purgedAt).toBeNull();
   });
   it('restore past the window is a 400', async () => {
@@ -216,6 +219,17 @@ describe('sign-in actions', () => {
     await call('save', admin, 'ursula', { discordUnlink: '1' });
     expect(get(user.id).discordId).toBeNull();
     expect(rows()).toMatchObject([{ action: 'discord_unlink' }]);
+  });
+});
+
+describe('blank limits', () => {
+  it('absent fields are unchanged; a blank one is a 400, never a silent 0', async () => {
+    const { sizeLimitMb, searchCap } = get(user.id);
+    await call('save', admin, 'ursula', { visibility: 'private' });
+    expect(get(user.id)).toMatchObject({ sizeLimitMb, searchCap });
+    expect(status(await call('save', admin, 'ursula', { sizeLimitMb: '', searchCap: '5' }))).toBe(400);
+    expect(status(await call('save', admin, 'ursula', { sizeLimitMb: '300', searchCap: ' ' }))).toBe(400);
+    expect(get(user.id)).toMatchObject({ sizeLimitMb, searchCap });
   });
 });
 

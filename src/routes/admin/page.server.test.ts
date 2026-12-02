@@ -107,6 +107,26 @@ describe('save (the Site tab, everything staged)', () => {
     expect(listTrustedHosts(getSharedDb()).map((h) => h.host)).not.toContain('example.com');
     expect(rows().map((r) => [r.action, r.detail])).toEqual([['trusted_host_remove', { host: 'example.com' }], ['trusted_host_add', { host: 'example.com' }]]);
   });
+  it('duplicates in one save are one change and one audit row each; a listed host is not logged again', async () => {
+    await call('invite', owner, { role: 'user' });
+    const [inv] = listPendingInvites(getSharedDb());
+    await call('save', admin, { revoke: [String(inv.id), String(inv.id)], addHost: ['https://www.Dup.example.com/a', 'dup.example.com'] });
+    expect(rows().map((r) => r.action).sort()).toEqual(['invite', 'invite_revoke', 'trusted_host_add']);
+    expect(rows().find((r) => r.action === 'trusted_host_add')!.detail).toEqual({ host: 'dup.example.com' });
+    await call('save', admin, { addHost: 'dup.example.com', removeHost: ['nothere.example.com', 'dup.example.com', 'www.dup.example.com'] });
+    expect(rows().filter((r) => r.action === 'trusted_host_add')).toHaveLength(1);
+    expect(rows().filter((r) => r.action === 'trusted_host_remove').map((r) => r.detail)).toEqual([{ host: 'dup.example.com' }]);
+  });
+  it('a refused revoke or release beside a valid change applies nothing', async () => {
+    await call('invite', owner, { role: 'admin' });
+    const [inv] = listPendingInvites(getSharedDb());
+    expect(await call('save', admin, { mode: 'open', addHost: 'ok.example.com', revoke: String(inv.id) })).toMatchObject({ status: 403 });
+    getSharedDb().prepare(`INSERT INTO held_usernames (name, account_id, held_at) VALUES ('old-otto', ?, ?)`).run(other.id, Date.now());
+    expect(await call('save', admin, { mode: 'open', addHost: 'ok.example.com', release: 'old-otto' })).toMatchObject({ status: 403 });
+    expect(getSetting(getSharedDb(), 'signup_mode')).not.toBe('open');
+    expect(listTrustedHosts(getSharedDb()).map((h) => h.host)).not.toContain('ok.example.com');
+    expect(rows().map((r) => r.action)).toEqual(['invite']);
+  });
   it('a bad host is a 400 and nothing else in the save is applied', async () => {
     expect(status(await call('save', admin, { mode: 'open', addHost: 'nope' }))).toBe(400);
     expect(getSetting(getSharedDb(), 'signup_mode')).not.toBe('open');
