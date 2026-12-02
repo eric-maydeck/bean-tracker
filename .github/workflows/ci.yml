@@ -81,6 +81,11 @@ jobs:
       cancel-in-progress: true
     if: github.ref == 'refs/heads/release' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    # Official image ships Firefox and its system libraries: no apt installs from flaky Ubuntu mirrors. Tag must match @playwright/test (conventions.test.ts).
+    container:
+      image: mcr.microsoft.com/playwright:v1.64.1-noble@sha256:2f05f8a734509a7b3f26a912639488ee08f58a7b292d14d62271bcff9038768f # v1.64.1-noble
+      # Non-root, as Playwright's GitHub Actions docs say: Firefox's sandbox can't create a user namespace as root here.
+      options: --user 1001
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -96,6 +101,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # The container user doesn't own the checkout; without this git refuses with "dubious ownership".
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '26'
@@ -103,33 +111,6 @@ jobs:
 
       - run: npm ci
       - run: npx svelte-kit sync
-      # Browser cached per Playwright version; system deps from apt, retried with a per-try timeout so a flaky
-      # Ubuntu mirror (2026-11-19: a 14-minute hang, then security.ubuntu.com timeouts) can't fail or stall a shard.
-      - &pw-version
-        id: pw
-        run: echo "v=$(node -p 'require("playwright/package.json").version')" >> "$GITHUB_OUTPUT"
-      - &pw-cache
-        id: pw-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-firefox-${{ runner.os }}-${{ steps.pw.outputs.v }}
-      - &pw-browser
-        if: steps.pw-cache.outputs.cache-hit != 'true'
-        timeout-minutes: 10
-        run: npx playwright install firefox
-      - &pw-deps
-        timeout-minutes: 15
-        # timeout only kills npx: the sudo apt-get it spawned keeps the dpkg lock, so kill it and repair dpkg
-        # before retrying. Downloaded .debs stay in apt's cache, so a retry resumes rather than restarts.
-        run: |
-          echo 'Acquire::Retries "5"; Acquire::http::Timeout "30"; Acquire::https::Timeout "30";' | sudo tee /etc/apt/apt.conf.d/80-ci-retries
-          for i in 1 2 3; do
-            timeout 300 npx playwright install-deps firefox && exit 0
-            echo "install-deps attempt $i failed; retrying"
-            sudo pkill -f apt-get || true; sleep 5; sudo dpkg --configure -a
-          done
-          exit 1
       # balanced = 4 workers, matching the 4-vCPU runner (performance's 9 overloads it).
       - run: npm run test:ui:prod
         env:
@@ -155,6 +136,11 @@ jobs:
       cancel-in-progress: true
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    # Official image ships Firefox and its system libraries: no apt installs from flaky Ubuntu mirrors. Tag must match @playwright/test (conventions.test.ts).
+    container:
+      image: mcr.microsoft.com/playwright:v1.64.1-noble@sha256:2f05f8a734509a7b3f26a912639488ee08f58a7b292d14d62271bcff9038768f # v1.64.1-noble
+      # Non-root, as Playwright's GitHub Actions docs say: Firefox's sandbox can't create a user namespace as root here.
+      options: --user 1001
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -171,6 +157,9 @@ jobs:
         with:
           fetch-depth: 0
 
+      # The container user doesn't own the checkout; without this git refuses with "dubious ownership".
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '26'
@@ -178,11 +167,9 @@ jobs:
 
       - run: npm ci
       - run: npx svelte-kit sync
-      - *pw-version
-      - *pw-cache
-      - *pw-browser
-      - *pw-deps
-      - run: node scripts/test-changed.ts -- $(git diff --name-only origin/${{ github.base_ref }}...HEAD)
+      - run: |
+          files="$(git diff --name-only origin/${{ github.base_ref }}...HEAD)"
+          node scripts/test-changed.ts -- $files
         env:
           TZ: America/Denver
           UI_VIEWPORTS: ${{ matrix.viewport }}

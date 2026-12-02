@@ -9811,9 +9811,11 @@ export const STATES: State[] = [
     act: async (page) => {
       // A Findings headline is 2 lines at most at any width, cut with an ellipsis (user, 2026-10-18).
       const over = await page.locator('.finding-grid .hl-caption .stat-label').evaluateAll((hs) => hs.flatMap((h) => {
+        // By height, not rect bottoms: a fallback-font glyph on a line has a different bottom and would count as a second line.
         const r = document.createRange();
         r.selectNodeContents(h);
-        const lines = new Set([...r.getClientRects()].filter((q) => q.width > 1 && q.bottom <= h.getBoundingClientRect().bottom + 1).map((q) => Math.round(q.bottom))).size;
+        const lh = parseFloat(getComputedStyle(h).lineHeight) || r.getClientRects()[0].height;
+        const lines = Math.round(h.clientHeight / lh);
         const clamp = +getComputedStyle(h).webkitLineClamp;
         return lines > 2 || clamp !== 2 ? [`${h.closest('.hl-card')!.id}: ${lines} lines, clamp ${clamp}`] : [];
       }));

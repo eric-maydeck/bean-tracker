@@ -89,6 +89,13 @@ describe('conventions', () => {
     expect(hits).toEqual([]);
   });
 
+  it('the CI Playwright image tag matches @playwright/test in package.json', () => {
+    const want = JSON.parse(readFileSync('package.json', 'utf8')).devDependencies['@playwright/test'];
+    const tags = [...readFileSync('.github/workflows/ci.yml', 'utf8').matchAll(/mcr\.microsoft\.com\/playwright:v([\d.]+)-/g)].map((m) => m[1]);
+    expect(tags.length).toBeGreaterThan(0);
+    expect(new Set(tags)).toEqual(new Set([want]));
+  });
+
   it('every GitHub Action is pinned to a full commit SHA', () => {
     const hits = walk('.github/workflows', (f) => f.endsWith('.yml')).flatMap((f) =>
       readFileSync(f, 'utf8').split('\n').flatMap((l, i) =>
