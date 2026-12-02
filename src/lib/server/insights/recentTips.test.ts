@@ -39,8 +39,14 @@ describe('recent tips', () => {
     const r = rows(recent(only, [bag({})], 10, { all: only }).brews[0].tip);
     expect(r.Shot).toBe('18g → 36.4g (1:2.0) in 28s');
     expect(r['Brew type']).toBe('Espresso');
+    expect(r['Machine']).toBe('Harbor Twin');
+    expect(r).not.toHaveProperty('Dripper');
     expect(r['Water temp']).toBe('93°C');
     for (const k of ['Coffee dose', 'Water', 'Yield', 'Ratio']) expect(r).not.toHaveProperty(k);
+  });
+  it('a soup brew calls its brewer a Brewer', () => {
+    const only = [brew({ id: 1, brewerType: 'soup', dripper: 'OXO Rapid Brewer' })];
+    expect(rows(recent(only, [bag({})], 10, { all: only }).brews[0].tip).Brewer).toBe('OXO Rapid Brewer');
   });
   it('a pour-over brew keeps dose, water and ratio rows', () => {
     const only = [brew({ id: 1, dose: 15, waterG: 240, ratio: 16, yieldG: 200 })];
@@ -65,6 +71,14 @@ describe('recent tips', () => {
   it('cuts long notes at 200 chars with an ellipsis, collapsing whitespace', () => {
     expect(b().tip.note).toBe(`${'x'.repeat(200)}…`);
     expect(cutNote('a\n b')).toBe('a b');
+  });
+  it('a finished coffee tip lists Machines for espresso and Brewers for a mix', () => {
+    const tip = (types: ('pourover' | 'espresso')[]) => {
+      const bs = all.map((x, i) => ({ ...x, dripper: `B${i}`, brewerType: types[i % types.length] }));
+      return rows(recent(bs, [bag({ status: 'archive', firstBrew: '2026-09-01', lastBrew: '2026-09-03' })], 10, { all: bs }).bags[0].tip);
+    };
+    expect(tip(['espresso'])).toHaveProperty('Machines');
+    expect(tip(['espresso', 'pourover'])).toHaveProperty('Brewers');
   });
   it('a finished coffee tip: totals, cost, ages, best brew, averages, drippers, notes', () => {
     const done = bag({ status: 'archive', firstBrew: '2026-09-01', lastBrew: '2026-09-03', cost: 20, amountG: 250, purchaseDate: '2026-08-27', bagRating: 8.5, origin: 'Kenya', producer: 'Coop' });

@@ -8,7 +8,7 @@
   import StickyTipBody from '#lib/components/StickyTipBody.svelte';
   import { StickyTip } from '#lib/stickyTip.ts';
   import TipBody, { tipText, type Tip } from '#lib/components/TipBody.svelte';
-  import { KIND_LABEL } from '#lib/gear.ts';
+  import { kindLabel } from '#lib/gear.ts';
   import { formatGrams } from '#lib/grams.ts';
   import { backdrop } from '#lib/imageBackdrop.ts';
   import type { GearPanelCard } from '#lib/server/insights/trophies.ts';
@@ -108,7 +108,7 @@
             {#if c.image}<img src={c.image.src} alt="" loading="lazy" />{:else}<Icon name="gear" />{/if}
           </span>
           <span class="name">{c.name}</span>
-          <span class="kind">{KIND_LABEL[c.kind]}</span>
+          <span class="kind">{kindLabel(c.kind, route.data.brewer.byName[c.name])}</span>
         </div>
         {#if open === c.key && anchors[c.key]}
           <FloatTip anchor={anchors[c.key]!} onclose={st.close}>
@@ -121,7 +121,7 @@
     <button type="button" class="page-btn next" aria-label="Next gear" bind:this={nextBtn} disabled={!more.next} onclick={() => page(1)}><Icon name="caret-right" /></button>
   </div>
   <div class="go-row">
-    <p class="blurb">Browse your drippers, grinders and filters, and see or edit their details, on the Gear page.</p>
+    <p class="blurb">Browse your {route.data.brewer.label.toLowerCase()}s, grinders and filters, and see or edit their details, on the Gear page.</p>
     {#if linkable(route.data.visible, R.gear)}<a class="button go" href="{home}/gear">Open the Gear page →</a>{/if}
   </div>
 </section>

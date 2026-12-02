@@ -3,7 +3,7 @@
   import HeadingAnchor from '#lib/components/HeadingAnchor.svelte';
   import Icon from '#lib/components/Icon.svelte';
   import SampleNote from '#lib/components/SampleNote.svelte';
-  import { GEAR_KINDS, KIND_LABEL, KIND_PLURAL, fieldsFor, specText, shownTrophies, type GearKind } from '#lib/gear.ts';
+  import { GEAR_KINDS, KIND_PLURAL, kindLabel, kindPlural, fieldsFor, specText, shownTrophies, type GearKind } from '#lib/gear.ts';
   import { formatDate } from '#lib/formatDate.ts';
   import Stamp from '#lib/components/Stamp.svelte';
   import { formatGrams } from '#lib/grams.ts';
@@ -29,6 +29,8 @@
     const next = GEAR_KINDS.filter((x) => (x === k ? !open.includes(x) : open.includes(x)));
     choose({ retired: next.length ? next : undefined });
   }
+  // A dripper-kind card is named for its own brewer type; headings use the list's shared word.
+  const kindOf = (t: Trophy) => kindLabel(t.kind, page.data.brewer.byName[t.name]);
   const slug = (k: GearKind) => KIND_PLURAL[k].toLowerCase();
   let current = $derived(list.find((t) => t.key === s.card));
   const KIND_COLOR = { dripper: 1, grinder: 4, filter: 6, accessory: 2 } as const;
@@ -61,7 +63,7 @@
   // Every field the edit form has, in its order and two to a row; blanks show a dash. Gear with nothing filled in shows a note instead.
   const specs = (t: Trophy) => fieldsFor(t.kind, { adjustableSpeed: t.adjustableSpeed });
   const hasSpecs = (t: Trophy) => specs(t).some((f) => t.values[f.key] !== undefined);
-  const withLabel = (t: Trophy) => (t.kind === 'dripper' ? 'Favorite filter' : 'Favorite dripper');
+  const withLabel = (t: Trophy) => (t.kind === 'dripper' ? 'Favorite filter' : `Favorite ${(page.data.brewer.byName[t.favorite?.name ?? ''] ?? page.data.brewer.label).toLowerCase()}`);
 </script>
 
 <!-- Focus is on the body once the Edit button is gone, so Esc is caught on the window (an open help tip still closes on Esc). -->
@@ -91,7 +93,7 @@
 {#snippet heading(t: Trophy)}
   <div class="detail-header">
     <h2 id="trophy-title" class="trophy-name" class:admin={page.data.canEdit} class:editing>{t.name}
-      <span class="badge badge-neutral">{KIND_LABEL[t.kind]}</span>
+      <span class="badge badge-neutral">{kindOf(t)}</span>
       {#if t.retired}<span class="badge badge-warm">Retired</span>{/if}
     </h2>
   </div>
@@ -136,7 +138,7 @@
       <div class="hl-card trophy-card" data-key={t.key} style={kindVars(t)} onclick={(e) => cardClick(e, t.key)}>
         {@render img(t)}
         <div class="trophy-main">
-          <span class="trophy-kind">{KIND_LABEL[t.kind]}</span>
+          <span class="trophy-kind">{kindOf(t)}</span>
           <button type="button" class="trophy-toggle hl-holder" aria-haspopup="dialog" onclick={() => open(t.key)}>{t.name}</button>
           {@render figs(t)}
         </div>
@@ -149,12 +151,12 @@
   <div data-section="gear-trophies">
     <nav class="board-jump" aria-label="Jump to a section">
       <span>Jump to</span>
-      {#each sections as { kind } (kind)}<a href="#gear-{slug(kind)}">{KIND_PLURAL[kind]}</a>{/each}
+      {#each sections as { kind } (kind)}<a href="#gear-{slug(kind)}">{kindPlural(kind, page.data.brewer.label)}</a>{/each}
     </nav>
     {#each sections as { kind, active, retired } (kind)}
       {@const shelf = !!s.retired?.includes(kind)}
       <section class="chart-panel kind-section" data-section="gear-{slug(kind)}">
-        <HeadingAnchor id="gear-{slug(kind)}">{KIND_PLURAL[kind]} <span class="kind-count">{active.length}</span></HeadingAnchor>
+        <HeadingAnchor id="gear-{slug(kind)}">{kindPlural(kind, page.data.brewer.label)} <span class="kind-count">{active.length}</span></HeadingAnchor>
         {#if active.length}{@render grid(active, false)}{/if}
         {#if retired.length}
           <button type="button" class="retired-toggle" aria-expanded={shelf} onclick={() => toggleShelf(kind)}>

@@ -3,15 +3,14 @@
   import { LIKE_BOARDS, type Board, type Rank } from '#lib/insightsUrl.ts';
   import type { PageData } from './$types';
   import type { JumpLink } from './JumpNav.svelte';
-  import { BOARD_TITLE } from './chartLink';
+  import { boardTitle } from './chartLink';
 
   type Rows = NonNullable<PageData['boards']>;
-  const TITLE = BOARD_TITLE;
   const BANDS: Board[][] = [['roasters', 'coffees'], ['origins'], ['varieties', 'producers'], ['process', 'roast', 'water', 'dripper', 'filter', 'grinder', 'caffeine']];
-  export function jumpLinks(boards: Rows, cut: Board[], rank: Rank): JumpLink[] {
+  export function jumpLinks(boards: Rows, cut: Board[], rank: Rank, brewer = 'Dripper'): JumpLink[] {
     // A whole tab with nothing to rank is one empty panel: no chips.
     if (!cut.length && BANDS.flat().every((b) => !boards[b].length)) return [];
-    return BANDS.flat().filter((b) => (rank !== 'like' || LIKE_BOARDS.includes(b)) && (b !== 'caffeine' || boards.caffeine.length)).map((b) => [`leaderboard-${b}`, TITLE[b]] as const);
+    return BANDS.flat().filter((b) => (rank !== 'like' || LIKE_BOARDS.includes(b)) && (b !== 'caffeine' || boards.caffeine.length)).map((b) => [`leaderboard-${b}`, boardTitle(b, brewer)] as const);
   }
 </script>
 
@@ -284,7 +283,7 @@
   <section class="chart-panel board" class:fill={unranked(b)} class:open={isOpen} class:timeview={view === 'time'} class:fixed class:wide data-board={b} style:--rows={size}
     data-lines={view === 'time' ? (isOpen ? pool.length : Math.min(size, pool.length)) : undefined}>
     <div class="board-head">
-      <HeadingAnchor id="leaderboard-{b}">{TITLE[b]}</HeadingAnchor>
+      <HeadingAnchor id="leaderboard-{b}">{boardTitle(b, page.data.brewer?.label)}</HeadingAnchor>
       <div class="board-tools">
         <!-- First in the tools, one box pressed or not; gone (the head keeps its height) where there is nothing to order. -->
         {#if rows.length && !unranked(b) && !fixed}
@@ -294,7 +293,7 @@
         {#if switchable}
           <div class="form-field group-field">
             <span class="sr-only">Shown as</span>
-            <div class="tab-group tab-group-compact" role="group" aria-label="{TITLE[b]} shown as">
+            <div class="tab-group tab-group-compact" role="group" aria-label="{boardTitle(b, page.data.brewer?.label)} shown as">
               {#each VIEWS as [v, label] (v)}<button aria-pressed={view === v} onclick={() => setView(b, v === 'list' ? undefined : (pick ?? 'time'))}>{label}</button>{/each}
             </div>
           </div>

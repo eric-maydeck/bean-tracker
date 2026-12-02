@@ -838,4 +838,19 @@ describe('brew filters', () => {
     expect(run('?tab=gear&range=2025').gearPanel).toEqual(d);
     expect(run('?tab=overview').gearPanel).toBeNull();
   });
+
+  it('names the account\'s brewers for the filter bar: Dripper for pour-over only, Brewer once a machine joins, whatever is filtered', () => {
+    seed([['2020-05-01', 15], ['2020-05-02', 15]]);
+    const db = getDb();
+    const m = db.prepare(`INSERT INTO beanconqueror_methods (id, name, preparation_style, imported_at) VALUES (?, ?, ?, ?)`);
+    m.run('bw1', 'V60 - Cafec', 'POUR OVER', today);
+    db.prepare(`UPDATE beanconqueror_brews SET preparation_id = 'bw1'`).run();
+    expect(run().brewer.label).toBe('Dripper');
+    m.run('bw2', 'Harbor Twin - Basket', 'ESPRESSO', today);
+    db.prepare(`UPDATE beanconqueror_brews SET preparation_id = 'bw2' WHERE bc_created_at LIKE '%02T%'`).run();
+    const d = run('?tab=overview&dripper=V60');
+    expect(d.brewer.label).toBe('Brewer'); // the V60 filter doesn't hide the machine
+    expect(d.brewer.byName['Harbor Twin']).toBe('Machine');
+    db.exec("UPDATE beanconqueror_brews SET preparation_id = NULL; DELETE FROM beanconqueror_methods WHERE id LIKE 'bw%'");
+  });
 });

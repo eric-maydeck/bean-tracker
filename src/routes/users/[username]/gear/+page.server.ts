@@ -1,6 +1,6 @@
 import type { PageServerLoad } from './$types';
 import { getDb } from '#lib/server/db.ts';
-import { loadFacts } from '#lib/server/insights/facts.ts';
+import { loadFacts, brewerWords } from '#lib/server/insights/facts.ts';
 import { localToday } from '#lib/server/insights/time.ts';
 import { dialInIds, onceDialed } from '#lib/server/insights/dialed.ts';
 import { getGearDetails } from '#lib/server/gearDetails.ts';
@@ -18,5 +18,5 @@ export const load: PageServerLoad = ({ params }) => {
   const two = everyBrew.filter((b) => (b.filters?.length ?? 0) >= 2);
   const first = two.flatMap((b) => b.filters ?? []).map((n) => trophies.find((t) => t.kind === 'filter' && t.name === n)).find(Boolean);
   const doubleFilter = two.length ? { brews: two.length, firstKey: first?.key ?? null } : null;
-  return { trophies, doubleFilter, statsLinks: statsLinks(trophies, labOptions(everyBrew, bags)) };
+  return { brewer: brewerWords(everyBrew), trophies, doubleFilter, statsLinks: statsLinks(trophies, labOptions(everyBrew, bags)) };
 };

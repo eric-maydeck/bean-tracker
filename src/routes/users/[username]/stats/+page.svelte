@@ -21,7 +21,7 @@
   import { plural } from '#lib/linkPreview.ts';
   import { formatDays, hour12 } from '#lib/hours.ts';
   import {
-    PEOPLE, RANGES, RANGE_LABELS, withPageWide, customRange, peopleHelp, insightsParams, isCustom, keepCompare, resetInsights, withDefaults, TAB_LABEL, statsTabHref, LAB_TABS, WEEKDAYS, periodLabel as periodName, compareLabel as compareName, windowLabel, type Tab, type InsightsUrlState, DIAL_HELP, DIAL_LABEL, RATINGS_LABEL, coffeeNote, ratingsMenuOn, hiddenNote, phoneWords, type Caffeine, BREW_FILTER_KEYS, BREW_FILTERS_ON, BREW_FILTER_LABEL, brewFilterText, type BrewFilterKey
+    PEOPLE, RANGES, RANGE_LABELS, withPageWide, customRange, peopleHelp, insightsParams, isCustom, keepCompare, resetInsights, withDefaults, TAB_LABEL, statsTabHref, LAB_TABS, WEEKDAYS, periodLabel as periodName, compareLabel as compareName, windowLabel, type Tab, type InsightsUrlState, DIAL_HELP, DIAL_LABEL, RATINGS_LABEL, coffeeNote, ratingsMenuOn, hiddenNote, phoneWords, type Caffeine, BREW_FILTER_KEYS, BREW_FILTERS_ON, brewFilterLabel, brewFilterText, type BrewFilterKey
   } from '#lib/insightsUrl.ts';
   import { provideCoffeeNote } from './coffeeNote';
   import { provideChartLink, insightsPreview } from './chartLink';
@@ -563,17 +563,17 @@
   );
   // The Jump to chips: each tab's own jumpLinks, in the tab's own branch order (the overview is the fallthrough).
   const jump = $derived.by((): JumpLink[] => {
-    if (data.boards) return boardsLinks(data.boards, data.boardsCut, s.rank);
+    if (data.boards) return boardsLinks(data.boards, data.boardsCut, s.rank, data.brewer.label);
     if (s.tab === 'habits' && data.habits) return habitsLinks(data.habits);
     if (s.tab === 'consumption' && data.consumptionTab) return consumptionLinks(data.consumptionTab, s.trend);
     if (s.tab === 'sweetspots' && data.sweetSpots && data.lab) return [];
     if (s.tab === 'records' && data.records) return recordsLinks(data.records, s.brewer);
     if (s.tab === 'milestones' && data.milestones) return [];
     if (s.tab === 'insights' && data.insights) return insightsLinks(data.insights);
-    if (s.tab === 'brewing' && data.brewing && data.lab) return brewingLinks(data.brewing);
+    if (s.tab === 'brewing' && data.brewing && data.lab) return brewingLinks(data.brewing, data.brewer.label.toLowerCase());
     if (s.tab === 'pours') return poursLinks(data.pours);
     if (s.tab === 'water' && data.water) return waterLinks(data.water);
-    if (s.tab === 'gear' && data.gear) return gearLinks(data.gear, data.gearPanel);
+    if (s.tab === 'gear' && data.gear) return gearLinks(data.gear, data.gearPanel, data.brewer.label);
     if (s.tab === 'onhand' && data.onHand) return onHandLinks(data.onHand);
     if (s.tab === 'spend' && data.spend) return spendLinks(data.spend);
     if (s.tab === 'recaps') return [];
@@ -763,8 +763,8 @@
       </label>
       {#each brewSelects as key (key)}
         <label class="form-field">
-          <span>{BREW_FILTER_LABEL[key]}</span>
-          <select class="ctl-select" aria-label={BREW_FILTER_LABEL[key]} value={fdraft[key] ?? ''}
+          <span>{brewFilterLabel(key, data.brewer.label)}</span>
+          <select class="ctl-select" aria-label={brewFilterLabel(key, data.brewer.label)} value={fdraft[key] ?? ''}
             onchange={(e) => (fdraft[key] = e.currentTarget.value)}>
             <option value="">Any</option>
             {#each BREW_OPTIONS[key] as v (v)}<option value={v}>{brewText(key, v)}</option>{/each}
@@ -956,7 +956,7 @@
 {:else if s.tab === 'water' && data.water}
   <Water t={data.water} {s} {placeTip} {choose} />
 {:else if s.tab === 'gear' && data.gear}
-  <Gear t={data.gear} panel={data.gearPanel} {s} {placeTip} {choose} />
+  <Gear t={data.gear} panel={data.gearPanel} brewer={data.brewer.label} {s} {placeTip} {choose} />
 {:else if s.tab === 'onhand' && data.onHand}
   {#snippet runwayChart()}
     <RunwayChart t={data.onHand!} today={data.today} paces={runwayPaces({ range: s.range, periodLabel, runwayDays: data.onHand!.runway.days, allDays: data.onHand!.runwayAll.days })} />

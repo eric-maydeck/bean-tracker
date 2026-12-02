@@ -3,7 +3,7 @@ import { deltaInk } from '#lib/components/deltaColor.ts';
 import { formatGrams } from '#lib/grams.ts';
 import { usd } from '#lib/money.ts';
 import { mmss } from '#lib/recipes.ts';
-import { BREWER_LABEL } from '#lib/insightsUrl.ts';
+import { BREWER_LABEL, brewerKindLabel, brewerListLabel } from '#lib/insightsUrl.ts';
 import { r1, shotSummary } from '#lib/shotSummary.ts';
 import type { BagFact, BrewFact } from './facts';
 import { mean } from './stats';
@@ -82,7 +82,7 @@ export function brewTip(b: BrewFact, name: string | null, bag: BagFact | undefin
         row('Grinder', b.grinder),
         row('Grind setting', b.grind),
         b.rpm ? ['Grinder RPM', `${Math.round(b.rpm)}`] : null,
-        row('Dripper', b.dripper),
+        row(brewerKindLabel(b.brewerType), b.dripper),
         b.dripper ? ['Brew type', BREWER_LABEL[b.brewerType]] : null,
         row('Filter', b.filter)
       ]],
@@ -111,6 +111,7 @@ export function bagTip(g: BagFact, ctx: RecentCtx, x: { farm?: string; notes?: s
   const consumed = mine.reduce((s, o) => s + (o.dose ?? 0), 0);
   const rest = (o: BrewFact | undefined) => (o?.restDays != null && o.restDays >= 0 ? days(o.restDays) : null);
   const drippers = [...new Set(mine.flatMap((o) => o.dripper ?? []))];
+  const brewerWord = brewerListLabel(mine.filter((o) => o.dripper).map((o) => o.brewerType));
   return {
     wide: true,
     title: g.name,
@@ -125,7 +126,7 @@ export function bagTip(g: BagFact, ctx: RecentCtx, x: { farm?: string; notes?: s
         consumed ? ['Consumed', g1(consumed)] : null,
         row('Age at first brew', rest(mine[0])),
         row('Age when finished', rest(mine.at(-1))),
-        drippers.length ? ['Drippers', drippers.join(', ')] : null
+        drippers.length ? [`${brewerWord}s`, drippers.join(', ')] : null
       ]],
       ['Ratings', [
         g.bagRating ? ['Coffee rating', r1(g.bagRating)] : null,

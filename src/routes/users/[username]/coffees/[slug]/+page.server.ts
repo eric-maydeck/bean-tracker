@@ -1,6 +1,7 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '#lib/server/db.ts';
+import { accountBrewerWords } from '#lib/server/insights/facts.ts';
 import { localTodayDate } from '#lib/server/localToday.ts';
 import { getCoffeeBySlug, getDistinctFieldValues, getFillHistory, getRedirectSlug } from '#lib/server/coffees.ts';
 import { getSubscriptionOptions, subscriptionOf } from '#lib/server/subscriptions.ts';
@@ -38,6 +39,7 @@ export const load: PageServerLoad = ({ params, url, setHeaders, locals }) => {
   const like = r && 'like' in r ? r.like : null;
   const roastLevels = getRoastLevels(db);
   return {
+    brewer: accountBrewerWords(db), // the Dripper / Machine / Brewer words the favorite-grind tips use
     coffee: withComputedFields(coffee, localTodayDate()),
     credit: creditFor(coffee, getRoasterWebsite(db, coffee.roaster), coffee.roaster_image_url ?? null),
     roastLevels,

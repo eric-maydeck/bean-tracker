@@ -5,7 +5,7 @@
   const SETTLE = [['roast', 'roast level'], ['process', 'process'], ['dripper', 'dripper'], ['water', 'water']] as const;
   // time is full width; Grind drift sits beside Grind. A slot with no data leaves its partner the full row.
   const SLOTS: (BrewVar | 'drift')[][] = [['temp', 'ratio'], ['dose', 'bloom'], ['time'], ['grind', 'drift']];
-  export function jumpLinks(t: BrewingTab): JumpLink[] {
+  export function jumpLinks(t: BrewingTab, brewer = 'dripper'): JumpLink[] {
     const vars = SLOTS.some((row) => row.some((k) => (k === 'drift' ? t.drift.length : t.vars.some((v) => v.key === k))));
     return [
       t.rest && ['brewing-rest', 'Rest curve'],
@@ -13,7 +13,7 @@
       t.wait && ['brewing-rest-window', 'Rest window'],
       t.dialIn.length && ['brewing-dialin', 'Dial-in'],
       t.bestAt.length && ['brewing-best', 'Brews until dialed'],
-      ...SETTLE.map(([k, by]) => t.settle[k].length && ([`brewing-settle-${k}`, `Brews until dialed in, by ${by}`] as const)),
+      ...SETTLE.map(([k, by]) => t.settle[k].length && ([`brewing-settle-${k}`, `Brews until dialed in, by ${k === 'dripper' ? brewer : by}`] as const)),
       vars && ['brewing-vars', 'Variables vs rating']
     ];
   }
@@ -27,6 +27,7 @@
   import { SAMPLE_HELP, sampleField } from '#lib/sample.ts';
   import DeltaBars, { bandRows, SAME_BAG_HELP } from './DeltaBars.svelte';
   import { signed } from '#lib/components/deltaColor.ts';
+  import { page as route } from '$app/state';
   import HeadingAnchor from '#lib/components/HeadingAnchor.svelte';
   import LabHead from './LabHead.svelte';
   import LabHeatmap from './LabHeatmap.svelte';
@@ -42,6 +43,8 @@
     placeTip: (e: ToggleEvent) => void; choose: (c: InsightsUrlState) => void;
   } = $props();
 
+  // The dripper settle panel is named for the account's brewers (a Machine, a Brewer…).
+  const settle = $derived(SETTLE.map(([k, by]) => [k, k === 'dripper' ? route.data.brewer.label.toLowerCase() : by] as const));
   let grinderName = $derived((lab.grinders.find((g) => g.slug === s.grinder) ?? lab.grinders[0])?.name ?? '');
   // Brews until dialed in, by roast level and by process (gate P4): a pair under Dial-in; a lone one spans the row.
   const PARTNER = { roast: 'process', process: 'roast', dripper: 'water', water: 'dripper' } as const;
@@ -99,7 +102,7 @@
           <p class="chart-note">Brew number of each bag's best brew, within its first {win} (bags with 5+ rated there){#if s.dial === 'dialed'} · <span class="setting-name">Always all brews</span>{/if}</p>
         </section>
       {/if}
-      {#each SETTLE as [k, by] (k)}
+      {#each settle as [k, by] (k)}
         {@const rows = t.settle[k]}
         {#if rows.length}
           {@const max = Math.max(...rows.map((g) => g.value))}

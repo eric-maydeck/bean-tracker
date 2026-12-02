@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { processGroup, type ProcessGroup } from '#lib/processGroups.ts';
 import { generalHardness, carbonateHardness, isZeroWater } from '#lib/water.ts';
-import { brewGroup, type BrewerType } from '#lib/insightsUrl.ts';
+import { brewGroup, brewerKindLabel, brewerListLabel, type BrewerNoun, type BrewerType } from '#lib/insightsUrl.ts';
 import { bcLocalTime, daysBetween } from './time';
 import { localDate as toLocalDate } from '#lib/localDate.ts';
 import type { GearValues } from '#lib/gear.ts';
@@ -20,6 +20,17 @@ export function parseMethod(name: string | null, tools: string | null): { drippe
 const STYLE: Record<string, BrewerType> = { 'POUR OVER': 'pourover', ESPRESSO: 'espresso', FULL_IMMERSION: 'immersion', 'FULL IMMERSION': 'immersion', PERCOLATION: 'batch' };
 export const brewerType = (style: string | null, override?: BrewerType | null): BrewerType =>
   override ?? (style ? STYLE[style.toUpperCase()] : undefined) ?? 'other';
+
+// The brewer words for an account: one label for its whole list of brewers, and each brewer's own (by name).
+export function brewerWords(brews: readonly { dripper: string | null; brewerType: BrewerType }[]): { label: BrewerNoun; byName: Record<string, BrewerNoun> } {
+  const withBrewer = brews.filter((b) => b.dripper);
+  return {
+    label: brewerListLabel(withBrewer.map((b) => b.brewerType)),
+    byName: Object.fromEntries(withBrewer.map((b) => [b.dripper!, brewerKindLabel(b.brewerType)]))
+  };
+}
+
+export const accountBrewerWords = (db: DatabaseSync) => brewerWords(loadFacts(db).brews);
 
 // Grinder RPM from BQ's grind speed. A grinder whose dial is converted (gear details: rpmConvert Yes)
 // maps linearly dial -> RPM, extrapolating past the ends; otherwise the BQ value is the RPM.
