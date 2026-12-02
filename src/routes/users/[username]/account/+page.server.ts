@@ -30,7 +30,7 @@ export const load: PageServerLoad = ({ locals, url, params }) => {
   const shown = a.publicSections.split(',').filter(Boolean).length;
 
   const tile: Record<string, { caption: string[]; flag: string | null }> = {
-    profile: { caption: a.displayName ? [a.displayName, a.username] : [a.username], flag: null },
+    profile: { caption: a.displayName && a.displayName !== a.username ? [a.displayName, a.username] : [a.username], flag: null },
     privacy: {
       caption: a.visibility === 'public' ? ['Public', `${shown} of ${SECTIONS.length} sections`] : ['Private'],
       flag: hidden.backlog && hidden.stats ? 'Costs hidden' : hidden.backlog ? 'Costs hidden in backlog' : hidden.stats ? 'Costs hidden in stats' : null

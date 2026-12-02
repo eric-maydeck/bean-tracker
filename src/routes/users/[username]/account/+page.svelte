@@ -20,7 +20,7 @@
     {@const p = ACCOUNT_PAGES.find((x) => x.slug === t.slug)!}
     <a class="acct-tile" href="{home}/account/{t.slug}" data-tile={t.slug}>
       <span class="at-title"><Icon name={p.icon} />{p.title}</span>
-      <span class="cap-block at-cap"><span class="cap-list">{#each t.caption as c (c)}<CapItem>{c}</CapItem>{/each}</span></span>
+      <span class="cap-block at-cap"><span class="cap-list">{#each t.caption as c, i (i)}<CapItem>{c}</CapItem>{/each}</span></span>
       {#if t.flag}<span class="at-flag">{t.flag}</span>{/if}
     </a>
   {/each}

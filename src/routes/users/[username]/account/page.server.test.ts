@@ -4,6 +4,7 @@ import { createAccount, findByUsername, updateAccount } from '#lib/server/accoun
 import { getDb, setBrewingZone, setDateFormat, setHouseholdSize } from '#lib/server/db.ts';
 import { setCostHiding } from '#lib/server/costHiding.ts';
 import { setVisibility } from '#lib/server/visibility.ts';
+import { importBeanConquerorData } from '#lib/server/beanconqueror.ts';
 import { load } from './+page.server';
 
 const acct = () => findByUsername(getSharedDb(), 'ovw') ?? createAccount(getSharedDb(), { username: 'ovw', role: 'owner' });
@@ -26,6 +27,8 @@ describe('account overview load', () => {
     expect(tile('profile').caption).toEqual(['ovw']);
     updateAccount(getSharedDb(), acct().id, { displayName: 'Pat' });
     expect(tile('profile').caption).toEqual(['Pat', 'ovw']);
+    updateAccount(getSharedDb(), acct().id, { displayName: 'ovw' });
+    expect(tile('profile').caption).toEqual(['ovw']);
   });
 
   it('privacy: Private, or Public with the section count; the cost flag names what is hidden', () => {
@@ -70,5 +73,10 @@ describe('account overview load', () => {
 
   it('bean conqueror: no upload yet, and a flag only while beans wait to be matched', () => {
     expect(tile('bean-conqueror')).toMatchObject({ caption: ['No upload yet'], flag: null });
+    importBeanConquerorData(getDb(), {
+      beans: [{ id: 'b1', name: 'New Bean', roaster: 'Roaster A', roastDate: '2026-06-01', roastType: null, degreeOfRoast: null, customDegreeOfRoast: null, blend: null, weightG: 200, cost: 18, aromatics: null, cuppingPoints: null, decaffeinated: false, url: null, eanArticleNumber: null, notes: null, rating: null, bcCreatedAt: null, bcArchived: false }],
+      beanOrigins: [], methods: [], grinders: [], brews: []
+    });
+    expect(tile('bean-conqueror').flag).toBe('1 bean to match');
   });
 });
