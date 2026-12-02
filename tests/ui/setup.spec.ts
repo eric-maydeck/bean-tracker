@@ -215,3 +215,24 @@ test('account pages: the setup banner on a subpage, Dismiss in place, and the pa
   await expect(page.getByRole('link', { name: 'Finish setting up' })).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`/users/${NAME}/account/time$`)); // stayed on the subpage
 });
+
+// #242: a non-owner account's jump link to a host the owner doesn't list shows the leaving page instead of redirecting.
+test("jump links: a non-owner account's product link shows the leaving page", async ({ page }, info) => {
+  const NAME = `wizgo-${info.project.name.replace('empty-', '').replace(/\W/g, '')}${info.retry}`.toLowerCase();
+  await signInAsWizard(page, NAME);
+  const reader = new DatabaseSync(uiSharedDbPath('empty'), { readOnly: true });
+  const { id } = reader.prepare(`SELECT id FROM accounts WHERE username = ?`).get(NAME) as { id: number };
+  reader.close();
+  const db = new DatabaseSync(`.ui-test/empty/users/${id}/account.db`);
+  const href = 'https://a-rather-long-unknown-roaster-domain.example/collections/all/products/a-very-long-product-slug-that-must-wrap-on-phones';
+  try {
+    db.exec('PRAGMA busy_timeout = 5000');
+    db.prepare(`INSERT INTO coffees (roaster, coffee_name, slug, product_url, created_at, updated_at) VALUES ('Odd', 'Y', 'odd-y', ?, 'x', 'x')`).run(href);
+  } finally {
+    db.close();
+  }
+  await page.goto(`/users/${NAME}/coffees/odd-y/go?to=product`);
+  await waitReady(page);
+  await expect(page.getByRole('heading', { name: "You're leaving Bean Tracker" })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Continue to a-rather-long-unknown-roaster-domain.example' })).toHaveAttribute('href', href);
+  await checkLayout(page);});

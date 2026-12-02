@@ -1,3 +1,4 @@
+import type { DatabaseSync } from 'node:sqlite';
 import { safeFetch } from './productFetch';
 
 // Click-time dead-link check for the coffee page's /go route. Only 404 and 410 mean dead -> the roaster
@@ -14,6 +15,21 @@ export function clearGoCache(): void {
 
 export async function checkStatus(url: string): Promise<number> {
   return (await safeFetch(url, AbortSignal.timeout(GO_TIMEOUT_MS))).status;
+}
+
+// #242 allowlist: hosts the owner lists as roaster websites (shared.db), compared without a leading "www.".
+const bareHost = (u: string): string | null => {
+  try {
+    return new URL(u).hostname.replace(/^www\./, '');
+  } catch {
+    return null;
+  }
+};
+export function ownerTrustsHost(db: DatabaseSync, url: string): boolean {
+  const host = bareHost(url);
+  if (!host) return false;
+  const rows = db.prepare(`SELECT url FROM shared.roaster_websites`).all() as { url: string }[];
+  return rows.some((r) => bareHost(r.url) === host);
 }
 
 export async function goTarget(
