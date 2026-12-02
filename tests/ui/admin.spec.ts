@@ -2,7 +2,8 @@ import { test, expect } from '@playwright/test';
 import { gotoReady, reloadReady } from './ready';
 import { checkLayout } from './checkLayout';
 import { PART } from './viewports';
-import { uiSharedDbPath } from './totp';
+import { uiDbPath, uiSharedDbPath } from './totp';
+import { mkdirSync, rmSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
 
@@ -171,21 +172,47 @@ test('view-as-bar', { tag: ['@admin', '@two'] }, async ({ page }) => {
   db.prepare(`DELETE FROM sessions WHERE token_hash = ?`).run(hash);
   db.prepare(`INSERT INTO sessions (token_hash, account_id, created_at, expires_at, last_seen_at, method, acting_as) VALUES (?, ?, ?, ?, ?, 'password', ?)`)
     .run(hash, owner.id, Date.now(), Date.now() + 3_600_000, Date.now(), palId);
+  // The viewed account gets a copy of the owner's data (VACUUM INTO), so it has last year's recap story.
+  const palDir = `.ui-test/main/users/${palId}`;
+  mkdirSync(palDir, { recursive: true });
+  const src = new DatabaseSync(uiDbPath('main'), { readOnly: true });
+  try { src.exec(`VACUUM INTO '${palDir}/account.db'`); } finally { src.close(); }
+  const year = Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Denver', year: 'numeric' }).format(new Date()));
+  const bar = page.getByRole('region', { name: 'Viewing as someone' });
+  // Text on the bar against its own background, 4.5:1 (WCAG AA), in the current theme.
+  const contrast = () => bar.evaluate((el) => {
+    const px = (css: string) => { const c = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!; c.fillStyle = css; c.fillRect(0, 0, 1, 1); return [...c.getImageData(0, 0, 1, 1).data.slice(0, 3)]; };
+    const lum = ([r, g, b]: number[]) => { const f = (v: number) => (v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+    const s = getComputedStyle(el);
+    // The bar's own fill is opaque (a mix with the surface), so no page colour shows through it.
+    const [a, b] = [lum(px(s.color)), lum(px(s.backgroundColor))];
+    return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  });
   try {
     await page.context().addCookies([{ name: 'bt_session', value: token, url: test.info().project.use.baseURL! }]);
-    for (const path of [`/users/${pal}/coffees`, `/users/${pal}/setup`, `/users/${pal}/recaps/${new Date().getFullYear()}?preview=1`]) {
+    for (const path of [`/users/${pal}/coffees`, `/users/${pal}/setup`, `/users/${pal}/recaps/${year - 1}`, `/users/${pal}/account/security`]) {
       await gotoReady(page, path);
-      const bar = page.getByRole('region', { name: 'Viewing as someone' });
       await expect(bar, path).toContainText('Ui Viewed');
       expect((await bar.getByRole('button', { name: 'Stop' }).boundingBox())!.height, `${path}: 44px Stop`).toBeGreaterThanOrEqual(44);
       const box = (await bar.boundingBox())!;
       const h1 = page.locator('h1').first();
       if (await h1.count()) expect((await h1.boundingBox())!.y, `${path}: the bar does not cover the title`).toBeGreaterThanOrEqual(box.y + box.height - 1);
+      if (path.includes('/recaps/')) {
+        await expect(page.locator('.recap-reel > section').first()).toBeVisible();
+        expect((await page.locator('.recap-reel').boundingBox())!.y, 'the story starts below the bar').toBeGreaterThanOrEqual(box.y + box.height - 1);
+      }
+      if (path.endsWith('/security')) await expect(page.getByRole('heading', { name: 'Not available while viewing as someone' })).toBeVisible();
       await checkLayout(page);
     }
+    expect(await contrast(), 'light bar contrast').toBeGreaterThanOrEqual(4.5);
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await gotoReady(page, `/users/${pal}/coffees`);
+    expect(await contrast(), 'dark bar contrast').toBeGreaterThanOrEqual(4.5);
+    await checkLayout(page);
   } finally {
     db.prepare(`DELETE FROM sessions WHERE token_hash = ?`).run(hash);
     db.prepare(`DELETE FROM accounts WHERE username = ?`).run(pal);
     db.close();
+    rmSync(palDir, { recursive: true, force: true });
   }
 });

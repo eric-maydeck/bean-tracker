@@ -3,7 +3,7 @@
   import { enhance } from '$app/forms';
   import { onMount, tick, untrack } from 'svelte';
   import Icon from '#lib/components/Icon.svelte';
-  import { ACCOUNT_PAGES, MAIN_ROWS, PHONE_BAR, rowsFor, isCurrent, panelFor, pendingStatsTab, statsGroups, statsTabOf, statsViewHref, icon } from '#lib/nav.ts';
+  import { accountPagesFor, MAIN_ROWS, PHONE_BAR, rowsFor, isCurrent, panelFor, pendingStatsTab, statsGroups, statsTabOf, statsViewHref, icon } from '#lib/nav.ts';
   import { TAB_LABEL, statsTabHref, type Tab } from '#lib/insightsUrl.ts';
   import { R, at, inAccount, linkable } from '#lib/paths.ts';
   import { INSIGHTS_STORAGE_KEY, loadInsightsState, withoutDeepLinks } from '#lib/insightsMemory.ts';
@@ -160,7 +160,7 @@
       <div class="nav-panel panel-sub" data-panel={sub} role="group" aria-label={sub === 'help' ? 'Help pages' : sub === 'account' ? 'Account pages' : 'Stats views'} inert={!drilled}>
         <button class="nav-row nav-back" type="button" onclick={back}><Icon name="caret-left" /><span class="lbl">Main menu</span></button>
         {#if sub === 'account'}
-          {#each [{ slug: '', title: 'Overview', icon: 'list' } as const, ...ACCOUNT_PAGES] as p (p.slug)}
+          {#each [{ slug: '', title: 'Overview', icon: 'list' } as const, ...accountPagesFor(!!page.data.viewingAs)] as p (p.slug)}
             {@const on = onAccount && accountSlug === p.slug}
             <a class="nav-row sub" class:on href="{page.data.accountHome}/account{p.slug && `/${p.slug}`}" aria-current={on ? 'page' : undefined} onclick={nav}>
               <Icon name={p.icon} /><span class="lbl">{p.title}</span>

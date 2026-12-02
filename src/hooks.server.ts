@@ -7,7 +7,7 @@ import { bodyTooLarge, crossSiteBlocked, SECURITY_HEADERS } from '#lib/server/cs
 import { SESSION_COOKIE_NAME } from '#lib/server/auth.ts';
 import { resolveClientIp } from '#lib/server/loginRateLimit.ts';
 import { locationFrom, resolveSession } from '#lib/server/sessions.ts';
-import { offLimits } from '#lib/server/viewAsLimits.ts';
+import { offLimits, VIEW_AS_REFUSAL } from '#lib/server/viewAsLimits.ts';
 import { resolveViewAs } from '#lib/server/viewAs.ts';
 import { checkBootConfig, dataDir, getSharedDb } from '#lib/server/sharedDb.ts';
 import { curationDb, getDb, recordDeploy, withAccount } from '#lib/server/db.ts';
@@ -89,8 +89,12 @@ export const handle: Handle = async ({ event, resolve }) => {
   event.locals.canEdit = false;
   event.locals.canSeePrivate = false;
   // Viewing as someone: sign-in details, privacy, the upload key, account deletion and /admin stay closed (viewAsLimits.ts).
-  if (event.locals.actingAdmin && offLimits(pathname, event.request.method, event.url.search))
-    return refuse(event, 'Not available while viewing as someone');
+  if (event.locals.actingAdmin && offLimits(pathname, event.request.method, event.url.search)) {
+    // A page under /users/<name> opened in the browser gets the site's error page (the users layout load answers 403, bar visible).
+    const page = event.request.method === 'GET' && (event.request.headers.get('accept') ?? '').includes('text/html') && /^\/users\/[^/]+\/(?!.*__data\.json$)/.test(pathname);
+    if (!page) return refuse(event, VIEW_AS_REFUSAL);
+    event.locals.viewAsBlocked = true;
+  }
   if (event.locals.needsTotpSetup) {
     const { search } = event.url;
     const totp = `/users/${session!.account.username}/account/security/totp`;

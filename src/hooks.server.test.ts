@@ -279,6 +279,12 @@ describe('handle: sessions', () => {
     expect(sec.res.status).toBe(403);
     expect(await sec.res.text()).toBe('Not available while viewing as someone');
     expect((await go('/admin', { cookies: jar })).res.status).toBe(403);
+    // An HTML page GET goes on to the site's error page (flag for the users layout load); a data request keeps the plain refusal.
+    const html = await go('/users/u-user/account/security', { cookies: jar, headers: { accept: 'text/html' } });
+    expect(html.res.status).toBe(200);
+    expect(html.locals.viewAsBlocked).toBe(true);
+    expect((await go('/users/u-user/account/security/__data.json', { cookies: jar, headers: { accept: 'text/html' } })).res.status).toBe(403);
+    expect((await go('/users/u-user/account/security', { cookies: jar })).res.status).toBe(403);
     const ok = await go('/users/u-user/coffees?/save', { method: 'POST', cookies: jar });
     expect(ok.res.status).toBe(200);
   });

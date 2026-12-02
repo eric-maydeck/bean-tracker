@@ -1,4 +1,5 @@
-const U = String.raw`(?:/users/[^/]+)?`; // the old unprefixed paths redirect into /users/<name>, so they count too
+export const VIEW_AS_REFUSAL = 'Not available while viewing as someone';
+const U =String.raw`(?:/users/[^/]+)?`; // the old unprefixed paths redirect into /users/<name>, so they count too
 const WRITE = (m: string) => m !== 'GET' && m !== 'HEAD';
 const ACTION = (search: string, name: string) => search === `?/${name}` || search.startsWith(`?/${name}&`);
 const under = (pathname: string, section: string) => new RegExp(`^${U}/${section}(/|$)`).test(pathname);
