@@ -4064,7 +4064,7 @@ export const STATES: State[] = [
     }
   },
   // The other subpages: read-only layout checks at every viewport, both themes.
-  ...(['profile', 'privacy', 'security'] as const).map((sub) => ({
+  ...(['profile', 'privacy', 'security', 'data'] as const).map((sub) => ({
     name: `account-${sub}`, path: () => u(`/account/${sub}`),
     act: async (page: Page) => {
       await expect(page.locator('main h1')).toBeVisible();

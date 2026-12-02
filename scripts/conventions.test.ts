@@ -33,7 +33,7 @@ describe('conventions', () => {
 
   it('page endpoints under users/[username] refuse a blocked section (they skip the layout load)', () => {
     const root = 'src/routes/users/[username]';
-    const missing = walk(root, (f) => f.endsWith('/+server.ts') && !f.startsWith(`${root}/api/`) && !f.startsWith(`${root}/img/`))
+    const missing = walk(root, (f) => f.endsWith('/+server.ts') && !f.startsWith(`${root}/api/`) && !f.startsWith(`${root}/img/`) && !f.startsWith(`${root}/account/`)) // account is owner-only, not a visitor section
       .filter((f) => !readFileSync(f, 'utf8').includes('sectionBlocked'));
     expect(missing).toEqual([]);
   });
