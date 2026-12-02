@@ -32,9 +32,15 @@ The [Stats page](/stats) turns your brews and purchases into charts. Pick a view
 
 Dig into what drives your ratings: [Sweet spots](/stats?tab=sweetspots), [Brewing](/stats?tab=brewing), [Pours](/stats?tab=pours), [Water](/stats?tab=water) and [Gear](/stats?tab=gear).
 
+[Pours](/stats?tab=pours) shows only when you have pour-over or immersion brews, and counts only those: shots, soup and batch brews have no pours to read.
+
 ## Brewing devices
 
 Stats names your brewers by their brew type: **Dripper**, **Machine** or **Brewer**. When the brews in view mix types, boards and charts say **Brewing device**; filter to one type (or one brewer) and the name follows. The brewer filter itself keeps your account-wide name.
+
+## Brew type
+
+When you brew two or more types (pour-over, espresso, soup and so on), **Filters** offers **Brew type**. Pick one and every tab narrows to those brews, like the other brew filters. It replaces the type buttons Records used to have. Links to a brewer now say `brewer=`; older `dripper=` links still work.
 
 ## Recaps
 
