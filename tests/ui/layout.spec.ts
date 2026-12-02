@@ -3889,7 +3889,7 @@ export const STATES: State[] = [
       await page.route('**/account/time?/setDisplayZone', (route) => route.fulfill({ json: { type: 'success', status: 200, data: stringify({ settingSaved: true }) } }));
       await page.route('**/account/time?/setDateFormat', (route) => route.fulfill({ json: { type: 'failure', status: 400, data: stringify({ settingError: 'x', setting: 'dateFormat' }) } }));
       await display.selectOption('Asia/Tokyo');
-      const toast = page.getByRole('status').filter({ hasText: 'Display timezone set to Asia/Tokyo.' });
+      const toast = page.getByRole('status').filter({ hasText: 'Display timezone set to UTC+09:00 · Tokyo.' });
       await expect(toast).toBeVisible();
       await toast.getByRole('button', { name: 'Undo' }).click();
       await expect(page.getByRole('status').filter({ hasText: 'Undone.' })).toBeVisible();
