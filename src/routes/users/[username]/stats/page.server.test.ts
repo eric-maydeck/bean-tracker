@@ -840,6 +840,7 @@ describe('brew filters', () => {
     const d = run('?tab=pours&range=all&dial=all');
     expect(d.explicit.tab).toBeUndefined();
     expect(d.pours).toBeNull();
+    expect(d.statsPours).toBe(false);
     expect(d.tiles).not.toBeNull(); // Overview rendered
   });
   it('Pours counts only pour-over and immersion brews', () => {

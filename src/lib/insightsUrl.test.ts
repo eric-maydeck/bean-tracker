@@ -908,6 +908,7 @@ describe('brew filters', () => {
 
 describe('brew type and brewer params', () => {
   const lab: LabValues = { ...NO_LAB, drippers: ['V60', 'Harbor Twin', 'Espresso'], types: ['pourover', 'espresso', 'soup'] };
+  const plain: LabValues = { ...lab, drippers: ['V60', 'Harbor Twin'] };
   const p = (q: string, l = lab) => parseInsightsUrl(new URLSearchParams(q), YEARS, [], undefined, 1, undefined, '2026-06-01', l);
   it('type= reads an offered type, case-insensitive', () => expect(p('type=Espresso').type).toBe('espresso'));
   it('type= drops other, unoffered and unknown values', () => { for (const q of ['type=other', 'type=batch', 'type=nope']) expect(p(q).type).toBeUndefined(); });
@@ -925,9 +926,10 @@ describe('brew type and brewer params', () => {
     expect(insightsParams(s).toString()).toBe('tab=records&type=soup');
   });
   it('an old brewer=<type> the person lacks is dropped, not read as a name', () => expect(p('brewer=batch')).toMatchObject({ type: undefined, brewer: undefined }));
-  it('a brewer named like a type is read as the type', () => expect(p('brewer=Espresso')).toMatchObject({ type: 'espresso', brewer: undefined }));
+  it('a listed brewer named like a type is read as the brewer', () => expect(p('brewer=Espresso')).toMatchObject({ type: undefined, brewer: 'Espresso' }));
+  it('brewer=espresso is the type when no brewer has that name', () => expect(p('brewer=espresso', plain)).toMatchObject({ type: 'espresso', brewer: undefined }));
   it('type= wins over an old brewer=<type>', () => expect(p('type=pourover&brewer=soup').type).toBe('pourover'));
-  it('an old brewer=<type> with dripper=<name> keeps both', () => expect(p('brewer=espresso&dripper=V60')).toMatchObject({ type: 'espresso', brewer: 'V60' }));
+  it('an old brewer=<type> with dripper=<name> keeps both', () => expect(p('brewer=espresso&dripper=V60', plain)).toMatchObject({ type: 'espresso', brewer: 'V60' }));
   it('round-trips, type first', () => expect(insightsParams(p('brewer=V60&type=soup')).toString()).toBe('type=soup&brewer=V60'));
   it('withPageWide carries type and brewer to /stats links', () => {
     const href = withPageWide('/stats?tab=gear', { type: 'soup', brewer: 'V60' });

@@ -427,9 +427,9 @@ export function parseInsightsUrl(
     n === 0 || offered.includes(String(n)) ? n
     : c && (offered.includes(c) || (isCustom(c) && fits(r, c))) ? c
     : undefined;
-  // Records' old switch linked brewer=<type>; a brewer named like a type reads as the type.
+  // Records' old switch linked brewer=<type>; a listed brewer named like a type wins.
   const raw = p.get('brewer')?.toLowerCase();
-  const oldType = raw !== undefined && (BREWER_TYPES as readonly string[]).includes(raw);
+  const oldType = raw !== undefined && (BREWER_TYPES as readonly string[]).includes(raw) && !lab.drippers.some((d) => d.toLowerCase() === raw);
   return {
     range,
     compare,

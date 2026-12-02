@@ -36,7 +36,7 @@ export function brewerWords(brews: readonly BrewerFact[], shown: readonly Brewer
   };
 }
 
-// One row per brewer (method) with a brew, typed as loadFacts does (gearOfRow, brewerType, overrides): a handful of rows, not one per brew.
+// One row per brewer (method) with a brew, typed as loadFacts does (gearOfRow, brewerType, overrides): a handful of rows out, but the ticked-tools half runs per ticked brew (espresso shots usually tick a basket), so O(ticked brews) per call; upgrade path #208.
 export function accountBrewerFacts(db: DatabaseSync): { dripper: string | null; brewerType: BrewerType }[] {
   // A brew's ticked tools can change its dripper, so brews that tick tools count by (method, ticked set); the rest by method.
   const cols = `m.name AS method, m.preparation_tools AS tools, ${toolColumns()}, m.preparation_style AS style`;

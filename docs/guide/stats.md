@@ -40,7 +40,7 @@ Stats names your brewers by their brew type: **Dripper**, **Machine** or **Brewe
 
 ## Brew type
 
-When you brew two or more types (pour-over, espresso, soup and so on), **Filters** offers **Brew type**. Pick one and every tab narrows to those brews, like the other brew filters. It replaces the type buttons Records used to have. Links to a brewer now say `brewer=`; older `dripper=` links still work.
+When you brew two or more types (pour-over, espresso, soup and so on), **Filters** offers **Brew type**. Pick one and every tab with brew filters narrows to those brews, like the other brew filters. It replaces the type buttons Records used to have. Links to a brewer now say `brewer=`; older `dripper=` links still work.
 
 ## Recaps
 

@@ -254,6 +254,7 @@ export const load: PageServerLoad = ({ url, locals, params }) => {
           by: { temp: s.tempBy, ratio: s.ratioBy, dose: s.doseBy, time: s.timeBy, bloom: s.bloomBy, grind: s.grindBy } })
       : null,
     pours: poursData,
+    statsPours: pours, // the page's own value overrides the layout's
     water: s.tab === 'water' ? waterTab(scored, bags, labCtx) : null,
     gear: s.tab === 'gear' ? gearTab(scored, bags, {
         ...labCtx, speedBy: s.speedBy,

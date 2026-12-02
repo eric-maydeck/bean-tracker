@@ -55,6 +55,6 @@ export const load: LayoutServerLoad = ({ locals, url, cookies, params }) => {
   return { ...base, lastUpdated, alerts, coloredNames, recapReady, recapTone: recapReady ? coverTone(recapReady) : null,
     displayZone: resolveDisplayZone({ signedIn: locals.canEdit, setting: getDisplayZone(db), cookie: cookies.get('tz') ?? null }),
     dateFormat: locals.canEdit ? getDateFormat(db) : DEFAULT_DATE_FORMAT, recapsTab: hasRecaps(db, localToday(), locals.canSeePrivate), hideStatsCosts: hiddenCosts(db).stats,
-    // ponytail: one distinct-methods query per page load; cache with #208 if it shows in timings
+    // ponytail: O(ticked brews) per account page (espresso shots usually tick a basket); cache with #208 if it shows in timings
     statsPours: accountBrewerFacts(db).some((b) => pourType(b.brewerType)) };
 };
