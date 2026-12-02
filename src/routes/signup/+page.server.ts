@@ -3,6 +3,8 @@ import type { RequestEvent } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { COOKIE_OPTS } from '#lib/server/discord.ts';
 import { createAccount, findByDiscordId, suggestUsername, usernameProblem, type Role } from '#lib/server/accounts.ts';
+import { withAccount, getDb } from '#lib/server/db.ts';
+import { startSetup } from '#lib/server/setup.ts';
 import { hashPassword } from '#lib/server/auth.ts';
 import { consumeLink, findLiveLink } from '#lib/server/links.ts';
 import { getSharedDb, signupMode } from '#lib/server/sharedDb.ts';
@@ -25,11 +27,13 @@ function source(event: RequestEvent, inviteParam: string | null, passwordForm = 
 
 export const load: PageServerLoad = (event) => {
   const s = source(event, event.url.searchParams.get('invite'));
-  if (!s.ok) redirect(303, '/login');
+  if (!s.ok) return { closed: s.invite ? ('expired' as const) : ('invite-only' as const) };
   return {
+    closed: null,
     invite: s.link ? s.invite : null,
     discordName: s.discord?.discordName ?? null,
-    username: s.discord ? suggestUsername(s.discord.discordName) : ''
+    username: s.discord ? suggestUsername(s.discord.discordName) : '',
+    displayName: s.discord?.discordName ?? ''
   };
 };
 
@@ -62,6 +66,8 @@ export const actions: Actions = {
       passwordHash: s.discord ? null : hashPassword(password)
     });
     if (s.discord) event.cookies.delete('bt_signup', COOKIE_OPTS);
-    completeSignIn(event, account, s.discord ? 'discord' : 'invite', { remember: false, redirectTo: '' });
+    withAccount(account.id, () => startSetup(getDb())); // opens (creates) the account db; the wizard starts empty
+    // completeSignIn still routes TOTP setup first and carries this as next=
+    completeSignIn(event, account, s.discord ? 'discord' : 'invite', { remember: false, redirectTo: `/users/${username}/setup` });
   }
 };

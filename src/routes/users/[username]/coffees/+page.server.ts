@@ -8,6 +8,7 @@ import { getRoastLevels } from '#lib/server/roastLevels.ts';
 import { withComputedFields } from '#lib/server/urgency.ts';
 import { requireOwner } from '#lib/server/auth.ts';
 import { handleCoffeeCreate } from '#lib/server/coffeeFormActions.ts';
+import { setupDone } from '#lib/server/setup.ts';
 import { queueFillMissing } from '#lib/server/imageFills.ts';
 
 export const load: PageServerLoad = ({ locals, params }) => {
@@ -23,6 +24,7 @@ export const load: PageServerLoad = ({ locals, params }) => {
     open,
     archive,
     roastLevels,
+    wizard: setupDone(db) !== null,
     subscriptions: locals.canEdit ? getSubscriptionOptions(db) : [],
     plans: getSubscriptionOptions(db).map(({ id, label }) => ({ id, label })), // public: the Subscription filter
     roasters: getDistinctFieldValues(db, 'roaster'),
