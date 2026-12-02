@@ -227,7 +227,10 @@ describe('floors and junk', () => {
   });
   it('an espresso holder detail starts with the shot summary; pour-over unchanged', () => {
     const e = brew({ brewerType: 'espresso', dose: 18, yieldG: 36.4, ratio: 2.022, brewTimeSeconds: 28 });
-    expect(run('doseHeavy', [e])?.holder && run('doseHeavy', [e])?.detail).toBe('18g → 36.4g (1:2.0) in 28s');
+    expect(run('doseHeavy', [e])?.detail).toBe('18g → 36.4g (1:2.0) in 28s');
+    const withGrind = brew({ ...e, id: 9, grinder: 'Fellow', grind: '3.2' });
+    const ex = recordsTab([withGrind], BAGS, CTX).sections.find((x) => x.key === 'extremes')!.tiles;
+    expect(ex.find((x) => x.key === 'grindFine:Fellow')!.detail).toBe('18g → 36.4g (1:2.0) in 28s · 3.2');
     expect(run('doseHeavy', [brew({ dose: 15 })])?.detail).toBeUndefined();
   });
   it('most water counts an espresso yield (volumeG)', () =>

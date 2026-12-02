@@ -78,6 +78,11 @@ export const bagHolder = (bags: readonly BagFact[], id: number | null, date: str
   const b = bags.find((x) => x.id === id);
   return { label: b?.name ?? `Bag ${id}`, sub: sub ?? b?.roaster, ...(b?.slug ? { href: `${R.coffees}/${b.slug}` } : {}), date };
 };
+// A single-brew holder's detail: the shot summary (espresso/soup) first, then the record's own text.
+const brewDetail = (b: BrewFact, d?: string | null): { detail?: string } => {
+  const t = [shotSummary(b), d].filter(Boolean).join(' · ');
+  return t ? { detail: t } : {};
+};
 const brewHolder = (c: RecCtx, b: BrewFact): Holder =>
   bagHolder(c.bags, b.coffeeId, b.localDate, [b.roaster, b.brewer].filter(Boolean).join(' · ') || undefined);
 const minutes = (lt: string) => Number(lt.slice(11, 13)) * 60 + Number(lt.slice(14, 16));
@@ -205,7 +210,7 @@ const lifeSpans = (c: RecCtx, finished: boolean): Candidate[] =>
   });
 const restPick = (c: RecCtx): Candidate[] =>
   held(c).filter((b) => b.restDays !== null && b.restDays >= 0)
-    .map((b) => ({ value: b.restDays!, ...(b.rating !== null ? { detail: `Rated: ${b.rating}` } : {}), holder: brewHolder(c, b) }));
+    .map((b) => ({ value: b.restDays!, ...brewDetail(b, b.rating !== null ? `Rated: ${b.rating}` : null), holder: brewHolder(c, b) }));
 const bagPpg = (c: RecCtx): Candidate[] =>
   c.bags.flatMap((b) => b.purchaseDate && b.cost && b.cost > 0 && b.amountG && b.amountG > 0
     ? [{ value: b.cost / b.amountG, detail: `${usd(b.cost)} for ${g(b.amountG)}`, holder: bagHolder(c.bags, b.id, b.purchaseDate) }] : []);
@@ -214,7 +219,7 @@ const cups = (c: RecCtx): Candidate[] =>
   held(c).filter((b) => b.costPerBrew !== null).map((b) => {
     const bag = c.bags.find((x) => x.id === b.coffeeId);
     const ppg = bag?.cost && bag.amountG ? `${usd(bag.cost / bag.amountG)}/g` : null;
-    return { value: b.costPerBrew!, ...(ppg && b.dose ? { detail: `${g(b.dose)} at ${ppg}` } : {}), holder: brewHolder(c, b) };
+    return { value: b.costPerBrew!, ...brewDetail(b, ppg && b.dose ? `${g(b.dose)} at ${ppg}` : null), holder: brewHolder(c, b) };
   });
 // Value score: mean rating ÷ $ per 100 g (the Records pick and the Spend tab's Best value share it).
 export const valueScore = (mean: number, ppg: number): number => mean / (ppg * 100);
@@ -234,8 +239,8 @@ const roasters = (c: RecCtx, f: (bs: BagFact[]) => number, detail: (bs: BagFact[
 const brewMetric = (c: RecCtx, get: (b: BrewFact) => number | null, ok: (b: BrewFact, v: number) => boolean = () => true,
   detail?: (b: BrewFact) => string | null): Candidate[] =>
   held(c).flatMap((b) => {
-    const v = get(b), d = [shotSummary(b), detail?.(b)].filter(Boolean).join(' · ');
-    return v !== null && v > 0 && ok(b, v) ? [{ value: v, ...(d ? { detail: d } : {}), holder: brewHolder(c, b) }] : [];
+    const v = get(b);
+    return v !== null && v > 0 && ok(b, v) ? [{ value: v, ...brewDetail(b, detail?.(b)), holder: brewHolder(c, b) }] : [];
   });
 // A ratio's inputs: dose to water.
 const ratioIn = (b: BrewFact) => (b.dose && b.waterG ? `${g(b.dose)} to ${g(b.waterG)}` : null);
@@ -437,7 +442,7 @@ const grindDefs = (brews: readonly BrewFact[]): RecordDef[] =>
   [...new Set(brews.map((b) => b.grinder).filter((x): x is string => !!x))].flatMap((name) => {
     const run = (c: RecCtx): Candidate[] => held(c).flatMap((b) => {
       const v = b.grinder === name ? grindValue(b.grind) : null;
-      return v !== null ? [{ value: v, detail: b.grind!, holder: brewHolder(c, b) }] : [];
+      return v !== null ? [{ value: v, ...brewDetail(b, b.grind), holder: brewHolder(c, b) }] : [];
     });
     return [extreme(`grindFine:${name}`, `Finest grind · ${name}`, 'min', 'grind', run), extreme(`grindCoarse:${name}`, `Coarsest grind · ${name}`, 'max', 'grind', run)];
   });

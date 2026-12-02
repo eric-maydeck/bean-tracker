@@ -3,6 +3,7 @@ import { deltaInk } from '#lib/components/deltaColor.ts';
 import { formatGrams } from '#lib/grams.ts';
 import { usd } from '#lib/money.ts';
 import { mmss } from '#lib/recipes.ts';
+import { r1, shotSummary } from '#lib/shotSummary.ts';
 import type { BagFact, BrewFact } from './facts';
 import { mean } from './stats';
 
@@ -46,7 +47,6 @@ export const cutNote = (s: string): string => {
 };
 const g1 = (n: number) => `${+n.toFixed(1)}g`;
 const days = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`;
-const r1 = (n: number) => n.toFixed(1);
 const ord = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
 // Rows from [label, value] pairs, skipping the unknown ones.
 const rows = (xs: (TipRow | false | null | undefined | '')[]): TipRow[] => xs.filter((x): x is TipRow => !!x);
@@ -62,6 +62,12 @@ export function brewTip(b: BrewFact, name: string | null, bag: BagFact | undefin
   const delta = rated(b) && prev ? b.rating! - prev.rating! : null;
   const ratedAll = same.filter(rated);
   const place = rated(b) ? 1 + ratedAll.filter((o) => o.rating! > b.rating!).length : 0;
+  const shot = shotSummary(b);
+  const recipe: (TipRow | null)[] = shot ? [['Shot', shot]] : [
+    b.dose ? ['Coffee dose', g1(b.dose)] : null,
+    b.waterG ? ['Water', g1(b.waterG)] : null,
+    b.ratio ? ['Ratio', `1:${r1(b.ratio)}`] : null
+  ];
   return {
     wide: true,
     title: name ?? 'No coffee linked',
@@ -80,10 +86,7 @@ export function brewTip(b: BrewFact, name: string | null, bag: BagFact | undefin
       ]],
       ['Recipe', [
         row('Recipe', x?.recipe),
-        b.dose ? ['Coffee dose', g1(b.dose)] : null,
-        b.waterG ? ['Water', g1(b.waterG)] : null,
-        b.yieldG ? ['Yield', g1(b.yieldG)] : null,
-        b.ratio ? ['Ratio', `1:${r1(b.ratio)}`] : null,
+        ...recipe,
         b.tempC !== null ? ['Water temp', `${+b.tempC.toFixed(1)}°C`] : null,
         b.brewTimeSeconds ? ['Brew time', mmss(b.brewTimeSeconds)] : null
       ]],

@@ -34,9 +34,18 @@ describe('recent tips', () => {
       Filter: 'Cafec', 'Coffee dose': '18g', Water: '300g', Ratio: '1:16.7', 'Brew time': '3:05', Brew: '3 of 3', Rank: '2nd best of 3', Recipe: 'Hoffmann (modified)'
     });
   });
-  it('an espresso brew shows Yield and a one-decimal ratio', () => {
-    const only = [brew({ id: 1, brewerType: 'espresso', dose: 18, yieldG: 36.4, ratio: 2.022 })];
-    expect(rows(recent(only, [bag({})], 10, { all: only }).brews[0].tip)).toMatchObject({ Yield: '36.4g', Ratio: '1:2.0' });
+  it('an espresso brew shows one Shot row in place of dose, water, ratio', () => {
+    const only = [brew({ id: 1, brewerType: 'espresso', dose: 18, yieldG: 36.4, ratio: 2.022, brewTimeSeconds: 28, tempC: 93 })];
+    const r = rows(recent(only, [bag({})], 10, { all: only }).brews[0].tip);
+    expect(r.Shot).toBe('18g → 36.4g (1:2.0) in 28s');
+    expect(r['Water temp']).toBe('93°C');
+    for (const k of ['Coffee dose', 'Water', 'Yield', 'Ratio']) expect(r).not.toHaveProperty(k);
+  });
+  it('a pour-over brew keeps dose, water and ratio rows', () => {
+    const only = [brew({ id: 1, dose: 15, waterG: 240, ratio: 16, yieldG: 200 })];
+    const r = rows(recent(only, [bag({})], 10, { all: only }).brews[0].tip);
+    expect(r).toMatchObject({ 'Coffee dose': '15g', Water: '240g', Ratio: '1:16.0' });
+    expect(r).not.toHaveProperty('Shot');
   });
   it('groups the rows under titles and leaves out an empty group', () => {
     expect(b().tip.groups!.map((g) => g.title)).toEqual(['Coffee', 'Gear', 'Recipe', 'Rating']);
