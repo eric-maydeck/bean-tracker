@@ -33,6 +33,7 @@
   const shownTab = $derived(pendingStatsTab(navigating.to?.url) ?? (onStats ? statsTabOf(page.url) : null));
   const groups = $derived(statsGroups((recapsTab || shownTab === 'recaps') && linkable(page.data.visible, R.recaps), !!page.data.hideStatsCosts));
   const onLogin = $derived(pathname === '/login');
+  const onAdmin = $derived(isCurrent('/admin', pathname));
   const onAccount = $derived(isCurrent(R.account, pathname));
   const onHelp = $derived(isCurrent('/help', pathname));
   // The Account subpage being shown: /account/<slug>[/...] (none = the overview).
@@ -193,6 +194,9 @@
         aria-expanded={drilled && sub === 'account' && (drawer || !collapsed)} onclick={(e) => drill(e, 'account')}>
         <Icon name={onAccount ? 'user-circle-fill' : 'user-circle'} /><span class="lbl">Account</span><span class="chev"><Icon name="caret-right" /></span>
       </button>
+      {#if page.data.isAdmin}
+        <a class="nav-row" class:on={onAdmin} href="/admin" data-tip="Admin" aria-current={onAdmin ? 'page' : undefined} onclick={nav}><Icon name="lock" /><span class="lbl">Admin</span></a>
+      {/if}
       <form method="POST" action="/login?/logout" use:enhance onsubmit={nav}>
         <button class="nav-row" type="submit" data-tip="Sign out"><Icon name="sign-out" /><span class="lbl">Sign out</span></button>
       </form>

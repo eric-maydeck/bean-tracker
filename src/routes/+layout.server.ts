@@ -19,7 +19,7 @@ export const load: LayoutServerLoad = ({ locals, url, cookies, params }) => {
   params.username; // rerun when the account in the url changes (the shared defaults and the account data differ)
   const lastDeployed = getLastDeployed();
   const base = {
-    canEdit: locals.canEdit, canSeePrivate: locals.canSeePrivate, signedIn: !!locals.account, version, site: siteFor(url.host), brewingZone: brewingZone(), lastDeployed,
+    canEdit: locals.canEdit, canSeePrivate: locals.canSeePrivate, signedIn: !!locals.account, isAdmin: locals.account?.role === 'owner' || locals.account?.role === 'admin', version, site: siteFor(url.host), brewingZone: brewingZone(), lastDeployed,
     // The sidebar's remembered collapse (cookie, so the first render has the right width); null = CSS decides by width.
     nav: ((v): 'collapsed' | 'expanded' | null => (v === 'collapsed' || v === 'expanded' ? v : null))(cookies.get('nav')),
     helpNav: helpGroups(guides), // the Help panel's page list
