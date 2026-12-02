@@ -7,6 +7,7 @@
   import { formatInstant } from '#lib/localDate.ts';
   import { showToast } from '#lib/toast.svelte.ts';
   import { bareHost } from '#lib/bareHost.ts';
+  import { copyText } from '#lib/copyLink.ts';
   import SaveBar from './SaveBar.svelte';
   import './admin.css';
   let { data, form } = $props();
@@ -19,7 +20,7 @@
     ms === null ? 'Never' : formatInstant(new Date(ms).toISOString(), page.data.displayZone?.zone, page.data.dateFormat, seconds);
   const mb = (bytes: number) => (bytes / 1048576).toFixed(bytes < 10485760 ? 1 : 0);
   const go = (t: AdminTab) => goto(`/admin?tab=${t}`, { replace: true, reset: false });
-  const copy = async (text: string) => { await navigator.clipboard.writeText(text); showToast('Invite link copied.'); };
+  const copy = async (text: string) => { if ((await copyText(text)) === 'copied') showToast('Invite link copied.'); };
 
   const err = $derived(form && 'siteError' in form ? (form.siteError as string) : null);
   // Everything on the Site tab that changes a setting is staged: nothing is written until "Save all".
@@ -28,7 +29,6 @@
   let adds = $state<string[]>([]);
   let removes = $state<string[]>([]);
   let releases = $state<string[]>([]);
-  let revokes = $state<string[]>([]);
   let newHost = $state('');
   const flip = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
   const stageHost = () => {
@@ -37,17 +37,17 @@
     newHost = '';
   };
   const siteCount = $derived(
-    data.tab !== 'site' ? 0 : (mode !== data.mode ? 1 : 0) + (mode === 'discord_server' && guild !== data.guildId ? 1 : 0) + adds.length + removes.length + releases.length + revokes.length
+    data.tab !== 'site' ? 0 : (mode !== data.mode ? 1 : 0) + (mode === 'discord_server' && guild !== data.guildId ? 1 : 0) + adds.length + removes.length + releases.length
   );
   const siteValid = $derived(mode !== 'discord_server' || guild.trim() !== '');
   const revertSite = () => {
     if (data.tab === 'site') { mode = data.mode; guild = data.guildId; }
-    adds = []; removes = []; releases = []; revokes = [];
+    adds = []; removes = []; releases = [];
   };
   const runSite: import('$app/forms').SubmitFunction = () => async ({ result, update }) => {
     await update({ reset: false });
     if (result.type === 'success') {
-      adds = []; removes = []; releases = []; revokes = [];
+      adds = []; removes = []; releases = [];
       showToast('Changes saved.');
     }
   };
@@ -125,8 +125,8 @@
         <tbody>
           {#each data.invites as i (i.id)}
             <tr>
-              <td>{i.role === 'admin' ? 'Admin' : 'User'}{#if revokes.includes(String(i.id))}<span class="pending">Will be revoked when you save</span>{/if}<span class="sub">Made by {i.createdBy} · {when(i.createdAt)}</span></td><td class="wide">{i.createdBy}</td><td class="wide">{when(i.createdAt)}</td><td>{when(i.expiresAt)}</td>
-              <td><button class="button button-secondary" type="button" onclick={() => (revokes = flip(revokes, String(i.id)))}>{revokes.includes(String(i.id)) ? 'Undo' : 'Revoke'}</button></td>
+              <td>{i.role === 'admin' ? 'Admin' : 'User'}<span class="sub">Made by {i.createdBy} · {when(i.createdAt)}</span></td><td class="wide">{i.createdBy}</td><td class="wide">{when(i.createdAt)}</td><td>{when(i.expiresAt)}</td>
+              <td><form method="POST" action="?tab=site&/revoke" use:enhance><input type="hidden" name="id" value={i.id} /><button class="button button-secondary" type="submit">Revoke</button></form></td>
             </tr>
           {/each}
         </tbody>
@@ -153,7 +153,6 @@
     {#each adds as h (h)}<input type="hidden" name="addHost" value={h} />{/each}
     {#each removes as h (h)}<input type="hidden" name="removeHost" value={h} />{/each}
     {#each releases as n (n)}<input type="hidden" name="release" value={n} />{/each}
-    {#each revokes as id (id)}<input type="hidden" name="revoke" value={id} />{/each}
   </form>
   {#if mode === 'discord_server'}
     <p class="text-muted help">In Discord, turn on Developer Mode (User settings, Advanced), then right-click the server and choose Copy Server ID. People who sign in with Discord and are in that server can create an account.</p>

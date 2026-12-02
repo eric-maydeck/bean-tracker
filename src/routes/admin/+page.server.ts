@@ -44,6 +44,18 @@ export const actions: Actions = {
     logAudit(db, { actor, action: 'invite', detail: { role } });
     return { inviteUrl: `${siteFor(url.host).canonical ?? url.origin}/invite/${token}` };
   },
+  // Immediate, like making an invite. Only invites for a role strictly below the actor's: an admin revokes user invites, the owner admin and user ones.
+  revoke: async ({ locals, request }) => {
+    const actor = requireAdmin(locals);
+    const db = getSharedDb();
+    const id = Number(await field(request, 'id'));
+    const link = db.prepare(`SELECT role FROM links WHERE rowid = ? AND kind = 'invite' AND used_at IS NULL AND expires_at > ?`).get(id, Date.now()) as { role: Role } | undefined;
+    if (!link) return fail(400, { siteError: 'That invite is already used or expired' });
+    if (!canManage({ id: -1, role: actor.role }, { id: -2, role: link.role })) error(403, 'You cannot revoke that invite');
+    revokeLink(db, id);
+    logAudit(db, { actor, action: 'invite_revoke' });
+    return {};
+  },
   // Everything staged on the Site tab, in one go: validate all first, then apply. A refused item fails the whole save.
   save: async ({ locals, request }) => {
     const actor = requireAdmin(locals);
@@ -56,7 +68,6 @@ export const actions: Actions = {
     const adds = [...new Set(rawAdds.map((h) => bareHost(h)))];
     const removes = [...new Set(list('removeHost').map((h) => bareHost(h) ?? h))];
     const releases = [...new Set(list('release').map((n) => n.toLowerCase()))];
-    const revokes = [...new Set(list('revoke').map(Number))];
 
     if (mode !== null && mode !== 'invite' && mode !== 'open' && mode !== 'discord_server') return fail(400, { siteError: 'Pick a sign-up mode' });
     if (mode === 'discord_server' && !guild) return fail(400, { siteError: 'Discord server mode needs a server id' });
@@ -67,13 +78,6 @@ export const actions: Actions = {
       const holder = held ? getAccount(db, held.account_id) : findByUsername(db, name);
       if (holder && holder.id !== actor.id && !canManage(actor, holder)) error(403, 'You cannot release that name');
       if (!held && !(holder && holder.purgedAt)) return fail(400, { siteError: 'That name is not released early: erase the deleted account first' });
-    }
-    const now = Date.now();
-    for (const id of revokes) {
-      const link = db.prepare(`SELECT role FROM links WHERE rowid = ? AND kind = 'invite' AND used_at IS NULL AND expires_at > ?`).get(id, now) as { role: Role } | undefined;
-      if (!link) return fail(400, { siteError: 'That invite is already used or expired' });
-      // Only invites for a role strictly below the actor's: an admin revokes user invites, the owner admin and user ones.
-      if (!canManage({ id: -1, role: actor.role }, { id: -2, role: link.role })) error(403, 'You cannot revoke that invite');
     }
 
     if (mode !== null && (mode !== signupMode(db) || (guild && guild !== getSetting(db, 'discord_guild_id')))) {
@@ -94,10 +98,6 @@ export const actions: Actions = {
       if (had) logAudit(db, { actor, action: 'trusted_host_remove', detail: { host: h } });
     }
     for (const name of releases) releaseName(db, actor, name);
-    for (const id of revokes) {
-      revokeLink(db, id);
-      logAudit(db, { actor, action: 'invite_revoke' });
-    }
     return { done: 'Changes saved.' };
   }
 };

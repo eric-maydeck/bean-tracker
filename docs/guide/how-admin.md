@@ -10,7 +10,7 @@ covers:
 
 Owners and admins see **Admin** in the menu. Everyone else gets a not-found page. You can change only accounts whose role is below yours: the owner manages admins and users, an admin manages users. You can open any account's page to look at it. For an account you can't change (another admin or the owner) the page is read-only and says so at the top. Your own page, as an admin or the owner, offers Download, Remove (the authenticator), Unlink (Discord), Import, Visibility and Limits, but not Role, Disable, Delete or a reset link. Every action is written to the log.
 
-**Nothing changes until you press Save all.** On the account page and the Site tab every change is staged: the button turns into **Undo**, the row says what will happen when you save, and a floating bar shows how many changes are unsaved, with **Revert** and **Save all**. Leaving with unsaved changes asks first. Only things that give you something to take away act at once: **Download**, **Export**, **Create link** (the reset link) and **Make an invite link**.
+**Nothing changes until you press Save all.** On the account page and the Site tab every change is staged: the button turns into **Undo**, the row says what will happen when you save, and a floating bar shows how many changes are unsaved, with **Revert** and **Save all**. Leaving with unsaved changes asks first. Only things that give you something to take away act at once: **Download**, **Export**, **Create link** (the reset link), **Make an invite link** and **Revoke** on a pending invite.
 
 The Admin page has three tabs: **Accounts**, **Site** and **Log**.
 
@@ -24,7 +24,7 @@ The **Accounts** tab lists each account with its role, status (Active, Disabled 
 2. Pick a **Role** (only the owner can pick Admin) and press **Make an invite link**.
 3. Press **Copy** and send the link. It is shown once and works for 14 days.
 
-**Pending invites** lists unused links. Press **Revoke** to stage cancelling one (an admin can revoke only User invites).
+**Pending invites** lists unused links. Press **Revoke** to cancel one at once (an admin can revoke only User invites).
 
 ## Change who can sign up
 
