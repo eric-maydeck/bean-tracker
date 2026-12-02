@@ -28,7 +28,7 @@ Open [Account](/account) (on a phone, open **Menu**, then **Account**). The over
 [Privacy](/account/privacy) controls who can open your page, who sees costs and who can help you.
 
 - **Public page:** switch on to let visitors open the sections you switch on below it (Coffees and backlog, Stats, Recaps, Recipes, Water, Gear, Pick for me). Off hides all of them. Signed in as you, you always see everything, and account settings are always private. Coffee names from hidden sections still show elsewhere, without links.
-- **Hide cost data:** hides prices from everyone viewing, you included. Two switches pick what:
+- **Hide cost data:** hides prices from everyone viewing, you included. Switch it on first, then pick which of the two switches under it you want:
   - **Hide costs in backlog and subscriptions:** the cost per gram on the coffee list, the cost on a coffee page, Pick for me, and subscription prices.
   - **Hide costs in stats:** the stats tiles, the Spend tab, leaderboards and records by cost, insights, Recaps and gear cost.
 
