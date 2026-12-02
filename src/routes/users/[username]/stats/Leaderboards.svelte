@@ -7,7 +7,7 @@
 
   type Rows = NonNullable<PageData['boards']>;
   const BANDS: Board[][] = [['roasters', 'coffees'], ['origins'], ['varieties', 'producers'], ['process', 'roast', 'water', 'dripper', 'filter', 'grinder', 'caffeine']];
-  export function jumpLinks(boards: Rows, cut: Board[], rank: Rank, brewer = 'Dripper'): JumpLink[] {
+  export function jumpLinks(boards: Rows, cut: Board[], rank: Rank, brewer: string): JumpLink[] {
     // A whole tab with nothing to rank is one empty panel: no chips.
     if (!cut.length && BANDS.flat().every((b) => !boards[b].length)) return [];
     return BANDS.flat().filter((b) => (rank !== 'like' || LIKE_BOARDS.includes(b)) && (b !== 'caffeine' || boards.caffeine.length)).map((b) => [`leaderboard-${b}`, boardTitle(b, brewer)] as const);
@@ -34,7 +34,7 @@
   import { MediaQuery } from 'svelte/reactivity';
   import { allShownLine, hiddenLine, BAG_MIN_BREWS, POOLED_MIN_BAGS, POOLED_MIN_BREWS, scoredLine, withinNoise } from '#lib/sample.ts';
   import type { Tip } from '#lib/components/TipBody.svelte';
-  import { BAG_BOARDS, BOARDS, BOARD_NOUN, lowFirst, COFFEES_AVG, DEFAULT_AVG, RANKS, boardAvg, type Avg, type BrewFilterKey, type BoardView, type BoardViews, type InsightsUrlState } from '#lib/insightsUrl.ts';
+  import { BAG_BOARDS, BOARDS, boardNoun, lowFirst, COFFEES_AVG, DEFAULT_AVG, RANKS, boardAvg, type Avg, type BrewFilterKey, type BoardView, type BoardViews, type InsightsUrlState } from '#lib/insightsUrl.ts';
   import LikeLine from './LikeLine.svelte';
   import { RANK_LABEL, boardValue } from './chartLink';
   import { boardSize, boardView } from './multiLine';
@@ -156,7 +156,7 @@
   // Rating boards whose rows differ by less than their noise (withinNoise), named in one line under the boards.
   const noisy = $derived(rank === 'rating' ? BANDS.flat().filter((b) => b !== 'caffeine' && withinNoise(boards[b])) : []);
   const names = (bs: Board[]) => {
-    const xs = bs.map((b) => BOARD_NOUN[b]);
+    const xs = bs.map((b) => boardNoun(b, page.data.brewer.label));
     const s = xs.length < 2 ? xs[0] : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`;
     return s[0].toUpperCase() + s.slice(1);
   };
@@ -172,14 +172,14 @@
   const roomy = new MediaQuery('min-width: 641px');
   const need = (b: Board) => `${b === 'coffees' ? `${BAG_MIN_BREWS}+ rated brews` : `${POOLED_MIN_BAGS}+ bags and ${POOLED_MIN_BREWS}+ rated brews`}`;
   const boardEmpty = (b: Board) =>
-    cut.includes(b) ? `No ${BOARD_NOUN[b]} with ${need(b)} in this period.` : emptyText();
+    cut.includes(b) ? `No ${boardNoun(b, page.data.brewer.label)} with ${need(b)} in this period.` : emptyText();
   // A board the confident cutoff trimmed (some rows left): one line under the rows saying what it ranks and how many are hidden,
   // with the way to show them (a Score that keeps every group, each with its Low confidence chip). Every card of a band
   // reserves the band's longest such line, so the cards stay level.
   const SHOW_ALL_AVG: Avg = 'adjusted';
   // Under the board's default Score the line offers the hidden groups; under another one it says all are shown and offers the way back.
   const showingAll = (b: Board) => boardAvg(b, avg) !== boardAvg(b, undefined);
-  const smallLine = (b: Board) => showingAll(b) ? allShownLine(BOARD_NOUN[b], need(b), boards[b].length) : hiddenLine(BOARD_NOUN[b], need(b), small[b] ?? 0);
+  const smallLine = (b: Board) => showingAll(b) ? allShownLine(boardNoun(b, page.data.brewer.label), need(b), boards[b].length) : hiddenLine(boardNoun(b, page.data.brewer.label), need(b), small[b] ?? 0);
   const smallText = (b: Board) => (small[b] ? smallLine(b).lead + smallLine(b).show : '');
   const bandNote = (b: Board) => {
     const band = BANDS.find((x) => x.includes(b))!;
@@ -326,7 +326,7 @@
             <Chart type="line" padTop={roomy.current && !fixed ? 36 : 0} labels={sr.labels} values={lines[0].values} datasetLabel={lines[0].label}
               series={lines.slice(1)} legend dashGaps integer={rank === 'brews'} format={(v) => fmt(v)} height={fixed ? 200 : 'fill'} />
           </div>
-          <p class="chart-note">{RANK_LABEL[rank]} per {sr.by}, {lines.length === pool.length ? (lines.length > 1 ? `all ${lines.length} ` : '') : `${isLow ? 'lowest' : 'top'} ${lines.length} `}{BOARD_NOUN[b]}{#if lines.some((l) => gappy(l.values))}{' · '}Dashed: {sr.by}s with no data{/if}{#if fixed && ordered.some((r) => r.sample?.small)}{' · '}Few brews: {ordered.filter((r) => r.sample?.small).map((r) => r.label).join(', ')}{/if}</p>
+          <p class="chart-note">{RANK_LABEL[rank]} per {sr.by}, {lines.length === pool.length ? (lines.length > 1 ? `all ${lines.length} ` : '') : `${isLow ? 'lowest' : 'top'} ${lines.length} `}{boardNoun(b, page.data.brewer.label)}{#if lines.some((l) => gappy(l.values))}{' · '}Dashed: {sr.by}s with no data{/if}{#if fixed && ordered.some((r) => r.sample?.small)}{' · '}Few brews: {ordered.filter((r) => r.sample?.small).map((r) => r.label).join(', ')}{/if}</p>
         {:else}<p class="board-note">{emptyLine('No data in this period.')}</p>{/if}
       {:else}
         <ol class="board-rows" class:diverge={rank === 'like'}>

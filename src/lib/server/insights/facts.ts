@@ -30,7 +30,18 @@ export function brewerWords(brews: readonly { dripper: string | null; brewerType
   };
 }
 
-export const accountBrewerWords = (db: DatabaseSync) => brewerWords(loadFacts(db).brews);
+// brewerWords without loadFacts' joins: just each brew's method/tools and style, read the same way (gearOfRow, brewerType, overrides).
+export function accountBrewerWords(db: DatabaseSync) {
+  const rows = db.prepare(
+    `SELECT m.name AS method, m.preparation_tools AS tools, ${toolColumns()}, m.preparation_style AS style
+     FROM beanconqueror_brews b LEFT JOIN beanconqueror_methods m ON m.id = b.preparation_id`
+  ).all() as unknown as (Parameters<typeof gearOfRow>[0] & { style: string | null })[];
+  const kinds = loadToolKinds(db), overrides = loadBrewTypeOverrides(db);
+  return brewerWords(rows.map((r) => {
+    const dripper = gearOfRow(r, kinds).dripper;
+    return { dripper, brewerType: brewerType(r.style, dripper ? overrides.get(dripper) : null) };
+  }));
+}
 
 // Grinder RPM from BQ's grind speed. A grinder whose dial is converted (gear details: rpmConvert Yes)
 // maps linearly dial -> RPM, extrapolating past the ends; otherwise the BQ value is the RPM.

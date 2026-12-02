@@ -343,7 +343,7 @@ test.describe('favorite grind: other bag', () => {
       await expect(tip).toBeVisible();
       await expectTipInView(page, tip);
       await expect(tip.locator('.tip-title')).toHaveText('Another bag of the same coffee');
-      await expect(tip.locator('dt')).toHaveText(['Grind setting', 'Rating', 'Roasted', /^(Dripper|Machine|Brewer)$/, 'Brewed']);
+      await expect(tip.locator('dt')).toHaveText(['Grind setting', 'Rating', 'Roasted', 'Dripper', 'Brewed']);
       await expect(tip.locator('dd')).toHaveText(['4.2', '9.8', '2026-08-01', 'V60', '2026-08-10']);
       await expect(a.locator('xpath=ancestor::*[contains(@class, "data")]'), 'inline in the data line').toHaveCount(1);
       expect(await page.locator('[data-testid="favorite-grind"] li .seg').last().evaluate((e) => e.querySelector('.fg-other') !== null), 'the last segment').toBe(true);

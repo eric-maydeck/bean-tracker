@@ -616,6 +616,8 @@ export const BOARD_NOUN: Record<Board, string> = {
   roasters: 'roasters', coffees: 'coffees', origins: 'origins', varieties: 'varieties', producers: 'producers', process: 'process groups', roast: 'roast levels',
   water: 'waters', dripper: 'drippers', filter: 'filters', grinder: 'grinders', caffeine: 'caffeine kinds'
 };
+// A board's rows noun; the dripper board follows the account's brewer word (Dripper / Machine / Brewer).
+export const boardNoun = (b: Board, brewer: string): string => (b === 'dripper' ? `${brewer.toLowerCase()}s` : BOARD_NOUN[b]);
 const count = (n: number, plural: string) => `${n} ${n === 1 ? plural.slice(0, -1) : plural}`;
 // The See all note (gate 3): what the Score/Ratings/Brews settings hide on this tab. Rows the boards would gain
 // and in-period rated brews left out.
@@ -630,7 +632,7 @@ const list = (xs: string[]) => (xs.length < 2 ? xs.join('') : xs.some((x) => x.i
 const HIDDEN_ROWS = 2;
 // One short line (user, gate P4): "75 rows and 703 brews" + "hidden by your settings", whose tip lists each board's
 // count ("Roasters 23"), then the brews', then the reasons once. null when nothing is hidden.
-export function hiddenNote(h: Hidden): { lead: string; short: string; tip: { title: string; rows: [string, string][]; note?: string } } | null {
+export function hiddenNote(h: Hidden, brewer = 'Dripper'): { lead: string; short: string; tip: { title: string; rows: [string, string][]; note?: string } } | null {
   const rows = Object.entries(h.rows) as [Board, number][];
   const n = rows.reduce((t, [, r]) => t + r, 0);
   if (!n && !h.brews) return null;
@@ -644,7 +646,7 @@ export function hiddenNote(h: Hidden): { lead: string; short: string; tip: { tit
     tip: {
       title: 'Hidden by your settings',
       rows: [
-        ...rows.slice(0, k).map(([b, r]): [string, string] => [`${BOARD_NOUN[b][0].toUpperCase()}${BOARD_NOUN[b].slice(1)}`, `${r}`]),
+        ...rows.slice(0, k).map(([b, r]): [string, string] => [`${boardNoun(b, brewer)[0].toUpperCase()}${boardNoun(b, brewer).slice(1)}`, `${r}`]),
         ...(rest ? [[`+${rows.length - k} more`, `${rest}`] as [string, string]] : []),
         ...(h.brews ? [['Rated brews', `${h.brews}`] as [string, string]] : [])
       ],

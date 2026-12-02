@@ -2,10 +2,10 @@
   import type { BrewingTab, BrewVar } from '#lib/server/insights/lab.ts';
   import type { JumpLink } from './JumpNav.svelte';
   // Brews until dialed in, by roast level and by process (gate P4): a pair under Dial-in; a lone one spans the row.
-  const SETTLE = [['roast', 'roast level'], ['process', 'process'], ['dripper', 'dripper'], ['water', 'water']] as const;
+  const SETTLE = [['roast', 'roast level'], ['process', 'process'], ['dripper', ''], ['water', 'water']] as const;
   // time is full width; Grind drift sits beside Grind. A slot with no data leaves its partner the full row.
   const SLOTS: (BrewVar | 'drift')[][] = [['temp', 'ratio'], ['dose', 'bloom'], ['time'], ['grind', 'drift']];
-  export function jumpLinks(t: BrewingTab, brewer = 'dripper'): JumpLink[] {
+  export function jumpLinks(t: BrewingTab, brewer: string): JumpLink[] {
     const vars = SLOTS.some((row) => row.some((k) => (k === 'drift' ? t.drift.length : t.vars.some((v) => v.key === k))));
     return [
       t.rest && ['brewing-rest', 'Rest curve'],

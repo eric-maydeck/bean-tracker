@@ -789,8 +789,8 @@
     {#if s.avg === 'raw' && s.ratings === 'all' && s.dial === 'all'}
       <p class="chart-note see-all">Showing everything<span class="wide-only">, including low-confidence rows</span>.
         <button type="button" class="filter-clear-all" onclick={() => choose({ avg: undefined, ratings: undefined, dial: undefined })}>Back to defaults</button></p>
-    {:else if hiddenNote(data.hidden)}
-      {@const note = hiddenNote(data.hidden)!}
+    {:else if hiddenNote(data.hidden, data.brewer.label)}
+      {@const note = hiddenNote(data.hidden, data.brewer.label)!}
       <p class="chart-note see-all"><span class="wide-only">{note.lead}</span><span class="phone-only">{note.short}</span> <TextTip label="hidden by your settings" tip={note.tip}>hidden<span class="wide-only">{' '}by your settings</span></TextTip>.
         <button type="button" class="filter-clear-all" onclick={() => choose({ avg: 'raw', ratings: 'all', dial: 'all' })}>See all</button></p>
     {/if}

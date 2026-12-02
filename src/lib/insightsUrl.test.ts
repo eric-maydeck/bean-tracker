@@ -3,7 +3,7 @@ import {
   lowFirst,
   parseInsightsUrl, insightsParams, boardAvg, EXACT_PARAM, resetInsights, withDefaults, DEFAULTS, compareOptions, isCustom, keepCompare, customRange,
   BREW_FILTERS_ON, activeBrewFilters, wholeNote,
-  parsePeople, parseRange, pickNumber, BOARDS, BAG_BOARDS, BYS, windowLabel, periodLabel, compareLabel, coffeeNote, emptyLine, type BrewerType, BREWER_TYPES, type LabValues, TABS, TAB_GROUPS, ratingsMenuOn, hiddenNote, phoneWords, withPageWide, parseLikeView, statsTabHref, brewerKindLabel, brewerListLabel
+  parsePeople, parseRange, pickNumber, BOARDS, BAG_BOARDS, BYS, windowLabel, periodLabel, compareLabel, coffeeNote, emptyLine, type BrewerType, BREWER_TYPES, type LabValues, TABS, TAB_GROUPS, ratingsMenuOn, hiddenNote, phoneWords, withPageWide, parseLikeView, statsTabHref, boardNoun, brewerKindLabel, brewerListLabel
 } from './insightsUrl';
 import type { Filter } from '#lib/coffeeFilters.ts';
 import { compareFits } from '#lib/server/insights/time.ts';
@@ -950,6 +950,12 @@ describe('low (Lowest first)', () => {
 });
 
 describe('brewer labels', () => {
+  it('names the dripper board for the account', () => {
+    expect(boardNoun('dripper', 'Dripper')).toBe('drippers');
+    expect(boardNoun('dripper', 'Brewer')).toBe('brewers');
+    expect(boardNoun('filter', 'Brewer')).toBe('filters');
+    expect(hiddenNote({ rows: { dripper: 2 }, brews: 0 }, 'Machine')!.tip.rows[0][0]).toBe('Machines');
+  });
   it('names each type by its kind of brewer', () => {
     expect(BREWER_TYPES.map(brewerKindLabel)).toEqual(['Dripper', 'Machine', 'Brewer', 'Machine', 'Brewer', 'Brewer']);
   });

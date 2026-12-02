@@ -1,7 +1,7 @@
 <script lang="ts" module>
   import type { GearTab } from '#lib/server/insights/lab.ts';
   import type { JumpLink } from './JumpNav.svelte';
-  export function jumpLinks(t: GearTab, panel: object | null, brewer = 'Dripper'): JumpLink[] {
+  export function jumpLinks(t: GearTab, panel: object | null, brewer: string): JumpLink[] {
     return [
       panel && ['gear-trophies', 'Your gear'],
       t.drippers.length && ['gear-drippers', `${brewer} ratings`],
