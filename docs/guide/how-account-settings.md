@@ -13,7 +13,7 @@ covers:
 
 # Change your account settings
 
-Open [Account](/account) (on a phone, open **Menu**, then **Account**). The overview has a tile for each subpage below, and the menu lists them too. Selects and switches save as soon as you change them, with a toast that has **Undo**; fields with a **Save** button save when you press it.
+Open [Account](/account) (on a phone, open **Menu**, then **Account**). The overview has a tile for each subpage below, and the menu lists them too. Selects (on Brewing and Time and dates) and adding or removing a dose or ratio save as soon as you change them, with a toast that has **Undo**. Everything else, including every switch on Privacy, waits until you press **Save**.
 
 ## Profile
 

@@ -52,7 +52,7 @@ export const load: PageServerLoad = ({ locals, url, params }) => {
 };
 
 export const actions: Actions = {
-    newUploadKey: ({ locals }) => {
+  newUploadKey: ({ locals }) => {
     requireOwner(locals);
     if (!locals.account) return fail(400, { uploadKeyError: 'No account to attach a key to' });
     const { token, hash } = newToken();

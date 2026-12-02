@@ -195,3 +195,16 @@ describe('coffee page with backlog costs hidden', () => {
     expect(at(slug)).toMatchObject({ hideCosts: false, coffee: { cost: 20, cost_per_gram: 0.1 } });
   });
 });
+
+describe('share link with backlog costs hidden', () => {
+  it('a visitor link omits the cost; the account keeps it', () => {
+    const { slug } = createCoffee(getDb(), sampleInput({ coffee_name: 'Share Cost Test', cost: 20, amount_g: 200 }));
+    const at = (canEdit: boolean) =>
+      (load({ params: { slug }, url: new URL('http://x/'), setHeaders: () => {}, locals: { canEdit } } as never) as unknown as { bqShareUrl: string }).bqShareUrl;
+    setCostHiding(getDb(), { all: false, backlog: false, stats: false });
+    const full = at(false);
+    setCostHiding(getDb(), { all: true, backlog: true, stats: false });
+    expect(at(false)).not.toBe(full);
+    expect(at(true)).toBe(full);
+  });
+});

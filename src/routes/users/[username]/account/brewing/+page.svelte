@@ -7,6 +7,8 @@
   import { postAction } from '#lib/postAction.ts';
   import { refreshTracked } from '#lib/urlState.ts';
   import { loadChoice, serializeChoice } from '#lib/rememberedChoice.ts';
+  import { page } from '$app/state';
+  import { at, R } from '#lib/paths.ts';
   import SettingSelect from '../SettingSelect.svelte';
   let { data, form } = $props();
   const CAFFEINE_OPTIONS = [['caffeinated', 'Caffeinated'], ['decaf', 'Decaf'], ['all', 'All']] as const;
@@ -120,7 +122,7 @@
   {#if form && 'listError' in form && form.list === 'ratios'}<p class="badge badge-urgent err" role="alert">{form.listError}</p>{/if}
   {#if data.ratios.derived}<p class="text-muted note">From your brews: your most common ratios over the last year. Editing the list makes it yours.</p>{/if}
 </SettingCard>
-<p class="text-muted">Up to 6 doses and 6 ratios, offered on each coffee's Brew now page.</p>
+<p class="text-muted">Up to 6 doses and 6 ratios, offered on each coffee's Brew now page. You have <a href={at(page.data.home, R.recipes)}>{data.recipeCount} {data.recipeCount === 1 ? 'recipe' : 'recipes'}</a>.</p>
 
 <SettingCard title="Stats" id="household">
   <form method="POST" action="?/updateHouseholdSize" use:enhance={saveHousehold}>

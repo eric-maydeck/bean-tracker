@@ -3,13 +3,14 @@ import type { Actions, PageServerLoad, RequestEvent } from './$types';
 import { getDb, getHouseholdSize, setHouseholdSize, InvalidHouseholdSizeError, getDefaultCaffeine, setDefaultCaffeine } from '#lib/server/db.ts';
 import { requireOwner } from '#lib/server/auth.ts';
 import { editBrewList, getBrewDoses, getBrewRatios } from '#lib/server/brewNow/prefs.ts';
+import { listRecipes } from '#lib/server/recipes.ts';
 import { requireAccountPage, saveSetting } from '#lib/server/accountPage.ts';
 
 export const load: PageServerLoad = ({ locals, url, params }) => {
   params.username; // rerun when the account in the url changes
   requireAccountPage(locals, url);
   const db = getDb();
-  return { doses: getBrewDoses(db), ratios: getBrewRatios(db), householdSize: getHouseholdSize(db), defaultCaffeine: getDefaultCaffeine(db) };
+  return { doses: getBrewDoses(db), ratios: getBrewRatios(db), householdSize: getHouseholdSize(db), defaultCaffeine: getDefaultCaffeine(db), recipeCount: listRecipes(db).length };
 };
 
 export const actions: Actions = {
