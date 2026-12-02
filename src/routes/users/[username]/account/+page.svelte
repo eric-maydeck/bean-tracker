@@ -13,6 +13,7 @@
 
 <h1>Account</h1>
 <p class="lead">Your profile, privacy and settings.</p>
+{#if data.setupIncomplete}<p><a class="button button-secondary" href="{home}/setup">Finish setting up</a></p>{/if}
 
 <!-- Same rules as the /stats tiles (ui-rules 28, 44, 55): a fixed column count, every tile the same size, titles and first caption lines level. -->
 <div class="acct-tiles">

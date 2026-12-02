@@ -45,6 +45,8 @@
     }
   }
 
+  // Where each step's settings live afterwards (the coffee step has no settings page).
+  const LATER = { signin: 'security', name: 'profile', privacy: 'privacy', basics: 'time', import: 'bean-conqueror', coffee: '' } as const;
   const HELP = { privacy: '/help/how-account-settings', basics: '/help/how-account-settings', name: '/help/how-account-settings', signin: '/help/how-account-settings', import: '/help/how-import-bq', coffee: '/help/how-add-coffee' } as const;
 </script>
 
@@ -55,7 +57,7 @@
 
 {#snippet links()}
   <p class="text-muted helper">
-    <a href={HELP[data.step]}>How this works</a> · <a href="{home}/account">Change this later in your account</a>{#if data.step === 'coffee'} · <a href="/help#first-steps">First steps in the guide</a>{/if}
+    <a href={HELP[data.step]}>How this works</a> · <a href="{home}/account/{LATER[data.step]}">Change this later in your account</a>{#if data.step === 'coffee'} · <a href="/help#first-steps">First steps in the guide</a>{/if}
   </p>
 {/snippet}
 {#snippet errorLine()}{#if failure}<p class="badge badge-urgent" role="alert">{failure}</p>{/if}{/snippet}
@@ -78,7 +80,21 @@
     {#if data.hasPassword}
       <p>Password set</p>
     {:else}
-      <p class="text-muted">You can add a password later in the <a href="{home}/account">security settings of your account</a>.</p>
+      <form method="POST" action="?/password" use:enhance>
+        <h3 class="stat-label">Set a password</h3>
+        <div class="wizard-form">
+          <div class="form-field">
+            <label for="password">Password (12 characters or more)</label>
+            <input id="password" name="password" type="password" autocomplete="new-password" minlength="12" required />
+          </div>
+          <div class="form-field">
+            <label for="confirm">Password again</label>
+            <input id="confirm" name="confirm" type="password" autocomplete="new-password" minlength="12" required />
+          </div>
+        </div>
+        {@render errorLine()}
+        <button class="button" type="submit">Set password</button>
+      </form>
     {/if}
   </div>
   <div class="form-actions"><a class="button" href={data.links[2]}>Next</a></div>
@@ -149,7 +165,7 @@
         {#if summary.headline}<p>{summary.headline}</p>{/if}
         {#if summary.lines.length}<ul>{#each summary.lines as line (line)}<li>{line}</li>{/each}</ul>{/if}
         {#if form && 'changes' in form && form.changes && form.changes.untracked.total > 0}
-          <p><a href="{home}/account#bean-conqueror">Track them on your account page</a></p>
+          <p><a href="{home}/account/bean-conqueror#bean-matching">Track them on your account page</a></p>
         {/if}
       </div>
     {/if}
@@ -175,7 +191,7 @@
     {@render back()}
     <button class="button button-secondary" type="button" onclick={skipCoffee}>Skip for now</button>
   </div>
-  {#if data.passwordOnly}<p class="text-muted"><a href="{home}/account">Link Discord to sign in with one tap</a></p>{/if}
+  {#if data.passwordOnly}<p class="text-muted"><a href="{home}/account/security">Link Discord to sign in with one tap</a></p>{/if}
 {/if}
 {@render links()}
 </div>

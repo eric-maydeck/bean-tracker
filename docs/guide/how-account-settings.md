@@ -9,11 +9,16 @@ covers:
   - /users/[username]/account/profile
   - /users/[username]/account/security
   - /users/[username]/account/time
+  - /users/[username]/setup
 ---
 
 # Change your account settings
 
 Open [Account](/account) (on a phone, open **Menu**, then **Account**). The overview has a tile for each subpage below, and the menu lists them too. Selects (on Brewing and Time and dates) and adding or removing a dose or ratio save as soon as you change them, with a toast that has **Undo**. Everything else, including every switch on Privacy, waits until you press **Save**.
+
+## First-time setup
+
+A new account gets a six-step setup: **Sign in** (link Discord or set a password), **Your name**, **Privacy**, **Basics** (time zone, date format, household size and default caffeine filter), **Import from BQ** and **Add a coffee**. Skip any step; Sign in and Your name can be revisited until you finish. Each step says where to change it later: [Sign-in and security](/account/security), [Profile](/account/profile), [Privacy](/account/privacy), [Time and dates](/account/time) and [Bean Conqueror](/account/bean-conqueror). Until you finish, a **Finish setting up** button shows on the Account overview.
 
 ## Profile
 

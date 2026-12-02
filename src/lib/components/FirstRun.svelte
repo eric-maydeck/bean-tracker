@@ -7,7 +7,7 @@
 <section class="card first-run">
   <h2>Nothing here yet.</h2>
   <div class="actions">
-    <a class="button" href={wizard ? `${home}/setup?step=import` : `${home}/account#bean-conqueror`}>Import from Bean Conqueror</a>
+    <a class="button" href={wizard ? `${home}/setup?step=import` : `${home}/account/bean-conqueror`}>Import from Bean Conqueror</a>
     {#if onAdd}
       <button class="button button-secondary" type="button" onclick={onAdd}>Add a coffee</button>
     {:else}

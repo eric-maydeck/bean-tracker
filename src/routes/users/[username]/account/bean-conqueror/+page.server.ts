@@ -3,7 +3,6 @@ import type { Actions, PageServerLoad } from './$types';
 import { getDb, lastImportedAt } from '#lib/server/db.ts';
 import { requireOwner } from '#lib/server/auth.ts';
 import {
-  importBeanConquerorData,
   getUnmatchedBeanConquerorBeans,
   countUnmatchedBeanConquerorBeans,
   dismissBeanConquerorBean,
@@ -16,13 +15,11 @@ import { getSubscriptionOptions } from '#lib/server/subscriptions.ts';
 import { handleCoffeeCreateAndLink } from '#lib/server/coffeeFormActions.ts';
 import { queueFillMissing } from '#lib/server/imageFills.ts';
 import { linkBeanConquerorBean, unlinkBeanConquerorBean, getLinkableCoffees, BeanLinkError } from '#lib/server/beanConquerorLinks.ts';
-import { linkMarks } from '#lib/server/brewNow/outcome.ts';
-import { MAX_UPLOAD_BYTES, parseBeanConquerorJson, readBeanConquerorZip } from '#lib/server/beanConquerorJson.ts';
 import { acceptWaterWarning, importWarnings, unacceptWaterWarning, waterWarnings } from '#lib/server/importWarnings.ts';
-import { queueReadings } from '#lib/server/pourReadings.ts';
 import { uploadStatus } from '#lib/server/visualizerUpload.ts';
 import { getSharedDb } from '#lib/server/sharedDb.ts';
 import { getAccount, newToken, updateAccount } from '#lib/server/accounts.ts';
+import { bqUpload } from '#lib/server/bqUpload.ts';
 import { requireAccountPage } from '#lib/server/accountPage.ts';
 
 // Matches the "Showing top N of M" treatment elsewhere: a real export can have a couple hundred
@@ -61,27 +58,9 @@ export const actions: Actions = {
   },
   importBeanConqueror: async ({ request, locals }) => {
     requireOwner(locals);
-    const formData = await request.formData();
-    const file = formData.get('file');
-    if (!(file instanceof File)) {
-      return fail(400, { importError: 'No file uploaded' });
-    }
-    if (file.size > MAX_UPLOAD_BYTES) {
-      return fail(400, { importError: 'That file is over 20 MB. Upload Beanconqueror.zip (the regular export).' });
-    }
-    // Parse errors carry an admin-readable message (bad zip, changed format), so
-    // they surface as a clean 400 rather than a 500.
-    let parsed;
-    try {
-      parsed = parseBeanConquerorJson(await readBeanConquerorZip(await file.arrayBuffer()));
-    } catch (err) {
-      return fail(400, { importError: err instanceof Error ? err.message : 'Could not parse that Bean Conqueror export' });
-    }
-    const db = getDb();
-    const changes = importBeanConquerorData(db, parsed);
-    linkMarks(db);
-    queueReadings(db).catch((e) => console.error('pour readings failed', e));
-    return { success: true as const, changes };
+    const r = await bqUpload(getDb(), (await request.formData()).get('file'));
+    if (!r.ok) return fail(400, { importError: r.error });
+    return { success: true as const, changes: r.changes };
   },
   create: async ({ request, locals }) => {
     requireOwner(locals);

@@ -98,6 +98,37 @@ describe('setup actions', () => {
     expect(d.links[3]).toBeUndefined();
     expect(d.links[4]).toBeUndefined(); // basics was never opened
   });
+  describe('password', () => {
+    const sid = () => Number(getSharedDb().prepare(`INSERT INTO sessions (token_hash, account_id, created_at, expires_at, last_seen_at, method) VALUES (?, ?, ?, ?, ?, 'discord')`)
+      .run(`h${Math.random()}`, acct.id, Date.now(), Date.now() + 1e6, Date.now()).lastInsertRowid);
+    const pw = (form: Record<string, string>) => {
+      const e = ev(form) as unknown as { locals: object; getClientAddress: () => string };
+      e.locals = { ...e.locals, sessionId: sid() };
+      e.getClientAddress = () => '9.9.9.9';
+      return e as never;
+    };
+    const hash = () => getAccount(getSharedDb(), acct.id)!.passwordHash;
+    it('sets the password the way the security page does', async () => {
+      reset(); startSetup(getDb());
+      updateAccount(getSharedDb(), acct.id, { passwordHash: null });
+      expect(await actions.password(pw({ password: 'a-long-enough-pw', confirm: 'a-long-enough-pw' }))).toMatchObject({ passwordSet: true });
+      expect(hash()).toBeTruthy();
+    });
+    it('a short password or a mismatch is 400 and saves nothing', async () => {
+      reset(); startSetup(getDb());
+      updateAccount(getSharedDb(), acct.id, { passwordHash: null });
+      for (const f of [{ password: 'short', confirm: 'short' }, { password: 'a-long-enough-pw', confirm: 'a-different-one' }]) {
+        const r = await actions.password(pw(f));
+        expect(isActionFailure(r) && r.status).toBe(400);
+      }
+      expect(hash()).toBeNull();
+    });
+    it('is refused for an account that is not in the wizard', async () => {
+      reset();
+      expect(await redirected(actions.password(pw({ password: 'a-long-enough-pw', confirm: 'a-long-enough-pw' })))).toMatchObject({ status: 303 });
+      expect(hash()).toBeNull();
+    });
+  });
   it('privacy saves, marks the step, and moves on', async () => {
     reset(); startSetup(getDb());
     const e = await redirected(actions.privacy(ev({ visibility: 'public', section: 'stats' })));

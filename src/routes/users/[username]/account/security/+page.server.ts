@@ -1,13 +1,13 @@
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
-import { SESSION_COOKIE_NAME, hashPassword, verifyPassword } from '#lib/server/auth.ts';
+import { SESSION_COOKIE_NAME } from '#lib/server/auth.ts';
 import { attemptLogin, resolveClientIp } from '#lib/server/loginRateLimit.ts';
 import { canTurnOffTotp, clearTrustedDevices, disableTotp, verifyCode } from '#lib/server/mfa.ts';
 import { discordConfigured } from '#lib/server/discord.ts';
 import { cookieOpts, endSession, isRecentSignIn, listSessions, signOutEverywhere, signOutSession } from '#lib/server/sessions.ts';
 import { getSharedDb } from '#lib/server/sharedDb.ts';
 import { getAccount, updateAccount } from '#lib/server/accounts.ts';
-import { me, requireAccountPage } from '#lib/server/accountPage.ts';
+import { me, requireAccountPage, setPasswordAction, REAUTH_MESSAGE } from '#lib/server/accountPage.ts';
 
 export const load: PageServerLoad = ({ locals, url, params }) => {
   params.username; // rerun when the account in the url changes
@@ -30,25 +30,9 @@ export const load: PageServerLoad = ({ locals, url, params }) => {
 };
 
 const bad = (sec: string) => fail(400, { sec });
-const MIN_PASSWORD = 12;
-const REAUTH_MESSAGE = 'For your security, sign in again to do this.';
 
 export const actions: Actions = {
-  setPassword: async ({ request, locals, getClientAddress }) => {
-    const a = me(locals);
-    const f = await request.formData();
-    const [current, password, confirm] = ['current', 'password', 'confirm'].map((k) => String(f.get(k) ?? ''));
-    if (a.passwordHash) {
-      const r = await attemptLogin(resolveClientIp(request, getClientAddress), () => verifyPassword(current, a.passwordHash!));
-      if (!r.ok) return r.reason === 'locked' ? fail(429, { sec: 'Too many attempts. Try again later.' }) : bad('Current password is wrong');
-    } else if (!isRecentSignIn(getSharedDb(), locals.sessionId)) return bad(REAUTH_MESSAGE);
-    if (password.length < MIN_PASSWORD) return bad(`Use at least ${MIN_PASSWORD} characters`);
-    if (password !== confirm) return bad('The two passwords differ');
-    const db = getSharedDb();
-    updateAccount(db, a.id, { passwordHash: hashPassword(password) });
-    db.prepare(`DELETE FROM sessions WHERE account_id = ? AND id IS NOT ?`).run(a.id, locals.sessionId);
-    return { secDone: 'Password saved' };
-  },
+  setPassword: setPasswordAction,
   removePassword: ({ locals }) => {
     const a = me(locals);
     if (!isRecentSignIn(getSharedDb(), locals.sessionId)) return bad(REAUTH_MESSAGE);

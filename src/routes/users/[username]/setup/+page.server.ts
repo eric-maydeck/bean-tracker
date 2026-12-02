@@ -1,4 +1,4 @@
-import { error, fail, redirect } from '@sveltejs/kit';
+import { error, fail, isActionFailure, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
 import {
   getDb, getBrewingZone, setBrewingZone, InvalidTimeZoneError, getDateFormat, setDateFormat, getHouseholdSize, setHouseholdSize,
@@ -11,6 +11,7 @@ import { SECTIONS, setVisibility } from '#lib/server/visibility.ts';
 import type { Section } from '#lib/server/accountRoute.ts';
 import { SETUP_STEPS, markSeen, markStep, nextStep, parseStep, setupDone, setupIncomplete, setupSeen, type SetupStep } from '#lib/server/setup.ts';
 import { zoneOptions } from '#lib/timeZones.ts';
+import { setPasswordAction } from '#lib/server/accountPage.ts';
 import { discordConfigured } from '#lib/server/discord.ts';
 import { bqUpload } from '#lib/server/bqUpload.ts';
 import { handleCoffeeCreate } from '#lib/server/coffeeFormActions.ts';
@@ -89,6 +90,13 @@ export const actions: Actions = {
       return fail(400, { error: v === 'public' && !sections.length ? 'Check at least one section to make public.' : 'Could not save visibility' });
     setVisibility(getSharedDb(), a.id, v, sections as Section[]);
     finish(e, 'privacy');
+  },
+  // The sign-in step's "Set a password": the Sign-in and security page's own action.
+  password: async (e) => {
+    guard(e);
+    const r = await setPasswordAction(e);
+    if (isActionFailure(r)) return fail(r.status, { error: (r.data as unknown as { sec: string }).sec });
+    return { passwordSet: true as const };
   },
   // Step 2 again: the same rules as /signup; the first name is not held or rate-limited.
   name: async (e) => {

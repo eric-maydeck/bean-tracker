@@ -12,6 +12,7 @@ import { countUnmatchedBeanConquerorBeans } from '#lib/server/beanconqueror.ts';
 import { localToday } from '#lib/server/localToday.ts';
 import { localStamp, formatDay } from '#lib/localDate.ts';
 import { ACCOUNT_PAGES } from '#lib/nav.ts';
+import { setupIncomplete } from '#lib/server/setup.ts';
 
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -55,5 +56,5 @@ export const load: PageServerLoad = ({ locals, url, params }) => {
       stat: unmatched > 0 ? [`${count(unmatched, 'bean')} to match`] : last ? ['All beans matched'] : []
     }
   };
-  return { tiles: ACCOUNT_PAGES.map((p) => ({ slug: p.slug, ...tile[p.slug] })) };
+  return { setupIncomplete: setupIncomplete(db), tiles: ACCOUNT_PAGES.map((p) => ({ slug: p.slug, ...tile[p.slug] })) };
 };

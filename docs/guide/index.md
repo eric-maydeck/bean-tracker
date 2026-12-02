@@ -16,7 +16,7 @@ Accounts start Private: only you can see yours. You choose which sections to sha
 ## First steps
 
 1. **Sign in.** Sign-up is invite-only for now. Open the invite link you were sent and choose **Continue with Discord**. If you would rather not use Discord, the invite also lets you use a username and password.
-2. **Run the setup.** After sign-up a short setup walks you through Privacy, Basics (your time zone), Import from BQ and Add a coffee. Each step can be skipped. A **Finish setting up** link on your account page brings you back until you are done.
+2. **Run the setup.** After sign-up a short six-step setup walks you through Sign in, Your name, Privacy, Basics (time zone, date format, household size, default caffeine filter), Import from BQ and Add a coffee. Each step can be skipped, and a **Finish setting up** button on the Account overview brings you back until you are done. Details are in Change your account settings, in How to below.
 3. **Bring in your coffee.** Import your BQ brews, or add a coffee by hand (both are in How to below). Until you do, Coffees, Stats and On Deck show **Nothing here yet.**
 4. **Find help.** This guide is Help in the menu. Every page you are stuck on has a short how-to in the lists below.
 

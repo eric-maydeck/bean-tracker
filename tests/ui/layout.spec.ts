@@ -4072,19 +4072,19 @@ export const STATES: State[] = [
     }
   })),
   {
-    // Privacy: a child section switch is disabled (and stays on) until Public page is on; flipping it is local until Save.
+    // Privacy: the section chips are disabled (and stay ticked) while Private is picked; flipping it is local until Save.
     name: 'account-privacy-switches', viewports: 'two', path: () => u('/account/privacy'),
     act: async (page) => {
-      const pub = page.getByRole('switch', { name: 'Public page', exact: true });
-      const stats = page.getByRole('switch', { name: 'Stats', exact: true });
-      const was = await pub.isChecked();
-      await pub.setChecked(false, { force: true });
+      const radio = (name: string) => page.getByRole('radio', { name, exact: true });
+      const stats = page.getByRole('checkbox', { name: 'Stats', exact: true });
+      const was = await radio('Public').isChecked();
+      await radio('Private').check();
       await expect(stats).toBeDisabled();
-      await pub.setChecked(true, { force: true });
+      await radio('Public').check();
       await expect(stats).toBeEnabled();
       const box = (await stats.locator('xpath=..').boundingBox())!;
-      expect(Math.min(box.width, box.height), 'switch tap target').toBeGreaterThanOrEqual(43.99);
-      await pub.setChecked(was, { force: true });
+      expect(Math.min(box.width, box.height), 'chip tap target').toBeGreaterThanOrEqual(43.99);
+      await radio(was ? 'Public' : 'Private').check();
     }
   },
   {
