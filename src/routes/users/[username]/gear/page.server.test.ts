@@ -6,10 +6,12 @@ import { getDb } from '#lib/server/db.ts';
 import { localToday } from '#lib/server/insights/time.ts';
 import { loadFacts } from '#lib/server/insights/facts.ts';
 import { trophyCase, gearArchive } from '#lib/server/insights/trophies.ts';
+import { setCostHiding } from '#lib/server/costHiding.ts';
+import { saveGearDetails } from '#lib/server/gearDetails.ts';
 import { load } from './+page.server';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const run = () => load({ params: { username: "x" } } as never) as any;
+const run = (canEdit = false) => load({ params: { username: "x" }, locals: { canEdit } } as never) as any;
 
 describe('/gear load', () => {
   it('an empty database has no trophies', () => {
@@ -66,5 +68,24 @@ describe('/gear load', () => {
     db.prepare(`INSERT INTO beanconqueror_brews (bc_uuid, bc_created_at, ground_coffee_g, preparation_id, imported_at) VALUES ('bw3', ?, 15, 'm31', ?)`).run(`${today}T12:00:00.000Z`, today);
     db.exec(`INSERT INTO beanconqueror_brew_tools (brew_uuid, tool_uuid) VALUES ('bw3', 'tc'), ('bw3', 'td')`);
     expect(run().doubleFilter).toEqual({ brews: 1, firstKey: null });
+  });
+});
+
+describe('/gear with stats costs hidden', () => {
+  it('the gear cost is gone for a visitor, kept for the account editor, and back when off', () => {
+    const db = getDb();
+    db.exec(`INSERT OR REPLACE INTO beanconqueror_methods (id, name, imported_at) VALUES ('mc', 'Costly Dripper', '2026-01-01')`);
+    db.prepare(`INSERT INTO beanconqueror_brews (bc_created_at, ground_coffee_g, rating, preparation_id, imported_at) VALUES ('2026-01-01T15:00:00.000Z', 15, 8, 'mc', '2026-01-01')`).run();
+    saveGearDetails(db, { kind: 'dripper', name: 'Costly Dripper', values: { brand: 'Acme', cost: 42 }, imageUrl: null });
+    const cost = (d: any) => d.trophies.find((t: any) => t.name === 'Costly Dripper').values.cost;
+    expect(cost(run())).toBe(42);
+    setCostHiding(db, { all: true, backlog: false, stats: true });
+    const v = run();
+    expect(v.hideCosts).toBe(true);
+    expect(cost(v)).toBeUndefined();
+    expect(v.trophies.find((t: any) => t.name === 'Costly Dripper').values.brand).toBe('Acme');
+    expect(cost(run(true))).toBe(42);
+    setCostHiding(db, { all: false, backlog: false, stats: true });
+    expect(cost(run())).toBe(42);
   });
 });

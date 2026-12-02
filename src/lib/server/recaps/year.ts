@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { getHouseholdSize } from '#lib/server/db.ts';
 import { getGearDetails } from '#lib/server/gearDetails.ts';
+import { hiddenCosts, withoutGearCosts } from '#lib/server/costHiding.ts';
 import type { Recipe } from '#lib/recipes.ts';
 import { dialInIds, onceDialed } from '#lib/server/insights/dialed.ts';
 import { loadFacts, type BagFact, type BrewFact } from '#lib/server/insights/facts.ts';
@@ -25,7 +26,8 @@ export interface YearCtx {
 
 // null = no brews in the year. A preview (the open year, admin only) ends today.
 export function loadYear(db: DatabaseSync, year: number, today: string, preview: boolean): YearCtx | null {
-  const { brews: everyBrew, bags } = loadFacts(db);
+  const noCost = hiddenCosts(db).stats; // "Hide costs in stats" covers Recaps: no cost line, no gear cost
+  const { brews: everyBrew, bags } = loadFacts(db, noCost);
   const period: Period = { start: `${year}-01-01`, end: preview ? today : `${year}-12-31` };
   const brews = everyBrew.filter((b) => inPeriod(b.localDate, period));
   if (!brews.length) return null;
@@ -35,7 +37,7 @@ export function loadYear(db: DatabaseSync, year: number, today: string, preview:
     prevBrews: everyBrew.filter((b) => b.localDate.startsWith(`${year - 1}-`)),
     pours: loadPourFacts(db, everyBrew),
     // Accessories stay out of the recap, like the Stats gear panel.
-    trophies: trophyCase(everyBrew, gearArchive(db), today, { period, ratings: 'current', scored }, getGearDetails(db)).filter((t) => t.kind !== 'accessory'),
+    trophies: trophyCase(everyBrew, gearArchive(db), today, { period, ratings: 'current', scored }, withoutGearCosts(getGearDetails(db), noCost)).filter((t) => t.kind !== 'accessory'),
     size: getHouseholdSize(db), db
   };
 }
@@ -61,7 +63,8 @@ export function dataStamp(db: DatabaseSync): string {
     one(`SELECT MAX(updated_at) m FROM gear_details`),
     one(`SELECT MAX(updated_at) m FROM recipes`),
     one(`SELECT COUNT(*) n, MAX(read_at) m FROM brew_pour_readings`),
-    getHouseholdSize(db)
+    getHouseholdSize(db),
+    hiddenCosts(db).stats // a cost card is never served once costs are hidden, nor a bare one after they return
   ];
   return createHash('sha1').update(parts.join('|')).digest('hex').slice(0, 10);
 }

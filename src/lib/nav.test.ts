@@ -37,6 +37,11 @@ describe('nav model', () => {
     expect(statsGroups(false).some((g) => g.label === 'Recaps')).toBe(false);
     expect(statsGroups(true).at(-1)?.label).toBe('Recaps');
   });
+  it('statsGroups drops the Spend tab while stats costs are hidden', () => {
+    expect(statsGroups(false).flatMap((g) => g.tabs)).toContain('spend');
+    expect(statsGroups(false, true).flatMap((g) => g.tabs)).not.toContain('spend');
+    expect(statsGroups(false, true).find((g) => g.label === 'Habits')!.tabs).toEqual(['habits', 'consumption']);
+  });
   it('MAIN_ROWS order and children', () => {
     expect(MAIN_ROWS.map((r) => r.label)).toEqual(['Coffees', 'On Deck', 'Pick for me', 'Subscriptions', 'Stats', 'Gear', 'Water', 'Recipes']);
     expect(PHONE_BAR.map((h) => MAIN_ROWS.find((r) => r.href === h)!).map((r) => r.bar ?? r.label)).toEqual(['Coffees', 'On Deck', 'Pick', 'Stats']);

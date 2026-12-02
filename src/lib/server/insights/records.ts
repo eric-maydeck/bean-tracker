@@ -442,6 +442,7 @@ const grindDefs = (brews: readonly BrewFact[]): RecordDef[] =>
   });
 
 export interface RecordsCtx {
+  noCost?: true | boolean; // "Hide costs in stats": the Money section is left out
   period: Period; prev: Period | null; ratings: Ratings; brewer?: BrewerType; size: number; today: string;
   whole?: readonly BrewFact[]; // the brews before the brew filters, for WHOLE_RECORDS; defaults to the brews given
   unscored?: readonly BrewFact[]; // every rating (before Once dialed); defaults to the brews given
@@ -483,6 +484,7 @@ export function recordsTab(allBrews: readonly BrewFact[], allBags: readonly BagF
       const x = ctx(w, def);
       return pick(def.run(x), def.dir, def.section === 'taste' && def.rating ? tasteTie(x) : undefined);
     };
+    if (c.noCost && def.section === 'money') continue;
     const cur = p(def.scope ? all : c.period);
     if (!cur) continue;
     const ever = def.scope ? null : p(all);

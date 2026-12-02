@@ -31,7 +31,7 @@
   $effect(() => { const p = panelFor(pathname); drilled = p !== 'main'; if (p !== 'main') sub = p; });
 
   const shownTab = $derived(pendingStatsTab(navigating.to?.url) ?? (onStats ? statsTabOf(page.url) : null));
-  const groups = $derived(statsGroups((recapsTab || shownTab === 'recaps') && linkable(page.data.visible, R.recaps)));
+  const groups = $derived(statsGroups((recapsTab || shownTab === 'recaps') && linkable(page.data.visible, R.recaps), !!page.data.hideStatsCosts));
   const onLogin = $derived(pathname === '/login');
   const onAccount = $derived(isCurrent(R.account, pathname));
   const onHelp = $derived(isCurrent('/help', pathname));

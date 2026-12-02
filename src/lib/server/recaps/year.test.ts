@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { setBrewingZone } from '#lib/localDate.ts';
 import { createDb, setHouseholdSize } from '#lib/server/db.ts';
 import { dialInIds, onceDialed } from '#lib/server/insights/dialed.ts';
+import { setCostHiding } from '#lib/server/costHiding.ts';
 import { loadYear, toGenCtx, dataStamp } from './year';
 
 function seed() {
@@ -63,5 +64,26 @@ describe('dataStamp', () => {
     setHouseholdSize(db, 3);
     seen.push(dataStamp(db));
     expect(new Set(seen).size).toBe(4);
+  });
+  it('changes when "Hide costs in stats" turns on, so a cached card with a cost is never served', () => {
+    const { db } = seed();
+    const shown = dataStamp(db);
+    setCostHiding(db, { all: true, backlog: false, stats: true });
+    const hidden = dataStamp(db);
+    expect(hidden).not.toBe(shown);
+    setCostHiding(db, { all: false, backlog: false, stats: true }); // parent off: nothing hidden
+    expect(dataStamp(db)).toBe(shown);
+  });
+});
+
+describe('loadYear with stats costs hidden', () => {
+  it('has no bag cost or cost per brew, so the recap has no cost line; off brings them back', () => {
+    const { db } = seed();
+    db.prepare(`UPDATE coffees SET cost = 20, amount_g = 250`).run();
+    expect(loadYear(db, 2026, '2027-02-01', false)!.brews.some((b) => b.costPerBrew !== null)).toBe(true);
+    setCostHiding(db, { all: true, backlog: false, stats: true });
+    const y = loadYear(db, 2026, '2027-02-01', false)!;
+    expect(y.brews.every((b) => b.costPerBrew === null)).toBe(true);
+    expect(y.bags.every((b) => b.cost === null)).toBe(true);
   });
 });

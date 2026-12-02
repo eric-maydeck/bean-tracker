@@ -733,6 +733,45 @@ test('hidden backlog costs: coffees, a coffee, pick and subscriptions show no co
   }
 });
 
+test('hidden stats costs: overview and on hand keep full tile rows; Spend, money ranks, recaps and gear show no cost', async ({ page }) => {
+  const db = new DatabaseSync(uiDbPath('main'), { timeout: 5000 });
+  const put = db.prepare(`INSERT INTO app_meta (key, value) VALUES (?, '1') ON CONFLICT(key) DO UPDATE SET value = '1'`);
+  put.run('hide_costs'); put.run('hide_costs_stats');
+  db.close();
+  const body = page.locator('main');
+  const money = /\$\d|Tied up|Spend\b|Cost per brew|Avg bag cost|Spent/;
+  try {
+    for (const v of VIEWPORTS) {
+      await page.setViewportSize(v.viewport);
+      for (const tab of ['overview', 'onhand']) {
+        await gotoReady(page, u(`/stats?tab=${tab}`));
+        await expect(body, `${tab} at ${v.name}`).not.toContainText(money);
+        await expectStatRowsFull(page);
+        await checkLayout(page);
+      }
+      if (!TWO_VIEWPORTS.includes(v.name)) continue;
+      await gotoReady(page, u('/stats?tab=spend'));
+      await expect(page.locator('h1, [aria-current="page"]').filter({ hasText: /^Spend$/ }), 'tab=spend opens the overview').toHaveCount(0);
+      await expect(body).toContainText('Brews');
+      await expectStatRowsFull(page);
+      await expect(page.getByRole('link', { name: 'Spend', exact: true }), 'no Spend tab in the menu or pager').toHaveCount(0);
+      for (const q of ['tab=leaderboards&rank=spend', 'tab=leaderboards&rank=ppg', 'tab=records', 'tab=insights', 'tab=gear', 'tab=recaps']) {
+        await gotoReady(page, u(`/stats?${q}`));
+        await expect(body, `${q} at ${v.name}`).not.toContainText(money);
+        await expectStatRowsFull(page);
+        await checkLayout(page);
+      }
+      await gotoReady(page, u('/gear'));
+      await expect(body, `gear at ${v.name}`).not.toContainText(/\$\d|Cost\b/);
+      await checkLayout(page);
+    }
+  } finally {
+    const d = new DatabaseSync(uiDbPath('main'), { timeout: 5000 });
+    d.prepare(`DELETE FROM app_meta WHERE key IN ('hide_costs', 'hide_costs_stats')`).run();
+    d.close();
+  }
+});
+
 test.describe('signed out', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
   test('a wrong password keeps redirectTo, so the right one lands on /account', { tag: '@account' }, async ({ page }) => {

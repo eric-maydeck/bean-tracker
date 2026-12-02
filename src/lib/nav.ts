@@ -38,7 +38,9 @@ export const statsTabOf = (u: UrlLike): Tab => {
 export const pendingStatsTab = (to: UrlLike | null | undefined): Tab | null => (inAccount(to?.pathname ?? '') === R.stats ? statsTabOf(to!) : null);
 
 // The Recaps group appears only while there is a recap to open.
-export const statsGroups = (showRecaps: boolean): typeof TAB_GROUPS => TAB_GROUPS.filter((g) => showRecaps || g.label !== 'Recaps');
+// Costs hidden in stats: no Spend tab.
+export const statsGroups = (showRecaps: boolean, hideSpend = false): typeof TAB_GROUPS =>
+  TAB_GROUPS.filter((g) => showRecaps || g.label !== 'Recaps').map((g) => (hideSpend ? { ...g, tabs: g.tabs.filter((t) => t !== 'spend') } : g));
 
 // saved = the remembered /stats query (withoutDeepLinks(loadInsightsState(...))) or null.
 export function statsViewHref(tab: Tab, saved: string | null): string {
