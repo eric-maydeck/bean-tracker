@@ -14,12 +14,12 @@
   const visDirty = $derived(isPublic !== (data.visibility === 'public') || VIS_SECTIONS.some(([k]) => checked[k] !== data.publicSections.includes(k)));
   let costs = $state({ ...data.costs });
   const costsDirty = $derived(costs.all !== data.costs.all || costs.backlog !== data.costs.backlog || costs.stats !== data.costs.stats);
-  const HELP_LENGTHS = [['1h', '1 hour'], ['24h', '24 hours'], ['7d', '7 days'], ['always', 'Always']] as const;
+  const HELP_OPTIONS = [['1h', '1 hour'], ['24h', '24 hours'], ['7d', '7 days'], ['always', 'Always']] as const;
   const helpOn0 = $derived(data.help.until !== null);
-  const length0 = $derived(data.help.always ? 'always' : '24h');
   let helpOn = $state(data.help.until !== null);
-  let helpLength = $state<string>(data.help.always ? 'always' : '24h');
-  const helpDirty = $derived(helpOn !== helpOn0 || (helpOn && helpLength !== length0));
+  let helpLength = $state<string>(data.help.length);
+  // While on, saving restarts the window from now, so Save stays enabled; off, only turning it off is a change.
+  const helpDirty = $derived(helpOn || helpOn0);
   const helpNote = $derived(
     data.help.until === null ? '' : data.help.always ? 'On, no end date'
       : `On until ${formatInstant(new Date(data.help.until).toISOString(), page.data.displayZone?.zone, page.data.dateFormat, false)}`
@@ -76,7 +76,7 @@
     <SettingRow label="Let an admin help" help={helpNote || 'Admins can open your account to help while this is on.'}>
       <Switch name="help" bind:checked={helpOn} label="Let an admin help" />
       <select class="ctl-select" name="length" bind:value={helpLength} disabled={!helpOn} aria-label="For how long">
-        {#each HELP_LENGTHS as [v, l] (v)}<option value={v}>{l}</option>{/each}
+        {#each HELP_OPTIONS as [v, l] (v)}<option value={v}>{l}</option>{/each}
       </select>
     </SettingRow>
   </SettingCard>

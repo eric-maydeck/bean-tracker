@@ -17,6 +17,12 @@ export function setHelpWindow(db: DatabaseSync, accountId: number, length: HelpL
   updateAccount(db, accountId, { helpUntil: until });
 }
 
+/** The length that fits a stored window: 'always', else the smallest length covering the time left (the select shows what was saved). */
+export function currentHelpLength(helpUntil: number, now = Date.now()): HelpLength {
+  if (helpUntil >= HELP_ALWAYS) return 'always';
+  return (['1h', '24h', '7d'] as const).find((l) => MS[l] >= helpUntil - now) ?? '7d';
+}
+
 export const helpActive = (a: { helpUntil: number | null }, now = Date.now()): boolean => a.helpUntil !== null && a.helpUntil > now;
 
 /** Trimmed, up to 40 characters; empty clears it (the username shows instead). */

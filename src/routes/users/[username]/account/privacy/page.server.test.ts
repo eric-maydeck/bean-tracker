@@ -78,6 +78,9 @@ describe('?/help', () => {
     expect(await actions.help(post([['help', 'on'], ['length', '7d']]))).toEqual({ helpSaved: true });
     expect(until()! - Date.now()).toBeGreaterThan(6.9 * 86_400_000);
     expect((load(event(true)) as unknown as { help: { until: number } }).help.until).toBe(until());
+    expect((load(event(true)) as unknown as { help: { length: string } }).help.length).toBe('7d'); // a saved 7d reloads as 7d
+    await actions.help(post([['help', 'on'], ['length', '24h']]));
+    expect((load(event(true)) as unknown as { help: { length: string } }).help.length).toBe('24h');
     await actions.help(post([['help', 'on'], ['length', 'always']]));
     expect((load(event(true)) as unknown as { help: { always: boolean } }).help.always).toBe(true);
     await actions.help(post([]));

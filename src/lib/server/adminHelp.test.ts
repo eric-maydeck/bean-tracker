@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { getSharedDb, resetSharedDbForTests } from './sharedDb.ts';
 import { createAccount, getAccount } from './accounts.ts';
-import { setHelpWindow, helpActive, setDisplayName } from './adminHelp.ts';
+import { setHelpWindow, helpActive, setDisplayName, currentHelpLength } from './adminHelp.ts';
 
 let id: number;
 beforeEach(() => {
@@ -50,5 +50,14 @@ describe('setDisplayName', () => {
     expect(() => setDisplayName(getSharedDb(), id, 'x'.repeat(41))).toThrow();
     setDisplayName(getSharedDb(), id, 'x'.repeat(40));
     expect(name()).toHaveLength(40);
+  });
+});
+
+describe('currentHelpLength', () => {
+  it('picks the smallest length covering the time left', () => {
+    expect(currentHelpLength(50 * 60_000, 0)).toBe('1h');
+    expect(currentHelpLength(20 * 3_600_000, 0)).toBe('24h');
+    expect(currentHelpLength(5 * 86_400_000, 0)).toBe('7d');
+    expect(currentHelpLength(8_640_000_000_000_000, 0)).toBe('always');
   });
 });

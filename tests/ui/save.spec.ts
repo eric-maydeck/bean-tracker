@@ -646,6 +646,12 @@ test('privacy costs and help: save, toast, reload', { tag: '@account' }, async (
     await expect.poll(q).toEqual({ help_until: expect.any(Number) });
     await reloadReady(page);
     await expect(page.locator('#help')).toContainText('On until');
+    await expect(page.getByLabel('For how long')).toHaveValue('7d');
+    await page.getByLabel('For how long').selectOption('24h');
+    await save('help').click();
+    await expect(toast('Help saved.')).toBeVisible();
+    await reloadReady(page);
+    await expect(page.getByLabel('For how long')).toHaveValue('24h');
     await expect(sw('Hide costs in stats')).toBeChecked();
     await sw('Let an admin help').uncheck({ force: true });
     await save('help').click();

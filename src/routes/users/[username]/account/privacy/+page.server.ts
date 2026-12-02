@@ -4,7 +4,7 @@ import { getSharedDb } from '#lib/server/sharedDb.ts';
 import { getAccount } from '#lib/server/accounts.ts';
 import { getDb } from '#lib/server/db.ts';
 import { getCostHiding, setCostHiding } from '#lib/server/costHiding.ts';
-import { HELP_LENGTHS, HELP_ALWAYS, helpActive, setHelpWindow, type HelpLength } from '#lib/server/adminHelp.ts';
+import { HELP_LENGTHS, HELP_ALWAYS, helpActive, currentHelpLength, setHelpWindow, type HelpLength } from '#lib/server/adminHelp.ts';
 import { SECTIONS, setVisibility } from '#lib/server/visibility.ts';
 import type { Section } from '#lib/server/accountRoute.ts';
 import { me, requireAccountPage } from '#lib/server/accountPage.ts';
@@ -18,7 +18,7 @@ export const load: PageServerLoad = ({ locals, url, params }) => {
     visibility: a?.visibility ?? 'private',
     publicSections: (a?.publicSections ?? '').split(',').filter(Boolean),
     costs: getCostHiding(getDb()),
-    help: { until: helpUntil, always: helpUntil === HELP_ALWAYS }
+    help: { until: helpUntil, always: helpUntil === HELP_ALWAYS, length: helpUntil === null ? ('24h' as HelpLength) : currentHelpLength(helpUntil) }
   };
 };
 
