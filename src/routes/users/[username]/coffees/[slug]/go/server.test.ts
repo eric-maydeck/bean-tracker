@@ -12,8 +12,8 @@ db.prepare(
    VALUES ('Sey', 'X', 'sey-x', 'https://sey.example/products/x', 'x', 'x'),
           ('Odd', 'Y', 'odd-y', 'https://evil.example/phish', 'x', 'x')`
 ).run();
-// The owner lists Sey's website (shared.db), so its host goes straight out for every account.
-db.prepare(`INSERT INTO shared.roaster_websites (roaster, url) VALUES ('Sey', 'https://www.sey.example')`).run();
+// sey.example is on the trusted list (shared.db), so it goes straight out for every account.
+db.prepare(`INSERT INTO shared.trusted_hosts (host, added_at) VALUES ('sey.example', 'x')`).run();
 
 const OWNER = { target: { id: 1 } };
 const OTHER = { target: { id: 2 } };
@@ -31,7 +31,7 @@ describe('GET /coffees/[slug]/go', () => {
     expect(await call('sey-x', 'product')).toMatchObject({ status: 302, location: 'https://sey.example/products/x' });
     expect(await call('odd-y', 'product')).toMatchObject({ status: 302, location: 'https://evil.example/phish' });
   });
-  it("redirects another account's link straight out when the owner lists its host", async () => {
+  it("redirects another account's link straight out when its host is trusted", async () => {
     expect(await call('sey-x', 'product', OTHER)).toMatchObject({ status: 302, location: 'https://sey.example/products/x' });
   });
   it("sends another account's link to any other host to the coffee page's leaving dialog (#242)", async () => {

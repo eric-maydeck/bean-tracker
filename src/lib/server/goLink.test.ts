@@ -49,11 +49,11 @@ describe('goTarget', () => {
 
 describe('leavingLink (#242)', () => {
   const db = createDb(':memory:');
-  db.prepare(`INSERT INTO shared.roaster_websites (roaster, url) VALUES ('Sey', 'https://sey.example')`).run();
-  it('gates a non-owner link to a host the owner does not list', () => {
+  db.prepare(`INSERT INTO shared.trusted_hosts (host, added_at) VALUES ('sey.example', 'x')`).run();
+  it('gates a non-owner link to a host that is not trusted', () => {
     expect(leavingLink(db, false, 'https://evil.example/x')).toEqual({ href: 'https://evil.example/x', host: 'evil.example' });
   });
-  it("passes the owner's links, listed hosts (www ignored) and non-http or empty links", () => {
+  it("passes the owner's links, trusted hosts (www ignored) and non-http or empty links", () => {
     expect(leavingLink(db, true, 'https://evil.example/x')).toBeNull();
     expect(leavingLink(db, false, 'https://www.sey.example/p')).toBeNull();
     expect(leavingLink(db, false, 'javascript:alert(1)')).toBeNull();
