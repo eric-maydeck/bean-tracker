@@ -18,5 +18,5 @@
   }
   .who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   form { margin: 0; flex: none; }
-  .button { min-height: 44px; padding-block: 0; display: inline-flex; align-items: center; }
+  .button { min-height: 44px; padding-block: 0; padding-inline: var(--space-5); display: inline-flex; align-items: center; }
 </style>

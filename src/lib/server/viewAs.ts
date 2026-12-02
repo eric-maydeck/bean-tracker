@@ -18,7 +18,13 @@ export function startViewAs(db: DatabaseSync, actor: Actor, target: Account, ses
   db.prepare(`UPDATE sessions SET acting_as = ? WHERE id = ?`).run(target.id, sessionId);
   logAudit(db, { actor, account: target, action: 'view_as_start', detail: { help_off: helpOff }, at: now });
   if (helpOff)
-    withAccount(target.id, () => createAlert(getDb(), { source: 'view_as', message: `${actor.displayName ?? actor.username} viewed your account while help was off.`, severity: 'warning' }));
+    withAccount(target.id, () => {
+      // One alert per viewer while it still shows: a repeat view marks it unread and new again (the audit log keeps every start).
+      const message = `${actor.displayName ?? actor.username} viewed your account while help was off.`;
+      const adb = getDb();
+      const bumped = adb.prepare(`UPDATE alerts SET created_at = ?, read_at = NULL WHERE source = 'view_as' AND message = ? AND dismissed_at IS NULL`).run(new Date(now).toISOString(), message);
+      if (!bumped.changes) createAlert(adb, { source: 'view_as', message, severity: 'warning' });
+    });
   return 'ok';
 }
 

@@ -3,7 +3,7 @@ import { getSharedDb, resetSharedDbForTests } from './sharedDb.ts';
 import { createAccount, getAccount, hashToken, updateAccount } from './accounts.ts';
 import { listAudit } from './audit.ts';
 import { getDb, withAccount } from './db.ts';
-import { getActiveAlerts } from './alerts.ts';
+import { dismissAlert, getActiveAlerts, markAlertRead } from './alerts.ts';
 import { resolveSession, signOutEverywhere, signOutSession } from './sessions.ts';
 import { resolveViewAs, startViewAs, stopViewAs } from './viewAs.ts';
 
@@ -57,6 +57,19 @@ describe('startViewAs', () => {
     const alerts = withAccount(admin.id, () => getActiveAlerts(getDb()));
     expect(alerts).toHaveLength(1);
     expect(alerts[0].message).toBe('boss viewed your account while help was off.');
+  });
+  it('a repeat view while that alert still shows refreshes it instead of adding another', () => {
+    startViewAs(db, owner, acct(admin), sid, NOW);
+    const first = withAccount(admin.id, () => getActiveAlerts(getDb()))[0];
+    withAccount(admin.id, () => markAlertRead(getDb(), first.id));
+    startViewAs(db, owner, acct(admin), sid, NOW + 1);
+    const alerts = withAccount(admin.id, () => getActiveAlerts(getDb()));
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0].read_at).toBeNull();
+    withAccount(admin.id, () => dismissAlert(getDb(), alerts[0].id));
+    startViewAs(db, owner, acct(admin), sid, NOW + 2);
+    expect(withAccount(admin.id, () => getActiveAlerts(getDb()))).toHaveLength(1);
+    expect(listAudit(db, {}).filter((e) => e.action === 'view_as_start')).toHaveLength(3);
   });
 });
 
