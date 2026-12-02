@@ -44,7 +44,7 @@
 <svelte:head><title>Bean Tracker - Set up your account</title></svelte:head>
 
 <h1>Set up your account</h1>
-<SetupSteps current={data.n} />
+<SetupSteps current={data.n} links={data.links} />
 
 {#snippet links()}
   <p class="text-muted">
@@ -52,6 +52,7 @@
   </p>
 {/snippet}
 {#snippet errorLine()}{#if failure}<p class="badge badge-urgent" role="alert">{failure}</p>{/if}{/snippet}
+{#snippet back()}{#if data.back}<a class="button button-secondary" href={data.back}>Back</a>{/if}{/snippet}
 {#snippet skip()}<button class="button button-secondary" type="submit" name="step" value={data.step} formaction="?/skip" formnovalidate>Skip for now</button>{/snippet}
 
 {#if data.step === 'privacy'}
@@ -88,7 +89,7 @@
       </div>
     </div>
     {@render errorLine()}
-    <div class="form-actions"><button class="button" type="submit">Next</button>{@render skip()}</div>
+    <div class="form-actions">{@render back()}<button class="button" type="submit">Next</button>{@render skip()}</div>
   </form>
 {:else if data.step === 'import'}
   <p>Bring in your brews and beans from Bean Conqueror, or skip and add them later.</p>
@@ -111,6 +112,7 @@
     {/if}
   </div>
   <div class="form-actions">
+    {@render back()}
     {#if form && 'next' in form}
       <a class="button" href={String(form.next)}>Next</a>
     {:else}
@@ -121,7 +123,7 @@
   <p>Add the coffee you are drinking now. Everything else can wait.</p>
   <div class="chart-panel">
     <h2 class="stat-label">Add a coffee</h2>
-    <CoffeeForm {...data.coffeeForm} formError={failure} submitLabel="Next">
+    <CoffeeForm {...data.coffeeForm} formError={failure} submitLabel="Next" before={back}>
       {#snippet actions()}<button class="button button-secondary" type="button" onclick={skipCoffee}>Skip for now</button>{/snippet}
     </CoffeeForm>
   </div>
@@ -130,7 +132,7 @@
 {@render links()}
 
 <style>
-  .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); }
+  .row { max-width: 36rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); }
   .row + .row { margin-top: var(--space-3); }
   input[type='number'] { width: 6rem; }
   .row select { max-width: 100%; }

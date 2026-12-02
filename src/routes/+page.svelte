@@ -63,7 +63,8 @@
   }
   @media (min-width: 768px) {
     .home {
-      grid-template-columns: 1fr minmax(18rem, 24rem);
+      grid-template-columns: minmax(0, 38rem) minmax(18rem, 24rem);
+      justify-content: start;
     }
     .box {
       order: 0;

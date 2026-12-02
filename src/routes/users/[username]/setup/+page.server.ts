@@ -37,7 +37,12 @@ export const load: PageServerLoad = ({ locals, url, params }) => {
   if (!done || !first) redirect(303, `/users/${params.username}/coffees`);
   const a = ownAccount(locals);
   const step = parseStep(url.searchParams.get('step')) ?? first;
+  // Steps 3-6 the user may go back to: done ones and those before the current one.
+  const at = SETUP_STEPS.indexOf(step);
+  const links: Record<number, string> = {};
+  SETUP_STEPS.forEach((s, i) => { if (s !== step && (done.includes(s) || i < at)) links[i + 3] = `/users/${params.username}/setup?step=${s}`; });
   return {
+    links, back: at > 0 ? `/users/${params.username}/setup?step=${SETUP_STEPS[at - 1]}` : null,
     step, n: (SETUP_STEPS.indexOf(step) + 3) as 3 | 4 | 5 | 6, done,
     visibility: a.visibility as 'public' | 'private', sections: a.publicSections.split(',').filter(Boolean),
     dateFormat: getDateFormat(db), householdSize: getHouseholdSize(db), defaultCaffeine: getDefaultCaffeine(db),

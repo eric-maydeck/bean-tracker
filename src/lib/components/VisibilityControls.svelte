@@ -20,7 +20,7 @@
       <label class="toggle-chip"><input type="checkbox" name="section" value={key} bind:group={sections} disabled={visibility === 'private'} />{label}</label>
     {/each}
   </div>
-  <p class="text-muted" aria-live="polite">
+  <p class="vis-summary" aria-live="polite">
     {#if visibility === 'private'}Visitors see nothing. Your pages are private.
     {:else if sections.length}Visitors can see: {VIS_SECTIONS.filter(([k]) => sections.includes(k)).map(([, l]) => l).join(', ')}.
     {:else}Pick at least one section to make public.{/if}
@@ -31,6 +31,7 @@
 </div>
 
 <style>
+  .vis-summary { font-weight: 600; }
   .chips { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-3) 0; }
   .chips :global(.toggle-chip) { width: auto; padding: 0 var(--space-4); }
   .chips :global(.toggle-chip:has(input:disabled)) { opacity: 0.6; cursor: not-allowed; }

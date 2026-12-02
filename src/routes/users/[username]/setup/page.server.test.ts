@@ -4,7 +4,7 @@ import { getDb, getBrewingZone, setBrewingZone, getDateFormat, setDateFormat, ge
 import { getSharedDb } from '#lib/server/sharedDb.ts';
 import { createAccount, getAccount } from '#lib/server/accounts.ts';
 import { setVisibility } from '#lib/server/visibility.ts';
-import { setupDone, startSetup } from '#lib/server/setup.ts';
+import { markStep, setupDone, startSetup } from '#lib/server/setup.ts';
 import { actions, load } from './+page.server';
 
 vi.mock('#lib/server/brewNow/outcome.ts', () => ({ linkMarks: vi.fn(() => 0) }));
@@ -41,6 +41,17 @@ describe('setup load', () => {
     reset(); startSetup(getDb());
     setVisibility(getSharedDb(), acct.id, 'private', []);
     expect(load(ev())).toMatchObject({ visibility: 'private', sections: expect.any(Array), zone: 'UTC', passwordOnly: false });
+  });
+});
+
+describe('setup load links', () => {
+  it('links done steps and those before the current one, never the current', () => {
+    reset(); startSetup(getDb());
+    expect(load(ev({}, '?step=coffee'))).toMatchObject({ links: { 3: '/users/wiz/setup?step=privacy', 4: '/users/wiz/setup?step=basics', 5: '/users/wiz/setup?step=import' }, back: '/users/wiz/setup?step=import' });
+    const first = load(ev({}, '')) as { links: object; back: unknown };
+    expect(first.links).toEqual({}); expect(first.back).toBeNull();
+    markStep(getDb(), 'coffee');
+    expect((load(ev({}, '?step=basics')) as { links: object }).links).toEqual({ 3: '/users/wiz/setup?step=privacy', 6: '/users/wiz/setup?step=coffee' }); // coffee is done
   });
 });
 

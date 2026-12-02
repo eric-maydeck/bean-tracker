@@ -19,7 +19,11 @@
   {#if data.discord}
     <p><a class="button big" href="/login/discord?intent=invite:{token}" data-sveltekit-reload>Continue with Discord</a></p>
   {/if}
-  <p class="alt"><a href="/signup?invite={token}">Use a username and password instead</a></p>
+  {#if data.discord}
+    <p class="alt"><a href="/signup?invite={token}">Use a username and password instead</a></p>
+  {:else}
+    <p><a class="button big" href="/signup?invite={token}">Create your account</a></p>
+  {/if}
 {/if}
 
 <style>

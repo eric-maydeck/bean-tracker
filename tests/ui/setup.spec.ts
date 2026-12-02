@@ -68,12 +68,25 @@ test('setup wizard steps lay out, Next and Skip share a row and size', async ({ 
   const n2 = await box(page, 'Next');
   const s2 = await box(page, 'Skip for now');
   expect([s2.y, s2.height]).toEqual([n2.y, n2.height]);
+  await expect(page.getByRole('link', { name: 'Back' })).toBeVisible();
+  await page.getByRole('link', { name: 'Back' }).click();
+  await page.waitForURL('**/setup?step=privacy');
+  await waitReady(page);
+  await expect(page.getByRole('link', { name: 'Back' })).toHaveCount(0); // steps 1-2 can't be revisited
+  await page.goto(page.url().replace('step=privacy', 'step=basics'));
+  await waitReady(page);
   await page.getByRole('button', { name: 'Next' }).click();
 
   await page.waitForURL('**/setup?step=import');
   await waitReady(page);
   await expect(page.getByText('Step 5 of 6')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Import from BQ' })).toBeVisible();
+  if ((page.viewportSize()?.width ?? 0) > 640) { // visited steps are links (the phone shows only the current one)
+    await page.getByRole('navigation', { name: 'Sign-up steps' }).getByRole('link', { name: 'Basics' }).click();
+    await page.waitForURL('**/setup?step=basics');
+    await page.getByRole('button', { name: 'Next' }).click();
+    await page.waitForURL('**/setup?step=import');
+  }
   await checkLayout(page);
   await page.getByRole('button', { name: 'Skip for now' }).click();
 
