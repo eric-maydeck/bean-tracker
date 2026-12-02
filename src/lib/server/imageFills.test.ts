@@ -1,11 +1,15 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import sharp from 'sharp';
 import { createDb, getDb, withAccount } from './db';
 import { getSharedDb } from './sharedDb';
+import { accountDir } from './db';
+import { createAccount, updateAccount } from './accounts';
+import { accountImagesRoot } from './imageCopies';
+import { forgetSize } from './accountSize';
 import { computeFill, getImageFill, setImageFill, fetchImageFill, missingFillUrls, queueFillMissing } from './imageFills';
 import { createCoffee, type NewCoffeeInput } from './coffees';
 import { setRoasterImage } from './roasterImages';
@@ -237,6 +241,31 @@ describe('fetching fills', () => {
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(getImageFill(getSharedDb(), 'https://x/bag.png')).toBe('#123456'); // not recomputed
     expect(readdirSync(join(root, 'coffees'))).toHaveLength(1);
+  });
+
+  it('over the size limit: stops the run quietly, no copy, not marked failed; a later run under the limit stores it', async () => {
+    const acct = createAccount(getSharedDb(), { username: 'fills-over', role: 'user' });
+    updateAccount(getSharedDb(), acct.id, { sizeLimitMb: 1 });
+    const body = await solid(10, 10, '#ffffff');
+    const fetch = vi.fn(async () => ({ status: 200, body }));
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await withAccount(acct.id, async () => {
+      const d = getDb();
+      createCoffee(d, input({ coffee_name: 'O1', image_url: 'https://x/over1.png' }));
+      createCoffee(d, input({ coffee_name: 'O2', image_url: 'https://x/over2.png' }));
+      const pad = join(accountDir(acct.id), 'pad.bin');
+      mkdirSync(accountDir(acct.id), { recursive: true });
+      writeFileSync(pad, Buffer.alloc(2 * 1024 * 1024));
+      forgetSize(acct.id);
+      await queueFillMissing(d, fetch, accountImagesRoot(acct.id));
+      expect(log).not.toHaveBeenCalled();
+      expect(d.prepare(`SELECT COUNT(*) AS n FROM image_copies`).get()).toEqual({ n: 0 });
+      writeFileSync(pad, '');
+      forgetSize(acct.id);
+      await queueFillMissing(d, fetch, accountImagesRoot(acct.id));
+      expect(d.prepare(`SELECT COUNT(*) AS n FROM image_copies`).get()).toEqual({ n: 2 }); // neither URL was marked failed
+    });
+    log.mockRestore();
   });
 
   it('a URL with both a fill and a copy is not fetched', async () => {

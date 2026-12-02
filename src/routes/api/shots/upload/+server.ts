@@ -1,5 +1,6 @@
 import type { RequestHandler } from './$types';
-import { getDb } from '#lib/server/db.ts';
+import { currentAccountId, getDb } from '#lib/server/db.ts';
+import { assertUnderLimit, OverLimitError } from '#lib/server/accountSize.ts';
 import { uploadGate } from '#lib/server/uploadGate.ts';
 import { MAX_SHOT_BYTES, parseShot, saveShot, ShotError } from '#lib/server/visualizerUpload.ts';
 
@@ -10,6 +11,12 @@ export const POST: RequestHandler = async ({ request, getClientAddress }) => {
   if (refused) return refused;
   const db = getDb(); // the hook ran this request as the account named in the Basic username; only a verified key reaches here
   const bad = (error: string, status = 400) => Response.json({ error }, { status });
+  try {
+    assertUnderLimit(currentAccountId());
+  } catch (e) {
+    if (e instanceof OverLimitError) return bad(e.message, 413);
+    throw e;
+  }
   if (Number(request.headers.get('content-length')) > MAX_SHOT_BYTES) return bad('Upload is too large', 413);
   const form = await request.formData().catch(() => null);
   const file = form?.get('file');
