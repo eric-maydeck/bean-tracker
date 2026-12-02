@@ -3033,7 +3033,7 @@ export const STATES: State[] = [
       await expect.poll(async () => { const v = await y(); const same = v === last; last = v; return same; }).toBe(true);
       const y0 = await y();
       await page.getByRole('group', { name: 'Brewing device' }).locator('button[aria-pressed="false"]:not([aria-haspopup])').first().evaluate((b: HTMLElement) => b.click()); // no scroll-into-view
-      await expect(page).toHaveURL(/brewer=.*#start-here$/);
+      await expect(page).toHaveURL(/dripper=.*#start-here$/);
       await expect(page.locator('#start-here')).toBeVisible();
       expect(Math.abs((await y()) - y0)).toBeLessThanOrEqual(2);
       expect(Math.abs(await top())).toBeGreaterThan(100);
@@ -3047,14 +3047,14 @@ export const STATES: State[] = [
       let done = false;
       for (const name of names) {
         await group('Brewing device').getByRole('button', { name, exact: true }).click();
-        await expect(page).toHaveURL(new RegExp(`brewer=${encodeURIComponent(name).replace(/%20/g, '(\\+|%20)')}`));
+        await expect(page).toHaveURL(new RegExp(`dripper=${encodeURIComponent(name).replace(/%20/g, '(\\+|%20)')}`));
         const chip = group('Filter').locator('button[aria-pressed="false"]:not([aria-haspopup])').first();
         const other = group('Filter').locator('button[aria-haspopup]');
         if (await chip.count()) await chip.click();
         else if (await other.count()) { await other.click(); await page.getByRole('menuitem').first().click(); }
         else continue;
         await expect(page).toHaveURL(/filter=/);
-        await expect(page).toHaveURL(new RegExp(`brewer=${encodeURIComponent(name).replace(/%20/g, '(\\+|%20)')}`));
+        await expect(page).toHaveURL(new RegExp(`dripper=${encodeURIComponent(name).replace(/%20/g, '(\\+|%20)')}`));
         await expect(group('Brewing device').getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'true');
         done = true;
         break;
