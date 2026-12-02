@@ -188,7 +188,7 @@ const bestBag = (only?: (b: BrewFact) => boolean) => (c: RecCtx) =>
   perBag(c, BAG_MIN_BREWS, (s) => ({ value: s.mean!, detail: plural(s.rated.length, 'rated brew') }), only);
 
 // Pour-over floors: a 1:6.7 "ratio" or a 30 s "brew" is a typo or a different drink.
-export const FLOORS: Partial<Record<BrewerType, { ratio: number; seconds: number }>> = { pourover: { ratio: 12, seconds: 60 } };
+export const FLOORS: Partial<Record<BrewerType, { ratio: number; seconds: number }>> = { pourover: { ratio: 12, seconds: 60 }, espresso: { ratio: 1, seconds: 5 } };
 
 const sec = (section: Section, base: Partial<RecordDef> = {}) =>
   (key: string, label: string, dir: 'max' | 'min', fmt: Fmt, run: RecordDef['run'], extra: Partial<RecordDef> = {}): RecordDef =>
@@ -399,7 +399,7 @@ export const RECORDS: RecordDef[] = [
   extreme('bloomShort', 'Shortest bloom', 'min', 'seconds', (c) => brewMetric(c, (b) => b.bloomSeconds)),
   extreme('brewTimeLong', 'Longest brew', 'max', 'seconds', (c) => brewMetric(c, (b) => b.brewTimeSeconds, (b, v) => v >= (FLOORS[b.brewerType]?.seconds ?? 0))),
   extreme('brewTimeShort', 'Shortest brew', 'min', 'seconds', (c) => brewMetric(c, (b) => b.brewTimeSeconds, (b, v) => v >= (FLOORS[b.brewerType]?.seconds ?? 0))),
-  extreme('waterMost', 'Most water in one brew', 'max', 'ml', (c) => brewMetric(c, (b) => b.waterG)),
+  extreme('waterMost', 'Most water in one brew', 'max', 'ml', (c) => brewMetric(c, (b) => b.volumeG ?? null)),
   extreme('earlyBird', 'Early bird', 'min', 'clock', (c) => clock(c, () => true)),
   extreme('nightOwl', 'Night owl', 'max', 'clock', (c) => clock(c, () => true)),
 

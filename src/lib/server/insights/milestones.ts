@@ -120,7 +120,7 @@ export function countEvents(brews: readonly BrewFact[], bags: readonly BagFact[]
   return [
     ...walk('brews', sorted.map((b) => brewStep(b, 1)), L('brews'), (t) => `${ordinal(t)} brew`),
     ...walk('kgBrewed', sorted.map((b) => brewStep(b, b.dose ?? 0)), L('kgBrewed'), (t) => `${t}kg brewed`, 1000),
-    ...walk('waterL', sorted.map((b) => brewStep(b, b.waterG ?? 0)), L('waterL'), (t) => `${t}L of water poured`, 1000),
+    ...walk('waterL', sorted.map((b) => brewStep(b, b.volumeG ?? 0)), L('waterL'), (t) => `${t}L of water poured`, 1000),
     ...walk('bagsBought', bought.map((b) => ({ date: b.purchaseDate!, v: 1, ...bagLink(b) })), L('bagsBought'), (t) => `${ordinal(t)} bag`),
     ...walk('kgBought', bought.map((b) => ({ date: b.purchaseDate!, v: b.amountG ?? 0, ...bagLink(b) })), L('kgBought'), (t) => `${t}kg bought`, 1000),
     ...walk('bagsFinished', bags.filter(isFinished).map((b) => ({ date: b.lastBrew!, v: 1, ...bagLink(b) })), L('bagsFinished'), (t) => `${t} bags finished`),
@@ -293,7 +293,7 @@ export function milestonesTab(brews: readonly BrewFact[], bags: readonly BagFact
   const totals = [
     { key: 'brews', label: 'Brews', value: sorted.length },
     { key: 'kgBrewed', label: 'Coffee brewed', value: kgBrewed, unit: 'kg' },
-    { key: 'waterL', label: 'Water poured', value: kg(sum(sorted, (b) => b.waterG)), unit: 'L' },
+    { key: 'waterL', label: 'Water poured', value: kg(sum(sorted, (b) => b.volumeG ?? null)), unit: 'L' },
     { key: 'bagsBought', label: 'Bags bought', value: bought.length },
     { key: 'kgBought', label: 'Coffee bought', value: kg(sum(bought, (b) => b.amountG)), unit: 'kg' },
     { key: 'bagsFinished', label: 'Bags finished', value: bags.filter(isFinished).length },

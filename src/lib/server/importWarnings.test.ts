@@ -107,8 +107,31 @@ describe('importWarnings', () => {
       expect(w[0].method).toBe('Kalita');
     });
 
+    it('espresso: No yield when the beverage is missing, no water warning, and no filter warnings', () => {
+      clear();
+      const shot = (water: number | null, beverage: number | null, name: string) => {
+        db.prepare(`INSERT INTO beanconqueror_methods (id, name, preparation_style, imported_at) VALUES (?, ?, 'ESPRESSO', 'x')`).run(name, name);
+        db.prepare(`INSERT INTO beanconqueror_method_tools (uuid, method_id, name) VALUES (?, ?, ?)`).run(`${name}t0`, name, 'Cafec Abaca');
+        db.prepare(`INSERT INTO beanconqueror_method_tools (uuid, method_id, name) VALUES (?, ?, ?)`).run(`${name}t1`, name, 'Cafec T-90');
+        db.prepare(`INSERT INTO beanconqueror_brews (bc_uuid, bc_created_at, bean_id, preparation_id, ground_coffee_g, water_amount_g, beverage_quantity, imported_at)
+          VALUES (?, ?, 'b1', ?, 18, ?, ?, 'x')`).run(`u${name}`, `2026-09-03T08:00:${String(k++).padStart(2, '0')}.000Z`, name, water, beverage);
+        for (const i of [0, 1]) db.prepare(`INSERT INTO beanconqueror_brew_tools (brew_uuid, tool_uuid) VALUES (?, ?)`).run(`u${name}`, `${name}t${i}`);
+      };
+      shot(120, 0, 'E1'); shot(0, 36, 'E2'); shot(null, null, 'E3');
+      expect(importWarnings(db).map((w) => [w.method, w.reason, w.value]).sort()).toEqual([['E1', 'No yield', '0g'], ['E3', 'No yield', 'blank']]);
+    });
+
+    it('a brewer overridden to Soup skips No filter, and Two filters ticked; a pour-over still warns', () => {
+      clear(); saveGearDetails(db, { kind: 'dripper', name: 'Soupy', values: { brewType: 'Soup' }, imageUrl: null });
+      tooled('Soupy', ['Cafec Abaca', 'Cafec T-90'], [0, 1]); tooled('Soupy', ['Cafec Abaca'], []);
+      expect(importWarnings(db)).toEqual([]);
+      tooled('V60', ['Cafec Abaca', 'Cafec T-90'], [0, 1]);
+      expect(reasons()).toEqual(['Two filters ticked']);
+    });
+
     it('raises nothing for an old-shape method name, a soup brewer, or T-90 beside TH-3', () => {
-      clear(); tooled('V60 - Cafec Abaca', [], []); tooled('OXO Rapid Brewer', [], [], 'ESPRESSO'); tooled('Orea', ['Cafec T-90', 'Cafec TH-3'], [0]);
+      clear(); saveGearDetails(db, { kind: 'dripper', name: 'OXO Rapid Brewer', values: { brewType: 'Soup' }, imageUrl: null });
+      tooled('V60 - Cafec Abaca', [], []); tooled('OXO Rapid Brewer', [], [], 'ESPRESSO'); tooled('Orea', ['Cafec T-90', 'Cafec TH-3'], [0]);
       tooled('Orea', ['Cafec T-90', 'Cafec TH-3'], [1]);
       expect(importWarnings(db)).toEqual([]);
     });

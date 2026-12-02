@@ -52,8 +52,12 @@ describe('count and streak events', () => {
     expect(ev.kind).toBe('counts');
     expect(ev.href).toBe('/coffees/eth');
   });
+  it('an espresso yield counts as litres when water is missing', () => {
+    const ev = countEvents(daily(250, { brewerType: 'espresso', waterG: null, yieldG: 40, volumeG: 40 }), [], 'all').filter((e) => e.key.startsWith('waterL'));
+    expect(ev.map((e) => e.key)).toEqual(['waterL:10']);
+  });
   it('water poured in liters', () => {
-    const ev = countEvents(daily(40, { waterG: 250 }), [], 'all').filter((e) => e.key.startsWith('waterL'));
+    const ev = countEvents(daily(40, { waterG: 250, volumeG: 250 }), [], 'all').filter((e) => e.key.startsWith('waterL'));
     expect(ev.map((e) => [e.key, e.title, e.date])).toEqual([['waterL:10', '10L of water poured', day(39)]]);
   });
   it('streak thresholds fire on the day reached; a broken run restarts', () => {
@@ -256,7 +260,7 @@ describe('milestonesTab', () => {
   });
   it('totals: one all-time tile per count ladder', () => {
     const bags = [bag({ id: 1, purchaseDate: '2026-01-01', amountG: 250 }), bag({ id: 2, purchaseDate: '2026-01-02', amountG: 1000, status: 'archive', lastBrew: day(1) })];
-    const tab = milestonesTab(daily(3, { dose: 20, waterG: 320, rating: 9 }), bags, ctx({ period: { start: '2026-09-01', end: '2026-09-30' } }));
+    const tab = milestonesTab(daily(3, { dose: 20, waterG: 320, volumeG: 320, rating: 9 }), bags, ctx({ period: { start: '2026-09-01', end: '2026-09-30' } }));
     expect(Object.fromEntries(tab.totals.map((t) => [t.key, t.value]))).toEqual({
       brews: 3, kgBrewed: 0.1, waterL: 1, bagsBought: 2, kgBought: 1.3, bagsFinished: 1, coffees: 1, nines: 3, brewDays: 3
     });

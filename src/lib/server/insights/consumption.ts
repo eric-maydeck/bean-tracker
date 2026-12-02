@@ -122,7 +122,7 @@ function flows(brews: readonly BrewFact[], bags: readonly BagFact[], bs: readonl
   const brewDays = bs.map(() => new Set<string>());
   const at = (d: string | null) => (d === null ? -1 : bs.findIndex((b) => d >= b.start && d <= b.end));
   const m = c.trend && c.trend !== 'rating' ? c.trend : c.unit;
-  const weight = (b: BrewFact) => (m === 'brews' ? 1 : m === 'water' ? (b.waterG ?? 0) / 1000 : m === 'grams' ? (b.dose ?? 0) : 0);
+  const weight = (b: BrewFact) => (m === 'brews' ? 1 : m === 'water' ? (b.volumeG ?? 0) / 1000 : m === 'grams' ? (b.dose ?? 0) : 0);
   for (const b of brews) {
     const i = at(b.localDate);
     if (i < 0) continue;
