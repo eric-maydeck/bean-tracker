@@ -2388,7 +2388,7 @@ html {
    popovers are in the top layer anyway. */
 .filter-bar {
   position: sticky;
-  top: 0;
+  top: var(--viewas-h, 0px);
   z-index: 30;
   background: var(--color-bg);
   padding-block: var(--space-2);

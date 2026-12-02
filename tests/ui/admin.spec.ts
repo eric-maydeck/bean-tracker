@@ -190,7 +190,7 @@ test('view-as-bar', { tag: ['@admin', '@two'] }, async ({ page }) => {
   });
   try {
     await page.context().addCookies([{ name: 'bt_session', value: token, url: test.info().project.use.baseURL! }]);
-    for (const path of [`/users/${pal}/coffees`, `/users/${pal}/setup`, `/users/${pal}/recaps/${year - 1}`, `/users/${pal}/account/security`]) {
+    for (const path of [`/users/${pal}/coffees`, `/users/${pal}/setup`, `/users/${pal}/recaps/${year - 1}`, `/users/${pal}/stats`, `/users/${pal}/account/security`]) {
       await gotoReady(page, path);
       await expect(bar, path).toContainText('Ui Viewed');
       expect((await bar.getByRole('button', { name: 'Stop' }).boundingBox())!.height, `${path}: 44px Stop`).toBeGreaterThanOrEqual(44);
@@ -200,6 +200,18 @@ test('view-as-bar', { tag: ['@admin', '@two'] }, async ({ page }) => {
       if (path.includes('/recaps/')) {
         await expect(page.locator('.recap-reel > section').first()).toBeVisible();
         expect((await page.locator('.recap-reel').boundingBox())!.y, 'the story starts below the bar').toBeGreaterThanOrEqual(box.y + box.height - 1);
+      }
+      const below = async (what: string, sel: string) => expect((await page.locator(sel).first().boundingBox())!.y, `${path}: ${what} sits below the bar`).toBeGreaterThanOrEqual(box.y + box.height - 1);
+      if (path.includes('/recaps/')) { await below('the progress bar', '.recap-progress'); await below('the Back button', '.recap-nav a'); }
+      if (path.endsWith('/stats')) {
+        await page.evaluate(() => window.scrollTo(0, 1200));
+        await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(300);
+        // The pinned control bar: the sticky filter bar on wide screens, the fixed mini row on phones.
+        const tops = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.filter-bar, .cbar, .cbar-mini')]
+          .filter((e) => ['sticky', 'fixed'].includes(getComputedStyle(e).position) && e.checkVisibility() && e.getBoundingClientRect().bottom > 0 && e.getBoundingClientRect().top < 200)
+          .map((e) => e.getBoundingClientRect().top));
+        expect(tops.length, 'a pinned control bar').toBeGreaterThan(0);
+        for (const t of tops) expect(t, 'the pinned bar sits below the view-as bar').toBeGreaterThanOrEqual(box.y + box.height - 1);
       }
       if (path.endsWith('/security')) await expect(page.getByRole('heading', { name: 'Not available while viewing as someone' })).toBeVisible();
       await checkLayout(page);

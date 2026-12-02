@@ -106,10 +106,10 @@
   @media (prefers-reduced-motion: reduce) { .recap-reel { scroll-behavior: auto; } }
 
   /* Progress: one button per slide, a 4px bar inside a taller hit area. */
-  .recap-progress { position: fixed; z-index: 3; top: 0; left: 0; right: 0; display: flex; gap: 4px; padding: 0 16px; color: var(--pfg, #faf7f2); }
+  .recap-progress { position: fixed; z-index: 3; top: var(--viewas-h, 0px); left: 0; right: 0; display: flex; gap: 4px; padding: 0 16px; color: var(--pfg, #faf7f2); }
   /* Top left, under the progress segments, in the Share button's row. On the poster it is a solid bar over the scrolling tiles. */
-  .recap-nav { position: fixed; z-index: 3; top: 24px; left: 12px; display: flex; gap: 8px; color: var(--pfg, #faf7f2); }
-  .recap-nav.solid { top: 24px; left: 0; right: 0; padding: 4px 12px; background: var(--color-bg); }
+  .recap-nav { position: fixed; z-index: 3; top: calc(24px + var(--viewas-h, 0px)); left: 12px; display: flex; gap: 8px; color: var(--pfg, #faf7f2); }
+  .recap-nav.solid { top: calc(24px + var(--viewas-h, 0px)); left: 0; right: 0; padding: 4px 12px; background: var(--color-bg); }
   .recap-nav a { min-height: 44px; display: inline-flex; align-items: center; padding: 0 14px; border: 1.5px solid currentColor; border-radius: 22px; color: inherit; font: 600 0.9rem var(--font-sans); text-decoration: none; }
   .recap-nav a:focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
   .recap-progress.solid { background: var(--color-bg); }
