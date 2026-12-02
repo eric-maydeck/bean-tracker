@@ -702,9 +702,16 @@ describe('brew filters', () => {
 
   it('brews narrow on Overview', () => {
     seedBrews();
-    const d = run('?range=all&dripper=V60');
+    const d = run('?range=all&brewer=V60');
     expect(d.tiles.brews).toBe(6);
     expect(d.brewFilters).toEqual({ brewer: 'V60' });
+  });
+  it('an old dripper= link redirects (307) to brewer=', () => {
+    seedBrews();
+    const to = (q: string) => { try { run(q); } catch (e) { return e as { status: number; location: string }; } };
+    expect(to('?range=all&dripper=V60')).toMatchObject({ status: 307, location: '/users/tester/stats?range=all&brewer=V60' });
+    expect(to('?dripper=Nope')).toMatchObject({ status: 307, location: '/users/tester/stats?' }); // an unknown brewer is dropped, as a filter it was
+    expect(to('?brewer=V60')).toBeUndefined();
   });
   it('whole-bag figures ignore brew filters', () => {
     seedBrews();
@@ -905,7 +912,8 @@ describe('brew filters', () => {
     };
     it("Records' old brewer=<type> link: type= when the person has it, else dropped", () => {
       seedTypes();
-      expect(run('?tab=records&brewer=espresso').explicit).toMatchObject({ type: 'espresso', brewer: undefined });
+      const to = (q: string) => { try { run(q); } catch (e) { return e as { status: number; location: string }; } };
+      expect(to('?tab=records&brewer=espresso')).toMatchObject({ status: 307, location: '/users/tester/stats?tab=records&type=espresso' });
       expect(run('?tab=records&brewer=soup').explicit).toMatchObject({ type: undefined, brewer: undefined });
     });
     it('type= narrows the whole tab; options need two types', () => {

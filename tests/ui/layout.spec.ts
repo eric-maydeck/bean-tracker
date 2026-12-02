@@ -9388,6 +9388,7 @@ export const STATES: State[] = [
   { name: 'insights-records-soup', viewports: 'two', path: () => u('/stats?tab=records&brewer=soup'),
     act: async (page) => {
       await expect(page.locator('.filter-chip-label', { hasText: 'Soup' })).toBeVisible();
+      await expect(page).toHaveURL(/[?&]type=soup(&|$)/); // the old link redirects to today's name
       await expect(page.locator('.brewer-switch')).toHaveCount(0);
     } },
   { name: 'insights-brew-type', viewports: 'two', path: () => u('/stats?type=soup'),

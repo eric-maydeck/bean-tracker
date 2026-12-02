@@ -72,8 +72,8 @@ export function recordParts(p: RecordPick, fmt: Fmt): [string, string?, string?]
     case 'sd': return [`±${n.toFixed(2)}`];
     // Ranked by the adjusted delta (value), shown as the raw one (mean).
     case 'delta': return [`${p.mean! < 0 ? '−' : '+'}${Math.abs(p.mean!).toFixed(2)}`, undefined, 'Vs your average rating'];
-    // An encoded setting: the text is the value.
-    case 'grind': return [p.detail ?? ''];
+    // An encoded setting: the text is the value. A shot or soup recipe ahead of it ("18g → 36g (1:2.0) · 3.2") goes under it.
+    case 'grind': { const d = p.detail ?? '', i = d.lastIndexOf(' · '); return i < 0 ? [d] : [d.slice(i + 3), undefined, d.slice(0, i)]; }
     // Rating ÷ $/g isn't readable: the mean rating, "at $0.09/g" under it.
     case 'value': return [p.mean!.toFixed(1), undefined, `At ${usd(p.ppg!)}/g`];
   }

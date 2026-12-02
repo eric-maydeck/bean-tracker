@@ -57,6 +57,16 @@ export const load: PageServerLoad = ({ url, locals, params }) => {
     grinders: opts.grinders.map((g) => g.slug),
     drippers: opts.drippers, filters: opts.filters, waters: opts.waters, doses: opts.doses, temps: opts.temps, types: opts.types
   });
+  // Old links (dripper=<name>, Records' brewer=<type>) open under today's names: the address bar says type= / brewer=.
+  // 307, not 308: whether brewer=soup is a type depends on the brewer list, so no browser may cache it.
+  const q = url.searchParams, oldBrewer = q.has('dripper') || (q.has('brewer') && !q.has('type') && parsed.type !== undefined);
+  if (oldBrewer) {
+    const to = new URLSearchParams(q);
+    to.delete('dripper'); to.delete('brewer');
+    if (parsed.brewer) to.set('brewer', parsed.brewer);
+    if (parsed.type) to.set('type', parsed.type);
+    redirect(307, at(`/users/${params.username}`, `/stats?${to}`));
+  }
   // No pour-over or immersion brews: no Pours tab, and an explicit tab=pours falls back like an unknown tab.
   const pours = everyBrew.some((b) => pourType(b.brewerType));
   const explicit = hideCosts ? withoutCostView(parsed) : parsed;
