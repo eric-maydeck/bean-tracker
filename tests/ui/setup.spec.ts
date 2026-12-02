@@ -16,8 +16,8 @@ async function signInAsWizard(page: Page, NAME: string) {
   } finally {
     shared.close();
   }
-  await page.goto('/login');
-  await page.getByText('Use a username and password').click();
+  await page.goto('/login?method=password'); // opens the form: a click before hydration was undone by it (CI)
+  await waitReady(page);
   await page.locator('#username').fill(NAME);
   await page.locator('#password').fill('test');
   await page.locator('#password').press('Enter');
