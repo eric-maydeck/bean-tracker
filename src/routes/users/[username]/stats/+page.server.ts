@@ -29,7 +29,7 @@ import { getRoastLevels } from '#lib/server/roastLevels.ts';
 import { loadPourFacts, poursTab } from '#lib/server/insights/pours.ts';
 import { setupIncomplete } from '#lib/server/setup.ts';
 import { labOptions, matchesBrew, exceptOwn, matchesCoffee, ratedIn, bothCaffeineKinds, sweetSpotsTab, brewingTab, waterTab, gearTab } from '#lib/server/insights/lab.ts';
-import { RANGES, BYS, LAB_TABS, EXACT_PARAM, VIEW_BOARDS, boardAvg, parseInsightsUrl, withoutCostView, withDefaults, compareOptions, isCustom, ratingsMenuOn, activeBrewFilters } from '#lib/insightsUrl.ts';
+import { RANGES, BYS, LAB_TABS, EXACT_PARAM, VIEW_BOARDS, boardAvg, parseInsightsUrl, pourType, withoutCostView, withDefaults, compareOptions, isCustom, ratingsMenuOn, activeBrewFilters } from '#lib/insightsUrl.ts';
 
 // Public, like /stats.
 // Everything is computed from the URL, so toggles just navigate (goto).
@@ -57,7 +57,10 @@ export const load: PageServerLoad = ({ url, locals, params }) => {
     grinders: opts.grinders.map((g) => g.slug),
     drippers: opts.drippers, filters: opts.filters, waters: opts.waters, doses: opts.doses, temps: opts.temps, types: opts.types
   });
+  // No pour-over or immersion brews: no Pours tab, and an explicit tab=pours falls back like an unknown tab.
+  const pours = everyBrew.some((b) => pourType(b.brewerType));
   const explicit = hideCosts ? withoutCostView(parsed) : parsed;
+  if (!pours && explicit.tab === 'pours') delete explicit.tab;
   const s = withDefaults(explicit);
   // The Caffeine filter with no `caffeine` param is the account's default (also for signed-out visitors: the data owner's pick).
   const defaultCaffeine = getDefaultCaffeine(db);
@@ -143,8 +146,8 @@ export const load: PageServerLoad = ({ url, locals, params }) => {
   // Pours: the readings load only on the Pours and Insights tabs (findings), from every brew so dial-in and the filters stay the page's.
   let poursData: ReturnType<typeof poursTab> = null;
   let pourCtx: NonNullable<Parameters<typeof insightsTab>[0]['pours']> | undefined;
-  if (s.tab === 'pours' || s.tab === 'insights') {
-    const { facts, recipes } = loadPourFacts(db, everyBrew);
+  if (pours && (s.tab === 'pours' || s.tab === 'insights')) {
+    const { facts, recipes } = loadPourFacts(db, everyBrew.filter((b) => pourType(b.brewerType)));
     const calibrated = s.ratings === 'current';
     poursData = poursTab(ratedIn(scored, period, s.ratings), facts, recipes, calibrated ? { allRows: ratedIn(scored, period, 'all') } : {});
     if (s.tab === 'insights') {

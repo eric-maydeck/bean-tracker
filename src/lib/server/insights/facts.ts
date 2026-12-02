@@ -36,18 +36,23 @@ export function brewerWords(brews: readonly BrewerFact[], shown: readonly Brewer
   };
 }
 
-// brewerWords without loadFacts' joins: just each brew's method/tools and style, read the same way (gearOfRow, brewerType, overrides).
-export function accountBrewerWords(db: DatabaseSync) {
+// One row per brewer (method) with a brew, typed as loadFacts does (gearOfRow, brewerType, overrides): a handful of rows, not one per brew.
+export function accountBrewerFacts(db: DatabaseSync): { dripper: string | null; brewerType: BrewerType }[] {
+  // A brew's ticked tools can change its dripper, so brews that tick tools count by (method, ticked set); the rest by method.
+  const cols = `m.name AS method, m.preparation_tools AS tools, ${toolColumns()}, m.preparation_style AS style`;
+  const join = 'FROM beanconqueror_brews b JOIN beanconqueror_methods m ON m.id = b.preparation_id';
+  const ticks = 'EXISTS (SELECT 1 FROM beanconqueror_brew_tools bt WHERE bt.brew_uuid = b.bc_uuid)';
   const rows = db.prepare(
-    `SELECT m.name AS method, m.preparation_tools AS tools, ${toolColumns()}, m.preparation_style AS style
-     FROM beanconqueror_brews b LEFT JOIN beanconqueror_methods m ON m.id = b.preparation_id`
+    `SELECT ${cols} ${join} WHERE NOT ${ticks} GROUP BY m.id
+     UNION ALL SELECT DISTINCT ${cols} ${join} WHERE ${ticks}`
   ).all() as unknown as (Parameters<typeof gearOfRow>[0] & { style: string | null })[];
   const kinds = loadToolKinds(db), overrides = loadBrewTypeOverrides(db);
-  return brewerWords(rows.map((r) => {
+  return rows.map((r) => {
     const dripper = gearOfRow(r, kinds, overrides).dripper;
     return { dripper, brewerType: brewerType(r.style, dripper ? overrides.get(dripper) : null) };
-  }));
+  });
 }
+export const accountBrewerWords = (db: DatabaseSync) => brewerWords(accountBrewerFacts(db));
 
 // Grinder RPM from BQ's grind speed. A grinder whose dial is converted (gear details: rpmConvert Yes)
 // maps linearly dial -> RPM, extrapolating past the ends; otherwise the BQ value is the RPM.

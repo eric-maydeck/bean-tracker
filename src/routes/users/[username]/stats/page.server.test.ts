@@ -10,6 +10,8 @@ import { loadFacts } from '#lib/server/insights/facts.ts';
 import { trophyCase, gearArchive } from '#lib/server/insights/trophies.ts';
 import { saveGearDetails } from '#lib/server/gearDetails.ts';
 import { load } from './+page.server';
+import { setBrewerType } from '#lib/server/brewGear.ts';
+import type { BrewerType } from '#lib/insightsUrl.ts';
 import { setCostHiding } from '#lib/server/costHiding.ts';
 import { hasRecaps } from '#lib/server/recaps/recap.ts';
 
@@ -786,24 +788,42 @@ describe('brew filters', () => {
     expect(to('?tab=gear')).toBeUndefined();
     expect(to('?tab=overview&gear=dripper')).toBeUndefined();
   });
-  it('pours: only on tab=pours; Calibrated names the recipe it hides, ratings=all does not', () => {
-    seed([[today, 15]]);
+  // Every brew of the given bags on one method (id `method`); readings and recipe matches as the pours tests need.
+  let pourBrewId = 0;
+  function addPourBags(bags: number[], method: string) {
     const db = getDb();
-    db.exec('DELETE FROM beanconqueror_brews; DELETE FROM beanconqueror_beans; DELETE FROM coffees; DELETE FROM recipes;');
-    db.prepare(`INSERT INTO recipes (id, name, definition, created_at, updated_at) VALUES (1, 'Rcp', '{"v":1,"pours":[],"pourCount":{"min":1,"max":9},"drippers":[]}', 'x', 'x')`).run();
     const reading = JSON.stringify({ v: 1, pours: [0, 1, 2].map((i) => ({ startS: i * 30, durationS: 10, grams: 50, avgGps: 5, peakGps: 8, speed: 'slow', bloom: i === 0, contactS: 30 })), swirls: [], tares: [], bloomCount: 1, bloomHoldS: 30, immersion: false, totalS: 140, drawdownS: 40 });
-    let n = 0;
-    for (const bag of [1, 2, 3]) {
+    for (const bag of bags) {
       const { id } = createCoffee(db, { roaster: 'R', coffee_name: `C${bag}`, origin: null, roast_level: null, processing: 'Washed', amount_g: 250, cost: 25, roast_date: today, frozen_start_date: null, frozen_end_date: null, rest_days_low: null, rest_days_high: null, image_url: null });
       db.prepare(`INSERT INTO beanconqueror_beans (id, name, imported_at, coffee_id) VALUES (?, ?, ?, ?)`).run(`b${bag}`, `C${bag}`, today, id);
       // Four recipe brews before the Calibrated date, two unmatched ones after it.
       for (const [date, rating, match] of [['2026-03-01', 8, 1], ['2026-03-02', 8, 1], ['2026-03-03', 8, 1], ['2026-03-04', 8, 1], [today, 7, 0], [today, 6, 0]] as const) {
-        const brewId = ++n, uuid = `00000000-0000-4000-8000-${String(brewId).padStart(12, '0')}`;
-        db.prepare(`INSERT INTO beanconqueror_brews (id, bc_created_at, bc_uuid, bean_id, ground_coffee_g, rating, imported_at) VALUES (?, ?, ?, ?, 15, ?, ?)`).run(brewId, `${date}T15:00:${String(brewId).padStart(2, '0')}.000Z`, uuid, `b${bag}`, rating, today);
+        const brewId = ++pourBrewId, uuid = `00000000-0000-4000-8000-${String(brewId).padStart(12, '0')}`;
+        db.prepare(`INSERT INTO beanconqueror_brews (id, bc_created_at, bc_uuid, bean_id, ground_coffee_g, rating, preparation_id, imported_at) VALUES (?, ?, ?, ?, 15, ?, ?, ?)`).run(brewId, `${date}T15:00:${String(brewId).padStart(2, '0')}.000Z`, uuid, `b${bag}`, rating, method, today);
         db.prepare(`INSERT INTO brew_pour_readings (bc_uuid, detector_version, flow_uploaded_at, pattern, pour_count, bloom_count, swirl_count, low_confidence, immersion, reading, read_at) VALUES (?, 3, 'x', 'p', 3, 1, 0, 0, 0, ?, 'x')`).run(uuid, reading);
         if (match) db.prepare(`INSERT INTO brew_recipe_matches (brew_id, recipe_id, how) VALUES (?, 1, 'match')`).run(brewId);
       }
     }
+  }
+  function seedPours(style: string, override?: BrewerType) {
+    seed([[today, 15]]);
+    const db = getDb();
+    db.exec('DELETE FROM beanconqueror_brews; DELETE FROM beanconqueror_beans; DELETE FROM coffees; DELETE FROM recipes; DELETE FROM brew_pour_readings; DELETE FROM brew_recipe_matches;');
+    pourBrewId = 0;
+    db.prepare(`INSERT INTO recipes (id, name, definition, created_at, updated_at) VALUES (1, 'Rcp', '{"v":1,"pours":[],"pourCount":{"min":1,"max":9},"drippers":[]}', 'x', 'x')`).run();
+    db.prepare(`INSERT OR REPLACE INTO beanconqueror_methods (id, name, preparation_style, imported_at) VALUES ('pm', 'Pours Brewer', ?, ?)`).run(style, today);
+    if (override) setBrewerType(db, 'Pours Brewer', override);
+    addPourBags([1, 2, 3], 'pm');
+  }
+  // Three more bags on an espresso method overridden to soup, with the same readings.
+  function addSoupBrewsWithReadings() {
+    getDb().prepare(`INSERT INTO beanconqueror_methods (id, name, preparation_style, imported_at) VALUES ('sm', 'Soup Brewer', 'ESPRESSO', ?)`).run(today);
+    setBrewerType(getDb(), 'Soup Brewer', 'soup');
+    addPourBags([4, 5, 6], 'sm');
+  }
+  it('pours: only on tab=pours; Calibrated names the recipe it hides, ratings=all does not', () => {
+    seedPours('POUR OVER');
+    const db = getDb();
     expect(run('?tab=brewing&range=all').pours).toBeNull();
     const d = run('?tab=pours&range=all&dial=all');
     expect(d.pours).not.toBeNull();
@@ -815,8 +835,23 @@ describe('brew filters', () => {
     expect(none).toMatchObject({ recipes: [], technique: [], hiddenByRatings: ['Rcp'] });
   });
 
+  it('Pours is hidden without pour-over or immersion brews; tab=pours falls back', () => {
+    seedPours('ESPRESSO', 'soup');
+    const d = run('?tab=pours&range=all&dial=all');
+    expect(d.explicit.tab).toBeUndefined();
+    expect(d.pours).toBeNull();
+    expect(d.tiles).not.toBeNull(); // Overview rendered
+  });
+  it('Pours counts only pour-over and immersion brews', () => {
+    seedPours('POUR OVER');
+    const only = run('?tab=pours&range=all&dial=all').pours;
+    addSoupBrewsWithReadings();
+    expect(run('?tab=pours&range=all&dial=all').pours).toEqual(only);
+  });
+
   it('gear tab: the Your gear panel is every active piece of gear, with its figures and specs, whatever the period', () => {
     const db = getDb();
+    db.exec('DELETE FROM beanconqueror_brews; DELETE FROM beanconqueror_methods'); // the pours tests' brewer
     expect(run('?tab=gear').gearPanel).toBeNull(); // no gear yet
     db.exec(`INSERT OR REPLACE INTO beanconqueror_methods (id, name, preparation_style, imported_at) VALUES ('m1', 'V60', 'POUR OVER', '${today}'), ('m2', 'Kalita', 'POUR OVER', '${today}'), ('m3', 'Switch', 'POUR OVER', '${today}')`);
     const ins = db.prepare(`INSERT INTO beanconqueror_brews (bc_created_at, ground_coffee_g, rating, preparation_id, imported_at) VALUES (?, 15, 8, ?, ?)`);

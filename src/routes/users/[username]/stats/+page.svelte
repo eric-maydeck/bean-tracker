@@ -265,7 +265,7 @@
     rangeDialog?.close();
   }
 
-  const groups = $derived(statsGroups(data.recapsTab || s.tab === 'recaps', data.hideCosts));
+  const groups = $derived(statsGroups(data.recapsTab || s.tab === 'recaps', data.hideCosts, data.statsPours));
   const tabHref = (tab: Tab) => at(home, statsTabHref(explicit, tab));
   // Previous / Next at the end of every tab, in menu order.
   const flatTabs = $derived(groups.flatMap((g) => g.tabs));

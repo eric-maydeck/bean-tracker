@@ -55,6 +55,8 @@ export const brewerListLabel = (types: Iterable<BrewerType>): BrewerNoun => {
 export const brewerPlural = (n: BrewerNoun): string => `${n}s`;
 // What a brew is compared with: filter coffee, espresso shots or soup.
 export type BrewGroup = 'filter' | 'espresso' | 'soup';
+// The brew types the Pours tab reads (flow readings and recipes exist for these).
+export const pourType = (t: BrewerType): boolean => t === 'pourover' || t === 'immersion';
 export const brewGroup = (t: BrewerType): BrewGroup => (t === 'espresso' ? 'espresso' : t === 'soup' ? 'soup' : 'filter');
 // The Coffees filter's Caffeine: absent = Default (caffeinated: decaf brews skip rating views), an explicit Caffeinated (same for now), Decaf only, or All. The Caffeinated vs.
 // decaf board ignores it (always both kinds).
