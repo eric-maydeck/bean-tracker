@@ -81,15 +81,16 @@ export const actions: Actions = {
     guard(e);
     const f = await e.request.formData();
     const db = getDb();
-    // Validate every field before saving any: a bad one saves nothing. Each setter is the source of truth for its range.
+    // All four or none: each setter is the source of truth for its range, so save inside a savepoint and undo on a throw.
     const zone = String(f.get('zone') ?? ''), dateFormat = String(f.get('dateFormat') ?? ''), caffeine = String(f.get('defaultCaffeine') ?? '');
     const size = Number(f.get('householdSize'));
-    const [oldZone, oldFormat, oldSize, oldCaffeine] = [getBrewingZone(db), getDateFormat(db), getHouseholdSize(db), getDefaultCaffeine(db)];
+    db.exec('SAVEPOINT basics');
     try {
       setBrewingZone(db, zone); setDateFormat(db, dateFormat); setHouseholdSize(db, size); setDefaultCaffeine(db, caffeine);
+      db.exec('RELEASE basics');
     } catch (err) {
-      // ponytail: save-then-roll-back instead of a separate validate pass; setters stay the only range checks.
-      setBrewingZone(db, oldZone); setDateFormat(db, oldFormat); setHouseholdSize(db, oldSize); setDefaultCaffeine(db, oldCaffeine);
+      db.exec('ROLLBACK TO basics');
+      db.exec('RELEASE basics');
       if (err instanceof InvalidTimeZoneError) return fail(400, { error: 'Unknown time zone' });
       if (err instanceof InvalidHouseholdSizeError) return fail(400, { error: 'Household size must be a whole number from 1 to 20' });
       if (err instanceof InvalidSettingError) return fail(400, { error: err.message.startsWith('unknown date') ? 'Unknown date format' : 'Unknown caffeine filter' });

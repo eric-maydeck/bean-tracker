@@ -1,7 +1,9 @@
 <script lang="ts">
   import { page } from '$app/state';
   import SignInBox from '#lib/components/SignInBox.svelte';
-  let { data, form } = $props();
+  import type { PageData } from './$types';
+  // The sign-in form posts to /login?/login and stays here (enhance), so its result lands in `form`.
+  let { data, form }: { data: PageData; form: { error?: string } | null } = $props();
 
   const FEATURES = [
     ['Coffees and backlog', "what's open, frozen, up next"],
