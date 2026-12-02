@@ -13,6 +13,9 @@ export const KIND_PLURAL: Record<GearKind, string> = { dripper: 'Drippers', filt
 
 // The labels with the account's brewer word in place of 'Dripper' (Dripper / Machine / Brewer, from brewerKindLabel / brewerListLabel). The kind key stays 'dripper'.
 export const kindLabel = (k: GearKind, brewer?: string): string => (k === 'dripper' && brewer ? brewer : KIND_LABEL[k]);
+// A gear card's kind line: a brewer adds its brew type ("Machine · Espresso").
+export const kindLine = (k: GearKind, brewer?: string, typeLabel?: string): string =>
+  k === 'dripper' && typeLabel ? `${kindLabel(k, brewer)} · ${typeLabel}` : kindLabel(k, brewer);
 export const kindPlural = (k: GearKind, brewer?: string): string => (k === 'dripper' && brewer ? `${brewer}s` : KIND_PLURAL[k]);
 
 // The trophy cards split into active and the retired shelf.

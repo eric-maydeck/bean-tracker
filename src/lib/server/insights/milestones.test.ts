@@ -105,8 +105,8 @@ describe('firsts', () => {
     const ev = firstEvents([at('2026-02-09', { ...one, brewerType: 'pourover' }), at('2026-03-01', { ...one, brewerType: 'soup' })], BAGS);
     expect(keys(ev)).toEqual(expect.arrayContaining(['first:roaster:H&S', 'first:origin:Kenya', 'first:process:Washed', 'first:roast:Light', 'first:decaf',
       'first:dripper:V60', 'first:filter:Abaca', 'first:grinder:Q2', 'first:water:RO', 'first:type:pourover', 'first:type:soup']));
-    expect(ev.find((e) => e.key === 'first:dripper:V60')!.title).toBe('First brew on dripper: V60'); // the brewer's own type
-    expect(firstEvents([at('2026-02-09', { dripper: 'Harbor Twin', brewerType: 'espresso' })], BAGS).find((e) => e.key === 'first:dripper:Harbor Twin')!.title).toBe('First brew on machine: Harbor Twin');
+    expect(ev.find((e) => e.key === 'first:dripper:V60')!.title).toBe('First brew with dripper: V60'); // the brewer's own type
+    expect(firstEvents([at('2026-02-09', { dripper: 'Harbor Twin', brewerType: 'espresso' })], BAGS).find((e) => e.key === 'first:dripper:Harbor Twin')!.title).toBe('First brew with machine: Harbor Twin');
     expect(ev.filter((e) => e.key === 'first:roaster:H&S')).toHaveLength(1);
     expect(ev.find((e) => e.key === 'first:type:soup')).toMatchObject({ date: '2026-03-01', title: 'First soup brew', kind: 'firsts' });
     expect(firstEvents([at('2026-02-09', { brewerType: 'batch' })], BAGS).find((e) => e.key === 'first:type:batch')!.title).toBe('First batch brew');

@@ -3,7 +3,7 @@
   import HeadingAnchor from '#lib/components/HeadingAnchor.svelte';
   import Icon from '#lib/components/Icon.svelte';
   import SampleNote from '#lib/components/SampleNote.svelte';
-  import { GEAR_KINDS, KIND_PLURAL, kindLabel, kindPlural, fieldsFor, specText, shownTrophies, type GearKind } from '#lib/gear.ts';
+  import { GEAR_KINDS, KIND_PLURAL, kindLine, kindPlural, fieldsFor, specText, shownTrophies, type GearKind } from '#lib/gear.ts';
   import { formatDate } from '#lib/formatDate.ts';
   import Stamp from '#lib/components/Stamp.svelte';
   import { formatGrams } from '#lib/grams.ts';
@@ -30,7 +30,7 @@
     choose({ retired: next.length ? next : undefined });
   }
   // A dripper-kind card is named for its own brewer type; headings use the list's shared word.
-  const kindOf = (t: Trophy) => kindLabel(t.kind, page.data.brewer.byName[t.name]);
+  const kindOf = (t: Trophy) => kindLine(t.kind, page.data.brewer.byName[t.name], page.data.brewer.typeLabelByName[t.name]);
   const slug = (k: GearKind) => KIND_PLURAL[k].toLowerCase();
   let current = $derived(list.find((t) => t.key === s.card));
   const KIND_COLOR = { dripper: 1, grinder: 4, filter: 6, accessory: 2 } as const;

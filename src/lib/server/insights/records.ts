@@ -350,7 +350,7 @@ export const RECORDS: RecordDef[] = [
     perDay(c, (bs) => ({ value: distinct(bs.map((b) => (b.coffeeId === null ? null : String(b.coffeeId)))) })), { perDay: true }),
   volume('brews24h', 'Most brews in 24 hours', 'max', 'count', (c) => rolling(c, (w) => w.length), { perDay: true }),
   volume('grams24h', 'Most grams in 24 hours', 'max', 'grams', (c) => rolling(c, (w) => w.reduce((s, b) => s + (b.dose && b.dose > 0 ? b.dose : 0), 0)), { perDay: true }),
-  volume('gearTour', 'Most brewers used on one bag', 'max', 'count', (c) =>
+  volume('gearTour', 'Most brewers used for one bag', 'max', 'count', (c) =>
     [...bagStats(c.brews, c.ratings).values()].map((s) => ({
       value: distinct(s.brews.map((b) => b.brewer)),
       detail: [plural(distinct(s.brews.map((b) => b.dripper)), brewerListLabel(s.brews.filter((b) => b.dripper).map((b) => b.brewerType)).toLowerCase()), plural(distinct(s.brews.map((b) => b.water)), 'water')]

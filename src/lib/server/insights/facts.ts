@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { processGroup, type ProcessGroup } from '#lib/processGroups.ts';
 import { generalHardness, carbonateHardness, isZeroWater } from '#lib/water.ts';
-import { brewGroup, brewerKindLabel, brewerListLabel, type BrewerNoun, type BrewerType } from '#lib/insightsUrl.ts';
+import { BREWER_LABEL, brewGroup, brewerKindLabel, brewerListLabel, type BrewerNoun, type BrewerType } from '#lib/insightsUrl.ts';
 import { bcLocalTime, daysBetween } from './time';
 import { localDate as toLocalDate } from '#lib/localDate.ts';
 import type { GearValues } from '#lib/gear.ts';
@@ -21,12 +21,13 @@ const STYLE: Record<string, BrewerType> = { 'POUR OVER': 'pourover', ESPRESSO: '
 export const brewerType = (style: string | null, override?: BrewerType | null): BrewerType =>
   override ?? (style ? STYLE[style.toUpperCase()] : undefined) ?? 'other';
 
-// The brewer words for an account: one label for its whole list of brewers, and each brewer's own (by name).
-export function brewerWords(brews: readonly { dripper: string | null; brewerType: BrewerType }[]): { label: BrewerNoun; byName: Record<string, BrewerNoun> } {
+// The brewer words for an account: one label for its whole list of brewers, and each brewer's own word and brew type (by name).
+export function brewerWords(brews: readonly { dripper: string | null; brewerType: BrewerType }[]): { label: BrewerNoun; byName: Record<string, BrewerNoun>; typeLabelByName: Record<string, string> } {
   const withBrewer = brews.filter((b) => b.dripper);
   return {
     label: brewerListLabel(withBrewer.map((b) => b.brewerType)),
-    byName: Object.fromEntries(withBrewer.map((b) => [b.dripper!, brewerKindLabel(b.brewerType)]))
+    byName: Object.fromEntries(withBrewer.map((b) => [b.dripper!, brewerKindLabel(b.brewerType)])),
+    typeLabelByName: Object.fromEntries(withBrewer.map((b) => [b.dripper!, BREWER_LABEL[b.brewerType]]))
   };
 }
 

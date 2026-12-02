@@ -8,7 +8,7 @@
   import StickyTipBody from '#lib/components/StickyTipBody.svelte';
   import { StickyTip } from '#lib/stickyTip.ts';
   import TipBody, { tipText, type Tip } from '#lib/components/TipBody.svelte';
-  import { kindLabel } from '#lib/gear.ts';
+  import { kindLine } from '#lib/gear.ts';
   import { formatGrams } from '#lib/grams.ts';
   import { backdrop } from '#lib/imageBackdrop.ts';
   import type { GearPanelCard } from '#lib/server/insights/trophies.ts';
@@ -108,7 +108,7 @@
             {#if c.image}<img src={c.image.src} alt="" loading="lazy" />{:else}<Icon name="gear" />{/if}
           </span>
           <span class="name">{c.name}</span>
-          <span class="kind">{kindLabel(c.kind, route.data.brewer.byName[c.name])}</span>
+          <span class="kind">{kindLine(c.kind, route.data.brewer.byName[c.name], route.data.brewer.typeLabelByName[c.name])}</span>
         </div>
         {#if open === c.key && anchors[c.key]}
           <FloatTip anchor={anchors[c.key]!} onclose={st.close}>
