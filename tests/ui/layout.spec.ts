@@ -3972,10 +3972,19 @@ export const STATES: State[] = [
     // The overview: a tile per subpage (3 across, 2 on phones; rules 28, 44, 55), the whole tile a link under the account's own url.
     name: 'account-overview', path: () => u('/account'),
     act: async (page) => {
-      for (const [label, path] of [['Profile', 'profile'], ['Privacy', 'privacy'], ['Sign-in and security', 'security'], ['Time and dates', 'time'], ['Brewing', 'brewing'], ['Bean Conqueror', 'bean-conqueror']])
+      for (const [label, path] of [['Profile', 'profile'], ['Privacy', 'privacy'], ['Sign-in and security', 'security'], ['Time and dates', 'time'], ['Brewing', 'brewing'], ['Bean Conqueror', 'bean-conqueror'], ['Your data', 'data']])
         await expect(page.locator('main .acct-tile', { hasText: label })).toHaveAttribute('href', u(`/account/${path}`));
       await expect(page.locator('.acct-tiles').getByText('@')).toHaveCount(0);
-      await expectGridRowsFull(page, '.acct-tiles');
+      // Full rows, except a lone last tile, which sits centered (under the middle column, or the middle of a 2-across row).
+      const rows = await page.locator('.acct-tiles').evaluate((g) => {
+        const o = g.getBoundingClientRect(), by = new Map<number, DOMRect[]>();
+        for (const t of g.children) { const r = t.getBoundingClientRect(); by.set(Math.round(r.top), [...(by.get(Math.round(r.top)) ?? []), r]); }
+        return [...by.entries()].sort((a, b) => a[0] - b[0]).map(([, rs]) => ({ n: rs.length, l: Math.min(...rs.map((x) => x.left)) - o.left, r: o.right - Math.max(...rs.map((x) => x.right)) }));
+      });
+      rows.forEach((row, i) => {
+        if (i === rows.length - 1 && row.n === 1) expect(Math.abs(row.l - row.r), 'a lone last tile is centered').toBeLessThanOrEqual(1);
+        else { expect(Math.abs(row.l), 'row starts at the left edge').toBeLessThanOrEqual(1); expect(Math.abs(row.r), 'row ends at the right edge').toBeLessThanOrEqual(1); }
+      });
       const tiles = page.locator('.acct-tile');
       const boxes = await tiles.evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { top: Math.round(r.top), w: r.width, h: r.height, cap: e.querySelector('.cap-block')!.getBoundingClientRect().top }; }));
       expect(new Set(boxes.map((b) => b.w.toFixed(0))).size, 'one tile width').toBe(1);
@@ -3984,13 +3993,13 @@ export const STATES: State[] = [
         const row = boxes.filter((b) => b.top === top).map((b) => b.cap);
         expect(Math.max(...row) - Math.min(...row), 'first caption lines level across a row').toBeLessThanOrEqual(1);
       }
-      expect(new Set(boxes.map((b) => b.top)).size, 'six tiles: 2 rows of 3, or 3 of 2').toBe((await page.viewportSize())!.width > 640 ? 2 : 3);
+      expect(new Set(boxes.map((b) => b.top)).size, 'seven tiles: 3 rows (3, 3, 1), or 4 (2, 2, 2, 1)').toBe((await page.viewportSize())!.width > 640 ? 3 : 4);
       await expectNoEdgeDelimiters(page);
       await checkLayout(page);
     }
   },
   {
-    // The Account panel in the site menu: Overview and the six subpages, the current one marked; drilling does not navigate.
+    // The Account panel in the site menu: Overview and the seven subpages, the current one marked; drilling does not navigate.
     name: 'account-menu-panel', path: () => u('/coffees'),
     act: async (page) => {
       const phone = isPhone(page);
@@ -4001,7 +4010,7 @@ export const STATES: State[] = [
       expect(page.url(), 'drilling does not navigate').toBe(url);
       const panel = root.locator('.nav-panel[data-panel="account"]');
       await expect(panel).toBeVisible();
-      expect((await panel.locator('a.nav-row').allTextContents()).map((t) => t.trim())).toEqual(['Overview', 'Profile', 'Privacy', 'Sign-in and security', 'Time and dates', 'Brewing', 'Bean Conqueror']);
+      expect((await panel.locator('a.nav-row').allTextContents()).map((t) => t.trim())).toEqual(['Overview', 'Profile', 'Privacy', 'Sign-in and security', 'Time and dates', 'Brewing', 'Bean Conqueror', 'Your data']);
       await panel.getByRole('link', { name: 'Privacy', exact: true }).click();
       await expect(page).toHaveURL(/\/account\/privacy$/);
       if (phone) await page.locator('nav.phone-bar button.phone-menu').click();
@@ -4061,6 +4070,18 @@ export const STATES: State[] = [
       await expect(dlg).toHaveCount(0);
       await expect(page.getByLabel('Default caffeine filter')).toHaveValue('caffeinated');
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    }
+  },
+  {
+    // An unknown or unavailable page renders the friendly error inside the site layout (side nav or phone bar), with Back and Home.
+    name: 'error-page', path: () => '/definitely-not-a-page',
+    act: async (page) => {
+      await expect(page.locator('main h1')).toHaveText('Page not found');
+      await expect(page.getByText("That page doesn't exist, or it's not available.")).toBeVisible();
+      await expect(page.locator('main').getByRole('link', { name: 'Home', exact: true })).toBeVisible();
+      await expect(page.locator('main').getByRole('button', { name: 'Back', exact: true })).toBeVisible();
+      await expect(page.locator(isPhone(page) ? 'nav.phone-bar' : 'nav.site-sidebar')).toBeVisible();
+      await checkLayout(page);
     }
   },
   // The other subpages: read-only layout checks at every viewport, both themes.

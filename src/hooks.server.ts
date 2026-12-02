@@ -112,7 +112,15 @@ export const handle: Handle = async ({ event, resolve }) => {
         return secured(new Response(null, { status: READ.includes(event.request.method) ? 302 : 307, headers: { location: `/users/${current.username}${parsed.rest === '/' ? '' : encode(parsed.rest)}${event.url.search}` } }));
       unavailable = current !== null; // the holder is disabled, deleted or purged
     }
-    if (!found || found.status !== 'active') return secured(new Response(unavailable ? "This account isn't available" : 'Not found', { status: 404 }));
+    if (!found || found.status !== 'active') {
+      const message = unavailable ? "This account isn't available" : 'Not found';
+      // Page requests get the site's error page; API, data and non-GET requests keep a plain answer.
+      if (READ.includes(event.request.method) && !/\/__data\.json$|^\/api\//.test(parsed.rest)) {
+        event.locals.noAccount = message;
+        return secured(await resolve(event));
+      }
+      return secured(new Response(message, { status: 404 }));
+    }
     if (found.username !== parsed.username)
       return moved(event, `/users/${found.username}${parsed.rest === '/' ? '' : encode(parsed.rest)}${event.url.search}`);
     const mine = event.locals.account?.id === found.id;

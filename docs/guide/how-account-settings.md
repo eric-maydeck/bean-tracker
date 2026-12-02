@@ -67,7 +67,7 @@ A new account gets a six-step setup: **Sign in** (link Discord or set a password
 
 ## Your data
 
-[Your data](/account/data) lets you take a copy of everything or delete your account.
+[Your data](/account/data) is the last tile on the Account overview and the last entry in the Account menu. It lets you take a copy of everything or delete your account. Once an account is deleted, its pages show "This account isn't available".
 
 - **Download my data:** a zip with your data and images. It has no passwords or other sign-in details.
 - **Delete my account:** enter your password (Discord-only accounts need a recent sign-in), then pick **Delete** or **Delete now**. Download first if you want a copy.

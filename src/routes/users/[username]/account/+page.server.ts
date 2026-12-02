@@ -56,7 +56,8 @@ export const load: PageServerLoad = ({ locals, url, params }) => {
     'bean-conqueror': {
       caption: [last ? `Last upload ${formatDay(localStamp(last, zone).slice(0, 10), fmt)}` : 'No upload yet'],
       stat: unmatched > 0 ? [`${count(unmatched, 'bean')} to match`] : last ? ['All beans matched'] : []
-    }
+    },
+    data: { caption: ['Download a copy of everything'], stat: ['Or delete your account'] }
   };
   return { tiles: ACCOUNT_PAGES.map((p) => ({ slug: p.slug, ...tile[p.slug] })) };
 };
