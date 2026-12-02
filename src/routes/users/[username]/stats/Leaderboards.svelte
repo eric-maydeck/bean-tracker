@@ -169,16 +169,17 @@
     if (part === 'bar') return;
     void [boards, views, low, rank, open]; // heads change with the data: observe the new ones
     const heads = [...document.querySelectorAll<HTMLElement>('.board-head')];
+    let raf = 0;
     const measure = () => {
       wrapHeads = heads.some((h) => {
         const [t, tools] = [h.querySelector('h2'), h.querySelector<HTMLElement>('.board-tools')];
         return !!t && !!tools?.offsetWidth && t.offsetWidth + tools.offsetWidth + 4 > h.clientWidth;
       });
     };
-    const ro = new ResizeObserver(measure);
+    const ro = new ResizeObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(measure); }); // not in the observer callback: the head's height change would loop it
     heads.forEach((h) => ro.observe(h));
     measure();
-    return () => ro.disconnect();
+    return () => { cancelAnimationFrame(raf); ro.disconnect(); };
   });
   const footed = (band: Board[]) => band.some((x) => listed(x).length > SIZE(x) && !unranked(x));
   const unranked = (b: Board) => (rank === 'spend' || rank === 'ppg') && !BAG_BOARDS.includes(b);
@@ -473,8 +474,10 @@
       --cols: 2;
     }
   }
-  /* viewport 1000px */
-  @container insights (min-width: 968px) {
+  /* viewport ~1280px. Three across only where the widest head (title + tools, 284px, plus 4) fits one row: a 3-up card head is
+     ~288px at 992px of band width (measured), so 996px keeps a little room. Below that it is 2-up; heads stack only once 2-up
+     or 1-up can't fit either (see wrapHeads). */
+  @container insights (min-width: 996px) {
     .band-6,
     .band-7 {
       --cols: 3;

@@ -8721,6 +8721,9 @@ export const STATES: State[] = [
       if (page.viewportSize()!.width >= 1280) expect(wrapped.some(Boolean), `one row at 1280: ${JSON.stringify(mids)}`).toBe(false);
       const stacked = await page.locator('.board-head.wrap').count();
       expect(stacked === 0 || stacked === 12, 'the wrap class is on all heads or none').toBe(true);
+      // Stacking comes only after the 3 -> 2 column drop: while the last band runs 3 across, no head stacks.
+      const cols = await page.locator('.band-7').evaluate((e) => getComputedStyle(e).gridTemplateColumns.split(' ').length);
+      if (cols === 3) expect(stacked, 'no stacked heads while the boards are 3-up').toBe(0);
       // The Lowest first switch and the List / Over time group keep their x and width when the view flips.
       const rects = () => page.locator('.board').evaluateAll((cards) => Object.fromEntries(cards.flatMap((c) => {
         const o = c.getBoundingClientRect(), r = (sel: string) => { const e = c.querySelector(sel)?.getBoundingClientRect(); return e ? [Math.round(e.x - o.x), Math.round(e.width)] : null; };
