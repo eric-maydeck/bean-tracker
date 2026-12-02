@@ -162,25 +162,6 @@
     return s[0].toUpperCase() + s.slice(1);
   };
   let help = $state<HTMLDialogElement>();
-  // One board head can't fit its title and tools on a row: every head goes two rows, so the boards stay alike. Measured from the
-  // heads' own content widths against their card width (not from the data), so the verdict is the same in either mode.
-  let wrapHeads = $state(false);
-  $effect(() => {
-    if (part === 'bar') return;
-    void [boards, views, low, rank, open]; // heads change with the data: observe the new ones
-    const heads = [...document.querySelectorAll<HTMLElement>('.board-head')];
-    let raf = 0;
-    const measure = () => {
-      wrapHeads = heads.some((h) => {
-        const [t, tools] = [h.querySelector('h2'), h.querySelector<HTMLElement>('.board-tools')];
-        return !!t && !!tools?.offsetWidth && t.offsetWidth + tools.offsetWidth + 4 > h.clientWidth;
-      });
-    };
-    const ro = new ResizeObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(measure); }); // not in the observer callback: the head's height change would loop it
-    heads.forEach((h) => ro.observe(h));
-    measure();
-    return () => { cancelAnimationFrame(raf); ro.disconnect(); };
-  });
   const footed = (band: Board[]) => band.some((x) => listed(x).length > SIZE(x) && !unranked(x));
   const unranked = (b: Board) => (rank === 'spend' || rank === 'ppg') && !BAG_BOARDS.includes(b);
   const emptyText = () =>
@@ -302,7 +283,7 @@
   {@const wide = pick === 'wide'}
   <section class="chart-panel board" class:fill={unranked(b)} class:open={isOpen} class:timeview={view === 'time'} class:fixed class:wide data-board={b} style:--rows={size}
     data-lines={view === 'time' ? (isOpen ? pool.length : Math.min(size, pool.length)) : undefined}>
-    <div class="board-head" class:wrap={wrapHeads}>
+    <div class="board-head">
       <HeadingAnchor id="leaderboard-{b}">{boardTitle(b, page.data.brewer?.label)}</HeadingAnchor>
       <div class="board-tools">
         <!-- First in the tools, one box pressed or not; gone (the head keeps its height) where there is nothing to order. -->
@@ -476,7 +457,7 @@
   }
   /* viewport ~1280px. Three across only where the widest head (title + tools, 284px, plus 4) fits one row: a 3-up card head is
      ~288px at 992px of band width (measured), so 996px keeps a little room. Below that it is 2-up; heads stack only once 2-up
-     or 1-up can't fit either (see wrapHeads). */
+     or 1-up can't fit either (see the stacking rules at .board-head). */
   @container insights (min-width: 996px) {
     .band-6,
     .band-7 {
@@ -543,21 +524,37 @@
     margin-bottom: var(--space-3);
     min-height: 2.25rem;
   }
-  /* Where any head can't fit one row (see wrapHeads), all of them stack: title, then the tools. */
-  .board-head.wrap {
-    flex-direction: column;
-    align-items: flex-start;
-    min-height: 0;
-  }
-  .board:not(.fixed) .board-head.wrap .board-tools {
-    min-height: 2.25rem; /* a head without tools keeps the same two-row height */
-  }
   @media (max-width: 640px) {
     .board-head {
       min-height: 44px;
     }
-    .board:not(.fixed) .board-head.wrap .board-tools {
-      min-height: 44px;
+  }
+  /* Where the widest head (title + tools, 284px, plus 4) can't fit one row, ALL heads stack: title, then the tools. CSS on the
+     band's width, not measured per head, so it holds from first paint (no shift under a jump target) and never depends on a
+     board's title. 1-up: head = band - 34px, so under 335px; 2-up: head = band / 2 - 39.5px, so under 656px (measured). 3-up never
+     stacks (it starts at 996px, see above). */
+  @media (max-width: 640px) {
+    @container insights (max-width: 334px) {
+      .board-head {
+        flex-direction: column;
+        align-items: flex-start;
+        min-height: 0;
+      }
+      .board:not(.fixed) .board-head .board-tools {
+        min-height: 44px; /* a head without tools keeps the same two-row height */
+      }
+    }
+  }
+  @media (min-width: 641px) {
+    @container insights (max-width: 655px) {
+      .board-head {
+        flex-direction: column;
+        align-items: flex-start;
+        min-height: 0;
+      }
+      .board:not(.fixed) .board-head .board-tools {
+        min-height: 2.25rem;
+      }
     }
   }
   .board-head :global(h2),

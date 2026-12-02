@@ -8719,8 +8719,7 @@ export const STATES: State[] = [
       const wrapped = mids.map(([, spread]) => spread > 2).filter((_, i) => withTools[i]);
       expect(new Set(wrapped).size, `heads wrap all or none: ${JSON.stringify(mids.map(([t, s]) => [t, Math.round(s)]))}`).toBeLessThanOrEqual(1);
       if (page.viewportSize()!.width >= 1280) expect(wrapped.some(Boolean), `one row at 1280: ${JSON.stringify(mids)}`).toBe(false);
-      const stacked = await page.locator('.board-head.wrap').count();
-      expect(stacked === 0 || stacked === 12, 'the wrap class is on all heads or none').toBe(true);
+      const stacked = wrapped.filter(Boolean).length;
       // Stacking comes only after the 3 -> 2 column drop: while the last band runs 3 across, no head stacks.
       const cols = await page.locator('.band-7').evaluate((e) => getComputedStyle(e).gridTemplateColumns.split(' ').length);
       if (cols === 3) expect(stacked, 'no stacked heads while the boards are 3-up').toBe(0);
