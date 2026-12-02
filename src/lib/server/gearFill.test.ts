@@ -118,3 +118,14 @@ describe('matchBrand', () => {
     expect(f.values).toMatchObject({ brand: 'Hario', model: 'V60 Dripper 02' });
   });
 });
+
+describe('buildGearFill, espresso gear', () => {
+  it('picks groupSize from "Group head: 58mm" and boilerSize from "Boiler"', () => {
+    const p = shopify(); p.attributes = { 'group head': '58mm', boiler: '300 mL' };
+    expect(buildGearFill(p, { url: URL_, kind: 'dripper', rates: null }).values).toMatchObject({ groupSize: 58, boilerSize: 300 });
+  });
+  it('picks a basket dose from "Basket size: 18g"', () => {
+    const p = shopify(); p.attributes = { 'basket size': '18g' };
+    expect(buildGearFill(p, { url: URL_, kind: 'basket', rates: null }).values).toMatchObject({ dose: 18 });
+  });
+});
