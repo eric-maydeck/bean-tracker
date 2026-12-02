@@ -30,14 +30,15 @@ describe('recent tips', () => {
     const r = b();
     expect(r.roaster).toBe('Onyx');
     expect(rows(r.tip)).toMatchObject({
-      Roaster: 'Onyx', 'Age off roast': '12 days', 'Water temp': '91°C', Grinder: 'Fellow Ode', 'Grind setting': '5.2', 'Grinder RPM': '1100', Dripper: 'V60',
+      Roaster: 'Onyx', 'Age off roast': '12 days', 'Water temp': '91°C', Grinder: 'Fellow Ode', 'Grind setting': '5.2', 'Grinder RPM': '1100', Dripper: 'V60', 'Brew type': 'Pour-over',
       Filter: 'Cafec', 'Coffee dose': '18g', Water: '300g', Ratio: '1:16.7', 'Brew time': '3:05', Brew: '3 of 3', Rank: '2nd best of 3', Recipe: 'Hoffmann (modified)'
     });
   });
   it('an espresso brew shows one Shot row in place of dose, water, ratio', () => {
-    const only = [brew({ id: 1, brewerType: 'espresso', dose: 18, yieldG: 36.4, ratio: 2.022, brewTimeSeconds: 28, tempC: 93 })];
+    const only = [brew({ id: 1, brewerType: 'espresso', dripper: 'Harbor Twin', dose: 18, yieldG: 36.4, ratio: 2.022, brewTimeSeconds: 28, tempC: 93 })];
     const r = rows(recent(only, [bag({})], 10, { all: only }).brews[0].tip);
     expect(r.Shot).toBe('18g → 36.4g (1:2.0) in 28s');
+    expect(r['Brew type']).toBe('Espresso');
     expect(r['Water temp']).toBe('93°C');
     for (const k of ['Coffee dose', 'Water', 'Yield', 'Ratio']) expect(r).not.toHaveProperty(k);
   });

@@ -3,6 +3,7 @@ import { deltaInk } from '#lib/components/deltaColor.ts';
 import { formatGrams } from '#lib/grams.ts';
 import { usd } from '#lib/money.ts';
 import { mmss } from '#lib/recipes.ts';
+import { BREWER_LABEL } from '#lib/insightsUrl.ts';
 import { r1, shotSummary } from '#lib/shotSummary.ts';
 import type { BagFact, BrewFact } from './facts';
 import { mean } from './stats';
@@ -82,6 +83,7 @@ export function brewTip(b: BrewFact, name: string | null, bag: BagFact | undefin
         row('Grind setting', b.grind),
         b.rpm ? ['Grinder RPM', `${Math.round(b.rpm)}`] : null,
         row('Dripper', b.dripper),
+        b.dripper ? ['Brew type', BREWER_LABEL[b.brewerType]] : null,
         row('Filter', b.filter)
       ]],
       ['Recipe', [
