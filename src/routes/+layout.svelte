@@ -8,6 +8,7 @@
   import AiNote from '#lib/components/AiNote.svelte';
   import RecapBanner from '#lib/components/RecapBanner.svelte';
   import NavProgress from '#lib/components/NavProgress.svelte';
+  import ViewAsBar from '#lib/components/ViewAsBar.svelte';
   import Toast from '#lib/components/Toast.svelte';
   import { showToast } from '#lib/toast.svelte.ts';
   import Icon from '#lib/components/Icon.svelte';
@@ -128,7 +129,8 @@
 </script>
 
 <NavProgress />
-<div class="site-shell">
+{#if data.viewingAs}<ViewAsBar name={data.viewingAs.name} username={data.viewingAs.username} />{/if}
+<div class="site-shell" style:--viewas-h={data.viewingAs ? '56px' : '0px'}>
 {#if !recapPage && !bareNav}
   <SiteNav canEdit={data.canEdit} signedIn={data.signedIn} unread={unreadAlertCount} {theme} navPref={data.nav} recapsTab={data.recapsTab} helpNav={data.helpNav} onTheme={toggleTheme} onAlerts={() => (showAlerts = true)} />
 {/if}
@@ -182,14 +184,17 @@
               <p class="alert-message">{#if alert.href}<a href={alertHref(home, alert.href)} onclick={() => (showAlerts = false)}>{alert.message}</a>{:else}{alert.message}{/if}</p>
               <p class="alert-meta">{#if alert.source !== 'recap'}{alert.source} · {/if}<Stamp iso={alert.created_at} minute /></p>
               <div class="alert-actions">
-                {#if alert.read_at === null}
-                  <button class="button button-secondary" type="button" onclick={() => markAlertReadClick(alert.id)}
-                    >Mark as read</button
+                <!-- Viewing as someone, their alerts stay as they are (the person sees "viewed your account"). -->
+                {#if !data.viewingAs}
+                  {#if alert.read_at === null}
+                    <button class="button button-secondary" type="button" onclick={() => markAlertReadClick(alert.id)}
+                      >Mark as read</button
+                    >
+                  {/if}
+                  <button class="button button-secondary" type="button" onclick={() => dismissAlertClick(alert.id)}
+                    >Dismiss</button
                   >
                 {/if}
-                <button class="button button-secondary" type="button" onclick={() => dismissAlertClick(alert.id)}
-                  >Dismiss</button
-                >
               </div>
             </li>
           {/each}

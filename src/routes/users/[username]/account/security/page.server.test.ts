@@ -28,7 +28,7 @@ function failure(result: unknown) {
 
 describe('account security block', () => {
   const shared = getSharedDb();
-  const PW = 'correct horse battery';
+  const PW = 'Correct-Horse-Battery-7';
   let n = 0;
   const mkAccount = (role: 'owner' | 'admin' | 'user', o: { password?: boolean; discord?: boolean } = {}) =>
     createAccount(shared, {
@@ -105,24 +105,27 @@ describe('account security block', () => {
   it('wrong current password refused; right one, 12+ chars typed twice, saves', async () => {
     const u = mkAccount('user', { password: true });
     const set = (f: Record<string, string>) => actions.setPassword(ev(u, null, f)) as Promise<{ status?: number }>;
-    expect((await set({ current: 'nope', password: 'a-new-long-password', confirm: 'a-new-long-password' })).status).toBe(400);
-    expect((await set({ current: PW, password: 'short', confirm: 'short' })).status).toBe(400);
-    expect((await set({ current: PW, password: 'a-new-long-password', confirm: 'different-long-one' })).status).toBe(400);
+    expect((await set({ current: 'nope', password: 'Quiet-Heron-Pours-7', confirm: 'Quiet-Heron-Pours-7' })).status).toBe(400);
+    expect(await set({ current: PW, password: 'short', confirm: 'short' })).toMatchObject({ status: 400, data: { pwError: 'Use at least 12 characters' } });
+    expect((await set({ current: PW, password: 'password1234', confirm: 'password1234' })).status).toBe(400);
+    expect((await set({ current: PW, password: 'Quiet-Heron-Pours-7', confirm: 'different-long-one' })).status).toBe(400);
     const before = getAccount(shared, u.id)!.passwordHash;
-    expect((await set({ current: PW, password: 'a-new-long-password', confirm: 'a-new-long-password' })).status).toBeUndefined();
+    expect((await set({ current: PW, password: 'Quiet-Heron-Pours-7', confirm: 'Quiet-Heron-Pours-7' })).status).toBeUndefined();
     expect(getAccount(shared, u.id)!.passwordHash).not.toBe(before);
     const none = mkAccount('user', { discord: true });
     const keep = mkSession(none.id, undefined, Date.now()); mkSession(none.id);
-    await actions.setPassword(ev(none, keep, { password: 'a-new-long-password', confirm: 'a-new-long-password' }));
+    shared.prepare(`UPDATE sessions SET needs_password_change = 1 WHERE id = ?`).run(keep);
+    await actions.setPassword(ev(none, keep, { password: 'Quiet-Heron-Pours-7', confirm: 'Quiet-Heron-Pours-7' }));
+    expect(shared.prepare(`SELECT needs_password_change n FROM sessions WHERE id = ?`).get(keep)).toEqual({ n: 0 });
     expect(sessionCount(none.id)).toBe(1); // other sessions ended, this one kept
     expect((shared.prepare(`SELECT id FROM sessions WHERE account_id = ?`).get(none.id) as { id: number }).id).toBe(keep);
-    await actions.setPassword(ev(none, keep, { password: 'a-new-long-password', confirm: 'a-new-long-password' }));
+    await actions.setPassword(ev(none, keep, { password: 'Quiet-Heron-Pours-7', confirm: 'Quiet-Heron-Pours-7' }));
     expect(getAccount(shared, none.id)!.passwordHash).not.toBeNull();
   });
 
   it('a passwordless account needs a recent sign-in to set a password', async () => {
     const none = mkAccount('user', { discord: true });
-    const f = { password: 'a-new-long-password', confirm: 'a-new-long-password' };
+    const f = { password: 'Quiet-Heron-Pours-7', confirm: 'Quiet-Heron-Pours-7' };
     const old = mkSession(none.id);
     expect(await actions.setPassword(ev(none, old, f))).toMatchObject({ status: 400, data: { sec: 'For your security, sign in again to do this.' } });
     expect(getAccount(shared, none.id)!.passwordHash).toBeNull();

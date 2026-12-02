@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ACCOUNT_PAGES, MAIN_ROWS, rowsFor, PHONE_BAR, isCurrent, panelFor, pendingStatsTab, statsGroups, statsTabOf, statsViewHref, icon } from './nav';
+import { ACCOUNT_PAGES, accountPagesFor, MAIN_ROWS, rowsFor, PHONE_BAR, isCurrent, panelFor, pendingStatsTab, statsGroups, statsTabOf, statsViewHref, icon } from './nav';
 
 describe('nav model', () => {
   it('statsTabOf reads the view case-insensitively; none or unknown is Overview', () => {
@@ -26,6 +26,10 @@ describe('nav model', () => {
   });
   it('ACCOUNT_PAGES lists the seven subpages once', () => {
     expect(ACCOUNT_PAGES.map((p) => p.slug)).toEqual(['profile', 'privacy', 'security', 'time', 'brewing', 'bean-conqueror', 'data']);
+  });
+  it('accountPagesFor hides Security only while viewing as someone', () => {
+    expect(accountPagesFor(false)).toEqual(ACCOUNT_PAGES);
+    expect(accountPagesFor(true).map((p) => p.slug)).toEqual(['profile', 'privacy', 'time', 'brewing', 'bean-conqueror', 'data']);
   });
   it('isCurrent counts a recipe page as Recipes', () => {
     expect(isCurrent('/recipes', '/recipes/v60-hoffmann')).toBe(true);

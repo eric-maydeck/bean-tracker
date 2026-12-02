@@ -17,7 +17,7 @@ export const uiSharedDbPath = (server: 'main' | 'empty'): string => `.ui-test/${
 
 // The owner's account.db of a UI server: .ui-test/<server>/users/<owner id>/account.db (owner read from its shared.db).
 export function uiDbPath(server: 'main' | 'empty'): string {
-  const shared = new DatabaseSync(uiSharedDbPath(server), { readOnly: true });
+  const shared = new DatabaseSync(uiSharedDbPath(server), { readOnly: true, timeout: 5000 });
   try {
     const { id } = shared.prepare(`SELECT id FROM accounts WHERE role = 'owner'`).get() as { id: number };
     return `.ui-test/${server}/users/${id}/account.db`;
@@ -39,7 +39,7 @@ export async function signIn(page: Page, file = RECOVERY) {
   try {
     await page.goto('/login?method=password');
     await page.locator('#username').fill('tester');
-    await page.locator('#password').fill('test');
+    await page.locator('#password').fill('Quiet-Heron-Pours-7');
     await page.locator('#password').press('Enter');
     await page.waitForURL(/\/(coffees|login\/mfa|account\/security\/totp)/);
     if (page.url().includes(u('/account/security/totp'))) {

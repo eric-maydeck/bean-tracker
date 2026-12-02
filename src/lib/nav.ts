@@ -37,6 +37,9 @@ export const ACCOUNT_PAGES: readonly { slug: '' | AccountSlug; title: string; ic
   { slug: 'data', title: 'Your data', icon: 'download-simple' }
 ];
 
+/** The account pages to list; while an admin views as someone, sign-in and security is not theirs to open. */
+export const accountPagesFor = (viewing: boolean) => (viewing ? ACCOUNT_PAGES.filter((p) => p.slug !== 'security') : ACCOUNT_PAGES);
+
 // The panel a URL shows: Stats, Help and Account drill into their own page lists.
 export const panelFor = (pathname: string): 'main' | 'stats' | 'help' | 'account' =>
   pathname === R.stats ? 'stats' : isCurrent('/help', pathname) ? 'help' : isCurrent(R.account, pathname) ? 'account' : 'main';

@@ -1,4 +1,5 @@
-import { fail, redirect } from '@sveltejs/kit';
+import { error, fail, redirect } from '@sveltejs/kit';
+import { VIEW_AS_REFUSAL } from '#lib/server/viewAsLimits.ts';
 import { dev } from '$app/env';
 import { randomBytes } from 'node:crypto';
 import QRCode from 'qrcode';
@@ -24,6 +25,8 @@ function secretFor(cookies: Jar, accountId: number): string {
 
 export const load: PageServerLoad = async ({ locals, cookies, url, params }) => {
   params.username; // rerun when the account in the url changes
+  // Viewing as someone: the layout answers 403, but loads run alongside it, and this one would mint the setup secret.
+  if (locals.viewAsBlocked) error(403, VIEW_AS_REFUSAL);
   if (!locals.account) redirect(303, '/login');
   if (!locals.canEdit) redirect(303, `/users/${locals.account.username}/account/security/totp${url.search}`); // your own setup lives under your own url
   const secret = secretFor(cookies, locals.account.id);

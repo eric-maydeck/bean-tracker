@@ -2,7 +2,7 @@
   import { applyAction, deserialize, enhance } from '$app/forms';
   import { onMount } from 'svelte';
   import { page } from '$app/state';
-  import PasswordMatch from '#lib/components/PasswordMatch.svelte';
+  import PasswordRules from '#lib/components/PasswordRules.svelte';
   import SetupSteps from '#lib/components/SetupSteps.svelte';
   import VisibilityControls from '#lib/components/VisibilityControls.svelte';
   import Icon from '#lib/components/Icon.svelte';
@@ -15,6 +15,7 @@
   let { data, form } = $props();
   const home = $derived(page.data.home);
   const failure = $derived(form && 'error' in form ? String(form.error) : null);
+  const pwError = $derived(form && 'pwError' in form ? String(form.pwError) : '');
   const summary = $derived(form && 'changes' in form && form.changes ? importSummary(form.changes) : null);
 
   // Form state follows the server's values (kept across the steps' own saves).
@@ -82,18 +83,20 @@
     {/if}
     {#if data.hasPassword}
       <p>Password set</p>
+    {:else if page.data.viewingAs}
+      <p class="viewas-note">Not available while viewing as someone.</p>
     {:else}
       <form method="POST" action="?/password" use:enhance>
         <h3 class="stat-label">Set a password</h3>
         <div class="wizard-form">
           <div class="form-field">
-            <label for="password">Password (12 characters or more)</label>
+            <label for="password">Password</label>
             <input id="password" name="password" type="password" autocomplete="new-password" minlength="12" required bind:value={pw} />
           </div>
           <div class="form-field">
             <label for="confirm">Password again</label>
             <input id="confirm" name="confirm" type="password" autocomplete="new-password" minlength="12" required bind:value={pw2} />
-            <PasswordMatch a={pw} b={pw2} />
+            {#key form}<PasswordRules {pw} {pw2} {username} error={pwError} />{/key}
           </div>
         </div>
         {@render errorLine()}

@@ -2,7 +2,7 @@
   import { page } from '$app/state';
   import { enhance } from '$app/forms';
   import Stamp from '#lib/components/Stamp.svelte';
-  import PasswordMatch from '#lib/components/PasswordMatch.svelte';
+  import PasswordRules from '#lib/components/PasswordRules.svelte';
   import SettingCard from '#lib/components/SettingCard.svelte';
   import SettingRow from '#lib/components/SettingRow.svelte';
   const home = $derived(page.data.home);
@@ -10,13 +10,13 @@
   type Device = { id: number; device: string; method: string; ip: string | null; location: string | null; lastSeenAt: string; current: boolean };
   type Security = {
     username: string; role: string; hasPassword: boolean; discordLinked: boolean; discordConfigured: boolean;
-    discord: 'linked' | 'taken' | 'failed' | 'reauth' | null; totpOn: boolean; canTurnOffTotp: boolean; devices: Device[];
+    discord: 'linked' | 'taken' | 'failed' | 'reauth' | null; needsPasswordChange: boolean; totpOn: boolean; canTurnOffTotp: boolean; devices: Device[];
   };
-  let { security: s, form }: { security: Security; form: { sec?: string; secDone?: string } | null } = $props();
+  let { security: s, form }: { security: Security; form: { sec?: string; secDone?: string; pwError?: string } | null } = $props();
   const LINK_MESSAGE = {
     linked: 'Discord linked.', taken: 'That Discord account already belongs to another account.', failed: 'Linking Discord failed. Try again.', reauth: 'For your security, sign in again to do this.'
   };
-  let editing = $state(false);
+  let editing = $state(s.needsPasswordChange);
   let pw = $state('');
   let pw2 = $state('');
   // The site's destructive-action confirm is the native dialog (as for Delete on coffees).
@@ -32,15 +32,16 @@
 <SettingCard title="Password" id="password">
   {#if !s.hasPassword || editing}
     <form method="POST" action="?/setPassword" use:enhance={() => async ({ result, update }) => { await update(); if (result.type === 'success') { editing = false; pw = ''; pw2 = ''; } }} class="sec-form">
+      {#if s.needsPasswordChange}<p class="badge badge-urgent" role="status">Your password doesn't meet the new rules. Choose a new one to continue.</p>{/if}
       <input type="text" name="username" value={s.username} autocomplete="username" hidden />
       {#if s.hasPassword}
         <div class="form-field"><label for="sec-current">Current password</label><input id="sec-current" name="current" type="password" autocomplete="current-password" required /></div>
       {/if}
-      <div class="form-field"><label for="sec-new">New password (12 characters or more)</label><input id="sec-new" name="password" type="password" autocomplete="new-password" minlength="12" required bind:value={pw} /></div>
-      <div class="form-field"><label for="sec-confirm">New password again</label><input id="sec-confirm" name="confirm" type="password" autocomplete="new-password" minlength="12" required bind:value={pw2} /><PasswordMatch a={pw} b={pw2} /></div>
+      <div class="form-field"><label for="sec-new">New password</label><input id="sec-new" name="password" type="password" autocomplete="new-password" minlength="12" required bind:value={pw} /></div>
+      <div class="form-field"><label for="sec-confirm">New password again</label><input id="sec-confirm" name="confirm" type="password" autocomplete="new-password" minlength="12" required bind:value={pw2} />{#key form}<PasswordRules {pw} {pw2} username={s.username} error={form?.pwError} />{/key}</div>
       <div class="action-buttons">
         <button class="button" type="submit">{s.hasPassword ? 'Change password' : 'Set password'}</button>
-        {#if s.hasPassword}<button class="button button-secondary" type="button" onclick={() => (editing = false)}>Cancel</button>{/if}
+        {#if s.hasPassword && !s.needsPasswordChange}<button class="button button-secondary" type="button" onclick={() => (editing = false)}>Cancel</button>{/if}
       </div>
     </form>
   {:else}

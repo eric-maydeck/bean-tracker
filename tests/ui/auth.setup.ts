@@ -20,7 +20,7 @@ setup('sign in returns to the page you were on', { tag: '@setup' }, async ({ pag
   const codes: string[] = JSON.parse(readFileSync(RECOVERY, 'utf8'));
   await page.locator('nav.site-sidebar').getByRole('link', { name: 'Sign in' }).click();
   await page.locator('#username').fill('tester');
-  await page.locator('#password').fill('test');
+  await page.locator('#password').fill('Quiet-Heron-Pours-7');
   await page.locator('#password').press('Enter');
   await page.locator('#code').fill(codes.shift()!);
   writeFileSync(RECOVERY, JSON.stringify(codes));

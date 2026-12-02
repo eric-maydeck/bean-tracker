@@ -1,7 +1,7 @@
 <script lang="ts">
   import { enhance } from '$app/forms';
   import { stay } from '#lib/stay.ts';
-  import PasswordMatch from '#lib/components/PasswordMatch.svelte';
+  import PasswordRules from '#lib/components/PasswordRules.svelte';
   let { data, form } = $props();
   let pw = $state('');
   let pw2 = $state('');
@@ -21,13 +21,13 @@
   {/if}
   <form method="POST" use:enhance={stay}>
     <div class="form-field">
-      <label for="password">New password (12 characters or more)</label>
+      <label for="password">New password</label>
       <input id="password" name="password" type="password" autocomplete="new-password" minlength="12" required bind:value={pw} />
     </div>
     <div class="form-field">
       <label for="password2">New password again</label>
       <input id="password2" name="password2" type="password" autocomplete="new-password" minlength="12" required bind:value={pw2} />
-      <PasswordMatch a={pw} b={pw2} />
+      {#key form}<PasswordRules {pw} {pw2} error={form?.pwError} />{/key}
     </div>
     <button class="button" type="submit">Save password</button>
   </form>

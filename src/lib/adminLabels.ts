@@ -9,10 +9,11 @@ export const AUDIT_ACTION: Record<string, string> = {
 
 // Sentence-style labels for detail keys; an unknown key falls back to its words with the first capitalized.
 const DETAIL_KEY: Record<string, string> = {
-  old_role: 'Old role', new_role: 'New role', size_limit_mb: 'Size limit (MB)', search_cap: 'Searches a month', released_account_id: 'Account id', host: 'Site'
+  old_role: 'Old role', new_role: 'New role', size_limit_mb: 'Size limit (MB)', search_cap: 'Searches a month', released_account_id: 'Account id', host: 'Site', help_off: 'Help off', reason: 'Reason'
 };
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const detailValue = (k: string, v: unknown): string =>
+  typeof v === 'boolean' ? (v ? 'Yes' : 'No') :
   Array.isArray(v) ? v.map((x) => String(x).replaceAll('_', ' ')).join(', ')
   : typeof v === 'string' && k !== 'host' ? cap(v.replaceAll('_', ' '))
   : String(v);

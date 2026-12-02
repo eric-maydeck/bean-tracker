@@ -6,6 +6,7 @@ import { REMEMBERED_SESSION_DURATION_MS, SESSION_COOKIE_NAME, SESSION_DURATION_M
 import { mustSetUpTotp } from './mfa.ts';
 import { resolveClientIp } from './loginRateLimit.ts';
 import { getSharedDb } from './sharedDb.ts';
+import { logAudit } from './audit.ts';
 
 export type SessionAccount = { id: number; username: string; displayName: string | null; role: Role };
 export type SessionRow = {
@@ -27,22 +28,31 @@ export function deviceLabel(ua: string): string {
   return browser && os ? `${browser} on ${os}` : 'Unknown device';
 }
 
-export function startSession(event: RequestEvent, accountId: number, method: Method, remember: boolean): void {
+/** Deletes the sessions matching `where` (a SQL condition on sessions: a literal only, values go in `args`); one that was viewing as someone logs its stop first. */
+export function deleteSessions(db: DatabaseSync, where: string, args: (string | number)[], reason: 'signed_out' | 'expired' | 'disabled'): void {
+  const views = db.prepare(`SELECT account_id, acting_as FROM sessions WHERE acting_as IS NOT NULL AND (${where})`).all(...args) as { account_id: number; acting_as: number }[];
+  for (const v of views)
+    logAudit(db, { actor: getAccount(db, v.account_id), account: getAccount(db, v.acting_as), action: 'view_as_stop', detail: { reason } });
+  db.prepare(`DELETE FROM sessions WHERE ${where}`).run(...args);
+}
+
+export function startSession(event: RequestEvent, accountId: number, method: Method, remember: boolean, needsPasswordChange = false): void {
   const db = getSharedDb();
   const old = event.cookies.get(SESSION_COOKIE_NAME);
   const stamp = Date.now();
-  db.prepare(`DELETE FROM sessions WHERE expires_at <= ?`).run(stamp);
+  deleteSessions(db, 'expires_at <= ?', [stamp], 'expired');
   db.prepare(`DELETE FROM trusted_devices WHERE expires_at <= ?`).run(stamp);
-  if (old) db.prepare(`DELETE FROM sessions WHERE token_hash = ?`).run(hashToken(old));
+  if (old) deleteSessions(db, 'token_hash = ?', [hashToken(old)], 'signed_out');
   const { token, hash } = newToken();
   const ttl = remember ? REMEMBERED_SESSION_DURATION_MS : SESSION_DURATION_MS;
   const now = Date.now();
   db.prepare(
-    `INSERT INTO sessions (token_hash, account_id, created_at, expires_at, last_seen_at, method, ip, location, user_agent, needs_totp_setup) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    `INSERT INTO sessions (token_hash, account_id, created_at, expires_at, last_seen_at, method, ip, location, user_agent, needs_totp_setup, needs_password_change) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(
     hash, accountId, now, now + ttl, now, method,
     resolveClientIp(event.request, event.getClientAddress), locationFrom(event.request.headers), event.request.headers.get('user-agent'),
-    mustSetUpTotp(getAccount(db, accountId)!, method) ? 1 : 0
+    mustSetUpTotp(getAccount(db, accountId)!, method) ? 1 : 0,
+    needsPasswordChange ? 1 : 0
   );
   db.prepare(`UPDATE accounts SET last_active_at = ? WHERE id = ?`).run(now, accountId);
   event.cookies.set(SESSION_COOKIE_NAME, token, { ...cookieOpts, httpOnly: true, sameSite: 'lax', maxAge: ttl / 1000 });
@@ -50,18 +60,18 @@ export function startSession(event: RequestEvent, accountId: number, method: Met
 
 export function resolveSession(
   db: DatabaseSync, token: string, seen?: { ip: string; location: string | null }
-): { account: SessionAccount; sessionId: number; needsTotpSetup: boolean } | null {
+): { account: SessionAccount; sessionId: number; needsTotpSetup: boolean; needsPasswordChange: boolean; actingAs: number | null } | null {
   const r = db.prepare(
-    `SELECT s.id, s.needs_totp_setup, s.expires_at, s.last_seen_at, a.id AS aid, a.username, a.display_name, a.role, a.status
+    `SELECT s.id, s.needs_totp_setup, s.needs_password_change, s.acting_as, s.expires_at, s.last_seen_at, a.id AS aid, a.username, a.display_name, a.role, a.status
      FROM sessions s JOIN accounts a ON a.id = s.account_id WHERE s.token_hash = ?`
   ).get(hashToken(token)) as
-    | { id: number; needs_totp_setup: number; expires_at: number; last_seen_at: number; aid: number; username: string; display_name: string | null; role: Role; status: string }
+    | { id: number; needs_totp_setup: number; needs_password_change: number; acting_as: number | null; expires_at: number; last_seen_at: number; aid: number; username: string; display_name: string | null; role: Role; status: string }
     | undefined;
   if (!r) return null;
   const now = Date.now();
   if (r.expires_at <= now || r.status !== 'active') {
     try {
-      db.prepare(`DELETE FROM sessions WHERE id = ?`).run(r.id);
+      deleteSessions(db, 'id = ?', [r.id], r.expires_at <= now ? 'expired' : 'disabled');
     } catch {
       // read-only or busy: the row is cleaned up on a later request
     }
@@ -76,7 +86,7 @@ export function resolveSession(
       // read-only or busy: the touch is best effort
     }
   }
-  return { account: { id: r.aid, username: r.username, displayName: r.display_name, role: r.role }, sessionId: r.id, needsTotpSetup: !!r.needs_totp_setup };
+  return { account: { id: r.aid, username: r.username, displayName: r.display_name, role: r.role }, sessionId: r.id, needsTotpSetup: !!r.needs_totp_setup, needsPasswordChange: !!r.needs_password_change, actingAs: r.acting_as };
 }
 
 /** True when this session was created within RECENT_AUTH_MS (a fresh sign-in). */
@@ -88,12 +98,12 @@ export function isRecentSignIn(db: DatabaseSync, sessionId: number | null): bool
 
 export function endSession(event: RequestEvent): void {
   const token = event.cookies.get(SESSION_COOKIE_NAME);
-  if (token) getSharedDb().prepare(`DELETE FROM sessions WHERE token_hash = ?`).run(hashToken(token));
+  if (token) deleteSessions(getSharedDb(), 'token_hash = ?', [hashToken(token)], 'signed_out');
   event.cookies.delete(SESSION_COOKIE_NAME, cookieOpts);
 }
 
 export function signOutEverywhere(db: DatabaseSync, accountId: number): void {
-  db.prepare(`DELETE FROM sessions WHERE account_id = ?`).run(accountId);
+  deleteSessions(db, 'account_id = ?', [accountId], 'signed_out');
 }
 
 export function listSessions(db: DatabaseSync, accountId: number): SessionRow[] {
@@ -105,7 +115,9 @@ export function listSessions(db: DatabaseSync, accountId: number): SessionRow[] 
 }
 
 export function signOutSession(db: DatabaseSync, accountId: number, sessionId: number): boolean {
-  return Number(db.prepare(`DELETE FROM sessions WHERE id = ? AND account_id = ?`).run(sessionId, accountId).changes) > 0;
+  const had = !!db.prepare(`SELECT 1 FROM sessions WHERE id = ? AND account_id = ?`).get(sessionId, accountId);
+  if (had) deleteSessions(db, 'id = ? AND account_id = ?', [sessionId, accountId], 'signed_out');
+  return had;
 }
 
 // Fixed hash so an unknown or disabled user costs the same scrypt as a real one.

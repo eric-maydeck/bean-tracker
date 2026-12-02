@@ -8,7 +8,7 @@ import { hashPassword, verifyPassword } from '#lib/server/auth.ts';
 import { consumeLink, createLink } from '#lib/server/links.ts';
 import { actions, load } from './+page.server';
 
-const GOOD = 'a-long-enough-pw';
+const GOOD = 'Quiet-Heron-Pours-7';
 const live = (token: string) => (load as (e: unknown) => unknown)({ params: { token } });
 const post = async (token: string, fields: Record<string, string>) => {
   const body = new FormData();
@@ -44,7 +44,7 @@ describe('reset page', () => {
   });
   it('refuses a short or mismatched password and keeps the link live', async () => {
     const { token } = setup();
-    expect((await post(token, { password: 'short', password2: 'short' })).result).toMatchObject({ status: 400 });
+    expect((await post(token, { password: 'short', password2: 'short' })).result).toMatchObject({ status: 400, data: { pwError: 'Use at least 12 characters' } });
     expect((await post(token, { password: GOOD, password2: GOOD + 'x' })).result).toMatchObject({ status: 400 });
     expect(live(token)).toEqual({ live: true });
   });

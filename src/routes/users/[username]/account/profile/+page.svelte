@@ -36,6 +36,9 @@
 </SettingCard>
 
 <SettingCard title="Username" id="username">
+  {#if page.data.viewingAs}
+    <p class="viewas-note">Not available while viewing as someone.</p>
+  {:else}
   <form method="POST" action="?/rename" use:enhance={saveRename}>
     <SettingRow label="Username" help="Your page lives at /users/{page.params.username}. Links to old names keep working, and nobody else can take them. Bean Conqueror uploads keep working; update the username there when you can." for="rename-username">
       <input id="rename-username" name="username" bind:value={newName} autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="30" required />
@@ -43,6 +46,7 @@
     </SettingRow>
     {#if form && 'renameError' in form && form.renameError}<p class="badge badge-urgent err" role="alert">{form.renameError}</p>{/if}
   </form>
+  {/if}
 </SettingCard>
 
 <SettingCard title="Public page" id="public-page">
