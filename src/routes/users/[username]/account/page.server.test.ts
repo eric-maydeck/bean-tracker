@@ -82,13 +82,17 @@ describe('account overview load', () => {
     expect(tile('bean-conqueror').stat).toEqual(['1 bean to match']);
   });
 
-  it('while setup has open steps it names them; dismissing hides it (owner only)', () => {
+  it('dismissSetup is owner only and hides the setup nudge', async () => {
     acct();
-    startSetup(getDb()); markStep(getDb(), 'privacy'); markStep(getDb(), 'basics');
-    expect(load(event())).toMatchObject({ setupIncomplete: true, stillOpen: ['Import from BQ', 'Add a coffee'] });
-    expect(() => actions.dismissSetup({ locals: { canEdit: false, account: null } } as never)).toThrow();
-    actions.dismissSetup({ locals: { canEdit: true, account: acct() } } as never);
+    startSetup(getDb());
+    await expect(Promise.resolve().then(() => actions.dismissSetup({ locals: { canEdit: false, account: null }, request: new Request('https://x/'), params: { username: 'ovw' } } as never))).rejects.toBeTruthy();
+    expect(setupIncomplete(getDb())).toBe(true);
+    const r = await Promise.resolve().then(() => actions.dismissSetup({ locals: { canEdit: true, account: acct() }, request: new Request('https://x/', { headers: { referer: 'https://beans.example/users/ovw/account/time' } }), params: { username: 'ovw' } } as never)).catch((e) => e);
+    expect(r).toMatchObject({ status: 303, location: '/users/ovw/account/time' });
     expect(setupIncomplete(getDb())).toBe(false);
-    expect(load(event())).toMatchObject({ setupIncomplete: false });
+  });
+  it('dismissSetup never redirects off the account pages', async () => {
+    const r = await Promise.resolve().then(() => actions.dismissSetup({ locals: { canEdit: true, account: acct() }, request: new Request('https://x/', { headers: { referer: 'https://evil.example/elsewhere' } }), params: { username: 'ovw' } } as never)).catch((e) => e);
+    expect(r).toMatchObject({ status: 303, location: '/users/ovw/account' });
   });
 });

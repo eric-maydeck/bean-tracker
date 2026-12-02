@@ -50,6 +50,8 @@ export const load: PageServerLoad = ({ locals, url, params }) => {
   const d = url.searchParams.get('discord');
   return {
     links, back: at > 0 ? `${base}${SETUP_STEPS[at - 1]}` : at === 0 ? `${base}name` : step === 'name' ? `${base}signin` : null,
+    // Saving here leaves the wizard (no open step after this one): the button says Finish.
+    last: at >= 0 && !openSteps(db).some((s) => SETUP_STEPS.indexOf(s) > at),
     step, n: (step === 'signin' ? 1 : step === 'name' ? 2 : at + 3) as 1 | 2 | 3 | 4 | 5 | 6, done, username: a.username, displayName: a.displayName ?? '',
     discordConfigured: discordConfigured(), discordLinked: !!a.discordId, hasPassword: !!a.passwordHash,
     discord: d === 'linked' || d === 'taken' || d === 'failed' || d === 'reauth' ? (d as 'linked' | 'taken' | 'failed' | 'reauth') : null,

@@ -1,3 +1,4 @@
+import { redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { requireOwner } from '#lib/server/auth.ts';
 import { requireAccountPage } from '#lib/server/accountPage.ts';
@@ -13,7 +14,7 @@ import { countUnmatchedBeanConquerorBeans } from '#lib/server/beanconqueror.ts';
 import { localToday } from '#lib/server/localToday.ts';
 import { localStamp, formatDay } from '#lib/localDate.ts';
 import { ACCOUNT_PAGES } from '#lib/nav.ts';
-import { dismissSetup, openSteps, setupIncomplete, stepLabel } from '#lib/server/setup.ts';
+import { dismissSetup } from '#lib/server/setup.ts';
 
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -57,13 +58,17 @@ export const load: PageServerLoad = ({ locals, url, params }) => {
       stat: unmatched > 0 ? [`${count(unmatched, 'bean')} to match`] : last ? ['All beans matched'] : []
     }
   };
-  return { setupIncomplete: setupIncomplete(db), stillOpen: openSteps(db).map(stepLabel), tiles: ACCOUNT_PAGES.map((p) => ({ slug: p.slug, ...tile[p.slug] })) };
+  return { tiles: ACCOUNT_PAGES.map((p) => ({ slug: p.slug, ...tile[p.slug] })) };
 };
 
 export const actions: Actions = {
-  dismissSetup: ({ locals }) => {
+  // Posted from any account page; without JS, go back to the page it came from (an account page of this account only).
+  dismissSetup: ({ locals, request, params }) => {
     requireOwner(locals);
     dismissSetup(getDb());
-    return { dismissed: true as const };
+    const back = new URL(request.headers.get('referer') ?? 'http://x/').pathname;
+    const home = `/users/${params.username}/account`;
+    if (back === home || back.startsWith(`${home}/`)) redirect(303, back);
+    redirect(303, home);
   }
 };

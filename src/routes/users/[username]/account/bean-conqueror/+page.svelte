@@ -137,7 +137,7 @@
   <ol>
     <li>In Bean Conqueror, open Settings → Visualizer.</li>
     <li>Choose a custom server and enter the URL <code>{data.uploadUrl}</code>.</li>
-    <li>Username: <code>{data.username}</code><br />Password: your upload key (below)</li>
+    <li><strong>Username:</strong> <code>{data.username}</code><br /><strong>Password:</strong> your upload key (below)</li>
     <li>Turn on "Upload each brewing automatically".</li>
     <li>Tap "Upload all brews" once to send your past brews.</li>
   </ol>

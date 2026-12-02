@@ -2,6 +2,7 @@
   import { applyAction, deserialize, enhance } from '$app/forms';
   import { onMount } from 'svelte';
   import { page } from '$app/state';
+  import PasswordMatch from '#lib/components/PasswordMatch.svelte';
   import SetupSteps from '#lib/components/SetupSteps.svelte';
   import VisibilityControls from '#lib/components/VisibilityControls.svelte';
   import Icon from '#lib/components/Icon.svelte';
@@ -22,6 +23,8 @@
   // Public with nothing ticked can't be saved: Next is off and later steps are plain text until it is fixed.
   const visibilityValid = $derived(visibility === 'private' || sections.length > 0);
   const DISCORD_RESULT = { linked: 'Discord linked.', taken: 'That Discord account already belongs to another account.', failed: 'Linking Discord failed. Try again.', reauth: 'For your security, sign in again to do this.' } as const;
+  let pw = $state('');
+  let pw2 = $state('');
   let zone = $state(data.zone);
   let username = $state(form && 'username' in form ? String(form.username) : data.username);
   let displayName = $state(form && 'displayName' in form ? String(form.displayName ?? '') : data.displayName);
@@ -85,11 +88,12 @@
         <div class="wizard-form">
           <div class="form-field">
             <label for="password">Password (12 characters or more)</label>
-            <input id="password" name="password" type="password" autocomplete="new-password" minlength="12" required />
+            <input id="password" name="password" type="password" autocomplete="new-password" minlength="12" required bind:value={pw} />
           </div>
           <div class="form-field">
             <label for="confirm">Password again</label>
-            <input id="confirm" name="confirm" type="password" autocomplete="new-password" minlength="12" required />
+            <input id="confirm" name="confirm" type="password" autocomplete="new-password" minlength="12" required bind:value={pw2} />
+            <PasswordMatch a={pw} b={pw2} />
           </div>
         </div>
         {@render errorLine()}
@@ -123,7 +127,7 @@
     <VisibilityControls bind:visibility bind:sections />
     <p class="text-muted">Your account starts Private: only you can see it.</p>
     {@render errorLine()}
-    <div class="form-actions">{@render back()}<button class="button" type="submit" disabled={!visibilityValid}>Next</button>{@render skip()}</div>
+    <div class="form-actions">{@render back()}<button class="button" type="submit" disabled={!visibilityValid}>{data.last ? 'Finish' : 'Next'}</button>{@render skip()}</div>
   </form>
 {:else if data.step === 'basics'}
   <p>Set the basics so your stats line up with your day.</p>
@@ -151,7 +155,7 @@
       </div>
     </div>
     {@render errorLine()}
-    <div class="form-actions">{@render back()}<button class="button" type="submit">Next</button>{@render skip()}</div>
+    <div class="form-actions">{@render back()}<button class="button" type="submit">{data.last ? 'Finish' : 'Next'}</button>{@render skip()}</div>
   </form>
 {:else if data.step === 'import'}
   <p>Bring in your brews and beans from Bean Conqueror, or skip and add them later.</p>
@@ -173,7 +177,7 @@
   <div class="form-actions">
     {@render back()}
     {#if form && 'next' in form}
-      <a class="button" href={String(form.next)}>Next</a>
+      <a class="button" href={String(form.next)}>{data.last ? 'Finish' : 'Next'}</a>
     {:else}
       <form method="POST" action="?/skip" use:enhance>{@render skip()}</form>
     {/if}
@@ -184,7 +188,7 @@
     <p>Add the coffee you are drinking now. Everything else can wait.</p>
     <details class="add" open={!!failure}>
       <summary><Icon name="caret-right" /> Fill in a coffee</summary>
-      <CoffeeForm {...data.coffeeForm} formError={failure} submitLabel="Next" />
+      <CoffeeForm {...data.coffeeForm} formError={failure} submitLabel={data.last ? 'Finish' : 'Next'} />
     </details>
   </div>
   <div class="form-actions">

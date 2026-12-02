@@ -37,6 +37,17 @@ describe('setup load', () => {
     expect(load(ev({}, '?step=IMPORT'))).toMatchObject({ step: 'import' });
     expect(load(ev({}, '?step=nope'))).toMatchObject({ step: 'privacy' });
   });
+  it('last is true only on a step with no open step after it', () => {
+    reset(); startSetup(getDb());
+    expect(load(ev({}, '?step=privacy'))).toMatchObject({ last: false });
+    expect(load(ev({}, '?step=coffee'))).toMatchObject({ last: true });
+    markStep(getDb(), 'coffee'); // only privacy, basics, import still open: import is now the last open step
+    expect(load(ev({}, '?step=import'))).toMatchObject({ last: true });
+    expect(load(ev({}, '?step=basics'))).toMatchObject({ last: false });
+    reset(); startSetup(getDb());
+    for (const s of ['basics', 'import', 'coffee'] as const) markStep(getDb(), s); // back via Finish setting up: privacy alone
+    expect(load(ev({}, ''))).toMatchObject({ step: 'privacy', last: true });
+  });
   it('returns the settings the steps show', () => {
     reset(); startSetup(getDb());
     setVisibility(getSharedDb(), acct.id, 'private', []);

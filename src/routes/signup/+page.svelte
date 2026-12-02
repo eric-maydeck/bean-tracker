@@ -2,6 +2,7 @@
   import { enhance } from '$app/forms';
   import { stay } from '#lib/stay.ts';
   import AlreadySignedUp from '#lib/components/AlreadySignedUp.svelte';
+  import PasswordMatch from '#lib/components/PasswordMatch.svelte';
   import SetupSteps from '#lib/components/SetupSteps.svelte';
   let { data, form } = $props();
   // svelte-ignore state_referenced_locally
@@ -9,6 +10,8 @@
   // svelte-ignore state_referenced_locally
   let displayName = $state(form?.displayName ?? data.displayName ?? '');
   // Password route: the display name mirrors the username until the person edits it.
+  let pw = $state('');
+  let pw2 = $state('');
   let edited = $state(!!(form?.displayName ?? data.displayName));
 
 </script>
@@ -57,11 +60,12 @@
   {#if !data.discordName}
     <div class="form-field">
       <label for="password">Password (12 characters or more)</label>
-      <input id="password" name="password" type="password" autocomplete="new-password" minlength="12" required />
+      <input id="password" name="password" type="password" autocomplete="new-password" minlength="12" required bind:value={pw} />
     </div>
     <div class="form-field">
       <label for="password2">Password again</label>
-      <input id="password2" name="password2" type="password" autocomplete="new-password" minlength="12" required />
+      <input id="password2" name="password2" type="password" autocomplete="new-password" minlength="12" required bind:value={pw2} />
+      <PasswordMatch a={pw} b={pw2} />
     </div>
   {/if}
   <button class="button" type="submit">Create account</button>

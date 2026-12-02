@@ -136,9 +136,9 @@ test('setup wizard steps lay out, Next and Skip share a row and size', async ({ 
   await expect(page.locator('#roaster')).toBeHidden();
   await page.locator('details.add > summary').click();
   await checkLayout(page);
-  const n3 = await box(page, 'Next');
+  const n3 = await box(page, 'Finish'); // the last step: saving leaves the wizard
   const s3 = await box(page, 'Skip for now');
-  expect(s3.height).toBe(n3.height); // Next ends the form above; Skip sits below it
+  expect(s3.height).toBe(n3.height); // Finish ends the form above; Skip sits below it
   await page.getByRole('button', { name: 'Skip for now' }).click();
   await page.waitForURL(`**/users/${NAME}/coffees`); // every step done
   await expect(page.locator('.nav-shell').first()).toBeAttached(); // a finished account has the site nav
@@ -183,4 +183,30 @@ test('setup wizard: a skipped Privacy stays open on the account overview until d
   await page.reload();
   await waitReady(page);
   await expect(page.getByRole('link', { name: 'Finish setting up' })).toHaveCount(0);
+});
+
+// The Finish setting up banner is on every account page while setup has open steps; Dismiss removes it in place. The password
+// forms show a live match line under the confirm field.
+test('account pages: the setup banner on a subpage, Dismiss in place, and the password match line', async ({ page }, info) => {
+  const NAME = `wizbanner-${info.project.name.replace('empty-', '').replace(/\W/g, '')}${info.retry}`.toLowerCase();
+  await signInAsWizard(page, NAME);
+  await page.goto(`/users/${NAME}/account/security`);
+  await waitReady(page);
+  await expect(page.getByRole('link', { name: 'Finish setting up' })).toBeVisible();
+  await page.getByRole('button', { name: 'Change password' }).click();
+  const match = page.locator('.pw-match');
+  await expect(match).toHaveText('');
+  await page.locator('#sec-new').fill('correct horse battery');
+  await page.locator('#sec-confirm').fill('correct horse');
+  await expect(match).toHaveText("Passwords don't match yet");
+  await page.locator('#sec-confirm').fill('correct horse battery');
+  await expect(match).toHaveText('Passwords match');
+  await checkLayout(page);
+  await page.goto(`/users/${NAME}/account/time`);
+  await waitReady(page);
+  await expect(page.getByText('Still open: Privacy, Basics, Import from BQ, Add a coffee')).toBeVisible();
+  await checkLayout(page);
+  await page.getByRole('button', { name: 'Dismiss' }).click();
+  await expect(page.getByRole('link', { name: 'Finish setting up' })).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`/users/${NAME}/account/time$`)); // stayed on the subpage
 });
