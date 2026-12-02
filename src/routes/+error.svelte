@@ -5,9 +5,10 @@
   const GENERIC = ['not found', 'forbidden', 'internal error', 'internal server error'];
   const status = $derived(page.status);
   const gone = $derived(status === 404 && page.error?.message === "This account isn't available");
-  const heading = $derived(gone ? 'Account not available' : status === 404 ? 'Page not found' : status === 403 ? 'Not allowed' : status >= 500 ? 'Something went wrong' : 'Something went wrong');
+  const hidden = $derived(status === 403 && page.error?.message === 'This section is private');
+  const heading = $derived(gone ? 'Account not available' : hidden ? 'This section is private' : status === 404 ? 'Page not found' : status === 403 ? 'Not allowed' : status >= 500 ? 'Something went wrong' : 'Something went wrong');
   const fallback = $derived(status === 404 ? "That page doesn't exist, or it's not available." : status === 403 ? "You don't have access to this page." : 'Try again in a moment.');
-  const message = $derived(gone ? 'This account was deleted or turned off.' : page.error?.message && !GENERIC.includes(page.error.message.toLowerCase()) ? page.error.message : fallback);
+  const message = $derived(gone ? 'This account was deleted or turned off.' : hidden ? 'The owner keeps this part of their site private.' :page.error?.message && !GENERIC.includes(page.error.message.toLowerCase()) ? page.error.message : fallback);
   const back = () => (history.length > 1 ? history.back() : goto('/'));
 </script>
 
