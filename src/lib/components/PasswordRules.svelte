@@ -25,8 +25,8 @@
   {/each}
 </ul>
 <span class="sr-only" aria-live="polite">{pw ? summary : ''}</span>
-<p class="pw-note">Must also be hard to guess; checked when you save.</p>
 {#if showError}<p class="pw-error" role="alert"><Icon name="x" /> {error}</p>{/if}
+<p class="pw-note">Must also be hard to guess; checked when you save.</p>
 
 <style>
   .pw-rules { list-style: none; margin: 0; padding: 0; font-size: 0.9rem; color: var(--color-text-muted); }
