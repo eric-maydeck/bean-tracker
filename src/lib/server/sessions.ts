@@ -28,7 +28,7 @@ export function deviceLabel(ua: string): string {
   return browser && os ? `${browser} on ${os}` : 'Unknown device';
 }
 
-/** Deletes the sessions matching `where` (a SQL condition on sessions); one that was viewing as someone logs its stop first. */
+/** Deletes the sessions matching `where` (a SQL condition on sessions: a literal only, values go in `args`); one that was viewing as someone logs its stop first. */
 export function deleteSessions(db: DatabaseSync, where: string, args: (string | number)[], reason: 'signed_out' | 'expired' | 'disabled'): void {
   const views = db.prepare(`SELECT account_id, acting_as FROM sessions WHERE acting_as IS NOT NULL AND (${where})`).all(...args) as { account_id: number; acting_as: number }[];
   for (const v of views)
