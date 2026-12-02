@@ -22,7 +22,27 @@ test('admin-page', { tag: ['@admin', '@two'] }, async ({ page }) => {
   await expect(page.locator('table.data-table').first()).toContainText('MB of 250 MB');
   await checkLayout(page);
   await expectFits(page);
-  await gotoReady(page, '/admin?tab=site');
+  // Fill the Site tables (an invite, a held name, a trusted site) so the phone fit is checked with rows in them.
+  const n = test.info().project.name.replace(/\W/g, '');
+  const db = new DatabaseSync(uiSharedDbPath('main'), { timeout: 5000 });
+  const held = `heldname${n}`;
+  const host = `${n.toLowerCase()}-trusted-example.com`;
+  db.prepare(`INSERT OR REPLACE INTO held_usernames (name, account_id, held_at) VALUES (?, (SELECT id FROM accounts WHERE username = 'tester'), ?)`).run(held, Date.now());
+  try {
+    await gotoReady(page, '/admin?tab=site');
+    await page.getByRole('button', { name: 'Make an invite link' }).click();
+    await expect(page.getByText('Invite link (shown once)')).toBeVisible();
+    await page.getByLabel('Add a site').fill(host);
+    await page.getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(page.getByRole('cell', { name: host })).toBeVisible();
+    await expect(page.getByRole('cell', { name: held })).toBeVisible();
+    await expectFits(page);
+    await page.getByRole('row', { name: new RegExp(host) }).getByRole('button', { name: 'Remove' }).click();
+    await expect(page.getByRole('cell', { name: host })).toHaveCount(0);
+  } finally {
+    db.prepare(`DELETE FROM held_usernames WHERE name = ?`).run(held);
+    db.close();
+  }
   await expect(page.getByRole('heading', { name: 'Trusted sites' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Make an invite link' })).toBeVisible();
   await checkLayout(page);
@@ -40,6 +60,7 @@ test('admin-page', { tag: ['@admin', '@two'] }, async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Log' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Export' })).toBeVisible();
   await checkLayout(page);
+  await expectFits(page);
   await page.getByRole('button', { name: 'Site' }).click();
   await expect(page).toHaveURL(/\/admin\?tab=site$/);
 });

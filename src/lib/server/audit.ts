@@ -45,7 +45,8 @@ export const auditName = (id: number | null, name: string | null): string =>
   name ?? (id === null ? 'the system' : `deleted account #${id}`);
 
 const cell = (v: string | number | null): string => {
-  const t = v === null ? '' : String(v);
+  let t = v === null ? '' : String(v);
+  if (typeof v === 'string' && /^[=+\-@\t\r]/.test(t)) t = `'${t}`; // a spreadsheet would run it as a formula
   return /[",\n\r]/.test(t) ? `"${t.replaceAll('"', '""')}"` : t;
 };
 

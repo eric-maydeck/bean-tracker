@@ -122,6 +122,11 @@ describe('save', () => {
     expect(rows()[0].action).toBe('limits');
     expect(rows()).toHaveLength(4);
   });
+  it('public with no sections is a 400 and writes nothing', async () => {
+    expect(status(await call('save', admin, 'ursula', { visibility: 'public' }))).toBe(400);
+    expect(get(user.id).visibility).toBe('private');
+    expect(rows()).toHaveLength(0);
+  });
   it('bad visibility or limits is a 400 and writes nothing, even beside a valid role', async () => {
     expect(status(await call('save', owner, 'ursula', { role: 'admin', visibility: 'public', section: ['nope'] }))).toBe(400);
     for (const f of [{ sizeLimitMb: '49', searchCap: '1' }, { sizeLimitMb: '100001', searchCap: '1' }, { sizeLimitMb: '60', searchCap: '-1' }, { sizeLimitMb: '60', searchCap: '10001' }, { sizeLimitMb: 'x', searchCap: '1' }])

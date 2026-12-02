@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { getSharedDb, resetSharedDbForTests } from './sharedDb.ts';
-import { logAudit, listAudit, redactAudit, auditName } from './audit.ts';
+import { logAudit, listAudit, redactAudit, auditName, auditCsv } from './audit.ts';
 
 beforeEach(() => resetSharedDbForTests());
 
@@ -44,5 +44,18 @@ describe('audit', () => {
     expect(auditName(1, 'bob')).toBe('bob');
     expect(auditName(7, null)).toBe('deleted account #7');
     expect(auditName(null, null)).toBe('the system');
+  });
+});
+
+describe('auditCsv', () => {
+  it('quotes commas and quotes, and defuses a name that starts like a formula', () => {
+    resetSharedDbForTests();
+    const db = getSharedDb();
+    logAudit(db, { actor: { id: 1, username: '=SUM(A1)' }, account: { id: 2, username: '-cmd' }, action: 'limits', detail: { size_limit_mb: 500, search_cap: 3 } });
+    logAudit(db, { actor: { id: 3, username: 'a,"b"' }, action: 'audit_export', detail: { scope: 'all' } });
+    const [head, second, first] = auditCsv(listAudit(db, {})).split('\r\n');
+    expect(head).toBe('when,actor_id,actor_name,account_id,account_name,action,detail');
+    expect(second).toMatch(/,3,"a,""b""",,,audit_export,scope: all$/);
+    expect(first).toMatch(/,1,'=SUM\(A1\),2,'-cmd,limits,size limit mb: 500 · search cap: 3$/);
   });
 });

@@ -114,8 +114,8 @@ export const handle: Handle = async ({ event, resolve }) => {
     }
     if (!found || found.status !== 'active') {
       const message = unavailable ? "This account isn't available" : 'Not found';
-      // Page requests get the site's error page; API, data and non-GET requests keep a plain answer.
-      if (READ.includes(event.request.method) && !/\/__data\.json$|^\/api\//.test(parsed.rest)) {
+      // Only page (HTML) requests get the site's error page; API, data, images, files and non-GET requests keep a plain answer.
+      if (READ.includes(event.request.method) && (event.request.headers.get('accept') ?? '').includes('text/html') && !/\/__data\.json$|^\/api\//.test(parsed.rest)) {
         event.locals.noAccount = message;
         return secured(await resolve(event));
       }

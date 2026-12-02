@@ -79,7 +79,7 @@
   {#if err}<p class="badge badge-urgent" role="alert">{err}</p>{/if}
 
   <h2 class="section-heading">Invites</h2>
-  <form method="POST" action="?/invite" use:enhance class="inline-form">
+  <form method="POST" action="?tab=site&/invite" use:enhance class="inline-form">
     <div class="form-field">
       <label for="invite-role">Role</label>
       <select id="invite-role" name="role" class="ctl-select">
@@ -96,13 +96,13 @@
   <h3>Pending invites</h3>
   {#if data.invites.length}
     <div class="table-scroll">
-      <table class="data-table">
-        <thead><tr><th>Role</th><th>Made by</th><th>Made</th><th>Expires</th><th></th></tr></thead>
+      <table class="data-table fit">
+        <thead><tr><th>Role</th><th class="wide">Made by</th><th class="wide">Made</th><th>Expires</th><th></th></tr></thead>
         <tbody>
           {#each data.invites as i (i.id)}
             <tr>
-              <td>{i.role === 'admin' ? 'Admin' : 'User'}</td><td>{i.createdBy}</td><td>{when(i.createdAt)}</td><td>{when(i.expiresAt)}</td>
-              <td><form method="POST" action="?/revokeInvite" use:enhance><input type="hidden" name="id" value={i.id} /><button class="button button-secondary" type="submit">Revoke</button></form></td>
+              <td>{i.role === 'admin' ? 'Admin' : 'User'}<span class="sub">Made by {i.createdBy} · {when(i.createdAt)}</span></td><td class="wide">{i.createdBy}</td><td class="wide">{when(i.createdAt)}</td><td>{when(i.expiresAt)}</td>
+              <td><form method="POST" action="?tab=site&/revokeInvite" use:enhance><input type="hidden" name="id" value={i.id} /><button class="button button-secondary" type="submit">Revoke</button></form></td>
             </tr>
           {/each}
         </tbody>
@@ -111,7 +111,7 @@
   {:else}<p class="muted">No pending invites.</p>{/if}
 
   <h2 class="section-heading">Sign-up</h2>
-  <form id="signup-form" method="POST" action="?/signupMode" use:enhance class="inline-form">
+  <form id="signup-form" method="POST" action="?tab=site&/signupMode" use:enhance class="inline-form">
     <div class="form-field">
       <label for="mode">Sign-up mode</label>
       <select id="mode" name="mode" class="ctl-select" bind:value={mode}>
@@ -136,15 +136,15 @@
   <h2 class="section-heading">Held usernames</h2>
   {#if data.held.length}
     <div class="table-scroll">
-      <table class="data-table">
-        <thead><tr><th>Name</th><th>Held for</th><th>Since</th><th>Until</th><th></th></tr></thead>
+      <table class="data-table fit">
+        <thead><tr><th>Name</th><th class="wide">Held for</th><th class="wide">Since</th><th>Until</th><th></th></tr></thead>
         <tbody>
           {#each data.held as h (h.name)}
             <tr>
-              <td>{h.name}</td><td>{h.deleted ? 'Deleted account' : 'Renamed account'}</td><td>{when(h.since)}</td><td>{h.until === null ? 'Until released' : when(h.until)}</td>
+              <td>{h.name}<span class="sub">{h.deleted ? 'Deleted account' : 'Renamed account'} · since {when(h.since)}</span></td><td class="wide">{h.deleted ? 'Deleted account' : 'Renamed account'}</td><td class="wide">{when(h.since)}</td><td>{h.until === null ? 'Until released' : when(h.until)}</td>
               <td>
                 {#if h.releasable}
-                  <form method="POST" action="?/releaseName" use:enhance><input type="hidden" name="name" value={h.name} /><button class="button button-secondary" type="submit">Release</button></form>
+                  <form method="POST" action="?tab=site&/releaseName" use:enhance><input type="hidden" name="name" value={h.name} /><button class="button button-secondary" type="submit">Release</button></form>
                 {:else}<span class="muted">Erase first</span>{/if}
               </td>
             </tr>
@@ -156,7 +156,7 @@
 
   <h2 class="section-heading">Trusted sites</h2>
   <p class="muted">Links to these sites open straight away on other people's pages. Any other site shows a "You're leaving" page first.</p>
-  <form method="POST" action="?/addHost" use:enhance class="inline-form">
+  <form method="POST" action="?tab=site&/addHost" use:enhance class="inline-form">
     <div class="form-field">
       <label for="host">Add a site</label>
       <input id="host" name="host" placeholder="example.com" autocomplete="off" required />
@@ -165,13 +165,13 @@
   </form>
   {#if data.hosts.length}
     <div class="table-scroll">
-      <table class="data-table">
+      <table class="data-table fit">
         <thead><tr><th>Site</th><th>Added</th><th></th></tr></thead>
         <tbody>
           {#each data.hosts as h (h.host)}
             <tr>
               <td>{h.host}</td><td>{when(Date.parse(h.addedAt))}</td>
-              <td><form method="POST" action="?/removeHost" use:enhance><input type="hidden" name="host" value={h.host} /><button class="button button-secondary" type="submit">Remove</button></form></td>
+              <td><form method="POST" action="?tab=site&/removeHost" use:enhance><input type="hidden" name="host" value={h.host} /><button class="button button-secondary" type="submit">Remove</button></form></td>
             </tr>
           {/each}
         </tbody>
@@ -183,15 +183,17 @@
   <p><a class="button button-secondary export" href="/admin/log.csv" data-sveltekit-reload download>Export</a></p>
   {#if data.audit.length}
     <div class="table-scroll">
-      <table class="data-table">
-        <thead><tr><th>When</th><th>Who</th><th>Action</th><th>Account</th><th>Detail</th></tr></thead>
+      <table class="data-table fit">
+        <thead><tr><th>When</th><th class="wide">Who</th><th>Action</th><th class="wide">Account</th><th>Detail</th></tr></thead>
         <tbody>
           {#each data.audit as e (e.id)}
+            {@const actor = e.actorName ?? (e.actorId === null ? 'The system' : `Deleted account #${e.actorId}`)}
+            {@const account = e.accountName ?? (e.accountId === null ? '' : `Deleted account #${e.accountId}`)}
             <tr>
-              <td>{when(e.at, true)}</td>
-              <td>{e.actorName ?? (e.actorId === null ? 'The system' : `Deleted account #${e.actorId}`)}</td>
+              <td>{when(e.at, true)}<span class="sub">{actor}{account ? ` → ${account}` : ''}</span></td>
+              <td class="wide">{actor}</td>
               <td>{ACTION[e.action] ?? e.action}</td>
-              <td>{e.accountName ?? (e.accountId === null ? '' : `Deleted account #${e.accountId}`)}</td>
+              <td class="wide">{account}</td>
               <td>{detailText(e.detail) || '—'}</td>
             </tr>
           {/each}

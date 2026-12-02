@@ -122,33 +122,44 @@ describe('handle: sessions', () => {
   const idOf = (name: string) => (getSharedDb().prepare(`SELECT id FROM accounts WHERE username = ?`).get(name) as { id: number }).id;
 
   it('unknown and disabled accounts are 404, no redirect', async () => {
-    expect((await go('/users/nobody/coffees')).locals.noAccount).toBe('Not found');
+    expect((await go('/users/nobody/coffees', { headers: { accept: 'text/html' } })).locals.noAccount).toBe('Not found');
     createAccount(getSharedDb(), { username: 'u-gone', role: 'user' });
     getSharedDb().prepare(`UPDATE accounts SET status = 'disabled' WHERE username = 'u-gone'`).run();
-    const r = await go('/users/u-gone/coffees');
+    const r = await go('/users/u-gone/coffees', { headers: { accept: 'text/html' } });
     expect(r.locals.noAccount).toBeTruthy();
     expect(r.res.headers.get('location')).toBeNull();
-    expect((await go('/users/U-Gone/coffees')).locals.noAccount).toBeTruthy(); // no redirect chain to a disabled name
+    expect((await go('/users/U-Gone/coffees', { headers: { accept: 'text/html' } })).locals.noAccount).toBeTruthy(); // no redirect chain to a disabled name
   });
 
   it("disabled, deleted and purged accounts answer 404 \"This account isn't available\"; unknown names stay 'Not found'", async () => {
-    expect((await go('/users/nobody2/coffees')).locals.noAccount).toBe('Not found');
+    expect((await go('/users/nobody2/coffees', { headers: { accept: 'text/html' } })).locals.noAccount).toBe('Not found');
     expect(await (await go('/users/nobody2/coffees', { method: 'POST' })).res.text()).toBe('Not found'); // writes keep the plain answer
     expect(await (await go('/users/nobody2/api/x')).res.text()).toBe('Not found');
     for (const [name, set] of [['u-dis', `status = 'disabled'`], ['u-del', `status = 'disabled', deleted_at = 5`], ['u-purged', `status = 'disabled', deleted_at = 5, purged_at = 6`]]) {
       createAccount(getSharedDb(), { username: name, role: 'user' });
       getSharedDb().prepare(`UPDATE accounts SET ${set} WHERE username = ?`).run(name);
-      const r = await go(`/users/${name}/coffees`);
+      const r = await go(`/users/${name}/coffees`, { headers: { accept: 'text/html' } });
       expect([r.locals.noAccount, r.res.status]).toEqual(["This account isn't available", 200]); // resolved: the layout load answers 404 with the message
       expect(r.resolve).toHaveBeenCalled();
     }
+  });
+
+  it('an unavailable account answers only page requests with the rendered 404; images and file endpoints get a plain 404', async () => {
+    createAccount(getSharedDb(), { username: 'u-del2', role: 'user' });
+    getSharedDb().prepare(`UPDATE accounts SET status = 'disabled', deleted_at = 5 WHERE username = 'u-del2'`).run();
+    for (const path of ['/users/u-del2/shots/1', '/users/u-del2/img/a.png', '/users/u-del2/coffees/x/go']) {
+      const r = await go(path, { headers: { accept: 'image/avif,image/webp,*/*' } });
+      expect([r.res.status, await r.res.text(), r.resolve.mock.calls.length]).toEqual([404, "This account isn't available", 0]);
+    }
+    const html = await go('/users/u-del2/shots/1', { headers: { accept: 'text/html' } });
+    expect([html.locals.noAccount, html.resolve.mock.calls.length]).toEqual(["This account isn't available", 1]);
   });
 
   it('a held name whose holder is not active does not redirect and says unavailable', async () => {
     const id = createAccount(getSharedDb(), { username: 'u-h1', role: 'user' }).id;
     expect(renameAccount(getSharedDb(), id, 'u-h2')).toBeNull();
     getSharedDb().prepare(`UPDATE accounts SET status = 'disabled', deleted_at = 5 WHERE id = ?`).run(id);
-    const r = await go('/users/u-h1/stats');
+    const r = await go('/users/u-h1/stats', { headers: { accept: 'text/html' } });
     expect([r.locals.noAccount, r.res.headers.get('location')]).toEqual(["This account isn't available", null]);
   });
 
@@ -161,7 +172,7 @@ describe('handle: sessions', () => {
     expect([r.res.status, r.res.headers.get('location')]).toEqual([302, '/users/u-old3/stats?x=1']);
     expect((await go('/users/U-Old2', { method: 'POST' })).res.status).toBe(307);
     getSharedDb().prepare(`UPDATE accounts SET status = 'disabled' WHERE id = ?`).run(id);
-    const d = await go('/users/u-old1/stats');
+    const d = await go('/users/u-old1/stats', { headers: { accept: 'text/html' } });
     expect([d.locals.noAccount, d.res.headers.get('location')]).toEqual([expect.any(String), null]);
   });
 

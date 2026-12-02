@@ -7,7 +7,7 @@ import { viewTarget } from '../target.ts';
 export const GET: RequestHandler = ({ locals, params }) => {
   const { actor, target } = viewTarget(locals, params.username);
   const db = getSharedDb();
-  const csv = auditCsv(listAudit(db, { accountId: target.id, limit: -1 }));
+  const csv = auditCsv(listAudit(db, { accountId: target.id, limit: -1 /* ponytail: unbounded, the whole log in memory; page it if the log grows large */ }));
   logAudit(db, { actor, action: 'audit_export', detail: { scope: 'account' } });
   return new Response(csv, {
     headers: {

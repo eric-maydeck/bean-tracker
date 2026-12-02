@@ -4,9 +4,10 @@
   // The site's own words by status; a specific message (e.g. "This account isn't available") wins over the generic line.
   const GENERIC = ['not found', 'forbidden', 'internal error', 'internal server error'];
   const status = $derived(page.status);
-  const heading = $derived(status === 404 ? 'Page not found' : status === 403 ? 'Not allowed' : status >= 500 ? 'Something went wrong' : 'Something went wrong');
+  const gone = $derived(status === 404 && page.error?.message === "This account isn't available");
+  const heading = $derived(gone ? 'Account not available' : status === 404 ? 'Page not found' : status === 403 ? 'Not allowed' : status >= 500 ? 'Something went wrong' : 'Something went wrong');
   const fallback = $derived(status === 404 ? "That page doesn't exist, or it's not available." : status === 403 ? "You don't have access to this page." : 'Try again in a moment.');
-  const message = $derived(page.error?.message && !GENERIC.includes(page.error.message.toLowerCase()) ? page.error.message : fallback);
+  const message = $derived(gone ? 'This account was deleted or turned off.' : page.error?.message && !GENERIC.includes(page.error.message.toLowerCase()) ? page.error.message : fallback);
   const back = () => (history.length > 1 ? history.back() : goto('/'));
 </script>
 
@@ -22,8 +23,8 @@
 </section>
 
 <style>
-  .error-page { max-width: 32rem; margin: var(--space-6) auto; text-align: center; }
+  .error-page { max-width: 32rem; margin: var(--space-6) 0; }
   .error-page p { margin: 0 0 var(--space-4); }
-  .error-actions { display: flex; justify-content: center; gap: var(--space-2); }
+  .error-actions { display: flex; gap: var(--space-2); }
   .button { min-height: 44px; display: inline-flex; align-items: center; }
 </style>

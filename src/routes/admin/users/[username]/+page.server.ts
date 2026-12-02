@@ -51,6 +51,7 @@ export const actions: Actions = {
     const sections = SECTIONS.filter((s) => f.getAll('section').map(String).includes(s));
     if (vis !== null && (!['public', 'private'].includes(vis) || f.getAll('section').some((s) => !SECTIONS.includes(String(s) as Section))))
       return fail(400, { error: 'Could not save visibility' });
+    if (vis === 'public' && !sections.length) return fail(400, { error: 'Pick at least one section to make public, or choose Private' });
     const hasLimits = f.get('sizeLimitMb') !== null || f.get('searchCap') !== null;
     const sizeLimitMb = Number(f.get('sizeLimitMb') ?? target.sizeLimitMb);
     const searchCap = Number(f.get('searchCap') ?? target.searchCap);
