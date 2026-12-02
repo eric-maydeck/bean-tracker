@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { GearKind, GearValues } from '#lib/gear.ts';
 import { imgBase } from './db.ts';
-import { BREWER_LABEL, type BrewerType } from '../insightsUrl.ts';
+import { BREWER_LABEL } from '../insightsUrl.ts';
 import { loadBrewTypeOverrides, type ToolKind } from './brewGear.ts';
 
 export interface GearDetail {
@@ -17,13 +17,19 @@ export function getGearDetails(db: DatabaseSync): GearDetail[] {
      FROM gear_details g`
   ).all() as (Omit<GearDetail, 'values'> & { fields: string })[];
   // Brew type is per account: a brewType key in a stored card is ignored, a dripper's comes from brewer_types.
-  // (shared.db has no per-person tables; reading it gives cards without a brew type)
-  const types = db.prepare(`SELECT 1 FROM sqlite_master WHERE name = 'brewer_types'`).get() ? loadBrewTypeOverrides(db) : new Map<string, BrewerType>();
-  return rows.map(({ fields, ...r }) => {
+  const types = loadBrewTypeOverrides(db);
+  const out = rows.map(({ fields, ...r }) => {
     const { brewType: _stale, ...values } = JSON.parse(fields) as GearValues;
     const t = r.kind === 'dripper' ? types.get(r.name) : undefined;
     return { ...r, values: t ? { ...values, brewType: BREWER_LABEL[t] } : values };
   });
+  // A dripper whose only setting is Brew type has no gear_details row (an empty card is deleted): give it a bare card.
+  const have = new Set(out.filter((d) => d.kind === 'dripper').map((d) => d.name));
+  for (const [name, t] of types) if (!have.has(name)) {
+    const { u } = db.prepare(`SELECT updated_at u FROM brewer_types WHERE name = ?`).get(name) as { u: string };
+    out.push({ kind: 'dripper', name, values: { brewType: BREWER_LABEL[t] }, imageUrl: null, imageCopy: null, imageFill: null, createdAt: u, updatedAt: u });
+  }
+  return out;
 }
 
 // Upsert; nothing to store (no values, no image) removes the row. created_at is set once, updated_at on every save.

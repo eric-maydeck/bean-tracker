@@ -232,6 +232,8 @@ describe('floors and junk', () => {
     const ex = recordsTab([withGrind], BAGS, CTX).sections.find((x) => x.key === 'extremes')!.tiles;
     expect(ex.find((x) => x.key === 'grindFine:Fellow')!.detail).toBe('18g → 36.4g (1:2.0) in 28s · 3.2');
     expect(run('doseHeavy', [brew({ dose: 15 })])?.detail).toBeUndefined();
+    // the shot summary already says dose and water: no "18g to 100g" repeat on a ratio record
+    expect(run('ratioLong', [{ ...e, waterG: 100 }])?.detail).toBe('18g → 36.4g (1:2.0) in 28s');
   });
   it('most water counts an espresso yield (volumeG)', () =>
     expect(run('waterMost', [brew({ brewerType: 'espresso', volumeG: 40, yieldG: 40 })])?.value).toBe(40));

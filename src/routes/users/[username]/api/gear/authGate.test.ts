@@ -66,6 +66,15 @@ describe('POST /api/gear', () => {
     expect(n()).toBe(1);
   });
 
+  it('a dripper whose only setting is Brew type shows it on the card, and a later save from that card keeps it', async () => {
+    const card = () => getGearDetails(getDb()).find((d) => d.kind === 'dripper' && d.name === 'Solo Brewer')?.values;
+    await call({ kind: 'dripper', name: 'Solo Brewer', values: { brewType: 'Soup' }, image_url: '' });
+    expect(card()).toEqual({ brewType: 'Soup' });
+    await call({ kind: 'dripper', name: 'Solo Brewer', values: { ...card(), material: 'steel' }, image_url: '' });
+    expect(card()).toEqual({ material: 'steel', brewType: 'Soup' });
+    expect(loadBrewTypeOverrides(getDb()).get('Solo Brewer')).toBe('soup');
+  });
+
   it('Brew type is per account: the owner setting Soup leaves another account on the same brewer at espresso; blank removes it', async () => {
     const seed = () => {
       const db = getDb();

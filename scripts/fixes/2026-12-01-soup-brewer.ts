@@ -3,17 +3,21 @@
 // Brew type is per person (brewer_types in the account db). Never overwrites an existing row, so a rerun changes nothing.
 import type { DatabaseSync } from 'node:sqlite';
 import { getDb, withOwner } from '../../src/lib/server/db.ts';
-import { loadBrewTypeOverrides, loadToolKinds, readGear, setBrewerType, splitTools } from '../../src/lib/server/brewGear.ts';
+import { gearOfRow, loadBrewTypeOverrides, loadToolKinds, setBrewerType, toolColumns } from '../../src/lib/server/brewGear.ts';
 
+// Brewers are found per brew the way the readers do (gearOfRow), so the name written is the one loadFacts looks up.
+// Readings stored while the brewer resolved to espresso are deleted; the app re-reads stale rows on boot.
 export function soupBrewer(db: DatabaseSync): string[] {
   const kinds = loadToolKinds(db);
   const have = loadBrewTypeOverrides(db);
-  const brewers = new Set<string>();
-  for (const m of db.prepare(`SELECT name, (SELECT group_concat(t.name, char(31)) FROM beanconqueror_method_tools t WHERE t.method_id = m.id) AS mtools FROM beanconqueror_methods m`).all() as { name: string | null; mtools: string | null }[]) {
-    const dripper = readGear(m.name, splitTools(m.mtools), [], kinds, null).dripper;
-    if (dripper && /oxo rapid brewer|\borb\b/i.test(dripper) && !have.has(dripper)) brewers.add(dripper);
-  }
+  const rows = (db.prepare(`SELECT b.bc_uuid, m.name method, m.preparation_tools tools, ${toolColumns()}
+    FROM beanconqueror_brews b LEFT JOIN beanconqueror_methods m ON m.id = b.preparation_id`).all() as
+    { bc_uuid: string; method: string | null; tools: string | null; ticked: string | null; mtools: string | null }[])
+    .map((r) => ({ uuid: r.bc_uuid, dripper: gearOfRow(r, kinds).dripper }));
+  const brewers = new Set(rows.flatMap((r) => (r.dripper && /oxo rapid brewer|\borb\b/i.test(r.dripper) && !have.has(r.dripper) ? [r.dripper] : [])));
+  const del = db.prepare(`DELETE FROM brew_pour_readings WHERE bc_uuid = ?`);
   for (const name of brewers) setBrewerType(db, name, 'soup');
+  for (const r of rows) if (r.dripper && brewers.has(r.dripper)) del.run(r.uuid);
   return [...brewers].map((n) => `${n}: brew type Soup`);
 }
 

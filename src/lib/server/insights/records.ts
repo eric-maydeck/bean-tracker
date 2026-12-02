@@ -243,7 +243,7 @@ const brewMetric = (c: RecCtx, get: (b: BrewFact) => number | null, ok: (b: Brew
     return v !== null && v > 0 && ok(b, v) ? [{ value: v, ...brewDetail(b, detail?.(b)), holder: brewHolder(c, b) }] : [];
   });
 // A ratio's inputs: dose to water.
-const ratioIn = (b: BrewFact) => (b.dose && b.waterG ? `${g(b.dose)} to ${g(b.waterG)}` : null);
+const ratioIn = (b: BrewFact) => (b.dose && b.waterG && !shotSummary(b) ?`${g(b.dose)} to ${g(b.waterG)}` : null);
 // Rated board groups with ≥3 bags, lowest adjusted rating, vs your average (the board's bag means, weighted by
 // bagWeight: what the adjustment shrinks toward); shown as the group's raw mean vs it (spec: Eymen −2.51). The
 // group's latest brew is its date.
