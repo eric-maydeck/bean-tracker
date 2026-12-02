@@ -19,12 +19,13 @@ const CLOSED = [
 const OPEN_WRITE = [
   re('(?:coffees|on-deck|pick|subscriptions|gear|water|recipes|stats|recaps|shots)'),
   re('api/(?:coffees|gear|pick|recaps|subscriptions)'),
-  re('account/(?:profile|time|brewing)'), /^(?:\/users\/[^/]+)?\/account\/?$/,
-  /^\/view-as\/stop\/?$/, /^\/csp-report\/?$/
+  re('account/(?:time|brewing)'), /^(?:\/users\/[^/]+)?\/account\/?$/,
+  /^\/view-as\/stop\/?$/, /^\/s\/?$/, /^\/csp-report\/?$/
 ];
 // Pages whose actions are picked one by one (the page itself is open; its upload key, privacy and password actions are not).
 const OPEN_ACTIONS: [RegExp, string[]][] = [
   [re('account/bean-conqueror'), ['importBeanConqueror', 'create', 'linkBeanConqueror', 'dismissBeanConqueror', 'acceptWaterWarning', 'unacceptWaterWarning', 'undismissBeanConqueror', 'unlinkBeanConqueror']],
+  [re('account/profile'), ['displayName']], // not rename: that changes the sign-in name
   [re('setup'), ['name', 'basics', 'import', 'create', 'skip']]
 ];
 

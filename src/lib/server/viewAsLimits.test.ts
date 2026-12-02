@@ -16,13 +16,14 @@ describe('offLimits', () => {
     // the reviewer's bypasses and the other sign-in doors
     ['/login/discord', 'GET', '?intent=link'], ['/login/discord/callback', 'GET', '?code=x'], ['/signup', 'GET', ''], ['/signup', 'POST', ''],
     ['/login', 'POST', '?/login'], ['/login/mfa', 'POST', ''], ['/reset/abc', 'POST', ''], ['/invite/abc', 'POST', ''], ['/api/me', 'POST', ''],
+    ['/users/sam/account/profile', 'POST', '?/rename'], ['/users/sam/account/profile', 'POST', '?x&/rename'], ['/users/sam/account/profile', 'POST', ''],
     ['/users/sam/api/alerts/dismiss', 'POST', ''], ['/users/sam/api/alerts/mark-read', 'POST', ''], ['/users/sam/api/alerts/mark-read', 'GET', '']
   ])('blocks %s %s %s', (p, m, s) => expect(offLimits(p, m, s)).toBe(true));
 
   it.each([
     ['/users/sam/coffees', 'POST', '?/save'], ['/users/sam/coffees', 'GET', ''], ['/users/sam/coffees/abc/brew', 'POST', ''],
     ['/users/sam/gear', 'POST', '?/save'], ['/users/sam/api/gear', 'POST', ''], ['/users/sam/api/coffees/commit-batch', 'POST', ''],
-    ['/users/sam/account/time', 'POST', '?/save'], ['/users/sam/account/profile', 'POST', '?/save'], ['/users/sam/account', 'POST', '?/dismissSetup'],
+    ['/users/sam/account/time', 'POST', '?/save'], ['/users/sam/account/profile', 'POST', '?/displayName'], ['/s', 'POST', ''], ['/users/sam/account', 'POST', '?/dismissSetup'],
     ['/users/sam/account/privacy', 'GET', ''], ['/users/sam/account/data', 'GET', ''], ['/users/sam/account/data/export', 'GET', ''],
     ['/users/sam/account/bean-conqueror', 'POST', '?/linkBeanConqueror'], ['/users/sam/account/bean-conqueror', 'GET', ''],
     ['/users/sam/setup', 'POST', '?/name'], ['/users/sam/setup', 'GET', '?step=signin'],
