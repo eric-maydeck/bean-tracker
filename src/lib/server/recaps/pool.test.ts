@@ -88,6 +88,10 @@ const scoredOf = (bs: BrewFact[]) => bs.map((b) => (b.brewIndex === 1 && b.coffe
 const full = (o: Partial<YearCtx> = {}) => ctx(shelf.brews, { bags: shelf.bags, scored: scoredOf(shelf.brews), trophies, prevBrews: [], pours: { facts: pourFacts, recipes: RECIPES }, ...o } as Partial<YearCtx>);
 
 describe('total', () => {
+  it('an espresso shot with no water adds its yield to the litres', () => {
+    const shots = days('2026-03-01', 3).map((b) => ({ ...b, brewerType: 'espresso', waterG: null, volumeG: 400 }) as BrewFact);
+    expect(fact('total').run(ctx(shots))!.context).toMatch(/through 1L of water/);
+  });
   it('counts, kg, litres, peak month', () => {
     const s = fact('total').run(ctx(rich))!;
     expect(s.big).toBe('1,489');

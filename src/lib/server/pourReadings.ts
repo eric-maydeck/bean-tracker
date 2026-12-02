@@ -47,18 +47,20 @@ const espressoOf = (db: DatabaseSync) => {
 
 function store(db: DatabaseSync, r: Row, isEspresso: (r: Row) => boolean): void {
   let x: PourReading | null = null;
-  if (!isEspresso(r)) try {
-    const w = JSON.parse(r.weights);
-    if (!Array.isArray(w)) throw new Error('weights is not an array');
-    const c = expandFlow({ v: 1, stepMs: 50, w });
-    const secs = r.brew_time == null || r.brew_time.trim() === '' ? NaN : Number(r.brew_time);
-    x = readPours(c.t, c.g, {
-      waterG: r.water_g,
-      doseG: r.dose_g,
-      brewTimeS: Number.isFinite(secs) ? secs : null
-    });
-  } catch (err) {
-    console.warn(`pour readings: could not read ${r.bc_uuid}: ${err instanceof Error ? err.message : err}`);
+  if (!isEspresso(r)) {
+    try {
+      const w = JSON.parse(r.weights);
+      if (!Array.isArray(w)) throw new Error('weights is not an array');
+      const c = expandFlow({ v: 1, stepMs: 50, w });
+      const secs = r.brew_time == null || r.brew_time.trim() === '' ? NaN : Number(r.brew_time);
+      x = readPours(c.t, c.g, {
+        waterG: r.water_g,
+        doseG: r.dose_g,
+        brewTimeS: Number.isFinite(secs) ? secs : null
+      });
+    } catch (err) {
+      console.warn(`pour readings: could not read ${r.bc_uuid}: ${err instanceof Error ? err.message : err}`);
+    }
   }
   const head = [r.bc_uuid, DETECTOR_VERSION, r.uploaded_at, r.water_g, r.dose_g, r.brew_time];
   const now = new Date().toISOString();
@@ -133,7 +135,7 @@ export function queueReadings(db: DatabaseSync): Promise<number> {
 export function rereadBrewer(db: DatabaseSync, name: string): Promise<number> {
   const kinds = loadToolKinds(db);
   const rows = db.prepare(`SELECT b.bc_uuid, m.name method, m.preparation_tools tools, ${toolColumns()}
-    FROM beanconqueror_brews b LEFT JOIN beanconqueror_methods m ON m.id = b.preparation_id`).all() as unknown as Row[];
+    FROM beanconqueror_brews b LEFT JOIN beanconqueror_methods m ON m.id = b.preparation_id`).all() as Pick<Row, 'bc_uuid' | 'method' | 'tools' | 'ticked' | 'mtools'>[];
   const del = db.prepare(`DELETE FROM brew_pour_readings WHERE bc_uuid = ?`);
   // ponytail: matched by dripper name in JS (gear has no SQL form); fine at one account's brew count
   for (const r of rows) if (gearOfRow(r, kinds).dripper === name) del.run(r.bc_uuid);

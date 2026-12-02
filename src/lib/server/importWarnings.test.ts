@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { createDb } from './db';
 import { importBeanConquerorData } from './beanconqueror';
 import { saveGearDetails } from './gearDetails';
+import { setBrewerType } from './brewGear';
 import { acceptWaterWarning, importWarnings, unacceptWaterWarning, waterWarnings } from './importWarnings';
 
 const db = createDb(':memory:');
@@ -122,7 +123,7 @@ describe('importWarnings', () => {
     });
 
     it('a brewer overridden to Soup skips No filter, and Two filters ticked; a pour-over still warns', () => {
-      clear(); saveGearDetails(db, { kind: 'dripper', name: 'Soupy', values: { brewType: 'Soup' }, imageUrl: null });
+      clear(); setBrewerType(db, 'Soupy', 'soup');
       tooled('Soupy', ['Cafec Abaca', 'Cafec T-90'], [0, 1]); tooled('Soupy', ['Cafec Abaca'], []);
       expect(importWarnings(db)).toEqual([]);
       tooled('V60', ['Cafec Abaca', 'Cafec T-90'], [0, 1]);
@@ -130,7 +131,7 @@ describe('importWarnings', () => {
     });
 
     it('raises nothing for an old-shape method name, a soup brewer, or T-90 beside TH-3', () => {
-      clear(); saveGearDetails(db, { kind: 'dripper', name: 'OXO Rapid Brewer', values: { brewType: 'Soup' }, imageUrl: null });
+      clear(); setBrewerType(db, 'OXO Rapid Brewer', 'soup');
       tooled('V60 - Cafec Abaca', [], []); tooled('OXO Rapid Brewer', [], [], 'ESPRESSO'); tooled('Orea', ['Cafec T-90', 'Cafec TH-3'], [0]);
       tooled('Orea', ['Cafec T-90', 'Cafec TH-3'], [1]);
       expect(importWarnings(db)).toEqual([]);
