@@ -7,3 +7,5 @@ export const PASSWORD_RULES: { text: string; fix: string; test: (pw: string) => 
   { text: 'A number', fix: 'Add a number', test: (pw) => /\p{N}/u.test(pw) },
   { text: 'A symbol', fix: 'Add a symbol', test: (pw) => /[^\p{L}\p{N}]/u.test(pw) }
 ];
+/** The server-only strength rule's checklist label; the server's refusal starts with it (`Hard to guess: <reason>`). */
+export const GUESS_RULE = 'Hard to guess';

@@ -211,7 +211,7 @@ test('account pages: the setup banner on a subpage, Dismiss in place, and the pa
   await page.locator('#sec-new').fill('Password1234!');
   await page.locator('#sec-confirm').fill('Password1234!');
   await page.getByRole('button', { name: 'Change password' }).last().click();
-  await expect(page.locator('.pw-error')).toContainText('Pick a stronger password');
+  await expect(page.locator('.pw-error')).toContainText('Hard to guess');
   await checkLayout(page);
   await page.locator('#sec-new').fill('Password1234!x');
   await expect(page.locator('.pw-error')).toHaveCount(0);

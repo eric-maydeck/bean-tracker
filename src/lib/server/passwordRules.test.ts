@@ -8,7 +8,7 @@ describe('checkPassword', () => {
     expect(await checkPassword('Short1!', who)).toBe('Use at least 12 characters');
   });
   it.each(['Password1234!', 'Qwertyuiop12!', 'Password-Password-1'])('rejects the weak %s', async (pw) => {
-    expect(await checkPassword(pw, who)).toMatch(/^Pick a stronger password/);
+    expect(await checkPassword(pw, who)).toMatch(/^Hard to guess/);
   });
   it('names the first missing composition rule', async () => {
     expect(await checkPassword('lowercase-only-1!', who)).toBe('Add an uppercase letter');

@@ -1,4 +1,4 @@
-import { PASSWORD_RULES } from '../passwordRules.ts';
+import { GUESS_RULE, PASSWORD_RULES } from '../passwordRules.ts';
 
 export { MIN_PASSWORD } from '../passwordRules.ts';
 
@@ -25,5 +25,5 @@ export async function checkPassword(pw: string, inputs: { username?: string | nu
   const r = (await load()).check(pw, own);
   if (r.score >= 3) return null;
   const hint = r.feedback.warning || r.feedback.suggestions[0];
-  return hint ? `Pick a stronger password: ${hint}` : 'Pick a stronger password';
+  return hint ? `${GUESS_RULE}: ${hint}` : GUESS_RULE;
 }

@@ -73,7 +73,7 @@ A new account gets a six-step setup: **Sign in** (link Discord or set a password
 - not your username or name
 - hard to guess (no common words or patterns)
 
-A checklist under the field lists the rules and ticks them off as you type; the last one is checked when you save, and a reason shows under the checklist if the password is refused. If your older password misses these rules, you are asked to change it the next time you sign in.
+A checklist under the field lists the rules and ticks them off as you type; "Hard to guess" is checked when you save, and if the password is refused the reason shows under that line. If your older password misses these rules, you are asked to change it the next time you sign in.
 
 ## Your data
 
