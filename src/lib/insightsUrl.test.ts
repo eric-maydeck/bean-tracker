@@ -966,6 +966,9 @@ describe('brewer labels', () => {
     expect(brewerListLabel(['espresso', 'batch'])).toBe('Machine');
     expect(brewerListLabel(['soup', 'other'])).toBe('Brewer');
     expect(brewerListLabel(['pourover', 'espresso'])).toBe('Brewer');
+  });
+});
+
 describe('withoutCostView', () => {
   it('falls tab=spend, spend/ppg ranks and the Spend chart params back to the defaults, keeping the rest', () => {
     expect(withoutCostView({ tab: 'spend', spendView: 'ppg', spendSeries: 'all', rcSort: 'ppg', rcDir: 'asc', rcTop: '20', range: '3m' } as never)).toEqual({ range: '3m' });

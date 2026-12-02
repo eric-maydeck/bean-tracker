@@ -975,7 +975,7 @@
     {#snippet tiles()}{@render panel('Spending', SPEND, data.spend!.tiles, data.spend!.deltas)}{/snippet}
   </Spend>
 {:else}
-  {@render panel('Totals', lean(TOTALS), data.tiles, data.deltas, ['Spend', 'Bags finished'])}
+  {@render panel('Totals', lean(TOTALS), data.tiles, data.deltas, data.hideCosts ? ['Bags finished'] : ['Spend', 'Bags finished'])}
   {@render panel('Averages', lean(AVERAGES), data.tiles, data.deltas)}
   {@render panel('Consumption', CONSUMPTION, data.consumption, data.consumptionDeltas, ['Time to clear'])}
   {@render panel('Right now', RIGHT_NOW, data.rightNow, data.rightNowDeltas, [])}
