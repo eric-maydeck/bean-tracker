@@ -49,4 +49,18 @@ describe('POST /api/gear', () => {
     expect((await call({ ...ok, toolKind: 'accessory' })).status).toBe(200);
     expect(getGearDetails(getDb()).map((d) => [d.kind, d.name])).toEqual([['accessory', 'Switch base']]);
   });
+
+  it('a changed Brew type on a dripper clears its readings; an unchanged one keeps them', async () => {
+    const db = getDb();
+    db.prepare(`INSERT INTO beanconqueror_methods (id, name, preparation_style, imported_at) VALUES ('m1', 'Kalita', 'POUR_OVER', 'x')`).run();
+    db.prepare(`INSERT INTO beanconqueror_brews (bc_created_at, bc_uuid, preparation_id, imported_at) VALUES ('2026-01-01T00:00:00Z', 'u1', 'm1', 'x')`).run();
+    db.prepare(`INSERT INTO brew_pour_readings (bc_uuid, detector_version, flow_uploaded_at, pattern, pour_count, bloom_count, swirl_count, low_confidence, immersion, reading, read_at) VALUES ('u1', 1, 'x', '', 0, 0, 0, 0, 0, '{}', 'x')`).run();
+    const n = () => (db.prepare(`SELECT COUNT(*) n FROM brew_pour_readings`).get() as { n: number }).n;
+    const save = (brewType: string) => call({ kind: 'dripper', name: 'Kalita', values: { brewType }, image_url: '' });
+    await save('Pour-over'); // set from nothing: a change
+    expect(n()).toBe(0);
+    db.prepare(`INSERT INTO brew_pour_readings (bc_uuid, detector_version, flow_uploaded_at, pattern, pour_count, bloom_count, swirl_count, low_confidence, immersion, reading, read_at) VALUES ('u1', 1, 'x', '', 0, 0, 0, 0, 0, '{}', 'x')`).run();
+    await save('Pour-over');
+    expect(n()).toBe(1);
+  });
 });
