@@ -183,6 +183,13 @@ CREATE TABLE IF NOT EXISTS beanconqueror_brew_tools (
   PRIMARY KEY (brew_uuid, tool_uuid)
 );
 
+-- Brew type this account set on a dripper (a BrewerType key); per person, never shared.
+CREATE TABLE IF NOT EXISTS brewer_types (
+  name TEXT PRIMARY KEY,
+  type TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
 -- Gear kind of a tool name as read (suffix stripped, trimmed).
 CREATE TABLE IF NOT EXISTS tool_kinds (
   name TEXT PRIMARY KEY,

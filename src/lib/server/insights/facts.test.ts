@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { setBrewingZone } from '#lib/localDate.ts';
 import { parseMethod, normalizeRoastLevel, restDays, costPerBrew, seconds, loadFacts, rpmOf, brewerType, grindKey, grindValue, waitBucket, windowState } from './facts';
 import { createDb } from '#lib/server/db.ts';
+import { setBrewerType } from '#lib/server/brewGear.ts';
 import { createCoffee } from '#lib/server/coffees.ts';
 import { createSubscription } from '#lib/server/subscriptions.ts';
 
@@ -117,11 +118,18 @@ describe('brew type from gear details', () => {
     expect(b).toMatchObject({ yieldG: null, ratio: null });
   });
   it('a dripper override applies to every method on that dripper', () => {
-    const { db, now } = espressoDb();
-    db.prepare(`INSERT INTO main.gear_details (kind, name, fields, created_at, updated_at) VALUES ('dripper', 'OXO Rapid Brewer', ?, ?, ?)`).run('{"brewType":"Soup"}', now, now);
+    const { db } = espressoDb();
+    setBrewerType(db, 'OXO Rapid Brewer', 'soup');
     const brews = loadFacts(db).brews;
     expect(brews.map((b) => b.brewerType)).toEqual(['soup', 'soup', 'soup', 'soup', 'soup']);
     expect(brews.map((b) => b.ratio)).toEqual([36.4 / 18, null, 5, 4, 220 / 15]);
+  });
+  it('a brewType key left in a gear_details card has no effect', () => {
+    const { db, now } = espressoDb();
+    const before = loadFacts(db).brews.map((b) => b.brewerType);
+    db.prepare(`INSERT INTO main.gear_details (kind, name, fields, created_at, updated_at) VALUES ('dripper', 'OXO Rapid Brewer', ?, ?, ?)`).run('{"brewType":"Soup"}', now, now);
+    expect(loadFacts(db).brews.map((b) => b.brewerType)).toEqual(before);
+    expect(before).not.toContain('soup');
   });
   it('pour-over keeps water / dose, volume = water, bloom kept', () => {
     const { db } = espressoDb();

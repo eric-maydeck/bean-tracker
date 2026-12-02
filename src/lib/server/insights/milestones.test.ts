@@ -267,6 +267,10 @@ describe('milestonesTab', () => {
     // Brews rated 9+ follows Current/All: January's nines predate the Current scale.
     expect(milestonesTab(daily(3, { rating: 9 }), bags, ctx({ ratings: 'current' })).totals.find((t) => t.key === 'nines')!.value).toBe(0);
   });
+  it('totals: an espresso shot with no water counts its yield in Water poured', () => {
+    const tab = milestonesTab(daily(2, { brewerType: 'espresso', waterG: null, yieldG: 40, volumeG: 40 }), [], ctx());
+    expect(tab.totals.find((t) => t.key === 'waterL')!.value).toBe(0.1);
+  });
   it('next up kg brewed is rounded to one decimal', () => {
     const tab = milestonesTab(daily(3, { dose: 18.37 }), BAGS, ctx());
     expect(tab.nextUp.find((n) => n.key === 'kgBrewed')!.value).toBe(0.1);

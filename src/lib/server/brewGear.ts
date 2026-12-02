@@ -48,13 +48,21 @@ export function readGear(method: string | null, methodTools: string[], ticked: s
 export const gearOfRow = (r: { method: string | null; tools: string | null; ticked: string | null; mtools: string | null }, kinds: Map<string, ToolKind>) =>
   readGear(r.method, splitTools(r.mtools), splitTools(r.ticked), kinds, r.tools);
 
-// Dripper name -> the brew type set on its gear card (stored as the label). The unqualified table: the account row wins over shared.
+// Dripper name -> the brew type this account set on it (brewer_types, per person; never gear_details).
 export function loadBrewTypeOverrides(db: DatabaseSync): Map<string, BrewerType> {
   const out = new Map<string, BrewerType>();
-  for (const r of db.prepare(`SELECT name, fields FROM gear_details WHERE kind = 'dripper'`).all() as { name: string; fields: string }[]) {
-    const label = (JSON.parse(r.fields || '{}') as { brewType?: unknown }).brewType;
-    const type = BREWER_TYPES.find((t) => BREWER_LABEL[t] === label);
+  for (const r of db.prepare(`SELECT name, type FROM brewer_types`).all() as { name: string; type: string }[]) {
+    const type = BREWER_TYPES.find((t) => t === r.type);
     if (type) out.set(r.name, type);
   }
   return out;
 }
+
+// Upsert a brewer's type; null removes it (follow BQ).
+export function setBrewerType(db: DatabaseSync, name: string, type: BrewerType | null, now = new Date()): void {
+  if (!type) db.prepare(`DELETE FROM brewer_types WHERE name = ?`).run(name);
+  else db.prepare(`INSERT INTO brewer_types (name, type, updated_at) VALUES (?, ?, ?)
+    ON CONFLICT(name) DO UPDATE SET type = excluded.type, updated_at = excluded.updated_at`).run(name, type, now.toISOString());
+}
+
+export const brewTypeOfLabel = (label: unknown): BrewerType | null => BREWER_TYPES.find((t) => BREWER_LABEL[t] === label) ?? null;

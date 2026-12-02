@@ -33,6 +33,7 @@ describe('createDb', () => {
       'brew_now_marks',
       'brew_pour_readings',
       'brew_recipe_matches',
+      'brewer_types',
       'coffees',
       'dismissed_structures',
       'gear_details',
