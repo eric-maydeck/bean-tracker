@@ -8,7 +8,7 @@ const TRUST_MS = 30 * 24 * 3600 * 1000;
 
 // Preview-only: scripts/preview.sh sets PREVIEW_SKIP_MFA=<username> so review rounds sign in without a code (--mfa keeps it).
 // import.meta.env.DEV is false in a production build, so this can never apply on the deployed site.
-const previewSkip = (a: Account): boolean => import.meta.env.DEV && !!process.env.PREVIEW_SKIP_MFA && process.env.PREVIEW_SKIP_MFA === a.username;
+export const previewSkip = (a: Account): boolean => import.meta.env.DEV && !!process.env.PREVIEW_SKIP_MFA && process.env.PREVIEW_SKIP_MFA === a.username;
 
 /** The one place that decides whether sign-in asks for a code. */
 export const needsCode = (a: Account): boolean => !!a.totpSecret && !previewSkip(a);

@@ -5,6 +5,8 @@ import { getSharedDb, signupMode } from '#lib/server/sharedDb.ts';
 import type { Account } from '#lib/server/accounts.ts';
 import { attemptLogin, resolveClientIp } from '#lib/server/loginRateLimit.ts';
 import { endSession, passwordSignIn } from '#lib/server/sessions.ts';
+import { checkPassword } from '#lib/server/passwordRules.ts';
+import { previewSkip } from '#lib/server/mfa.ts';
 import { completeSignIn } from '#lib/server/signIn.ts';
 
 export const load: PageServerLoad = ({ url }) => ({
@@ -30,7 +32,10 @@ export const actions: Actions = {
         ? fail(429, { error: 'Too many attempts. Try again later.' })
         : fail(400, { error: 'Incorrect username or password' });
     }
-    completeSignIn(event, found.account!, 'password', {
+    const account = found.account!;
+    const weak = !previewSkip(account) && (await checkPassword(password, { username: account.username, name: account.displayName })) !== null;
+    completeSignIn(event, account, 'password', {
+      weak,
       remember: formData.get('remember') != null,
       redirectTo: String(formData.get('redirectTo') ?? '')
     });

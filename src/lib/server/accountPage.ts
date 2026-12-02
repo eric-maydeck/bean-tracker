@@ -2,9 +2,10 @@ import { error, fail, redirect, type RequestEvent } from '@sveltejs/kit';
 import { getAccount } from './accounts.ts';
 import { getSharedDb } from './sharedDb.ts';
 import { getDb, InvalidTimeZoneError, InvalidSettingError } from './db.ts';
+import { checkPassword } from './passwordRules.ts';
 import { hashPassword, requireOwner, verifyPassword } from './auth.ts';
 import { attemptLogin, resolveClientIp } from './loginRateLimit.ts';
-import { isRecentSignIn } from './sessions.ts';
+import { deleteSessions, isRecentSignIn } from './sessions.ts';
 import { updateAccount } from './accounts.ts';
 
 /** The guard every account subpage's load runs: signed out goes to sign-in (and back), another account's page is a 403. */
@@ -34,7 +35,6 @@ export async function saveSetting({ request, locals }: RequestEvent, name: strin
   return { settingSaved: true as const };
 }
 
-const MIN_PASSWORD = 12;
 export const REAUTH_MESSAGE = 'For your security, sign in again to do this.';
 
 /** Set or change the signed-in account's password (Sign-in and security, and the setup wizard's sign-in step). Failures are { sec: message }. */
@@ -47,10 +47,13 @@ export async function setPasswordAction({ request, locals, getClientAddress }: R
     const r = await attemptLogin(resolveClientIp(request, getClientAddress), () => verifyPassword(current, a.passwordHash!));
     if (!r.ok) return r.reason === 'locked' ? fail(429, { sec: 'Too many attempts. Try again later.' }) : bad('Current password is wrong');
   } else if (!isRecentSignIn(getSharedDb(), locals.sessionId)) return bad(REAUTH_MESSAGE);
-  if (password.length < MIN_PASSWORD) return bad(`Use at least ${MIN_PASSWORD} characters`);
+  const weak = await checkPassword(password, { username: a.username, name: a.displayName });
+  if (weak) return fail(400, { pwError: weak });
   if (password !== confirm) return bad('The two passwords differ');
   const db = getSharedDb();
   updateAccount(db, a.id, { passwordHash: hashPassword(password) });
-  db.prepare(`DELETE FROM sessions WHERE account_id = ? AND id IS NOT ?`).run(a.id, locals.sessionId);
+  deleteSessions(db, 'account_id = ? AND id IS NOT ?', [a.id, locals.sessionId ?? -1], 'signed_out');
+  db.prepare(`UPDATE sessions SET needs_password_change = 0 WHERE id = ?`).run(locals.sessionId);
+  locals.needsPasswordChange = false;
   return { secDone: 'Password saved' };
 }

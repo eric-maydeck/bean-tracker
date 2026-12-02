@@ -36,7 +36,7 @@ export function deleteSessions(db: DatabaseSync, where: string, args: (string | 
   db.prepare(`DELETE FROM sessions WHERE ${where}`).run(...args);
 }
 
-export function startSession(event: RequestEvent, accountId: number, method: Method, remember: boolean): void {
+export function startSession(event: RequestEvent, accountId: number, method: Method, remember: boolean, needsPasswordChange = false): void {
   const db = getSharedDb();
   const old = event.cookies.get(SESSION_COOKIE_NAME);
   const stamp = Date.now();
@@ -47,11 +47,12 @@ export function startSession(event: RequestEvent, accountId: number, method: Met
   const ttl = remember ? REMEMBERED_SESSION_DURATION_MS : SESSION_DURATION_MS;
   const now = Date.now();
   db.prepare(
-    `INSERT INTO sessions (token_hash, account_id, created_at, expires_at, last_seen_at, method, ip, location, user_agent, needs_totp_setup) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    `INSERT INTO sessions (token_hash, account_id, created_at, expires_at, last_seen_at, method, ip, location, user_agent, needs_totp_setup, needs_password_change) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(
     hash, accountId, now, now + ttl, now, method,
     resolveClientIp(event.request, event.getClientAddress), locationFrom(event.request.headers), event.request.headers.get('user-agent'),
-    mustSetUpTotp(getAccount(db, accountId)!, method) ? 1 : 0
+    mustSetUpTotp(getAccount(db, accountId)!, method) ? 1 : 0,
+    needsPasswordChange ? 1 : 0
   );
   db.prepare(`UPDATE accounts SET last_active_at = ? WHERE id = ?`).run(now, accountId);
   event.cookies.set(SESSION_COOKIE_NAME, token, { ...cookieOpts, httpOnly: true, sameSite: 'lax', maxAge: ttl / 1000 });
@@ -59,12 +60,12 @@ export function startSession(event: RequestEvent, accountId: number, method: Met
 
 export function resolveSession(
   db: DatabaseSync, token: string, seen?: { ip: string; location: string | null }
-): { account: SessionAccount; sessionId: number; needsTotpSetup: boolean; actingAs: number | null } | null {
+): { account: SessionAccount; sessionId: number; needsTotpSetup: boolean; needsPasswordChange: boolean; actingAs: number | null } | null {
   const r = db.prepare(
-    `SELECT s.id, s.needs_totp_setup, s.acting_as, s.expires_at, s.last_seen_at, a.id AS aid, a.username, a.display_name, a.role, a.status
+    `SELECT s.id, s.needs_totp_setup, s.needs_password_change, s.acting_as, s.expires_at, s.last_seen_at, a.id AS aid, a.username, a.display_name, a.role, a.status
      FROM sessions s JOIN accounts a ON a.id = s.account_id WHERE s.token_hash = ?`
   ).get(hashToken(token)) as
-    | { id: number; needs_totp_setup: number; acting_as: number | null; expires_at: number; last_seen_at: number; aid: number; username: string; display_name: string | null; role: Role; status: string }
+    | { id: number; needs_totp_setup: number; needs_password_change: number; acting_as: number | null; expires_at: number; last_seen_at: number; aid: number; username: string; display_name: string | null; role: Role; status: string }
     | undefined;
   if (!r) return null;
   const now = Date.now();
@@ -85,7 +86,7 @@ export function resolveSession(
       // read-only or busy: the touch is best effort
     }
   }
-  return { account: { id: r.aid, username: r.username, displayName: r.display_name, role: r.role }, sessionId: r.id, needsTotpSetup: !!r.needs_totp_setup, actingAs: r.acting_as };
+  return { account: { id: r.aid, username: r.username, displayName: r.display_name, role: r.role }, sessionId: r.id, needsTotpSetup: !!r.needs_totp_setup, needsPasswordChange: !!r.needs_password_change, actingAs: r.acting_as };
 }
 
 /** True when this session was created within RECENT_AUTH_MS (a fresh sign-in). */

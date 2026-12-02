@@ -85,6 +85,7 @@ export const handle: Handle = async ({ event, resolve }) => {
   event.locals.actingAdmin = viewed ? session!.account : null;
   event.locals.sessionId = session?.sessionId ?? null;
   event.locals.needsTotpSetup = session?.needsTotpSetup ?? false;
+  event.locals.needsPasswordChange = session?.needsPasswordChange ?? false;
   event.locals.target = null;
   event.locals.canEdit = false;
   event.locals.canSeePrivate = false;
@@ -106,6 +107,20 @@ export const handle: Handle = async ({ event, resolve }) => {
       if (pathname.startsWith('/api/') || pathname.includes('/api/')) return secured(Response.json({ message: 'Set up two-step sign-in first' }, { status: 403 }));
       if (event.request.method === 'GET') return secured(new Response(null, { status: 303, headers: { location: pathname === `${R.account}/security/totp` ? totp + search : totp } })); // the old path keeps ?next=
       return secured(new Response('Set up two-step sign-in first', { status: 403 }));
+    }
+  }
+  if (event.locals.needsPasswordChange && !event.locals.needsTotpSetup) {
+    const { search } = event.url;
+    const sec = `/users/${session!.account.username}/account/security`;
+    const method = event.request.method;
+    const allowed =
+      ((pathname === sec || pathname === `${sec}/__data.json`) && (READ.includes(method) || (method === 'POST' && search === '?/setPassword'))) ||
+      pathname.startsWith('/_app/') ||
+      (pathname === '/login' && method === 'POST' && search === '?/logout');
+    if (!allowed) {
+      if (pathname.startsWith('/api/') || pathname.includes('/api/')) return secured(Response.json({ message: 'Change your password first' }, { status: 403 }));
+      if (method === 'GET') return secured(new Response(null, { status: 303, headers: { location: sec } }));
+      return secured(new Response('Change your password first', { status: 403 }));
     }
   }
   const shared = getSharedDb();

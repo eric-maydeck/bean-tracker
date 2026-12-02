@@ -20,6 +20,7 @@ export const load: PageServerLoad = ({ locals, url, params }) => {
   const d = url.searchParams.get('discord');
   return {
     security: {
+      needsPasswordChange: locals.needsPasswordChange,
       username: a.username, role: a.role, hasPassword: !!a.passwordHash, discordLinked: !!a.discordId, discordConfigured: discordConfigured(),
       discord: d === 'linked' || d === 'taken' || d === 'failed' || d === 'reauth' ? (d as 'linked' | 'taken' | 'failed' | 'reauth') : null,
       totpOn: !!a.totpSecret, canTurnOffTotp: canTurnOffTotp(a),

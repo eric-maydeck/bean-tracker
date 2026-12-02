@@ -100,7 +100,10 @@ export const actions: Actions = {
   password: async (e) => {
     guard(e);
     const r = await setPasswordAction(e);
-    if (isActionFailure(r)) return fail(r.status, { error: (r.data as unknown as { sec: string }).sec });
+    if (isActionFailure(r)) {
+      const d = r.data as unknown as { sec?: string; pwError?: string };
+      return fail(r.status, d.pwError ? { pwError: d.pwError } : { error: d.sec });
+    }
     return { passwordSet: true as const };
   },
   // Step 2 again: the same rules as /signup; the first name is not held or rate-limited.
