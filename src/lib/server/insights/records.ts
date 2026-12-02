@@ -1,6 +1,6 @@
 import { R } from '#lib/paths.ts';
 import { usd } from '#lib/money.ts';
-import { BREWER_TYPES, type Avg, type Board, type BrewerType, type Ratings } from '#lib/insightsUrl.ts';
+import { BREWER_TYPES, brewerListLabel, type Avg, type Board, type BrewerType, type Ratings } from '#lib/insightsUrl.ts';
 import { shotSummary } from '#lib/shotSummary.ts';
 import { grindValue, restDays, type BrewFact, type BagFact } from './facts';
 import { BREW_KEY, boardBrews, leaderboard } from './leaderboards';
@@ -353,7 +353,7 @@ export const RECORDS: RecordDef[] = [
   volume('gearTour', 'Most brewers used on one bag', 'max', 'count', (c) =>
     [...bagStats(c.brews, c.ratings).values()].map((s) => ({
       value: distinct(s.brews.map((b) => b.brewer)),
-      detail: [plural(distinct(s.brews.map((b) => b.dripper)), 'dripper'), plural(distinct(s.brews.map((b) => b.water)), 'water')]
+      detail: [plural(distinct(s.brews.map((b) => b.dripper)), brewerListLabel(s.brews.filter((b) => b.dripper).map((b) => b.brewerType)).toLowerCase()), plural(distinct(s.brews.map((b) => b.water)), 'water')]
         .filter((x) => !x.startsWith('0 ')).join(' · '),
       holder: bagHolder(c.bags, s.coffeeId, s.last)
     }))),

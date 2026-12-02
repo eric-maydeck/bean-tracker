@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { setBrewingZone } from '#lib/localDate.ts';
-import { parseMethod, normalizeRoastLevel, restDays, costPerBrew, seconds, loadFacts, rpmOf, brewerType, grindKey, grindValue, waitBucket, windowState } from './facts';
+import { parseMethod, normalizeRoastLevel, restDays, costPerBrew, seconds, loadFacts, rpmOf, brewerType, accountBrewerWords, brewerWords, grindKey, grindValue, waitBucket, windowState } from './facts';
 import { createDb } from '#lib/server/db.ts';
 import { setBrewerType } from '#lib/server/brewGear.ts';
 import { createCoffee } from '#lib/server/coffees.ts';
@@ -205,6 +205,19 @@ describe('loadFacts', () => {
     brew.run('2026-07-02T15:00:00.000Z', null, null, null, null, null, 14, 7, null, null, null, null, null, now);
     return { db, coffeeId };
   }
+
+  it('accountBrewerWords agrees with brewerWords over the full facts (ticked tool, override, no method)', () => {
+    const { db } = seed();
+    db.exec(`INSERT INTO beanconqueror_methods (id, name, preparation_style, imported_at) VALUES ('m9', 'Harbor Twin', 'ESPRESSO', 'x');
+      INSERT INTO beanconqueror_method_tools (uuid, method_id, name) VALUES ('t9', 'm9', 'Cafec Abaca');
+      INSERT INTO beanconqueror_brews (bc_created_at, bc_uuid, preparation_id, imported_at) VALUES ('2026-08-01T08:00:01.000Z', 'u9', 'm9', 'x');
+      INSERT INTO beanconqueror_brew_tools (brew_uuid, tool_uuid) VALUES ('u9', 't9')`);
+    setBrewerType(db, 'CT62', 'batch');
+    const words = accountBrewerWords(db);
+    expect(words).toEqual(brewerWords(loadFacts(db).brews));
+    expect(words.byName).toMatchObject({ CT62: 'Machine' });
+    expect(words.label).toBe('Machine');
+  });
 
   it('a blank distilled or RO water is a zero profile; a blank other water stays as entered (#198)', () => {
     const { db } = seed();
