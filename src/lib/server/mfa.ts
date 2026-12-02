@@ -5,12 +5,16 @@ import { base32Decode, base32Encode, decryptSecret, encryptSecret, matchStep } f
 
 const TRUST_MS = 30 * 24 * 3600 * 1000;
 
+// Preview-only: scripts/preview.sh sets PREVIEW_SKIP_MFA=<username> so review rounds sign in without a code (--mfa keeps it).
+// import.meta.env.DEV is false in a production build, so this can never apply on the deployed site.
+const previewSkip = (a: Account): boolean => import.meta.env.DEV && !!process.env.PREVIEW_SKIP_MFA && process.env.PREVIEW_SKIP_MFA === a.username;
+
 /** The one place that decides whether sign-in asks for a code. */
-export const needsCode = (a: Account): boolean => !!a.totpSecret;
+export const needsCode = (a: Account): boolean => !!a.totpSecret && !previewSkip(a);
 
 // Discord sign-in skips the forced setup on purpose: the spec requires owner and admins to have Discord linked or TOTP on, and trusts Discord's own sign-in.
 export const mustSetUpTotp = (a: Account, method: 'password' | 'discord' | 'reset' | 'invite'): boolean =>
-  a.role !== 'user' && !a.totpSecret && method !== 'discord';
+  a.role !== 'user' && !a.totpSecret && method !== 'discord' && !previewSkip(a);
 
 export const canTurnOffTotp = (a: Account): boolean => a.role === 'user' || a.passwordHash === null;
 
