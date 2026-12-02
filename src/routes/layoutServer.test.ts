@@ -39,6 +39,11 @@ describe('root layout load: signedIn', () => {
     const admin = async (role: string | null) => ((await run({ canEdit: false, account: role && { id: 2, username: 'u', role } })) as unknown as { isAdmin: boolean }).isAdmin;
     expect([await admin('owner'), await admin('admin'), await admin('user'), await admin(null)]).toEqual([true, true, false, false]);
   });
+  it('viewingAs names the viewed account only while an admin is acting as it', async () => {
+    const acct = { id: 2, username: 'sam', displayName: 'Sam S', role: 'user' };
+    expect(await run({ canEdit: false, account: acct, actingAdmin: { id: 1, username: 'boss', role: 'owner' } })).toMatchObject({ viewingAs: { name: 'Sam S', username: 'sam' } });
+    expect(await run({ canEdit: false, account: acct, actingAdmin: null })).toMatchObject({ viewingAs: null });
+  });
   it('signed out is not signedIn', async () => expect(await run({ canEdit: false, account: null })).toMatchObject({ signedIn: false }));
 });
 

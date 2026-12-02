@@ -82,6 +82,8 @@
     {/if}
     {#if data.hasPassword}
       <p>Password set</p>
+    {:else if page.data.viewingAs}
+      <p class="text-muted">Not available while viewing as someone.</p>
     {:else}
       <form method="POST" action="?/password" use:enhance>
         <h3 class="stat-label">Set a password</h3>

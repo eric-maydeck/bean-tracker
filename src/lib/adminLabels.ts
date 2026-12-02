@@ -13,6 +13,7 @@ const DETAIL_KEY: Record<string, string> = {
 };
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const detailValue = (k: string, v: unknown): string =>
+  typeof v === 'boolean' ? (v ? 'Yes' : 'No') :
   Array.isArray(v) ? v.map((x) => String(x).replaceAll('_', ' ')).join(', ')
   : typeof v === 'string' && k !== 'host' ? cap(v.replaceAll('_', ' '))
   : String(v);

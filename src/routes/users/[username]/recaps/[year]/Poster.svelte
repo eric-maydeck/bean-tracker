@@ -35,7 +35,7 @@
 </section>
 
 <style>
-  .poster { min-height: 100dvh; scroll-snap-align: start; scroll-snap-stop: always; container-type: inline-size; }
+  .poster { min-height: calc(100dvh - var(--viewas-h, 0px)); scroll-snap-align: start; scroll-snap-stop: always; container-type: inline-size; }
   .page { max-width: 1240px; margin: 0 auto; padding: 84px 16px 48px; }
   header { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px 24px; margin-bottom: 20px; }
   h2 { font-family: var(--font-display); font-size: clamp(2.6rem, min(9vw, 16vh), 5.5rem); line-height: 0.9; letter-spacing: -0.035em; margin: 0; }

@@ -101,7 +101,7 @@
 </div>
 
 <style>
-  .recap-reel { position: fixed; inset: 0; height: 100dvh; overflow-y: auto; scroll-snap-type: y mandatory; scroll-behavior: smooth; overscroll-behavior: contain; scrollbar-width: none; background: var(--color-bg); color: var(--color-text); }
+  .recap-reel { position: fixed; inset: var(--viewas-h, 0px) 0 0; height: calc(100dvh - var(--viewas-h, 0px)); overflow-y: auto; scroll-snap-type: y mandatory; scroll-behavior: smooth; overscroll-behavior: contain; scrollbar-width: none; background: var(--color-bg); color: var(--color-text); }
   .recap-reel::-webkit-scrollbar { display: none; }
   @media (prefers-reduced-motion: reduce) { .recap-reel { scroll-behavior: auto; } }
 

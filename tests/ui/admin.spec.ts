@@ -4,6 +4,7 @@ import { checkLayout } from './checkLayout';
 import { PART } from './viewports';
 import { uiSharedDbPath } from './totp';
 import { DatabaseSync } from 'node:sqlite';
+import { createHash } from 'node:crypto';
 
 // The /admin page (#156), signed in as the seeded owner (storageState from the setup project): each tab lays out cleanly
 // at every viewport the project runs, and the tab buttons write ?tab=.
@@ -152,6 +153,39 @@ test('admin-account-page', { tag: ['@admin', '@two'] }, async ({ page }) => {
     expect((await page.request.get('/admin/log.csv')).headers()['content-type']).toContain('text/csv');
   } finally {
     db.prepare(`DELETE FROM accounts WHERE username IN (?, ?)`).run(pal, gone);
+    db.close();
+  }
+});
+
+// View as (#156): the bar never covers the page title, keeps a 44px Stop and adds no sideways scroll.
+// It uses its own session row for the owner (the shared one would put every concurrent test into the viewed account).
+test('view-as-bar', { tag: ['@admin', '@two'] }, async ({ page }) => {
+  test.skip(PART > 1, 'one CI part runs it');
+  const n = test.info().project.name.replace(/\W/g, '');
+  const [pal, token] = [`uiview${n}`, `view-as-ui-${n}`];
+  const db = new DatabaseSync(uiSharedDbPath('main'), { timeout: 5000 });
+  db.prepare(`DELETE FROM accounts WHERE username = ?`).run(pal);
+  const palId = Number(db.prepare(`INSERT INTO accounts (username, display_name, role, created_at, status) VALUES (?, 'Ui Viewed', 'user', ?, 'active')`).run(pal, Date.now()).lastInsertRowid);
+  const owner = db.prepare(`SELECT id FROM accounts WHERE username = 'tester'`).get() as { id: number };
+  const hash = createHash('sha256').update(token).digest('hex');
+  db.prepare(`DELETE FROM sessions WHERE token_hash = ?`).run(hash);
+  db.prepare(`INSERT INTO sessions (token_hash, account_id, created_at, expires_at, last_seen_at, method, acting_as) VALUES (?, ?, ?, ?, ?, 'password', ?)`)
+    .run(hash, owner.id, Date.now(), Date.now() + 3_600_000, Date.now(), palId);
+  try {
+    await page.context().addCookies([{ name: 'bt_session', value: token, url: test.info().project.use.baseURL! }]);
+    for (const path of [`/users/${pal}/coffees`, `/users/${pal}/setup`, `/users/${pal}/recaps/${new Date().getFullYear()}?preview=1`]) {
+      await gotoReady(page, path);
+      const bar = page.getByRole('region', { name: 'Viewing as someone' });
+      await expect(bar, path).toContainText('Ui Viewed');
+      expect((await bar.getByRole('button', { name: 'Stop' }).boundingBox())!.height, `${path}: 44px Stop`).toBeGreaterThanOrEqual(44);
+      const box = (await bar.boundingBox())!;
+      const h1 = page.locator('h1').first();
+      if (await h1.count()) expect((await h1.boundingBox())!.y, `${path}: the bar does not cover the title`).toBeGreaterThanOrEqual(box.y + box.height - 1);
+      await checkLayout(page);
+    }
+  } finally {
+    db.prepare(`DELETE FROM sessions WHERE token_hash = ?`).run(hash);
+    db.prepare(`DELETE FROM accounts WHERE username = ?`).run(pal);
     db.close();
   }
 });

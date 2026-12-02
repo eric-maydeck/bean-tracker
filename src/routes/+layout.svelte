@@ -8,6 +8,7 @@
   import AiNote from '#lib/components/AiNote.svelte';
   import RecapBanner from '#lib/components/RecapBanner.svelte';
   import NavProgress from '#lib/components/NavProgress.svelte';
+  import ViewAsBar from '#lib/components/ViewAsBar.svelte';
   import Toast from '#lib/components/Toast.svelte';
   import { showToast } from '#lib/toast.svelte.ts';
   import Icon from '#lib/components/Icon.svelte';
@@ -128,7 +129,8 @@
 </script>
 
 <NavProgress />
-<div class="site-shell">
+{#if data.viewingAs}<ViewAsBar name={data.viewingAs.name} username={data.viewingAs.username} />{/if}
+<div class="site-shell" style:--viewas-h={data.viewingAs ? '44px' : '0px'}>
 {#if !recapPage && !bareNav}
   <SiteNav canEdit={data.canEdit} signedIn={data.signedIn} unread={unreadAlertCount} {theme} navPref={data.nav} recapsTab={data.recapsTab} helpNav={data.helpNav} onTheme={toggleTheme} onAlerts={() => (showAlerts = true)} />
 {/if}

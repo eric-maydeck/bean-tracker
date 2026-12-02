@@ -270,6 +270,19 @@ describe('handle: sessions', () => {
     expect([(off.account as { username: string }).username, off.actingAdmin]).toEqual(['u-admin', null]);
   });
 
+  it('view as: refuses a security POST and /admin with the friendly message, allows a coffee save', async () => {
+    const jar = await asCookie('admin');
+    const sam = getSharedDb().prepare(`SELECT id FROM accounts WHERE username = 'u-user'`).get() as { id: number };
+    getSharedDb().prepare(`UPDATE accounts SET help_until = ? WHERE id = ?`).run(Date.now() + 60_000, sam.id);
+    getSharedDb().prepare(`UPDATE sessions SET acting_as = ?`).run(sam.id);
+    const sec = await go('/users/u-user/account/security?/setPassword', { method: 'POST', cookies: jar });
+    expect(sec.res.status).toBe(403);
+    expect(await sec.res.text()).toBe('Not available while viewing as someone');
+    expect((await go('/admin', { cookies: jar })).res.status).toBe(403);
+    const ok = await go('/users/u-user/coffees?/save', { method: 'POST', cookies: jar });
+    expect(ok.res.status).toBe(200);
+  });
+
   it('runs inside the url account; account-less pages run with none; uploads use the Basic username', async () => {
     seen.length = 0;
     setTestAccount(null);

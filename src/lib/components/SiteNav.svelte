@@ -255,7 +255,7 @@
     display: flex; flex-direction: column; box-sizing: border-box; font-size: 0.875rem;
     background: color-mix(in srgb, var(--color-accent) 6%, var(--color-bg)); border-right: 1px solid var(--color-border);
   }
-  .site-sidebar { --nav-w: 248px; z-index: 45; position: sticky; top: 0; height: 100dvh; width: var(--nav-w); flex: none; }
+  .site-sidebar { --nav-w: 248px; z-index: 45; position: sticky; top: var(--viewas-h, 0px); height: calc(100dvh - var(--viewas-h, 0px)); width: var(--nav-w); flex: none; }
   .site-sidebar.ready { transition: width 0.24s cubic-bezier(0.2, 0, 0, 1); }
   /* Collapsed: a cookie says so, or no cookie and a mid-width window (641-1100px). The main icons only.
      Keep in sync: the two blocks below set the same properties (CSS can't share one block between an attribute and a media query). */

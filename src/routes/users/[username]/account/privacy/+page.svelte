@@ -38,6 +38,9 @@
 <h1>Privacy</h1>
 <p class="lead">Who can open your page. Signed in as you, you always see everything.</p>
 
+{#if page.data.viewingAs}
+<p class="text-muted">Not available while viewing as someone.</p>
+{:else}
 <form method="POST" action="?/visibility" use:enhance={save('Privacy saved.')}>
   <VisibilityControls bind:visibility bind:sections />
   {#if form && 'visError' in form && form.visError}<p class="badge badge-urgent" role="alert">{form.visError}</p>{/if}
@@ -73,6 +76,7 @@
   {#if form && 'helpError' in form && form.helpError}<p class="badge badge-urgent" role="alert">{form.helpError}</p>{/if}
   <div class="form-actions"><button class="button button-solid button-success" type="submit" disabled={!helpDirty}>Save</button></div>
 </form>
+{/if}
 
 <style>
   .form-actions { margin-bottom: var(--space-4); }
