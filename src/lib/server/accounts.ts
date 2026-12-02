@@ -40,8 +40,10 @@ export function usernameProblem(name: string, self?: number, db: DatabaseSync = 
   return null;
 }
 
-/** Renames in one transaction: the old name is held for this account (its old links keep redirecting). Returns the problem or null. */
-export function renameAccount(db: DatabaseSync, id: number, next: string): string | null {
+/** Renames in one transaction: the old name is held for this account (its old links keep redirecting). Returns the problem or null.
+ *  `hold: false` (a brand-new account's first name): no cooldown, and the old name is not held. */
+export function renameAccount(db: DatabaseSync, id: number, next: string, opts: { hold?: boolean } = {}): string | null {
+  const hold = opts.hold ?? true;
   const name = next.trim().toLowerCase();
   const cur = getAccount(db, id);
   if (!cur) return 'No such account';
@@ -49,14 +51,14 @@ export function renameAccount(db: DatabaseSync, id: number, next: string): strin
   const problem = usernameProblem(name, id, db);
   if (problem) return problem;
   const RENAME_COOLDOWN_MS = 30 * 86_400_000;
-  if (heldBy(db, name) !== id) {
+  if (hold && heldBy(db, name) !== id) {
     const last = db.prepare(`SELECT MAX(held_at) AS t FROM held_usernames WHERE account_id = ?`).get(id) as { t: number | null };
     if (last.t !== null && Date.now() - last.t < RENAME_COOLDOWN_MS) return 'You can change your username once every 30 days';
   }
   db.exec('BEGIN');
   try {
     db.prepare(`DELETE FROM held_usernames WHERE name = ?`).run(name); // taking an old name back releases the hold
-    db.prepare(`INSERT INTO held_usernames (name, account_id, held_at) VALUES (?, ?, ?)`).run(cur.username, id, Date.now());
+    if (hold) db.prepare(`INSERT INTO held_usernames (name, account_id, held_at) VALUES (?, ?, ?)`).run(cur.username, id, Date.now());
     db.prepare(`UPDATE accounts SET username = ? WHERE id = ?`).run(name, id);
     if (cur.role === 'owner') setSetting(db, 'owner_username', name);
     db.exec('COMMIT');

@@ -48,14 +48,14 @@ export default defineConfig({
     url: `http://localhost:${PORT}/login`,
     reuseExistingServer: false,
     timeout: 120_000,
-    env: { CONFIG_PATH: 'tests/ui/fixtures/config.yaml', DATA_DIR: '.ui-test/main', ADMIN_PASSWORD_HASH, OWNER_USERNAME: 'tester', TOTP_KEY, SESSION_SECRET: 'ui-test-only-session-secret' }
+    env: { CONFIG_PATH: 'tests/ui/fixtures/config.yaml', DATA_DIR: '.ui-test/main', ADMIN_PASSWORD_HASH, OWNER_USERNAME: 'tester', DISCORD_CLIENT_ID: '', DISCORD_CLIENT_SECRET: '', TOTP_KEY, SESSION_SECRET: 'ui-test-only-session-secret' }
   }, {
     // A brand-new empty database (never seeded), for tests/ui/emptyDb.spec.ts. Dev server only.
     command: `${rmDir('.ui-test/empty')} && npx vite dev --port ${EMPTY_PORT} --strictPort`,
     url: `http://localhost:${EMPTY_PORT}/login`,
     reuseExistingServer: false,
     timeout: 120_000,
-    env: { CONFIG_PATH: 'tests/ui/fixtures/config.yaml', DATA_DIR: '.ui-test/empty', ADMIN_PASSWORD_HASH, OWNER_USERNAME: 'tester', TOTP_KEY, SESSION_SECRET: 'ui-test-only-session-secret' }
+    env: { CONFIG_PATH: 'tests/ui/fixtures/config.yaml', DATA_DIR: '.ui-test/empty', DISCORD_CLIENT_ID: 'ui-test', DISCORD_CLIENT_SECRET: 'ui-test', ADMIN_PASSWORD_HASH, OWNER_USERNAME: 'tester', TOTP_KEY, SESSION_SECRET: 'ui-test-only-session-secret' }
   }],
   projects: [
     { name: 'setup', testMatch: /auth\.setup\.ts/ },
@@ -69,10 +69,12 @@ export default defineConfig({
       ...(TWO_VIEWPORTS.includes(name) ? {} : { grepInvert: /@two\b/ }),
       use: { ...use, storageState: '.ui-test/admin.json' }
     })),
-    // Brand-new empty database: every page, signed out and in, at two viewports. Own server and DB, so no dependencies.
+    // Brand-new empty database: every page, signed out and in, at two viewports. Own server and DB; empty-setup warms it first.
+    ...(PART > 1 ? [] : [{ name: 'empty-setup', testMatch: /empty\.setup\.ts/, use: { baseURL: `http://localhost:${EMPTY_PORT}` } }]),
     ...VIEWPORTS.filter((v) => PART <= 1 && TWO_VIEWPORTS.includes(v.name)).map(({ name, ...use }) => ({
       name: `empty-${name}`,
-      testMatch: /emptyDb\.spec\.ts/,
+      testMatch: /(emptyDb|home|signup|setup)\.spec\.ts/,
+      dependencies: ['empty-setup'], // warms the cold server and sets up two-step sign-in first
       use: { ...use, baseURL: `http://localhost:${EMPTY_PORT}` }
     })),
     // Adds coffees to the shared DB, so it waits for every layout check. (UI_PART > 1 runs layout states only.)

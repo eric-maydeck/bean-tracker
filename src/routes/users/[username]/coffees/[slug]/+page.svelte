@@ -41,6 +41,7 @@
   import SampleNote from '#lib/components/SampleNote.svelte';
   import { deltaInk, likeGap } from '#lib/components/deltaColor.ts';
   import FavoriteGrind from './FavoriteGrind.svelte';
+  import LeavingLink from './LeavingLink.svelte';
   import TextTip from '#lib/components/TextTip.svelte';
   import { DIAL_LABEL, RATINGS_LABEL, insightsParams, type LikeView } from '#lib/insightsUrl.ts';
   const home = $derived(page.data.home);
@@ -396,7 +397,7 @@
       {/if}
       {#if data.credit}
         <p class="text-muted image-credit">
-          Image: <a href="{home}/coffees/{data.coffee.slug}/go?to=credit" target="_blank" rel="noopener noreferrer">{data.credit.label}</a>
+          Image: <LeavingLink go="{home}/coffees/{data.coffee.slug}/go?to=credit" which="credit" leave={data.leaving.credit}>{data.credit.label}</LeavingLink>
         </p>
       {/if}
     </div>
@@ -423,7 +424,7 @@
           <p class="detail-roaster">{data.coffee.roaster}</p>
           {#if data.coffee.product_url}
             <p class="text-muted">
-              <a href="{home}/coffees/{data.coffee.slug}/go?to=product" target="_blank" rel="noopener noreferrer">Product page ↗</a>
+              <LeavingLink go="{home}/coffees/{data.coffee.slug}/go?to=product" which="product" leave={data.leaving.product}>Product page ↗</LeavingLink>
             </p>
           {/if}
           <p class="text-muted">

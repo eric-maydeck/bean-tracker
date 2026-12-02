@@ -74,6 +74,12 @@
   // The recap story is full-screen: no site header, tab bar or footer.
   const recapPage = $derived(page.route.id === '/users/[username]/recaps/[year]' && !page.error); // a 404 keeps the site chrome
 
+  // No site nav before sign-in (home, sign-in, sign-up, invite, reset) or inside the setup wizard.
+  const bareNav = $derived(
+    page.route.id === '/users/[username]/setup' ||
+    (!data.signedIn && ['/', '/login', '/signup', '/invite/[token]', '/reset/[token]'].includes(page.route.id ?? ''))
+  );
+
   async function markAlertReadClick(id: number) {
     await fetch(`${home}/api/alerts/mark-read`, {
       method: 'POST',
@@ -123,7 +129,7 @@
 
 <NavProgress />
 <div class="site-shell">
-{#if !recapPage}
+{#if !recapPage && !bareNav}
   <SiteNav canEdit={data.canEdit} signedIn={data.signedIn} unread={unreadAlertCount} {theme} navPref={data.nav} recapsTab={data.recapsTab} helpNav={data.helpNav} onTheme={toggleTheme} onAlerts={() => (showAlerts = true)} />
 {/if}
 <div class="site-content">

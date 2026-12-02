@@ -3889,7 +3889,7 @@ export const STATES: State[] = [
       await page.route('**/account/time?/setDisplayZone', (route) => route.fulfill({ json: { type: 'success', status: 200, data: stringify({ settingSaved: true }) } }));
       await page.route('**/account/time?/setDateFormat', (route) => route.fulfill({ json: { type: 'failure', status: 400, data: stringify({ settingError: 'x', setting: 'dateFormat' }) } }));
       await display.selectOption('Asia/Tokyo');
-      const toast = page.getByRole('status').filter({ hasText: 'Display timezone set to Asia/Tokyo.' });
+      const toast = page.getByRole('status').filter({ hasText: 'Display timezone set to UTC+09:00 · Tokyo.' });
       await expect(toast).toBeVisible();
       await toast.getByRole('button', { name: 'Undo' }).click();
       await expect(page.getByRole('status').filter({ hasText: 'Undone.' })).toBeVisible();
@@ -4021,7 +4021,11 @@ export const STATES: State[] = [
       await expect(page.getByText('Flow data for 25 of 25 brews')).toBeVisible();
       await expect(page.getByText('1 brew not on the site yet: import the Bean Conqueror .zip above to add it and its coffee')).toBeVisible();
       await expect(page.getByRole('listitem').filter({ hasText: 'custom server' }).locator('code')).toHaveText(new URL('/', page.url()).href);
-      await expect(page.getByText('Username: tester. Password: your upload key (below).')).toBeVisible();
+      const cred = page.getByRole('listitem').filter({ hasText: 'Password: your upload key (below)' });
+      await expect(cred).toBeVisible();
+      const [u1, p1] = await Promise.all([cred.locator('code').boundingBox(), cred.evaluate((li) => { const r = document.createRange(); r.selectNodeContents(li); return r.getClientRects().length; })]);
+      expect(p1, 'username and password on separate lines').toBeGreaterThanOrEqual(2);
+      expect(u1).not.toBeNull();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       for (const theme of ['dark', 'light']) {
         await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
@@ -4072,19 +4076,37 @@ export const STATES: State[] = [
     }
   })),
   {
-    // Privacy: a child section switch is disabled (and stays on) until Public page is on; flipping it is local until Save.
+    // Privacy: the section chips are disabled (and stay ticked) while Private is picked; flipping it is local until Save.
     name: 'account-privacy-switches', viewports: 'two', path: () => u('/account/privacy'),
     act: async (page) => {
-      const pub = page.getByRole('switch', { name: 'Public page', exact: true });
-      const stats = page.getByRole('switch', { name: 'Stats', exact: true });
-      const was = await pub.isChecked();
-      await pub.setChecked(false, { force: true });
+      const radio = (name: string) => page.getByRole('radio', { name, exact: true });
+      const stats = page.getByRole('checkbox', { name: 'Stats', exact: true });
+      const was = await radio('Public').isChecked();
+      await radio('Private').check();
       await expect(stats).toBeDisabled();
-      await pub.setChecked(true, { force: true });
+      await radio('Public').check();
       await expect(stats).toBeEnabled();
       const box = (await stats.locator('xpath=..').boundingBox())!;
-      expect(Math.min(box.width, box.height), 'switch tap target').toBeGreaterThanOrEqual(43.99);
-      await pub.setChecked(was, { force: true });
+      expect(Math.min(box.width, box.height), 'chip tap target').toBeGreaterThanOrEqual(43.99);
+      await radio(was ? 'Public' : 'Private').check();
+    }
+  },
+  {
+    // Account text/number inputs in a setting row look like the site's form inputs (.form-field): same border, radius, background, font.
+    name: 'account-inputs-styled', viewports: 'two', path: () => u('/account/profile'),
+    act: async (page: Page) => {
+      const props = ['borderTopWidth', 'borderTopColor', 'borderTopLeftRadius', 'backgroundColor', 'fontFamily', 'paddingTop', 'paddingLeft'] as const;
+      const got = await page.evaluate((ps) => {
+        const read = (el: Element) => { const c = getComputedStyle(el); return ps.map((k) => c[k]); };
+        const probe = document.createElement('div');
+        probe.className = 'form-field';
+        probe.innerHTML = '<input type="text" />';
+        document.body.append(probe);
+        const ref = read(probe.querySelector('input')!);
+        probe.remove();
+        return { ref, mine: read(document.querySelector('#display-name-input')!) };
+      }, props);
+      expect(got.mine).toEqual(got.ref);
     }
   },
   {
@@ -4589,7 +4611,7 @@ export const STATES: State[] = [
           const group = page.getByRole('radiogroup', { name: 'Pour 1 length' });
           const names = ['Water low', '20s', '30s', '45s', '1m', 'Custom', 'Range'];
           for (const n of names) await expect(group.getByRole('radio', { name: n, exact: true })).toBeAttached();
-          const labels = await group.locator('label.chip').allTextContents();
+          const labels = await group.locator('label.toggle-chip').allTextContents();
           expect(labels).toEqual(names); // the order of the sketch
           const steps = page.getByTestId('editor-steps');
           const box = async (l: import('@playwright/test').Locator) => (await l.boundingBox())!;
@@ -4676,11 +4698,11 @@ export const STATES: State[] = [
             const [x, y] = [await box(a), await box(b)];
             expect(Math.abs(x.y + x.height / 2 - (y.y + y.height / 2)), 'box level with its button').toBeLessThanOrEqual(1);
           };
-          await level(custom, group.locator('label.chip', { hasText: 'Custom' }));
-          await level(target, group.locator('label.chip', { hasText: 'Range' }));
-          await level(upTo, group.locator('label.chip', { hasText: 'Range' }));
+          await level(custom, group.locator('label.toggle-chip', { hasText: 'Custom' }));
+          await level(target, group.locator('label.toggle-chip', { hasText: 'Range' }));
+          await level(upTo, group.locator('label.toggle-chip', { hasText: 'Range' }));
           const fieldset = await box(pours.nth(0));
-          for (const l of [custom, target, upTo, ...(await group.locator('label.chip').all())]) {
+          for (const l of [custom, target, upTo, ...(await group.locator('label.toggle-chip').all())]) {
             const b = await box(l);
             expect(b.x, 'inside the step, left').toBeGreaterThanOrEqual(fieldset.x - 0.5);
             expect(b.x + b.width, 'inside the step, right').toBeLessThanOrEqual(fieldset.x + fieldset.width + 0.5);
@@ -4688,7 +4710,7 @@ export const STATES: State[] = [
           // Button widths: above 640px all seven match. On phones Water low (sized to its text) and the four presets are one row
           // that fills the width edge to edge, the presets a quarter of what is left each; Water low, Custom and Range match.
           const chipBoxes = [];
-          for (const l of await group.locator('label.chip').all()) chipBoxes.push(await box(l));
+          for (const l of await group.locator('label.toggle-chip').all()) chipBoxes.push(await box(l));
           expect(chipBoxes.length).toBe(7);
           const spread = (xs: number[]) => Math.max(...xs) - Math.min(...xs);
           if (page.viewportSize()!.width > 640) {
@@ -4710,14 +4732,14 @@ export const STATES: State[] = [
           expect(await group.evaluate((e) => e.scrollWidth <= e.clientWidth + 1), 'length row does not overflow').toBe(true);
           // One height for the editor's controls: the name, tags and amounts fields, the buttons and the edit boxes.
           const hs = [];
-          for (const l of [page.locator('#re-name'), page.locator('#re-tags'), page.locator('#re-unit'), custom, target, upTo, ...(await group.locator('label.chip').all())]) hs.push((await box(l)).height);
+          for (const l of [page.locator('#re-name'), page.locator('#re-tags'), page.locator('#re-unit'), custom, target, upTo, ...(await group.locator('label.toggle-chip').all())]) hs.push((await box(l)).height);
           expect(Math.max(...hs) - Math.min(...hs), `control heights ${hs.join(', ')}`).toBeLessThanOrEqual(1);
           // One gap: button to button equals button to its edit box, wherever they share a row.
           const gap = async (a: import('@playwright/test').Locator, b: import('@playwright/test').Locator) => {
             const [x, y] = [await box(a), await box(b)];
             return Math.abs(x.y - y.y) < 4 ? y.x - (x.x + x.width) : null;
           };
-          const chip = (n: string) => group.locator('label.chip', { hasText: n }).first();
+          const chip = (n: string) => group.locator('label.toggle-chip', { hasText: n }).first();
           const gaps = [await gap(chip('20s'), chip('30s')), await gap(chip('Custom'), custom), await gap(chip('Range'), target)].filter((g) => g != null) as number[];
           expect(gaps.length).toBeGreaterThanOrEqual(2);
           expect(Math.max(...gaps) - Math.min(...gaps), `gaps ${gaps.join(', ')}`).toBeLessThanOrEqual(1);

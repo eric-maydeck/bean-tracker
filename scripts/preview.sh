@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# LAN preview server on a scratch copy of the prod DB (or seeded test data if there is none).
+# LAN preview server on a scratch copy of the prod data (or seeded test data if there is none).
+# A prod copy is a folder (shared.db + users/1/account.db) or an old single-file .db (moved at boot).
 # Usage: scripts/preview.sh [--issue <id>] [--dry-run] [--mock espresso|mixed] [--mfa] [db]
 # tester signs in without an authenticator code (PREVIEW_SKIP_MFA, dev server only); --mfa keeps the code, for sign-in/auth reviews.
 # --mock builds a scratch DB from the made-up espresso export (scripts/mock-bq-export.ts) instead of a prod copy:
@@ -26,13 +27,13 @@ port=$(node scripts/ports.ts port "$id")
 [ -n "$src" ] || src=$(node scripts/ports.ts db "$id")
 # A fresh worktree has no per-issue copy yet: take the shared one, if there is one.
 default=$(node scripts/ports.ts db)
-if [ ! -f "$src" ] && [ -f "$default" ] && [ -z "${explicit:-}" ]; then
-  [ $dry = 1 ] || { mkdir -p "$(dirname "$src")"; cp "$default" "$src"; }
+if [ ! -e "$src" ] && [ -e "$default" ] && [ -z "${explicit:-}" ]; then
+  [ $dry = 1 ] || { mkdir -p "$(dirname "$src")"; cp -R "$default" "$src"; }
   seen=$default
 fi
 ip="$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev/null || echo localhost)"
 if [ -n "$mock" ]; then kind="mock $mock data"
-elif [ -f "$src" ] || [ -n "${seen:-}" ]; then kind="prod copy"; else kind="seeded test data"; fi
+elif [ -e "$src" ] || [ -n "${seen:-}" ]; then kind="prod copy"; else kind="seeded test data"; fi
 if [ $dry = 1 ]; then
   shown=${seen:-$src}; [ -z "$mock" ] || shown=.ui-test/preview-$port
   echo "Preview: http://$ip:$port  db: $shown ($kind)"
@@ -47,16 +48,25 @@ ADMIN_PASSWORD_HASH="$(node scripts/hash-password.ts test)"
 export ADMIN_PASSWORD_HASH
 # shared.db lives in the scratch data dir, which is wiped. Kept between runs (the first sign-in sets up an authenticator once):
 # the account tables, in a file outside the scratch dir. Prod copies and seeded/mock data keep separate files.
-keep=.preview-data/shared.db; { [ -n "$mock" ] || [ ! -f "$src" ]; } && keep=.ui-test/preview-shared.db
+keep=.preview-data/shared.db; { [ -n "$mock" ] || [ ! -e "$src" ]; } && keep=.ui-test/preview-shared.db
 ACCOUNT_TABLES="accounts recovery_codes sessions trusted_devices"
 # Put the kept account rows into $scratch/shared.db (copy it whole when the data dir has none yet; the boot move adds the rest).
+CLEAR_ACCOUNTS="DELETE FROM recovery_codes; DELETE FROM sessions; DELETE FROM trusted_devices; DELETE FROM accounts;"
 restore_accounts() {
-  [ -f "$keep" ] || return 0
+  if [ ! -f "$keep" ]; then
+    # A prod-copy folder brings the real accounts: empty them, so the boot creates tester as the owner (id 1, as users/1).
+    [ "${prod_folder:-}" != 1 ] || sqlite3 -bail "$scratch/shared.db" "BEGIN; $CLEAR_ACCOUNTS COMMIT;"
+    return 0
+  fi
   if [ ! -f "$scratch/shared.db" ]; then mkdir -p "$scratch"; cp "$keep" "$scratch/shared.db"; return 0; fi
   # One transaction, so a failure changes nothing. The CLI runs with foreign keys off (no cascade): children are emptied
-  # first and refilled last. Ids match because the owner is always the first account.
-  local sql="ATTACH '$keep' AS k; BEGIN; DELETE FROM recovery_codes; DELETE FROM sessions; DELETE FROM trusted_devices; DELETE FROM accounts;"
-  for t in $ACCOUNT_TABLES; do sql="$sql INSERT INTO $t SELECT * FROM k.$t;"; done
+  # first and refilled last. Ids match because the owner is always the first account. Only the columns both files have
+  # are copied: the copy and the kept file can be from different schema versions (the boot adds the missing ones).
+  local sql="ATTACH '$keep' AS k; BEGIN; $CLEAR_ACCOUNTS" cols
+  for t in $ACCOUNT_TABLES; do
+    cols=$(sqlite3 "$scratch/shared.db" "ATTACH '$keep' AS k; SELECT group_concat(name) FROM pragma_table_info('$t') WHERE name IN (SELECT name FROM pragma_table_info('$t', 'k'));")
+    sql="$sql INSERT INTO $t ($cols) SELECT $cols FROM k.$t;"
+  done
   sqlite3 -bail "$scratch/shared.db" "$sql COMMIT;"
 }
 # Only after the seed/mock setup and restore_accounts both succeeded ($restored): an aborted or failed start must not
@@ -67,7 +77,8 @@ save_accounts() {
   rm -f "$keep.tmp"
   sqlite3 "$scratch/shared.db" ".backup '$keep.tmp'" && mv "$keep.tmp" "$keep"
 }
-# DATA_DIR is a scratch dir: a prod copy goes in as bean-tracker.db, so every boot runs the one-time move to users/<owner>/account.db.
+# DATA_DIR is a scratch dir: a prod-copy folder goes in as is; an old single-file copy goes in as bean-tracker.db, so the
+# boot runs the one-time move to users/<owner>/account.db.
 # The EXIT trap covers every mode (prod copy, seeded, mock): stop the server, keep the accounts, delete the scratch dir.
 scratch=".preview-data/scratch-$(date +%s)"
 trap 'kill "${pid:-}" 2>/dev/null || true; save_accounts || true; rm -rf "$scratch"' EXIT
@@ -79,6 +90,10 @@ if [ -n "$mock" ]; then
   [ "$mock" = mixed ] && npx vite-node --config scripts/vite-node.config.mjs scripts/ui-seed.ts "$scratch"
   npx vite-node --config scripts/vite-node.config.mjs scripts/mock-bq-import.ts "$scratch"
   export CONFIG_PATH=tests/ui/fixtures/config.yaml
+elif [ -d "$src" ]; then
+  mkdir -p "$scratch"
+  cp -R "$src/." "$scratch/"
+  prod_folder=1
 elif [ -f "$src" ]; then
   mkdir -p "$scratch"
   cp "$src" "$scratch/bean-tracker.db"

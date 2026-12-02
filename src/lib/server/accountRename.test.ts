@@ -19,6 +19,16 @@ describe('renameAccount', () => {
     expect(heldBy(db(), 'ren-a')).toBe(a.id);
   });
 
+  it('hold false: no cooldown and no held row', () => {
+    const a = mk('ren-a');
+    expect(renameAccount(db(), a.id, 'ren-b', { hold: false })).toBeNull();
+    expect(heldBy(db(), 'ren-a')).toBeNull();
+    expect(renameAccount(db(), a.id, 'ren-c', { hold: false })).toBeNull(); // no 30-day wait
+    expect(getAccount(db(), a.id)!.username).toBe('ren-c');
+    mk('ren-x');
+    expect(renameAccount(db(), a.id, 'ren-x', { hold: false })).toBe('That name is taken');
+  });
+
   it('refuses reserved, malformed and taken names', () => {
     const a = mk('ren-a');
     mk('ren-x');

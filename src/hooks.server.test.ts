@@ -209,6 +209,7 @@ describe('handle: sessions', () => {
     expect(await refused('/users/u-priv/coffees', { cookies: await asCookie('admin') }), 'admin sees hidden sections').toBe(200);
     expect(await refused('/users/u-priv/account', { cookies: await asCookie('admin') }), 'but not another account page').toBe(403);
     expect(await refused('/users/u-priv/api/alerts/x', { cookies: await asCookie('admin') })).toBe(403);
+    for (const who of [undefined, 'admin', 'user'] as const) expect(await refused('/users/u-priv/setup', who ? { cookies: await asCookie(who) } : {}), `setup is owner-only (${who ?? 'visitor'})`).toBe(403);
     expect(await refused('/users/u-priv/coffees', { cookies: await asCookie('user') })).toBe(403);
     setVisibility(db, id, 'public', ['coffees', 'gear']);
     expect(await refused('/users/u-priv/coffees')).toBe(200);

@@ -302,6 +302,7 @@ CREATE TABLE IF NOT EXISTS brew_pour_readings (
   detector_version INTEGER NOT NULL,
   flow_uploaded_at TEXT NOT NULL,   -- beanconqueror_brew_flows.uploaded_at it was read from
   water_g REAL, dose_g REAL, logged_brew_time TEXT,  -- BQ's logged inputs, as read
+  brew_type TEXT,                   -- BrewerType it was read under (#250)
   structure_key TEXT,
   pattern TEXT NOT NULL,
   pour_count INTEGER NOT NULL,
@@ -362,6 +363,10 @@ CREATE TABLE IF NOT EXISTS roaster_images (
 CREATE TABLE IF NOT EXISTS roaster_websites (
   roaster TEXT PRIMARY KEY COLLATE NOCASE,
   url TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS trusted_hosts (
+  host TEXT PRIMARY KEY COLLATE NOCASE,
+  added_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS image_copies (
   url TEXT NOT NULL,

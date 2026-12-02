@@ -54,6 +54,7 @@
   import JumpNav, { type JumpLink } from './JumpNav.svelte';
   import type { Delta } from '#lib/server/insights/overview.ts';
   import type { PageData } from './$types';
+  import FirstRun from '#lib/components/FirstRun.svelte';
   import { toParams, type StatusTab } from '#lib/coffeeViewState.ts';
   const home = $derived(page.data.home);
 
@@ -974,6 +975,8 @@
   <Spend t={data.spend} {choose} {placeTip} spendView={s.spendView} spendSeries={s.spendSeries} rcSort={s.rcSort} rcDir={s.rcDir} rcTop={s.rcTop} {compareLabel} {compareDates} {link}>
     {#snippet tiles()}{@render panel('Spending', SPEND, data.spend!.tiles, data.spend!.deltas)}{/snippet}
   </Spend>
+{:else if data.firstRun && s.tab === 'overview'}
+  <FirstRun {home} wizard={data.wizard} />
 {:else}
   {@render panel('Totals', lean(TOTALS), data.tiles, data.deltas, data.hideCosts ? ['Bags finished'] : ['Spend', 'Bags finished'])}
   {@render panel('Averages', lean(AVERAGES), data.tiles, data.deltas)}

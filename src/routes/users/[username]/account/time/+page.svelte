@@ -4,7 +4,7 @@
   import SettingSelect from '../SettingSelect.svelte';
   let { data } = $props();
   const FORMAT_OPTIONS = (Object.keys(DATE_FORMAT_LABEL) as DateFormat[]).map((k) => [k, DATE_FORMAT_LABEL[k]] as const);
-  const zones = $derived(data.zones.map((z) => [z, z] as const));
+  const zones = $derived(data.zones.map((z) => [z.value, z.label] as const));
 </script>
 
 <svelte:head>

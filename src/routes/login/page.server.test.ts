@@ -29,25 +29,29 @@ describe('login load', () => {
   it('shows the Discord button only when configured, and maps ?discord= to a message', () => {
     vi.stubEnv('DISCORD_CLIENT_ID', 'c');
     vi.stubEnv('DISCORD_CLIENT_SECRET', '');
-    const call = (q: string) => load({ url: new URL(`http://x/login${q}`) } as never) as { discordEnabled: boolean; discordError: string | null };
+    const call = (q: string) => load({ url: new URL(`http://x/login${q}`) } as never) as { discordEnabled: boolean; discordError: string | null; signupMode: string; passwordOpen: boolean };
     expect(call('').discordEnabled).toBe(false);
     vi.stubEnv('DISCORD_CLIENT_SECRET', 's');
     expect(call('').discordEnabled).toBe(true);
-    expect(call('?discord=none').discordError).toMatch(/Ask for an invite/);
+    expect(call('?discord=none').discordError).toMatch(/invite-only/);
     expect(call('?discord=denied').discordError).toMatch(/can't sign in here/);
     expect(call('?discord=failed').discordError).toMatch(/failed/);
     expect(call('').discordError).toBeNull();
+    expect(call('').signupMode).toBe('invite');
+    expect(call('?method=password').passwordOpen).toBe(true);
+    expect(call('?method=PASSWORD').passwordOpen).toBe(true);
+    expect(call('?method=x').passwordOpen).toBe(false);
+    expect(call('').passwordOpen).toBe(false);
     vi.unstubAllEnvs();
   });
 });
 
 describe('logout action', () => {
-  it('with no owner account the redirect is /coffees, never protocol-relative //coffees', async () => {
+  it('logging out lands on the home page', async () => {
     const cookies = { get: () => undefined, delete: () => {} };
     let loc = '';
     try { await actions.logout({ locals: {}, cookies } as never); } catch (e) { loc = (e as { location: string }).location; }
-    expect(loc).toBe('/coffees');
-    expect(loc.startsWith('//')).toBe(false);
+    expect(loc).toBe('/');
   });
 });
 

@@ -6,6 +6,7 @@ import { dirname } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { base32Decode, currentStep, totpAt } from '../../src/lib/server/totp';
 import { checkLayout } from './checkLayout';
+import { waitReady } from './ready';
 
 // Main server's recovery codes; the empty-DB server keeps its own file.
 export const RECOVERY = '.ui-test/main/recovery.json';
@@ -36,7 +37,7 @@ export async function signIn(page: Page, file = RECOVERY) {
     try { mkdirSync(lock); break; } catch { await sleep(200); }
   }
   try {
-    await page.goto('/login');
+    await page.goto('/login?method=password');
     await page.locator('#username').fill('tester');
     await page.locator('#password').fill('test');
     await page.locator('#password').press('Enter');
@@ -49,6 +50,7 @@ export async function signIn(page: Page, file = RECOVERY) {
       await page.locator('#code').fill(totpAt(base32Decode(secret!), currentStep()));
       await page.locator('#code').press('Enter');
       await page.locator('.recovery-codes code').first().waitFor();
+      await waitReady(page); // Continue is client-side: a click before hydration does nothing
       const codes = await page.locator('.recovery-codes code').allTextContents();
       writeFileSync(file, JSON.stringify(codes));
       await checkLayout(page);
