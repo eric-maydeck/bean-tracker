@@ -33,6 +33,7 @@ cited file, not by copying it elsewhere.
 - Desktop select: `.ctl-select` `min-height: 2.25rem`, 0.85rem text (`src/app.css`).
 - Button: `.button` is padding `--space-2` x `--space-4`, accent fill, inverts on hover; variants `.button-secondary`, `.button-danger`, `.button-success`, `.button-ghost`. Icon-only: `.button.button-icon`.
 - Icons: one set, Phosphor regular paths in `src/lib/components/Icon.svelte`. No emoji.
+- Selectable on/off chip: `.toggle-chip`, a label around a visually hidden radio or checkbox, accent fill when checked (`src/app.css`). Examples: `RecipeEditor.svelte` pour lengths, `VisibilityControls.svelte`.
 - Toggle / segmented switch: `.tab-group` of `button[aria-pressed]`, accent fill when pressed, `aria-disabled` plus a title for an unavailable option (`src/app.css`). Use for 2 to 4 short options; a native `select` for 5+ (`ui-rules.md` rule 32).
 
 ## Layout and patterns
