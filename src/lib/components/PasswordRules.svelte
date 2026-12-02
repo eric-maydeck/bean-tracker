@@ -11,14 +11,14 @@
   const rules = $derived([
     ...PASSWORD_RULES.map((r) => ({ text: r.text, met: r.test(pw) })),
     ...(name ? [{ text: "Doesn't include your username", met: !pw.toLowerCase().includes(name) }] : []),
-    ...(pw2 ? [{ text: 'Passwords match', met: pw === pw2 }] : [])
-  ]);
+    ...(pw2 ? [{ text: 'Passwords match', met: pw === pw2, urgent: true }] : [])
+  ] as { text: string; met: boolean; urgent?: boolean }[]);
   const summary = $derived(`${rules.filter((r) => r.met).length} of ${rules.length} rules met`);
 </script>
 
 <ul class="pw-rules">
   {#each rules as r (r.text)}
-    <li class:ok={pw && r.met}>
+    <li class:ok={pw && r.met} class:bad={r.urgent && !r.met}>
       {#if pw}<Icon name={r.met ? 'check' : 'x'} />{:else}<span class="dot" aria-hidden="true">•</span>{/if}
       {r.text}{#if pw}<span class="sr-only">{r.met ? ': met' : ': not met'}</span>{/if}
     </li>
@@ -34,6 +34,8 @@
   .pw-rules li.ok { color: var(--color-fresh); font-weight: 600; }
   .pw-rules :global(svg), .dot { width: 1em; height: 1em; text-align: center; line-height: 1; }
   .pw-note { margin: 0; font-size: 0.9rem; color: var(--color-text-muted); }
-  .pw-error { margin: 0; font-size: 0.9rem; color: var(--color-urgent); font-weight: 600; display: flex; align-items: center; gap: var(--space-1); }
-  .pw-error :global(svg) { width: 1em; height: 1em; flex-shrink: 0; }
+  .pw-rules li.bad, .pw-error { color: var(--color-urgent); font-weight: 600; }
+  .pw-error { margin: 0; font-size: 0.9rem; display: flex; align-items: flex-start; gap: var(--space-1); }
+  /* the X sits on the first line of a wrapped message */
+  .pw-error :global(svg) { width: 1em; height: 1em; flex-shrink: 0; margin-top: calc((1lh - 1em) / 2); }
 </style>
