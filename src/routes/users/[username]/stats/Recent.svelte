@@ -21,12 +21,15 @@
   // Each list shows 10, 20 or 50 (the server sends 50); Show more / Show less steps between them.
   const shownBrews = $derived(brews.slice(0, n ?? 10));
   const shownBags = $derived(bags.slice(0, nc ?? 10));
+  // A brew whose BQ bean isn't linked to a coffee: the owner gets a link to the bean triage list (Account → BQ).
+  const UNLINKED_TIP = "This BQ bean isn't linked to a coffee on the Coffees page.";
+  const unlinkedLabel = $derived(page.data.canEdit ? 'Link the coffee' : 'Not linked');
 </script>
 
-{#snippet who(name: string, slug: string | null, sub: string)}
-  <span class="who" use:truncTip={`${name} · ${sub}`}>
+{#snippet who(name: string, slug: string | null, sub: string, unlinked = false)}
+  <span class="who" use:truncTip={`${name} · ${sub}${unlinked ? ` · ${unlinkedLabel}` : ''}`}>
     {#if slug && linkable(page.data.visible, R.coffees)}<a href="{home}/coffees/{slug}"><CoffeeName {name} /></a>{:else}<span class="name"><CoffeeName {name} /></span>{/if}
-    <small>{sub}</small>
+    <small>{sub}{#if unlinked}{' · '}{#if page.data.canEdit}<a href="{home}{R.account}/bean-conqueror#not-tracked" use:labelTip={UNLINKED_TIP}>{unlinkedLabel}</a>{:else}<span class="unlinked" use:labelTip={UNLINKED_TIP}>{unlinkedLabel}</span>{/if}{/if}</small>
   </span>
 {/snippet}
 
@@ -38,7 +41,7 @@
       {#each shownBrews as b, i (b.id)}
         <li class="board-row bar" style:--share={(b.rating ?? 0) / RATING_MAX}>
           <span class="rank">{i + 1}</span>
-          {@render who(b.name ?? 'No coffee linked', b.slug, b.roaster ? `${b.roaster} · ${day(b.date)}` : day(b.date))}
+          {@render who(b.name ?? 'No coffee linked', b.slug, b.roaster ? `${b.roaster} · ${day(b.date)}` : day(b.date), b.unlinked)}
           <span class="val" use:labelTip={b.tip}>{rating(b.rating)}</span>
         </li>
       {/each}

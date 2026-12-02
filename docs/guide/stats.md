@@ -12,7 +12,7 @@ The [Stats page](/stats) turns your brews and purchases into charts. Pick a view
 
 ## Summary
 
-- [Overview](/stats?tab=overview): the headline numbers.
+- [Overview](/stats?tab=overview): the headline numbers, and your most recent brews and finished coffees. A recent brew whose BQ bean isn't linked to a coffee yet shows the bean's name and roaster from BQ, with a **Link the coffee** link to [Not yet tracked](how-link-coffees.md).
 - [On hand](/stats?tab=onhand): what is in the cupboard and how long it will last.
 - [Leaderboards](/stats?tab=leaderboards): your top coffees, roasters and more.
 

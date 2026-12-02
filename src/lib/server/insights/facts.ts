@@ -163,6 +163,7 @@ export interface BrewFact {
   hasNote: boolean; // notes non-blank
   tempC: number | null; // brew_temperature, °C; null when not entered
   brewIndex: number; // 1-based position within its bag, by time; 0 when no bag
+  bqBean?: { name: string; roaster: string | null } | null; // the BQ bean, only when it isn't linked to a coffee (Recent shows it)
 }
 export interface BagFact {
   id: number;
@@ -202,6 +203,7 @@ interface BrewRow {
   cost: number | null; amount_g: number | null; water_amount_g: number | null; grind_setting: string | null; style: string | null;
   brew_temperature: number | null; grind_speed_rpm: number | null; has_adjustable_speed: number | null; gear_fields: string | null;
   beverage_quantity: number | null; first_drip_time: string | null; profile: string | null; tds_percent: number | null; extraction_yield_percent: number | null;
+  bean_name: string | null; bean_roaster: string | null;
 }
 
 interface BagRow {
@@ -226,7 +228,8 @@ export function loadFacts(db: DatabaseSync, noCost = false): { brews: BrewFact[]
               c.frozen_start_date, c.frozen_end_date, c.cost, c.amount_g,
               b.water_amount_g, b.grind_setting, b.notes, m.preparation_style AS style,
               b.grind_speed_rpm, g.has_adjustable_speed, gd.fields AS gear_fields,
-              b.beverage_quantity, b.first_drip_time, b.profile, b.tds_percent, b.extraction_yield_percent
+              b.beverage_quantity, b.first_drip_time, b.profile, b.tds_percent, b.extraction_yield_percent,
+              bean.name AS bean_name, bean.roaster AS bean_roaster
        FROM beanconqueror_brews b
        LEFT JOIN beanconqueror_beans bean ON bean.id = b.bean_id
        LEFT JOIN coffees c ON c.id = bean.coffee_id
@@ -298,6 +301,7 @@ export function loadFacts(db: DatabaseSync, noCost = false): { brews: BrewFact[]
       bloomSeconds: shot ? null : seconds(r.bloom_time),
       hasNote: !!r.notes?.trim(),
       tempC: r.brew_temperature && r.brew_temperature > 0 ? r.brew_temperature : null,
+      bqBean: r.coffee_id === null && r.bean_name ? { name: r.bean_name, roaster: r.bean_roaster?.trim() || null } : null,
       brewIndex: 0
     };
   });

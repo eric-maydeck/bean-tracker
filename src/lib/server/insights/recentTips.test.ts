@@ -27,6 +27,18 @@ describe('recent tips', () => {
   ];
   const b = () => recent(all, [bag({})], 10, { all, extra: () => ({ brews: new Map([[3, { notes: 'x'.repeat(250), recipe: 'Hoffmann (modified)' }]]), bags: new Map() }) }).brews[0];
 
+  it('an unlinked BQ bean names the row and the tip, marked not linked, with its roaster (#265)', () => {
+    const lone = [brew({ id: 9, coffeeId: null, bqBean: { name: 'Gichathaini', roaster: 'Sey' }, rating: 8 }), brew({ id: 10, coffeeId: null })];
+    const [none, bq] = recent(lone, [bag({})]).brews;
+    expect(bq).toMatchObject({ name: 'Gichathaini', roaster: 'Sey', slug: null, unlinked: true });
+    expect(bq.tip.title).toBe('Gichathaini');
+    expect(rows(bq.tip)).toMatchObject({ 'Coffees page': 'Not linked', Roaster: 'Sey' });
+    expect(none).toMatchObject({ name: null, roaster: null });
+    expect(none.unlinked).toBeUndefined();
+    expect(none.tip.title).toBe('No coffee linked');
+    expect(rows(none.tip)['Coffees page']).toBeUndefined();
+  });
+
   it('carries the roaster and every known brew detail with units', () => {
     const r = b();
     expect(r.roaster).toBe('Onyx');

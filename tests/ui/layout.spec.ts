@@ -8371,8 +8371,12 @@ export const STATES: State[] = [
       await expectBarHover(page);
       // Brew rows lead their sub line with the roaster.
       const subs = await lists.first().locator('small').allTextContents();
-      for (const sub of subs) expect(sub).toMatch(/^(.+ · )?\d{4}-\d{2}-\d{2}$/);
+      for (const sub of subs) expect(sub).toMatch(/^(.+ · )?\d{4}-\d{2}-\d{2}( · Link the coffee)?$/);
       expect(subs.some((sub) => sub.includes(' · '))).toBe(true);
+      // A brew of a BQ bean not linked to a coffee shows the bean and its roaster, and links the owner to the bean triage list (#265).
+      const bq = lists.first().locator('.board-row', { hasText: 'Rwanda Gitega Natural Anaerobic' }).first();
+      await expect(bq.locator('small')).toContainText(/^Flower Child · .+ · Link the coffee$/);
+      await expect(bq.getByRole('link', { name: 'Link the coffee' })).toHaveAttribute('href', '/users/tester/account/bean-conqueror#not-tracked');
       const tip = page.locator('[popover]:popover-open');
       const inView = async () => {
         const r = await tip.evaluate((e) => { const b = e.getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom, w: innerWidth, h: innerHeight, clipped: [...e.querySelectorAll('*')].filter((c) => getComputedStyle(c).display !== 'inline' && c.scrollWidth > c.clientWidth + 1).map((c) => `${c.outerHTML.slice(0, 120)} ${c.scrollWidth}>${c.clientWidth}`) }; });

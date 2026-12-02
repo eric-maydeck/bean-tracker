@@ -74,7 +74,8 @@ export function brewTip(b: BrewFact, name: string | null, bag: BagFact | undefin
     title: name ?? 'No coffee linked',
     groups: groups(
       ['Coffee', [
-        row('Roaster', b.roaster ?? bag?.roaster),
+        !bag && b.bqBean ? ['Coffees page', 'Not linked'] : null,
+        row('Roaster', b.roaster ?? bag?.roaster ?? b.bqBean?.roaster),
         row('Roast date', bag?.purchaseDate && day(bag.purchaseDate)),
         b.restDays !== null && b.restDays >= 0 ? ['Age off roast', days(b.restDays)] : null
       ]],

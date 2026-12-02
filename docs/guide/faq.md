@@ -35,7 +35,7 @@ Those are BQ beans with no matching coffee here. Beans link themselves at import
 
 ## Why don't my brews show after I import?
 
-Brews attach to a coffee through its linked BQ bean, so a brew whose bean is still under "Not yet tracked" has no coffee to show on. Link the bean and the brews appear. See [Link BQ beans to your coffees](how-link-coffees.md).
+Brews attach to a coffee through its linked BQ bean, so a brew whose bean is still under "Not yet tracked" has no coffee to show on. Link the bean and the brews appear. Until then, Stats' recent brews show the bean's BQ name with a **Link the coffee** link. See [Link BQ beans to your coffees](how-link-coffees.md).
 
 ## Why is there no pour detail on my brews?
 
