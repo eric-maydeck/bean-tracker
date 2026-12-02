@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { isCatalogFilter } from '#lib/filterCatalog.ts';
+import { BREWER_LABEL, BREWER_TYPES, type BrewerType } from '#lib/insightsUrl.ts';
 import { parseMethod } from './insights/facts';
 
 export type ToolKind = 'filter' | 'accessory';
@@ -46,3 +47,14 @@ export function readGear(method: string | null, methodTools: string[], ticked: s
 // The shared reader step: a query row that selected toolColumns() plus method/tools -> its gear.
 export const gearOfRow = (r: { method: string | null; tools: string | null; ticked: string | null; mtools: string | null }, kinds: Map<string, ToolKind>) =>
   readGear(r.method, splitTools(r.mtools), splitTools(r.ticked), kinds, r.tools);
+
+// Dripper name -> the brew type set on its gear card (stored as the label). The unqualified table: the account row wins over shared.
+export function loadBrewTypeOverrides(db: DatabaseSync): Map<string, BrewerType> {
+  const out = new Map<string, BrewerType>();
+  for (const r of db.prepare(`SELECT name, fields FROM gear_details WHERE kind = 'dripper'`).all() as { name: string; fields: string }[]) {
+    const label = (JSON.parse(r.fields || '{}') as { brewType?: unknown }).brewType;
+    const type = BREWER_TYPES.find((t) => BREWER_LABEL[t] === label);
+    if (type) out.set(r.name, type);
+  }
+  return out;
+}

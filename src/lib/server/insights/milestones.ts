@@ -1,5 +1,5 @@
 import { R } from '#lib/paths.ts';
-import type { Kind, Ratings } from '#lib/insightsUrl.ts';
+import { BREWER_LABEL, type Kind, type Ratings } from '#lib/insightsUrl.ts';
 import type { BrewFact, BagFact } from './facts';
 import { countsForRating, RATINGS_SETTLED_FROM } from './ratings';
 import { addMonths, daysBetween, inPeriod, type Period } from './time';
@@ -158,7 +158,6 @@ const FIRSTS: [dim: string, title: (v: string) => string, key: (b: BrewFact) => 
   ['grinder', (v) => `First brew with grinder: ${v}`, BREW_KEY.grinder],
   ['water', (v) => `First brew with water: ${v}`, BREW_KEY.water]
 ];
-const TYPE_LABEL: Record<string, string> = { pourover: 'pour-over', espresso: 'espresso', immersion: 'immersion', soup: 'soup' };
 export function firstEvents(brews: readonly BrewFact[], bags: readonly BagFact[]): MilestoneEvent[] {
   const link = brewLinker(bags);
   const out: MilestoneEvent[] = [];
@@ -171,7 +170,7 @@ export function firstEvents(brews: readonly BrewFact[], bags: readonly BagFact[]
   for (const b of byTime(brews)) {
     for (const [dim, title, f] of FIRSTS) { const v = f(b); if (v) add(b, `first:${dim}:${v}`, title(v)); }
     if (b.decaf) add(b, 'first:decaf', 'First decaf brew');
-    if (b.brewerType !== 'other') add(b, `first:type:${b.brewerType}`, `First ${TYPE_LABEL[b.brewerType]} brew`);
+    if (b.brewerType !== 'other') add(b, `first:type:${b.brewerType}`, `First ${BREWER_LABEL[b.brewerType].toLowerCase()}${b.brewerType === 'batch' ? '' : ' brew'}`);
   }
   const bought = bags.filter((b) => b.purchaseDate).sort((a, b) => a.purchaseDate!.localeCompare(b.purchaseDate!));
   const origin = (b: BagFact) => BREW_KEY.origins({ origin: b.origin } as BrewFact);

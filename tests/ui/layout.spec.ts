@@ -11091,9 +11091,9 @@ export const STATES: State[] = [
       expect(await page.evaluate(() => document.activeElement?.matches('input') ?? false)).toBe(false);
       await expect(dlg.locator('.detail-body .stat-grid')).toHaveCount(0);
       await expect(page).toHaveURL(/card=dripper-v60$/);
-      // "?" tips on Shape, Material, Flow, Size and Learn from similar gear? only; one opens in the site's tip look and focuses no input.
-      for (const n of ['Shape', 'Material', 'Flow', 'Size', 'Learn from similar gear?']) await expect(dlg.getByRole('button', { name: `About ${n}` })).toBeVisible();
-      await expect(dlg.getByRole('button', { name: /^About / })).toHaveCount(5);
+      // "?" tips on Shape, Material, Flow, Size, Brew type and Learn from similar gear? only; one opens in the site's tip look and focuses no input.
+      for (const n of ['Shape', 'Material', 'Flow', 'Size', 'Brew type', 'Learn from similar gear?']) await expect(dlg.getByRole('button', { name: `About ${n}` })).toBeVisible();
+      await expect(dlg.getByRole('button', { name: /^About / })).toHaveCount(6);
       const tipBtn = dlg.getByRole('button', { name: 'About Flow' });
       if (phone) expect((await tipBtn.boundingBox())!.width).toBeGreaterThanOrEqual(43);
       await tipBtn.click();

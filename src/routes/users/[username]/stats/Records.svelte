@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  import type { BrewerType } from '#lib/insightsUrl.ts';
+  import { BREWER_LABEL, type BrewerType } from '#lib/insightsUrl.ts';
   import type { RecordsTab } from '#lib/server/insights/records.ts';
   import type { JumpLink } from './JumpNav.svelte';
   import { RECORD_TITLE } from './chartLink';
@@ -51,7 +51,6 @@
   // Holder links to the Leaderboards carry the Period and filters; the rest are unchanged.
   const into = (href?: string) => (href?.startsWith('/') ? pageLink(href) : href);
 
-  const BREWER: Record<BrewerType, string> = { pourover: 'Pour over', espresso: 'Espresso', immersion: 'Immersion', soup: 'Soup', other: 'Other' };
   const anchor = recordAnchor;
   const date = (d: string) => (d.length === 10 ? formatDate(d) : holderDate(d)), isDate = isDateHolder,
     name = (h: Parameters<typeof holderName>[0]) => (isDate(h) ? date(h.label) : h.label), parts = recordParts, plain = recordValue;
@@ -216,7 +215,7 @@
         <HeadingAnchor id="records-{s.key}">{s.title}</HeadingAnchor>
         <div class="tab-group tab-group-compact brewer-switch" role="group" aria-label="Brewer">
           {#each [undefined, ...t.brewerTypes] as b (b ?? 'all')}
-            <button aria-pressed={brewer === b} onclick={() => choose({ brewer: b })}>{b ? BREWER[b] : 'All'}</button>
+            <button aria-pressed={brewer === b} onclick={() => choose({ brewer: b })}>{b ? BREWER_LABEL[b] : 'All'}</button>
           {/each}
         </div>
       </div>
@@ -224,7 +223,7 @@
       <HeadingAnchor id="records-{s.key}">{s.title}</HeadingAnchor>
     {/if}
     {#if !s.tiles.length}
-      <p class="hl-empty">{emptyLine(`No ${brewer ? `${BREWER[brewer].toLowerCase()} ` : ''}brews in this period.`)}</p>
+      <p class="hl-empty">{emptyLine(`No ${brewer ? `${BREWER_LABEL[brewer].toLowerCase()} ` : ''}brews in this period.`)}</p>
     {:else}
       <div class="hl-grid record-grid">
         {#each s.tiles as r, i (r.key)}{@render tile(r, `${s.key}-${i}`, vars[i])}{/each}

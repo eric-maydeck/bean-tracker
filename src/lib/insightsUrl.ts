@@ -41,8 +41,12 @@ export const COFFEES_AVG: Avg = 'k2';
 export const boardAvg = (board: Board, avg: Avg | undefined): Avg => avg ?? (board === 'coffees' ? COFFEES_AVG : DEFAULT_AVG);
 export const PEOPLE = ['household', 'person'] as const;
 export type People = (typeof PEOPLE)[number];
-export const BREWER_TYPES = ['pourover', 'espresso', 'immersion', 'soup', 'other'] as const;
+export const BREWER_TYPES = ['pourover', 'espresso', 'immersion', 'batch', 'soup', 'other'] as const;
 export type BrewerType = (typeof BREWER_TYPES)[number];
+export const BREWER_LABEL: Record<BrewerType, string> = { pourover: 'Pour-over', espresso: 'Espresso', immersion: 'Immersion', batch: 'Batch brew', soup: 'Soup', other: 'Other' };
+// What a brew is compared with: filter coffee, espresso shots or soup.
+export type BrewGroup = 'filter' | 'espresso' | 'soup';
+export const brewGroup = (t: BrewerType): BrewGroup => (t === 'espresso' ? 'espresso' : t === 'soup' ? 'soup' : 'filter');
 // The Coffees filter's Caffeine: absent = Default (caffeinated: decaf brews skip rating views), an explicit Caffeinated (same for now), Decaf only, or All. The Caffeinated vs.
 // decaf board ignores it (always both kinds).
 export const CAFFEINES = ['caffeinated', 'decaf', 'all'] as const;
