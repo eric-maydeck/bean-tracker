@@ -1,3 +1,10 @@
+# [3.5.0](https://github.com/eric-maydeck/bean-tracker/compare/v3.4.0...v3.5.0) (2026-12-02)
+
+
+### Features
+
+* **stats:** recent brews show the bq bean when it isn't linked to a coffee ([#265](https://github.com/eric-maydeck/bean-tracker/issues/265)) ([a381fa0](https://github.com/eric-maydeck/bean-tracker/commit/a381fa0d77b7af14424e2a587fd3b57a57ada2bd))
+
 # [3.4.0](https://github.com/eric-maydeck/bean-tracker/compare/v3.3.0...v3.4.0) (2026-12-02)
 
 
