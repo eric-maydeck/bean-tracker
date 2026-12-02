@@ -93,6 +93,7 @@ export function applySchema(db: DatabaseSync): void {
   ensureColumn(db, 'beanconqueror_brews', 'has_flow_profile', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn(db, 'beanconqueror_brews', 'bc_uuid', 'TEXT');
   ensureColumn(db, 'beanconqueror_grinders', 'has_adjustable_speed', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn(db, 'brew_pour_readings', 'brew_type', 'TEXT'); // NULL rows re-read once at the next run
   // Brews are identified by bc_uuid. The old (bc_created_at, bean) key only
   // identifies legacy xlsx rows (no UUID yet): two real brews share one
   // (same second, same bean), so it can't be unique once both are imported.
