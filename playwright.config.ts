@@ -72,7 +72,7 @@ export default defineConfig({
     // Brand-new empty database: every page, signed out and in, at two viewports. Own server and DB, so no dependencies.
     ...VIEWPORTS.filter((v) => PART <= 1 && TWO_VIEWPORTS.includes(v.name)).map(({ name, ...use }) => ({
       name: `empty-${name}`,
-      testMatch: /(emptyDb|home)\.spec\.ts/,
+      testMatch: /(emptyDb|home|signup)\.spec\.ts/,
       use: { ...use, baseURL: `http://localhost:${EMPTY_PORT}` }
     })),
     // Adds coffees to the shared DB, so it waits for every layout check. (UI_PART > 1 runs layout states only.)
