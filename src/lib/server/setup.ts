@@ -28,7 +28,9 @@ export function setupDone(db: DatabaseSync): SetupStep[] | null {
 }
 
 export function markStep(db: DatabaseSync, step: SetupStep): void {
-  const done = new Set(setupDone(db) ?? []).add(step);
+  const current = setupDone(db);
+  if (current === null) return; // not a wizard account: never enlist it
+  const done = new Set(current).add(step);
   write(db, SETUP_STEPS.filter((s) => done.has(s)).join(','));
 }
 

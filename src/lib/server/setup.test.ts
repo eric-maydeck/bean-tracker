@@ -34,6 +34,12 @@ describe('setup progress', () => {
     expect(nextStep(db)).toBe('import');
   });
 
+  it('markStep leaves a non-wizard account alone', () => {
+    const db = createDb(':memory:');
+    markStep(db, 'privacy');
+    expect(setupDone(db)).toBeNull();
+  });
+
   it('all steps done completes setup', () => {
     const db = createDb(':memory:');
     startSetup(db);
