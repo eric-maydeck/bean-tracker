@@ -4128,8 +4128,9 @@ export const STATES: State[] = [
             expect(await svg.getAttribute('aria-label')).toBeTruthy();
             await expect(li.locator('[data-button-row]').first()).toBeVisible();
           }
-          // The only small structures are the recipe's 4sy (matched) and the dismissed bbf: neither counts as "other". The seed's espresso weight curve adds one small structure.
-          await expect(page.getByText(/^1 other structure with fewer than/)).toHaveCount(1);
+          // The only small structures are the recipe's 4sy (matched) and the dismissed bbf: neither counts as "other", and pour readings skip the
+          // seed's espresso weight curve (#186), so the line stays hidden.
+          await expect(page.getByText(/other structures? with fewer than/)).toHaveCount(0);
           await expect(page.getByRole('link', { name: 'Hidden (1)' })).toHaveAttribute('href', '?view=hidden');
           // Card: one-liner, then a steps grid (time | text, one row per pour), then temperature · notes.
           const card = panel(page, 'Your recipes').locator('li.item').filter({ hasText: 'Seed equal pours' });
@@ -4145,7 +4146,7 @@ export const STATES: State[] = [
           await expect(page.locator('.cell-tip:popover-open')).toContainText('Water low');
           await expect(page.locator('.cell-tip:popover-open')).toContainText('Start this pour when the water is low');
           await page.mouse.click(1, 1);
-          await expect(page.getByText('Read from 25 brews with flow data · 0 low confidence · 27 with notes only')).toBeVisible(); // 25 (the seed espresso curve) + the 3 Brew now brews tagged seedlow
+          await expect(page.getByText('Read from 24 brews with flow data · 0 low confidence · 27 with notes only')).toBeVisible(); // 24 (pour readings skip the seed espresso curve, #186) + the 3 Brew now brews tagged seedlow
         }
       },
       {
