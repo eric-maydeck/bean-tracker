@@ -8,9 +8,9 @@ import { GET as logCsv } from '../../log.csv/+server';
 import { listAudit } from '#lib/server/audit.ts';
 
 type Role = 'owner' | 'admin' | 'user';
-const ev = (role: Role | null, id: number, username: string) =>
+const ev = (role: Role | null, id: number, username: string, fields: Record<string, string> = {}) =>
   ({ locals: { account: role ? { id, username: `${role}${id}`, displayName: null, role } : null }, params: { username },
-    request: new Request('http://x/admin/users/x', { method: 'POST', body: new FormData() }), url: new URL('http://x/admin/users/x') }) as never;
+    request: new Request('http://x/admin/users/x', { method: 'POST', body: Object.entries(fields).reduce((b, [k, v]) => (b.set(k, v), b), new FormData()) }), url: new URL('http://x/admin/users/x') }) as never;
 const loadOf = (e: never) => (load as (e: never) => unknown)(e);
 const exportOf = (e: never) => (GET as (e: never) => Promise<Response>)(e);
 
@@ -33,16 +33,18 @@ describe('/admin/users/[username] gate', () => {
     for (const [role, id, who] of [['admin', adm.id, 'peer'], ['admin', adm.id, 'boss']] as const) {
       expect(loadOf(ev(role, id, who))).toMatchObject({ mode: 'view' });
       await expect(exportOf(ev(role, id, who))).rejects.toMatchObject({ status: 404 });
-      for (const name of Object.keys(actions))
-        await expect((actions as Record<string, (e: never) => unknown>)[name](ev(role, id, who))).rejects.toMatchObject({ status: 404 });
+      for (const fields of <Record<string, string>[]>[{ lifecycle: 'disable' }, { lifecycle: 'delete' }, { role: 'user' }, { mfaOff: '1' }, { sizeLimitMb: '500', searchCap: '1' }, {}])
+        await expect(actions.save(ev(role, id, who, fields))).rejects.toMatchObject({ status: 404 });
+      await expect(actions.resetLink(ev(role, id, who))).rejects.toMatchObject({ status: 404 });
     }
     expect(loadOf(ev('owner', boss.id, 'boss'))).toMatchObject({ mode: 'self' });
     // An admin on their own page gets the same self-service as the owner: the export passes, role/disable/delete/purge/reset do not.
     expect(loadOf(ev('admin', adm.id, 'adm'))).toMatchObject({ mode: 'self', canMakeRole: false });
     const res = await exportOf(ev('admin', adm.id, 'adm'));
     await res.arrayBuffer();
-    for (const name of ['disable', 'enable', 'delete', 'restore', 'purge', 'resetLink'])
-      await expect((actions as Record<string, (e: never) => unknown>)[name](ev('admin', adm.id, 'adm'))).rejects.toMatchObject({ status: 404 });
+    for (const lifecycle of ['disable', 'enable', 'delete', 'restore', 'purge'])
+      await expect(actions.save(ev('admin', adm.id, 'adm', { lifecycle }))).rejects.toMatchObject({ status: 404 });
+    await expect(actions.resetLink(ev('admin', adm.id, 'adm'))).rejects.toMatchObject({ status: 404 });
   });
   it('the activity csv: 404 for a user, a header and one row for an admin, logs audit_export with no names', async () => {
     const adm = createAccount(getSharedDb(), { username: 'adm', role: 'admin' });

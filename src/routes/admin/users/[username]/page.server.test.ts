@@ -26,8 +26,13 @@ const call = async (name: string, actor: Account, username: string, fields: Fiel
 const status = (r: unknown) => (isActionFailure(r) ? r.status : (r as { status?: number }).status ?? null);
 const rows = () => listAudit(getSharedDb(), {});
 const get = (id: number) => getAccount(getSharedDb(), id)!;
-const ALL = ['save', 'disable', 'enable', 'delete', 'restore', 'purge', 'resetLink', 'mfaOff', 'discordUnlink', 'import'];
-const SELF_OK = ['save', 'mfaOff', 'discordUnlink', 'import'];
+// Each staged change rides in `save`; `resetLink` is the one immediate action.
+const STAGED: Record<string, Record<string, string>> = {
+  disable: { lifecycle: 'disable' }, enable: { lifecycle: 'enable' }, delete: { lifecycle: 'delete' }, restore: { lifecycle: 'restore' },
+  purge: { lifecycle: 'purge', confirm: 'x' }, role: { role: 'user' }, mfaOff: { mfaOff: '1' }, discordUnlink: { discordUnlink: '1' },
+  visibility: { visibility: 'private' }, limits: { sizeLimitMb: '500', searchCap: '1' }, import: { file: '' }
+};
+const SELF_OK = ['mfaOff', 'discordUnlink', 'visibility', 'limits', 'import'];
 
 beforeEach(() => {
   resetSharedDbForTests();
@@ -59,26 +64,35 @@ describe('load', () => {
   });
 });
 
-describe('every action 404s on a target the actor cannot manage', () => {
-  it.each(ALL)('%s: admin on admin, owner and self; unknown name', async (name) => {
-    expect(await call(name, admin, 'otto')).toMatchObject({ status: 404 });
-    expect(await call(name, admin, 'olive')).toMatchObject({ status: 404 });
-    if (!SELF_OK.includes(name)) expect(await call(name, admin, 'adam')).toMatchObject({ status: 404 });
-    expect(await call(name, admin, 'nobody')).toMatchObject({ status: 404 });
+describe('every staged change 404s on a target the actor cannot manage', () => {
+  const stage = (name: string) => (name === 'import' ? { file: new File(['x'], 'b.zip') } : STAGED[name]);
+  it.each(Object.keys(STAGED))('%s: admin on admin, owner and an unknown name', async (name) => {
+    expect(await call('save', admin, 'otto', stage(name))).toMatchObject({ status: 404 });
+    expect(await call('save', admin, 'olive', stage(name))).toMatchObject({ status: 404 });
+    expect(await call('save', admin, 'nobody', stage(name))).toMatchObject({ status: 404 });
+    expect(await call('resetLink', admin, 'otto')).toMatchObject({ status: 404 });
     expect(rows()).toHaveLength(0);
   });
-  it.each(ALL.filter((n) => !SELF_OK.includes(n)))('%s: refused for the owner and for an admin on their own page', async (name) => {
-    expect(await call(name, owner, 'olive')).toMatchObject({ status: 404 });
-    expect(await call(name, admin, 'adam')).toMatchObject({ status: 404 });
+  it.each(Object.keys(STAGED).filter((n) => !SELF_OK.includes(n)))('%s: refused for the owner and for an admin on their own page', async (name) => {
+    for (const [actor, who] of [[owner, 'olive'], [admin, 'adam']] as const) {
+      const r = await call('save', actor, who, stage(name));
+      expect([404, 403]).toContain(status(r));
+    }
+    expect(await call('resetLink', owner, 'olive')).toMatchObject({ status: 404 });
+    expect(await call('resetLink', admin, 'adam')).toMatchObject({ status: 404 });
     expect(rows()).toHaveLength(0);
+  });
+  it('a lifecycle change in a save alongside allowed self edits still refuses the whole save', async () => {
+    expect(await call('save', owner, 'olive', { lifecycle: 'disable', sizeLimitMb: '500', searchCap: '5' })).toMatchObject({ status: 404 });
+    expect(get(owner.id).sizeLimitMb).toBe(250);
   });
 });
 
 describe('the owner on their own page', () => {
   it('may remove the authenticator, unlink Discord, save visibility and limits; logs the owner as actor and account', async () => {
     updateAccount(getSharedDb(), owner.id, { totpSecret: 'abc', discordId: '7' });
-    await call('mfaOff', owner, 'olive');
-    await call('discordUnlink', owner, 'olive');
+    await call('save', owner, 'olive', { mfaOff: '1' });
+    await call('save', owner, 'olive', { discordUnlink: '1' });
     await call('save', owner, 'olive', { visibility: 'public', section: ['stats'], sizeLimitMb: '500', searchCap: '5' });
     expect(get(owner.id)).toMatchObject({ totpSecret: null, discordId: null, visibility: 'public', sizeLimitMb: 500, searchCap: 5, role: 'owner' });
     expect(rows().map((r) => [r.action, r.actorId, r.accountId])).toEqual([
@@ -149,38 +163,38 @@ describe('save', () => {
 
 describe('disable, enable, delete, restore, purge', () => {
   it('each logs once, with no username in detail', async () => {
-    await call('disable', admin, 'ursula');
+    await call('save', admin, 'ursula', { lifecycle: 'disable' });
     expect(get(user.id).status).toBe('disabled');
-    await call('enable', admin, 'ursula');
-    await call('delete', admin, 'ursula');
+    await call('save', admin, 'ursula', { lifecycle: 'enable' });
+    await call('save', admin, 'ursula', { lifecycle: 'delete' });
     expect(get(user.id).deletedAt).not.toBeNull();
-    await call('restore', admin, 'ursula');
+    await call('save', admin, 'ursula', { lifecycle: 'restore' });
     expect(get(user.id).deletedAt).toBeNull();
-    await call('delete', admin, 'ursula');
-    expect(status(await call('purge', admin, 'ursula', { confirm: 'ursula' }))).toBe(303); // redirects to /admin: the page would 404 after
+    await call('save', admin, 'ursula', { lifecycle: 'delete' });
+    expect(status(await call('save', admin, 'ursula', { lifecycle: 'purge', confirm: 'ursula' }))).toBe(303); // redirects to /admin: the page would 404 after
     expect(get(user.id).purgedAt).not.toBeNull();
     expect(rows().map((r) => r.action)).toEqual(['purge', 'delete', 'restore', 'delete', 'enable', 'disable']);
     expect(rows().every((r) => !JSON.stringify(r.detail).includes('ursula'))).toBe(true);
   });
   it('purge needs a deleted account and the typed username', async () => {
-    expect(status(await call('purge', admin, 'ursula', { confirm: 'ursula' }))).toBe(400);
-    await call('delete', admin, 'ursula');
-    expect(status(await call('purge', admin, 'ursula', {}))).toBe(400);
-    expect(status(await call('purge', admin, 'ursula', { confirm: 'ursu' }))).toBe(400);
+    expect(status(await call('save', admin, 'ursula', { lifecycle: 'purge', confirm: 'ursula' }))).toBe(400);
+    await call('save', admin, 'ursula', { lifecycle: 'delete' });
+    expect(status(await call('save', admin, 'ursula', { lifecycle: 'purge',}))).toBe(400);
+    expect(status(await call('save', admin, 'ursula', { lifecycle: 'purge', confirm: 'ursu' }))).toBe(400);
     expect(get(user.id).purgedAt).toBeNull();
   });
   it('restore past the window is a 400', async () => {
-    await call('delete', admin, 'ursula');
+    await call('save', admin, 'ursula', { lifecycle: 'delete' });
     updateAccount(getSharedDb(), user.id, { deletedAt: Date.now() - 91 * 86_400_000 });
-    expect(status(await call('restore', admin, 'ursula'))).toBe(400);
+    expect(status(await call('save', admin, 'ursula', { lifecycle: 'restore' }))).toBe(400);
   });
   it('other actions refuse a deleted account', async () => {
-    await call('delete', admin, 'ursula');
-    expect(status(await call('enable', admin, 'ursula'))).toBe(400);
+    await call('save', admin, 'ursula', { lifecycle: 'delete' });
+    expect(status(await call('save', admin, 'ursula', { lifecycle: 'enable' }))).toBe(400);
     expect(status(await call('resetLink', admin, 'ursula'))).toBe(400);
     expect(status(await call('save', admin, 'ursula', { visibility: 'private' }))).toBe(400);
     expect(status(await call('save', admin, 'ursula', { sizeLimitMb: '500', searchCap: '1' }))).toBe(400);
-    await call('restore', admin, 'ursula');
+    await call('save', admin, 'ursula', { lifecycle: 'restore' });
     expect(get(user.id)).toMatchObject({ sizeLimitMb: 250, visibility: 'private', status: 'active' });
   });
 });
@@ -193,13 +207,13 @@ describe('sign-in actions', () => {
   });
   it('mfaOff clears the secret and logs', async () => {
     updateAccount(getSharedDb(), user.id, { totpSecret: 'abc' });
-    await call('mfaOff', admin, 'ursula');
+    await call('save', admin, 'ursula', { mfaOff: '1' });
     expect(get(user.id).totpSecret).toBeNull();
     expect(rows()).toMatchObject([{ action: 'mfa_off' }]);
   });
   it('discordUnlink nulls discord_id and logs', async () => {
     updateAccount(getSharedDb(), user.id, { discordId: '99' });
-    await call('discordUnlink', admin, 'ursula');
+    await call('save', admin, 'ursula', { discordUnlink: '1' });
     expect(get(user.id).discordId).toBeNull();
     expect(rows()).toMatchObject([{ action: 'discord_unlink' }]);
   });
@@ -211,12 +225,21 @@ describe('import', () => {
     mkdirSync(accountDir(user.id), { recursive: true });
     writeFileSync(join(accountDir(user.id), 'big'), Buffer.alloc(2 * 1048576));
     forgetSize(user.id);
-    const r = await call('import', admin, 'ursula', { file: new File(['x'], 'Beanconqueror.zip') });
+    const r = await call('save', admin, 'ursula', { file: new File(['x'], 'Beanconqueror.zip') });
     expect(status(r)).toBe(400);
     expect(JSON.stringify((r as { data: unknown }).data)).toContain('over its 1 MB limit');
     expect(rows()).toHaveLength(0);
   });
-  it('a missing file is a 400', async () => {
-    expect(status(await call('import', admin, 'ursula'))).toBe(400);
+  it('a save with no file chosen imports nothing and logs nothing', async () => {
+    expect(await call('save', admin, 'ursula', { file: new File([], '') })).toMatchObject({ done: expect.any(String) });
+    expect(rows()).toHaveLength(0);
+  });
+  it('an import that is refused stops the rest of the save', async () => {
+    updateAccount(getSharedDb(), user.id, { sizeLimitMb: 1 });
+    mkdirSync(accountDir(user.id), { recursive: true });
+    writeFileSync(join(accountDir(user.id), 'big'), Buffer.alloc(2 * 1048576));
+    forgetSize(user.id);
+    expect(status(await call('save', admin, 'ursula', { lifecycle: 'disable', file: new File(['x'], 'Beanconqueror.zip') }))).toBe(400);
+    expect(get(user.id).status).toBe('active');
   });
 });

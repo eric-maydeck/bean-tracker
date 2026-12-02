@@ -32,12 +32,22 @@ test('admin-page', { tag: ['@admin', '@two'] }, async ({ page }) => {
     await gotoReady(page, '/admin?tab=site');
     await page.getByRole('button', { name: 'Make an invite link' }).click();
     await expect(page.getByText('Invite link (shown once)')).toBeVisible();
+    // Trusted sites are staged: Add and Remove only change the table once Save all is pressed.
+    const island = page.getByRole('group', { name: 'Unsaved changes' });
     await page.getByLabel('Add a site').fill(host);
     await page.getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(page.getByText('Will be added when you save')).toBeVisible();
+    await expect(island).toContainText('1 unsaved change');
+    await island.getByRole('button', { name: 'Save all' }).click();
+    await expect(island).toHaveCount(0);
     await expect(page.getByRole('cell', { name: host })).toBeVisible();
     await expect(page.getByRole('cell', { name: held })).toBeVisible();
     await expectFits(page);
-    await page.getByRole('row', { name: new RegExp(host) }).getByRole('button', { name: 'Remove' }).click();
+    const hostRow = page.getByRole('row', { name: new RegExp(host) });
+    await hostRow.getByRole('button', { name: 'Remove' }).click();
+    await expect(hostRow).toContainText('Will be removed when you save');
+    await expect(page.getByRole('cell', { name: host })).toBeVisible(); // still there until saved
+    await island.getByRole('button', { name: 'Save all' }).click();
     await expect(page.getByRole('cell', { name: host })).toHaveCount(0);
   } finally {
     db.prepare(`DELETE FROM held_usernames WHERE name = ?`).run(held);
@@ -105,6 +115,18 @@ test('admin-account-page', { tag: ['@admin', '@two'] }, async ({ page }) => {
         expect(Math.max(...w) - Math.min(...w), names.join(', ')).toBeLessThan(1);
       }
     }
+    // Disable is staged like everything else: the status holds until Save all.
+    const lead = page.locator('p.lead');
+    await page.getByRole('button', { name: 'Disable', exact: true }).click();
+    await expect(lead).toContainText('Active');
+    await expect(saveBar).toContainText('1 unsaved change');
+    await expect(page.getByRole('button', { name: 'Undo' }).first()).toBeVisible();
+    await saveBar.getByRole('button', { name: 'Revert' }).click();
+    await expect(page.getByRole('button', { name: 'Disable', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Disable', exact: true }).click();
+    await saveBar.getByRole('button', { name: 'Save all' }).click();
+    await expect(lead).toContainText('Disabled');
+    await expect(page.getByRole('button', { name: 'Enable', exact: true })).toBeVisible();
     // An in-app move to the other account (via the list) shows that account's own values, not an edit left on the first.
     await page.locator('#size-limit').fill('777');
     page.once('dialog', (d) => d.accept());

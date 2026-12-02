@@ -1,7 +1,6 @@
 <script lang="ts">
   import { enhance } from '$app/forms';
   import { page } from '$app/state';
-  import BqZipPicker from '#lib/components/BqZipPicker.svelte';
   import SettingCard from '#lib/components/SettingCard.svelte';
   import SettingRow from '#lib/components/SettingRow.svelte';
   import VisibilityControls, { VIS_SECTIONS } from '#lib/components/VisibilityControls.svelte';
@@ -33,10 +32,27 @@
   let sizeLimitMb = $state(data.sizeLimitMb);
   let searchCap = $state(data.searchCap);
   let confirmName = $state('');
+  // Staged one-off changes ride in the same save: a lifecycle change, removing the authenticator, unlinking Discord, an import file.
+  let act = $state<'' | 'disable' | 'enable' | 'delete' | 'restore' | 'purge'>('');
+  let mfa = $state(false);
+  let unlink = $state(false);
+  let picked = $state<string | null>(null);
+  let tooBig = $state(false);
+  let fileEl = $state<HTMLInputElement>();
+  const toggle = (a: typeof act) => { act = act === a ? '' : a; };
+  const pick = (e: Event & { currentTarget: HTMLInputElement }) => {
+    const f = e.currentTarget.files?.[0] ?? null;
+    tooBig = (f?.size ?? 0) > 20 * 1024 * 1024; // the server drops bodies over 20 MB (MAX_UPLOAD_BYTES): stop them here
+    if (tooBig) e.currentTarget.value = '';
+    picked = f && !tooBig ? f.name : null;
+  };
   const sameSections = $derived(sections.length === data.publicSections.length && sections.every((k) => data.publicSections.includes(k)));
   // How many edits are staged (visibility and its sections count as one).
   const count = $derived(
-    !editable ? 0 : [data.canMakeRole && role !== data.role, visibility !== data.visibility || !sameSections, sizeLimitMb !== data.sizeLimitMb, searchCap !== data.searchCap].filter(Boolean).length
+    view ? 0 : [
+      editable && data.canMakeRole && role !== data.role, editable && (visibility !== data.visibility || !sameSections),
+      editable && sizeLimitMb !== data.sizeLimitMb, editable && searchCap !== data.searchCap, act !== '', mfa, unlink, picked !== null
+    ].filter(Boolean).length
   );
   const limitsOk = $derived(Number.isInteger(sizeLimitMb) && sizeLimitMb >= 50 && sizeLimitMb <= 100000 && Number.isInteger(searchCap) && searchCap >= 0 && searchCap <= 10000);
   const valid = $derived(limitsOk && (visibility === 'private' || sections.length > 0));
@@ -46,6 +62,8 @@
     sections = [...data.publicSections];
     sizeLimitMb = data.sizeLimitMb;
     searchCap = data.searchCap;
+    act = ''; mfa = false; unlink = false; picked = null; tooBig = false; confirmName = '';
+    if (fileEl) fileEl.value = '';
   }
   const visText = $derived(
     data.visibility === 'public' ? `Public: ${VIS_SECTIONS.filter(([k]) => data.publicSections.includes(k)).map(([, l]) => l).join(', ') || 'no sections'}` : 'Private'
@@ -56,7 +74,16 @@
     await update({ reset: false });
     if (result.type === 'success' && result.data && 'done' in result.data) showToast(String(result.data.done));
   };
-  const ask = (msg: string): import('$app/forms').SubmitFunction => (input) => (confirm(msg) ? run(input) : input.cancel());
+  // The one save: staged values clear once it lands (the page's data now holds them); an erase redirects, so clear first or leaving asks.
+  const runSave: import('$app/forms').SubmitFunction = () => async ({ result, update }) => {
+    if (result.type === 'redirect') revert();
+    await update({ reset: false });
+    if (result.type === 'success') {
+      act = ''; mfa = false; unlink = false; picked = null; confirmName = '';
+      if (fileEl) fileEl.value = '';
+      if (result.data && 'done' in result.data) showToast(String(result.data.done));
+    }
+  };
   const who = (id: number | null, name: string | null) => name ?? (id === null ? 'The system' : `Deleted account #${id}`);
   const copy = async (text: string) => { await navigator.clipboard.writeText(text); showToast('Link copied.'); };
 </script>
@@ -77,14 +104,20 @@
       help={data.helpActive ? (data.helpUntil! > 8e15 ? 'No end date.' : `On until ${when(data.helpUntil!)}.`) : 'The person turns help on from their privacy settings.'} />
   </SettingCard>
 
-  <!-- The staged edits ride in this form's hidden fields; the visible controls below are unnamed, and "Save changes" submits it. -->
-  {#if editable}
-    <form id="save-form" method="POST" action="?/save" use:enhance={run}>
-      {#if data.canMakeRole}<input type="hidden" name="role" value={role} />{/if}
-      <input type="hidden" name="visibility" value={visibility} />
-      {#each sections as s (s)}<input type="hidden" name="section" value={s} />{/each}
-      <input type="hidden" name="sizeLimitMb" value={sizeLimitMb} />
-      <input type="hidden" name="searchCap" value={searchCap} />
+  <!-- Every staged change rides in this form's hidden fields; the visible controls are unnamed (or tied to it by `form`), and "Save all" submits it. -->
+  {#if !view}
+    <form id="save-form" method="POST" action="?/save" enctype="multipart/form-data" use:enhance={runSave}>
+      {#if editable}
+        {#if data.canMakeRole}<input type="hidden" name="role" value={role} />{/if}
+        <input type="hidden" name="visibility" value={visibility} />
+        {#each sections as s (s)}<input type="hidden" name="section" value={s} />{/each}
+        <input type="hidden" name="sizeLimitMb" value={sizeLimitMb} />
+        <input type="hidden" name="searchCap" value={searchCap} />
+      {/if}
+      {#if act}<input type="hidden" name="lifecycle" value={act} />{/if}
+      {#if act === 'purge'}<input type="hidden" name="confirm" value={confirmName} />{/if}
+      {#if mfa}<input type="hidden" name="mfaOff" value="1" />{/if}
+      {#if unlink}<input type="hidden" name="discordUnlink" value="1" />{/if}
     </form>
   {/if}
 
@@ -99,29 +132,22 @@
         </SettingRow>
       {/if}
       {#if deleted}
-        <form method="POST" action="?/restore" use:enhance={run}>
-          <SettingRow label="Restore" help="Brings the account back as it was, until it is erased.">
-            <button class="button" type="submit">Restore</button>
-          </SettingRow>
-        </form>
-        <form method="POST" action="?/purge" use:enhance={ask('Erase everything now? This cannot be undone.')}>
-          <SettingRow stack label="Erase now" help="Erases everything at once and cannot be undone. Type the username to confirm." for="confirm">
-            <input id="confirm" name="confirm" bind:value={confirmName} autocomplete="off" placeholder={data.username} aria-label="Username to confirm" />
-            <button class="button button-danger" type="submit" disabled={confirmName.trim().toLowerCase() !== data.username}>Erase now</button>
-          </SettingRow>
-        </form>
+        <SettingRow label="Restore" help={act === 'restore' ? 'Will be restored when you save.' : 'Brings the account back as it was, until it is erased.'}>
+          <button class="button" type="button" onclick={() => toggle('restore')}>{act === 'restore' ? 'Undo' : 'Restore'}</button>
+        </SettingRow>
+        <SettingRow stack label="Erase now" help={act === 'purge' ? 'Will be erased when you save.' : 'Erases everything at once and cannot be undone. Type the username to confirm.'} for="confirm">
+          <input id="confirm" bind:value={confirmName} autocomplete="off" placeholder={data.username} aria-label="Username to confirm" disabled={act === 'purge'} />
+          <button class="button button-danger" type="button" disabled={act !== 'purge' && confirmName.trim().toLowerCase() !== data.username} onclick={() => toggle('purge')}>{act === 'purge' ? 'Undo' : 'Erase now'}</button>
+        </SettingRow>
       {:else}
-        <form method="POST" action={data.status === 'disabled' ? '?/enable' : '?/disable'} use:enhance={run}>
-          <SettingRow label={data.status === 'disabled' ? 'Enable' : 'Disable'} help={data.status === 'disabled' ? 'Lets the person sign in again.' : 'Signs the person out and blocks sign-in.'}>
-            <button class="button button-secondary" type="submit">{data.status === 'disabled' ? 'Enable' : 'Disable'}</button>
-          </SettingRow>
-        </form>
-        <form method="POST" action="?/delete" use:enhance={ask('Delete this account? You can restore it for 90 days.')}>
-          <SettingRow label="Delete" help="Disables the account and erases it after 90 days. Download a copy first.">
-            <a class="button button-secondary" href="/admin/users/{data.username}/export" data-sveltekit-reload download>Download first</a>
-            <button class="button button-danger" type="submit">Delete</button>
-          </SettingRow>
-        </form>
+        {@const flip = data.status === 'disabled' ? 'enable' : 'disable'}
+        <SettingRow label={flip === 'enable' ? 'Enable' : 'Disable'} help={act === flip ? `Will be ${flip}d when you save.` : flip === 'enable' ? 'Lets the person sign in again.' : 'Signs the person out and blocks sign-in.'}>
+          <button class="button button-secondary" type="button" onclick={() => toggle(flip)}>{act === flip ? 'Undo' : flip === 'enable' ? 'Enable' : 'Disable'}</button>
+        </SettingRow>
+        <SettingRow label="Delete" help={act === 'delete' ? 'Will be deleted when you save.' : 'Disables the account and erases it after 90 days. Download a copy first.'}>
+          <a class="button button-secondary" href="/admin/users/{data.username}/export" data-sveltekit-reload download>Download first</a>
+          <button class="button button-danger" type="button" onclick={() => toggle('delete')}>{act === 'delete' ? 'Undo' : 'Delete'}</button>
+        </SettingRow>
       {/if}
     </SettingCard>
   {/if}
@@ -144,16 +170,12 @@
         <SettingRow label="Authenticator" help={data.hasAuthenticator ? 'Two-step sign-in is on.' : 'Not set up.'} />
         <SettingRow label="Discord" help={data.hasDiscord ? 'Linked.' : 'Not linked.'} />
       {:else}
-        <form method="POST" action="?/mfaOff" use:enhance={ask('Remove the authenticator?')}>
-          <SettingRow label="Authenticator" help={data.hasAuthenticator ? 'Two-step sign-in is on.' : 'Not set up.'}>
-            <button class="button button-secondary" type="submit" disabled={!data.hasAuthenticator}>Remove</button>
-          </SettingRow>
-        </form>
-        <form method="POST" action="?/discordUnlink" use:enhance={ask('Unlink Discord?')}>
-          <SettingRow label="Discord" help={data.hasDiscord ? 'The person relinks it from their security settings.' : 'Not linked.'}>
-            <button class="button button-secondary" type="submit" disabled={!data.hasDiscord}>Unlink</button>
-          </SettingRow>
-        </form>
+        <SettingRow label="Authenticator" help={mfa ? 'Will be removed when you save.' : data.hasAuthenticator ? 'Two-step sign-in is on.' : 'Not set up.'}>
+          <button class="button button-secondary" type="button" disabled={!data.hasAuthenticator} onclick={() => (mfa = !mfa)}>{mfa ? 'Undo' : 'Remove'}</button>
+        </SettingRow>
+        <SettingRow label="Discord" help={unlink ? 'Will be unlinked when you save.' : data.hasDiscord ? 'The person relinks it from their security settings.' : 'Not linked.'}>
+          <button class="button button-secondary" type="button" disabled={!data.hasDiscord} onclick={() => (unlink = !unlink)}>{unlink ? 'Undo' : 'Unlink'}</button>
+        </SettingRow>
       {/if}
     </SettingCard>
   {/if}
@@ -168,7 +190,15 @@
       <!-- The same picker and wording as the person's own Bean Conqueror page. -->
       <SettingCard title="Brew data (zip)" id="brew-data">
         <div class="body">
-          <BqZipPicker action="?/import" />
+          <div class="bq-pick">
+            <label class="button button-secondary bq-choose">
+              Choose export
+              <input class="sr-only" type="file" name="file" form="save-form" accept=".zip" bind:this={fileEl} onchange={pick} />
+            </label>
+            <span class="bq-file" class:text-muted={!picked}>{picked ? `${picked}: will be imported when you save` : 'No file chosen'}</span>
+            {#if picked}<button class="button button-ghost" type="button" onclick={() => { picked = null; if (fileEl) fileEl.value = ''; }}>Undo</button>{/if}
+          </div>
+          {#if tooBig}<p class="badge badge-urgent">Over 20 MB: upload Beanconqueror.zip (the regular export, not the one with photos)</p>{/if}
           {#if summary}
             <div class="bq-result" role="status">
               {#if summary.headline}<p>{summary.headline}</p>{/if}
@@ -203,7 +233,7 @@
     {/if}
   </SettingCard>
 
-  {#if editable}<SaveBar {count} {valid} form="save-form" onrevert={revert} />{/if}
+  {#if !view}<SaveBar {count} {valid} form="save-form" onrevert={revert} />{/if}
 </div>
 
 <h2 class="section-heading">Activity</h2>
@@ -230,6 +260,10 @@
   .acct :global(p.badge) { white-space: normal; max-width: 100%; border-radius: var(--radius); padding: 0.3rem 0.8rem; }
   .body { padding: var(--space-3) var(--space-4); }
   .bq-result { margin: var(--space-3) 0; }
+  .bq-pick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+  .bq-choose { position: relative; }
+  .bq-choose:focus-within { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+  .bq-file { min-width: 0; overflow-wrap: anywhere; }
   .muted { color: var(--color-text-muted); }
   .url { overflow-wrap: anywhere; }
   .notice { max-width: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin: var(--space-3) 0; }
