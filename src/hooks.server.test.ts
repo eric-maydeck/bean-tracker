@@ -220,7 +220,7 @@ describe('handle: sessions', () => {
 
   it('endpoints that skip the layout load refuse a blocked section themselves', async () => {
     const routes = 'src/routes/users/[username]';
-    for (const [file, params] of [['recaps/[year]/card/[slide].png', { year: '2020', slide: 'x' }], ['shots/[id]', { id: 'x' }]] as const) {
+    for (const [file, params] of [['recaps/[year]/card/[slide].png', { year: '2020', slide: 'x' }], ['coffees/[slug]/go', { slug: 'x' }], ['shots/[id]', { id: 'x' }]] as const) {
       const { GET } = await import(/* @vite-ignore */ `./routes/users/[username]/${file}/+server.ts`);
       await expect(Promise.resolve().then(() => GET({ params, url: new URL('http://localhost/'), locals: { sectionBlocked: true } })), `${routes}/${file}`).rejects.toMatchObject({ status: 403 });
     }

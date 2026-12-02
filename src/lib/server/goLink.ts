@@ -32,6 +32,12 @@ export function ownerTrustsHost(db: DatabaseSync, url: string): boolean {
   return rows.some((r) => bareHost(r.url) === host);
 }
 
+/** A stored link the "You're leaving" dialog must gate: on a non-owner account, to a host the owner doesn't list. Else null. */
+export function leavingLink(db: DatabaseSync, ownerPage: boolean, url: string | null | undefined): { href: string; host: string } | null {
+  if (ownerPage || !url || !/^https?:\/\//i.test(url) || ownerTrustsHost(db, url)) return null;
+  return { href: url, host: new URL(url).host };
+}
+
 export async function goTarget(
   url: string,
   site: string | null,
