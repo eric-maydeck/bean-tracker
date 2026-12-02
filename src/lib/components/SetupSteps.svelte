@@ -1,5 +1,5 @@
 <script lang="ts">
-  const LABELS = ['Sign in', 'Your name', 'Privacy', 'Basics', 'Import from BQ', 'Add a coffee'];
+  import { STEP_LABELS as LABELS } from '#lib/setupSteps.ts';
   // links: step number -> url for steps the user may revisit (the wizard's visited steps).
   // locked: steps after the current one are plain text (the privacy step while it can't be saved).
   let { current, links = {}, locked = false }: { current: 1 | 2 | 3 | 4 | 5 | 6; links?: Record<number, string>; locked?: boolean } = $props();

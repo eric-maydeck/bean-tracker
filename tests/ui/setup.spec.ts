@@ -156,5 +156,31 @@ test('setup wizard: Skip on the coffee step works with the form closed', async (
   await waitReady(page);
   await expect(page.locator('details.add')).not.toHaveAttribute('open', '');
   await page.getByRole('button', { name: 'Skip for now' }).click();
-  await page.waitForURL('**/setup?step=privacy'); // the first step still open
+  await page.waitForURL(`**/users/${NAME}/coffees`); // the last step: nothing after it
+});
+
+// Skipping Privacy leaves it open (Import and Add a coffee are optional, so skipping them finishes them): the Account overview offers to finish it until it is dismissed.
+test('setup wizard: a skipped Privacy stays open on the account overview until dismissed', async ({ page }, info) => {
+  const NAME = `wizopen-${info.project.name.replace('empty-', '').replace(/\W/g, '')}${info.retry}`.toLowerCase();
+  await signInAsWizard(page, NAME);
+  await page.goto(`/users/${NAME}/setup`);
+  await waitReady(page);
+  await page.getByRole('button', { name: 'Skip for now' }).click(); // Privacy
+  await page.waitForURL('**/setup?step=basics');
+  await page.getByRole('button', { name: 'Next' }).click();
+  await page.waitForURL('**/setup?step=import');
+  await page.getByRole('button', { name: 'Skip for now' }).click();
+  await page.waitForURL('**/setup?step=coffee');
+  await page.getByRole('button', { name: 'Skip for now' }).click();
+  await page.waitForURL(`**/users/${NAME}/coffees`);
+  await page.goto(`/users/${NAME}/account`);
+  await waitReady(page);
+  await expect(page.getByRole('link', { name: 'Finish setting up' })).toHaveAttribute('href', `/users/${NAME}/setup`);
+  await expect(page.getByText('Still open: Privacy', { exact: true })).toBeVisible();
+  await checkLayout(page);
+  await page.getByRole('button', { name: 'Dismiss' }).click();
+  await expect(page.getByRole('link', { name: 'Finish setting up' })).toHaveCount(0);
+  await page.reload();
+  await waitReady(page);
+  await expect(page.getByRole('link', { name: 'Finish setting up' })).toHaveCount(0);
 });

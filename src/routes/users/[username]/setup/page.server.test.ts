@@ -149,7 +149,7 @@ describe('setup actions', () => {
   it('basics saves all four settings and moves on', async () => {
     reset(); startSetup(getDb());
     const e = await redirected(actions.basics(ev({ zone: 'America/Chicago', dateFormat: 'eu', householdSize: '4', defaultCaffeine: 'decaf' })));
-    expect(e).toMatchObject({ location: '/users/wiz/setup?step=privacy' }); // the first step still open
+    expect(e).toMatchObject({ location: '/users/wiz/setup?step=import' }); // the next open step after this one
     const db = getDb();
     expect([getBrewingZone(db), getDateFormat(db), getHouseholdSize(db), getDefaultCaffeine(db)]).toEqual(['America/Chicago', 'eu', 4, 'decaf']);
     expect(setupDone(db)).toEqual(['basics']);
@@ -175,9 +175,11 @@ describe('setup actions', () => {
     setDateFormat(db, 'us'); setHouseholdSize(db, 3); setDefaultCaffeine(db, 'all');
     expect(load(ev())).toMatchObject({ dateFormat: 'us', householdSize: 3, defaultCaffeine: 'all' });
   });
-  it('skip marks the step without saving it', async () => {
+  it('skip finishes import and coffee without saving, leaves privacy and basics open, and goes to the step after', async () => {
     reset(); startSetup(getDb());
-    expect(await redirected(actions.skip(ev({ step: 'import' })))).toMatchObject({ status: 303, location: '/users/wiz/setup?step=privacy' });
+    expect(await redirected(actions.skip(ev({ step: 'privacy' })))).toMatchObject({ status: 303, location: '/users/wiz/setup?step=basics' });
+    expect(setupDone(getDb())).toEqual([]);
+    expect(await redirected(actions.skip(ev({ step: 'import' })))).toMatchObject({ status: 303, location: '/users/wiz/setup?step=coffee' });
     expect(setupDone(getDb())).toEqual(['import']);
     expect(getDb().prepare(`SELECT COUNT(*) n FROM beanconqueror_brews`).get()).toEqual({ n: 0 });
     const r = await actions.skip(ev({ step: 'nope' }));
@@ -187,6 +189,8 @@ describe('setup actions', () => {
     reset(); startSetup(getDb());
     for (const s of ['privacy', 'basics', 'import']) await redirected(actions.skip(ev({ step: s })));
     expect(await redirected(actions.skip(ev({ step: 'coffee' })))).toMatchObject({ location: '/users/wiz/coffees' });
+    expect(setupDone(getDb())).toEqual(['import', 'coffee']);
+    expect(load(ev())).toMatchObject({ step: 'privacy' }); // privacy and basics are still open: /setup lands on the first
   });
   it('create makes a coffee and goes on', async () => {
     reset(); startSetup(getDb());
@@ -195,7 +199,7 @@ describe('setup actions', () => {
     const e = await redirected(actions.create(ev(form)));
     const r = getDb().prepare(`SELECT COUNT(*) n FROM coffees`).get() as { n: number };
     expect(r.n).toBe(1);
-    expect(e).toMatchObject({ status: 303, location: '/users/wiz/setup?step=privacy' });
+    expect(e).toMatchObject({ status: 303, location: '/users/wiz/coffees' }); // last step: nothing after it
     expect(setupDone(getDb())).toEqual(['coffee']);
   });
   it('import marks the step only on success', async () => {

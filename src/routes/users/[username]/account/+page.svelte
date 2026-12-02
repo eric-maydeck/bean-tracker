@@ -1,5 +1,6 @@
 <script lang="ts">
   import { page } from '$app/state';
+  import { enhance } from '$app/forms';
   import Icon from '#lib/components/Icon.svelte';
   import CapItem from '#lib/components/CapItem.svelte';
   import { ACCOUNT_PAGES } from '#lib/nav.ts';
@@ -13,7 +14,13 @@
 
 <h1>Account</h1>
 <p class="lead">Your profile, privacy and settings.</p>
-{#if data.setupIncomplete}<p><a class="button button-secondary" href="{home}/setup">Finish setting up</a></p>{/if}
+{#if data.setupIncomplete}
+  <form method="POST" action="?/dismissSetup" use:enhance class="finish-setup">
+    <a class="button button-secondary" href="{home}/setup">Finish setting up</a>
+    <button class="button button-ghost" type="submit">Dismiss</button>
+    <p class="text-muted">Still open: {data.stillOpen.join(', ')}</p>
+  </form>
+{/if}
 
 <!-- Same rules as the /stats tiles (ui-rules 28, 44, 55): a fixed column count, every tile the same size, titles and first caption lines level. -->
 <div class="acct-tiles">
@@ -29,6 +36,8 @@
 </div>
 
 <style>
+  .finish-setup { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-4); }
+  .finish-setup p { flex-basis: 100%; margin: 0; }
   .acct-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-3); }
   .acct-tile {
     display: grid; grid-template-rows: 1.75rem 2.5em 3.2em 2.6em; align-content: start; justify-items: center; text-align: center; gap: var(--space-1);

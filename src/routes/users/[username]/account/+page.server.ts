@@ -1,4 +1,5 @@
-import type { PageServerLoad } from './$types';
+import type { Actions, PageServerLoad } from './$types';
+import { requireOwner } from '#lib/server/auth.ts';
 import { requireAccountPage } from '#lib/server/accountPage.ts';
 import { getDb, getBrewingZone, getDateFormat, getHouseholdSize, lastImportedAt } from '#lib/server/db.ts';
 import { getAccount, accountCreatedAt } from '#lib/server/accounts.ts';
@@ -12,7 +13,7 @@ import { countUnmatchedBeanConquerorBeans } from '#lib/server/beanconqueror.ts';
 import { localToday } from '#lib/server/localToday.ts';
 import { localStamp, formatDay } from '#lib/localDate.ts';
 import { ACCOUNT_PAGES } from '#lib/nav.ts';
-import { setupIncomplete } from '#lib/server/setup.ts';
+import { dismissSetup, openSteps, setupIncomplete, stepLabel } from '#lib/server/setup.ts';
 
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -56,5 +57,13 @@ export const load: PageServerLoad = ({ locals, url, params }) => {
       stat: unmatched > 0 ? [`${count(unmatched, 'bean')} to match`] : last ? ['All beans matched'] : []
     }
   };
-  return { setupIncomplete: setupIncomplete(db), tiles: ACCOUNT_PAGES.map((p) => ({ slug: p.slug, ...tile[p.slug] })) };
+  return { setupIncomplete: setupIncomplete(db), stillOpen: openSteps(db).map(stepLabel), tiles: ACCOUNT_PAGES.map((p) => ({ slug: p.slug, ...tile[p.slug] })) };
+};
+
+export const actions: Actions = {
+  dismissSetup: ({ locals }) => {
+    requireOwner(locals);
+    dismissSetup(getDb());
+    return { dismissed: true as const };
+  }
 };

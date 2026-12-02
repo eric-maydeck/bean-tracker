@@ -18,7 +18,7 @@ Open [Account](/account) (on a phone, open **Menu**, then **Account**). The over
 
 ## First-time setup
 
-A new account gets a six-step setup: **Sign in** (link Discord or set a password), **Your name**, **Privacy**, **Basics** (time zone, date format, household size and default caffeine filter), **Import from BQ** and **Add a coffee**. Skip any step; Sign in and Your name can be revisited until you finish. Each step says where to change it later: [Sign-in and security](/account/security), [Profile](/account/profile), [Privacy](/account/privacy), [Time and dates](/account/time) and [Bean Conqueror](/account/bean-conqueror). Until you finish, a **Finish setting up** button shows on the Account overview.
+A new account gets a six-step setup: **Sign in** (link Discord or set a password), **Your name**, **Privacy**, **Basics** (time zone, date format, household size and default caffeine filter), **Import from BQ** and **Add a coffee**. Skip any step. Skipped Privacy and Basics stay open (Import from BQ and Add a coffee are optional, so skipping them finishes them); Sign in and Your name can be revisited until you finish. Each step says where to change it later: [Sign-in and security](/account/security), [Profile](/account/profile), [Privacy](/account/privacy), [Time and dates](/account/time) and [Bean Conqueror](/account/bean-conqueror). Until the open steps are done or you press **Dismiss**, the Account overview offers **Finish setting up** and lists what is still open.
 
 ## Profile
 

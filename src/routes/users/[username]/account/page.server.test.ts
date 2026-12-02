@@ -5,7 +5,8 @@ import { getDb, setBrewingZone, setDateFormat, setHouseholdSize } from '#lib/ser
 import { setCostHiding } from '#lib/server/costHiding.ts';
 import { setVisibility } from '#lib/server/visibility.ts';
 import { importBeanConquerorData } from '#lib/server/beanconqueror.ts';
-import { load } from './+page.server';
+import { startSetup, markStep, setupIncomplete } from '#lib/server/setup.ts';
+import { load, actions } from './+page.server';
 
 const acct = () => findByUsername(getSharedDb(), 'ovw') ?? createAccount(getSharedDb(), { username: 'ovw', role: 'owner' });
 const event = (canEdit = true) =>
@@ -79,5 +80,15 @@ describe('account overview load', () => {
       beanOrigins: [], methods: [], grinders: [], brews: []
     });
     expect(tile('bean-conqueror').stat).toEqual(['1 bean to match']);
+  });
+
+  it('while setup has open steps it names them; dismissing hides it (owner only)', () => {
+    acct();
+    startSetup(getDb()); markStep(getDb(), 'privacy'); markStep(getDb(), 'basics');
+    expect(load(event())).toMatchObject({ setupIncomplete: true, stillOpen: ['Import from BQ', 'Add a coffee'] });
+    expect(() => actions.dismissSetup({ locals: { canEdit: false, account: null } } as never)).toThrow();
+    actions.dismissSetup({ locals: { canEdit: true, account: acct() } } as never);
+    expect(setupIncomplete(getDb())).toBe(false);
+    expect(load(event())).toMatchObject({ setupIncomplete: false });
   });
 });

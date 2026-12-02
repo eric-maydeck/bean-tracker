@@ -9,7 +9,7 @@ import { getSharedDb } from '#lib/server/sharedDb.ts';
 import { getAccount, renameAccount, updateAccount } from '#lib/server/accounts.ts';
 import { SECTIONS, setVisibility } from '#lib/server/visibility.ts';
 import type { Section } from '#lib/server/accountRoute.ts';
-import { SETUP_STEPS, markSeen, markStep, nextStep, parseStep, setupDone, setupIncomplete, setupSeen, type SetupStep } from '#lib/server/setup.ts';
+import { SETUP_STEPS, markSeen, markStep, nextStep, openSteps, parseStep, setupDone, setupSeen, type SetupStep } from '#lib/server/setup.ts';
 import { zoneOptions } from '#lib/timeZones.ts';
 import { setPasswordAction } from '#lib/server/accountPage.ts';
 import { discordConfigured } from '#lib/server/discord.ts';
@@ -65,11 +65,14 @@ export const load: PageServerLoad = ({ locals, url, params }) => {
   };
 };
 
-// Save done: mark the step and go to the next open one (coffees when none).
+// The next open step after this one (a skipped earlier step is not revisited), coffees when none.
+const openAfter = (db: ReturnType<typeof getDb>, step: SetupStep) => openSteps(db).find((s) => SETUP_STEPS.indexOf(s) > SETUP_STEPS.indexOf(step)) ?? null;
+
+// Save done: mark the step and go to the next open one.
 function finish({ params }: RequestEvent, step: SetupStep): never {
   const db = getDb();
   markStep(db, step);
-  redirect(303, stepUrl(params.username!, nextStep(db)));
+  redirect(303, stepUrl(params.username!, openAfter(db, step)));
 }
 
 // Actions only make sense mid-wizard: any other account is sent to its coffees.
@@ -101,7 +104,7 @@ export const actions: Actions = {
   // Step 2 again: the same rules as /signup; the first name is not held or rate-limited.
   name: async (e) => {
     guard(e);
-    if (!setupIncomplete(getDb())) redirect(303, `/users/${e.params.username}/coffees`);
+    if (!openSteps(getDb()).length) redirect(303, `/users/${e.params.username}/coffees`);
     const a = ownAccount(e.locals);
     const f = await e.request.formData();
     const username = String(f.get('username') ?? '').trim().toLowerCase();
@@ -139,7 +142,7 @@ export const actions: Actions = {
     const r = await bqUpload(db, (await e.request.formData()).get('file'));
     if (!r.ok) return fail(400, { error: r.error });
     markStep(db, 'import');
-    return { changes: r.changes, next: stepUrl(e.params.username!, nextStep(db)) };
+    return { changes: r.changes, next: stepUrl(e.params.username!, openAfter(db, 'import')) };
   },
   create: async (e) => {
     guard(e);
@@ -153,6 +156,8 @@ export const actions: Actions = {
     guard(e);
     const step = parseStep(String((await e.request.formData()).get('step')));
     if (!step) return fail(400, { error: 'Unknown step' });
-    finish(e, step);
+    // Import and coffee are optional: skipping finishes them. Privacy and basics stay open; go to the step after this one.
+    if (step === 'import' || step === 'coffee') markStep(getDb(), step);
+    redirect(303, stepUrl(e.params.username!, SETUP_STEPS[SETUP_STEPS.indexOf(step) + 1] ?? null));
   }
 };
