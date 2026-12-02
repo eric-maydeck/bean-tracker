@@ -6,6 +6,8 @@ import { getSharedDb, resetSharedDbForTests, setSetting } from '#lib/server/shar
 import { createAccount, findByUsername, renameAccount } from '#lib/server/accounts.ts';
 import { consumeLink, createLink } from '#lib/server/links.ts';
 import { signValue } from '#lib/server/signedCookie.ts';
+import { withAccount, getDb } from '#lib/server/db.ts';
+import { setupDone } from '#lib/server/setup.ts';
 import { actions, load } from './+page.server';
 
 const GOOD = 'a-long-enough-pw';
@@ -39,16 +41,20 @@ const sessions = () => (getSharedDb().prepare(`SELECT COUNT(*) AS n FROM session
 beforeEach(() => resetSharedDbForTests());
 
 describe('signup load', () => {
-  it('redirects to /login with neither invite nor cookie', async () => {
-    expect(await doLoad('http://x/signup')).toMatchObject({ status: 303, location: '/login' });
-    expect(await doLoad('http://x/signup?invite=bad')).toMatchObject({ location: '/login' });
+  it('reports a closed page (no redirect) with no invite, or a dead one', async () => {
+    expect(await doLoad('http://x/signup')).toMatchObject({ closed: 'invite-only' });
+    expect(await doLoad('http://x/signup?invite=bad')).toMatchObject({ closed: 'expired' });
+  });
+  it('Discord route: display name defaults to the Discord name', async () => {
+    setSetting(getSharedDb(), 'signup_mode', 'open');
+    expect(await doLoad('http://x/signup', discordJar())).toMatchObject({ displayName: 'Cool Name!' });
   });
   it('prefills the username from the Discord name (open mode)', async () => {
     setSetting(getSharedDb(), 'signup_mode', 'open');
     expect(await doLoad('http://x/signup', discordJar())).toMatchObject({ username: 'coolname', discordName: 'Cool Name!' });
   });
   it('invite mode refuses a Discord cookie without a live invite', async () => {
-    expect(await doLoad('http://x/signup', discordJar())).toMatchObject({ location: '/login' });
+    expect(await doLoad('http://x/signup', discordJar())).toMatchObject({ closed: 'invite-only' });
   });
 });
 
@@ -74,10 +80,16 @@ describe('password signup with an invite', () => {
   it('creates the account with the invite role, consumes it and signs in', async () => {
     const t = invite('admin');
     const { result, jar } = await post({ invite: t, username: 'Newbie', displayName: 'N', password: GOOD, password2: GOOD });
-    expect(result).toMatchObject({ status: 303, location: '/users/newbie/account/security/totp?next=%2Fusers%2Fnewbie%2Fcoffees' }); // admin: forced TOTP setup
+    expect(result).toMatchObject({ status: 303, location: '/users/newbie/account/security/totp?next=%2Fusers%2Fnewbie%2Fsetup' }); // admin: TOTP first, then the wizard
     expect(findByUsername(getSharedDb(), 'newbie')).toMatchObject({ role: 'admin', displayName: 'N' });
     expect(jar.get('bt_session')).toBeTruthy();
     expect(consumeLink(getSharedDb(), t, 'invite')).toBe(false);
+  });
+  it('password sign-up goes to the wizard and starts it', async () => {
+    const { result } = await post({ invite: invite(), username: 'wiz', password: GOOD, password2: GOOD });
+    expect(result).toMatchObject({ status: 303, location: '/users/wiz/setup' });
+    const id = findByUsername(getSharedDb(), 'wiz')!.id;
+    expect(withAccount(id, () => setupDone(getDb()))).toEqual([]);
   });
   it('ignores a leftover bt_signup cookie: password account, no Discord link', async () => {
     const t = invite();
@@ -91,7 +103,7 @@ describe('password signup with an invite', () => {
       post({ invite: t, username: 'one', password: GOOD, password2: GOOD }),
       post({ invite: t, username: 'two', password: GOOD, password2: GOOD })
     ]);
-    expect([a.result, b.result].filter((r) => /^\/users\/(one|two)\/coffees$/.test((r as { location?: string }).location ?? ''))).toHaveLength(1);
+    expect([a.result, b.result].filter((r) => /^\/users\/(one|two)\/setup$/.test((r as { location?: string }).location ?? ''))).toHaveLength(1);
     expect(sessions()).toBe(1);
   });
 });
@@ -104,7 +116,7 @@ describe('modes and Discord signup', () => {
     setSetting(getSharedDb(), 'signup_mode', 'open');
     const jar = discordJar();
     const { result } = await post({ username: 'coolname' }, jar);
-    expect(result).toMatchObject({ status: 303, location: '/users/coolname/coffees' });
+    expect(result).toMatchObject({ status: 303, location: '/users/coolname/setup' });
     expect(findByUsername(getSharedDb(), 'coolname')).toMatchObject({ role: 'user', discordId: 'd1', passwordHash: null });
     expect(jar.has('bt_signup')).toBe(false);
   });

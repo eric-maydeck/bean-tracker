@@ -1,15 +1,32 @@
 <script lang="ts">
   import { enhance } from '$app/forms';
   import { stay } from '#lib/stay.ts';
+  import SetupSteps from '#lib/components/SetupSteps.svelte';
   let { data, form } = $props();
+  // svelte-ignore state_referenced_locally
+  let username = $state(form?.username ?? data.username ?? '');
+  // svelte-ignore state_referenced_locally
+  let displayName = $state(form?.displayName ?? data.displayName ?? '');
+  // Password route: the display name mirrors the username until the person edits it.
+  let edited = $state(!!(form?.displayName ?? data.displayName));
+
 </script>
 
 <svelte:head>
   <title>Bean Tracker - Create Account</title>
 </svelte:head>
 
+<SetupSteps current={2} />
 <h1>Create your account</h1>
 
+{#if data.closed}
+  <p class="closed">
+    {data.closed === 'expired'
+      ? 'This link has expired or been used. Ask the person who invited you for a new one.'
+      : 'Sign-up is invite-only for now. Ask the person who runs this site for an invite.'}
+  </p>
+  <p><a href="/">Back to the home page</a></p>
+{:else}
 {#if data.discordName}
   <p>Signing up with Discord as {data.discordName}.</p>
 {/if}
@@ -21,11 +38,12 @@
   {#if data.invite}<input type="hidden" name="invite" value={data.invite} />{/if}
   <div class="form-field">
     <label for="username">Username</label>
-    <input id="username" name="username" autocomplete="username" value={form?.username ?? data.username} required />
+    <input id="username" name="username" autocomplete="username" bind:value={username} oninput={() => { if (!edited) displayName = username; }} required />
+    <p class="help">Your page: /users/{username.trim().toLowerCase() || 'name'}</p>
   </div>
   <div class="form-field">
     <label for="displayName">Display name (optional)</label>
-    <input id="displayName" name="displayName" value={form?.displayName ?? ''} />
+    <input id="displayName" name="displayName" bind:value={displayName} oninput={() => (edited = true)} />
   </div>
   {#if !data.discordName}
     <div class="form-field">
@@ -39,8 +57,18 @@
   {/if}
   <button class="button" type="submit">Create account</button>
 </form>
+{/if}
 
 <style>
+  .closed {
+    max-width: 30rem;
+  }
+  .help {
+    margin: var(--space-1) 0 0;
+    font-size: 0.85rem;
+    color: var(--color-text-muted);
+    overflow-wrap: anywhere;
+  }
   form {
     max-width: 20rem;
   }
