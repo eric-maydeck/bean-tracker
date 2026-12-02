@@ -46,7 +46,7 @@ const total: FactDef = {
     const hi = counts.indexOf(Math.max(...counts));
     const values = counts.map((n) => n);
     const grams = y.brews.reduce((s, b) => s + (b.dose ?? 0), 0);
-    const water = y.brews.reduce((s, b) => s + (b.waterG ?? 0), 0);
+    const water = y.brews.reduce((s, b) => s + (b.volumeG ?? 0), 0);
     const labels = values.map((_, i) => MON[m0 + i]);
     const big = fmtInt(y.brews.length);
     return {

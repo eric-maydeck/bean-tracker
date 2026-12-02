@@ -29,7 +29,7 @@ const rich = (() => {
       const mm = String((out.length * 7) % 60).padStart(2, '0');
       out.push(brew({
         at: `2026-${String(m).padStart(2, '0')}-${String(day).padStart(2, '0')}T${String(h).padStart(2, '0')}:${mm}`,
-        dose: 17.89, waterG: 293.5, decaf: h >= 19 && out.length % 20 !== 0,
+        dose: 17.89, waterG: 293.5, volumeG: 293.5, decaf: h >= 19 && out.length % 20 !== 0,
         ratio: out.length % 3 ? 17 : 15, tempC: TEMP[mi], restDays: 30 + mi * 8
       }));
       const t = out.length % 10, nb = out.at(-1)!;
