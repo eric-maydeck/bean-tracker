@@ -114,3 +114,13 @@ describe('commitSubscriptionBatch', () => {
     expect(getSubscriptionById(db, id)?.subscription_url).toBeNull();
   });
 });
+
+describe('commitSubscriptionBatch: price while costs are hidden', () => {
+  it('an edit with no price field keeps the stored price', () => {
+    const id = createSubscription(db, { roaster_service: 'Sey', subscription_name: null, price: 42, bag_count: 2, amount_per_bag_g: 250, renewal_day: 5 });
+    commitSubscriptionBatch(db, [{ id, fields: { roaster_service: 'Sey 2', bag_count: '3' } }]);
+    const row = getSubscriptionById(db, id);
+    expect(row?.price).toBe(42);
+    expect(row?.bag_count).toBe(3);
+  });
+});

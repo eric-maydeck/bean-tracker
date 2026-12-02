@@ -2,6 +2,7 @@ import type { PageServerLoad } from './$types';
 import { getDb } from '#lib/server/db.ts';
 import { localToday, localTodayDate } from '#lib/server/localToday.ts';
 import { getNonArchivedCoffees } from '#lib/server/coffees.ts';
+import { hiddenCosts } from '#lib/server/costHiding.ts';
 import { getRoastLevels } from '#lib/server/roastLevels.ts';
 import { getUserKv } from '#lib/server/userKv.ts';
 import { getSharedProfile } from '#lib/server/pickShared.ts';
@@ -24,9 +25,12 @@ export const load: PageServerLoad = ({ locals, url, params }) => {
     : code
       ? decoded ? { ...decoded, code: code as string } : { unreadable: true as const }
       : parseDefaultRules(url.searchParams) ? { defaults: true as const } : null;
+  const hideCosts = hiddenCosts(db).backlog;
+  const coffees = getNonArchivedCoffees(db).map((c) => (hideCosts ? { ...c, cost: null } : c));
   return {
+    hideCosts,
     pick: {
-      coffees: buildPickCoffees(getNonArchivedCoffees(db), today, new Map(getRoastLevels(db).map((r) => [r.roast_level, r.degrees_of_roast]))),
+      coffees: buildPickCoffees(coffees, today, new Map(getRoastLevels(db).map((r) => [r.roast_level, r.degrees_of_roast]))),
       today: localToday(),
       rulesLast: kv('pick.rules.last'),
       profiles: kv('pick.profiles'),

@@ -2,6 +2,7 @@ import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '#lib/server/db.ts';
 import { localTodayDate } from '#lib/server/localToday.ts';
 import { getSubscriptions, createSubscription, withTotalGrams, withNextRenewalDate } from '#lib/server/subscriptions.ts';
+import { hiddenCosts, withoutCoffeeCosts } from '#lib/server/costHiding.ts';
 import { requireOwner } from '#lib/server/auth.ts';
 import { parseSubscriptionUrl } from '#lib/subscriptionView.ts';
 
@@ -18,10 +19,12 @@ function readSubscriptionFields(formData: FormData) {
 export const load: PageServerLoad = ({ params }) => {
   params.username; // rerun when the account in the url changes
   const today = localTodayDate();
+  const hideCosts = hiddenCosts(getDb()).backlog;
   const subscriptions = getSubscriptions(getDb())
+    .map((s) => (hideCosts ? { ...s, price: null } : s)) // inline edits post no price then, and the stored one stays
     .map(withTotalGrams)
     .map((s) => withNextRenewalDate(s, today));
-  return { subscriptions };
+  return { subscriptions, hideCosts };
 };
 
 export const actions: Actions = {
