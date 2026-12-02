@@ -22,7 +22,7 @@ const login = async (fields: Record<string, string>, jar = new Map<string, strin
 beforeEach(() => {
   resetSharedDbForTests();
   _resetForTests();
-  createAccount(getSharedDb(), { username: 'sam', role: 'user', passwordHash: hashPassword('velvet-ostrich-quarry-tundra-9') });
+  createAccount(getSharedDb(), { username: 'sam', role: 'user', passwordHash: hashPassword('Quiet-Heron-Pours-7') });
 });
 
 describe('login load', () => {
@@ -59,12 +59,12 @@ describe('login action', () => {
   it('a wrong password is a 400 with a message that does not say which part was wrong', async () => {
     const { result } = await login({ username: 'sam', password: 'bad' });
     expect(result).toMatchObject({ status: 400, data: { error: 'Incorrect username or password' } });
-    expect((await login({ username: 'nobody', password: 'velvet-ostrich-quarry-tundra-9' })).result).toMatchObject({ status: 400, data: { error: 'Incorrect username or password' } });
+    expect((await login({ username: 'nobody', password: 'Quiet-Heron-Pours-7' })).result).toMatchObject({ status: 400, data: { error: 'Incorrect username or password' } });
   });
 
   it('the 6th attempt from one IP is a 429', async () => {
     for (let i = 0; i < 5; i++) await login({ username: 'sam', password: 'bad' });
-    expect((await login({ username: 'sam', password: 'velvet-ostrich-quarry-tundra-9' })).result).toMatchObject({ status: 429 });
+    expect((await login({ username: 'sam', password: 'Quiet-Heron-Pours-7' })).result).toMatchObject({ status: 429 });
   });
 
   it('a password that misses the rules signs in flagged and lands on the security page', async () => {
@@ -75,9 +75,9 @@ describe('login action', () => {
   });
 
   it('success sets the bt_session cookie and redirects to a safe target', async () => {
-    const { result, jar } = await login({ username: 'Sam', password: 'velvet-ostrich-quarry-tundra-9', redirectTo: '/stats?tab=gear' });
+    const { result, jar } = await login({ username: 'Sam', password: 'Quiet-Heron-Pours-7', redirectTo: '/stats?tab=gear' });
     expect(result).toMatchObject({ status: 303, location: '/stats?tab=gear' });
     expect(jar.get('bt_session')).toBeTruthy();
-    expect((await login({ username: 'sam', password: 'velvet-ostrich-quarry-tundra-9', redirectTo: '//evil.com' })).result).toMatchObject({ location: '/users/sam/coffees' });
+    expect((await login({ username: 'sam', password: 'Quiet-Heron-Pours-7', redirectTo: '//evil.com' })).result).toMatchObject({ location: '/users/sam/coffees' });
   });
 });

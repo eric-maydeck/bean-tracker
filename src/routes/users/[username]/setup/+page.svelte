@@ -87,7 +87,7 @@
         <h3 class="stat-label">Set a password</h3>
         <div class="wizard-form">
           <div class="form-field">
-            <label for="password">Password (12 characters or more)</label>
+            <label for="password">Password</label>
             <input id="password" name="password" type="password" autocomplete="new-password" minlength="12" required bind:value={pw} />
           </div>
           <div class="form-field">

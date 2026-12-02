@@ -39,7 +39,7 @@ export async function signIn(page: Page, file = RECOVERY) {
   try {
     await page.goto('/login?method=password');
     await page.locator('#username').fill('tester');
-    await page.locator('#password').fill('quiet-heron-pours-slowly');
+    await page.locator('#password').fill('Quiet-Heron-Pours-7');
     await page.locator('#password').press('Enter');
     await page.waitForURL(/\/(coffees|login\/mfa|account\/security\/totp)/);
     if (page.url().includes(u('/account/security/totp'))) {

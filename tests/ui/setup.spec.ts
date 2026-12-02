@@ -11,7 +11,7 @@ import { uiSharedDbPath } from './totp';
 async function signInAsWizard(page: Page, NAME: string) {
   const shared = new DatabaseSync(uiSharedDbPath('empty'), { timeout: 5000 });
   try {
-    const hash = execFileSync('node', ['scripts/hash-password.ts', 'quiet-heron-pours-slowly']).toString().trim();
+    const hash = execFileSync('node', ['scripts/hash-password.ts', 'Quiet-Heron-Pours-7']).toString().trim();
     shared.prepare(`INSERT OR IGNORE INTO accounts (username, role, password_hash, created_at) VALUES (?, 'user', ?, ?)`).run(NAME, hash, Date.now());
   } finally {
     shared.close();
@@ -19,7 +19,7 @@ async function signInAsWizard(page: Page, NAME: string) {
   await page.goto('/login?method=password'); // opens the form: a click before hydration was undone by it (CI)
   await waitReady(page);
   await page.locator('#username').fill(NAME);
-  await page.locator('#password').fill('quiet-heron-pours-slowly');
+  await page.locator('#password').fill('Quiet-Heron-Pours-7');
   await page.locator('#password').press('Enter');
   await page.waitForURL(`**/users/${NAME}/coffees`);
   const reader = new DatabaseSync(uiSharedDbPath('empty'), { readOnly: true, timeout: 5000 });

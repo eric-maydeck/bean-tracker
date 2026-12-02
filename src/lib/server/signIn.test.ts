@@ -24,7 +24,7 @@ beforeEach(() => {
 });
 
 const mk = (username: string, role: Role = 'user', totp = false) => {
-  const a = createAccount(getSharedDb(), { username, role, passwordHash: hashPassword('velvet-ostrich-quarry-tundra-9') });
+  const a = createAccount(getSharedDb(), { username, role, passwordHash: hashPassword('Quiet-Heron-Pours-7') });
   if (totp) enableTotp(getSharedDb(), a.id, b32, totpAt(raw, currentStep()));
   return getAccount(getSharedDb(), a.id)!;
 };
@@ -49,7 +49,7 @@ describe('mfa step', () => {
   it('password sign-in with TOTP goes to /login/mfa without a session', async () => {
     mk('sam', 'user', true);
     const jar = new Map();
-    const r = await run(() => loginActions.login(ev(jar, { username: 'sam', password: 'velvet-ostrich-quarry-tundra-9', redirectTo: '/stats' })));
+    const r = await run(() => loginActions.login(ev(jar, { username: 'sam', password: 'Quiet-Heron-Pours-7', redirectTo: '/stats' })));
     expect(r).toMatchObject({ status: 303, location: '/login/mfa' });
     expect(jar.get('bt_mfa')).toBeTruthy();
     expect(jar.get('bt_session')).toBeUndefined();
@@ -76,10 +76,10 @@ describe('mfa step', () => {
     const a = mk('sam', 'user', true);
     mk('bob', 'user', true);
     const jar = new Map([['bt_trusted', trustDevice(getSharedDb(), a.id)]]);
-    expect(await run(() => loginActions.login(ev(jar, { username: 'sam', password: 'velvet-ostrich-quarry-tundra-9' })))).toMatchObject({ location: '/users/sam/coffees' });
+    expect(await run(() => loginActions.login(ev(jar, { username: 'sam', password: 'Quiet-Heron-Pours-7' })))).toMatchObject({ location: '/users/sam/coffees' });
     expect(jar.get('bt_session')).toBeTruthy();
     jar.delete('bt_session');
-    expect(await run(() => loginActions.login(ev(jar, { username: 'bob', password: 'velvet-ostrich-quarry-tundra-9' })))).toMatchObject({ location: '/login/mfa' });
+    expect(await run(() => loginActions.login(ev(jar, { username: 'bob', password: 'Quiet-Heron-Pours-7' })))).toMatchObject({ location: '/login/mfa' });
   });
 
   it('expired bt_mfa goes back to /login', async () => {
@@ -102,7 +102,7 @@ describe('forced setup', () => {
   const fenced = async (path: string, method = 'GET') => {
     mk('owner1', 'owner');
     const jar = new Map<string, string>();
-    await run(() => loginActions.login(ev(jar, { username: 'owner1', password: 'velvet-ostrich-quarry-tundra-9' })));
+    await run(() => loginActions.login(ev(jar, { username: 'owner1', password: 'Quiet-Heron-Pours-7' })));
     const url = new URL(path, 'http://localhost');
     const request = new Request(url, method === 'POST' ? { method, body: new FormData(), headers: { origin: 'http://localhost' } } : { method });
     return handle({
@@ -113,12 +113,12 @@ describe('forced setup', () => {
 
   it('owner without TOTP signs in to the setup page', async () => {
     mk('owner1', 'owner');
-    expect(await run(() => loginActions.login(ev(new Map(), { username: 'owner1', password: 'velvet-ostrich-quarry-tundra-9' })))).toMatchObject({ location: '/users/owner1/account/security/totp?next=%2Fusers%2Fowner1%2Fcoffees' });
+    expect(await run(() => loginActions.login(ev(new Map(), { username: 'owner1', password: 'Quiet-Heron-Pours-7' })))).toMatchObject({ location: '/users/owner1/account/security/totp?next=%2Fusers%2Fowner1%2Fcoffees' });
   });
 
   it('the setup redirect carries the original target', async () => {
     mk('owner1', 'owner');
-    const e = ev(new Map(), { username: 'owner1', password: 'velvet-ostrich-quarry-tundra-9', redirectTo: '/stats?tab=gear' });
+    const e = ev(new Map(), { username: 'owner1', password: 'Quiet-Heron-Pours-7', redirectTo: '/stats?tab=gear' });
     expect(await run(() => loginActions.login(e))).toMatchObject({ location: '/users/owner1/account/security/totp?next=%2Fstats%3Ftab%3Dgear' });
   });
 
@@ -145,7 +145,7 @@ describe('forced setup', () => {
   it('setup page: wrong code refuses; right code shows 10 recovery codes and clears the flag', async () => {
     const a = mk('owner1', 'owner');
     const jar = new Map<string, string>();
-    await run(() => loginActions.login(ev(jar, { username: 'owner1', password: 'velvet-ostrich-quarry-tundra-9' })));
+    await run(() => loginActions.login(ev(jar, { username: 'owner1', password: 'Quiet-Heron-Pours-7' })));
     const locals = { account: a, needsTotpSetup: true, canEdit: true };
     const call = (fields: Record<string, string>) => ({ ...(ev(jar, fields) as object), params: { username: "x" }, locals, url: new URL('http://localhost/account/security/totp') }) as never;
     const loaded = (await setupLoad(call({}))) as { secret: string };

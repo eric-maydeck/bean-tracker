@@ -8,7 +8,7 @@ import { hashPassword, verifyPassword } from '#lib/server/auth.ts';
 import { consumeLink, createLink } from '#lib/server/links.ts';
 import { actions, load } from './+page.server';
 
-const GOOD = 'a-long-enough-pw';
+const GOOD = 'Quiet-Heron-Pours-7';
 const live = (token: string) => (load as (e: unknown) => unknown)({ params: { token } });
 const post = async (token: string, fields: Record<string, string>) => {
   const body = new FormData();

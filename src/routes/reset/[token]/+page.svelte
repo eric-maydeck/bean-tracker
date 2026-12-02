@@ -21,7 +21,7 @@
   {/if}
   <form method="POST" use:enhance={stay}>
     <div class="form-field">
-      <label for="password">New password (12 characters or more)</label>
+      <label for="password">New password</label>
       <input id="password" name="password" type="password" autocomplete="new-password" minlength="12" required bind:value={pw} />
     </div>
     <div class="form-field">

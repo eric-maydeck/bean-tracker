@@ -31,13 +31,13 @@
 
 <SettingCard title="Password" id="password">
   {#if !s.hasPassword || editing}
-    {#if s.needsPasswordChange}<p class="badge badge-urgent" role="status">Your password doesn't meet the new rules. Choose a new one to continue.</p>{/if}
     <form method="POST" action="?/setPassword" use:enhance={() => async ({ result, update }) => { await update(); if (result.type === 'success') { editing = false; pw = ''; pw2 = ''; } }} class="sec-form">
+      {#if s.needsPasswordChange}<p class="badge badge-urgent" role="status">Your password doesn't meet the new rules. Choose a new one to continue.</p>{/if}
       <input type="text" name="username" value={s.username} autocomplete="username" hidden />
       {#if s.hasPassword}
         <div class="form-field"><label for="sec-current">Current password</label><input id="sec-current" name="current" type="password" autocomplete="current-password" required /></div>
       {/if}
-      <div class="form-field"><label for="sec-new">New password (12 characters or more)</label><input id="sec-new" name="password" type="password" autocomplete="new-password" minlength="12" required bind:value={pw} /></div>
+      <div class="form-field"><label for="sec-new">New password</label><input id="sec-new" name="password" type="password" autocomplete="new-password" minlength="12" required bind:value={pw} /></div>
       <div class="form-field"><label for="sec-confirm">New password again</label><input id="sec-confirm" name="confirm" type="password" autocomplete="new-password" minlength="12" required bind:value={pw2} /><PasswordRules {pw} {pw2} username={s.username} /></div>
       <div class="action-buttons">
         <button class="button" type="submit">{s.hasPassword ? 'Change password' : 'Set password'}</button>
