@@ -159,10 +159,10 @@
       <div class="nav-panel panel-sub" data-panel={sub} role="group" aria-label={sub === 'help' ? 'Help pages' : sub === 'account' ? 'Account pages' : 'Stats views'} inert={!drilled}>
         <button class="nav-row nav-back" type="button" onclick={back}><Icon name="caret-left" /><span class="lbl">Main menu</span></button>
         {#if sub === 'account'}
-          {#each [{ slug: '', title: 'Overview' }, ...ACCOUNT_PAGES] as p (p.slug)}
+          {#each [{ slug: '', title: 'Overview', icon: 'list' } as const, ...ACCOUNT_PAGES] as p (p.slug)}
             {@const on = onAccount && accountSlug === p.slug}
             <a class="nav-row sub" class:on href="{page.data.accountHome}/account{p.slug && `/${p.slug}`}" aria-current={on ? 'page' : undefined} onclick={nav}>
-              {#if 'icon' in p}<Icon name={p.icon} />{/if}<span class="lbl">{p.title}</span>
+              <Icon name={p.icon} /><span class="lbl">{p.title}</span>
             </a>
           {/each}
         {:else if sub === 'help'}
