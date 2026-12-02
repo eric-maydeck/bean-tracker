@@ -176,7 +176,12 @@ test('setup wizard: a skipped Privacy stays open on the account overview until d
   await page.goto(`/users/${NAME}/account`);
   await waitReady(page);
   await expect(page.getByRole('link', { name: 'Finish setting up' })).toHaveAttribute('href', `/users/${NAME}/setup`);
-  await expect(page.getByText('Still open: Privacy', { exact: true })).toBeVisible();
+  await expect(page.getByText("Setup isn't finished. Still open: Privacy", { exact: true })).toBeVisible();
+  // Desktop: one line, message left and buttons right (a phone may wrap the buttons under it).
+  if (info.project.name.includes('w1280')) {
+    const [msg, btn] = await Promise.all([page.locator('.still-open').boundingBox(), page.getByRole('button', { name: 'Dismiss' }).boundingBox()]);
+    expect(Math.abs(msg!.y + msg!.height / 2 - (btn!.y + btn!.height / 2))).toBeLessThan(4);
+  }
   await checkLayout(page);
   await page.getByRole('button', { name: 'Dismiss' }).click();
   await expect(page.getByRole('link', { name: 'Finish setting up' })).toHaveCount(0);
