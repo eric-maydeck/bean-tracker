@@ -7,6 +7,7 @@ import { bodyTooLarge, crossSiteBlocked, SECURITY_HEADERS } from '#lib/server/cs
 import { SESSION_COOKIE_NAME } from '#lib/server/auth.ts';
 import { resolveClientIp } from '#lib/server/loginRateLimit.ts';
 import { locationFrom, resolveSession } from '#lib/server/sessions.ts';
+import { resolveViewAs } from '#lib/server/viewAs.ts';
 import { checkBootConfig, dataDir, getSharedDb } from '#lib/server/sharedDb.ts';
 import { curationDb, getDb, recordDeploy, withAccount } from '#lib/server/db.ts';
 import { migrateToPerAccount } from '#lib/server/migratePerAccount.ts';
@@ -78,7 +79,9 @@ export const handle: Handle = async ({ event, resolve }) => {
   const session = cookie
     ? resolveSession(getSharedDb(), cookie, { ip: resolveClientIp(event.request, event.getClientAddress), location: locationFrom(event.request.headers) })
     : null;
-  event.locals.account = session?.account ?? null;
+  const viewed = session?.actingAs ? resolveViewAs(getSharedDb(), session.account, session.actingAs, session.sessionId) : null;
+  event.locals.account = viewed ?? session?.account ?? null;
+  event.locals.actingAdmin = viewed ? session!.account : null;
   event.locals.sessionId = session?.sessionId ?? null;
   event.locals.needsTotpSetup = session?.needsTotpSetup ?? false;
   event.locals.target = null;

@@ -7,6 +7,8 @@ declare global {
     interface Locals {
       account: SessionAccount | null;
       sessionId: number | null;
+      // the admin behind the session while viewing as another account (account is then the target)
+      actingAdmin: SessionAccount | null;
       // owner/admin without TOTP: fenced to /account/security/totp until set up
       needsTotpSetup: boolean;
       // the /users/<name> account this request is about, null off those paths

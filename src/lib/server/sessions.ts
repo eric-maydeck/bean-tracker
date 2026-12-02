@@ -50,12 +50,12 @@ export function startSession(event: RequestEvent, accountId: number, method: Met
 
 export function resolveSession(
   db: DatabaseSync, token: string, seen?: { ip: string; location: string | null }
-): { account: SessionAccount; sessionId: number; needsTotpSetup: boolean } | null {
+): { account: SessionAccount; sessionId: number; needsTotpSetup: boolean; actingAs: number | null } | null {
   const r = db.prepare(
-    `SELECT s.id, s.needs_totp_setup, s.expires_at, s.last_seen_at, a.id AS aid, a.username, a.display_name, a.role, a.status
+    `SELECT s.id, s.needs_totp_setup, s.acting_as, s.expires_at, s.last_seen_at, a.id AS aid, a.username, a.display_name, a.role, a.status
      FROM sessions s JOIN accounts a ON a.id = s.account_id WHERE s.token_hash = ?`
   ).get(hashToken(token)) as
-    | { id: number; needs_totp_setup: number; expires_at: number; last_seen_at: number; aid: number; username: string; display_name: string | null; role: Role; status: string }
+    | { id: number; needs_totp_setup: number; acting_as: number | null; expires_at: number; last_seen_at: number; aid: number; username: string; display_name: string | null; role: Role; status: string }
     | undefined;
   if (!r) return null;
   const now = Date.now();
@@ -76,7 +76,7 @@ export function resolveSession(
       // read-only or busy: the touch is best effort
     }
   }
-  return { account: { id: r.aid, username: r.username, displayName: r.display_name, role: r.role }, sessionId: r.id, needsTotpSetup: !!r.needs_totp_setup };
+  return { account: { id: r.aid, username: r.username, displayName: r.display_name, role: r.role }, sessionId: r.id, needsTotpSetup: !!r.needs_totp_setup, actingAs: r.acting_as };
 }
 
 /** True when this session was created within RECENT_AUTH_MS (a fresh sign-in). */

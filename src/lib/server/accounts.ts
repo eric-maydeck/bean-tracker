@@ -29,7 +29,7 @@ export type Account = {
 export const RESERVED_USERNAMES: readonly string[] = [
   'account', 'admin', 'administrator', 'api', 'coffees', 'csp-report', 'gear', 'help', 'img', 'insights', 'invite',
   'login', 'logout', 'on-deck', 'owner', 'pick', 'recaps', 'recipes', 'reset', 'root', 'shots', 'signup', 'stats',
-  'subscriptions', 'support', 'users', 'water'
+  'subscriptions', 'support', 'users', 'view-as', 'water'
 ];
 
 /** The name's holder (an account that renamed away from it), or null. */

@@ -258,6 +258,18 @@ describe('handle: sessions', () => {
     }
   });
 
+  it('view as: account is the target, actingAdmin the admin; when help ends the view stops', async () => {
+    const jar = await asCookie('admin');
+    const sam = getSharedDb().prepare(`SELECT id FROM accounts WHERE username = 'u-user'`).get() as { id: number };
+    getSharedDb().prepare(`UPDATE accounts SET help_until = ? WHERE id = ?`).run(Date.now() + 60_000, sam.id);
+    getSharedDb().prepare(`UPDATE sessions SET acting_as = ?`).run(sam.id);
+    const on = (await go('/help', { cookies: jar })).locals;
+    expect([(on.account as { username: string }).username, (on.actingAdmin as { username: string }).username]).toEqual(['u-user', 'u-admin']);
+    getSharedDb().prepare(`UPDATE accounts SET help_until = ? WHERE id = ?`).run(Date.now() - 1, sam.id);
+    const off = (await go('/help', { cookies: jar })).locals;
+    expect([(off.account as { username: string }).username, off.actingAdmin]).toEqual(['u-admin', null]);
+  });
+
   it('runs inside the url account; account-less pages run with none; uploads use the Basic username', async () => {
     seen.length = 0;
     setTestAccount(null);
@@ -289,7 +301,7 @@ describe('handle: sessions', () => {
 
   it('an old-format signed cookie is signed out', async () => {
     const r = await go('/help', { cookies: { get: () => '2026-12-01T00:00:00.000Z.' + 'ab'.repeat(32) } });
-    expect(r.locals).toEqual({ account: null, sessionId: null, needsTotpSetup: false, canEdit: false, canSeePrivate: false, target: null });
+    expect(r.locals).toEqual({ account: null, actingAdmin: null, sessionId: null, needsTotpSetup: false, canEdit: false, canSeePrivate: false, target: null });
   });
 });
 

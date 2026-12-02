@@ -257,3 +257,25 @@ describe('import', () => {
     expect(get(user.id).status).toBe('active');
   });
 });
+
+describe('viewAs', () => {
+  const go = (actor: Account, username: string) =>
+    A.viewAs({ ...(ev(actor, username) as object), locals: { sessionId: 1, account: { id: actor.id, username: actor.username, displayName: null, role: actor.role } } } as never).catch((e) => e);
+  const info = (actor: Account, username: string) => (load as (e: unknown) => unknown)(ev(actor, username));
+  beforeEach(() => {
+    getSharedDb().prepare(`INSERT INTO sessions (id, token_hash, account_id, created_at, expires_at, last_seen_at, method) VALUES (1, 'h', ?, 0, 9e15, 0, 'password')`).run(admin.id);
+  });
+  it('help off: fails and changes nothing; help on: 303 to the account and logs the start', async () => {
+    expect(status(await go(admin, 'ursula'))).toBe(400);
+    updateAccount(getSharedDb(), user.id, { helpUntil: Date.now() + 60_000 });
+    expect(await go(admin, 'ursula')).toMatchObject({ status: 303, location: '/users/ursula' });
+    expect(rows().map((r) => r.action)).toEqual(['view_as_start']);
+  });
+  it('never on yourself or a peer; load says why it is off', async () => {
+    expect(await go(admin, 'adam')).toMatchObject({ status: 404 });
+    expect(await go(admin, 'otto')).toMatchObject({ status: 404 });
+    expect(info(admin, 'ursula')).toMatchObject({ viewAsBlocked: 'Help is off for this account.' });
+    expect(info(owner, 'ursula')).toMatchObject({ viewAsBlocked: null });
+    expect(info(admin, 'otto')).toMatchObject({ viewAsBlocked: expect.any(String) });
+  });
+});

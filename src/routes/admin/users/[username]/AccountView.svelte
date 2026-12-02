@@ -103,6 +103,11 @@
   <SettingCard title="Help" id="help">
     <SettingRow label={data.helpActive ? 'Help is on' : 'Help is off'}
       help={data.helpActive ? (data.helpUntil! > 8e15 ? 'No end date.' : `On until ${when(data.helpUntil!)}.`) : 'The person turns help on from their privacy settings.'} />
+    <form method="POST" action="?/viewAs">
+      <SettingRow label="View as {data.displayName ?? data.username}" help={data.viewAsBlocked ?? 'Opens their account as they see it. Logged in the activity log.'}>
+        <button class="button" type="submit" disabled={!!data.viewAsBlocked}>View as {data.displayName ?? data.username}</button>
+      </SettingRow>
+    </form>
   </SettingCard>
 
   <!-- Every staged change rides in this form's hidden fields; the visible controls are unnamed (or tied to it by `form`), and "Save all" submits it. -->
