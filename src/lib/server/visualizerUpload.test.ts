@@ -44,6 +44,13 @@ describe('saveShot / uploadStatus', () => {
     warn.mockRestore();
     expect(db.prepare('SELECT COUNT(*) n FROM beanconqueror_brew_flows').get()).toEqual({ n: 1 });
   });
+  it('an upload into account A leaves account B untouched', () => {
+    const a = createDb(':memory:');
+    const b = createDb(':memory:');
+    saveShot(a, shot(1));
+    expect(uploadStatus(a).lastUploadAt).toBeTruthy();
+    expect(uploadStatus(b)).toMatchObject({ lastUploadAt: null, flows: 0 });
+  });
   it('upserts one row per uuid, second weights win, same id returned', async () => {
     const db = createDb(':memory:');
     const a = saveShot(db, shot(1));
@@ -138,13 +145,11 @@ describe('verifyUploadAuth', () => {
     expect(await verifyUploadAuth(basic('ivy', 'wrong'))).toBe(false);
   });
 
-  it('wrong key, other username, disabled owner, non-owner account, malformed header → false', async () => {
+  it('wrong key, other username, disabled owner, malformed header → false', async () => {
     const db = getSharedDb();
     expect(await verifyUploadAuth(basic('ivy', 'wrong'))).toBe(false);
     expect(await verifyUploadAuth(basic('ivy', ''))).toBe(false);
     expect(await verifyUploadAuth(basic('nobody', key))).toBe(false);
-    createAccount(db, { username: 'sam', role: 'admin' });
-    expect(await verifyUploadAuth(basic('sam', setKey('sam')))).toBe(false);
     expect(await verifyUploadAuth('Basic !!!')).toBe(false);
     expect(await verifyUploadAuth('Basic ' + Buffer.from('nocolon').toString('base64'))).toBe(false);
     expect(await verifyUploadAuth('Bearer ' + key)).toBe(false);
@@ -153,7 +158,23 @@ describe('verifyUploadAuth', () => {
     expect(await verifyUploadAuth(basic('ivy', key))).toBe(false);
   });
 
-  it('an owner with no key set accepts nothing', async () => {
+  it('every role can upload with its own key, and only with its own username', async () => {
+    const db = getSharedDb();
+    createAccount(db, { username: 'sam', role: 'user' });
+    createAccount(db, { username: 'amy', role: 'admin' });
+    const samKey = setKey('sam');
+    const amyKey = setKey('amy');
+    expect(await verifyUploadAuth(basic('amy', amyKey))).toBe(true);
+    expect(await verifyUploadAuth(basic('sam', samKey))).toBe(true);
+    expect(await verifyUploadAuth(basic('ivy', samKey))).toBe(false);
+    expect(await verifyUploadAuth(basic('sam', key))).toBe(false);
+    renameAccount(db, findByUsername(db, 'sam')!.id, 'sam2');
+    expect(await verifyUploadAuth(basic('sam', samKey))).toBe(true);
+    updateAccount(db, findByUsername(db, 'sam2')!.id, { status: 'disabled' });
+    expect(await verifyUploadAuth(basic('sam2', samKey))).toBe(false);
+  });
+
+  it('an account with no key set accepts nothing', async () => {
     const db = getSharedDb();
     updateAccount(db, findByUsername(db, 'ivy')!.id, { uploadKeyHash: null });
     expect(await verifyUploadAuth(basic('ivy', ''))).toBe(false);

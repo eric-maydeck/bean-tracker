@@ -59,7 +59,7 @@
   }
   const reason = (t: Trophy) => (t.archived ? 'Archived in Bean Conqueror' : `No brew since ${formatDate(t.lastUsed)}`);
   // Every field the edit form has, in its order and two to a row; blanks show a dash. Gear with nothing filled in shows a note instead.
-  const specs = (t: Trophy) => fieldsFor(t.kind, { adjustableSpeed: t.adjustableSpeed });
+  const specs = (t: Trophy) => fieldsFor(t.kind, { adjustableSpeed: t.adjustableSpeed }).filter((f) => !(page.data.hideCosts && f.type === 'money')); // costs hidden: the Cost spec is gone (the edit form keeps its input)
   const hasSpecs = (t: Trophy) => specs(t).some((f) => t.values[f.key] !== undefined);
   const withLabel = (t: Trophy) => (t.kind === 'dripper' ? 'Favorite filter' : 'Favorite dripper');
 </script>

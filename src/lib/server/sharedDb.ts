@@ -130,6 +130,9 @@ export function getSharedDb(): DatabaseSync {
       ALTER TABLE accounts ADD COLUMN public_sections TEXT NOT NULL DEFAULT 'coffees,stats,recaps,recipes,water,gear,pick';
       COMMIT`);
   }
+  // Let an admin help (#155): epoch ms until which admins may open the account; past it counts as off (adminHelp.ts).
+  if (!db.prepare(`SELECT 1 FROM pragma_table_info('accounts') WHERE name = 'help_until'`).get())
+    db.exec(`ALTER TABLE accounts ADD COLUMN help_until INTEGER`);
   bootstrapOwner(db);
   publishOwnerOnce(db);
   singletonPath = path;

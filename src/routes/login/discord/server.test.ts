@@ -65,7 +65,7 @@ describe('GET /login/discord', () => {
 
   it('a link intent needs a recent sign-in', async () => {
     const old = await run('intent=link', { account: { id: 1, username: 'amy' }, sessionId: recent(11 * 60_000) });
-    expect(old.result).toMatchObject({ status: 303, location: '/users/amy/account?discord=reauth' });
+    expect(old.result).toMatchObject({ status: 303, location: '/users/amy/account/security?discord=reauth' });
     expect(old.jar.has('bt_oauth')).toBe(false);
     const fresh = await run('intent=link', { account: { id: 1, username: 'amy' }, sessionId: recent(60_000) });
     expect((fresh.result as { location: string }).location).toContain('discord.com');

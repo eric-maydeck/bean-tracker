@@ -17,7 +17,7 @@ export const GET: RequestHandler = async (event) => {
   cookies.delete(OAUTH_COOKIE, COOKIE_OPTS);
   if (!saved) redirect(303, '/login?discord=failed');
   const code = url.searchParams.get('code');
-  const fail = saved.intent === 'link' && locals.account ? `/users/${locals.account.username}/account?discord=failed` : '/login?discord=failed';
+  const fail = saved.intent === 'link' && locals.account ? `/users/${locals.account.username}/account/security?discord=failed` : '/login?discord=failed';
   const state = Buffer.from(url.searchParams.get('state') ?? '');
   const want = Buffer.from(saved.state);
   if (!code || state.length !== want.length || !timingSafeEqual(state, want)) redirect(303, fail);
@@ -44,9 +44,9 @@ export const GET: RequestHandler = async (event) => {
     if (!locals.account) redirect(303, '/login');
     if (saved.accountId !== locals.account.id) redirect(303, fail);
     const owner = findByDiscordId(db, user.id);
-    if (owner && owner.id !== locals.account.id) redirect(303, `/users/${locals.account.username}/account?discord=taken`);
+    if (owner && owner.id !== locals.account.id) redirect(303, `/users/${locals.account.username}/account/security?discord=taken`);
     updateAccount(db, locals.account.id, { discordId: user.id });
-    redirect(303, `/users/${locals.account.username}/account?discord=linked`);
+    redirect(303, `/users/${locals.account.username}/account/security?discord=linked`);
   }
 
   const known = findByDiscordId(db, user.id);
