@@ -4,7 +4,7 @@ import { createAccount, getAccount, hashToken, updateAccount } from './accounts.
 import { listAudit } from './audit.ts';
 import { getDb, withAccount } from './db.ts';
 import { getActiveAlerts } from './alerts.ts';
-import { resolveSession, signOutSession } from './sessions.ts';
+import { resolveSession, signOutEverywhere, signOutSession } from './sessions.ts';
 import { resolveViewAs, startViewAs, stopViewAs } from './viewAs.ts';
 
 let db: ReturnType<typeof getSharedDb>;
@@ -104,9 +104,20 @@ describe('stopViewAs and sessions', () => {
     expect(acting()).toBeNull();
     expect(stops()[0].detail).toEqual({ reason: 'stopped' });
   });
-  it('resolveSession returns actingAs; sign-out deletes the session', () => {
+  it('resolveSession returns actingAs; sign-out deletes the session and logs the stop', () => {
     expect(resolveSession(db, 'tok')?.actingAs).toBe(sam.id);
     expect(signOutSession(db, admin.id, sid)).toBe(true);
     expect(resolveSession(db, 'tok')).toBeNull();
+    expect(stops()).toHaveLength(1);
+    expect(stops()[0]).toMatchObject({ actorId: admin.id, accountId: sam.id, detail: { reason: 'signed_out' } });
+  });
+  it('sign out everywhere logs a signed_out stop', () => {
+    signOutEverywhere(db, admin.id);
+    expect(stops().map((e) => e.detail)).toEqual([{ reason: 'signed_out' }]);
+  });
+  it('an expired session logs an expired stop when it is swept', () => {
+    db.prepare(`UPDATE sessions SET expires_at = 1 WHERE id = ?`).run(sid);
+    expect(resolveSession(db, 'tok')).toBeNull();
+    expect(stops().map((e) => e.detail)).toEqual([{ reason: 'expired' }]);
   });
 });

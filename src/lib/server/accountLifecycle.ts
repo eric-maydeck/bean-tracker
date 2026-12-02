@@ -3,13 +3,14 @@ import type { DatabaseSync } from 'node:sqlite';
 import { getAccount, updateAccount, type Account } from './accounts.ts';
 import { logAudit, redactAudit } from './audit.ts';
 import { accountDir, closeAccount } from './db.ts';
+import { deleteSessions } from './sessions.ts';
 
 export const RESTORE_MS = 90 * 86_400_000;
 type Target = Pick<Account, 'id' | 'username'>;
 type Person = { id: number; username: string; role: string };
 export type Actor = Person | 'self';
 const who = (actor: Actor, target: Target) => (actor === 'self' ? target : { id: actor.id, username: actor.username });
-const endSessions = (db: DatabaseSync, id: number) => db.prepare(`DELETE FROM sessions WHERE account_id = ?`).run(id);
+const endSessions = (db: DatabaseSync, id: number) => deleteSessions(db, 'account_id = ?', [id], 'disabled');
 
 export function disableAccount(db: DatabaseSync, actor: Actor, target: Target, now = Date.now()): void {
   updateAccount(db, target.id, { status: 'disabled' });
