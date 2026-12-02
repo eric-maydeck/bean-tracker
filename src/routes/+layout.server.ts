@@ -12,6 +12,8 @@ import { hiddenCosts } from '#lib/server/costHiding.ts';
 import { hasRecaps } from '#lib/server/recaps/recap.ts';
 import { helpGroups } from '#lib/help.ts';
 import { guides } from '#lib/server/guides.ts';
+import { accountBrewerFacts } from '#lib/server/insights/facts.ts';
+import { pourType } from '#lib/insightsUrl.ts';
 import { homeOf } from '#lib/server/accountRoute.ts';
 import { version } from '../../package.json';
 
@@ -32,7 +34,7 @@ export const load: LayoutServerLoad = ({ locals, url, cookies, params }) => {
   };
   // Pages off /users/<name> have no account, and a blocked section (the 403 page) must not ship the account's data: safe defaults.
   if (!locals.target || locals.sectionBlocked)
-    return { ...base, visible: locals.target ? [...locals.target.visible] : undefined, lastUpdated: lastDeployed, alerts: [], coloredNames: [] as string[], recapReady: null, recapTone: null, recapsTab: false, hideStatsCosts: false,
+    return { ...base, visible: locals.target ? [...locals.target.visible] : undefined, lastUpdated: lastDeployed, alerts: [], coloredNames: [] as string[], recapReady: null, recapTone: null, recapsTab: false, hideStatsCosts: false, statsPours: true,
       displayZone: resolveDisplayZone({ signedIn: false, setting: 'browser', cookie: cookies.get('tz') ?? null }), dateFormat: DEFAULT_DATE_FORMAT };
   const db = getDb();
   const row = db
@@ -54,5 +56,7 @@ export const load: LayoutServerLoad = ({ locals, url, cookies, params }) => {
   const recapReady = recapReadyYear(db, localToday(), locals.canEdit); // canEdit: the banner posts to a canEdit-only endpoint
   return { ...base, lastUpdated, alerts, coloredNames, recapReady, recapTone: recapReady ? coverTone(recapReady) : null,
     displayZone: resolveDisplayZone({ signedIn: locals.canEdit, setting: getDisplayZone(db), cookie: cookies.get('tz') ?? null }),
-    dateFormat: locals.canEdit ? getDateFormat(db) : DEFAULT_DATE_FORMAT, recapsTab: hasRecaps(db, localToday(), locals.canSeePrivate), hideStatsCosts: hiddenCosts(db).stats };
+    dateFormat: locals.canEdit ? getDateFormat(db) : DEFAULT_DATE_FORMAT, recapsTab: hasRecaps(db, localToday(), locals.canSeePrivate), hideStatsCosts: hiddenCosts(db).stats,
+    // ponytail: O(ticked brews) per account page (espresso shots usually tick a basket); cache with #208 if it shows in timings
+    statsPours: accountBrewerFacts(db).some((b) => pourType(b.brewerType)) };
 };

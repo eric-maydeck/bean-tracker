@@ -7,7 +7,7 @@ export const brew = (o: Partial<BrewFact> & { at: string }): BrewFact => {
   const { at, ...rest } = o;
   return {
     id: ++id, coffeeId: 1, localTime: at, localDate: at.slice(0, 10), backfilled: false, dose: 18, rating: 8,
-    roaster: 'R', origin: null, processGroup: null, roastLevel: null, decaf: false, brewer: null, brewerType: 'pourover',
+    roaster: 'R', origin: null, processGroup: null, roastLevel: null, decaf: false, brewer: null, brewerType: 'pourover', group: 'filter',
     waterG: 290, ratio: null, grind: null, dripper: null, filter: null, grinder: null, water: null, waterProfile: null,
     restDays: null, costPerBrew: null, brewTimeSeconds: null, bloomSeconds: null, hasNote: false, tempC: null, brewIndex: 0, ...rest
   } as unknown as BrewFact;

@@ -39,7 +39,7 @@ describe('gear url state', () => {
   });
   it('builds stats links', () => {
     expect(statsLink({ kind: 'grinder', key: 'grinder-zp6-special', name: 'ZP6 Special' })).toBe('/stats?grinder=zp6-special');
-    expect(statsLink({ kind: 'dripper', key: 'dripper-v60', name: 'V60 02' })).toBe('/stats?dripper=V60+02');
+    expect(statsLink({ kind: 'dripper', key: 'dripper-v60', name: 'V60 02' })).toBe('/stats?brewer=V60+02');
     expect(statsLink({ kind: 'filter', key: 'filter-x', name: 'Abc & D' })).toBe('/stats?filter=Abc+%26+D');
   });
 });

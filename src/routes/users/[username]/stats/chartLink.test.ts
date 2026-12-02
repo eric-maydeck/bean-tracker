@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { insightsPreview, recordAnchor } from './chartLink';
+import { insightsPreview, recordAnchor, recordParts } from './chartLink';
 import type { ThumbCtx } from './thumbTypes';
 import type { RecordsTab } from '#lib/server/insights/records.ts';
 import type { BoardRow } from '#lib/server/insights/leaderboards.ts';
@@ -167,5 +167,13 @@ describe('insightsPreview chart thumbnails', () => {
     expect(time.title).toBe(PAGE.title);
     expect(time.description).toBe(PAGE.description);
     expect(insightsPreview({ ...base, chart: 'leaderboard-dripper', boards: data.boards, ctx: ctx(data, { rank: 'rating', low: [], open: [] }) }).card?.thumb?.kind).toBe('bars');
+  });
+});
+
+describe('recordParts grind', () => {
+  const pick = (detail: string) => ({ value: 3.2, detail }) as Parameters<typeof recordParts>[0];
+  it('shows the setting, the shot recipe under it', () => {
+    expect(recordParts(pick('18g → 36.4g (1:2.0) in 28s · 3.2'), 'grind')).toEqual(['3.2', undefined, '18g → 36.4g (1:2.0) in 28s']);
+    expect(recordParts(pick('2.4.1'), 'grind')).toEqual(['2.4.1']);
   });
 });

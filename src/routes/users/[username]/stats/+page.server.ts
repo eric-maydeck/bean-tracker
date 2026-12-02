@@ -1,5 +1,5 @@
 import { redirect } from '@sveltejs/kit';
-import { at } from '#lib/paths.ts';
+import { at, R } from '#lib/paths.ts';
 import type { PageServerLoad } from './$types';
 import { gearRedirect } from '#lib/gearUrl.ts';
 import { getGearDetails } from '#lib/server/gearDetails.ts';
@@ -29,7 +29,7 @@ import { getRoastLevels } from '#lib/server/roastLevels.ts';
 import { loadPourFacts, poursTab } from '#lib/server/insights/pours.ts';
 import { setupIncomplete } from '#lib/server/setup.ts';
 import { labOptions, matchesBrew, exceptOwn, matchesCoffee, ratedIn, bothCaffeineKinds, sweetSpotsTab, brewingTab, waterTab, gearTab } from '#lib/server/insights/lab.ts';
-import { RANGES, BYS, BREWER_TYPES, LAB_TABS, EXACT_PARAM, VIEW_BOARDS, boardAvg, parseInsightsUrl, withoutCostView, withDefaults, compareOptions, isCustom, ratingsMenuOn, activeBrewFilters } from '#lib/insightsUrl.ts';
+import { RANGES, BYS, LAB_TABS, EXACT_PARAM, VIEW_BOARDS, boardAvg, parseInsightsUrl, pourType, withoutCostView, withDefaults, compareOptions, isCustom, ratingsMenuOn, activeBrewFilters } from '#lib/insightsUrl.ts';
 
 // Public, like /stats.
 // Everything is computed from the URL, so toggles just navigate (goto).
@@ -49,16 +49,28 @@ export const load: PageServerLoad = ({ url, locals, params }) => {
   const brewYears = [...new Set(everyBrew.map((b) => Number(b.localDate.slice(0, 4))))];
   const fits = compareFits(dataStart, today);
   const fitsBy = byFits(dataStart, today);
-  const brewerTypes = BREWER_TYPES.filter((t) => everyBrew.some((b) => b.brewerType === t));
   // The lab's picker values come from the data. Parsed with them on every tab (O(n)), so a non-lab tab
   // keeps the lab picks in `explicit` and switching back restores them.
   const opts = labOptions(everyBrew, everyBag);
-  const parsed = parseInsightsUrl(url.searchParams, years, brewYears, fits, householdSize, fitsBy, today, brewerTypes, {
+  const parsed = parseInsightsUrl(url.searchParams, years, brewYears, fits, householdSize, fitsBy, today, {
     bags: opts.bags.map((b) => b.slug), roasts: opts.roasts, processes: opts.processes, origins: opts.origins, roasters: opts.roasters,
     grinders: opts.grinders.map((g) => g.slug),
-    drippers: opts.drippers, filters: opts.filters, waters: opts.waters, doses: opts.doses, temps: opts.temps
+    drippers: opts.drippers, filters: opts.filters, waters: opts.waters, doses: opts.doses, temps: opts.temps, types: opts.types
   });
+  // Old links (dripper=<name>, Records' brewer=<type>) open under today's names: the address bar says type= / brewer=.
+  // 307, not 308: whether brewer=soup is a type depends on the brewer list, so no browser may cache it.
+  const q = url.searchParams, oldBrewer = q.has('dripper') || (q.has('brewer') && !q.has('type') && parsed.type !== undefined);
+  if (oldBrewer) {
+    const to = new URLSearchParams(q);
+    to.delete('dripper'); to.delete('brewer');
+    if (parsed.brewer) to.set('brewer', parsed.brewer);
+    if (parsed.type) to.set('type', parsed.type);
+    redirect(307, at(`/users/${params.username}`, `${R.stats}?${to}`));
+  }
+  // No pour-over or immersion brews: no Pours tab, and an explicit tab=pours falls back like an unknown tab.
+  const pours = everyBrew.some((b) => pourType(b.brewerType));
   const explicit = hideCosts ? withoutCostView(parsed) : parsed;
+  if (!pours && explicit.tab === 'pours') delete explicit.tab;
   const s = withDefaults(explicit);
   // The Caffeine filter with no `caffeine` param is the account's default (also for signed-out visitors: the data owner's pick).
   const defaultCaffeine = getDefaultCaffeine(db);
@@ -144,8 +156,8 @@ export const load: PageServerLoad = ({ url, locals, params }) => {
   // Pours: the readings load only on the Pours and Insights tabs (findings), from every brew so dial-in and the filters stay the page's.
   let poursData: ReturnType<typeof poursTab> = null;
   let pourCtx: NonNullable<Parameters<typeof insightsTab>[0]['pours']> | undefined;
-  if (s.tab === 'pours' || s.tab === 'insights') {
-    const { facts, recipes } = loadPourFacts(db, everyBrew);
+  if (pours && (s.tab === 'pours' || s.tab === 'insights')) {
+    const { facts, recipes } = loadPourFacts(db, everyBrew.filter((b) => pourType(b.brewerType)));
     const calibrated = s.ratings === 'current';
     poursData = poursTab(ratedIn(scored, period, s.ratings), facts, recipes, calibrated ? { allRows: ratedIn(scored, period, 'all') } : {});
     if (s.tab === 'insights') {
@@ -164,7 +176,7 @@ export const load: PageServerLoad = ({ url, locals, params }) => {
     defaultCaffeine,
     // What applied on this tab, and the pickers' values (from the unfiltered data, every tab).
     brewFilters: bf,
-    brewOptions: { grinders: opts.grinders, drippers: opts.drippers, filters: opts.filters, waters: opts.waters, doses: opts.doses, temps: opts.temps },
+    brewOptions: { types: opts.types, grinders: opts.grinders, drippers: opts.drippers, filters: opts.filters, waters: opts.waters, doses: opts.doses, temps: opts.temps },
     coffeeFilters: pageFilters({ ...coffees, caffeine }, everyBag),
     householdSize,
     years,
@@ -203,7 +215,7 @@ export const load: PageServerLoad = ({ url, locals, params }) => {
           plans: getSubscriptions(db).map((p) => ({ id: p.id, name: [p.roaster_service, p.subscription_name].filter(Boolean).join(' · '), roaster: p.roaster_service, price: p.price, paused: !!p.paused }))
         })
       : null,
-    records: s.tab === 'records' ? recordsTab(scored, bags, { noCost: hideCosts, unscored: brews, wholeUnscored: whole, whole: wholeScored, period, prev, ratings: s.ratings, brewer: s.brewer, size, today }) : null,
+    records: s.tab === 'records' ? recordsTab(scored, bags, { noCost: hideCosts, unscored: brews, wholeUnscored: whole, whole: wholeScored, period, prev, ratings: s.ratings, size, today }) : null,
     milestones:
       s.tab === 'milestones' ? milestonesTab(brews, bags, { period, prev, ratings: s.ratings, kinds: s.kinds, today }) : null,
     insights:
@@ -252,6 +264,7 @@ export const load: PageServerLoad = ({ url, locals, params }) => {
           by: { temp: s.tempBy, ratio: s.ratioBy, dose: s.doseBy, time: s.timeBy, bloom: s.bloomBy, grind: s.grindBy } })
       : null,
     pours: poursData,
+    statsPours: pours, // the page's own value overrides the layout's
     water: s.tab === 'water' ? waterTab(scored, bags, labCtx) : null,
     gear: s.tab === 'gear' ? gearTab(scored, bags, {
         ...labCtx, speedBy: s.speedBy,

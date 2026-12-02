@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { setBrewingZone } from '#lib/localDate.ts';
-import { parseMethod, normalizeRoastLevel, restDays, costPerBrew, seconds, loadFacts, rpmOf, brewerType, accountBrewerWords, brewerWords, grindKey, grindValue, waitBucket, windowState } from './facts';
+import { parseMethod, normalizeRoastLevel, restDays, costPerBrew, seconds, loadFacts, rpmOf, brewerType, accountBrewerWords, accountBrewerFacts, brewerWords, grindKey, grindValue, waitBucket, windowState, groupsOf } from './facts';
+import type { BrewGroup } from '#lib/insightsUrl.ts';
 import { createDb } from '#lib/server/db.ts';
 import { setBrewerType } from '#lib/server/brewGear.ts';
 import { createCoffee } from '#lib/server/coffees.ts';
@@ -206,6 +207,16 @@ describe('loadFacts', () => {
     return { db, coffeeId };
   }
 
+  it('accountBrewerFacts: one row per brewer with a brew, override included', () => {
+    const { db } = seed();
+    db.exec(`INSERT INTO beanconqueror_methods (id, name, preparation_style, imported_at) VALUES ('m8', 'OXO Rapid Brewer', 'ESPRESSO', 'x');
+      INSERT INTO beanconqueror_brews (bc_created_at, bc_uuid, preparation_id, imported_at) VALUES ('2026-08-01T08:00:01.000Z', 'u8', 'm8', 'x')`);
+    setBrewerType(db, 'OXO Rapid Brewer', 'soup');
+    const facts = accountBrewerFacts(db);
+    expect(facts.map((b) => b.brewerType).sort()).toEqual(['pourover', 'soup']);
+    expect(facts).toHaveLength(2);
+  });
+
   it('accountBrewerWords agrees with brewerWords over the full facts (ticked tool, override, no method)', () => {
     const { db } = seed();
     db.exec(`INSERT INTO beanconqueror_methods (id, name, preparation_style, imported_at) VALUES ('m9', 'Harbor Twin', 'ESPRESSO', 'x');
@@ -342,5 +353,25 @@ describe('rpmOf', () => {
     expect(rpmOf(0, true, conv)).toBeNull();
     expect(rpmOf(null, true, conv)).toBeNull();
     expect(rpmOf(4, false, conv)).toBeNull();
+  });
+});
+
+describe('groups', () => {
+  it('loadFacts keeps each brew group', () => {
+    const db = createDb(':memory:');
+    setBrewingZone('America/Denver');
+    const now = '2026-10-09T00:00:00.000Z';
+    db.prepare(`INSERT INTO beanconqueror_methods (id, name, preparation_style, imported_at) VALUES ('m1', 'V60 - x', 'POUR OVER', ?), ('m2', 'Machine - e', 'ESPRESSO', ?), ('m3', 'CT62 - x', 'PERCOLATION', ?), ('m4', 'OXO Rapid Brewer - Long Soup', 'ESPRESSO', ?)`).run(now, now, now, now);
+    const ins = db.prepare(`INSERT INTO beanconqueror_brews (bc_created_at, preparation_id, ground_coffee_g, water_amount_g, imported_at) VALUES (?, ?, 18, 250, ?)`);
+    ['m1', 'm2', 'm3', 'm4'].forEach((m, i) => ins.run(`2026-07-0${i + 1}T08:00:01.000Z`, m, now));
+    setBrewerType(db, 'OXO Rapid Brewer', 'soup');
+    expect(loadFacts(db).brews.map((b) => [b.brewerType, b.group])).toEqual([
+      ['pourover', 'filter'], ['espresso', 'espresso'], ['batch', 'filter'], ['soup', 'soup']]);
+  });
+  it('groupsOf: groups present, most brews first', () => {
+    const g = (...xs: BrewGroup[]) => xs.map((group) => ({ group }));
+    expect(groupsOf(g('soup', 'filter', 'filter'))).toEqual(['filter', 'soup']);
+    expect(groupsOf(g('soup', 'espresso'))).toEqual(['espresso', 'soup']); // tie: fixed order
+    expect(groupsOf([])).toEqual([]);
   });
 });

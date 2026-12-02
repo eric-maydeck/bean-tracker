@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { brewGroup } from '#lib/insightsUrl.ts';
 import { restZ, strengthOf } from './stats';
 import { breakdown, brewingTab, emptyStat, fillGrind, trimBlank, cellOf, groupsFor, matchesCoffee, labFn, labOptions, matchesBrew, exceptOwn, ladder, HEAD_FIT, MAYBE_FIT, TIE_MARGIN, mightBe, thinOf, tieHead, pairedDeltas, ratedIn, SLICE_OF, sweetSpotsTab, verdictOf, waterTab, gearTab, ranked } from './lab';
 import type { BagFact, BrewFact } from './facts';
@@ -9,7 +10,7 @@ const brew = (o: Partial<BrewFact>): BrewFact => ({
   id: ++n, coffeeId: 1, localTime: '2026-09-15T08:00', localDate: '2026-09-15', backfilled: false, dose: null, rating: null, roaster: null,
   origin: null, processGroup: 'Washed', roastLevel: null, decaf: false, brewer: null, brewerType: 'pourover', waterG: null, ratio: null,
   grind: null, dripper: null, filter: null, water: null, waterProfile: null, restDays: null, costPerBrew: null, brewTimeSeconds: null,
-  bloomSeconds: null, grinder: null, hasNote: false, brewIndex: 0, tempC: null, ...o
+  bloomSeconds: null, grinder: null, hasNote: false, brewIndex: 0, tempC: null, ...o, group: o.group ?? brewGroup(o.brewerType ?? 'pourover')
 });
 // k brews of one bag at one temp, ratings r-0.1 / r / r+0.1 cycling (non-zero SDs).
 const many = (k: number, coffeeId: number, tempC: number, r: number, o: Partial<BrewFact> = {}) =>
@@ -455,7 +456,7 @@ describe('brewingTab', () => {
       [8, 8, 8, 8, 8, 8].map((rating, i) => brew({ coffeeId: id, roastLevel, dripper, water, rating, brewIndex: i + 1 }));
     const all = [...bag(1, 'Light', 'V60', 'W1'), ...bag(2, 'Light', 'V60', 'W1'), ...bag(3, 'Light', 'Origami', 'W1'), ...bag(4, 'Light', 'Origami', 'W1'),
       ...bag(5, 'Light', 'V60', 'W2'), ...bag(6, 'Light', 'V60', 'W2'), ...bag(7, 'Nordic', 'V60', 'W1'), ...bag(8, 'Nordic', 'V60', 'W1')];
-    const t = brewingTab(all, { ...c0, all, whole: all, brewFilters: { dripper: 'V60', water: 'W1' } });
+    const t = brewingTab(all, { ...c0, all, whole: all, brewFilters: { brewer: 'V60', water: 'W1' } });
     const bags = (r: { label: string; bags: number }[]) => Object.fromEntries(r.map((x) => [x.label, x.bags]));
     expect(bags(t.settle.dripper)).toEqual({ V60: 4, Origami: 2 }); // W1 brews only
     expect(bags(t.settle.water)).toEqual({ W1: 4, W2: 2 }); // V60 brews only
@@ -857,8 +858,8 @@ describe('topBags like line', () => {
 
 describe('matchesBrew', () => {
   it('matches each set key; null never matches', () => {
-    expect(matchesBrew({ dripper: 'V60' })(brew({ dripper: 'V60' }))).toBe(true);
-    expect(matchesBrew({ dripper: 'V60' })(brew({ dripper: 'Origami' }))).toBe(false);
+    expect(matchesBrew({ brewer: 'V60' })(brew({ dripper: 'V60' }))).toBe(true);
+    expect(matchesBrew({ brewer: 'V60' })(brew({ dripper: 'Origami' }))).toBe(false);
     const paper = matchesBrew({ filter: 'Paper' });
     expect(paper(brew({ filter: 'Paper' }))).toBe(true);
     expect(paper(brew({ filter: 'Other' }))).toBe(false);
@@ -872,8 +873,15 @@ describe('matchesBrew', () => {
     expect(matchesBrew({ grinder: 'ZP6' })(brew({ grinder: null }))).toBe(false);
     expect(matchesBrew({})(brew({}))).toBe(true);
   });
+  it('matchesBrew: type and brewer', () => {
+    const v60 = brew({ dripper: 'V60' }), shot = brew({ dripper: 'Harbor Twin', brewerType: 'espresso', group: 'espresso' });
+    expect([v60, shot].filter(matchesBrew({ type: 'espresso' }))).toEqual([shot]);
+    expect([v60, shot].filter(matchesBrew({ brewer: 'V60' }))).toEqual([v60]);
+  });
+  it('exceptOwn: the dripper dimension drops the brewer filter, nothing else', () =>
+    expect(exceptOwn({ brewer: 'V60', type: 'pourover', water: 'W' }, 'dripper')).toEqual({ type: 'pourover', water: 'W' }));
   it('exceptOwn drops only a filter key', () => {
-    expect(exceptOwn({ dripper: 'V60', water: 'A' }, 'dripper')).toEqual({ water: 'A' });
+    expect(exceptOwn({ brewer: 'V60', water: 'A' }, 'dripper')).toEqual({ water: 'A' });
     const f = { water: 'A' };
     expect(exceptOwn(f, 'roastLevel')).toBe(f);
   });
@@ -904,5 +912,17 @@ describe('brewingTab wait', () => {
     expect(brewingTab(rows, { ...c, all: rows }).wait).toBeNull();
     expect(brewingTab(rows, { ...c, all: rows, bags }).wait?.byWait[0]).toMatchObject({ bags: 1 });
     expect(brewingTab([], { ...c, all: [], bags }).wait).toBeNull();
+  });
+});
+
+describe('labOptions types and filters', () => {
+  it('types: two or more non-other types, BREWER_TYPES order', () => {
+    expect(labOptions([brew({ brewerType: 'pourover' })], []).types).toEqual([]);
+    expect(labOptions([brew({ brewerType: 'pourover' }), brew({ brewerType: 'other' })], []).types).toEqual([]);
+    expect(labOptions([brew({ brewerType: 'soup', group: 'soup' }), brew({ brewerType: 'pourover' })], []).types).toEqual(['pourover', 'soup']);
+  });
+  it('filters: only with filter-group brews', () => {
+    expect(labOptions([brew({ brewerType: 'espresso', group: 'espresso', filter: 'Puck paper' })], []).filters).toEqual([]);
+    expect(labOptions([brew({ filter: 'Abaca' }), brew({ brewerType: 'espresso', group: 'espresso', filter: 'Puck paper' })], []).filters).toEqual(['Abaca', 'Puck paper']);
   });
 });

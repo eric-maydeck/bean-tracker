@@ -12,7 +12,7 @@ import type { Recipe } from '#lib/recipes.ts';
 
 const brew = (o: Partial<BrewFact>): BrewFact => ({
   id: 0, coffeeId: 1, localTime: '', localDate: '2026-09-15', backfilled: false, dose: null, rating: null, roaster: null, origin: null,
-  processGroup: 'Washed', roastLevel: null, decaf: false, brewer: null, brewerType: 'pourover', waterG: null, ratio: null, grind: null, dripper: null, filter: null, water: null, waterProfile: null,
+  processGroup: 'Washed', roastLevel: null, decaf: false, brewer: null, brewerType: 'pourover', group: 'filter', waterG: null, ratio: null, grind: null, dripper: null, filter: null, water: null, waterProfile: null,
   restDays: null, costPerBrew: null, brewTimeSeconds: null, bloomSeconds: null, grinder: null, hasNote: false, brewIndex: 0, tempC: null, ...o
 });
 const bag = (o: Partial<BagFact>): BagFact => ({
@@ -1084,7 +1084,7 @@ describe('dialinBy: dripper', () => {
   });
   it('ignores the dripper filter', () => {
     const a = gen('dialinBy:dripper', all, gb, { allBrews: all })!;
-    const b = gen('dialinBy:dripper', all, gb, { allBrews: all, brewFilters: { dripper: 'V60' } })!;
+    const b = gen('dialinBy:dripper', all, gb, { allBrews: all, brewFilters: { brewer: 'V60' } })!;
     expect(b.headline).toBe(a.headline);
   });
 });
@@ -1097,10 +1097,10 @@ describe('rescuedBags under a brew filter', () => {
   const gb = [1, 2, 3, 4].map((id) => bag({ id }));
   const v60 = whole.filter((b) => b.dripper === 'V60');
   it('skips bags whose first two brews were filtered out', () =>
-    expect(gen('rescuedBags', v60, gb, { allBrews: v60, wholeBrews: whole, brewFilters: { dripper: 'V60' } })).toBeNull());
+    expect(gen('rescuedBags', v60, gb, { allBrews: v60, wholeBrews: whole, brewFilters: { brewer: 'V60' } })).toBeNull());
   it('still counts a bag whose first two brews match', () => {
     const own = [1, 2, 3].flatMap((id) => mk(id, [5, 5.5, 8.5, 9, 9]).map((b) => ({ ...b, dripper: 'V60' })));
-    expect(gen('rescuedBags', own, gb, { allBrews: own, wholeBrews: own, brewFilters: { dripper: 'V60' } })?.headline).toBe('3 bags rescued after a rough start');
+    expect(gen('rescuedBags', own, gb, { allBrews: own, wholeBrews: own, brewFilters: { brewer: 'V60' } })?.headline).toBe('3 bags rescued after a rough start');
   });
 });
 

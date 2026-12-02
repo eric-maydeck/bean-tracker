@@ -1,8 +1,8 @@
 import { R } from '#lib/paths.ts';
 import { pooled, single, type Sample } from '#lib/sample.ts';
-import { DOSE_BANDS, MON, BREW_FILTER_KEYS, brewerListLabel, type BrewFilterKey, type BrewFilters, type Ratings, type Slice } from '#lib/insightsUrl.ts';
+import { BREWER_TYPES, DOSE_BANDS, MON, BREW_FILTER_KEYS, brewerListLabel, type BrewerType, type BrewFilterKey, type BrewFilters, type Ratings, type Slice } from '#lib/insightsUrl.ts';
 import { slugify, gearSlugs } from '#lib/slugify.ts';
-import { grindKey, type BagFact, type BrewFact } from './facts';
+import { grindKey, groupsOf, type BagFact, type BrewFact } from './facts';
 import { monthlyMulti, settleGroups, type Multi } from './insightGenerators';
 import { BREW_NO_LABELS, MINERALS, REST_LABELS, bandOf, doseBand, grindSteps, mineralOf, type Band, type LabVar, type Mineral } from './labBands';
 import { bagSizes, countsForRating, ratedGroups } from './ratings';
@@ -283,6 +283,7 @@ export interface LabOptions {
   drippers: string[]; filters: string[]; waters: string[];
   doses: string[]; // band slugs present, band order
   temps: string[]; // numeric order
+  types: BrewerType[]; // non-other types present, BREWER_TYPES order; [] under two
 }
 // The values the pickers offer and the URL parser accepts (spec "URL state": values from the data).
 // Roast levels need ≥ MIN_BAGS brewed bags (spec "Bands"); every slugged bag parses (an archived bag's
@@ -297,26 +298,29 @@ export function labOptions(brews: readonly BrewFact[], bags: readonly BagFact[])
     [...groupBy(brewed, f)].filter(([, g]) => g.length >= min).map(([k]) => k).sort((a, b) => a.localeCompare(b));
   const uniq = (f: (b: BrewFact) => string | null) =>
     [...new Set(brews.map(f).filter((v): v is string => !!v))].sort((a, b) => a.localeCompare(b));
+  const present = BREWER_TYPES.filter((t) => t !== 'other' && brews.some((b) => b.brewerType === t));
   const dosesPresent = new Set(brews.map((b) => doseBand(b.dose)));
   return {
     bags: bags.filter((b) => b.slug).map((b) => ({ slug: b.slug!, label: `${b.roaster} ${b.name}`, onHand: b.status !== 'archive', roast: b.roastLevel, process: b.processGroup })),
     roasts: values((b) => b.roastLevel, MIN_BAGS), processes: values((b) => b.processGroup), origins: values((b) => b.origin), roasters: values((b) => b.roaster),
     grinders: grinders.map((name) => ({ slug: grinderSlugs.get(name)!, name })),
-    drippers: uniq((b) => b.dripper), filters: uniq((b) => b.filter), waters: uniq((b) => b.water),
+    drippers: uniq((b) => b.dripper), filters: groupsOf(brews).includes('filter') ? uniq((b) => b.filter) : [], waters: uniq((b) => b.water),
     doses: DOSE_BANDS.map((d) => d.slug).filter((s) => dosesPresent.has(s)),
+    types: present.length >= 2 ? present : [],
     temps: [...new Set(brews.map((b) => b.tempC).filter((t): t is number => t !== null))].sort((a, b) => a - b).map(String)
   };
 }
 
 // The brew filters: each set key must match; a missing value never does.
 export const matchesBrew = (f: BrewFilters) => (b: BrewFact): boolean =>
-  (!f.dripper || b.dripper === f.dripper) && (!f.filter || b.filter === f.filter) &&
+  (!f.type || b.brewerType === f.type) && (!f.brewer || b.dripper === f.brewer) && (!f.filter || b.filter === f.filter) &&
   (!f.grinder || b.grinder === f.grinder) && (!f.water || b.water === f.water) && (!f.brewDose || doseBand(b.dose) === f.brewDose) &&
   (!f.brewTemp || (b.tempC !== null && b.tempC === Number(f.brewTemp)));
 // A control's own filter doesn't narrow its own options.
 export const exceptOwn = (f: BrewFilters, k: BrewFilterKey | string): BrewFilters => {
-  if (!(BREW_FILTER_KEYS as readonly string[]).includes(k)) return f;
-  const { [k as BrewFilterKey]: _, ...rest } = f;
+  const key = k === 'dripper' ? 'brewer' : k; // the settle dimension and gear usage subject are still called dripper
+  if (!(BREW_FILTER_KEYS as readonly string[]).includes(key)) return f;
+  const { [key as BrewFilterKey]: _, ...rest } = f;
   return rest;
 };
 

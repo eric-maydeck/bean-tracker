@@ -44,6 +44,11 @@ describe('nav model', () => {
     expect(r).toContain('range=1w');
     expect(r).not.toContain('tab=gear');
   });
+  it('statsGroups drops Pours for a person with no pour-over or immersion brews', () => {
+    expect(statsGroups(false).flatMap((g) => g.tabs)).toContain('pours');
+    expect(statsGroups(false, false, false).find((g) => g.label === 'Lab')!.tabs).toEqual(['sweetspots', 'brewing', 'water', 'gear']);
+    expect(statsGroups(false, true, false).flatMap((g) => g.tabs)).not.toContain('spend');
+  });
   it('statsGroups shows Recaps only when asked', () => {
     expect(statsGroups(false).some((g) => g.label === 'Recaps')).toBe(false);
     expect(statsGroups(true).at(-1)?.label).toBe('Recaps');

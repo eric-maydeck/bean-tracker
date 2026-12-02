@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { processGroup, type ProcessGroup } from '#lib/processGroups.ts';
 import { generalHardness, carbonateHardness, isZeroWater } from '#lib/water.ts';
-import { BREWER_LABEL, brewGroup, brewerKindLabel, brewerListLabel, type BrewerNoun, type BrewerType } from '#lib/insightsUrl.ts';
+import { BREWER_LABEL, brewGroup, brewerKindLabel, brewerListLabel, type BrewerNoun, type BrewerType, type BrewGroup } from '#lib/insightsUrl.ts';
 import { bcLocalTime, daysBetween } from './time';
 import { localDate as toLocalDate } from '#lib/localDate.ts';
 import type { GearValues, ToolKind } from '#lib/gear.ts';
@@ -36,18 +36,23 @@ export function brewerWords(brews: readonly BrewerFact[], shown: readonly Brewer
   };
 }
 
-// brewerWords without loadFacts' joins: just each brew's method/tools and style, read the same way (gearOfRow, brewerType, overrides).
-export function accountBrewerWords(db: DatabaseSync) {
+// One row per brewer (method) with a brew, typed as loadFacts does (gearOfRow, brewerType, overrides): a handful of rows out, but the ticked-tools half runs per ticked brew (espresso shots usually tick a basket), so O(ticked brews) per call; upgrade path #208.
+export function accountBrewerFacts(db: DatabaseSync): { dripper: string | null; brewerType: BrewerType }[] {
+  // A brew's ticked tools can change its dripper, so brews that tick tools count by (method, ticked set); the rest by method.
+  const cols = `m.name AS method, m.preparation_tools AS tools, ${toolColumns()}, m.preparation_style AS style`;
+  const join = 'FROM beanconqueror_brews b JOIN beanconqueror_methods m ON m.id = b.preparation_id';
+  const ticks = 'EXISTS (SELECT 1 FROM beanconqueror_brew_tools bt WHERE bt.brew_uuid = b.bc_uuid)';
   const rows = db.prepare(
-    `SELECT m.name AS method, m.preparation_tools AS tools, ${toolColumns()}, m.preparation_style AS style
-     FROM beanconqueror_brews b LEFT JOIN beanconqueror_methods m ON m.id = b.preparation_id`
+    `SELECT ${cols} ${join} WHERE NOT ${ticks} GROUP BY m.id
+     UNION ALL SELECT DISTINCT ${cols} ${join} WHERE ${ticks}`
   ).all() as unknown as (Parameters<typeof gearOfRow>[0] & { style: string | null })[];
   const kinds = loadToolKinds(db), overrides = loadBrewTypeOverrides(db);
-  return brewerWords(rows.map((r) => {
+  return rows.map((r) => {
     const dripper = gearOfRow(r, kinds, overrides).dripper;
     return { dripper, brewerType: brewerType(r.style, dripper ? overrides.get(dripper) : null) };
-  }));
+  });
 }
+export const accountBrewerWords = (db: DatabaseSync) => brewerWords(accountBrewerFacts(db));
 
 // Grinder RPM from BQ's grind speed. A grinder whose dial is converted (gear details: rpmConvert Yes)
 // maps linearly dial -> RPM, extrapolating past the ends; otherwise the BQ value is the RPM.
@@ -132,6 +137,7 @@ export interface BrewFact {
   decaf: boolean;
   brewer: string | null; // full method name, e.g. "V60 - Cafec Abaca"
   brewerType: BrewerType;
+  group: BrewGroup; // brewGroup(brewerType)
   waterG: number | null; // water_amount_g; null when not entered
   ratio: number | null; // water / dose; espresso yield / dose; soup yield / dose when weighed, else water / dose
   yieldG?: number | null; // beverage_quantity > 0 (optional: test factories omit the shot facts)
@@ -264,6 +270,7 @@ export function loadFacts(db: DatabaseSync, noCost = false): { brews: BrewFact[]
       decaf: r.decaf === 1,
       brewer: r.method,
       brewerType: type,
+      group,
       waterG,
       ratio: over && dose ? over / dose : null,
       yieldG,
@@ -338,4 +345,11 @@ export function loadFacts(db: DatabaseSync, noCost = false): { brews: BrewFact[]
   }));
 
   return { brews, bags };
+}
+
+// Groups with at least one brew, most brews first; ties in filter, espresso, soup order.
+export function groupsOf(brews: readonly Pick<BrewFact, 'group'>[]): BrewGroup[] {
+  const n: Record<BrewGroup, number> = { filter: 0, espresso: 0, soup: 0 };
+  for (const b of brews) n[b.group]++;
+  return (Object.keys(n) as BrewGroup[]).filter((g) => n[g] > 0).sort((a, b) => n[b] - n[a]);
 }

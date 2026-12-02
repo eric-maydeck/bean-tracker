@@ -41,7 +41,7 @@ describe('/gear load', () => {
     ins.run(`${today}T16:00:01.000Z`, 8, 'm1', 'g1', today);
     const d = run();
     const key = (n: string) => d.trophies.find((x: { name: string }) => x.name === n).key;
-    expect(d.statsLinks[key('Unrated Dripper')]).toBe('/stats?dripper=Unrated+Dripper');
+    expect(d.statsLinks[key('Unrated Dripper')]).toBe('/stats?brewer=Unrated+Dripper');
     expect(d.statsLinks[key('Rated Mill')]).toBe('/stats?grinder=rated-mill');
     expect(d.statsLinks[key('Unrated Mill')]).toBe('/stats?grinder=unrated-mill');
   });

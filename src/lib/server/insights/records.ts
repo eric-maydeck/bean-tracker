@@ -1,6 +1,6 @@
 import { R } from '#lib/paths.ts';
 import { usd } from '#lib/money.ts';
-import { BREWER_TYPES, brewerListLabel, type Avg, type Board, type BrewerType, type Ratings } from '#lib/insightsUrl.ts';
+import { brewerListLabel, type Avg, type Board, type BrewerType, type Ratings } from '#lib/insightsUrl.ts';
 import { shotSummary } from '#lib/shotSummary.ts';
 import { grindValue, restDays, type BrewFact, type BagFact } from './facts';
 import { BREW_KEY, boardBrews, leaderboard } from './leaderboards';
@@ -25,7 +25,6 @@ export interface RecordDef {
   rating?: true; // follows Current/All
   perDay?: true; // divided by household size under people=person
   scope?: 'alltime' | 'now'; // ignores Period (badge "All-time" / "Now")
-  extremes?: true; // follows the brewer switch
   dialIn?: true; // about dial-in: reads the unscored brews (Once dialed exempts it)
   bought?: true; // bag-level money: only bags purchased in the window
   run: (c: RecCtx) => Candidate[];
@@ -49,7 +48,6 @@ export interface RecordsTab {
   topBrews: { rating: number; holder: Holder; brewer: string | null; roaster: string | null }[]; // ≤ 50, best first (10 shown, or top=20|50)
   topCoffees: { mean: number; brews: number; holder: Holder; like?: { gap: number; label: string } }[]; // ≤ 50 bags by mean rating, like Best bag (topc)
   perfectTens: { holder: Holder; count: number }[]; // every bag with a counted 10 in the period, most first
-  brewerTypes: BrewerType[]; // types present in all-time data, for the switch
   coversAll: boolean; // the period spans the first to the last (filtered) brew: every record is all-time
 }
 export interface BagStat {
@@ -199,7 +197,7 @@ export const FLOORS: Partial<Record<BrewerType, { ratio: number; seconds: number
 const sec = (section: Section, base: Partial<RecordDef> = {}) =>
   (key: string, label: string, dir: 'max' | 'min', fmt: Fmt, run: RecordDef['run'], extra: Partial<RecordDef> = {}): RecordDef =>
     ({ key, section, label, fmt, dir, run, ...base, ...extra });
-const fresh = sec('freshness'), money = sec('money'), extreme = sec('extremes', { extremes: true }), gentle = sec('gentle', { rating: true });
+const fresh = sec('freshness'), money = sec('money'), extreme = sec('extremes'), gentle = sec('gentle', { rating: true });
 
 // Bags with brews in the window, by first → last brew day (inclusive); `finished` keeps archived bags only.
 const lifeSpans = (c: RecCtx, finished: boolean): Candidate[] =>
@@ -449,7 +447,7 @@ const grindDefs = (brews: readonly BrewFact[]): RecordDef[] =>
 
 export interface RecordsCtx {
   noCost?: boolean; // "Hide costs in stats": the Money section is left out
-  period: Period; prev: Period | null; ratings: Ratings; brewer?: BrewerType; size: number; today: string;
+  period: Period; prev: Period | null; ratings: Ratings; size: number; today: string;
   whole?: readonly BrewFact[]; // the brews before the brew filters, for WHOLE_RECORDS; defaults to the brews given
   unscored?: readonly BrewFact[]; // every rating (before Once dialed); defaults to the brews given
   wholeUnscored?: readonly BrewFact[]; // unscored, before the brew filters: dial-in records' true brew positions; defaults to `unscored`
@@ -463,11 +461,11 @@ export function recordsTab(allBrews: readonly BrewFact[], allBags: readonly BagF
   const brews = allBrews, raw = c.unscored ?? allBrews, bags = allBags;
   const ctxs = new Map<string, RecCtx>();
   const ctx = (w: Period | null, def?: RecordDef): RecCtx => {
-    const id = `${w ? `${w.start}..${w.end}` : 'n'}|${def?.dialIn ? 'd' : def && WHOLE_RECORDS.has(def.key) ? 'w' : 'b'}${def?.extremes ? 'e' : ''}${def?.bought ? 'm' : ''}`;
+    const id = `${w ? `${w.start}..${w.end}` : 'n'}|${def?.dialIn ? 'd' : def && WHOLE_RECORDS.has(def.key) ? 'w' : 'b'}${def?.bought ? 'm' : ''}`;
     return ctxs.get(id) ?? ctxs.set(id, makeCtx(w, def)).get(id)!;
   };
   const makeCtx = (w: Period | null, def?: RecordDef): RecCtx => {
-    const inWin = (b: BrewFact) => inPeriod(b.localDate, w!) && (!def?.extremes || !c.brewer || b.brewerType === c.brewer);
+    const inWin = (b: BrewFact) => inPeriod(b.localDate, w!);
     return {
       brews: w ? (def?.dialIn ? raw : def && WHOLE_RECORDS.has(def.key) ? c.whole ?? brews : brews).filter(inWin) : [],
       bags: def?.bought ? bagsIn(bags, w) : bags, ratings: c.ratings, today: c.today,
@@ -518,7 +516,6 @@ export function recordsTab(allBrews: readonly BrewFact[], allBags: readonly BagF
       .sort((a, b) => b.mean - a.mean || a.holder.date.localeCompare(b.holder.date)).slice(0, 50),
     perfectTens: tens(inP).sort((a, b) => b.value - a.value || a.holder.date.localeCompare(b.holder.date))
       .map((x) => ({ holder: x.holder, count: x.value })),
-    brewerTypes: BREWER_TYPES.filter((t) => allBrews.some((b) => b.brewerType === t)),
     coversAll: !brews.length ||
       ((!c.period.start || c.period.start <= brews[0].localDate) && c.period.end >= brews[brews.length - 1].localDate)
   };
