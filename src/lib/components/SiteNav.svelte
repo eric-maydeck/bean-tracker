@@ -3,7 +3,7 @@
   import { enhance } from '$app/forms';
   import { onMount, tick, untrack } from 'svelte';
   import Icon from '#lib/components/Icon.svelte';
-  import { MAIN_ROWS, PHONE_BAR, rowsFor, isCurrent, panelFor, pendingStatsTab, statsGroups, statsTabOf, statsViewHref, icon } from '#lib/nav.ts';
+  import { ACCOUNT_PAGES, MAIN_ROWS, PHONE_BAR, rowsFor, isCurrent, panelFor, pendingStatsTab, statsGroups, statsTabOf, statsViewHref, icon } from '#lib/nav.ts';
   import { TAB_LABEL, statsTabHref, type Tab } from '#lib/insightsUrl.ts';
   import { R, at, inAccount, linkable } from '#lib/paths.ts';
   import { INSIGHTS_STORAGE_KEY, loadInsightsState, withoutDeepLinks } from '#lib/insightsMemory.ts';
@@ -27,7 +27,7 @@
   const onStats = $derived(pathname === R.stats);
   // The second panel slides in over the main one; `sub` is which list it holds (kept while it slides away).
   let drilled = $state(panelFor(inAccount(page.url.pathname)) !== 'main');
-  let sub = $state<'stats' | 'help'>(panelFor(inAccount(page.url.pathname)) === 'help' ? 'help' : 'stats');
+  let sub = $state<'stats' | 'help' | 'account'>((['help', 'account'] as const).find((k) => k === panelFor(inAccount(page.url.pathname))) ?? 'stats');
   $effect(() => { const p = panelFor(pathname); drilled = p !== 'main'; if (p !== 'main') sub = p; });
 
   const shownTab = $derived(pendingStatsTab(navigating.to?.url) ?? (onStats ? statsTabOf(page.url) : null));
@@ -35,6 +35,8 @@
   const onLogin = $derived(pathname === '/login');
   const onAccount = $derived(isCurrent(R.account, pathname));
   const onHelp = $derived(isCurrent('/help', pathname));
+  // The Account subpage being shown: /account/<slug>[/...] (none = the overview).
+  const accountSlug = $derived(pathname.replace(/\/$/, '').split('/')[2]?.toLowerCase() ?? '');
   const helpSlug = $derived(pathname.replace(/\/$/, '').split('/')[2]?.toLowerCase() ?? 'index');
   const viewHref = (t: Tab) => (onStats && page.data.explicit ? at(home, statsTabHref(page.data.explicit, t)) : at(home, statsViewHref(t, null)));
   const here = (r: { href: string }) => isCurrent(r.href, pathname);
@@ -70,7 +72,7 @@
     document.cookie = `nav=${v}; Path=/; Max-Age=31536000; SameSite=Lax`;
   }
   const rootOf = (el: Element) => el.closest('.nav-shell')!;
-  async function drill(e: MouseEvent & { currentTarget: HTMLElement }, kind: 'stats' | 'help') { // drills only, never navigates
+  async function drill(e: MouseEvent & { currentTarget: HTMLElement }, kind: 'stats' | 'help' | 'account') { // drills only, never navigates
     const root = rootOf(e.currentTarget);
     if (collapsed && root.classList.contains('site-sidebar')) setPref('expanded'); // the phone drawer never touches the cookie
     sub = kind;
@@ -154,9 +156,16 @@
         {/each}
       </div>
 
-      <div class="nav-panel panel-sub" data-panel={sub} role="group" aria-label={sub === 'help' ? 'Help pages' : 'Stats views'} inert={!drilled}>
+      <div class="nav-panel panel-sub" data-panel={sub} role="group" aria-label={sub === 'help' ? 'Help pages' : sub === 'account' ? 'Account pages' : 'Stats views'} inert={!drilled}>
         <button class="nav-row nav-back" type="button" onclick={back}><Icon name="caret-left" /><span class="lbl">Main menu</span></button>
-        {#if sub === 'help'}
+        {#if sub === 'account'}
+          {#each [{ slug: '', title: 'Overview' }, ...ACCOUNT_PAGES] as p (p.slug)}
+            {@const on = onAccount && accountSlug === p.slug}
+            <a class="nav-row sub" class:on href="{page.data.accountHome}/account{p.slug && `/${p.slug}`}" aria-current={on ? 'page' : undefined} onclick={nav}>
+              {#if 'icon' in p}<Icon name={p.icon} />{/if}<span class="lbl">{p.title}</span>
+            </a>
+          {/each}
+        {:else if sub === 'help'}
           {#each helpNav as g (g.label)}
             <div class="group">{g.label}</div>
             {#each g.pages as p (p.slug)}
@@ -180,9 +189,10 @@
 
   <div class="nav-foot">
     {#if signedIn}
-      <a class="nav-row" class:on={onAccount} href="{page.data.accountHome}/account" data-tip="Account" aria-current={onAccount ? 'page' : undefined} onclick={nav}>
-        <Icon name={onAccount ? 'user-circle-fill' : 'user-circle'} /><span class="lbl">Account</span>
-      </a>
+      <button type="button" class="nav-row nav-drill" data-drill="account" class:contains-current={onAccount} data-tip="Account"
+        aria-expanded={drilled && sub === 'account' && (drawer || !collapsed)} onclick={(e) => drill(e, 'account')}>
+        <Icon name={onAccount ? 'user-circle-fill' : 'user-circle'} /><span class="lbl">Account</span><span class="chev"><Icon name="caret-right" /></span>
+      </button>
       <form method="POST" action="/login?/logout" use:enhance onsubmit={nav}>
         <button class="nav-row" type="submit" data-tip="Sign out"><Icon name="sign-out" /><span class="lbl">Sign out</span></button>
       </form>

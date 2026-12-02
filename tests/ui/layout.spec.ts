@@ -3969,12 +3969,49 @@ export const STATES: State[] = [
     }
   },
   {
-    // The overview (temporary list): one link to each subpage, under the account's own url.
-    name: 'account', path: () => u('/account'),
+    // The overview: a tile per subpage (3 across, 2 on phones; rules 28, 44, 55), the whole tile a link under the account's own url.
+    name: 'account-overview', path: () => u('/account'),
     act: async (page) => {
       for (const [label, path] of [['Profile', 'profile'], ['Privacy', 'privacy'], ['Sign-in and security', 'security'], ['Time and dates', 'time'], ['Brewing', 'brewing'], ['Bean Conqueror', 'bean-conqueror']])
-        await expect(page.locator('main').getByRole('link', { name: label, exact: true })).toHaveAttribute('href', u(`/account/${path}`));
+        await expect(page.locator('main .acct-tile', { hasText: label })).toHaveAttribute('href', u(`/account/${path}`));
+      await expect(page.locator('.acct-tiles').getByText('@')).toHaveCount(0);
+      await expectGridRowsFull(page, '.acct-tiles');
+      const tiles = page.locator('.acct-tile');
+      const boxes = await tiles.evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { top: Math.round(r.top), w: r.width, h: r.height, cap: e.querySelector('.cap-block')!.getBoundingClientRect().top }; }));
+      expect(new Set(boxes.map((b) => b.w.toFixed(0))).size, 'one tile width').toBe(1);
+      expect(new Set(boxes.map((b) => b.h.toFixed(0))).size, 'one tile height').toBe(1);
+      for (const top of new Set(boxes.map((b) => b.top))) {
+        const row = boxes.filter((b) => b.top === top).map((b) => b.cap);
+        expect(Math.max(...row) - Math.min(...row), 'first caption lines level across a row').toBeLessThanOrEqual(1);
+      }
+      expect(new Set(boxes.map((b) => b.top)).size, 'six tiles: 2 rows of 3, or 3 of 2').toBe((await page.viewportSize())!.width > 640 ? 2 : 3);
+      await expectNoEdgeDelimiters(page);
       await checkLayout(page);
+    }
+  },
+  {
+    // The Account panel in the site menu: Overview and the six subpages, the current one marked; drilling does not navigate.
+    name: 'account-menu-panel', path: () => u('/coffees'),
+    act: async (page) => {
+      const phone = isPhone(page);
+      if (phone) await page.locator('nav.phone-bar button.phone-menu').click();
+      const root = phone ? page.locator('dialog.nav-drawer') : page.locator('nav.site-sidebar');
+      const url = page.url();
+      await root.locator('.nav-foot button[data-drill="account"]').click();
+      expect(page.url(), 'drilling does not navigate').toBe(url);
+      const panel = root.locator('.nav-panel[data-panel="account"]');
+      await expect(panel).toBeVisible();
+      expect((await panel.locator('a.nav-row').allTextContents()).map((t) => t.trim())).toEqual(['Overview', 'Profile', 'Privacy', 'Sign-in and security', 'Time and dates', 'Brewing', 'Bean Conqueror']);
+      await panel.getByRole('link', { name: 'Privacy', exact: true }).click();
+      await expect(page).toHaveURL(/\/account\/privacy$/);
+      if (phone) await page.locator('nav.phone-bar button.phone-menu').click();
+      await expect(panel).toBeVisible();
+      await expect(panel.getByRole('link', { name: 'Privacy', exact: true })).toHaveAttribute('aria-current', 'page');
+      await expect(panel.locator('[aria-current]')).toHaveCount(1);
+      await expect(root.locator('.nav-foot button[data-drill="account"]')).toHaveClass(/contains-current/);
+      await root.locator('button.nav-back').click();
+      await expect(root.locator('.nav-panel[data-panel="main"]')).toBeVisible();
+      await expect(panel).toBeHidden();
     }
   },
   {
@@ -5183,14 +5220,15 @@ export const STATES: State[] = [
     }
   },
   {
-    // Desktop: the sidebar footer link; phone: the Menu drawer's (the bar has no Account slot). Each lands on /account.
+    // Desktop: the sidebar footer's Account row drills into its panel; phone: the Menu drawer's (the bar has no Account slot). Overview lands on /account.
     name: 'account-nav', viewports: 'two',
     path: () => u('/coffees'),
     act: async (page) => {
-      if (isPhone(page)) {
-        await page.locator('nav.phone-bar button.phone-menu').click();
-        await page.locator('dialog.nav-drawer').getByRole('link', { name: 'Account' }).click();
-      } else await page.locator('nav.site-sidebar').getByRole('link', { name: 'Account' }).click();
+      const phone = isPhone(page);
+      if (phone) await page.locator('nav.phone-bar button.phone-menu').click();
+      const root = phone ? page.locator('dialog.nav-drawer') : page.locator('nav.site-sidebar');
+      await root.locator('button[data-drill="account"]').click();
+      await root.locator('.nav-panel[data-panel="account"]').getByRole('link', { name: 'Overview' }).click();
       await expect(page).toHaveURL(/\/account$/);
     }
   },
@@ -14355,7 +14393,7 @@ test.describe('signed out', () => {
   test('account-signed-out', async ({ page }) => {
     await page.goto(u('/account'));
     await expect(page).toHaveURL(/\/login\?redirectTo=%2Fusers%2Ftester%2Faccount/);
-    await expect(page.getByRole('link', { name: 'Account', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Account', exact: true })).toHaveCount(0);
   });
   test('coffees-list-brew-button-signed-out', async ({ page }) => {
     await gotoReady(page, u('/coffees?status=open&view=list'));
