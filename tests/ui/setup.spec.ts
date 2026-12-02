@@ -69,6 +69,9 @@ test('setup wizard steps lay out, Next and Skip share a row and size', async ({ 
   await waitReady(page);
   await expect(page.getByText('Step 6 of 6')).toBeVisible();
   await checkLayout(page);
+  const n3 = await box(page, 'Next');
+  const s3 = await box(page, 'Skip for now');
+  expect([s3.y, s3.height]).toEqual([n3.y, n3.height]);
   await page.getByRole('button', { name: 'Skip for now' }).click();
   await page.waitForURL(`**/users/${NAME}/coffees`); // every step done
 });

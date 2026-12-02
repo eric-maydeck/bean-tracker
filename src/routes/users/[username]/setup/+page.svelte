@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { enhance } from '$app/forms';
+  import { applyAction, deserialize, enhance } from '$app/forms';
   import { onMount } from 'svelte';
   import { page } from '$app/state';
   import SetupSteps from '#lib/components/SetupSteps.svelte';
@@ -22,6 +22,14 @@
     const here = Intl.DateTimeFormat().resolvedOptions().timeZone;
     if (data.zone === 'UTC' && data.zones.includes(here)) zone = here;
   });
+
+  // CoffeeForm intercepts its own submits (standards check), so its Skip posts on its own.
+  async function skipCoffee() {
+    const body = new FormData();
+    body.set('step', 'coffee');
+    const res = await fetch('?/skip', { method: 'POST', body, headers: { 'x-sveltekit-action': 'true' } });
+    await applyAction(deserialize(await res.text()));
+  }
 
   const HELP = { privacy: '/help/how-account-settings', basics: '/help/how-account-settings', import: '/help/how-import-bq', coffee: '/help/how-add-coffee' } as const;
 </script>
@@ -88,9 +96,10 @@
   <p>Add the coffee you are drinking now. Everything else can wait.</p>
   <div class="chart-panel">
     <h2 class="stat-label">Add a coffee</h2>
-    <CoffeeForm {...data.coffeeForm} formError={failure} />
+    <CoffeeForm {...data.coffeeForm} formError={failure} submitLabel="Next">
+      {#snippet actions()}<button class="button button-secondary" type="button" onclick={skipCoffee}>Skip for now</button>{/snippet}
+    </CoffeeForm>
   </div>
-  <form method="POST" action="?/skip" use:enhance><div class="form-actions">{@render skip()}</div></form>
   {#if data.passwordOnly}<p class="text-muted"><a href="{home}/account">Link Discord to sign in with one tap</a></p>{/if}
 {/if}
 {@render links()}

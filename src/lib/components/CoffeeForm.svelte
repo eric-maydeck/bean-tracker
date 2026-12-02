@@ -39,7 +39,9 @@
     onclone = null,
     showSubmit = true,
     showClone = true,
-    cloned = false
+    cloned = false,
+    submitLabel = null,
+    actions = null
   }: {
     coffee?: CoffeeRow | null;
     prefill?: Partial<CoffeeRow> | null;
@@ -71,6 +73,9 @@
     // A clone's prefilled values count as already checked (only changes are asked about); a plain add, even one
     // prefilled from BQ triage, checks every value it holds.
     cloned?: boolean;
+    // Setup wizard: the add button's label, and extra buttons in the same action row.
+    submitLabel?: string | null;
+    actions?: import('svelte').Snippet | null;
   } = $props();
 
   let formEl: HTMLFormElement;
@@ -879,11 +884,12 @@
   </div>
 
   {#if showSubmit}
-    <button class="button" type="submit" disabled={onstage ? !mounted : false}>{onstage ? 'Update' : 'Save'}</button>
+    <button class="button" type="submit" disabled={onstage ? !mounted : false}>{submitLabel ?? (onstage ? 'Update' : 'Save')}</button>
   {/if}
   {#if oncancel}
     <button class="button button-ghost" type="button" onclick={oncancel}>Cancel</button>
   {/if}
+  {@render actions?.()}
   {#if onclone && coffee && showClone}
     <button class="button button-secondary" type="button" onclick={cloneCurrent}>Clone</button>
   {/if}

@@ -54,9 +54,15 @@ function finish({ params }: RequestEvent, step: SetupStep): never {
   redirect(303, stepUrl(params.username!, nextStep(db)));
 }
 
+// Actions only make sense mid-wizard: any other account is sent to its coffees.
+function guard({ locals, params }: RequestEvent) {
+  requireOwner(locals);
+  if (setupDone(getDb()) === null) redirect(303, `/users/${params.username}/coffees`);
+}
+
 export const actions: Actions = {
   privacy: async (e) => {
-    requireOwner(e.locals);
+    guard(e);
     const a = ownAccount(e.locals);
     const f = await e.request.formData();
     const v = String(f.get('visibility'));
@@ -68,7 +74,7 @@ export const actions: Actions = {
     finish(e, 'privacy');
   },
   basics: async (e) => {
-    requireOwner(e.locals);
+    guard(e);
     try {
       setBrewingZone(getDb(), String((await e.request.formData()).get('zone') ?? ''));
     } catch (err) {
@@ -79,7 +85,7 @@ export const actions: Actions = {
   },
   // Stays on the step to show what was read; its Next link goes on.
   import: async (e) => {
-    requireOwner(e.locals);
+    guard(e);
     const db = getDb();
     const r = await bqUpload(db, (await e.request.formData()).get('file'));
     if (!r.ok) return fail(400, { error: r.error });
@@ -87,7 +93,7 @@ export const actions: Actions = {
     return { changes: r.changes, next: stepUrl(e.params.username!, nextStep(db)) };
   },
   coffee: async (e) => {
-    requireOwner(e.locals);
+    guard(e);
     const db = getDb();
     const r = handleCoffeeCreate(db, await e.request.formData());
     if (!('id' in r)) return r;
@@ -95,7 +101,7 @@ export const actions: Actions = {
     finish(e, 'coffee');
   },
   skip: async (e) => {
-    requireOwner(e.locals);
+    guard(e);
     const step = parseStep(String((await e.request.formData()).get('step')));
     if (!step) return fail(400, { error: 'Unknown step' });
     finish(e, step);

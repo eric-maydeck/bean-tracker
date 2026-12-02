@@ -42,6 +42,12 @@ describe('setup load', () => {
 });
 
 describe('setup actions', () => {
+  it('refuse on an account that is not in the wizard', async () => {
+    reset();
+    for (const a of ['privacy', 'basics', 'import', 'coffee', 'skip'] as const)
+      expect(await redirected(actions[a]!(ev({ step: 'import', visibility: 'private' })))).toMatchObject({ status: 303, location: '/users/wiz/coffees' });
+    expect(setupDone(getDb())).toBeNull();
+  });
   it('privacy saves, marks the step, and moves on', async () => {
     reset(); startSetup(getDb());
     const e = await redirected(actions.privacy(ev({ visibility: 'public', section: 'stats' })));
