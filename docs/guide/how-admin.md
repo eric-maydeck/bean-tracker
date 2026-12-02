@@ -48,10 +48,10 @@ Links to **Trusted sites** open straight away on other people's pages. Any other
 
 ## View as someone
 
-On a person's page, the **Help** section has **View as <name>**. It opens their account as they see it, so you can find what they are stuck on.
+On a person's page, the **Help** section has **View as** followed by their name. It opens their account as they see it, so you can find what they are stuck on.
 
 - It works only when the person has turned help on, or you are the owner (the owner can always view, and the person gets a note that you did). You can't view as yourself, as another admin (as an admin) or as a disabled or deleted account. The button is greyed out with the reason.
-- A bar at the top says **Viewing as <name>**. Press **Stop** to end it and return to their page in Admin. It also ends when you sign out, when help runs out, or when the account is disabled or deleted.
+- A bar at the top says **Viewing as** and their name. Press **Stop** to end it and return to their page in Admin. It also ends when you sign out, when help runs out, or when the account is disabled or deleted.
 - You can edit their coffees, recipes and settings as they would, except sign-in details (security, passwords, Discord), privacy and help, the Bean Conqueror upload key and deleting the account. Those controls say "Not available while viewing as someone". Admin is closed while you view.
 - The log records when you started and stopped, under your name. Exports and other recorded actions while viewing are logged as you, on their account.
 
