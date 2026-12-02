@@ -1,18 +1,20 @@
 #!/usr/bin/env bash
 # LAN preview server on a scratch copy of the prod DB (or seeded test data if there is none).
-# Usage: scripts/preview.sh [--issue <id>] [--dry-run] [--mock espresso|mixed] [db]
+# Usage: scripts/preview.sh [--issue <id>] [--dry-run] [--mock espresso|mixed] [--mfa] [db]
+# tester signs in without an authenticator code (PREVIEW_SKIP_MFA, dev server only); --mfa keeps the code, for sign-in/auth reviews.
 # --mock builds a scratch DB from the made-up espresso export (scripts/mock-bq-export.ts) instead of a prod copy:
 # espresso = an empty DB plus the full mock import; mixed = the seeded test data plus the full mock import.
 # Port and DB follow the issue (from the branch worktree-<id>-*, or --issue; p12 = private #12),
 # see scripts/ports.ts. Login password is `test`. The scratch dir (DATA_DIR) is deleted on exit.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-id="" dry=0 src="" mock=""
+id="" dry=0 src="" mock="" mfa=0
 while [ $# -gt 0 ]; do
   case $1 in
     --issue) id=$2; shift ;;
     --dry-run) dry=1 ;;
     --mock) mock=$2; shift ;;
+    --mfa) mfa=1 ;;
     *) src=$1; explicit=1 ;;
   esac
   shift
@@ -40,6 +42,7 @@ mkdir -p .preview-data .ui-test
 # The owner shared.db creates at boot (and the seed/mock scripts) comes from these. TOTP_KEY is a fixed preview-only key:
 # the kept accounts below persist, so a random one could not decrypt them.
 export SESSION_SECRET="$(openssl rand -hex 32)" OWNER_USERNAME=tester TOTP_KEY="$(printf %064d 0)"
+[ $mfa = 1 ] || export PREVIEW_SKIP_MFA=tester
 ADMIN_PASSWORD_HASH="$(node scripts/hash-password.ts test)"
 export ADMIN_PASSWORD_HASH
 # shared.db lives in the scratch data dir, which is wiped. Kept between runs (the first sign-in sets up an authenticator once):

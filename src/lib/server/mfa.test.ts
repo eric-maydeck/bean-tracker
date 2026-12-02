@@ -119,3 +119,19 @@ describe('mfa', () => {
     expect(g(admin2.id).totpSecret).toBeNull();
   });
 });
+
+describe('PREVIEW_SKIP_MFA', () => {
+  it('skips the code and the forced setup for the named account only', () => {
+    vi.stubEnv('PREVIEW_SKIP_MFA', 'tester');
+    const tester = fake('owner', { username: 'tester', totpSecret: 'x' });
+    const other = fake('owner', { username: 'other', totpSecret: 'x' });
+    expect(needsCode(tester)).toBe(false);
+    expect(mustSetUpTotp({ ...tester, totpSecret: null }, 'password')).toBe(false);
+    expect(needsCode(other)).toBe(true);
+    expect(mustSetUpTotp({ ...other, totpSecret: null }, 'password')).toBe(true);
+  });
+  it('is off when unset', () => {
+    vi.stubEnv('PREVIEW_SKIP_MFA', '');
+    expect(needsCode(fake('owner', { username: 'tester', totpSecret: 'x' }))).toBe(true);
+  });
+});
