@@ -4021,7 +4021,11 @@ export const STATES: State[] = [
       await expect(page.getByText('Flow data for 25 of 25 brews')).toBeVisible();
       await expect(page.getByText('1 brew not on the site yet: import the Bean Conqueror .zip above to add it and its coffee')).toBeVisible();
       await expect(page.getByRole('listitem').filter({ hasText: 'custom server' }).locator('code')).toHaveText(new URL('/', page.url()).href);
-      await expect(page.getByText('Username: tester. Password: your upload key (below).')).toBeVisible();
+      const cred = page.getByRole('listitem').filter({ hasText: 'Password: your upload key (below)' });
+      await expect(cred).toBeVisible();
+      const [u1, p1] = await Promise.all([cred.locator('code').boundingBox(), cred.evaluate((li) => { const r = document.createRange(); r.selectNodeContents(li); return r.getClientRects().length; })]);
+      expect(p1, 'username and password on separate lines').toBeGreaterThanOrEqual(2);
+      expect(u1).not.toBeNull();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       for (const theme of ['dark', 'light']) {
         await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
@@ -4085,6 +4089,24 @@ export const STATES: State[] = [
       const box = (await stats.locator('xpath=..').boundingBox())!;
       expect(Math.min(box.width, box.height), 'chip tap target').toBeGreaterThanOrEqual(43.99);
       await radio(was ? 'Public' : 'Private').check();
+    }
+  },
+  {
+    // Account text/number inputs in a setting row look like the site's form inputs (.form-field): same border, radius, background, font.
+    name: 'account-inputs-styled', viewports: 'two', path: () => u('/account/profile'),
+    act: async (page: Page) => {
+      const props = ['borderTopWidth', 'borderTopColor', 'borderTopLeftRadius', 'backgroundColor', 'fontFamily', 'paddingTop', 'paddingLeft'] as const;
+      const got = await page.evaluate((ps) => {
+        const read = (el: Element) => { const c = getComputedStyle(el); return ps.map((k) => c[k]); };
+        const probe = document.createElement('div');
+        probe.className = 'form-field';
+        probe.innerHTML = '<input type="text" />';
+        document.body.append(probe);
+        const ref = read(probe.querySelector('input')!);
+        probe.remove();
+        return { ref, mine: read(document.querySelector('#display-name-input')!) };
+      }, props);
+      expect(got.mine).toEqual(got.ref);
     }
   },
   {

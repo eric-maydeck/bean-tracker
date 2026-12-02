@@ -57,7 +57,7 @@
 
 {#snippet links()}
   <p class="text-muted helper">
-    <a href={HELP[data.step]}>How this works</a> · <a href="{home}/account/{LATER[data.step]}">Change this later in your account</a>{#if data.step === 'coffee'} · <a href="/help#first-steps">First steps in the guide</a>{/if}
+    <a href={HELP[data.step]} target="_blank" rel="noopener">How this works</a> · <a href="{home}/account/{LATER[data.step]}" target="_blank" rel="noopener">Change this later in your account</a>{#if data.step === 'coffee'} · <a href="/help#first-steps" target="_blank" rel="noopener">First steps in the guide</a>{/if}
   </p>
 {/snippet}
 {#snippet errorLine()}{#if failure}<p class="badge badge-urgent" role="alert">{failure}</p>{/if}{/snippet}

@@ -795,6 +795,7 @@ input:focus-visible {
 }
 
 .form-field input:not([type='checkbox']),
+.setting-row .control input:not([type='checkbox']),
 .form-field select,
 .form-field textarea {
   padding: var(--space-2);
@@ -1653,6 +1654,7 @@ table.data-table.coffees-list td.row-form-cell {
   .search-input,
   .inline-input,
   .form-field input:not([type='checkbox']),
+  .setting-row .control input:not([type='checkbox']),
   .form-field select,
   .form-field textarea {
     font-size: 16px;
