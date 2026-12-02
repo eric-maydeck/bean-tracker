@@ -65,6 +65,19 @@ describe('root layout load: no target account', () => {
   });
 });
 
+describe('root layout load: alerts while viewing as someone', () => {
+  it('loading the layout leaves the person\'s alerts unread and undismissed', async () => {
+    const { getDb } = await import('#lib/server/db.ts');
+    const { createAlert } = await import('#lib/server/alerts.ts');
+    createAlert(getDb(), { source: 'view_as', message: 'boss viewed your account while help was off.', severity: 'warning' });
+    const locals = { canEdit: true, canSeePrivate: true, target: { id: 1, username: 'u', visible: new Set() }, account: { id: 2, username: 'sam', role: 'user' }, actingAdmin: { id: 1, username: 'boss', role: 'owner' } };
+    const r = (await (load as any)({ params: {}, locals, url: new URL('https://a.test/'), cookies: { get: () => undefined } })) as { alerts: { message: string; read_at: string | null; dismissed_at: string | null }[] };
+    expect(r.alerts.find((a) => a.message.startsWith('boss viewed'))).toMatchObject({ read_at: null, dismissed_at: null });
+    const again = (await (load as any)({ params: {}, locals, url: new URL('https://a.test/'), cookies: { get: () => undefined } })) as typeof r;
+    expect(again.alerts.find((a) => a.message.startsWith('boss viewed'))!.read_at).toBeNull();
+  });
+});
+
 describe('root layout load: canSeePrivate without canEdit', () => {
   it('no recap banner (its action is canEdit-only)', async () => {
     const r = (await (load as any)({ params: {}, locals: { canEdit: false, canSeePrivate: true, target: { id: 1, username: 'u' }, account: { id: 2, username: 'adm', role: 'admin' } }, url: new URL('https://a.test/'), cookies: { get: () => undefined } })) as Record<string, unknown>;

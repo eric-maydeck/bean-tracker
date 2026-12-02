@@ -4,7 +4,7 @@
 
 <!-- Sticky at the top, in the flow: it never covers the page title. The layout sets --viewas-h so the sidebar and the recap reel start below it. -->
 <div class="viewas-bar" role="region" aria-label="Viewing as someone">
-  <span class="who">Viewing as <strong>{name}</strong>{#if name !== username} ({username}){/if}</span>
+  <span class="who">Viewing as <strong>{name}</strong>{#if name !== username}{' '}({username}){/if}</span>
   <form method="POST" action="/view-as/stop">
     <button class="button button-secondary" type="submit">Stop</button>
   </form>

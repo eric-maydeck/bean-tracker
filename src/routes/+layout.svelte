@@ -184,14 +184,17 @@
               <p class="alert-message">{#if alert.href}<a href={alertHref(home, alert.href)} onclick={() => (showAlerts = false)}>{alert.message}</a>{:else}{alert.message}{/if}</p>
               <p class="alert-meta">{#if alert.source !== 'recap'}{alert.source} · {/if}<Stamp iso={alert.created_at} minute /></p>
               <div class="alert-actions">
-                {#if alert.read_at === null}
-                  <button class="button button-secondary" type="button" onclick={() => markAlertReadClick(alert.id)}
-                    >Mark as read</button
+                <!-- Viewing as someone, their alerts stay as they are (the person sees "viewed your account"). -->
+                {#if !data.viewingAs}
+                  {#if alert.read_at === null}
+                    <button class="button button-secondary" type="button" onclick={() => markAlertReadClick(alert.id)}
+                      >Mark as read</button
+                    >
+                  {/if}
+                  <button class="button button-secondary" type="button" onclick={() => dismissAlertClick(alert.id)}
+                    >Dismiss</button
                   >
                 {/if}
-                <button class="button button-secondary" type="button" onclick={() => dismissAlertClick(alert.id)}
-                  >Dismiss</button
-                >
               </div>
             </li>
           {/each}

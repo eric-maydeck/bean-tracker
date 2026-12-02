@@ -28,6 +28,7 @@ export const load: PageServerLoad = ({ locals, params }) => {
     id: t.id, username: t.username, displayName: t.displayName, role: t.role,
     status: t.deletedAt ? ('deleted' as const) : t.status, eraseAt: t.deletedAt ? t.deletedAt + RESTORE_MS : null,
     helpActive: helpActive(t),
+    viewAsAlerts: actor.role === 'owner' && !helpActive(t), // the owner may view with help off; the person gets an alert
     // why "View as" is off (null = allowed); only meaningful in mode full
     viewAsBlocked: mode !== 'full' ? 'You can only view as someone you manage.'
       : t.deletedAt || t.status !== 'active' ? 'This account is disabled or deleted.'

@@ -104,7 +104,7 @@
     <SettingRow label={data.helpActive ? 'Help is on' : 'Help is off'}
       help={data.helpActive ? (data.helpUntil! > 8e15 ? 'No end date.' : `On until ${when(data.helpUntil!)}.`) : 'The person turns help on from their privacy settings.'} />
     <form method="POST" action="?/viewAs">
-      <SettingRow label="View as {data.displayName ?? data.username}" help={data.viewAsBlocked ?? 'Opens their account as they see it. Logged in the activity log.'}>
+      <SettingRow label="View as {data.displayName ?? data.username}" help={data.viewAsBlocked ?? (data.viewAsAlerts ? "Help is off, so they'll get an alert that you viewed their account. Logged in the activity log." : 'Opens their account as they see it. Logged in the activity log.')}>
         <button class="button" type="submit" disabled={!!data.viewAsBlocked}>View as {data.displayName ?? data.username}</button>
       </SettingRow>
     </form>

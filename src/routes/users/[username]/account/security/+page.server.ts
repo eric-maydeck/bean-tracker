@@ -1,4 +1,5 @@
-import { fail, redirect } from '@sveltejs/kit';
+import { error, fail, redirect } from '@sveltejs/kit';
+import { VIEW_AS_REFUSAL } from '#lib/server/viewAsLimits.ts';
 import type { Actions, PageServerLoad } from './$types';
 import { SESSION_COOKIE_NAME } from '#lib/server/auth.ts';
 import { attemptLogin, resolveClientIp } from '#lib/server/loginRateLimit.ts';
@@ -11,6 +12,7 @@ import { me, requireAccountPage, setPasswordAction, REAUTH_MESSAGE } from '#lib/
 
 export const load: PageServerLoad = ({ locals, url, params }) => {
   params.username; // rerun when the account in the url changes
+  if (locals.viewAsBlocked) error(403, VIEW_AS_REFUSAL);
   const account = requireAccountPage(locals, url);
   const shared = getSharedDb();
   const a = getAccount(shared, account.id);

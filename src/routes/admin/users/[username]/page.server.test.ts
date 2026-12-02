@@ -275,7 +275,8 @@ describe('viewAs', () => {
     expect(await go(admin, 'adam')).toMatchObject({ status: 404 });
     expect(await go(admin, 'otto')).toMatchObject({ status: 404 });
     expect(info(admin, 'ursula')).toMatchObject({ viewAsBlocked: 'Help is off for this account.' });
-    expect(info(owner, 'ursula')).toMatchObject({ viewAsBlocked: null });
+    expect(info(owner, 'ursula')).toMatchObject({ viewAsBlocked: null, viewAsAlerts: true });
+    expect(info(admin, 'ursula')).toMatchObject({ viewAsAlerts: false });
     expect(info(admin, 'otto')).toMatchObject({ viewAsBlocked: expect.any(String) });
   });
 });
