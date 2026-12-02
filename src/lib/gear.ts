@@ -1,6 +1,6 @@
 import { unitGap, withUnit } from './unitGap.ts';
 import { usd } from './money.ts';
-import { brewerKindLabel, type BrewerType } from './insightsUrl.ts';
+import type { BrewerType } from './insightsUrl.ts';
 // An http(s) address of sane length.
 export function isWebUrl(s: string): boolean {
   try { return /^https?:$/.test(new URL(s).protocol) && s.length <= 2000; } catch { return false; }
@@ -9,7 +9,7 @@ export function isWebUrl(s: string): boolean {
 export const TOOL_KINDS = ['filter', 'basket', 'portafilter', 'tamper', 'puckscreen', 'puckpaper', 'accessory'] as const;
 export type ToolKind = (typeof TOOL_KINDS)[number];
 export const ESPRESSO_TOOL_KINDS = ['basket', 'portafilter', 'tamper', 'puckscreen', 'puckpaper'] as const;
-export const GEAR_KINDS = ['dripper', 'filter', 'grinder', 'basket', 'portafilter', 'tamper', 'puckscreen', 'puckpaper', 'accessory'] as const;
+export const GEAR_KINDS = ['dripper', 'filter', 'basket', 'portafilter', 'tamper', 'puckscreen', 'puckpaper', 'grinder', 'accessory'] as const;
 export type GearKind = (typeof GEAR_KINDS)[number];
 export const KIND_LABEL: Record<GearKind, string> = {
   dripper: 'Dripper', filter: 'Filter', grinder: 'Grinder', basket: 'Basket', portafilter: 'Portafilter', tamper: 'Tamper',
@@ -21,7 +21,7 @@ export const KIND_PLURAL: Record<GearKind, string> = {
 };
 
 // The gear page's sections: a brewer files under its brew type's word (Drippers / Machines / Brewers), the rest by kind.
-export const GEAR_SECTIONS = ['drippers', 'machines', 'brewers', 'filters', 'grinders', 'baskets', 'portafilters', 'tampers', 'puck-screens', 'puck-papers', 'accessories'] as const;
+export const GEAR_SECTIONS = ['drippers', 'filters', 'machines', 'brewers', 'baskets', 'portafilters', 'tampers', 'puck-screens', 'puck-papers', 'grinders', 'accessories'] as const;
 export type GearSection = (typeof GEAR_SECTIONS)[number];
 export const SECTION_LABEL: Record<GearSection, string> = {
   drippers: 'Drippers', machines: 'Machines', brewers: 'Brewers', filters: 'Filters', grinders: 'Grinders', baskets: 'Baskets', portafilters: 'Portafilters',
@@ -31,7 +31,7 @@ const KIND_SECTION: Record<Exclude<GearKind, 'dripper'>, GearSection> = {
   filter: 'filters', grinder: 'grinders', basket: 'baskets', portafilter: 'portafilters', tamper: 'tampers', puckscreen: 'puck-screens', puckpaper: 'puck-papers', accessory: 'accessories'
 };
 export const sectionOf = (kind: GearKind, type?: BrewerType): GearSection =>
-  kind === 'dripper' ? (`${brewerKindLabel(type ?? 'pourover').toLowerCase()}s` as GearSection) : KIND_SECTION[kind];
+  kind !== 'dripper' ? KIND_SECTION[kind] : !type || type === 'pourover' ? 'drippers' : type === 'espresso' || type === 'batch' ? 'machines' : 'brewers'; // mirrors brewerKindLabel (not imported: its module chain breaks plain node)
 
 // The labels with the account's brewer word in place of 'Dripper' (Dripper / Machine / Brewer, from brewerKindLabel / brewerListLabel). The kind key stays 'dripper'.
 export const kindLabel = (k: GearKind, brewer?: string): string => (k === 'dripper' && brewer ? brewer : KIND_LABEL[k]);

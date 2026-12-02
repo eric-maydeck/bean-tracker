@@ -103,7 +103,9 @@ describe('espresso kinds', () => {
   });
   it('lists the tool kinds', () => {
     expect(TOOL_KINDS).toEqual(['filter', 'basket', 'portafilter', 'tamper', 'puckscreen', 'puckpaper', 'accessory']);
-    expect(ESPRESSO_TOOL_KINDS).toHaveLength(5);
+    expect([...ESPRESSO_TOOL_KINDS]).toEqual(['basket', 'portafilter', 'tamper', 'puckscreen', 'puckpaper']);
+    expect([...GEAR_KINDS]).toEqual(['dripper', 'filter', 'basket', 'portafilter', 'tamper', 'puckscreen', 'puckpaper', 'grinder', 'accessory']);
+    expect([...GEAR_SECTIONS]).toEqual(['drippers', 'filters', 'machines', 'brewers', 'baskets', 'portafilters', 'tampers', 'puck-screens', 'puck-papers', 'grinders', 'accessories']);
   });
   it('a brewer shows the fields of its brew type', () => {
     const keys = (brewType: 'espresso' | 'immersion' | 'soup' | 'pourover') => fieldsFor('dripper', { brewType }).map((f) => f.key);
