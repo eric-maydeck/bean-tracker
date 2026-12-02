@@ -2,6 +2,7 @@
   import { at, linkable } from '#lib/paths.ts';
   import HeadingAnchor from '#lib/components/HeadingAnchor.svelte';
   import Icon from '#lib/components/Icon.svelte';
+  import CollapsibleBar from '#lib/components/CollapsibleBar.svelte';
   import SampleNote from '#lib/components/SampleNote.svelte';
   import { GEAR_SECTIONS, SECTION_LABEL, sectionOf, kindLine, kindParts, fieldsFor, specText, shownTrophies, type GearSection } from '#lib/gear.ts';
   import { formatDate } from '#lib/formatDate.ts';
@@ -155,10 +156,15 @@
     {#if guessed.length}
       <p class="text-muted guess-line" data-section="gear-guessed">{guessed.length} {guessed.length === 1 ? 'tool' : 'tools'} sorted by guess: check their kind ({#each guessed as t, i (t.key)}{#if i}{', '}{/if}<a href="{home}/gear?card={t.key}" onclick={(e) => { e.preventDefault(); choose({ card: t.key }); }}>{t.name}</a>{/each})</p>
     {/if}
-    <nav class="board-jump" aria-label="Jump to a section">
-      <span>Jump to</span>
-      {#each sections as { section } (section)}<a href="#gear-{section}">{SECTION_LABEL[section]}</a>{/each}
-    </nav>
+    <CollapsibleBar>
+      {#snippet children()}
+        <nav class="board-jump" aria-label="Jump to a section">
+          <span>Jump to</span>
+          {#each sections as { section } (section)}<a href="#gear-{section}">{SECTION_LABEL[section]}</a>{/each}
+        </nav>
+      {/snippet}
+      {#snippet summary()}Jump to a section{/snippet}
+    </CollapsibleBar>
     {#each sections as { section, active, retired } (section)}
       {@const shelf = !!s.retired?.includes(section)}
       <section class="chart-panel kind-section" data-section="gear-{section}">
@@ -561,9 +567,13 @@
     white-space: nowrap; /* the kind and brew type badges wrap as a pair */
   }
   /* The kind badges in the card's kind color (light tint, kind ink). */
-  .trophy-name .badge {
+  .trophy-name .badge:first-child {
     background: color-mix(in srgb, var(--kc) 22%, transparent);
     color: var(--kc-ink);
+  }
+  /* The brew type badge (Espresso, Pour-over) keeps the neutral gray: a different thing from the kind, so a different color. */
+  .kind-badges .badge + .badge {
+    margin-left: var(--space-2);
   }
   .trophy-name {
     margin: 0;

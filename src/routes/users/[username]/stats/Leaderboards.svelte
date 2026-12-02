@@ -162,6 +162,24 @@
     return s[0].toUpperCase() + s.slice(1);
   };
   let help = $state<HTMLDialogElement>();
+  // One board head can't fit its title and tools on a row: every head goes two rows, so the boards stay alike. Measured from the
+  // heads' own content widths against their card width (not from the data), so the verdict is the same in either mode.
+  let wrapHeads = $state(false);
+  $effect(() => {
+    if (part === 'bar') return;
+    void [boards, views, low, rank, open]; // heads change with the data: observe the new ones
+    const heads = [...document.querySelectorAll<HTMLElement>('.board-head')];
+    const measure = () => {
+      wrapHeads = heads.some((h) => {
+        const [t, tools] = [h.querySelector('h2'), h.querySelector<HTMLElement>('.board-tools')];
+        return !!t && !!tools?.offsetWidth && t.offsetWidth + tools.offsetWidth + 4 > h.clientWidth;
+      });
+    };
+    const ro = new ResizeObserver(measure);
+    heads.forEach((h) => ro.observe(h));
+    measure();
+    return () => ro.disconnect();
+  });
   const footed = (band: Board[]) => band.some((x) => listed(x).length > SIZE(x) && !unranked(x));
   const unranked = (b: Board) => (rank === 'spend' || rank === 'ppg') && !BAG_BOARDS.includes(b);
   const emptyText = () =>
@@ -283,7 +301,7 @@
   {@const wide = pick === 'wide'}
   <section class="chart-panel board" class:fill={unranked(b)} class:open={isOpen} class:timeview={view === 'time'} class:fixed class:wide data-board={b} style:--rows={size}
     data-lines={view === 'time' ? (isOpen ? pool.length : Math.min(size, pool.length)) : undefined}>
-    <div class="board-head">
+    <div class="board-head" class:wrap={wrapHeads}>
       <HeadingAnchor id="leaderboard-{b}">{boardTitle(b, page.data.brewer?.label)}</HeadingAnchor>
       <div class="board-tools">
         <!-- First in the tools, one box pressed or not; gone (the head keeps its height) where there is nothing to order. -->
@@ -511,7 +529,7 @@
   .board-tools {
     display: flex;
     align-items: center;
-    gap: var(--space-1); /* room between the sort button and the List / Over time switch; 8px would not fit "Brewing device" on a 360px card (3px short) */
+    gap: var(--space-2);
   }
   .board-head {
     display: flex;
@@ -522,8 +540,20 @@
     margin-bottom: var(--space-3);
     min-height: 2.25rem;
   }
+  /* Where any head can't fit one row (see wrapHeads), all of them stack: title, then the tools. */
+  .board-head.wrap {
+    flex-direction: column;
+    align-items: flex-start;
+    min-height: 0;
+  }
+  .board:not(.fixed) .board-head.wrap .board-tools {
+    min-height: 2.25rem; /* a head without tools keeps the same two-row height */
+  }
   @media (max-width: 640px) {
     .board-head {
+      min-height: 44px;
+    }
+    .board:not(.fixed) .board-head.wrap .board-tools {
       min-height: 44px;
     }
   }

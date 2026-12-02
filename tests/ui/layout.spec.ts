@@ -8701,7 +8701,7 @@ export const STATES: State[] = [
       await expect(line.locator('.real')).toHaveText(/more (is|are) hidden\. Show (it|them)$/);
       expect(Math.abs((await top()) - y0)).toBeLessThanOrEqual(2);
     } },
-  // No board head wraps: its children share a top, in List and Over time, Lowest first on and off, for every board.
+  // Board heads wrap all or none (one row where they fit): children share a top, in List and Over time, Lowest first on and off, for every board.
   ...[false, true].flatMap((low) => [false, true].map((time) => ({
     name: `insights-board-head-one-row-${low ? 'low' : 'high'}-${time ? 'time' : 'list'}`,
     path: () => u(`/stats?tab=leaderboards&range=all${time ? '&views=process-time,roast-time,water-time,dripper-time,filter-time,grinder-time' : ''}${low ? '&low=roasters,coffees,origins,varieties,producers,process,roast,water,dripper,filter,grinder,caffeine' : ''}`),
@@ -8713,7 +8713,14 @@ export const STATES: State[] = [
         const ys = m.map((c) => c[3]);
         return [h.querySelector('h2')?.textContent ?? '', Math.max(...ys) - Math.min(...ys), Math.round(h.getBoundingClientRect().width) + ' ' + JSON.stringify(m.map((c) => c.slice(0, 3)))] as const;
       }));
-      for (const [title, spread, boxes] of mids) expect(spread, `${title}: head wraps ${boxes}`).toBeLessThanOrEqual(2);
+      // All or none: one head that can't fit one row sends every head to two rows (title, then tools). Wide screens stay one row.
+      // Heads without tools (Caffeine, cards with nothing to order) can't wrap, so only the ones with tools count.
+      const withTools = await page.locator('.board-head').evaluateAll((heads) => heads.map((h) => !!(h.querySelector('.board-tools')?.getBoundingClientRect().width)));
+      const wrapped = mids.map(([, spread]) => spread > 2).filter((_, i) => withTools[i]);
+      expect(new Set(wrapped).size, `heads wrap all or none: ${JSON.stringify(mids.map(([t, s]) => [t, Math.round(s)]))}`).toBeLessThanOrEqual(1);
+      if (page.viewportSize()!.width >= 1280) expect(wrapped.some(Boolean), `one row at 1280: ${JSON.stringify(mids)}`).toBe(false);
+      const stacked = await page.locator('.board-head.wrap').count();
+      expect(stacked === 0 || stacked === 12, 'the wrap class is on all heads or none').toBe(true);
       // The Lowest first switch and the List / Over time group keep their x and width when the view flips.
       const rects = () => page.locator('.board').evaluateAll((cards) => Object.fromEntries(cards.flatMap((c) => {
         const o = c.getBoundingClientRect(), r = (sel: string) => { const e = c.querySelector(sel)?.getBoundingClientRect(); return e ? [Math.round(e.x - o.x), Math.round(e.width)] : null; };
@@ -11554,6 +11561,26 @@ export const STATES: State[] = [
       await page.getByRole('navigation', { name: 'Jump to a section' }).getByRole('link', { name: 'Grinders', exact: true }).click();
       await expect(page).toHaveURL(/#gear-grinders$/);
       await expect(page.locator('#gear-grinders')).toBeInViewport();
+    } },
+  // Jump to follows the scroll like the Stats controls: pinned at the top on desktop, a short row plus the expandable bar on a phone. On load it covers neither the guess line nor the first panel's heading, and a jump lands below it.
+  { name: 'gear-jump-island', path: () => u('/gear'),
+    act: async (page) => {
+      const bar = page.locator('.cbar');
+      const bottomOf = (sel: string) => page.locator(sel).first().evaluate((e) => e.getBoundingClientRect().bottom);
+      const box = (await bar.boundingBox())!;
+      if (await page.locator('.guess-line').count()) expect(await bottomOf('.guess-line'), 'guess line sits above the bar').toBeLessThanOrEqual(box.y + 1);
+      expect((await page.locator('#gear-grinders').boundingBox())!.y, 'first heading below the bar on load').toBeGreaterThanOrEqual(box.y + box.height - 1);
+      await page.evaluate(() => { document.documentElement.style.paddingBottom = '200vh'; scrollTo({ top: 1200, behavior: 'instant' }); });
+      if (!isPhone(page)) {
+        await expect.poll(async () => Math.abs((await bar.boundingBox())!.y)).toBeLessThanOrEqual(1);
+      } else {
+        await expectShortRow(page);
+        await expandBar(page);
+        await expectPullTab(page);
+      }
+      await page.getByRole('navigation', { name: 'Jump to a section' }).getByRole('link', { name: 'Tampers', exact: true }).click();
+      await expect(page).toHaveURL(/#gear-tampers$/);
+      await expect.poll(() => anchorGap(page, 'gear-tampers')).toBeGreaterThanOrEqual(-1);
     } },
   // A ticked tool beside a catalog filter is an Accessory: its card opens, and the edit form has a Kind select (also on a ticked filter, never on a dripper).
   { name: 'gear-accessory-kind', viewports: 'two', path: () => u('/gear?card=accessory-switch-base'),

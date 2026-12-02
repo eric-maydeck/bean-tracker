@@ -9,7 +9,7 @@ covers:
 
 The [Gear page](/gear) is a trophy case of the brewing devices (drippers, machines and other brewers), grinders, filters, espresso tools and other gear that show up in your brews. Gear appears here once a brew records it.
 
-Each type has its own panel: Grinders, Machines, Drippers, Brewers, Baskets, Portafilters, Tampers, Puck screens, Filters and Accessories (puck papers are filters). A panel shows only when you have gear of that type, and **Jump to** lists just those.
+Each type has its own panel: Grinders, Machines, Drippers, Brewers, Baskets, Portafilters, Tampers, Puck screens, Filters and Accessories (puck papers are filters). A panel shows only when you have gear of that type, and **Jump to** lists just those. Jump to follows you down the page, like the filters on Stats (on a phone it folds into a short row with a button to open it).
 
 - Press any item to open its card: first and last used, bags, days brewed, brews, grams brewed, average dose and your average and best rating.
 - Retired gear sits on its own shelf under each panel.
