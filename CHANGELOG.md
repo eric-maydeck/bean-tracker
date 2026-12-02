@@ -1,3 +1,20 @@
+# [3.4.0](https://github.com/eric-maydeck/bean-tracker/compare/v3.3.0...v3.4.0) (2026-12-02)
+
+
+### Bug Fixes
+
+* brew-now states keep dripper= ([#188](https://github.com/eric-maydeck/bean-tracker/issues/188)) ([7088a48](https://github.com/eric-maydeck/bean-tracker/commit/7088a48700efdd601189c8ea3cacc767171cec9b))
+* grind records lead with the setting; old dripper= and brewer=<type> links redirect ([#188](https://github.com/eric-maydeck/bean-tracker/issues/188)) ([cac134d](https://github.com/eric-maydeck/bean-tracker/commit/cac134d968c8eabe423ff3e6415934ec5e3b0c45))
+* listed brewer named like a type wins; stats pours from the page ([#188](https://github.com/eric-maydeck/bean-tracker/issues/188)) ([3f82cf3](https://github.com/eric-maydeck/bean-tracker/commit/3f82cf33329f8575d22e3a2df5838db2f7cdaf06))
+* stats redirect builds its path from R.stats ([#188](https://github.com/eric-maydeck/bean-tracker/issues/188)) ([5824515](https://github.com/eric-maydeck/bean-tracker/commit/58245159dfc56b0c6acd0c5144031e93c5a1439f))
+
+
+### Features
+
+* brew facts keep their group; stats options know the groups and types ([#188](https://github.com/eric-maydeck/bean-tracker/issues/188)) ([9266ea8](https://github.com/eric-maydeck/bean-tracker/commit/9266ea81db780c28c48d623c734695fd3203c0de))
+* brew type filter (type=), dripper= renamed brewer= with alias, records switch folded in ([#188](https://github.com/eric-maydeck/bean-tracker/issues/188)) ([6fb951b](https://github.com/eric-maydeck/bean-tracker/commit/6fb951b8b1b58c8630ffd1cedb66727b630e982e))
+* pours tab only for pour-over and immersion brews ([#188](https://github.com/eric-maydeck/bean-tracker/issues/188)) ([518b3ea](https://github.com/eric-maydeck/bean-tracker/commit/518b3eae03b63b6ae88a122be1058fd3904e764d))
+
 # [3.3.0](https://github.com/eric-maydeck/bean-tracker/compare/v3.2.0...v3.3.0) (2026-12-02)
 
 
