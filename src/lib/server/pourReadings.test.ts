@@ -148,7 +148,7 @@ describe('pour readings', () => {
       expect(by(1)).toMatchObject({ pattern: '', pour_count: 0 });
     });
 
-    it('rereadBrewer drops that brewer\'s readings and the next run re-reads them under the new type', async () => {
+    it('an override change re-reads that brewer\'s brews under the new type, and only those', async () => {
       const db = createDb(':memory:');
       withMethod(db, 1, 'POUR_OVER', 'V60');
       withMethod(db, 2, 'POUR_OVER', 'Kalita');
@@ -156,10 +156,27 @@ describe('pour readings', () => {
       db.prepare(`UPDATE brew_pour_readings SET read_at = 'untouched' WHERE bc_uuid = ?`).run(uuid(2));
       setType(db, 'V60', 'espresso');
       const log = vi.spyOn(console, 'log').mockImplementation(() => {});
-      expect(await pr.rereadBrewer(db, 'V60')).toBe(1);
+      expect(await pr.queueReadings(db)).toBe(1);
       log.mockRestore();
       expect(readings(db).map((r) => r.pattern)).toEqual(['', 'FFFS']);
       expect(readings(db).map((r) => r.read_at)[1]).toBe('untouched'); // the other brewer's reading was not deleted
+    });
+
+    it('a reimport that changes the brew type re-reads it (#250)', async () => {
+      const db = createDb(':memory:');
+      withMethod(db, 1, 'POUR OVER', 'V60');
+      withMethod(db, 2, 'POUR OVER', 'Kalita');
+      pr.readStale(db);
+      expect(readings(db).map((r) => r.brew_type)).toEqual(['pourover', 'pourover']);
+      const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+      db.prepare(`UPDATE beanconqueror_methods SET preparation_style = 'ESPRESSO' WHERE id = 'V60'`).run(); // restyled in BQ
+      expect(await pr.queueReadings(db)).toBe(1);
+      expect(readings(db).map((r) => [r.pattern, r.brew_type])).toEqual([['', 'espresso'], ['FFFS', 'pourover']]);
+      withMethod(db, 3, 'POUR OVER', 'Hario');
+      db.prepare(`UPDATE beanconqueror_brews SET preparation_id = 'Hario' WHERE bc_uuid = ?`).run(uuid(1)); // moved to another method
+      expect(await pr.queueReadings(db)).toBe(2); // brew 1 re-read as pour-over, plus brew 3's first read
+      log.mockRestore();
+      expect(readings(db)[0]).toMatchObject({ pattern: 'FFFS', brew_type: 'pourover' });
     });
   });
 });
