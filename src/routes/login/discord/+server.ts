@@ -11,7 +11,7 @@ export const GET: RequestHandler = ({ url, cookies, locals }) => {
   if (!discordConfigured()) error(404);
   const intent = url.searchParams.get('intent') ?? 'signin';
   if (intent === 'link' && !locals.account) redirect(303, '/login');
-  if (intent === 'link' && !isRecentSignIn(getSharedDb(), locals.sessionId)) redirect(303, `/users/${locals.account!.username}/account?discord=reauth`);
+  if (intent === 'link' && !isRecentSignIn(getSharedDb(), locals.sessionId)) redirect(303, `/users/${locals.account!.username}/account/security?discord=reauth`);
   const { verifier, challenge } = pkce();
   const state = randomBytes(16).toString('base64url');
   const redirectTo = safeRedirectTarget(url.searchParams.get('redirectTo'), '');
