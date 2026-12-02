@@ -10,6 +10,7 @@ import { getAccount } from '#lib/server/accounts.ts';
 import { SECTIONS, setVisibility } from '#lib/server/visibility.ts';
 import type { Section } from '#lib/server/accountRoute.ts';
 import { SETUP_STEPS, markStep, nextStep, parseStep, setupDone, type SetupStep } from '#lib/server/setup.ts';
+import { zoneOptions } from '#lib/timeZones.ts';
 import { bqUpload } from '#lib/server/bqUpload.ts';
 import { handleCoffeeCreate } from '#lib/server/coffeeFormActions.ts';
 import { queueFillMissing } from '#lib/server/imageFills.ts';
@@ -18,8 +19,6 @@ import { getRoasterImages } from '#lib/server/roasterImages.ts';
 import { getRoastLevels } from '#lib/server/roastLevels.ts';
 import { getSubscriptionOptions } from '#lib/server/subscriptions.ts';
 
-// The browser's list of zones is not the server's: the page renders this one (UTC is always offered).
-const timeZones = (...extra: string[]) => [...new Set(['UTC', ...Intl.supportedValuesOf('timeZone'), ...extra])];
 
 const ownAccount = (locals: App.Locals) => {
   const a = locals.account && getAccount(getSharedDb(), locals.account.id);
@@ -46,7 +45,7 @@ export const load: PageServerLoad = ({ locals, url, params }) => {
     step, n: (SETUP_STEPS.indexOf(step) + 3) as 3 | 4 | 5 | 6, done,
     visibility: a.visibility as 'public' | 'private', sections: a.publicSections.split(',').filter(Boolean),
     dateFormat: getDateFormat(db), householdSize: getHouseholdSize(db), defaultCaffeine: getDefaultCaffeine(db),
-    zone: getBrewingZone(db), zones: timeZones(getBrewingZone(db)),
+    zone: getBrewingZone(db), zones: zoneOptions(getBrewingZone(db)),
     passwordOnly: !!a.passwordHash && !a.discordId,
     coffeeForm: {
       roastLevels: getRoastLevels(db), roasters: getDistinctFieldValues(db, 'roaster'), origins: getDistinctFieldValues(db, 'origin'),

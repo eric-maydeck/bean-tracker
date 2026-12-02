@@ -1,4 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { setHouseholdSize } from './db.ts';
 
 // Progress through the new-account setup wizard, kept in the account db's app_meta.
 export const SETUP_STEPS = ['privacy', 'basics', 'import', 'coffee'] as const;
@@ -16,8 +17,10 @@ const write = (db: DatabaseSync, value: string) =>
     .prepare(`INSERT INTO app_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`)
     .run(KEY, value);
 
+// A new account starts at one person; the household default (2) stays for the owner's existing data.
 export function startSetup(db: DatabaseSync): void {
   write(db, '');
+  setHouseholdSize(db, 1);
 }
 
 // Finished (saved or skipped) steps; null means not a wizard account.

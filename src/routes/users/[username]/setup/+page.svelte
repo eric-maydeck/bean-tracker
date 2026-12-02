@@ -5,6 +5,7 @@
   import SetupSteps from '#lib/components/SetupSteps.svelte';
   import VisibilityControls from '#lib/components/VisibilityControls.svelte';
   import CoffeeForm from '#lib/components/CoffeeForm.svelte';
+  import { representativeOf } from '#lib/timeZones.ts';
   import { DATE_FORMAT_LABEL, type DateFormat } from '#lib/localDate.ts';
   import { importSummary } from '#lib/importSummary.ts';
 
@@ -23,7 +24,7 @@
   // A fresh account's zone is the UTC default: offer the browser's own.
   onMount(() => {
     const here = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    if (data.zone === 'UTC' && data.zones.includes(here)) zone = here;
+    if (data.zone === 'UTC') zone = representativeOf(here);
   });
 
   // CoffeeForm intercepts its own submits (standards check), so its Skip posts on its own.
@@ -70,7 +71,7 @@
       <h2 class="stat-label">Time</h2>
       <div class="row">
         <div><label for="zone">Brewing timezone</label><br /><small class="text-muted">Where day and hour lines are drawn in your stats</small></div>
-        <select class="ctl-select" id="zone" name="zone" bind:value={zone}>{#each data.zones as z (z)}<option value={z}>{z}</option>{/each}</select>
+        <select class="ctl-select" id="zone" name="zone" bind:value={zone}>{#each data.zones as z (z.value)}<option value={z.value}>{z.label}</option>{/each}</select>
       </div>
       <div class="row">
         <div><label for="dateFormat">Date format</label><br /><small class="text-muted">How dates and times are written</small></div>

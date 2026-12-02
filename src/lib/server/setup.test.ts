@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createDb } from './db.ts';
+import { createDb, getHouseholdSize } from './db.ts';
 import { SETUP_STEPS, parseStep, startSetup, setupDone, markStep, nextStep, setupIncomplete } from './setup.ts';
 
 describe('setup progress', () => {
@@ -20,6 +20,7 @@ describe('setup progress', () => {
     const db = createDb(':memory:');
     startSetup(db);
     expect(setupDone(db)).toEqual([]);
+    expect(getHouseholdSize(db)).toBe(1);
     expect(nextStep(db)).toBe('privacy');
     expect(setupIncomplete(db)).toBe(true);
   });

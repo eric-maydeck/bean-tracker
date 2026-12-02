@@ -1,5 +1,6 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
+import { zoneOptions } from '#lib/timeZones.ts';
 import {
   getDb, getHouseholdSize, lastImportedAt, setHouseholdSize, InvalidHouseholdSizeError, InvalidTimeZoneError, InvalidSettingError,
   getBrewingZone, setBrewingZone, getDisplayZone, setDisplayZone, getDateFormat, setDateFormat, getDefaultCaffeine, setDefaultCaffeine
@@ -37,8 +38,6 @@ import type { Section } from '#lib/server/accountRoute.ts';
 // unmatched beans, and rendering every one buries the rest of the page.
 const UNMATCHED_BEAN_LIMIT = 20;
 
-// The browser's list of zones is not the server's: the page renders this one (UTC is always offered).
-const timeZones = (...extra: string[]) => [...new Set(['UTC', ...Intl.supportedValuesOf('timeZone'), ...extra].filter((z) => z !== 'browser'))];
 
 // The sign-in and security block: any signed-in account sees its own.
 function securityData(locals: App.Locals, url: URL) {
@@ -69,7 +68,7 @@ export const load: PageServerLoad = ({ locals, url, params }) => {
     visibility: owner?.visibility ?? 'private', publicSections: (owner?.publicSections ?? '').split(',').filter(Boolean),
     householdSize: getHouseholdSize(db),
     settings: { brewingZone: getBrewingZone(db), displayZone: getDisplayZone(db), dateFormat: getDateFormat(db), defaultCaffeine: getDefaultCaffeine(db) },
-    zones: timeZones(getBrewingZone(db), getDisplayZone(db)), // a stored zone Node doesn't list still shows
+    zones: zoneOptions(getBrewingZone(db), getDisplayZone(db)), // a stored zone Node doesn't list still shows
     unmatchedBeans: { beans: getUnmatchedBeanConquerorBeans(db, UNMATCHED_BEAN_LIMIT), total: countUnmatchedBeanConquerorBeans(db) },
     warnings: importWarnings(db),
     waterWarnings: waterWarnings(db),

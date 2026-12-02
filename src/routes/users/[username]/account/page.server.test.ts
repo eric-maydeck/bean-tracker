@@ -236,16 +236,17 @@ describe('?/updateHouseholdSize', () => {
 });
 
 describe('time and stats settings', () => {
-  type Settings = { settings: { brewingZone: string; displayZone: string; dateFormat: string; defaultCaffeine: string }; zones: string[] };
+  type Settings = { settings: { brewingZone: string; displayZone: string; dateFormat: string; defaultCaffeine: string }; zones: { value: string; label: string }[] };
   const settings = () => (load(event(true)) as unknown as Settings).settings;
 
   it('load returns the settings and a zone list that includes UTC', () => {
     const d = load(event(true)) as unknown as Settings;
     expect(d.settings).toMatchObject({ displayZone: 'browser', dateFormat: 'iso12', defaultCaffeine: 'caffeinated' });
-    expect(d.zones).toContain('UTC');
-    expect(d.zones).not.toContain('browser'); // the display select adds it first; a duplicate key breaks the page
-    expect(new Set(d.zones).size).toBe(d.zones.length);
-    expect(d.zones).toContain('America/Denver');
+    const v = d.zones.map((z) => z.value);
+    expect(v).toContain('UTC');
+    expect(v).not.toContain('browser'); // the display select adds it first; a duplicate key breaks the page
+    expect(new Set(v).size).toBe(v.length);
+    expect(v).toContain('America/Denver');
   });
 
   it('signed out is 401', async () => {

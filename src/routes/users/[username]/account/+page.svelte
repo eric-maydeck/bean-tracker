@@ -423,8 +423,8 @@
 </section>
 <section data-row-scope class="chart-panel" data-section="time">
   <HeadingAnchor id="time">Time</HeadingAnchor>
-  {@render setting('brewingZone', 'Where day and hour lines are drawn in your stats', data.zones.map((z) => [z, z] as const))}
-  {@render setting('displayZone', 'How update and upload times are shown', [['browser', 'Browser time'], ...data.zones.map((z) => [z, z] as const)])}
+  {@render setting('brewingZone', 'Where day and hour lines are drawn in your stats', data.zones.map((z) => [z.value, z.label] as const))}
+  {@render setting('displayZone', 'How update and upload times are shown', [['browser', 'Browser time'], ...data.zones.map((z) => [z.value, z.label] as const)])}
   {@render setting('dateFormat', 'How dates and times are written', FORMAT_OPTIONS)}
 </section>
 <section data-row-scope class="chart-panel" data-section="stats-settings">
