@@ -24,7 +24,7 @@
   // Sign-up mode and server id are staged: nothing is written until "Save changes".
   let mode = $state(data.tab === 'site' ? data.mode : 'invite');
   let guild = $state(data.tab === 'site' ? data.guildId : '');
-  const signupDirty = $derived(data.tab === 'site' && (mode !== data.mode || (mode === 'discord_server' && guild !== data.guildId)));
+  const signupCount = $derived(data.tab !== 'site' ? 0 : (mode !== data.mode ? 1 : 0) + (mode === 'discord_server' && guild !== data.guildId ? 1 : 0));
   const signupValid = $derived(mode !== 'discord_server' || guild.trim() !== '');
   const revertSignup = () => { if (data.tab === 'site') { mode = data.mode; guild = data.guildId; } };
   const live = $derived(data.accounts?.filter((a) => a.status !== 'deleted') ?? []);
@@ -130,7 +130,7 @@
   {#if mode === 'discord_server'}
     <p class="text-muted help">In Discord, turn on Developer Mode (User settings, Advanced), then right-click the server and choose Copy Server ID. People who sign in with Discord and are in that server can create an account.</p>
   {/if}
-  <SaveBar dirty={signupDirty} valid={signupValid} form="signup-form" onrevert={revertSignup} />
+  <SaveBar count={signupCount} valid={signupValid} form="signup-form" onrevert={revertSignup} />
   {#if form && 'modeSaved' in form}<p class="muted" role="status">Sign-up mode saved.</p>{/if}
 
   <h2 class="section-heading">Held usernames</h2>

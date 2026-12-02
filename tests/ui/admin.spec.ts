@@ -81,7 +81,7 @@ test('admin-account-page', { tag: ['@admin', '@two'] }, async ({ page }) => {
     await expect(page.getByRole('heading', { level: 1, name: 'Ui Pal' })).toBeVisible();
     for (const h of ['Help', 'Access', 'Sign-in', 'Data', 'Limits']) await expect(page.getByRole('heading', { name: h, exact: true })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Download first' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Unlink Discord' })).toBeEnabled();
+    await expect(page.getByRole('button', { name: 'Unlink', exact: true })).toBeEnabled();
     await checkLayout(page);
     // One save bar for the staged edits: it appears on a change, Revert puts the value back, Save changes writes it.
     const saveBar = page.getByRole('group', { name: 'Unsaved changes' });
@@ -93,14 +93,17 @@ test('admin-account-page', { tag: ['@admin', '@two'] }, async ({ page }) => {
     await expect(saveBar).toHaveCount(0);
     await expect(page.locator('#size-limit')).toHaveValue('250');
     await page.locator('#size-limit').fill('300');
-    await saveBar.getByRole('button', { name: 'Save changes' }).click();
+    await saveBar.getByRole('button', { name: 'Save all' }).click();
     await expect(saveBar).toHaveCount(0);
     await reloadReady(page);
     await expect(page.locator('#size-limit')).toHaveValue('300');
     // Buttons in one card's right-hand column share a width (phones stack them, so only wider screens).
     if (page.viewportSize()!.width > 700) {
-      const w = await Promise.all(['Make a reset link', 'Remove authenticator', 'Unlink Discord'].map(async (b) => (await page.getByRole('button', { name: b }).boundingBox())!.width));
-      expect(Math.max(...w) - Math.min(...w)).toBeLessThan(1);
+      const widths = (names: string[]) => Promise.all(names.map(async (b) => (await page.getByRole('button', { name: b, exact: true }).or(page.getByRole('link', { name: b, exact: true })).boundingBox())!.width));
+      for (const names of [['Create link', 'Remove', 'Unlink'], ['Disable', 'Delete', 'Download first']]) {
+        const w = await widths(names);
+        expect(Math.max(...w) - Math.min(...w), names.join(', ')).toBeLessThan(1);
+      }
     }
     // An in-app move to the other account (via the list) shows that account's own values, not an edit left on the first.
     await page.locator('#size-limit').fill('777');
@@ -113,15 +116,15 @@ test('admin-account-page', { tag: ['@admin', '@two'] }, async ({ page }) => {
     await expect(page.getByText('Active', { exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Restore' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Erase now' })).toBeDisabled();
-    await expect(page.getByRole('button', { name: 'Make a reset link' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Create link', exact: true })).toHaveCount(0);
     await checkLayout(page);
     const label = (await page.locator('label[for="confirm"]').boundingBox())!;
     expect(label.width, 'Erase now label is not squeezed').toBeGreaterThan(Math.min(120, page.viewportSize()!.width / 4));
     // The owner's own row links, and their page offers only the data and sign-in actions.
     await gotoReady(page, '/admin');
     await page.getByRole('link', { name: 'tester', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Remove authenticator' })).toBeVisible();
-    for (const b of ['Disable', 'Delete', 'Make a reset link']) await expect(page.getByRole('button', { name: b, exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Remove', exact: true })).toBeVisible();
+    for (const b of ['Disable', 'Delete', 'Create link']) await expect(page.getByRole('button', { name: b, exact: true })).toHaveCount(0);
     await expect(page.getByRole('combobox', { name: 'Role' })).toHaveCount(0);
     await checkLayout(page);
     expect((await page.request.get('/admin/log.csv')).headers()['content-type']).toContain('text/csv');

@@ -8,7 +8,7 @@ covers:
 
 # Run the site as an admin
 
-Owners and admins see **Admin** in the menu. Everyone else gets a not-found page. You can change only accounts whose role is below yours: the owner manages admins and users, an admin manages users. You can open any account's page to look at it. For an account you can't change (another admin, the owner, or your own page as an admin) the page is read-only and says so at the top. The owner's own page is the one exception: it offers Download, Remove authenticator, Unlink Discord, Import, Visibility and Limits, but not Role, Disable or Delete. Every action is written to the log.
+Owners and admins see **Admin** in the menu. Everyone else gets a not-found page. You can change only accounts whose role is below yours: the owner manages admins and users, an admin manages users. You can open any account's page to look at it. For an account you can't change (another admin or the owner) the page is read-only and says so at the top. Your own page, as an admin or the owner, offers Download, Remove (the authenticator), Unlink (Discord), Import, Visibility and Limits, but not Role, Disable, Delete or a reset link. Every action is written to the log.
 
 The Admin page has three tabs: **Accounts**, **Site** and **Log**.
 
@@ -26,13 +26,13 @@ The **Accounts** tab lists each account with its role, status (Active, Disabled 
 
 ## Change who can sign up
 
-On the **Site** tab, **Sign-up mode** is **Invite only**, **Open** or **Discord server**. Changes are staged: a bar with **Revert** and **Save changes** appears, and nothing is written until you press **Save changes**.
+On the **Site** tab, **Sign-up mode** is **Invite only**, **Open** or **Discord server**. Changes are staged: a floating bar at the bottom shows how many changes are unsaved, with **Revert** and **Save all**. Nothing is written until you press **Save all**.
 
 To use **Discord server**:
 
 1. In Discord, turn on Developer Mode (User settings, Advanced).
 2. Right-click the server and choose **Copy Server ID**.
-3. Paste it into **Discord server id** and press **Save changes**.
+3. Paste it into **Discord server id** and press **Save all**.
 
 People who sign in with Discord and are in that server can then create an account without an invite.
 
@@ -49,14 +49,14 @@ Links to **Trusted sites** open straight away on other people's pages. Any other
 Open the person's page from the **Accounts** tab. The page has these sections.
 
 - **Help:** whether the person has let admins help, and until when. They turn it on in their privacy settings.
-- **Access:** the role (owner only), **Disable** or **Enable**, and **Delete**. Hidden on your own page as the owner.
-- **Sign-in:** **Make a reset link** (works for 24 hours, shown once), **Remove authenticator** and **Unlink Discord**. The person links Discord again from their security settings.
+- **Access:** the role (owner only), **Disable** or **Enable**, and **Delete**. Hidden on your own page.
+- **Sign-in:** **Create link** for a reset link (works for 24 hours, shown once), **Remove** for the authenticator and **Unlink** for Discord. The person links Discord again from their security settings.
 - **Data:** **Download** the account as a zip. **Brew data (zip)** imports a Bean Conqueror export (`Beanconqueror.zip`) the same way the person's own page does.
 - **Visibility:** make the page public or private and pick its sections.
 - **Limits:** the size limit in MB and the **Searches a month** allowance.
 - **Activity:** the log entries for this account, with an **Export** button.
 
-Role, Visibility and Limits are staged together: change any of them and a bar with **Revert** and **Save changes** appears. One press of **Save changes** writes them all, and each changed value gets its own log entry. Leaving the page with unsaved changes asks first. The other buttons act at once.
+Role, Visibility and Limits are staged together: change any of them and the floating bar appears with the number of unsaved changes, **Revert** and **Save all**. One press of **Save all** writes them all, and each changed value gets its own log entry. Leaving the page with unsaved changes asks first. The other buttons act at once.
 
 ### Disable or enable an account
 

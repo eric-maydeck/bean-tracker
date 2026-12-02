@@ -10,6 +10,7 @@
   import { formatInstant } from '#lib/localDate.ts';
   import { showToast } from '#lib/toast.svelte.ts';
   import SaveBar from '../../SaveBar.svelte';
+  import { equalButtons } from '../../equalButtons.ts';
   import '../../admin.css';
   let { data, form } = $props();
 
@@ -33,8 +34,9 @@
   let searchCap = $state(data.searchCap);
   let confirmName = $state('');
   const sameSections = $derived(sections.length === data.publicSections.length && sections.every((k) => data.publicSections.includes(k)));
-  const dirty = $derived(
-    editable && ((data.canMakeRole && role !== data.role) || visibility !== data.visibility || !sameSections || sizeLimitMb !== data.sizeLimitMb || searchCap !== data.searchCap)
+  // How many edits are staged (visibility and its sections count as one).
+  const count = $derived(
+    !editable ? 0 : [data.canMakeRole && role !== data.role, visibility !== data.visibility || !sameSections, sizeLimitMb !== data.sizeLimitMb, searchCap !== data.searchCap].filter(Boolean).length
   );
   const limitsOk = $derived(Number.isInteger(sizeLimitMb) && sizeLimitMb >= 50 && sizeLimitMb <= 100000 && Number.isInteger(searchCap) && searchCap >= 0 && searchCap <= 10000);
   const valid = $derived(limitsOk && (visibility === 'private' || sections.length > 0));
@@ -63,7 +65,7 @@
   <title>Bean Tracker - {data.username}</title>
 </svelte:head>
 
-<div class="admin acct">
+<div class="admin acct" use:equalButtons>
   <p><a href="/admin">Back to admin</a></p>
   <h1>{data.displayName ?? data.username}</h1>
   <p class="lead">{data.displayName ? `${data.username} · ` : ''}{ROLE[data.role as keyof typeof ROLE]} · {STATUS[data.status as keyof typeof STATUS]}{#if deleted && data.eraseAt}{' · '}Erases on {when(data.eraseAt)}{/if}</p>
@@ -129,7 +131,7 @@
       {#if full}
         <form method="POST" action="?/resetLink" use:enhance={run}>
           <SettingRow label="Reset link" help="A link the person uses to set a new password. Shown once.">
-            <button class="button" type="submit">Make a reset link</button>
+            <button class="button" type="submit">Create link</button>
           </SettingRow>
         </form>
         {#if resetUrl}
@@ -144,12 +146,12 @@
       {:else}
         <form method="POST" action="?/mfaOff" use:enhance={ask('Remove the authenticator?')}>
           <SettingRow label="Authenticator" help={data.hasAuthenticator ? 'Two-step sign-in is on.' : 'Not set up.'}>
-            <button class="button button-secondary" type="submit" disabled={!data.hasAuthenticator}>Remove authenticator</button>
+            <button class="button button-secondary" type="submit" disabled={!data.hasAuthenticator}>Remove</button>
           </SettingRow>
         </form>
         <form method="POST" action="?/discordUnlink" use:enhance={ask('Unlink Discord?')}>
           <SettingRow label="Discord" help={data.hasDiscord ? 'The person relinks it from their security settings.' : 'Not linked.'}>
-            <button class="button button-secondary" type="submit" disabled={!data.hasDiscord}>Unlink Discord</button>
+            <button class="button button-secondary" type="submit" disabled={!data.hasDiscord}>Unlink</button>
           </SettingRow>
         </form>
       {/if}
@@ -201,7 +203,7 @@
     {/if}
   </SettingCard>
 
-  {#if editable}<SaveBar {dirty} {valid} form="save-form" onrevert={revert} />{/if}
+  {#if editable}<SaveBar {count} {valid} form="save-form" onrevert={revert} />{/if}
 </div>
 
 <h2 class="section-heading">Activity</h2>
