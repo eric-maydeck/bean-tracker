@@ -26,7 +26,7 @@
   {#if data.isOwner}
     <p class="del-form text-muted">The owner account can't be deleted here.</p>
   {:else if page.data.viewingAs}
-    <p class="del-form text-muted">Not available while viewing as someone.</p>
+    <p class="del-form viewas-note">Not available while viewing as someone.</p>
   {:else}
   <form method="POST" action="?/delete" use:enhance={ask} class="del-form">
     <p>Download your data first if you want a copy. An admin can restore a deleted account within 90 days if you ask. Delete now erases everything at once.</p>

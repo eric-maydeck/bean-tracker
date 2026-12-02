@@ -130,7 +130,7 @@
 
 <NavProgress />
 {#if data.viewingAs}<ViewAsBar name={data.viewingAs.name} username={data.viewingAs.username} />{/if}
-<div class="site-shell" style:--viewas-h={data.viewingAs ? '44px' : '0px'}>
+<div class="site-shell" style:--viewas-h={data.viewingAs ? '56px' : '0px'}>
 {#if !recapPage && !bareNav}
   <SiteNav canEdit={data.canEdit} signedIn={data.signedIn} unread={unreadAlertCount} {theme} navPref={data.nav} recapsTab={data.recapsTab} helpNav={data.helpNav} onTheme={toggleTheme} onAlerts={() => (showAlerts = true)} />
 {/if}

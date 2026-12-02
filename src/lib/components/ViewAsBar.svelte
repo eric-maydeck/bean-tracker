@@ -12,7 +12,7 @@
 
 <style>
   .viewas-bar {
-    position: sticky; top: 0; z-index: 60; box-sizing: border-box; height: var(--viewas-h, 44px);
+    position: sticky; top: 0; z-index: 60; box-sizing: border-box; height: var(--viewas-h, 56px);
     display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: 0 var(--space-3);
     background: color-mix(in srgb, var(--color-warm) 22%, var(--color-surface)); color: var(--color-text); border-bottom: 1px solid var(--color-warm);
   }

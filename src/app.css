@@ -656,6 +656,16 @@ input:focus-visible {
   color: var(--color-urgent);
 }
 
+/* "Not available while viewing as someone" where a control is hidden while viewing; inside a card it lines up with the rows. */
+.viewas-note {
+  color: var(--color-urgent);
+  font-weight: 700;
+}
+.setting-card > .viewas-note {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+}
+
 .badge-warm {
   background: color-mix(in srgb, var(--color-warm) 20%, transparent);
   color: var(--color-warm);

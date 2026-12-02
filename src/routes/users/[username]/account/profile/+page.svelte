@@ -37,7 +37,7 @@
 
 <SettingCard title="Username" id="username">
   {#if page.data.viewingAs}
-    <p class="text-muted">Not available while viewing as someone.</p>
+    <p class="viewas-note">Not available while viewing as someone.</p>
   {:else}
   <form method="POST" action="?/rename" use:enhance={saveRename}>
     <SettingRow label="Username" help="Your page lives at /users/{page.params.username}. Links to old names keep working, and nobody else can take them. Bean Conqueror uploads keep working; update the username there when you can." for="rename-username">

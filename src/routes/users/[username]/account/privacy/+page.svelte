@@ -39,7 +39,7 @@
 <p class="lead">Who can open your page. Signed in as you, you always see everything.</p>
 
 {#if page.data.viewingAs}
-<p class="text-muted">Not available while viewing as someone.</p>
+<p class="viewas-note">Not available while viewing as someone.</p>
 {:else}
 <form method="POST" action="?/visibility" use:enhance={save('Privacy saved.')}>
   <VisibilityControls bind:visibility bind:sections />

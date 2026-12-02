@@ -193,8 +193,11 @@ test('view-as-bar', { tag: ['@admin', '@two'] }, async ({ page }) => {
     for (const path of [`/users/${pal}/coffees`, `/users/${pal}/setup`, `/users/${pal}/recaps/${year - 1}`, `/users/${pal}/stats`, `/users/${pal}/account/security`]) {
       await gotoReady(page, path);
       await expect(bar, path).toContainText('Ui Viewed');
-      expect((await bar.getByRole('button', { name: 'Stop' }).boundingBox())!.height, `${path}: 44px Stop`).toBeGreaterThanOrEqual(44);
+      const stop = (await bar.getByRole('button', { name: 'Stop' }).boundingBox())!;
+      expect(stop.height, `${path}: 44px Stop`).toBeGreaterThanOrEqual(44);
       const box = (await bar.boundingBox())!;
+      expect(stop.y - box.y, `${path}: space above Stop`).toBeGreaterThanOrEqual(4);
+      expect(box.y + box.height - (stop.y + stop.height), `${path}: space below Stop`).toBeGreaterThanOrEqual(4);
       const h1 = page.locator('h1').first();
       if (await h1.count()) expect((await h1.boundingBox())!.y, `${path}: the bar does not cover the title`).toBeGreaterThanOrEqual(box.y + box.height - 1);
       if (path.includes('/recaps/')) {
