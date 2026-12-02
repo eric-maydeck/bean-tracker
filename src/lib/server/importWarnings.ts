@@ -58,7 +58,7 @@ export function importWarnings(db: DatabaseSync): ImportWarning[] {
       else if (!shape) warn(s, 'Malformed grind setting');
       else if (want && shape !== want) warn(s, 'Wrong grind format');
     }
-    const gear = gearOfRow(r, kinds), filters = gear.filters;
+    const gear = gearOfRow(r, kinds, overrides), filters = gear.filters;
     const group = brewGroup(brewerType(r.style, overrides.get(gear.dripper ?? '')));
     if (r.method && !filters.length && group === 'filter') warn('blank', 'No filter');
     if (filters.length > 1 && group === 'filter') warn(filters.join(' + '), 'Two filters ticked');

@@ -28,7 +28,7 @@ describe('trophyCase', () => {
     expect(trophyCase(xs, none, T).map((t) => t.key)).toEqual(['dripper-v60', 'filter-abaca', 'filter-sibarist', 'grinder-zp6']);
   });
   it('accessories get their own card; the Stats gear panel leaves them out', () => {
-    const xs = [brew({ dripper: 'Switch', filters: ['Abaca'], accessories: ['Switch base'] })];
+    const xs = [brew({ dripper: 'Switch', filters: ['Abaca'], tools: { accessory: ['Switch base'] } })];
     const cards = trophyCase(xs, { ...none, tools: new Set(['Switch base']) }, T);
     expect(cards.find((t) => t.kind === 'accessory')).toMatchObject({ key: 'accessory-switch-base', name: 'Switch base', brews: 1, tool: true });
     expect(gearPanel(cards)!.map((c) => c.kind)).not.toContain('accessory');
