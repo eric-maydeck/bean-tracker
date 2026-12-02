@@ -34,7 +34,8 @@
     start = null,
     onapply,
     onclose,
-    plans = []
+    plans = [],
+    hideCosts = false
   }: {
     coffees: CoffeeWithComputed[]; // current status tab: source of the "Is any of" list
     filters: Filter[]; // active filters: picking a column that has one reopens it
@@ -42,6 +43,7 @@
     onapply: (next: Filter[]) => void; // the window's Apply: the whole draft, once
     onclose: () => void; // Cancel, Esc, click-out: nothing applied
     plans?: PlanOption[];
+    hideCosts?: boolean;
   } = $props();
 
   const GROUPS: [string, ColumnKind[]][] = [
@@ -256,7 +258,7 @@
     {#each GROUPS as [title, kinds] (title)}
       <p class="eyebrow">{title}</p>
       <div class="tab-group filter-columns">
-        {#each COLUMNS.filter((c) => kinds.includes(c.kind)) as c (c.key)}
+        {#each COLUMNS.filter((c) => kinds.includes(c.kind) && !(hideCosts && c.key === 'cost_per_gram')) as c (c.key)}
           <button type="button" data-col={c.key} aria-pressed={dfilters.some((f) => f.column === c.key)} onclick={() => pick(c.key, true)}>
             {editorLabel(c)}
           </button>

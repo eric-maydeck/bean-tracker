@@ -127,7 +127,7 @@ describe('GET /login/discord/callback', () => {
   it('link sets discordId on the signed-in account', async () => {
     const a = mk('amy');
     const { result } = await run({ cookie: oauth({ intent: 'link', accountId: a.id }), locals: { account: a } });
-    expect(result).toMatchObject({ location: '/users/amy/account?discord=linked' });
+    expect(result).toMatchObject({ location: '/users/amy/account/security?discord=linked' });
     expect(getAccount(getSharedDb(), a.id)!.discordId).toBe('777');
   });
 
@@ -135,7 +135,7 @@ describe('GET /login/discord/callback', () => {
     mk('bob', '777');
     const a = mk('amy');
     const { result } = await run({ cookie: oauth({ intent: 'link', accountId: a.id }), locals: { account: a } });
-    expect(result).toMatchObject({ location: '/users/amy/account?discord=taken' });
+    expect(result).toMatchObject({ location: '/users/amy/account/security?discord=taken' });
     expect(getAccount(getSharedDb(), a.id)!.discordId).toBeNull();
   });
 
@@ -143,7 +143,7 @@ describe('GET /login/discord/callback', () => {
     const a = mk('amy');
     const b = mk('ben');
     const { result } = await run({ cookie: oauth({ intent: 'link', accountId: a.id }), locals: { account: b } });
-    expect(result).toMatchObject({ location: '/users/ben/account?discord=failed' });
+    expect(result).toMatchObject({ location: '/users/ben/account/security?discord=failed' });
     expect(getAccount(getSharedDb(), a.id)!.discordId).toBeNull();
     expect(getAccount(getSharedDb(), b.id)!.discordId).toBeNull();
   });
@@ -165,7 +165,7 @@ describe('GET /login/discord/callback', () => {
     updateAccount(getSharedDb(), a.id, { discordId: null }); // 777 is free again
     const b = mk('ben');
     expect((await run({ cookie: oauth({ intent: 'link', accountId: b.id, back: '//evil.com' as never }), locals: { account: b } })).result)
-      .toMatchObject({ location: '/users/ben/account?discord=linked' });
+      .toMatchObject({ location: '/users/ben/account/security?discord=linked' });
   });
 
   it('link without a session goes to /login', async () => {

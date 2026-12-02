@@ -5,6 +5,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { setBrewingZone } from '#lib/localDate.ts';
 import { getDb } from '#lib/server/db.ts';
 import { createSubscription } from '#lib/server/subscriptions.ts';
+import { setCostHiding } from '#lib/server/costHiding.ts';
 import { load } from './+page.server';
 
 describe("subscriptions load: next renewal counts from the local date", () => {
@@ -21,5 +22,20 @@ describe("subscriptions load: next renewal counts from the local date", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('subscriptions load with backlog costs hidden', () => {
+  it('drops each price, and off it is back', async () => {
+    createSubscription(getDb(), { roaster_service: 'Hidden', subscription_name: null, price: 30, bag_count: 1, amount_per_bag_g: 250, renewal_day: 1 });
+    const run = () => load({ params: { username: 'x' } } as never) as Promise<{ subscriptions: { price: number | null }[]; hideCosts: boolean }>;
+    setCostHiding(getDb(), { all: true, backlog: true, stats: false });
+    const hidden = await run();
+    expect(hidden.hideCosts).toBe(true);
+    expect(hidden.subscriptions.every((s) => s.price === null)).toBe(true);
+    setCostHiding(getDb(), { all: false, backlog: true, stats: false });
+    const shown = await run();
+    expect(shown.hideCosts).toBe(false);
+    expect(shown.subscriptions.some((s) => s.price === 30)).toBe(true);
   });
 });

@@ -14,7 +14,7 @@ const getMeta = (db: DatabaseSync, key: string): string | null =>
 const setMeta = (db: DatabaseSync, key: string, value: string) =>
   db.prepare(`INSERT INTO app_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`).run(key, value);
 
-/** Basic `username:key`: the owner's per-account upload key (one data set until #152, so only the owner may upload). */
+/** Basic `username:key`: the account's own upload key; any active account may upload, into its own data (the hook picks the data set from the username). */
 export async function verifyUploadAuth(authorization: string | null): Promise<boolean> {
   const m = authorization && /^Basic (\S+)$/i.exec(authorization);
   if (!m) return false;
@@ -22,7 +22,7 @@ export async function verifyUploadAuth(authorization: string | null): Promise<bo
   const i = decoded.indexOf(':');
   if (i < 0) return false;
   const account = findByUsernameOrHeld(getSharedDb(), decoded.slice(0, i));
-  if (!account || account.status !== 'active' || account.role !== 'owner' || !account.uploadKeyHash) return false;
+  if (!account || account.status !== 'active' || !account.uploadKeyHash) return false;
   const given = Buffer.from(hashToken(decoded.slice(i + 1)));
   const stored = Buffer.from(account.uploadKeyHash);
   return given.length === stored.length && timingSafeEqual(given, stored);

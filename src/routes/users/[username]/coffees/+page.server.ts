@@ -6,6 +6,7 @@ import { getBacklogCoffees, getOpenCoffees, getArchivedCoffees, getDistinctField
 import { getRoasterImages } from '#lib/server/roasterImages.ts';
 import { getRoastLevels } from '#lib/server/roastLevels.ts';
 import { withComputedFields } from '#lib/server/urgency.ts';
+import { hiddenCosts, withoutCoffeeCosts } from '#lib/server/costHiding.ts';
 import { requireOwner } from '#lib/server/auth.ts';
 import { handleCoffeeCreate } from '#lib/server/coffeeFormActions.ts';
 import { setupIncomplete } from '#lib/server/setup.ts';
@@ -15,11 +16,15 @@ export const load: PageServerLoad = ({ locals, params }) => {
   params.username; // rerun when the account in the url changes
   const db = getDb();
   const today = localTodayDate();
-  const backlog = getBacklogCoffees(db).map((c) => withComputedFields(c, today));
-  const open = getOpenCoffees(db).map((c) => withComputedFields(c, today));
-  const archive = getArchivedCoffees(db).map((c) => withComputedFields(c, today));
+  const hideCosts = hiddenCosts(db).backlog;
+  const rows = (list: Parameters<typeof withComputedFields>[0][]) =>
+    list.map((c) => withComputedFields(c, today)).map((c) => (hideCosts ? withoutCoffeeCosts(c, locals.canEdit) : c));
+  const backlog = rows(getBacklogCoffees(db));
+  const open = rows(getOpenCoffees(db));
+  const archive = rows(getArchivedCoffees(db));
   const roastLevels = getRoastLevels(db);
   return {
+    hideCosts,
     backlog,
     open,
     archive,

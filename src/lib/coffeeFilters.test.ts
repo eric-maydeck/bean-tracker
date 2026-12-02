@@ -12,6 +12,7 @@ import {
   QUICK_FILTERS,
   quickFilter,
   withoutStalePlans,
+  withoutCostView,
   type Filter,
   type Op
 } from './coffeeFilters';
@@ -489,5 +490,19 @@ describe('withoutStalePlans', () => {
       const s = { filters: [plan(v)] };
       expect(withoutStalePlans(s, plans)).toBe(s);
     }
+  });
+});
+
+describe('withoutCostView', () => {
+  const cost: Filter = { column: 'cost_per_gram', mode: 'range', op: '>', a: '0.05', b: '' };
+  const decaf: Filter = { column: 'decaf', mode: 'bool', value: true };
+  it('while hidden drops the cost sort and the cost filter, keeping the rest', () => {
+    const s = { filters: [cost, decaf], sort: { key: 'cost_per_gram', dir: 'asc' } };
+    expect(withoutCostView(s, true)).toEqual({ filters: [decaf], sort: undefined });
+    expect(withoutCostView({ filters: [decaf], sort: { key: 'roaster', dir: 'asc' } }, true).sort).toEqual({ key: 'roaster', dir: 'asc' });
+  });
+  it('shown, hands the same state back', () => {
+    const s = { filters: [cost], sort: { key: 'cost_per_gram', dir: 'asc' } };
+    expect(withoutCostView(s, false)).toBe(s);
   });
 });

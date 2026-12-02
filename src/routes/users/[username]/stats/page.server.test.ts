@@ -10,6 +10,7 @@ import { loadFacts } from '#lib/server/insights/facts.ts';
 import { trophyCase, gearArchive } from '#lib/server/insights/trophies.ts';
 import { saveGearDetails } from '#lib/server/gearDetails.ts';
 import { load } from './+page.server';
+import { setCostHiding } from '#lib/server/costHiding.ts';
 import { hasRecaps } from '#lib/server/recaps/recap.ts';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -837,5 +838,63 @@ describe('brew filters', () => {
     expect(d.find((c: { key: string }) => c.key === 'dripper-switch')).toMatchObject({ image: null, specs: [] }); // no photo: still a card
     expect(run('?tab=gear&range=2025').gearPanel).toEqual(d);
     expect(run('?tab=overview').gearPanel).toBeNull();
+  });
+});
+
+describe('/stats load with stats costs hidden', () => {
+  const MONEY = /"(spend|spent|costPerBrew|tiedUp|avgBagCost|avgPpg|ppg|cost|plansPerMonth|avgPricePerG)":(?!null)/; // the top-level spend slot is null
+  const hide = (on: boolean) => setCostHiding(getDb(), { all: on, backlog: false, stats: true });
+
+  it('overview: no spend or cost per brew tiles or deltas; off brings them back', () => {
+    seed([[addDays(today, -3), 15], [addDays(today, -2), 15]]);
+    const q = '?range=7d&compare=1';
+    expect(run(q).tiles).toHaveProperty('spend');
+    hide(true);
+    const d = run(q);
+    expect(d.hideCosts).toBe(true);
+    expect(d.tiles).not.toHaveProperty('spend');
+    expect(d.tiles).not.toHaveProperty('costPerBrew');
+    expect(d.deltas ?? {}).not.toHaveProperty('spend');
+    expect(d.deltas ?? {}).not.toHaveProperty('costPerBrew');
+    expect(d.tiles.brews).toBe(2);
+    hide(false);
+    expect(run(q).tiles).toHaveProperty('costPerBrew');
+  });
+
+  it('tab=spend opens the overview with no spend data, and the spend/ppg ranks fall back', () => {
+    seed([[addDays(today, -3), 15]]);
+    hide(true);
+    const d = run('?tab=spend');
+    expect(d.spend).toBeNull();
+    expect(d.explicit.tab).toBeUndefined();
+    expect(d.recent).not.toBeNull(); // the overview's Recent list
+    expect(run('?tab=leaderboards&rank=spend').explicit.rank).toBeUndefined();
+    expect(run('?tab=leaderboards&rank=ppg').boards).toBeTruthy();
+    hide(false);
+    expect(run('?tab=spend').spend).not.toBeNull();
+  });
+
+  it('on hand, leaderboards, records and insights carry no money figure', () => {
+    seed([[addDays(today, -3), 15], [addDays(today, -2), 15]]);
+    hide(true);
+    for (const q of ['?tab=onhand', '?tab=leaderboards&range=all', '?tab=records&range=all', '?tab=insights&range=all', '?tab=overview&range=all']) {
+      const json = JSON.stringify(run(q));
+      expect(json, q).not.toMatch(MONEY);
+    }
+    expect(run('?tab=onhand').onHand.tiles).not.toHaveProperty('tiedUp');
+    expect(run('?tab=records&range=all').records.sections.some((x: { key: string }) => x.key === 'money')).toBe(false);
+    hide(false);
+    expect(run('?tab=onhand').onHand.tiles).toHaveProperty('tiedUp');
+    expect(run('?tab=records&range=all').records.sections.some((x: { key: string }) => x.key === 'money')).toBe(true);
+  });
+
+  it('the gear panel has no cost', () => {
+    seed([[addDays(today, -3), 15]]);
+    const db = getDb();
+    db.exec(`INSERT OR REPLACE INTO beanconqueror_grinders (id, name, imported_at) VALUES ('gc', 'Costly Mill', '${today}')`);
+    db.prepare(`UPDATE beanconqueror_brews SET mill_id = 'gc'`).run();
+    saveGearDetails(db, { kind: 'grinder', name: 'Costly Mill', values: { brand: 'Acme', cost: 299 }, imageUrl: null });
+    hide(true);
+    expect(JSON.stringify(run('?tab=gear&range=all').gearPanel)).not.toContain('299');
   });
 });

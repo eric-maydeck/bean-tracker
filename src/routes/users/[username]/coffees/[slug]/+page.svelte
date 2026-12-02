@@ -77,13 +77,13 @@
     }
   } : undefined);
 
-  // Unlink toasts with Undo: relinks the bean (the link action lives on /account).
+  // Unlink toasts with Undo: relinks the bean (the link action lives on /account/bean-conqueror).
   const unlinking: SubmitFunction = () => {
     const bean = data.beanConqueror, coffeeId = data.coffee.id;
     return async ({ result, update }) => {
       await update({ navigate: false });
       if (result.type !== 'success' || !bean) return;
-      showToast(`Unlinked BQ bean "${bean.name}".`, { undo: () => postAction(`${home}/account?/linkBeanConqueror`, { beanId: bean.id, coffeeId }) });
+      showToast(`Unlinked BQ bean "${bean.name}".`, { undo: () => postAction(`${home}/account/bean-conqueror?/linkBeanConqueror`, { beanId: bean.id, coffeeId }) });
     };
   };
 
@@ -381,7 +381,7 @@
       half-step roast degrees or cents, so it may show something slightly off:
       <ul>
         <li>Roast level should be <strong>{shareRoastDegrees ?? '—'} beans</strong> ({data.coffee.roast_level ?? 'not set'})</li>
-        <li>Cost should be <strong>{#if data.coffee.cost != null}<Usd n={data.coffee.cost} />{:else}—{/if}</strong></li>
+        {#if !data.hideCosts}<li>Cost should be <strong>{#if data.coffee.cost != null}<Usd n={data.coffee.cost} />{:else}—{/if}</strong></li>{/if}
       </ul>
     </div>
   </div>
@@ -495,6 +495,7 @@
             <span class="stat-label">Amount</span>
             <span class="stat-value">{data.coffee.amount_g != null ? formatBag(data.coffee.amount_g, data.coffee.grams_left) : '—'}</span>
           </div>
+          {#if !data.hideCosts}
           <div class="stat">
             <span class="stat-label">Cost</span>
             <span class="stat-value">{#if data.coffee.cost != null}<Usd n={data.coffee.cost} />{:else}—{/if}</span>
@@ -505,6 +506,7 @@
               {#if data.coffee.cost_per_gram != null}<Usd n={data.coffee.cost_per_gram} />{:else}—{/if}
             </span>
           </div>
+          {/if}
           <div class="stat">
             <span class="stat-label">Subscription</span>
             <span class="stat-value">{#if data.subscription}<a href="{home}/subscriptions">{data.subscription}</a>{:else}—{/if}</span>

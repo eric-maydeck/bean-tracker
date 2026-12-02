@@ -172,7 +172,8 @@ interface BagRow {
 
 // Every brew joined to its bean's coffee, method and water, plus every bag,
 // loaded per request. Fine at today's size. If insights ever feel slow, cache this.
-export function loadFacts(db: DatabaseSync): { brews: BrewFact[]; bags: BagFact[] } {
+// noCost ("Hide costs in stats"): no bag price and no cost per brew, so no tab can compute or show a money figure.
+export function loadFacts(db: DatabaseSync, noCost = false): { brews: BrewFact[]; bags: BagFact[] } {
   const rows = db
     .prepare(
       `SELECT b.id, b.bc_created_at, b.ground_coffee_g AS dose, b.rating, b.brew_time, b.bloom_time, b.brew_temperature,
@@ -234,7 +235,7 @@ export function loadFacts(db: DatabaseSync): { brews: BrewFact[]; bags: BagFact[
             chloride: r.chloride, sulfate: r.sulfate, gh: generalHardness(r), kh: carbonateHardness(r)
           },
       restDays: restDays(r.roast_date, r.frozen_start_date, r.frozen_end_date, localDate),
-      costPerBrew: costPerBrew(r.dose, r.cost, r.amount_g),
+      costPerBrew: noCost ? null : costPerBrew(r.dose, r.cost, r.amount_g),
       brewTimeSeconds: seconds(r.brew_time),
       bloomSeconds: seconds(r.bloom_time),
       hasNote: !!r.notes?.trim(),
@@ -261,7 +262,7 @@ export function loadFacts(db: DatabaseSync): { brews: BrewFact[]; bags: BagFact[
     id: r.id,
     status: r.status,
     purchaseDate: r.roast_date,
-    cost: r.cost,
+    cost: noCost ? null : r.cost,
     amountG: r.amount_g,
     roaster: r.roaster,
     name: r.coffee_name,

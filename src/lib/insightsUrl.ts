@@ -643,6 +643,15 @@ export const ratingsMenuOn = (s: Pick<InsightsView, 'tab' | 'rank' | 'measure' |
   ['sweetspots', 'brewing', 'pours', 'water', 'gear', 'records', 'spend'].includes(s.tab) || (s.tab === 'leaderboards' && (s.rank === 'rating' || s.rank === 'like')) || (s.tab === 'habits' && s.measure === 'rating')
   || (s.tab === 'consumption' && s.trend === 'rating');
 
+// "Hide costs in stats": a link into a money view (Spend tab, spend/$-per-g ranks, the Spend chart's own params) opens the default.
+export function withoutCostView(s: InsightsUrlState): InsightsUrlState {
+  const { spendView, spendSeries, rcSort, rcDir, rcTop, ...rest } = s;
+  void [spendView, spendSeries, rcSort, rcDir, rcTop];
+  if (rest.tab === 'spend') delete rest.tab;
+  if (rest.rank === 'spend' || rest.rank === 'ppg') delete rest.rank;
+  return rest;
+}
+
 export function withDefaults(s: InsightsUrlState): InsightsView {
   return {
     range: s.range ?? DEFAULTS.range,

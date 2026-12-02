@@ -23,9 +23,9 @@ function byCaffeineFilter(rows: CoffeeWithComputed[], filter: CaffeineFilter): C
 // "Next up" look empty for a small category (e.g. this project's 3 decaf
 // coffees), since a handful of items are unlikely to land in an overall top 10.
 // Each of the three variants below is independently correct on its own terms.
-export function buildOnDeckData(openRows: CoffeeRow[], backlogRows: CoffeeRow[], today: Date) {
-  const openComputed = openRows.map((c) => withComputedFields(c, today)).sort(byUrgencyDesc);
-  const backlogComputed = backlogRows.map((c) => withComputedFields(c, today)).sort(byUrgencyDesc);
+export function buildOnDeckData(openRows: CoffeeRow[], backlogRows: CoffeeRow[], today: Date, strip: (c: CoffeeWithComputed) => CoffeeWithComputed = (c) => c) {
+  const openComputed = openRows.map((c) => strip(withComputedFields(c, today))).sort(byUrgencyDesc);
+  const backlogComputed = backlogRows.map((c) => strip(withComputedFields(c, today))).sort(byUrgencyDesc);
 
   function forFilter(filter: CaffeineFilter) {
     return {

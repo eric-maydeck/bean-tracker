@@ -1078,7 +1078,7 @@ table.data-table.coffees-list td.row-form-cell {
 
 .sort-indicator {
   display: inline-block;
-  width: 0.8em;
+  min-width: 0.8em; /* not width: a wider fallback-font arrow would overflow the button */
   color: var(--color-accent);
 }
 

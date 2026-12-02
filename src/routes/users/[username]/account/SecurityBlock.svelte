@@ -2,7 +2,8 @@
   import { page } from '$app/state';
   import { enhance } from '$app/forms';
   import Stamp from '#lib/components/Stamp.svelte';
-  import HeadingAnchor from '#lib/components/HeadingAnchor.svelte';
+  import SettingCard from '#lib/components/SettingCard.svelte';
+  import SettingRow from '#lib/components/SettingRow.svelte';
   const home = $derived(page.data.home);
 
   type Device = { id: number; device: string; method: string; ip: string | null; location: string | null; lastSeenAt: string; current: boolean };
@@ -19,13 +20,13 @@
   const ask = (message: string) => ({ cancel }: { cancel: () => void }) => { if (!confirm(message)) cancel(); };
 </script>
 
-<section data-row-scope class="chart-panel" data-section="security">
-  <HeadingAnchor id="sign-in-security">Sign-in and security</HeadingAnchor>
-  <p>Signed in as <strong>@{s.username}</strong> <span class="text-muted">({s.role})</span></p>
-  {#if form?.sec}<p class="badge badge-urgent" role="alert">{form.sec}</p>{:else if form?.secDone}<p class="badge" role="status">{form.secDone}</p>{/if}
-  {#if s.discord}<p class="badge" class:badge-urgent={s.discord !== 'linked'} role={s.discord === 'linked' ? 'status' : 'alert'}>{LINK_MESSAGE[s.discord]}</p>{/if}
+<SettingCard title="Account" id="sign-in-security">
+  <SettingRow label="Signed in as" help={s.role}><strong>{s.username}</strong></SettingRow>
+</SettingCard>
+{#if form?.sec}<p class="badge badge-urgent" role="alert">{form.sec}</p>{:else if form?.secDone}<p class="badge" role="status">{form.secDone}</p>{/if}
+{#if s.discord}<p class="badge" class:badge-urgent={s.discord !== 'linked'} role={s.discord === 'linked' ? 'status' : 'alert'}>{LINK_MESSAGE[s.discord]}</p>{/if}
 
-  <HeadingAnchor id="password" level={3}>Password</HeadingAnchor>
+<SettingCard title="Password" id="password">
   {#if !s.hasPassword || editing}
     <form method="POST" action="?/setPassword" use:enhance={() => async ({ result, update }) => { await update(); if (result.type === 'success') editing = false; }} class="sec-form">
       <input type="text" name="username" value={s.username} autocomplete="username" hidden />
@@ -40,43 +41,46 @@
       </div>
     </form>
   {:else}
-    <p class="text-muted">A password is set.</p>
-    <div class="action-buttons">
+    <SettingRow label="Password" help="A password is set.">
       <button class="button button-secondary" type="button" onclick={() => (editing = true)}>Change password</button>
       {#if s.discordLinked}
         <form method="POST" action="?/removePassword" use:enhance={ask('Remove your password? You will sign in with Discord only.')}><button class="button button-danger" type="submit">Remove password</button></form>
       {/if}
-    </div>
+    </SettingRow>
   {/if}
+</SettingCard>
 
-  <HeadingAnchor id="discord" level={3}>Discord</HeadingAnchor>
+<SettingCard title="Discord" id="discord">
   {#if s.discordLinked}
-    <p class="text-muted">Discord is linked.{#if !s.hasPassword} Set a password to be able to unlink it.{/if}</p>
-    {#if s.hasPassword}
-      <form method="POST" action="?/unlinkDiscord" use:enhance={ask('Unlink Discord? You will sign in with your password only.')}><button class="button button-danger" type="submit">Unlink Discord</button></form>
-    {/if}
+    <SettingRow label="Discord" help={s.hasPassword ? 'Discord is linked.' : 'Discord is linked. Set a password to be able to unlink it.'}>
+      {#if s.hasPassword}
+        <form method="POST" action="?/unlinkDiscord" use:enhance={ask('Unlink Discord? You will sign in with your password only.')}><button class="button button-danger" type="submit">Unlink Discord</button></form>
+      {/if}
+    </SettingRow>
   {:else if s.discordConfigured}
-    <p class="text-muted">Link Discord to sign in with one click.</p>
-    <a class="button button-secondary" href="/login/discord?intent=link" data-sveltekit-reload>Link Discord</a>
+    <SettingRow label="Discord" help="Link Discord to sign in with one click.">
+      <a class="button button-secondary" href="/login/discord?intent=link" data-sveltekit-reload>Link Discord</a>
+    </SettingRow>
   {:else}
-    <p class="text-muted">Discord sign-in is not set up on this server.</p>
+    <SettingRow label="Discord" help="Discord sign-in is not set up on this server." />
   {/if}
+</SettingCard>
 
-  <HeadingAnchor id="authenticator" level={3}>Authenticator app</HeadingAnchor>
-  <p class="text-muted">{s.totpOn ? 'Two-step sign-in is on.' : 'Two-step sign-in is off.'}</p>
-  <div class="action-buttons">
+<SettingCard title="Authenticator app" id="authenticator">
+  <SettingRow label="Two-step sign-in" help={s.totpOn ? 'Two-step sign-in is on.' : 'Two-step sign-in is off.'}>
     <a class="button button-secondary" href="{home}/account/security/totp">{s.totpOn ? 'Replace' : 'Set up'}</a>
-  </div>
+  </SettingRow>
   {#if s.totpOn && s.canTurnOffTotp}
     <form method="POST" action="?/turnOffTotp" use:enhance class="sec-form">
       <div class="form-field"><label for="sec-code">Code to turn it off</label><input id="sec-code" name="code" autocomplete="one-time-code" required /></div>
       <button class="button button-danger" type="submit">Turn off</button>
     </form>
   {:else if s.totpOn}
-    <p class="text-muted">Remove your password to turn this off.</p>
+    <SettingRow label="Turn off" help="Remove your password to turn this off." />
   {/if}
+</SettingCard>
 
-  <HeadingAnchor id="devices" level={3}>Signed-in devices</HeadingAnchor>
+<SettingCard title="Signed-in devices" id="devices">
   <ul class="sec-devices">
     {#each s.devices as d (d.id)}
       <li>
@@ -93,19 +97,20 @@
       </li>
     {/each}
   </ul>
-  <form method="POST" action="?/signOutEverywhere" use:enhance={ask('Sign out of every device, including this one?')}><button class="button button-danger" type="submit">Sign out everywhere</button></form>
-</section>
+  <SettingRow label="Sign out everywhere" help="Ends every session, including this one.">
+    <form method="POST" action="?/signOutEverywhere" use:enhance={ask('Sign out of every device, including this one?')}><button class="button button-danger" type="submit">Sign out everywhere</button></form>
+  </SettingRow>
+</SettingCard>
 
 <style>
-  .sec-form { max-width: 20rem; }
-  .sec-devices { list-style: none; padding: 0; margin: 0 0 var(--space-3); }
-  .sec-devices li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) 0; border-bottom: 1px solid var(--color-border); }
-  .sec-devices li:last-child { border-bottom: 0; }
+  .sec-form { padding: var(--space-3) var(--space-4); max-width: 24rem; }
+  .sec-devices { list-style: none; padding: 0 var(--space-4); margin: 0; }
+  .sec-devices li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) 0; border-top: 1px solid var(--color-border); }
+  .sec-devices li:first-child { border-top: 0; }
   .sec-devices form { flex-shrink: 0; } /* the device text wraps; the Sign out button never does */
   .action-buttons { margin-top: var(--space-4); }
   .sec-what { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
   .sec-what .text-muted { font-size: 0.85rem; }
-  .sec-devices .button, .action-buttons .button, section > .button, .sec-form .button, section > form .button { min-height: 44px; display: inline-flex; align-items: center; } /* the shared .button has no 44px floor */
-  p.badge { white-space: normal; max-width: 100%; }
+  .button { margin: 0; min-height: 44px; display: inline-flex; align-items: center; } /* the shared .button has no 44px floor */
   .sec-what .badge { align-self: flex-start; }
 </style>

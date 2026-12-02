@@ -3,19 +3,58 @@ title: Change your account settings
 group: how-to
 covers:
   - /users/[username]/account
-  - /users/[username]/setup
+  - /users/[username]/account/bean-conqueror
+  - /users/[username]/account/brewing
+  - /users/[username]/account/privacy
+  - /users/[username]/account/profile
+  - /users/[username]/account/security
+  - /users/[username]/account/time
 ---
 
 # Change your account settings
 
-Everything below is on [Account](/account) (on a phone, open **Menu**, then **Account**). Selects save as soon as you change them, with a toast that has **Undo**.
+Open [Account](/account) (on a phone, open **Menu**, then **Account**). The overview has a tile for each subpage below, and the menu lists them too. Selects (on Brewing and Time and dates) and adding or removing a dose or ratio save as soon as you change them, with a toast that has **Undo**. Everything else, including every switch on Privacy, waits until you press **Save**.
 
-- **Doses and ratios:** under **Brew now**, add or remove (the x) the doses and ratios offered on [Brew now](how-brew-now.md), up to 6 of each. Until you edit the list, ratios come from your own most common ones.
-- **Household:** the number of people you share coffee with. Per-person stats divide your totals evenly by it.
-- **Time:** the brewing timezone (where the day and hour lines fall in stats), the display timezone and the date format.
-- **Stats:** the default Caffeine filter, used when the Stats Caffeine filter is on Default.
-- **Recipes:** a count of saved and found recipes, with a link to [Recipes](/recipes).
-- **Visibility:** make your pages public or private, and pick which sections visitors can see. Account settings are always private.
-- **Username:** change the name in your page links (`/users/<name>`). You can change it once every 30 days. Links to your old names keep working, and nobody else can take them.
+## Profile
 
-New accounts get a short setup after sign-up: Privacy, Basics (brewing timezone, date format, household size and default caffeine filter), Import from BQ and Add a coffee. You can skip any step and change it all here later. Until you finish, a **Finish setting up** link shows at the top of this page.
+[Profile](/account/profile) is how your page is named and found.
+
+- **Display name:** optional, up to 40 characters. It is shown instead of your username where a name appears.
+- **Username:** the name in your page links (`/users/<name>`). You can change it once every 30 days. Links to your old names keep working, and nobody else can take them. BQ uploads keep working; update the username there when you can.
+- **Your public page:** opens your page as visitors see it.
+
+## Privacy
+
+[Privacy](/account/privacy) controls who can open your page, who sees costs and who can help you.
+
+- **Public page:** switch on to let visitors open the sections you switch on below it (Coffees and backlog, Stats, Recaps, Recipes, Water, Gear, Pick for me). Off hides all of them. Signed in as you, you always see everything, and account settings are always private. Coffee names from hidden sections still show elsewhere, without links.
+- **Hide cost data:** hides prices from everyone viewing, you included. Switch it on first, then pick which of the two switches under it you want:
+  - **Hide costs in backlog and subscriptions:** the cost per gram on the coffee list, the cost on a coffee page, Pick for me, and subscription prices.
+  - **Hide costs in stats:** the stats tiles, the Spend tab, leaderboards and records by cost, insights, Recaps and gear cost.
+
+  The edit forms still let you enter prices, so your data stays complete.
+- **Let an admin help:** lets an admin open your account to help while it is on, for 1 hour, 24 hours, 7 days or Always. Saving again restarts the window. The site owner can always help, and you will see a note on the page when they do.
+
+## Brewing
+
+[Brewing](/account/brewing) is what Brew now offers and how stats count it.
+
+- **Doses and Ratios:** add or remove (the x) the doses and ratios offered on [Brew now](how-brew-now.md), up to 6 of each. Until you edit the list, ratios come from your own most common ones.
+- **Household size:** the number of people you share coffee with. Per-person stats divide your totals evenly by it.
+- **Default caffeine filter:** used when the Stats Caffeine filter is on Default.
+
+## Time and dates
+
+[Time and dates](/account/time) holds the **Brewing timezone** (where the day and hour lines fall in stats), the **Display timezone** (how update and upload times are shown) and the **Date format**.
+
+## Bean Conqueror
+
+[Bean Conqueror](/account/bean-conqueror) is where BQ meets your account.
+
+- **Brew data (zip):** [import your BQ brews](how-import-bq.md), and review data warnings.
+- **Bean matching:** [link BQ beans to your coffees](how-link-coffees.md).
+- **Flow data (automatic upload):** every account has its own upload key, so each person's BQ sends to their own account. See [Upload brew flow data from BQ](how-upload-flow.md).
+
+## Sign-in and security
+
+[Sign-in and security](/account/security) is where you change your password, connect Discord, set up or turn off an authenticator app, and sign out of signed-in devices (one at a time or **Sign out everywhere**).

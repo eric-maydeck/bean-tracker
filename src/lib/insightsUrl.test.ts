@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  withoutCostView,
   lowFirst,
   parseInsightsUrl, insightsParams, boardAvg, EXACT_PARAM, resetInsights, withDefaults, DEFAULTS, compareOptions, isCustom, keepCompare, customRange,
   BREW_FILTERS_ON, activeBrewFilters, wholeNote,
@@ -945,5 +946,14 @@ describe('low (Lowest first)', () => {
   it('ties keep the normal tie order', () => {
     const rows = [{ key: 'a', bags: 2, value: 9 }, { key: 'b', bags: 2, value: 5 }, { key: 'c', bags: 2, value: 5 }, { key: 'd', bags: 2, value: 5 }];
     expect(lowFirst('roasters', rows).map((r) => r.key)).toEqual(['b', 'c', 'd', 'a']);
+  });
+});
+
+describe('withoutCostView', () => {
+  it('falls tab=spend, spend/ppg ranks and the Spend chart params back to the defaults, keeping the rest', () => {
+    expect(withoutCostView({ tab: 'spend', spendView: 'ppg', spendSeries: 'all', rcSort: 'ppg', rcDir: 'asc', rcTop: '20', range: '3m' } as never)).toEqual({ range: '3m' });
+    expect(withoutCostView({ tab: 'leaderboards', rank: 'spend' })).toEqual({ tab: 'leaderboards' });
+    expect(withoutCostView({ rank: 'ppg' })).toEqual({});
+    expect(withoutCostView({ tab: 'records', rank: 'brews' })).toEqual({ tab: 'records', rank: 'brews' });
   });
 });

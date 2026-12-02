@@ -135,6 +135,12 @@ export const withoutStalePlans = <S extends { filters: Filter[] }>(s: S, plans: 
     ? { ...s, filters: s.filters.filter((f) => !(f.mode === 'plan' && typeof f.value === 'number' && !plans.some((p) => p.id === f.value))) }
     : s;
 
+// While backlog costs are hidden, a cost sort or cost filter in a URL or remembered view falls back to the default.
+export const withoutCostView = <S extends { filters: Filter[]; sort?: { key: string } }>(s: S, hide: boolean): S =>
+  hide && (s.sort?.key === 'cost_per_gram' || s.filters.some((f) => f.column === 'cost_per_gram'))
+    ? { ...s, sort: s.sort?.key === 'cost_per_gram' ? undefined : s.sort, filters: s.filters.filter((f) => f.column !== 'cost_per_gram') }
+    : s;
+
 export type Op = '>' | '>=' | '=' | '<=' | '<' | 'between';
 export const OPS: readonly Op[] = ['>', '>=', '=', '<=', '<', 'between'];
 export const OP_LABELS: Record<Op, string> = { '>': '>', '>=': '≥', '=': '=', '<=': '≤', '<': '<', between: 'between' };

@@ -14,6 +14,7 @@ export type Account = {
   totpSecret: string | null;
   totpLastStep: number | null;
   uploadKeyHash: string | null;
+  helpUntil: number | null;
   visibility: 'public' | 'private';
   publicSections: string;
 };
@@ -95,12 +96,16 @@ const toAccount = (r: Row | undefined): Account | null =>
     totpSecret: r.totp_secret as string | null,
     totpLastStep: r.totp_last_step as number | null,
     uploadKeyHash: r.upload_key_hash as string | null,
+    helpUntil: r.help_until as number | null,
     visibility: r.visibility as Account['visibility'],
     publicSections: r.public_sections as string
   } : null;
 
 export const getAccount = (db: DatabaseSync, id: number) =>
   toAccount(db.prepare(`SELECT * FROM accounts WHERE id = ?`).get(id) as Row | undefined);
+/** When the account was created (epoch ms). */
+export const accountCreatedAt = (db: DatabaseSync, id: number): number =>
+  (db.prepare(`SELECT created_at FROM accounts WHERE id = ?`).get(id) as { created_at: number }).created_at;
 export const findByUsername = (db: DatabaseSync, name: string) =>
   toAccount(db.prepare(`SELECT * FROM accounts WHERE username = ?`).get(name.toLowerCase()) as Row | undefined);
 /** The account with this username, or the one that renamed away from it (old links and Bean Conqueror keep working). */
@@ -128,7 +133,7 @@ export function createAccount(
 
 const COLUMNS = {
   displayName: 'display_name', discordId: 'discord_id', passwordHash: 'password_hash', totpSecret: 'totp_secret',
-  totpLastStep: 'totp_last_step', uploadKeyHash: 'upload_key_hash', role: 'role', status: 'status'
+  totpLastStep: 'totp_last_step', uploadKeyHash: 'upload_key_hash', role: 'role', status: 'status', helpUntil: 'help_until'
 } as const;
 
 export function updateAccount(db: DatabaseSync, id: number, patch: Partial<Pick<Account, keyof typeof COLUMNS>>): void {

@@ -89,7 +89,7 @@ interface Seed {
 // Seeded open coffees with a linked bean, and their bag text (checkLayout rule 6
 // asserts each stays on one line).
 // A stubbed successful Bean Conqueror import (layout states never write).
-const stubImport = (page: Page) => page.route('**/account?/importBeanConqueror', (route) => route.fulfill({ json: {
+const stubImport = (page: Page) => page.route('**/account/bean-conqueror?/importBeanConqueror', (route) => route.fulfill({ json: {
   type: 'success', status: 200,
   data: stringify({ success: true, changes: {
     beans: { new: 0, updated: 0 }, brews: { new: 0, updated: 0 }, waters: { new: 1, updated: 0 },
@@ -2994,7 +2994,7 @@ export const STATES: State[] = [
       await expect(dose.first()).toBeVisible();
       await page.locator('.rows .tiplabel', { hasText: 'Dose' }).click();
       await expect(page.locator('.bn-tip')).toContainText('change your usual doses and ratios on the Account page');
-      await expect(page.locator('.bn-tip').getByRole('link')).toHaveAttribute('href', u('/account#brew-now'));
+      await expect(page.locator('.bn-tip').getByRole('link')).toHaveAttribute('href', u('/account/brewing'));
       await page.keyboard.press('Escape');
       await dose.last().click();
       await expect(page).toHaveURL(/dose=/);
@@ -3004,7 +3004,7 @@ export const STATES: State[] = [
     act: async (page) => {
       await page.locator('.rows .tiplabel', { hasText: 'Dose' }).click();
       await page.locator('.bn-tip').getByRole('link', { name: 'Open Account' }).click();
-      await expect(page).toHaveURL(/\/account#brew-now$/);
+      await expect(page).toHaveURL(/\/account\/brewing$/);
     } },
   { name: 'brew-now-heading-links', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.brew}/brew#last-brews`),
     act: async (page) => {
@@ -3678,11 +3678,11 @@ export const STATES: State[] = [
   {
     // The triage list sits in the Bean Conqueror panel under the upload; the import result links to it.
     name: 'account-not-tracked',
-    path: () => u('/account?untracked=all'),
+    path: () => u('/account/bean-conqueror?untracked=all'),
     act: async (page) => {
       const h = page.getByRole('heading', { name: /^Not yet tracked \(\d+\)$/ });
       await expect(h).toHaveAttribute('id', 'not-tracked');
-      await expect(h.locator('xpath=ancestor::section[1]').getByRole('heading', { level: 2 })).toHaveText('Bean Conqueror');
+      await expect(h.locator('xpath=ancestor::section[1]').getByRole('heading', { level: 2 })).toHaveText('Bean matching');
       await expect(page.locator('.triage-row').filter({ hasText: 'Mountain Water' })).toContainText('Unknown roaster · No roast date');
       const row = page.locator('.triage-row').filter({ hasText: 'Kenya Kiambu' }).first();
       for (const name of ['Create', 'Link', 'Dismiss']) await expect(row.getByRole('button', { name, exact: true })).toBeVisible();
@@ -3694,7 +3694,7 @@ export const STATES: State[] = [
   },
   {
     // Capped at 3 rows; "Show N more" opens the rest (?untracked=all) and "Show fewer" goes back, button in the same place.
-    name: 'account-not-tracked-open', path: () => u('/account'),
+    name: 'account-not-tracked-open', path: () => u('/account/bean-conqueror'),
     act: async (page) => {
       const rows = page.locator('.triage-row');
       await expect(rows).toHaveCount(3);
@@ -3715,7 +3715,7 @@ export const STATES: State[] = [
   },
   {
     // Deep link with the list open: every row shows; layout only (no column-ratio check).
-    name: 'account-not-tracked-all', path: () => u('/account?untracked=all'),
+    name: 'account-not-tracked-all', path: () => u('/account/bean-conqueror?untracked=all'),
     act: async (page) => {
       await expect(page.locator('.triage-row')).toHaveCount(5);
       await expect(page.getByRole('button', { name: 'Show fewer' })).toBeVisible();
@@ -3725,7 +3725,7 @@ export const STATES: State[] = [
   {
     // Create opens the same CoffeeForm modal, prefilled from the bean; Cancel closes it without saving.
     name: 'account-not-tracked-create', viewports: 'two',
-    path: () => u('/account'),
+    path: () => u('/account/bean-conqueror'),
     act: async (page) => {
       const row = page.locator('.triage-row').filter({ hasText: 'Rwanda Gitega' }).first();
       await row.getByRole('button', { name: 'Create', exact: true }).click();
@@ -3739,7 +3739,7 @@ export const STATES: State[] = [
   },
   {
     // Data warnings: collapsed above the triage list in the Bean Conqueror panel; opening lists the suspect brews (the seed's grinder brews have no setting).
-    name: 'account-data-warnings', viewports: 'two', path: () => u('/account'),
+    name: 'account-data-warnings', viewports: 'two', path: () => u('/account/bean-conqueror'),
     act: async (page) => {
       const summary = page.locator('.warnings > summary');
       await expect(summary).toHaveText(/^Data warnings \(\d+\)$/);
@@ -3765,9 +3765,9 @@ export const STATES: State[] = [
   {
     // A failed Link shows its message in the open picker, not (only) at the top of the panel.
     name: 'account-not-tracked-link-error', viewports: 'two',
-    path: () => u('/account?untracked=all'),
+    path: () => u('/account/bean-conqueror?untracked=all'),
     act: async (page) => {
-      await page.route('**/account?/linkBeanConqueror', (route) =>
+      await page.route('**/account/bean-conqueror?/linkBeanConqueror', (route) =>
         route.fulfill({ json: { type: 'failure', status: 400, data: '[{"error":1},"Stubbed is already linked"]' } }));
       await showPicker(page, 'Kenya Kiambu');
       await page.getByRole('button', { name: /^Coffee to link/ }).click();
@@ -3782,7 +3782,7 @@ export const STATES: State[] = [
     // Closed, after a keyboard pick (nothing is submitted): ↓ + Enter takes the
     // second twin; Esc closes without changing it. Focus returns to the button.
     name: 'account-not-tracked-link-picker', viewports: 'two',
-    path: () => u('/account?untracked=all'),
+    path: () => u('/account/bean-conqueror?untracked=all'),
     act: async (page) => {
       await openPicker(page, 'Kenya Kiambu');
       const button = page.getByRole('button', { name: /^Coffee to link/ });
@@ -3800,7 +3800,7 @@ export const STATES: State[] = [
   },
   {
     name: 'account-not-tracked-link-picker-open',
-    path: () => u('/account?untracked=all'),
+    path: () => u('/account/bean-conqueror?untracked=all'),
     act: async (page) => {
       await openPicker(page, 'Kenya Kiambu');
       const top = page.getByRole('group', { name: 'Top match' }).getByRole('option');
@@ -3811,7 +3811,7 @@ export const STATES: State[] = [
   },
   {
     name: 'account-not-tracked-link-picker-search', viewports: 'two',
-    path: () => u('/account?untracked=all'),
+    path: () => u('/account/bean-conqueror?untracked=all'),
     act: async (page) => {
       await openPicker(page, 'Kenya Kiambu');
       await page.getByRole('searchbox', { name: 'Search coffees' }).fill('ethiopia');
@@ -3821,7 +3821,7 @@ export const STATES: State[] = [
   },
   {
     name: 'account-not-tracked-link-picker-long',
-    path: () => u('/account'),
+    path: () => u('/account/bean-conqueror'),
     act: (page, s) => openPicker(page, s.names.long.slice(0, 20))
   },
   {
@@ -3855,17 +3855,18 @@ export const STATES: State[] = [
       await expect(tip).toBeHidden();
       await trigger.click();
       await link.click();
-      await expect(page).toHaveURL(/\/account#household$/);
+      await expect(page).toHaveURL(/\/account\/brewing#household$/);
     }
   },
   {
-    // Time panel on Account: three selects (Browser time first for Display; example renderings for Date format), each with
+    // Time and dates subpage: three selects (Browser time first for Display; example renderings for Date format), each with
     // its one-line hint; a change toasts with Undo (stubbed: layout states never save, the real saves are in save.spec.ts).
     name: 'account-time', viewports: 'two',
-    path: () => u('/account'),
+    path: () => u('/account/time'),
     act: async (page) => {
-      const panel = page.locator('[data-section="time"]');
-      await expect(panel.getByRole('heading', { name: 'Time' })).toBeVisible();
+      const panel = page.locator('.acct');
+      await expect(page.getByRole('heading', { name: 'Time and dates', level: 1 })).toBeVisible();
+      await expect(panel.getByRole('heading', { name: 'Time zones' })).toBeVisible();
       expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe('SELECT');
       const brewing = panel.getByLabel('Brewing timezone'), display = panel.getByLabel('Display timezone'), format = panel.getByLabel('Date format');
       await expect(panel).toContainText('Where day and hour lines are drawn in your stats');
@@ -3876,17 +3877,17 @@ export const STATES: State[] = [
       await expect(brewing.locator('option[value="America/Denver"]')).toHaveCount(1);
       await expect(brewing.locator('option[value="browser"]')).toHaveCount(0);
       await expect(format.locator('option')).toHaveText(['2026-10-22 8:05:23 PM', '2026-10-22 20:05:23', '10/22/2026, 8:05:23 PM', '22/10/2026 20:05:23']);
-      // Selects stay inside the viewport and their panel, at every width (360 included).
+      // Selects stay inside the viewport and their card, at every width (360 included).
       const vw = page.viewportSize()!.width;
-      const panelBox = (await panel.boundingBox())!;
       for (const sel of [brewing, display, format]) {
         const b = (await sel.boundingBox())!;
+        const cardBox = (await sel.locator('xpath=ancestor::section[1]').boundingBox())!;
         expect(b.x + b.width, 'select inside viewport').toBeLessThanOrEqual(vw);
-        expect(b.x + b.width, 'select inside panel').toBeLessThanOrEqual(panelBox.x + panelBox.width + 1);
+        expect(b.x + b.width, 'select inside card').toBeLessThanOrEqual(cardBox.x + cardBox.width + 1);
       }
-      const before = await Promise.all([brewing, display, format].map(async (sel) => { const b = (await sel.boundingBox())!; return [b.x, b.y, b.width, b.height].map(Math.round); }));
-      await page.route('**/account?/setDisplayZone', (route) => route.fulfill({ json: { type: 'success', status: 200, data: stringify({ settingSaved: true }) } }));
-      await page.route('**/account?/setDateFormat', (route) => route.fulfill({ json: { type: 'failure', status: 400, data: stringify({ settingError: 'x', setting: 'dateFormat' }) } }));
+      const before = await Promise.all([brewing, display].map(async (sel) => { const b = (await sel.boundingBox())!; return [b.x, b.y, b.width, b.height].map(Math.round); }));
+      await page.route('**/account/time?/setDisplayZone', (route) => route.fulfill({ json: { type: 'success', status: 200, data: stringify({ settingSaved: true }) } }));
+      await page.route('**/account/time?/setDateFormat', (route) => route.fulfill({ json: { type: 'failure', status: 400, data: stringify({ settingError: 'x', setting: 'dateFormat' }) } }));
       await display.selectOption('Asia/Tokyo');
       const toast = page.getByRole('status').filter({ hasText: 'Display timezone set to Asia/Tokyo.' });
       await expect(toast).toBeVisible();
@@ -3894,24 +3895,23 @@ export const STATES: State[] = [
       await expect(page.getByRole('status').filter({ hasText: 'Undone.' })).toBeVisible();
       await format.selectOption('eu');
       await expect(panel.getByRole('alert')).toHaveText('Could not save date format.');
-      // The error is the only thing that moved (it sits under its own select).
       const after = await Promise.all([brewing, display].map(async (sel) => { const b = (await sel.boundingBox())!; return [b.x, b.y, b.width, b.height].map(Math.round); }));
-      expect(after, 'controls above keep size and position').toEqual(before.slice(0, 2));
+      expect(after, 'controls above keep size and position').toEqual(before);
     }
   },
   {
-    // Household panel on Account: save toasts with Undo (and restores); a bad size shows its error in the panel.
+    // Household size on the Brewing subpage: save toasts with Undo (and restores); a bad size shows its error in the card.
     // Stubbed (layout states never save; the real save is in save.spec.ts).
     name: 'account-household', viewports: 'two',
-    path: () => u('/account'),
+    path: () => u('/account/brewing'),
     act: async (page) => {
-      await page.route('**/account?/updateHouseholdSize', async (route) => {
+      await page.route('**/account/brewing?/updateHouseholdSize', async (route) => {
         const bad = /householdSize(?:=|"\r\n\r\n)21(?:&|\r|$)/.test(route.request().postData() ?? '');
         await route.fulfill({ json: bad
           ? { type: 'failure', status: 400, data: stringify({ error: 'Household size must be a whole number from 1 to 20' }) }
           : { type: 'success', status: 200, data: stringify({ success: true }) } });
       });
-      const panel = page.locator('[data-section="household"]');
+      const panel = page.locator('#household');
       const input = panel.getByLabel('Household size');
       await expect(input).toHaveValue('2');
       expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe('INPUT');
@@ -3926,7 +3926,6 @@ export const STATES: State[] = [
       await input.evaluate((el: HTMLInputElement) => el.removeAttribute('max'));
       await panel.getByRole('button', { name: 'Save' }).click();
       await expect(panel.getByRole('alert')).toHaveText('Household size must be a whole number from 1 to 20');
-      // The panel is no shorter than its content needs and sits inside the viewport at every width.
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       for (const theme of ['dark', 'light']) {
         await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
@@ -3935,15 +3934,15 @@ export const STATES: State[] = [
     }
   },
   {
-    // Every fixed header on Account links to itself; a load on #stats-settings lands it at the top.
-    name: 'account-heading-links', viewports: 'two', path: () => u('/account#stats-settings'),
+    // The Not yet tracked heading links to itself; a load on #not-tracked lands it at the top.
+    name: 'account-heading-links', viewports: 'two', path: () => u('/account/bean-conqueror#not-tracked'),
     act: async (page) => {
-      await expectHeadingLinks(page, ['bean-conqueror', 'brew-data', 'flow-data', 'not-tracked', 'household', 'visibility', 'recipes', 'brew-now', 'doses', 'ratios', 'time', 'stats-settings'], 'stats-settings');
+      await expectHeadingLinks(page, ['not-tracked'], 'not-tracked');
     }
   },
   {
     // The untracked show-all toggle on a #hash URL keeps the hash and scrolls exactly as it does without one.
-    name: 'account-untracked-hash-kept', viewports: 'two', path: () => u('/account#household'),
+    name: 'account-untracked-hash-kept', viewports: 'two', path: () => u('/account/bean-conqueror#flow-data'),
     act: async (page) => {
       const more = page.getByRole('button', { name: /^Show \d+ more$/ });
       const scrollTo = async (y: number) => {
@@ -3954,27 +3953,86 @@ export const STATES: State[] = [
           return dy;
         }, { message: 'scrolled back to the start' }).toBe(0);
       };
-      await gotoReady(page, u('/account'));
+      await gotoReady(page, u('/account/bean-conqueror'));
       await more.scrollIntoViewIfNeeded();
       const start = await page.evaluate(() => scrollY);
       await more.click();
       await expect(page).toHaveURL(/untracked=all/);
       await expect(page.locator('.triage-row')).toHaveCount(5);
       const plain = await page.evaluate(() => scrollY);
-      await gotoReady(page, u('/account#household'));
+      await gotoReady(page, u('/account/bean-conqueror#flow-data'));
       await scrollTo(start);
       await more.click();
-      await expect(page).toHaveURL(/\?untracked=all#household$/);
+      await expect(page).toHaveURL(/\?untracked=all#flow-data$/);
       await expect(page.locator('.triage-row')).toHaveCount(5);
       expect(Math.abs((await page.evaluate(() => scrollY)) - plain)).toBeLessThanOrEqual(2);
     }
   },
   {
-    name: 'account',
-    path: () => u('/account'),
+    // The overview: a tile per subpage (3 across, 2 on phones; rules 28, 44, 55), the whole tile a link under the account's own url.
+    name: 'account-overview', path: () => u('/account'),
+    act: async (page) => {
+      for (const [label, path] of [['Profile', 'profile'], ['Privacy', 'privacy'], ['Sign-in and security', 'security'], ['Time and dates', 'time'], ['Brewing', 'brewing'], ['Bean Conqueror', 'bean-conqueror']])
+        await expect(page.locator('main .acct-tile', { hasText: label })).toHaveAttribute('href', u(`/account/${path}`));
+      await expect(page.locator('.acct-tiles').getByText('@')).toHaveCount(0);
+      await expectGridRowsFull(page, '.acct-tiles');
+      const tiles = page.locator('.acct-tile');
+      const boxes = await tiles.evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { top: Math.round(r.top), w: r.width, h: r.height, cap: e.querySelector('.cap-block')!.getBoundingClientRect().top }; }));
+      expect(new Set(boxes.map((b) => b.w.toFixed(0))).size, 'one tile width').toBe(1);
+      expect(new Set(boxes.map((b) => b.h.toFixed(0))).size, 'one tile height').toBe(1);
+      for (const top of new Set(boxes.map((b) => b.top))) {
+        const row = boxes.filter((b) => b.top === top).map((b) => b.cap);
+        expect(Math.max(...row) - Math.min(...row), 'first caption lines level across a row').toBeLessThanOrEqual(1);
+      }
+      expect(new Set(boxes.map((b) => b.top)).size, 'six tiles: 2 rows of 3, or 3 of 2').toBe((await page.viewportSize())!.width > 640 ? 2 : 3);
+      await expectNoEdgeDelimiters(page);
+      await checkLayout(page);
+    }
+  },
+  {
+    // The Account panel in the site menu: Overview and the six subpages, the current one marked; drilling does not navigate.
+    name: 'account-menu-panel', path: () => u('/coffees'),
+    act: async (page) => {
+      const phone = isPhone(page);
+      if (phone) await page.locator('nav.phone-bar button.phone-menu').click();
+      const root = phone ? page.locator('dialog.nav-drawer') : page.locator('nav.site-sidebar');
+      const url = page.url();
+      await root.locator('.nav-foot button[data-drill="account"]').click();
+      expect(page.url(), 'drilling does not navigate').toBe(url);
+      const panel = root.locator('.nav-panel[data-panel="account"]');
+      await expect(panel).toBeVisible();
+      expect((await panel.locator('a.nav-row').allTextContents()).map((t) => t.trim())).toEqual(['Overview', 'Profile', 'Privacy', 'Sign-in and security', 'Time and dates', 'Brewing', 'Bean Conqueror']);
+      await panel.getByRole('link', { name: 'Privacy', exact: true }).click();
+      await expect(page).toHaveURL(/\/account\/privacy$/);
+      if (phone) await page.locator('nav.phone-bar button.phone-menu').click();
+      await expect(panel).toBeVisible();
+      await expect(panel.getByRole('link', { name: 'Privacy', exact: true })).toHaveAttribute('aria-current', 'page');
+      await expect(panel.locator('[aria-current]')).toHaveCount(1);
+      await expect(root.locator('.nav-foot button[data-drill="account"]')).toHaveClass(/contains-current/);
+      await root.locator('button.nav-back').click();
+      await expect(root.locator('.nav-panel[data-panel="main"]')).toBeVisible();
+      await expect(panel).toBeHidden();
+    }
+  },
+  {
+    // Bean Conqueror subpage: the flow-upload steps name this account and the URL it was reached on.
+    name: 'account-bean-conqueror', path: () => u('/account/bean-conqueror'),
     act: async (page) => {
       await expect(page.getByText('Flow data for 25 of 25 brews')).toBeVisible();
-      await expect(page.getByRole('link', { name: 'Open recipes' })).toHaveAttribute('href', u('/recipes'));
+      await expect(page.getByText('1 brew not on the site yet: import the Bean Conqueror .zip above to add it and its coffee')).toBeVisible();
+      await expect(page.getByRole('listitem').filter({ hasText: 'custom server' }).locator('code')).toHaveText(new URL('/', page.url()).href);
+      await expect(page.getByText('Username: tester. Password: your upload key (below).')).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      for (const theme of ['dark', 'light']) {
+        await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
+        await checkLayout(page);
+      }
+    }
+  },
+  {
+    // Brewing subpage: dose/ratio lists as rows in cards, water columns lined up, the ✕ at the far right, removal asks first.
+    name: 'account-brewing', path: () => u('/account/brewing'),
+    act: async (page) => {
       // Brew now lists: no mutation here (every viewport shares one DB); add/remove are covered in page.server.test.ts.
       const rows = page.locator('.bn-list').first().locator('li');
       await expect(rows.first().locator('.bn-cell').first()).toContainText(/1:\d+(\.\d)?\s*\d+g/);
@@ -3997,10 +4055,55 @@ export const STATES: State[] = [
       await expect(dlg.getByLabel("Don't ask again")).not.toBeChecked();
       await dlg.getByRole('button', { name: 'Cancel' }).click();
       await expect(dlg).toHaveCount(0);
+      await expect(page.getByLabel('Default caffeine filter')).toHaveValue('caffeinated');
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-      await expect(page.getByText('1 brew not on the site yet: import the Bean Conqueror .zip above to add it and its coffee')).toBeVisible();
-      await expect(page.getByRole('listitem').filter({ hasText: 'custom server' }).locator('code')).toHaveText(new URL('/', page.url()).href);
-      await expect(page.getByText('Username: tester. Password: your upload key (below).')).toBeVisible();
+    }
+  },
+  // The other subpages: read-only layout checks at every viewport, both themes.
+  ...(['profile', 'privacy', 'security'] as const).map((sub) => ({
+    name: `account-${sub}`, path: () => u(`/account/${sub}`),
+    act: async (page: Page) => {
+      await expect(page.locator('main h1')).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      for (const theme of ['dark', 'light']) {
+        await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
+        await checkLayout(page);
+      }
+    }
+  })),
+  {
+    // Privacy: a child section switch is disabled (and stays on) until Public page is on; flipping it is local until Save.
+    name: 'account-privacy-switches', viewports: 'two', path: () => u('/account/privacy'),
+    act: async (page) => {
+      const pub = page.getByRole('switch', { name: 'Public page', exact: true });
+      const stats = page.getByRole('switch', { name: 'Stats', exact: true });
+      const was = await pub.isChecked();
+      await pub.setChecked(false, { force: true });
+      await expect(stats).toBeDisabled();
+      await pub.setChecked(true, { force: true });
+      await expect(stats).toBeEnabled();
+      const box = (await stats.locator('xpath=..').boundingBox())!;
+      expect(Math.min(box.width, box.height), 'switch tap target').toBeGreaterThanOrEqual(43.99);
+      await pub.setChecked(was, { force: true });
+    }
+  },
+  {
+    // Privacy Costs and Help cards: children are disabled until the parent is on; Save waits for a change; the length select follows the Help switch.
+    name: 'account-privacy-costs-help', viewports: 'all' as const, path: () => u('/account/privacy'),
+    act: async (page: Page) => {
+      const sw = (name: string) => page.getByRole('switch', { name, exact: true });
+      const help = page.locator('#help');
+      await expect(page.locator('form:has(#costs) .form-actions').getByRole('button', { name: 'Save' })).toBeDisabled();
+      await expect(sw('Hide costs in stats')).toBeDisabled();
+      await sw('Hide cost data').setChecked(true, { force: true });
+      await expect(sw('Hide costs in stats')).toBeEnabled();
+      await expect(sw('Hide costs in backlog and subscriptions')).toBeEnabled();
+      await expect(page.locator('form:has(#costs) .form-actions').getByRole('button', { name: 'Save' })).toBeEnabled();
+      await sw('Let an admin help').evaluate((e) => e.scrollIntoView({ block: 'center' })); // clear of the phone bottom bar
+      await sw('Let an admin help').setChecked(true, { force: true });
+      await expect(page.getByLabel('For how long')).toBeEnabled();
+      await expect(help).toContainText('Admins can open your account');
+      await expect(page.getByText("The site owner can always help, and you'll see a note here when they do.")).toBeVisible();
     }
   },
   ...(() => {
@@ -4841,13 +4944,13 @@ export const STATES: State[] = [
   },
   // Clock times (footer, Account) show in the display zone: "browser time" renders UTC on a first visit (no tz cookie), then
   // the browser's zone after mount, with a clean console (no hydration warning).
-  { name: 'display-zone-stamps', path: () => u('/account'),
+  { name: 'display-zone-stamps', path: () => u('/account/bean-conqueror'),
     act: async (page) => {
       const bad: string[] = [];
       page.on('console', (m) => { if (['warning', 'error'].includes(m.type())) bad.push(m.text()); });
       page.on('pageerror', (e) => bad.push(String(e)));
       await page.context().clearCookies({ name: 'tz' });
-      await gotoReady(page, u('/account'));
+      await gotoReady(page, u('/account/bean-conqueror'));
       const foot = page.locator('.site-footer');
       await expect(foot).toContainText(/Last updated: \d{4}-\d\d-\d\d \d+:\d\d (AM|PM)/);
       await expect(page.getByText(/^Last updated: .*(AM|PM)/).first()).toBeVisible();
@@ -4969,34 +5072,9 @@ export const STATES: State[] = [
     }
   },
   {
-    // Wide screens: Bean Conqueror + Household left, Recipes + Brew now + Time + Stats right; one column below 1100px. Checked in dark too.
-    name: 'account-columns', path: () => u('/account'),
-    act: async (page) => {
-      const secs = await page.locator('.acct section').evaluateAll((els) => els.map((e) => { const b = e.getBoundingClientRect(); return { x: b.x, right: b.right, y: b.y, bottom: b.bottom }; }));
-      expect(secs).toHaveLength(6); // left: Bean Conqueror, Household; right: Recipes, Brew now, Time, Stats (Visibility is full width above)
-      const [a, h, b, , , st] = secs, c = st;
-      if (page.viewportSize()!.width >= 1100) {
-        expect(b.x).toBeGreaterThan(a.right); // right column
-        expect(Math.abs(c.x - b.x)).toBeLessThan(2);
-        expect(Math.abs(h.x - a.x)).toBeLessThan(2);
-        expect(h.y).toBeGreaterThan(a.bottom);
-        expect(c.y).toBeGreaterThan(b.bottom);
-        expect(Math.abs(a.y - b.y)).toBeLessThan(2);
-        const left = h.bottom - a.y, right = c.bottom - b.y;
-        expect(Math.min(left, right) / Math.max(left, right), 'columns end together').toBeGreaterThanOrEqual(0.6);
-      } else {
-        expect(Math.abs(b.x - a.x)).toBeLessThan(2); // single column
-        expect(b.y).toBeGreaterThanOrEqual(a.bottom);
-      }
-      await page.evaluate(() => (document.documentElement.dataset.theme = 'dark'));
-      await checkLayout(page);
-      await page.evaluate(() => (document.documentElement.dataset.theme = 'light'));
-    }
-  },
-  {
     // Over the 20 MB body limit: stopped in the browser, with the reason.
     name: 'account-zip-too-big',
-    path: () => u('/account'),
+    path: () => u('/account/bean-conqueror'),
     act: async (page) => {
       const input = page.locator('input[name="file"]');
       await input.setInputFiles({ name: 'Beanconqueror.zip', mimeType: 'application/zip', buffer: Buffer.alloc(21 * 1024 * 1024) });
@@ -5017,7 +5095,7 @@ export const STATES: State[] = [
   {
     // Upload control: a roomy tonal "Choose export" + a disabled Import until a file is picked; no horizontal overflow.
     name: 'account-upload-empty',
-    path: () => u('/account'),
+    path: () => u('/account/bean-conqueror'),
     act: async (page) => {
       const choose = page.locator('.bq-choose');
       const go = page.getByRole('button', { name: 'Import', exact: true });
@@ -5029,7 +5107,7 @@ export const STATES: State[] = [
   },
   {
     name: 'account-upload-picked',
-    path: () => u('/account'),
+    path: () => u('/account/bean-conqueror'),
     act: async (page) => {
       const go = page.getByRole('button', { name: 'Import', exact: true });
       const before = (await go.boundingBox())!;
@@ -5055,7 +5133,7 @@ export const STATES: State[] = [
   {
     // A file the server rejects: the error shows, the picked name stays and Import is enabled for a retry.
     name: 'account-upload-error-retry', viewports: 'two',
-    path: () => u('/account'),
+    path: () => u('/account/bean-conqueror'),
     act: async (page) => {
       await page.locator('input[name="file"]').setInputFiles({ name: 'broken.zip', mimeType: 'application/zip', buffer: Buffer.from('not a zip') });
       const go = page.getByRole('button', { name: 'Import', exact: true });
@@ -5068,7 +5146,7 @@ export const STATES: State[] = [
   {
     // The summary names what changed and links to the stats and the untracked list. Stubbed (layout states never import).
     name: 'account-upload-summary', viewports: 'two',
-    path: () => u('/account'),
+    path: () => u('/account/bean-conqueror'),
     act: async (page) => {
       await stubImport(page);
       await page.locator('input[name="file"]').setInputFiles('tests/ui/fixtures/bq-tiny.zip');
@@ -5089,7 +5167,7 @@ export const STATES: State[] = [
     // After the over-20 MB message, the next (good) file imports on the first try (user, 2026-11-04: the form reset).
     // The import itself is stubbed; the real round-trip is in save.spec.ts.
     name: 'account-upload-after-too-big', viewports: 'two',
-    path: () => u('/account'),
+    path: () => u('/account/bean-conqueror'),
     act: async (page) => {
       await stubImport(page);
       // Real picker round-trips with an on-disk sparse file (not committed): the way a phone picks.
@@ -5113,7 +5191,7 @@ export const STATES: State[] = [
   {
     // Add then remove a dose (a different one per viewport: both run against one DB): each shows a status toast.
     name: 'account-toasts', viewports: 'two',
-    path: () => u('/account'),
+    path: () => u('/account/brewing'),
     act: async (page) => {
       const dose = isPhone(page) ? '31' : '32';
       // The Undo tap target is at least 44 px on phones (rule 4).
@@ -5142,14 +5220,15 @@ export const STATES: State[] = [
     }
   },
   {
-    // Desktop: the sidebar footer link; phone: the Menu drawer's (the bar has no Account slot). Each lands on /account.
+    // Desktop: the sidebar footer's Account row drills into its panel; phone: the Menu drawer's (the bar has no Account slot). Overview lands on /account.
     name: 'account-nav', viewports: 'two',
     path: () => u('/coffees'),
     act: async (page) => {
-      if (isPhone(page)) {
-        await page.locator('nav.phone-bar button.phone-menu').click();
-        await page.locator('dialog.nav-drawer').getByRole('link', { name: 'Account' }).click();
-      } else await page.locator('nav.site-sidebar').getByRole('link', { name: 'Account' }).click();
+      const phone = isPhone(page);
+      if (phone) await page.locator('nav.phone-bar button.phone-menu').click();
+      const root = phone ? page.locator('dialog.nav-drawer') : page.locator('nav.site-sidebar');
+      await root.locator('button[data-drill="account"]').click();
+      await root.locator('.nav-panel[data-panel="account"]').getByRole('link', { name: 'Overview' }).click();
       await expect(page).toHaveURL(/\/account$/);
     }
   },
@@ -9732,9 +9811,11 @@ export const STATES: State[] = [
     act: async (page) => {
       // A Findings headline is 2 lines at most at any width, cut with an ellipsis (user, 2026-10-18).
       const over = await page.locator('.finding-grid .hl-caption .stat-label').evaluateAll((hs) => hs.flatMap((h) => {
+        // By height, not rect bottoms: a fallback-font glyph on a line has a different bottom and would count as a second line.
         const r = document.createRange();
         r.selectNodeContents(h);
-        const lines = new Set([...r.getClientRects()].filter((q) => q.width > 1 && q.bottom <= h.getBoundingClientRect().bottom + 1).map((q) => Math.round(q.bottom))).size;
+        const lh = parseFloat(getComputedStyle(h).lineHeight) || r.getClientRects()[0].height;
+        const lines = Math.round(h.clientHeight / lh);
         const clamp = +getComputedStyle(h).webkitLineClamp;
         return lines > 2 || clamp !== 2 ? [`${h.closest('.hl-card')!.id}: ${lines} lines, clamp ${clamp}`] : [];
       }));
@@ -14164,8 +14245,8 @@ test.describe('browser in Tokyo', () => {
   });
   const tokyoChecks = async (page: Page) => {
     await page.context().clearCookies({ name: 'tz' });
-    const html = await (await page.context().request.get(u('/account'))).text(); // the server's first render: UTC
-    const footer = html.slice(html.indexOf('class="site-footer"')); // /account has another 'Last updated' (import time) above it
+    const html = await (await page.context().request.get(u('/account/bean-conqueror'))).text(); // the server's first render: UTC
+    const footer = html.slice(html.indexOf('class="site-footer"')); // /account/bean-conqueror has another 'Last updated' (import time) above it
     const flat = footer.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
     const ssrIso = /<time datetime="([^"]+)">/.exec(footer.slice(footer.indexOf('Last updated')))![1];
     expect(html).toContain('UTC');
@@ -14314,7 +14395,7 @@ test.describe('signed out', () => {
   test('account-signed-out', async ({ page }) => {
     await page.goto(u('/account'));
     await expect(page).toHaveURL(/\/login\?redirectTo=%2Fusers%2Ftester%2Faccount/);
-    await expect(page.getByRole('link', { name: 'Account', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Account', exact: true })).toHaveCount(0);
   });
   test('coffees-list-brew-button-signed-out', async ({ page }) => {
     await gotoReady(page, u('/coffees?status=open&view=list'));

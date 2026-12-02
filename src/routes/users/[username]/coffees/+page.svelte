@@ -35,7 +35,7 @@
   import FilterBar from '#lib/components/FilterBar.svelte';
   import ShareButton from '#lib/components/ShareButton.svelte';
   import { currentParams } from '#lib/pageUrlState.ts';
-  import { applyFilters, COLUMNS, previewChip, isFrozen, withoutStalePlans, type ColumnKey } from '#lib/coffeeFilters.ts';
+  import { applyFilters, COLUMNS, previewChip, isFrozen, withoutStalePlans, withoutCostView, type ColumnKey } from '#lib/coffeeFilters.ts';
   import PreviewMeta from '#lib/components/PreviewMeta.svelte';
   import { coffeesPreview } from '#lib/linkPreview.ts';
   import {
@@ -91,7 +91,7 @@
   // history back to this page reports the URL it was first loaded with,
   // not the one we rewrote since -- reading that would put stale state
   // back in the URL.
-  let explicit = $state<CoffeeViewState>(withoutStalePlans(fromParams(currentParams(page.url), knownValues()), data.plans));
+  let explicit = $state<CoffeeViewState>(withoutCostView(withoutStalePlans(fromParams(currentParams(page.url), knownValues()), data.plans), data.hideCosts));
   // Writing the URL/storage waits until the remembered state has been read,
   // so a bare URL can't overwrite it with the empty initial state.
   let viewStateLoaded = $state(false);
@@ -387,9 +387,9 @@
   afterNavigate(({ shallow, type }) => {
     if (shallow && type === 'goto') return;
     widthView = defaultViewForWidth(window.innerWidth);
-    const fromUrl = withoutStalePlans(fromParams(currentParams(page.url), knownValues()), data.plans);
+    const fromUrl = withoutCostView(withoutStalePlans(fromParams(currentParams(page.url), knownValues()), data.plans), data.hideCosts);
     try {
-      const saved = withoutStalePlans(loadViewState(localStorage.getItem(VIEW_STORAGE_KEY), Date.now()), data.plans);
+      const saved = withoutCostView(withoutStalePlans(loadViewState(localStorage.getItem(VIEW_STORAGE_KEY), Date.now()), data.plans), data.hideCosts);
       explicit = isUntouched(fromUrl) ? saved : fromUrl;
       // A linked ?status=all keeps the remembered All-off restore.
       if (explicit.status?.[0] === 'all' && saved.prev) explicit.prev = saved.prev;
@@ -618,7 +618,7 @@
         value={sortKey}
         onchange={(e) => setSort(e.currentTarget.value as SortKey, sortDir)}
       >
-        {#each SORT_KEYS as k (k)}
+        {#each SORT_KEYS.filter((k) => !(data.hideCosts && k === 'cost_per_gram')) as k (k)}
           <option value={k}>{SORT_LABELS[k]}</option>
         {/each}
       </select>
@@ -679,7 +679,7 @@
 
 <div class="search-row coffees-search-row" class:editing={editAll}>
   <input class="search-input" placeholder="Search roaster, coffee, origin…" bind:value={explicit.query} />
-  <FilterBar bind:filters={explicit.filters} coffees={source} plans={data.plans} />
+  <FilterBar bind:filters={explicit.filters} coffees={source} plans={data.plans} hideCosts={data.hideCosts} />
   <button class="button button-secondary" type="button" onclick={refresh}>Refresh</button>
   <button class="button button-secondary" type="button" onclick={reset}>Reset</button>
   {#if data.canEdit}
@@ -789,8 +789,9 @@
                 <p class="text-muted">{coffee.processing}</p>
               {/if}
               <p class="text-muted">
+                {#if data.hideCosts}{coffee.amount_g != null ? formatBag(coffee.amount_g, coffee.grams_left) : 'Amount unknown'}{:else}
                 {#if coffee.cost_per_gram != null}<Usd n={coffee.cost_per_gram} suffix="/g" />{:else}Cost unknown{/if}
-                {coffee.amount_g != null ? ` · ${formatBag(coffee.amount_g, coffee.grams_left)}` : ''}
+                {coffee.amount_g != null ? ` · ${formatBag(coffee.amount_g, coffee.grams_left)}` : ''}{/if}
               </p>
               {#if coffee.roast_date}
                 <p class="text-muted">
@@ -847,8 +848,9 @@
             <p class="text-muted">{coffee.processing}</p>
           {/if}
           <p class="text-muted">
+            {#if data.hideCosts}{coffee.amount_g != null ? formatBag(coffee.amount_g, coffee.grams_left) : 'Amount unknown'}{:else}
             {coffee.cost_per_gram != null ? `${usd(coffee.cost_per_gram)}/g` : 'Cost unknown'}
-            {coffee.amount_g != null ? ` · ${formatBag(coffee.amount_g, coffee.grams_left)}` : ''}
+            {coffee.amount_g != null ? ` · ${formatBag(coffee.amount_g, coffee.grams_left)}` : ''}{/if}
           </p>
           {#if coffee.roast_date}
             <p class="text-muted">
@@ -930,9 +932,9 @@
                 <div><span class="eyebrow">Roast</span>{coffee.roast_level ?? '—'}</div>
                 <div><span class="eyebrow">Processing</span>{coffee.processing ?? '—'}</div>
                 <div>
-                  <span class="eyebrow">Cost/g · amount</span>
-                  {#if coffee.cost_per_gram != null}<Usd n={coffee.cost_per_gram} suffix="/g" />{:else}—{/if}{#if coffee.amount_g != null}
-                    · <span class="nowrap">{formatBag(coffee.amount_g, coffee.grams_left)}</span>{/if}
+                  <span class="eyebrow">{data.hideCosts ? 'Amount' : 'Cost/g · amount'}</span>
+                  {#if !data.hideCosts}{#if coffee.cost_per_gram != null}<Usd n={coffee.cost_per_gram} suffix="/g" />{:else}—{/if}{#if coffee.amount_g != null}
+                    · {/if}{/if}{#if coffee.amount_g != null}<span class="nowrap">{formatBag(coffee.amount_g, coffee.grams_left)}</span>{:else if data.hideCosts}—{/if}
                 </div>
                 <div>
                   <span class="eyebrow">Roasted</span>
@@ -1040,6 +1042,7 @@
               >
             </button>
           </th>
+          {#if !data.hideCosts}
           <th>
             <button class="sort-button" onclick={() => toggleSort('cost_per_gram')}>
               Cost/g
@@ -1048,6 +1051,7 @@
               >
             </button>
           </th>
+          {/if}
           <th>
             <button class="sort-button" onclick={() => toggleSort('amount_g')}>
               Amount
@@ -1111,7 +1115,7 @@
             </td>
             <td>{coffee.decaf ? 'Yes' : 'No'}</td>
             <td><span class="clamp2" use:labelTip={coffee.processing}>{coffee.processing ?? '—'}</span></td>
-            <td>{#if coffee.cost_per_gram != null}<Usd n={coffee.cost_per_gram} />{:else}—{/if}</td>
+            {#if !data.hideCosts}<td>{#if coffee.cost_per_gram != null}<Usd n={coffee.cost_per_gram} />{:else}—{/if}</td>{/if}
             <td class="nowrap">{coffee.amount_g != null ? formatBag(coffee.amount_g, coffee.grams_left) : '—'}</td>
             <td>
               {formatDate(coffee.roast_date ?? '—')}
@@ -1151,7 +1155,7 @@
           </tr>
           {#if canEdit(coffee.id) && openForms.has(coffee.id)}
             <tr>
-              <td colspan="14" class="row-form-cell">
+              <td colspan={data.hideCosts ? 13 : 14} class="row-form-cell">
                 <!-- Pinned to the visible width, so the form never scrolls sideways with the table. -->
                 <div class="row-form-pin">
                   {@render expandedForm(coffee)}
