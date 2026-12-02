@@ -3,6 +3,7 @@
   import { refreshTracked } from '#lib/urlState.ts';
   import { showToast } from '#lib/toast.svelte.ts';
   import { CONVERT_KEYS, KIND_LABEL, fieldsFor, isWebUrl, type GearKind } from '#lib/gear.ts';
+  import { BREWER_LABEL, BREWER_TYPES } from '#lib/insightsUrl.ts';
   import ImageSuggest from '#lib/components/ImageSuggest.svelte';
   import Icon from '#lib/components/Icon.svelte';
   import TipBody from '#lib/components/TipBody.svelte';
@@ -18,8 +19,16 @@
     trophy: Trophy; onclose: () => void; head: Snippet; photo: Snippet; top: Snippet<[Snippet]>; preview?: { src: string; fill?: string } | null;
   } = $props();
 
-  // Two to a row, in fieldsFor's order (the view screen uses the same order and pairs).
-  const fields = $derived(fieldsFor(trophy.kind, { adjustableSpeed: trophy.adjustableSpeed }));
+  // Two to a row. A brewer's fields follow the form's Brew type live (blank = the card's BQ type); hidden types' values stay in `values` and are saved unchanged.
+  // Brew type and Learn from similar gear? lead the type-specific fields, so the Brew type select keeps its cell when the set swaps.
+  const shown = (key: string, v: string | number) => (key === 'cost' && String(v).trim() !== '' && Number.isFinite(+v) ? (+v).toFixed(2) : String(v));
+  // svelte-ignore state_referenced_locally
+  let values = $state<Record<string, string | number | null>>(Object.fromEntries(Object.entries(trophy.values).map(([k, v]) => [k, shown(k, v)])));
+  const formType = $derived(BREWER_TYPES.find((x) => BREWER_LABEL[x] === values.brewType) ?? trophy.brewType ?? undefined);
+  const fields = $derived.by(() => {
+    const all = fieldsFor(trophy.kind, { adjustableSpeed: trophy.adjustableSpeed, brewType: formType });
+    return trophy.kind !== 'dripper' ? all : [...all.slice(0, 4), ...all.filter((f) => f.key === 'brewType' || f.key === 'ownData'), ...all.slice(4).filter((f) => f.key !== 'brewType' && f.key !== 'ownData')];
+  });
   // A tool card's Kind select is the first field, so the grid counts one more.
   const count = $derived(fields.length + (trophy.tool ? 1 : 0)), at = $derived(trophy.tool ? 1 : 0);
   const last = $derived(Math.ceil(count / 2)); // the last field row
@@ -27,9 +36,6 @@
   const act = $derived(count % 2 ? last : last + 1);
   // A number input binds a number (null when emptied), a text input or select a string.
   // Money shows cents ("24.00"); the unsaved-changes check compares numbers, so 24 and "24.00" agree.
-  const shown = (key: string, v: string | number) => (fields.find((f) => f.key === key)?.type === 'money' && String(v).trim() !== '' && Number.isFinite(+v) ? (+v).toFixed(2) : String(v));
-  // svelte-ignore state_referenced_locally
-  let values = $state<Record<string, string | number | null>>(Object.fromEntries(Object.entries(trophy.values).map(([k, v]) => [k, shown(k, v)])));
   // svelte-ignore state_referenced_locally
   let imageUrl = $state(trophy.imageUrl ?? '');
   // svelte-ignore state_referenced_locally
@@ -142,8 +148,7 @@
       <div class="form-field" style="--r:1;--c:2">
         <div class="label-row"><label for="gear-toolKind">Kind</label></div>
         <select id="gear-toolKind" bind:value={toolKind}>
-          <option value="filter">{KIND_LABEL.filter}</option>
-          <option value="accessory">{KIND_LABEL.accessory}</option>
+          {#each trophy.kindOptions as k (k)}<option value={k}>{KIND_LABEL[k]}</option>{/each}
         </select>
       </div>
     {/if}
@@ -188,7 +193,7 @@
     <div class="cell-buttons image-buttons" style="--r:{act};--c:1" data-button-row>
       <button class="button button-secondary" type="button" onclick={showPreview}>Preview</button>
       <ImageSuggest endpoint="{home}/api/gear/image-suggest" label="Suggest" siteLabel="Maker website" setSiteText="set maker site" disabled={saving}
-        body={() => ({ kind: trophy.kind, name: trophy.name, brand: String(values.brand ?? ''), model: String(values.model ?? ''), site: ok ? site : undefined })}
+        body={() => ({ kind: trophy.kind, brewType: trophy.kind === 'dripper' ? formType : undefined, name: trophy.name, brand: String(values.brand ?? ''), model: String(values.model ?? ''), site: ok ? site : undefined })}
         {matching} onpick={(c) => { imageUrl = c.image; showPreview(); }} />
       <button class="button button-danger button-ghost" type="button" aria-label="Discard image" onclick={() => { imageUrl = ''; previewSrc = null; }}>Discard</button>
     </div>

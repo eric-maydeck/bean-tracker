@@ -139,7 +139,7 @@ interface State {
 }
 
 // The gear edit form's grid (wide dialogs): Save/Cancel fill the cell after the last field, Preview/Discard share their row and
-// Image URL sits on the row above. Measured on the dripper's 10 fields (Size + Learn from similar gear? fill the last row, the buttons sit on the row below).
+// Image URL sits on the row above. Measured on the dripper's 11 fields (Brew type and Learn from similar gear? lead the brewer's own fields; Size is alone on the last row beside the buttons, Material and Flow share the Image URL row).
 async function expectEditAligned(page: Page) {
   const dlg = page.locator('dialog.trophy-dialog');
   const bx = async (l: Locator) => (await l.boundingBox())!;
@@ -150,10 +150,10 @@ async function expectEditAligned(page: Page) {
   const [prev, disc] = [await bx(dlg.getByRole('button', { name: 'Preview' })), await bx(dlg.getByRole('button', { name: 'Discard image' }))];
   expect(Math.abs(save.y - prev.y), 'Save top = Preview top').toBeLessThan(2);
   expect(Math.abs(cancel.y - prev.y)).toBeLessThan(2);
-  expect(save.y, 'buttons below the last field row').toBeGreaterThan(size.y + size.height);
+  expect(save.y, 'buttons below the Image URL row').toBeGreaterThan(mat.y + mat.height);
   const url = await bx(dlg.getByLabel('Image URL'));
-  expect(Math.abs(url.y - size.y), 'Image URL input top = Size input top').toBeLessThan(2);
-  expect(Math.abs((await bx(dlg.getByText('Image URL', { exact: true }))).y - (await bx(dlg.getByText('Size', { exact: true }).first())).y), 'labels level').toBeLessThan(2);
+  expect(Math.abs(url.y - mat.y), 'Image URL input top = Material input top').toBeLessThan(2);
+  expect(Math.abs((await bx(dlg.getByText('Image URL', { exact: true }))).y - (await bx(dlg.getByText('Material', { exact: true }).first())).y), 'labels level').toBeLessThan(2);
   expect(Math.abs(prev.x - url.x)).toBeLessThan(1.5);
   expect(Math.abs(disc.x + disc.width - (url.x + url.width))).toBeLessThan(1.5);
   // Compact: label to input ~4px, field to field ~10-12px, inputs at the site's normal height.
@@ -11491,7 +11491,7 @@ export const STATES: State[] = [
       await expect(page).not.toHaveURL(/card=/);
       await expect(dlg).toBeHidden();
       await page.locator('button.retired-toggle').click();
-      await expect(page).toHaveURL(/retired=dripper/);
+      await expect(page).toHaveURL(/retired=/);
       expect(loads).toEqual([]);
     } },
   // No card on the page stretches: with every shelf open, a lone retired card is as wide as an active one; the Show chips and the gear param are gone.
@@ -11522,14 +11522,14 @@ export const STATES: State[] = [
       await expect(toggle).toHaveAttribute('aria-expanded', 'false');
       await toggle.click();
       await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-      await expect(page).toHaveURL(/\/gear\?retired=dripper$/);
+      await expect(page).toHaveURL(/\/gear\?retired=[a-z-]+$/);
       // One section per kind in order, each with a count; its jump button scrolls to it.
       const panels = page.locator('section.chart-panel.kind-section');
-      await expect(panels).toHaveCount(4); // one panel per kind, the Jump to nav outside them all
+      await expect(panels).toHaveCount(10); // one panel per gear type that has cards, the Jump to nav outside them all
       await expect(page.locator('.chart-panel nav.board-jump')).toHaveCount(0);
       const heads = await panels.locator('> h2').allTextContents();
-      expect(heads.map((h) => h.replace(/\s*\d+$/, ''))).toEqual(['Brewers', 'Filters', 'Grinders', 'Accessories']);
-      await page.getByRole('navigation', { name: 'Jump to a section' }).getByRole('link', { name: 'Grinders' }).click();
+      expect(heads.map((h) => h.replace(/\s*\d+$/, ''))).toEqual(['Drippers', 'Filters', 'Machines', 'Brewers', 'Baskets', 'Portafilters', 'Tampers', 'Puck papers', 'Grinders', 'Accessories']);
+      await page.getByRole('navigation', { name: 'Jump to a section' }).getByRole('link', { name: 'Grinders', exact: true }).click();
       await expect(page).toHaveURL(/#gear-grinders$/);
       await expect(page.locator('#gear-grinders')).toBeInViewport();
     } },
@@ -11557,11 +11557,60 @@ export const STATES: State[] = [
       await expect(page.getByText('1 brew has two filters ticked')).toBeVisible();
       await expect(page.getByRole('link', { name: "check each tool's kind" })).toHaveAttribute('href', u('/gear?card=filter-abaca'));
     } },
+  // Espresso gear (#187): the machine and tool panels, the "sorted by guess" line, the Kind select's options and the brewer form's live Brew type.
+  { name: 'gear-espresso-panels', viewports: 'two', path: () => u('/gear'),
+    act: async (page) => {
+      for (const id of ['gear-machines', 'gear-baskets']) await expect(page.locator(`section[data-section="${id}"]`)).toBeVisible();
+      await expect(page.getByRole('navigation', { name: 'Jump to a section' }).getByRole('link', { name: 'Machines' })).toBeVisible();
+      await expect(page.locator('[data-section="gear-machines"] .trophy-card[data-key="dripper-harbor-twin"] .trophy-kind')).toHaveText('Machine · Espresso');
+      const line = page.locator('[data-section="gear-guessed"]');
+      await expect(line).toContainText('sorted by guess: check their kind');
+      await expect(line.getByRole('link', { name: 'Halo' })).toBeVisible();
+      expect((await line.boundingBox())!.height).toBeLessThan(120);
+      await line.getByRole('link', { name: 'Halo' }).click();
+      await expect(page).toHaveURL(/card=accessory-halo$/);
+      await expect(page.locator('dialog.trophy-dialog').getByRole('heading', { name: 'Halo' })).toBeVisible();
+    } },
+  { name: 'gear-basket-kind', viewports: 'two', path: () => u('/gear?card=basket-ims-18g'),
+    act: async (page) => {
+      const dlg = page.locator('dialog.trophy-dialog');
+      await expect(dlg.getByRole('heading', { name: 'IMS 18g' })).toBeVisible();
+      await dlg.locator('.trophy-top').getByRole('button', { name: 'Edit' }).click();
+      const kind = dlg.locator('form.gear-form').getByLabel('Kind', { exact: true });
+      await expect(kind).toHaveValue('basket');
+      await expect(kind.locator('option')).toHaveText(['Filter', 'Basket', 'Portafilter', 'Tamper', 'Puck screen', 'Puck paper', 'Accessory']);
+      await page.goto(u('/gear?card=filter-abaca'));
+      await dlg.locator('.trophy-top').getByRole('button', { name: 'Edit' }).click();
+      await expect(dlg.locator('form.gear-form').getByLabel('Kind', { exact: true }).locator('option')).toHaveText(['Filter', 'Accessory']);
+    } },
+  { name: 'gear-machine-form', viewports: 'two', path: () => u('/gear?card=dripper-harbor-twin'),
+    act: async (page) => {
+      const dlg = page.locator('dialog.trophy-dialog');
+      await expect(dlg.getByRole('heading', { name: 'Harbor Twin' })).toBeVisible();
+      await dlg.locator('.trophy-top').getByRole('button', { name: 'Edit' }).click();
+      const form = dlg.locator('form.gear-form');
+      await expect(form.getByLabel('Group size (mm)')).toBeVisible();
+      await expect(form.locator('datalist#gear-opts-groupSize option')).toHaveCount(5);
+      await form.getByLabel('Boiler size (mL)').fill('900');
+      const bt = form.getByLabel('Brew type', { exact: true });
+      // Relative to the form: the dialog is centered, so a shorter field set moves the whole sheet.
+      const rect = async () => { const [b, f] = [(await bt.boundingBox())!, (await form.boundingBox())!]; return [b.x - f.x, b.y - f.y, b.width, b.height].map((n) => Math.round(n)); };
+      const before = await rect();
+      await bt.selectOption('Pour-over');
+      await expect(form.getByLabel('Cone angle (°)')).toBeVisible();
+      await expect(form.getByLabel('Boiler size (mL)')).toHaveCount(0);
+      const mid = await rect();
+      expect(mid).toEqual(before);
+      await bt.selectOption('Espresso');
+      await expect(form.getByLabel('Boiler size (mL)')).toHaveValue('900');
+      const after = await rect();
+      expect(after).toEqual(before);
+    } },
   // Each kind header on Gear links to itself; the Jump to nav still lands its heading.
   { name: 'gear-heading-links', viewports: 'two', path: () => u('/gear#gear-grinders'),
     act: async (page) => {
       await expectHeadingLinks(page, ['gear-drippers', 'gear-filters', 'gear-grinders'], 'gear-grinders');
-      await page.getByRole('navigation', { name: 'Jump to a section' }).getByRole('link', { name: 'Filters' }).click();
+      await page.getByRole('navigation', { name: 'Jump to a section' }).getByRole('link', { name: 'Filters', exact: true }).click();
       await expect(page).toHaveURL(/#gear-filters$/);
       await expectAtTop(page, 'gear-filters');
     } },
@@ -11574,7 +11623,7 @@ export const STATES: State[] = [
       const go = panel.getByRole('link', { name: 'Open the Gear page →' });
       await expect(go).toHaveAttribute('href', u('/gear'));
       await expect(panel.locator('a:not(h2 a)')).toHaveCount(1); // the cards are tip anchors, not links (the heading's own link aside)
-      const blurb = panel.getByText('Browse your brewers, grinders and filters, and see or edit their details, on the Gear page.');
+      const blurb = panel.getByText('Browse your brewing devices, grinders and filters, and see or edit their details, on the Gear page.');
       const [bb, gb] = [(await blurb.boundingBox())!, (await go.boundingBox())!];
       expect(Math.abs(bb.y + bb.height / 2 - (gb.y + gb.height / 2)) < 40 || gb.y >= bb.y + bb.height - 1, 'the button is beside or under the blurb').toBe(true);
       const cards = panel.locator('.gear-card');

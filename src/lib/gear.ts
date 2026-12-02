@@ -89,7 +89,7 @@ const BREW_TAIL: readonly GearField[] = [
   ownData
 ];
 const MACHINE_FIELDS: readonly GearField[] = [
-  sel('machineType', 'Type', ['Thermoblock', 'Single boiler', 'Heat exchanger', 'Dual boiler', 'Spring lever', 'Manual lever', 'Steam', 'Super-automatic'], 'How it heats the water: thermoblock (heats on demand), a boiler (single, dual, heat exchanger), a lever, steam, or a super-automatic that grinds and brews itself.'),
+  sel('machineType', 'Type', ['Thermoblock', 'Single boiler', 'Heat exchanger', 'Dual boiler', 'Spring lever', 'Manual lever', 'Steam', 'Super-automatic'], "How it heats the water: on demand (thermoblock), or in a boiler (single, dual, heat exchanger). Levers and steam machines work by hand or by steam; a super-automatic grinds and brews itself."),
   sel('pump', 'Pump', ['Vibration', 'Rotary', 'Gear', 'None'], 'What pushes the water through the puck. Vibration is the cheapest and loudest, rotary is quieter and steadier; none for a lever or steam machine.'),
   { ...num('groupSize', 'Group size', 'mm', 40, 70, ['group size', 'group head size', 'group head', 'portafilter size']), options: ['58', '54', '53', '51', '49'] },
   num('boilerSize', 'Boiler size', 'mL', 0, 5000, ['boiler size', 'boiler capacity', 'boiler', 'boiler volume']),
