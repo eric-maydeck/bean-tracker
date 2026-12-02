@@ -36,7 +36,7 @@ export async function signIn(page: Page, file = RECOVERY) {
     try { mkdirSync(lock); break; } catch { await sleep(200); }
   }
   try {
-    await page.goto('/login');
+    await page.goto('/login?method=password');
     await page.locator('#username').fill('tester');
     await page.locator('#password').fill('test');
     await page.locator('#password').press('Enter');
