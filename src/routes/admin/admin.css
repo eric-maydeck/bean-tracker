@@ -14,3 +14,6 @@
 @media (min-width: 601px) {
   .admin .setting-card .control .button { min-width: var(--btn-w, 0px); }
 }
+
+/* Room between a section heading and the field label under it (global h2 only leaves --space-1). */
+.admin h2 { margin-bottom: var(--space-3); }
