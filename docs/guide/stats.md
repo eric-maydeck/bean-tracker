@@ -32,6 +32,10 @@ The [Stats page](/stats) turns your brews and purchases into charts. Pick a view
 
 Dig into what drives your ratings: [Sweet spots](/stats?tab=sweetspots), [Brewing](/stats?tab=brewing), [Pours](/stats?tab=pours), [Water](/stats?tab=water) and [Gear](/stats?tab=gear).
 
+## Brewing devices
+
+Stats names your brewers by their brew type: **Dripper**, **Machine** or **Brewer**. When the brews in view mix types, boards and charts say **Brewing device**; filter to one type (or one brewer) and the name follows. The brewer filter itself keeps your account-wide name.
+
 ## Recaps
 
 [Recaps](/stats?tab=recaps) lists a tile for each year with brews. Open one for a story-style summary of that year. The current year's recap is visible once you sign in.
