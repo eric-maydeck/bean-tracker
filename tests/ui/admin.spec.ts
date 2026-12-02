@@ -43,6 +43,12 @@ test('admin-account-page', { tag: ['@admin', '@two'] }, async ({ page }) => {
     await expect(page.getByRole('link', { name: 'Download first' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Unlink Discord' })).toBeEnabled();
     await checkLayout(page);
+    // In-app move to the other account (via the list): its page shows its own limit, not an edit left on the first.
+    await page.locator('#size-limit').fill('777');
+    await page.getByRole('link', { name: 'Back to admin' }).click();
+    await page.getByRole('link', { name: gone }).click();
+    await expect(page.getByRole('button', { name: 'Restore' })).toBeVisible();
+    await expect(page.locator('#size-limit')).toHaveValue('250');
     await gotoReady(page, `/admin/users/${gone}`);
     await expect(page.getByText('Active', { exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Restore' })).toBeVisible();

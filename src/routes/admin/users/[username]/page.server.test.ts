@@ -108,6 +108,10 @@ describe('disable, enable, delete, restore, purge', () => {
     await call('delete', admin, 'ursula');
     expect(status(await call('enable', admin, 'ursula'))).toBe(400);
     expect(status(await call('resetLink', admin, 'ursula'))).toBe(400);
+    expect(status(await call('visibility', admin, 'ursula', { visibility: 'private' }))).toBe(400);
+    expect(status(await call('limits', admin, 'ursula', { sizeLimitMb: '500', searchCap: '1' }))).toBe(400);
+    await call('restore', admin, 'ursula');
+    expect(get(user.id)).toMatchObject({ sizeLimitMb: 250, visibility: 'private', status: 'active' });
   });
 });
 

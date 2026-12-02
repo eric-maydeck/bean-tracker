@@ -9,7 +9,7 @@ import { accountSizeBytes } from '#lib/server/accountSize.ts';
 import { bqUpload } from '#lib/server/bqUpload.ts';
 import { getDb, withAccount } from '#lib/server/db.ts';
 import { createLink } from '#lib/server/links.ts';
-import { adminTurnOffMfa } from '#lib/server/mfa.ts';
+import { disableTotp } from '#lib/server/mfa.ts';
 import { siteFor } from '#lib/server/siteConfig.ts';
 import { getSharedDb } from '#lib/server/sharedDb.ts';
 import { SECTIONS, setVisibility } from '#lib/server/visibility.ts';
@@ -87,7 +87,7 @@ export const actions: Actions = {
   mfaOff: async ({ locals, params }) => {
     const { actor, target } = adminTarget(locals, params.username);
     if (target.deletedAt) return fail(400, { error: GONE });
-    if (adminTurnOffMfa(getSharedDb(), actor as never, target) !== 'ok') error(404);
+    disableTotp(getSharedDb(), target.id);
     logAudit(getSharedDb(), { actor, account: target, action: 'mfa_off' });
     return { done: 'Authenticator removed.' };
   },
@@ -100,6 +100,7 @@ export const actions: Actions = {
   },
   visibility: async ({ locals, params, request }) => {
     const { actor, target } = adminTarget(locals, params.username);
+    if (target.deletedAt) return fail(400, { error: GONE });
     const f = await request.formData();
     const v = String(f.get('visibility'));
     const sections = f.getAll('section').map(String);
@@ -110,6 +111,7 @@ export const actions: Actions = {
   },
   limits: async ({ locals, params, request }) => {
     const { actor, target } = adminTarget(locals, params.username);
+    if (target.deletedAt) return fail(400, { error: GONE });
     const f = await request.formData();
     const sizeLimitMb = Number(f.get('sizeLimitMb'));
     const searchCap = Number(f.get('searchCap'));
