@@ -10,7 +10,7 @@ import { load } from './+page.server';
 const acct = () => findByUsername(getSharedDb(), 'ovw') ?? createAccount(getSharedDb(), { username: 'ovw', role: 'owner' });
 const event = (canEdit = true) =>
   ({ params: { username: 'ovw' }, locals: { canEdit, account: canEdit ? acct() : null }, url: new URL('https://beans.example/users/ovw/account') }) as never;
-type Tile = { slug: string; caption: string[]; flag: string | null };
+type Tile = { slug: string; caption: string[]; stat: string[] };
 const tiles = () => (load(event()) as unknown as { tiles: Tile[] }).tiles;
 const tile = (slug: string) => tiles().find((t) => t.slug === slug)!;
 
@@ -23,60 +23,61 @@ describe('account overview load', () => {
     expect(tiles().map((t) => t.slug)).toEqual(['profile', 'privacy', 'security', 'time', 'brewing', 'bean-conqueror']);
   });
 
-  it('profile: the display name then the username, no @; just the username when there is no display name', () => {
+  it('profile: the display name, else the username (no @); the stat is when the account was made', () => {
     expect(tile('profile').caption).toEqual(['ovw']);
     updateAccount(getSharedDb(), acct().id, { displayName: 'Pat' });
-    expect(tile('profile').caption).toEqual(['Pat', 'ovw']);
+    expect(tile('profile').caption).toEqual(['Pat']);
     updateAccount(getSharedDb(), acct().id, { displayName: 'ovw' });
     expect(tile('profile').caption).toEqual(['ovw']);
+    expect(tile('profile').stat).toEqual([expect.stringMatching(/^Member since \S+/)]);
   });
 
-  it('privacy: Private, or Public with the section count; the cost flag names what is hidden', () => {
-    expect(tile('privacy')).toMatchObject({ caption: ['Private'], flag: null });
+  it('privacy: Private or Public (plus what costs are hidden); the stat counts visible sections', () => {
+    expect(tile('privacy')).toMatchObject({ caption: ['Private'], stat: ['Only you can see it'] });
     setVisibility(getSharedDb(), acct().id, 'public', ['coffees', 'stats', 'gear']);
-    expect(tile('privacy').caption).toEqual(['Public', '3 of 7 sections']);
+    expect(tile('privacy')).toMatchObject({ caption: ['Public'], stat: ['3 of 7 sections visible'] });
     const db = getDb();
     setCostHiding(db, { all: true, backlog: true, stats: false });
-    expect(tile('privacy').flag).toBe('Costs hidden in backlog');
+    expect(tile('privacy').caption).toEqual(['Public', 'Costs hidden in backlog']);
     setCostHiding(db, { all: true, backlog: false, stats: true });
-    expect(tile('privacy').flag).toBe('Costs hidden in stats');
+    expect(tile('privacy').caption).toEqual(['Public', 'Costs hidden in stats']);
     setCostHiding(db, { all: true, backlog: true, stats: true });
-    expect(tile('privacy').flag).toBe('Costs hidden');
+    expect(tile('privacy').caption).toEqual(['Public', 'Costs hidden']);
     setCostHiding(db, { all: false, backlog: true, stats: true });
-    expect(tile('privacy').flag).toBeNull();
+    expect(tile('privacy').caption).toEqual(['Public']);
   });
 
-  it('security: the sign-in methods; a flag once more than one device is signed in', () => {
+  it('security: the sign-in methods; the stat counts signed-in devices', () => {
     updateAccount(getSharedDb(), acct().id, { discordId: 'd1', passwordHash: 'x' });
-    expect(tile('security')).toMatchObject({ caption: ['Discord', 'Password'], flag: null });
+    expect(tile('security')).toMatchObject({ caption: ['Discord', 'Password'], stat: ['0 devices signed in'] });
     const add = getSharedDb().prepare(
       `INSERT INTO sessions (token_hash, account_id, created_at, expires_at, last_seen_at, method, needs_totp_setup) VALUES (?, ?, 1, ?, 1, 'password', 0)`
     );
-    for (const h of ['a', 'b']) add.run(h, acct().id, Date.now() + 1e9);
-    expect(tile('security').flag).toBe('2 devices signed in');
+    add.run('a', acct().id, Date.now() + 1e9);
+    expect(tile('security').stat).toEqual(['1 device signed in']);
+    add.run('b', acct().id, Date.now() + 1e9);
+    expect(tile('security').stat).toEqual(['2 devices signed in']);
   });
 
-  it('time: the brewing zone and today in the date format', () => {
+  it('time: the brewing zone; the stat shows today in the date format', () => {
     setBrewingZone(getDb(), 'America/Denver');
     setDateFormat(getDb(), 'eu');
-    const c = tile('time').caption;
-    expect(c[0]).toBe('America/Denver');
-    expect(c[1]).toMatch(/^\d{2}\/\d{2}\/\d{4}$/);
+    expect(tile('time').caption).toEqual(['America/Denver']);
+    expect(tile('time').stat).toEqual([expect.stringMatching(/^Dates show as \d{2}\/\d{2}\/\d{4}$/)]);
   });
 
-  it('brewing: household, doses, ratios and recipes', () => {
+  it('brewing: the household; the stat counts doses, ratios and recipes', () => {
     setHouseholdSize(getDb(), 3);
-    const c = tile('brewing').caption;
-    expect(c[0]).toBe('Household of 3');
-    expect(c.slice(1)).toEqual([expect.stringMatching(/^\d+ doses?$/), expect.stringMatching(/^\d+ ratios?$/), expect.stringMatching(/^\d+ recipes?$/)]);
+    expect(tile('brewing').caption).toEqual(['Household of 3']);
+    expect(tile('brewing').stat).toEqual([expect.stringMatching(/^\d+ doses?$/), expect.stringMatching(/^\d+ ratios?$/), expect.stringMatching(/^\d+ recipes?$/)]);
   });
 
-  it('bean conqueror: no upload yet, and a flag only while beans wait to be matched', () => {
-    expect(tile('bean-conqueror')).toMatchObject({ caption: ['No upload yet'], flag: null });
+  it('bean conqueror: no upload yet and no stat; then beans to match, or all matched', () => {
+    expect(tile('bean-conqueror')).toMatchObject({ caption: ['No upload yet'], stat: [] });
     importBeanConquerorData(getDb(), {
       beans: [{ id: 'b1', name: 'New Bean', roaster: 'Roaster A', roastDate: '2026-06-01', roastType: null, degreeOfRoast: null, customDegreeOfRoast: null, blend: null, weightG: 200, cost: 18, aromatics: null, cuppingPoints: null, decaffeinated: false, url: null, eanArticleNumber: null, notes: null, rating: null, bcCreatedAt: null, bcArchived: false }],
       beanOrigins: [], methods: [], grinders: [], brews: []
     });
-    expect(tile('bean-conqueror').flag).toBe('1 bean to match');
+    expect(tile('bean-conqueror').stat).toEqual(['1 bean to match']);
   });
 });

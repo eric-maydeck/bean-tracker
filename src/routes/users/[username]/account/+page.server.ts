@@ -1,7 +1,7 @@
 import type { PageServerLoad } from './$types';
 import { requireAccountPage } from '#lib/server/accountPage.ts';
 import { getDb, getBrewingZone, getDateFormat, getHouseholdSize, lastImportedAt } from '#lib/server/db.ts';
-import { getAccount } from '#lib/server/accounts.ts';
+import { getAccount, accountCreatedAt } from '#lib/server/accounts.ts';
 import { getSharedDb } from '#lib/server/sharedDb.ts';
 import { SECTIONS } from '#lib/server/visibility.ts';
 import { hiddenCosts } from '#lib/server/costHiding.ts';
@@ -15,7 +15,8 @@ import { ACCOUNT_PAGES } from '#lib/nav.ts';
 
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-// One tile per subpage: its state as caption items, and an accent flag only for what needs attention or is unusual.
+// One tile per subpage: a short descriptor under the title, and a stat line at the bottom that elaborates on it
+// (the Sign-in and security pattern: "Password" … "2 devices signed in").
 export const load: PageServerLoad = ({ locals, url, params }) => {
   params.username; // rerun when the account in the url changes
   const account = requireAccountPage(locals, url);
@@ -27,26 +28,31 @@ export const load: PageServerLoad = ({ locals, url, params }) => {
   const devices = listSessions(getSharedDb(), a.id).length;
   const unmatched = countUnmatchedBeanConquerorBeans(db);
   const last = lastImportedAt(db);
+  const created = accountCreatedAt(getSharedDb(), a.id);
   const shown = a.publicSections.split(',').filter(Boolean).length;
 
-  const tile: Record<string, { caption: string[]; flag: string | null }> = {
-    profile: { caption: a.displayName && a.displayName !== a.username ? [a.displayName, a.username] : [a.username], flag: null },
+  const costs = hidden.backlog && hidden.stats ? 'Costs hidden' : hidden.backlog ? 'Costs hidden in backlog' : hidden.stats ? 'Costs hidden in stats' : null;
+  const tile: Record<string, { caption: string[]; stat: string[] }> = {
+    profile: {
+      caption: [a.displayName && a.displayName !== a.username ? a.displayName : a.username],
+      stat: [`Member since ${formatDay(localStamp(new Date(created).toISOString(), zone).slice(0, 10), fmt)}`]
+    },
     privacy: {
-      caption: a.visibility === 'public' ? ['Public', `${shown} of ${SECTIONS.length} sections`] : ['Private'],
-      flag: hidden.backlog && hidden.stats ? 'Costs hidden' : hidden.backlog ? 'Costs hidden in backlog' : hidden.stats ? 'Costs hidden in stats' : null
+      caption: [a.visibility === 'public' ? 'Public' : 'Private', ...(costs ? [costs] : [])],
+      stat: [a.visibility === 'public' ? `${shown} of ${SECTIONS.length} sections visible` : 'Only you can see it']
     },
     security: {
       caption: [a.discordId && 'Discord', a.passwordHash && 'Password', a.totpSecret && 'Authenticator on'].filter((x): x is string => !!x),
-      flag: devices > 1 ? `${devices} devices signed in` : null
+      stat: [`${count(devices, 'device')} signed in`]
     },
-    time: { caption: [zone, formatDay(localToday(), fmt)], flag: null },
+    time: { caption: [zone], stat: [`Dates show as ${formatDay(localToday(), fmt)}`] },
     brewing: {
-      caption: [`Household of ${getHouseholdSize(db)}`, count(getBrewDoses(db).length, 'dose'), count(getBrewRatios(db).ratios.length, 'ratio'), count(listRecipes(db).length, 'recipe')],
-      flag: null
+      caption: [`Household of ${getHouseholdSize(db)}`],
+      stat: [count(getBrewDoses(db).length, 'dose'), count(getBrewRatios(db).ratios.length, 'ratio'), count(listRecipes(db).length, 'recipe')]
     },
     'bean-conqueror': {
       caption: [last ? `Last upload ${formatDay(localStamp(last, zone).slice(0, 10), fmt)}` : 'No upload yet'],
-      flag: unmatched > 0 ? `${count(unmatched, 'bean')} to match` : null
+      stat: unmatched > 0 ? [`${count(unmatched, 'bean')} to match`] : last ? ['All beans matched'] : []
     }
   };
   return { tiles: ACCOUNT_PAGES.map((p) => ({ slug: p.slug, ...tile[p.slug] })) };

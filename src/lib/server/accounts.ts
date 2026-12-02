@@ -101,6 +101,9 @@ const toAccount = (r: Row | undefined): Account | null =>
 
 export const getAccount = (db: DatabaseSync, id: number) =>
   toAccount(db.prepare(`SELECT * FROM accounts WHERE id = ?`).get(id) as Row | undefined);
+/** When the account was created (epoch ms). */
+export const accountCreatedAt = (db: DatabaseSync, id: number): number =>
+  (db.prepare(`SELECT created_at FROM accounts WHERE id = ?`).get(id) as { created_at: number }).created_at;
 export const findByUsername = (db: DatabaseSync, name: string) =>
   toAccount(db.prepare(`SELECT * FROM accounts WHERE username = ?`).get(name.toLowerCase()) as Row | undefined);
 /** The account with this username, or the one that renamed away from it (old links and Bean Conqueror keep working). */
