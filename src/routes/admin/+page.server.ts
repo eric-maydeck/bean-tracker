@@ -8,7 +8,7 @@ import { releaseName } from '#lib/server/accountLifecycle.ts';
 import { createLink, revokeLink } from '#lib/server/links.ts';
 import { siteFor } from '#lib/server/siteConfig.ts';
 import { getSetting, getSharedDb, setSetting, signupMode } from '#lib/server/sharedDb.ts';
-import { addTrustedHost, InvalidTrustedHostError, listTrustedHosts, removeTrustedHost } from '#lib/server/trustedHosts.ts';
+import { addTrustedHost, bareHost, listTrustedHosts, removeTrustedHost } from '#lib/server/trustedHosts.ts';
 import { parseAdminBefore, parseAdminTab } from '#lib/adminTab.ts';
 
 const PAGE = 50;
@@ -44,57 +44,52 @@ export const actions: Actions = {
     logAudit(db, { actor, action: 'invite', detail: { role } });
     return { inviteUrl: `${siteFor(url.host).canonical ?? url.origin}/invite/${token}` };
   },
-  revokeInvite: async ({ locals, request }) => {
+  // Everything staged on the Site tab, in one go: validate all first, then apply. A refused item fails the whole save.
+  save: async ({ locals, request }) => {
     const actor = requireAdmin(locals);
     const db = getSharedDb();
-    const id = Number(await field(request, 'id'));
-    const link = db.prepare(`SELECT role FROM links WHERE rowid = ? AND kind = 'invite'`).get(id) as { role: Role } | undefined;
-    // Only invites for a role strictly below the actor's: an admin revokes user invites, the owner admin and user ones.
-    if (link && !canManage({ id: -1, role: actor.role }, { id: -2, role: link.role })) error(403, 'You cannot revoke that invite');
-    if (!revokeLink(db, id)) return fail(400, { siteError: 'That invite is already used or expired' });
-    logAudit(db, { actor, action: 'invite_revoke' });
-    return { revoked: true };
-  },
-  signupMode: async ({ locals, request }) => {
-    const actor = requireAdmin(locals);
-    const mode = await field(request, 'mode');
-    const guild = await field(request, 'guild');
-    if (mode !== 'invite' && mode !== 'open' && mode !== 'discord_server') return fail(400, { siteError: 'Pick a sign-up mode' });
+    const f = await request.clone().formData();
+    const list = (name: string) => f.getAll(name).map((v) => String(v).trim()).filter(Boolean);
+    const mode = f.get('mode') === null ? null : String(f.get('mode'));
+    const guild = String(f.get('guild') ?? '').trim();
+    const adds = list('addHost');
+    const removes = list('removeHost');
+    const releases = list('release').map((n) => n.toLowerCase());
+    const revokes = list('revoke').map(Number);
+
+    if (mode !== null && mode !== 'invite' && mode !== 'open' && mode !== 'discord_server') return fail(400, { siteError: 'Pick a sign-up mode' });
     if (mode === 'discord_server' && !guild) return fail(400, { siteError: 'Discord server mode needs a server id' });
-    const db = getSharedDb();
-    if (guild) setSetting(db, 'discord_guild_id', guild);
-    setSetting(db, 'signup_mode', mode);
-    logAudit(db, { actor, action: 'signup_mode', detail: { mode } });
-    return { modeSaved: true };
-  },
-  releaseName: async ({ locals, request }) => {
-    const actor = requireAdmin(locals);
-    const name = (await field(request, 'name')).toLowerCase();
-    const db = getSharedDb();
-    // The holder: the account that renamed away from the name, or a purged account's tombstone. Same limits as managing it.
-    const held = db.prepare(`SELECT account_id FROM held_usernames WHERE name = ?`).get(name) as { account_id: number } | undefined;
-    const holder = held ? getAccount(db, held.account_id) : findByUsername(db, name);
-    if (holder && holder.id !== actor.id && !canManage(actor, holder)) error(403, 'You cannot release that name');
-    if (!releaseName(db, actor, name)) return fail(400, { siteError: 'That name is not released early: purge the deleted account first' });
-    return { released: true };
-  },
-  addHost: async ({ locals, request }) => {
-    const actor = requireAdmin(locals);
-    const db = getSharedDb();
-    try {
-      const host = addTrustedHost(db, await field(request, 'host'));
-      logAudit(db, { actor, action: 'trusted_host_add', detail: { host } });
-    } catch (e) {
-      if (e instanceof InvalidTrustedHostError) return fail(400, { siteError: e.message });
-      throw e;
+    for (const h of adds) if (!bareHost(h)) return fail(400, { siteError: `Not a web address: ${h}` });
+    for (const name of releases) {
+      // The holder: the account that renamed away from the name, or a purged account's tombstone. Same limits as managing it.
+      const held = db.prepare(`SELECT account_id FROM held_usernames WHERE name = ?`).get(name) as { account_id: number } | undefined;
+      const holder = held ? getAccount(db, held.account_id) : findByUsername(db, name);
+      if (holder && holder.id !== actor.id && !canManage(actor, holder)) error(403, 'You cannot release that name');
+      if (!held && !(holder && holder.purgedAt)) return fail(400, { siteError: 'That name is not released early: erase the deleted account first' });
     }
-    return { hostSaved: true };
-  },
-  removeHost: async ({ locals, request }) => {
-    const actor = requireAdmin(locals);
-    const host = await field(request, 'host');
-    removeTrustedHost(getSharedDb(), host);
-    logAudit(getSharedDb(), { actor, action: 'trusted_host_remove', detail: { host } });
-    return { hostRemoved: true };
+    const now = Date.now();
+    for (const id of revokes) {
+      const link = db.prepare(`SELECT role FROM links WHERE rowid = ? AND kind = 'invite' AND used_at IS NULL AND expires_at > ?`).get(id, now) as { role: Role } | undefined;
+      if (!link) return fail(400, { siteError: 'That invite is already used or expired' });
+      // Only invites for a role strictly below the actor's: an admin revokes user invites, the owner admin and user ones.
+      if (!canManage({ id: -1, role: actor.role }, { id: -2, role: link.role })) error(403, 'You cannot revoke that invite');
+    }
+
+    if (mode !== null && (mode !== signupMode(db) || (guild && guild !== getSetting(db, 'discord_guild_id')))) {
+      if (guild) setSetting(db, 'discord_guild_id', guild);
+      setSetting(db, 'signup_mode', mode);
+      logAudit(db, { actor, action: 'signup_mode', detail: { mode } });
+    }
+    for (const h of adds) logAudit(db, { actor, action: 'trusted_host_add', detail: { host: addTrustedHost(db, h) } });
+    for (const h of removes) {
+      removeTrustedHost(db, h);
+      logAudit(db, { actor, action: 'trusted_host_remove', detail: { host: h } });
+    }
+    for (const name of releases) releaseName(db, actor, name);
+    for (const id of revokes) {
+      revokeLink(db, id);
+      logAudit(db, { actor, action: 'invite_revoke' });
+    }
+    return { done: 'Changes saved.' };
   }
 };
