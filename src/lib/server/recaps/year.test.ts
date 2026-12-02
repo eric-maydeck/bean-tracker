@@ -3,6 +3,8 @@ import { setBrewingZone } from '#lib/localDate.ts';
 import { createDb, setHouseholdSize } from '#lib/server/db.ts';
 import { dialInIds, onceDialed } from '#lib/server/insights/dialed.ts';
 import { setCostHiding } from '#lib/server/costHiding.ts';
+import { POOL } from './pool';
+import { recap } from './recap';
 import { loadYear, toGenCtx, dataStamp } from './year';
 
 function seed() {
@@ -85,5 +87,19 @@ describe('loadYear with stats costs hidden', () => {
     const y = loadYear(db, 2026, '2027-02-01', false)!;
     expect(y.brews.every((b) => b.costPerBrew === null)).toBe(true);
     expect(y.bags.every((b) => b.cost === null)).toBe(true);
+  });
+
+  it('the recap pool has no price, spend or best-value fact and no "$" in any slide; with costs shown they exist', () => {
+    const { db, add } = seed();
+    db.prepare(`UPDATE coffees SET cost = 20, amount_g = 250, roast_date = '2026-02-01'`).run();
+    for (let i = 0; i < 12; i++) add(`2026-0${1 + (i % 6)}-1${i % 9}T09:00:00.000Z`, i % 2 ? 'b1' : 'b2');
+    const ids = () => { const y = loadYear(db, 2026, '2027-02-01', false)!; return POOL.filter((f) => f.run(y) !== null).map((f) => f.id); };
+    expect(ids()).toContain('price'); // guards the test: the fact exists while costs are shown
+    setCostHiding(db, { all: true, backlog: false, stats: true });
+    expect(ids()).not.toEqual(expect.arrayContaining(['price']));
+    expect(ids().filter((id) => ['price', 'spend', 'best-value'].includes(id))).toEqual([]);
+    const r = recap(db, 2026, { today: '2027-02-01', preview: true, freeze: false })!;
+    expect(r.slides.map((x) => x.id).filter((id) => ['price', 'spend', 'best-value'].includes(id))).toEqual([]);
+    expect(JSON.stringify(r)).not.toContain('$');
   });
 });

@@ -442,7 +442,7 @@ const grindDefs = (brews: readonly BrewFact[]): RecordDef[] =>
   });
 
 export interface RecordsCtx {
-  noCost?: true | boolean; // "Hide costs in stats": the Money section is left out
+  noCost?: boolean; // "Hide costs in stats": the Money section is left out
   period: Period; prev: Period | null; ratings: Ratings; brewer?: BrewerType; size: number; today: string;
   whole?: readonly BrewFact[]; // the brews before the brew filters, for WHOLE_RECORDS; defaults to the brews given
   unscored?: readonly BrewFact[]; // every rating (before Once dialed); defaults to the brews given
