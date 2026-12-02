@@ -7769,9 +7769,9 @@ export const STATES: State[] = [
       await expect(page).toHaveURL(/gearBy=grinder/);
       await expect(page).not.toHaveURL(/gearView=/);
       await expect(panel.locator('.stacked')).toBeVisible();
-      await panel.getByRole('button', { name: 'Brewer' }).click();
+      await panel.getByRole('button', { name: 'Brewer', exact: true }).click();
       await expect(page).not.toHaveURL(/gearBy=/);
-      await expect(panel.getByRole('button', { name: 'Brewer' })).toHaveAttribute('aria-pressed', 'true');
+      await expect(panel.getByRole('button', { name: 'Brewer', exact: true })).toHaveAttribute('aria-pressed', 'true');
     }
   },
   {
