@@ -34,6 +34,10 @@ describe('recent tips', () => {
       Filter: 'Cafec', 'Coffee dose': '18g', Water: '300g', Ratio: '1:16.7', 'Brew time': '3:05', Brew: '3 of 3', Rank: '2nd best of 3', Recipe: 'Hoffmann (modified)'
     });
   });
+  it('an espresso brew shows Yield and a one-decimal ratio', () => {
+    const only = [brew({ id: 1, brewerType: 'espresso', dose: 18, yieldG: 36.4, ratio: 2.022 })];
+    expect(rows(recent(only, [bag({})], 10, { all: only }).brews[0].tip)).toMatchObject({ Yield: '36.4g', Ratio: '1:2.0' });
+  });
   it('groups the rows under titles and leaves out an empty group', () => {
     expect(b().tip.groups!.map((g) => g.title)).toEqual(['Coffee', 'Gear', 'Recipe', 'Rating']);
     const only = [brew({ id: 1, rating: 7, brewIndex: 1 })];

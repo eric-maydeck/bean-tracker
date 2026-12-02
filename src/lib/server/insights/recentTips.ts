@@ -82,6 +82,7 @@ export function brewTip(b: BrewFact, name: string | null, bag: BagFact | undefin
         row('Recipe', x?.recipe),
         b.dose ? ['Coffee dose', g1(b.dose)] : null,
         b.waterG ? ['Water', g1(b.waterG)] : null,
+        b.yieldG ? ['Yield', g1(b.yieldG)] : null,
         b.ratio ? ['Ratio', `1:${r1(b.ratio)}`] : null,
         b.tempC !== null ? ['Water temp', `${+b.tempC.toFixed(1)}°C`] : null,
         b.brewTimeSeconds ? ['Brew time', mmss(b.brewTimeSeconds)] : null

@@ -1,6 +1,7 @@
 import { R } from '#lib/paths.ts';
 import { usd } from '#lib/money.ts';
 import { BREWER_TYPES, type Avg, type Board, type BrewerType, type Ratings } from '#lib/insightsUrl.ts';
+import { shotSummary } from '#lib/shotSummary.ts';
 import { grindValue, restDays, type BrewFact, type BagFact } from './facts';
 import { BREW_KEY, boardBrews, leaderboard } from './leaderboards';
 import { labFn, speedTab } from './lab';
@@ -233,7 +234,7 @@ const roasters = (c: RecCtx, f: (bs: BagFact[]) => number, detail: (bs: BagFact[
 const brewMetric = (c: RecCtx, get: (b: BrewFact) => number | null, ok: (b: BrewFact, v: number) => boolean = () => true,
   detail?: (b: BrewFact) => string | null): Candidate[] =>
   held(c).flatMap((b) => {
-    const v = get(b), d = detail?.(b);
+    const v = get(b), d = [shotSummary(b), detail?.(b)].filter(Boolean).join(' · ');
     return v !== null && v > 0 && ok(b, v) ? [{ value: v, ...(d ? { detail: d } : {}), holder: brewHolder(c, b) }] : [];
   });
 // A ratio's inputs: dose to water.

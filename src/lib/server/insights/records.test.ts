@@ -225,6 +225,11 @@ describe('floors and junk', () => {
     expect(run('ratioShort', [e({ ratio: 0.8 }), e({ ratio: 1 })])?.value).toBe(1);
     expect(run('brewTimeShort', [e({ brewTimeSeconds: 4 }), e({ brewTimeSeconds: 5 })])?.value).toBe(5);
   });
+  it('an espresso holder detail starts with the shot summary; pour-over unchanged', () => {
+    const e = brew({ brewerType: 'espresso', dose: 18, yieldG: 36.4, ratio: 2.022, brewTimeSeconds: 28 });
+    expect(run('doseHeavy', [e])?.holder && run('doseHeavy', [e])?.detail).toBe('18g → 36.4g (1:2.0) in 28s');
+    expect(run('doseHeavy', [brew({ dose: 15 })])?.detail).toBeUndefined();
+  });
   it('most water counts an espresso yield (volumeG)', () =>
     expect(run('waterMost', [brew({ brewerType: 'espresso', volumeG: 40, yieldG: 40 })])?.value).toBe(40));
   it('soup has no floors', () =>
