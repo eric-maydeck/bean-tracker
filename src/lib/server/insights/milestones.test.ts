@@ -52,8 +52,12 @@ describe('count and streak events', () => {
     expect(ev.kind).toBe('counts');
     expect(ev.href).toBe('/coffees/eth');
   });
+  it('an espresso yield counts as litres when water is missing', () => {
+    const ev = countEvents(daily(250, { brewerType: 'espresso', waterG: null, yieldG: 40, volumeG: 40 }), [], 'all').filter((e) => e.key.startsWith('waterL'));
+    expect(ev.map((e) => e.key)).toEqual(['waterL:10']);
+  });
   it('water poured in liters', () => {
-    const ev = countEvents(daily(40, { waterG: 250 }), [], 'all').filter((e) => e.key.startsWith('waterL'));
+    const ev = countEvents(daily(40, { waterG: 250, volumeG: 250 }), [], 'all').filter((e) => e.key.startsWith('waterL'));
     expect(ev.map((e) => [e.key, e.title, e.date])).toEqual([['waterL:10', '10L of water poured', day(39)]]);
   });
   it('streak thresholds fire on the day reached; a broken run restarts', () => {
@@ -101,8 +105,11 @@ describe('firsts', () => {
     const ev = firstEvents([at('2026-02-09', { ...one, brewerType: 'pourover' }), at('2026-03-01', { ...one, brewerType: 'soup' })], BAGS);
     expect(keys(ev)).toEqual(expect.arrayContaining(['first:roaster:H&S', 'first:origin:Kenya', 'first:process:Washed', 'first:roast:Light', 'first:decaf',
       'first:dripper:V60', 'first:filter:Abaca', 'first:grinder:Q2', 'first:water:RO', 'first:type:pourover', 'first:type:soup']));
+    expect(ev.find((e) => e.key === 'first:dripper:V60')!.title).toBe('First brew with dripper: V60'); // the brewer's own type
+    expect(firstEvents([at('2026-02-09', { dripper: 'Harbor Twin', brewerType: 'espresso' })], BAGS).find((e) => e.key === 'first:dripper:Harbor Twin')!.title).toBe('First brew with machine: Harbor Twin');
     expect(ev.filter((e) => e.key === 'first:roaster:H&S')).toHaveLength(1);
     expect(ev.find((e) => e.key === 'first:type:soup')).toMatchObject({ date: '2026-03-01', title: 'First soup brew', kind: 'firsts' });
+    expect(firstEvents([at('2026-02-09', { brewerType: 'batch' })], BAGS).find((e) => e.key === 'first:type:batch')!.title).toBe('First batch brew');
     expect(keys(firstEvents([at('2026-02-09', { brewerType: 'other' })], BAGS)).some((k) => k.startsWith('first:type'))).toBe(false);
     expect(ev.find((e) => e.key === 'first:roaster:H&S')).toMatchObject({ title: 'First brew from roaster: H&S', href: '/coffees/eth' });
     const title = (k: string) => ev.find((e) => e.key === k)!.title;
@@ -255,12 +262,16 @@ describe('milestonesTab', () => {
   });
   it('totals: one all-time tile per count ladder', () => {
     const bags = [bag({ id: 1, purchaseDate: '2026-01-01', amountG: 250 }), bag({ id: 2, purchaseDate: '2026-01-02', amountG: 1000, status: 'archive', lastBrew: day(1) })];
-    const tab = milestonesTab(daily(3, { dose: 20, waterG: 320, rating: 9 }), bags, ctx({ period: { start: '2026-09-01', end: '2026-09-30' } }));
+    const tab = milestonesTab(daily(3, { dose: 20, waterG: 320, volumeG: 320, rating: 9 }), bags, ctx({ period: { start: '2026-09-01', end: '2026-09-30' } }));
     expect(Object.fromEntries(tab.totals.map((t) => [t.key, t.value]))).toEqual({
       brews: 3, kgBrewed: 0.1, waterL: 1, bagsBought: 2, kgBought: 1.3, bagsFinished: 1, coffees: 1, nines: 3, brewDays: 3
     });
     // Brews rated 9+ follows Current/All: January's nines predate the Current scale.
     expect(milestonesTab(daily(3, { rating: 9 }), bags, ctx({ ratings: 'current' })).totals.find((t) => t.key === 'nines')!.value).toBe(0);
+  });
+  it('totals: an espresso shot with no water counts its yield in Water poured', () => {
+    const tab = milestonesTab(daily(2, { brewerType: 'espresso', waterG: null, yieldG: 40, volumeG: 40 }), [], ctx());
+    expect(tab.totals.find((t) => t.key === 'waterL')!.value).toBe(0.1);
   });
   it('next up kg brewed is rounded to one decimal', () => {
     const tab = milestonesTab(daily(3, { dose: 18.37 }), BAGS, ctx());

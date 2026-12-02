@@ -216,7 +216,7 @@ describe('Show: Per brew day', () => {
 });
 
 describe('Brewed over time measures', () => {
-  const w = (d: string, waterG: number | null, rating: number | null): BrewFact => ({ ...brew(d, 20), waterG, rating });
+  const w = (d: string, waterG: number | null, rating: number | null): BrewFact => ({ ...brew(d, 20), waterG, volumeG: waterG, rating });
   const bs = [w('2026-09-07', 300, 8), w('2026-09-07', 320, 9), w('2026-09-14', null, null), w('2026-09-14', 250, 7)];
   const c = (o: Partial<ConsumptionCtx> = {}) => ctx({ by: 'week', agg: 'total', period: { start: '2026-09-07', end: '2026-09-20' }, ...o });
   it('brews: the count per bucket', () => expect(consumptionTab(bs, [], c({ trend: 'brews' })).brewed).toEqual([2, 2]));
@@ -225,6 +225,8 @@ describe('Brewed over time measures', () => {
     expect(t[0]).toBeCloseTo(0.62);
     expect(t[1]).toBeCloseTo(0.25);
   });
+  it('water: an espresso brew with no water adds its yield', () =>
+    expect(consumptionTab([{ ...brew('2026-09-07', 18), waterG: null, volumeG: 40 }], [], c({ trend: 'water' })).brewed[0]).toBeCloseTo(0.04));
   it('brews and water honor the household split', () => expect(consumptionTab(bs, [], c({ trend: 'brews', size: 2 })).brewed).toEqual([1, 1]));
   it('water per brew day: litres ÷ brew days', () => expect(consumptionTab(bs, [], c({ trend: 'water', agg: 'brewday' })).brewed[0]).toBeCloseTo(0.62));
   it('rating: the mean of counted ratings, null with none, and Show does not apply', () => {

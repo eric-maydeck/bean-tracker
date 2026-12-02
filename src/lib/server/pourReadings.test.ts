@@ -7,6 +7,8 @@ import { createDb, withAccount } from './db';
 import { compactFlow } from './bcFlow';
 import { saveShot } from './visualizerUpload';
 import { importBeanConquerorData } from './beanconqueror';
+import { setBrewerType } from './brewGear';
+import type { BrewerType } from '#lib/insightsUrl.ts';
 import * as pr from './pourReadings';
 import { DETECTOR_VERSION } from '#lib/pours.ts';
 
@@ -118,5 +120,46 @@ describe('pour readings', () => {
     } finally {
       rmSync(dir, { recursive: true });
     }
+  });
+
+  describe('brew type', () => {
+    const withMethod = (db: DatabaseSync, i: number, style: string, name: string) => {
+      db.prepare(`INSERT OR IGNORE INTO beanconqueror_methods (id, name, preparation_style, imported_at) VALUES (?, ?, ?, 'x')`).run(name, name, style);
+      addBrew(db, i);
+      db.prepare(`UPDATE beanconqueror_brews SET preparation_id = ? WHERE bc_uuid = ?`).run(name, uuid(i));
+      db.prepare(`INSERT INTO beanconqueror_brew_flows VALUES (?, 1, 50, ?, ?, 't')`).run(uuid(i), flow.w.length, JSON.stringify(flow.w));
+    };
+    const setType = (db: DatabaseSync, name: string, type: BrewerType) => setBrewerType(db, name, type);
+
+    it('stores an empty reading for espresso, reads pour-over and soup-overridden brews', () => {
+      const db = createDb(':memory:');
+      withMethod(db, 1, 'ESPRESSO', 'Machine');
+      withMethod(db, 2, 'POUR_OVER', 'V60');
+      withMethod(db, 3, 'ESPRESSO', 'Pot');
+      setType(db, 'Pot', 'soup');
+      expect(pr.readStale(db)).toBe(3);
+      expect(pr.readStale(db)).toBe(0);
+      const by = (i: number) => readings(db).find((r) => r.bc_uuid === uuid(i))!;
+      expect(by(1)).toMatchObject({ pattern: '', pour_count: 0, structure_key: null });
+      expect(by(2).pattern).toBe('FFFS');
+      expect(by(3).pattern).toBe('FFFS');
+      db.prepare(`DELETE FROM brew_pour_readings`).run();
+      expect(pr.readBrew(db, uuid(1))).toBe(true);
+      expect(by(1)).toMatchObject({ pattern: '', pour_count: 0 });
+    });
+
+    it('rereadBrewer drops that brewer\'s readings and the next run re-reads them under the new type', async () => {
+      const db = createDb(':memory:');
+      withMethod(db, 1, 'POUR_OVER', 'V60');
+      withMethod(db, 2, 'POUR_OVER', 'Kalita');
+      pr.readStale(db);
+      db.prepare(`UPDATE brew_pour_readings SET read_at = 'untouched' WHERE bc_uuid = ?`).run(uuid(2));
+      setType(db, 'V60', 'espresso');
+      const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+      expect(await pr.rereadBrewer(db, 'V60')).toBe(1);
+      log.mockRestore();
+      expect(readings(db).map((r) => r.pattern)).toEqual(['', 'FFFS']);
+      expect(readings(db).map((r) => r.read_at)[1]).toBe('untouched'); // the other brewer's reading was not deleted
+    });
   });
 });

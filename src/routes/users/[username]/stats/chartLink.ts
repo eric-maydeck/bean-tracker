@@ -28,6 +28,8 @@ export const BOARD_TITLE: Record<Board, string> = {
   roasters: 'Roasters', coffees: 'Coffees', origins: 'Origins', varieties: 'Varieties', producers: 'Producers', process: 'Process group', roast: 'Roast level',
   water: 'Water', dripper: 'Dripper', filter: 'Filter', grinder: 'Grinder', caffeine: 'Caffeinated vs. decaf'
 };
+// A board's title; the dripper board follows the account's brewer word.
+export const boardTitle = (b: Board, brewer = 'Dripper'): string => (b === 'dripper' ? brewer : BOARD_TITLE[b]);
 export const RANK_LABEL: Record<Rank, string> = { rating: 'Rating', brews: 'Brews', grams: 'Grams', spend: 'Spend', ppg: '$/g', like: 'vs like coffees' };
 
 // `whole`: the board's money format (ui-rules 46: one per list).
@@ -148,9 +150,9 @@ export function insightsPreview(v: PreviewInput): Preview {
     const header = `${v.rank === 'rating' ? 'Avg rating' : RANK_LABEL[v.rank]} · ${v.period}${lowest ? ' · lowest first' : ''}`;
     const items = rows.map((r) => ({ value: boardValue(r.value, v.rank, v.perPerson, whole), name: board === 'origins' ? originWithFlag(r.label) : r.label }));
     return {
-      title: `Stats: ${BOARD_TITLE[board]}`,
+      title: `Stats: ${boardTitle(board, v.ctx?.data.brewer?.label)}`,
       description: ranked(header, items, lowest),
-      card: statsCard(BOARD_TITLE[board], v, bars(rows.map((r, i) => ({ value: r.value, text: items[i].value, name: items[i].name })), lowest))
+      card: statsCard(boardTitle(board, v.ctx?.data.brewer?.label), v, bars(rows.map((r, i) => ({ value: r.value, text: items[i].value, name: items[i].name })), lowest))
     };
   }
   const rec = v.records;

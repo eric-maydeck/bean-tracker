@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { page } from '$app/state';
   import { formatDate } from '#lib/formatDate.ts';
   import type { BrewRow } from '#lib/server/brewNow/load.ts';
   import FloatTip from '#lib/components/FloatTip.svelte';
@@ -21,7 +22,7 @@
   const tipOf = (p: BrewRow) => ({
     title: formatDate(p.localTime),
     rows: [['Grind', p.grind ?? '–'], ['Rating', String(p.rating)], ...(p.tempC ? [['Temp', `${p.tempC}°C`]] : []),
-      ...([p.dripper, p.filter].filter(Boolean).length ? [['Dripper', [p.dripper, p.filter].filter(Boolean).join(' · ')]] : [])] as [string, string][],
+      ...([p.dripper, p.filter].filter(Boolean).length ? [[page.data.brewer.byName[p.dripper ?? ''] ?? page.data.brewer.label, [p.dripper, p.filter].filter(Boolean).join(' · ')]] : [])] as [string, string][],
     ...(p.best ? { note: 'Best brew' } : {})
   });
 

@@ -31,7 +31,7 @@
   };
   const tipOf = (o: OtherBag) => ({
     title: 'Another bag of the same coffee',
-    rows: [['Grind setting', o.setting ?? '—'], ['Rating', String(o.rating)], ['Roasted', formatDate(o.roastDate ?? '—')], ['Dripper', o.dripper ?? '—'], ...(o.filter ? [['Filter', o.filter]] : []), ['Brewed', formatDate(o.date)]] as [string, string][]
+    rows: [['Grind setting', o.setting ?? '—'], ['Rating', String(o.rating)], ['Roasted', formatDate(o.roastDate ?? '—')], [page.data.brewer.byName[o.dripper ?? ''] ?? page.data.brewer.label, o.dripper ?? '—'], ...(o.filter ? [['Filter', o.filter]] : []), ['Brewed', formatDate(o.date)]] as [string, string][]
   });
 </script>
 

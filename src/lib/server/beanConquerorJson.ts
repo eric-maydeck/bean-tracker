@@ -9,6 +9,7 @@ import type {
 export interface BeanConquerorJsonFiles {
   main: unknown; // Beanconqueror.json: BEANS, PREPARATION, MILL, WATER, BREWS (first 500)
   brewFiles: unknown[]; // Beanconqueror_Brews_N.json: the remaining brews, any order
+  beanFiles: unknown[]; // Beanconqueror_Beans_N.json: bare arrays of the beans past the main file's, any order
 }
 
 // The xlsx import stored Bean Conqueror's local wall clock with a 'Z' (its text
@@ -62,10 +63,24 @@ export function parseBeanConquerorJson(files: BeanConquerorJsonFiles): ParsedBea
     if (!Array.isArray(f)) throw new Error('A Beanconqueror_Brews file is not a list of brews');
     return list(f);
   });
+  const extraBeans = files.beanFiles.flatMap((f) => {
+    if (!Array.isArray(f)) throw new Error('A Beanconqueror_Beans file is not a list of beans');
+    return list(f);
+  });
+  // BQ rates on SETTINGS' scale (5 or 10); stored on 10. No usable scale: as written.
+  const scaled = (key: string) => {
+    const scale = num(obj(list(main.SETTINGS)[0])[key]);
+    return (v: unknown) => {
+      const r = num(v);
+      return r != null && scale != null && scale > 0 ? Math.min(10, (r * 10) / scale) : r;
+    };
+  };
+  const beanRating = scaled('bean_rating');
+  const brewRating = scaled('brew_rating');
 
   const beans: ParsedBean[] = [];
   const beanOrigins: ParsedBeanOrigin[] = [];
-  for (const b of list(main.BEANS)) {
+  for (const b of [...list(main.BEANS), ...extraBeans]) {
     const id = uuid(b);
     const name = text(b.name);
     if (!id || !name) continue;
@@ -75,7 +90,7 @@ export function parseBeanConquerorJson(files: BeanConquerorJsonFiles): ParsedBea
       customDegreeOfRoast: text(b.roast_custom), blend: label(b.beanMix), weightG: num(b.weight),
       cost: num(b.cost), aromatics: text(b.aromatics), cuppingPoints: text(b.cupping_points),
       decaffeinated: b.decaffeinated === true, url: text(b.url), eanArticleNumber: text(b.ean_article_number),
-      notes: text(b.note), rating: num(b.rating), bcCreatedAt: created(b), bcArchived: b.finished === true
+      notes: text(b.note), rating: beanRating(b.rating), bcCreatedAt: created(b), bcArchived: b.finished === true
     });
     list(b.bean_information).forEach((o, i) => {
       const origin = {
@@ -157,7 +172,7 @@ export function parseBeanConquerorJson(files: BeanConquerorJsonFiles): ParsedBea
       temperatureTime: text(br.brew_temperature_time), brewTime: text(br.brew_time),
       bloomTime: text(br.coffee_blooming_time), firstDripTime: text(br.coffee_first_drip_time),
       waterAmountG: waterAmount, coffeeType: text(br.coffee_type), coffeeConcentration: text(br.coffee_concentration),
-      rating: num(br.rating), notes: text(br.note), beverageQuantity: beverage, tdsPercent: tds,
+      rating: brewRating(br.rating), notes: text(br.note), beverageQuantity: beverage, tdsPercent: tds,
       extractionYieldPercent: dose && beverage && tds ? (beverage * tds) / dose : 0,
       brewRatio: dose && ratioWater ? `1 / ${(ratioWater / dose).toFixed(2)}` : null,
       beanAgeDays: bean?.roastDate
@@ -182,6 +197,7 @@ export class BeanConquerorZipError extends Error {}
 
 const MAIN_FILE = /(^|\/)Beanconqueror\.json$/;
 const BREWS_FILE = /(^|\/)Beanconqueror_Brews_\d+\.json$/;
+const BEANS_FILE = /(^|\/)Beanconqueror_Beans_\d+\.json$/;
 const INNER_ZIP = /(^|\/)Beanconqueror\.zip$/; // the full export wraps the regular one
 
 async function openZip(data: Uint8Array | ArrayBuffer): Promise<JSZip> {
@@ -214,7 +230,8 @@ export async function readBeanConquerorZip(
     throw new BeanConquerorZipError("That .zip isn't a Bean Conqueror export (no Beanconqueror.json)");
   }
   const brewFiles = zip.file(BREWS_FILE);
-  if ([mainFile, ...brewFiles].reduce((n, f) => n + declaredSize(f), 0) > maxJsonBytes) {
+  const beanFiles = zip.file(BEANS_FILE);
+  if ([mainFile, ...brewFiles, ...beanFiles].reduce((n, f) => n + declaredSize(f), 0) > maxJsonBytes) {
     throw new BeanConquerorZipError('That export is too large to import');
   }
   const read = async (f: JSZip.JSZipObject): Promise<unknown> => {
@@ -225,5 +242,8 @@ export async function readBeanConquerorZip(
       throw new BeanConquerorZipError(`${f.name.split('/').pop()} is not valid JSON`);
     }
   };
-  return { main: await read(mainFile), brewFiles: await Promise.all(brewFiles.map(read)) };
+  return {
+    main: await read(mainFile), brewFiles: await Promise.all(brewFiles.map(read)),
+    beanFiles: await Promise.all(beanFiles.map(read))
+  };
 }

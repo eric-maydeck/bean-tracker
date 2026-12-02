@@ -29,7 +29,7 @@
 <svelte:head>
   <title>Bean Tracker - Gear</title>
 </svelte:head>
-<PreviewMeta preview={current ? gearPreview(current) : gearsPreview(data.trophies)} />
+<PreviewMeta preview={current ? gearPreview(current, data.brewer.byName[current.name]) : gearsPreview(data.trophies, data.brewer.label)} />
 
 <h1>Gear</h1>
 {#if linkable(page.data.visible, R.stats)}<p><a href="{home}/stats?tab=gear">Charts and ratings for your gear on Stats →</a></p>{/if}

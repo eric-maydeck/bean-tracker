@@ -1,13 +1,13 @@
 <script lang="ts" module>
   import type { GearTab } from '#lib/server/insights/lab.ts';
   import type { JumpLink } from './JumpNav.svelte';
-  export function jumpLinks(t: GearTab, panel: object | null): JumpLink[] {
+  export function jumpLinks(t: GearTab, panel: object | null, brewer: string): JumpLink[] {
     return [
       panel && ['gear-trophies', 'Your gear'],
-      t.drippers.length && ['gear-drippers', 'Dripper ratings'],
+      t.drippers.length && ['gear-drippers', `${brewer} ratings`],
       t.filters.length && ['gear-filters', 'Filter ratings'],
-      t.matrix && ['gear-matrix', 'Filters per dripper'],
-      t.byRoast && ['gear-roast', 'Dripper × roast'],
+      t.matrix && ['gear-matrix', `Filters per ${brewer.toLowerCase()}`],
+      t.byRoast && ['gear-roast', `${brewer} × roast`],
       t.speeds.length && ['gear-speeds', 'Grind speed ratings'],
       t.speedByGroup && ['gear-speed-coffee', 'Speed × coffee group'],
       t.eras && ['gear-eras', 'Usage over time']
@@ -31,13 +31,14 @@
   import UsageChart, { ERA_VIEW_OPTIONS } from './UsageChart.svelte';
   import { fitPairs } from './fitPairs';
 
-  let { t, s, panel, placeTip, choose }: {
-    t: GearTab; s: InsightsView; panel: GearPanelCard[] | null;
+  let { t, s, panel, brewer, placeTip, choose }: {
+    t: GearTab; brewer: string; s: InsightsView; panel: GearPanelCard[] | null;
     placeTip: (e: ToggleEvent) => void; choose: (c: InsightsUrlState) => void;
   } = $props();
 
   let empty = $derived(!t.drippers.length && !t.filters.length && !t.matrix && !t.byRoast && !t.speeds.length && !t.speedByGroup && !t.eras && !t.grinderEras);
-  const ERA_BY_OPTIONS = [['dripper', 'Dripper'], ['grinder', 'Grinder']] as const;
+  const bl = $derived(brewer.toLowerCase());
+  const ERA_BY_OPTIONS = $derived([['dripper', brewer], ['grinder', 'Grinder']] as const);
   let gearBy = $derived(s.gearBy ?? 'dripper');
   let eras = $derived(gearBy === 'grinder' ? t.grinderEras : t.eras);
   // The matrix fills the shorter board's column when both boards are there (ui-rules 40).
@@ -54,15 +55,15 @@
 
 {#snippet matrix()}
   <section class="chart-panel" data-section="gear-matrix">
-    <LabHead id="gear-matrix" title="Filters within each dripper" {placeTip}
-      help={['Rows: drippers you used with 2+ filters.', "A cell: that filter's same-bag delta vs the dripper's other filters.", 'Counts only brews on that dripper.',
+    <LabHead id="gear-matrix" title="Filters within each {bl}" {placeTip}
+      help={[`Rows: ${bl}s you used with 2+ filters.`, `A cell: that filter's same-bag delta vs the ${bl}'s other filters.`, `Counts only brews on that ${bl}.`,
         SAMPLE_HELP, 'Blank: no match, or never used together.']} />
-    <div class="fit-body"><LabHeatmap by={t.matrix!} noun="filter on this dripper" scale={['Worse than its other filters', 'Better']} ariaLabel="Filters within each dripper" /></div>
+    <div class="fit-body"><LabHeatmap by={t.matrix!} noun="filter on this {bl}" scale={['Worse than its other filters', 'Better']} ariaLabel="Filters within each {bl}" /></div>
   </section>
 {/snippet}
 
 {#snippet board(key: 'drippers' | 'filters')}
-  {@const [rows, other, title, noun] = key === 'drippers' ? [t.drippers, t.filters, 'Ratings by dripper', 'dripper'] : [t.filters, t.drippers, 'Ratings by filter', 'filter']}
+  {@const [rows, other, title, noun] = key === 'drippers' ? [t.drippers, t.filters, `Ratings by ${bl}`, bl] : [t.filters, t.drippers, 'Ratings by filter', 'filter']}
   <section class="chart-panel" data-section="gear-{key}">
     <LabHead id="gear-{key}" {title} help={BOARD_HELP} {placeTip} />
     <div class="fit-body"><LabBoard {rows} slots={stack ? 0 : other.length} {noun} {placeTip} /></div>
@@ -93,8 +94,8 @@
 
   {#if t.byRoast}
     <section class="chart-panel" data-section="gear-roast">
-      <LabHead id="gear-roast" title="Dripper × roast level" help={["Each dripper's same-bag delta within one roast level (rows with 3+ bags).", ...SAME_BAG_HELP, 'Blank: no match.']} {placeTip} />
-      <LabHeatmap by={t.byRoast} noun="dripper" ariaLabel="Dripper by roast level" />
+      <LabHead id="gear-roast" title="{brewer} × roast level" help={[`Each ${bl}'s same-bag delta within one roast level (rows with 3+ bags).`, ...SAME_BAG_HELP, 'Blank: no match.']} {placeTip} />
+      <LabHeatmap by={t.byRoast} noun={bl} ariaLabel="{brewer} by roast level" />
     </section>
   {/if}
 

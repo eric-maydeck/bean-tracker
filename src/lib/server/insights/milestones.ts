@@ -1,5 +1,5 @@
 import { R } from '#lib/paths.ts';
-import type { Kind, Ratings } from '#lib/insightsUrl.ts';
+import { BREWER_LABEL, brewerKindLabel, type Kind, type Ratings } from '#lib/insightsUrl.ts';
 import type { BrewFact, BagFact } from './facts';
 import { countsForRating, RATINGS_SETTLED_FROM } from './ratings';
 import { addMonths, daysBetween, inPeriod, type Period } from './time';
@@ -120,7 +120,7 @@ export function countEvents(brews: readonly BrewFact[], bags: readonly BagFact[]
   return [
     ...walk('brews', sorted.map((b) => brewStep(b, 1)), L('brews'), (t) => `${ordinal(t)} brew`),
     ...walk('kgBrewed', sorted.map((b) => brewStep(b, b.dose ?? 0)), L('kgBrewed'), (t) => `${t}kg brewed`, 1000),
-    ...walk('waterL', sorted.map((b) => brewStep(b, b.waterG ?? 0)), L('waterL'), (t) => `${t}L of water poured`, 1000),
+    ...walk('waterL', sorted.map((b) => brewStep(b, b.volumeG ?? 0)), L('waterL'), (t) => `${t}L of water poured`, 1000),
     ...walk('bagsBought', bought.map((b) => ({ date: b.purchaseDate!, v: 1, ...bagLink(b) })), L('bagsBought'), (t) => `${ordinal(t)} bag`),
     ...walk('kgBought', bought.map((b) => ({ date: b.purchaseDate!, v: b.amountG ?? 0, ...bagLink(b) })), L('kgBought'), (t) => `${t}kg bought`, 1000),
     ...walk('bagsFinished', bags.filter(isFinished).map((b) => ({ date: b.lastBrew!, v: 1, ...bagLink(b) })), L('bagsFinished'), (t) => `${t} bags finished`),
@@ -148,17 +148,16 @@ export function streakEvents(brewDays: readonly string[], links = new Map<string
 const asKind = (k: Kind, ev: MilestoneEvent[]): MilestoneEvent[] => ev.map((e) => ({ ...e, kind: k }));
 
 // First time each roaster, origin, ... shows up; plus Nth roaster / origin ever and bags per roaster / origin.
-const FIRSTS: [dim: string, title: (v: string) => string, key: (b: BrewFact) => string | null][] = [
+const FIRSTS: [dim: string, title: (v: string, b: BrewFact) => string, key: (b: BrewFact) => string | null][] = [
   ['roaster', (v) => `First brew from roaster: ${v}`, BREW_KEY.roasters],
   ['origin', (v) => `First brew from origin: ${v}`, BREW_KEY.origins],
   ['process', (v) => `First ${v} coffee`, (b) => (b.processGroup === 'Other / Unknown' ? null : b.processGroup)],
   ['roast', (v) => `First ${v}${/roast/i.test(v) ? '' : ' roast'}`, BREW_KEY.roast],
-  ['dripper', (v) => `First brew on dripper: ${v}`, BREW_KEY.dripper],
+  ['dripper', (v, b) => `First brew with ${brewerKindLabel(b.brewerType).toLowerCase()}: ${v}`, BREW_KEY.dripper],
   ['filter', (v) => `First brew with filter: ${v}`, BREW_KEY.filter],
   ['grinder', (v) => `First brew with grinder: ${v}`, BREW_KEY.grinder],
   ['water', (v) => `First brew with water: ${v}`, BREW_KEY.water]
 ];
-const TYPE_LABEL: Record<string, string> = { pourover: 'pour-over', espresso: 'espresso', immersion: 'immersion', soup: 'soup' };
 export function firstEvents(brews: readonly BrewFact[], bags: readonly BagFact[]): MilestoneEvent[] {
   const link = brewLinker(bags);
   const out: MilestoneEvent[] = [];
@@ -169,9 +168,9 @@ export function firstEvents(brews: readonly BrewFact[], bags: readonly BagFact[]
     out.push({ date: b.localDate, kind: 'firsts', key, title, ...link(b) });
   };
   for (const b of byTime(brews)) {
-    for (const [dim, title, f] of FIRSTS) { const v = f(b); if (v) add(b, `first:${dim}:${v}`, title(v)); }
+    for (const [dim, title, f] of FIRSTS) { const v = f(b); if (v) add(b, `first:${dim}:${v}`, title(v, b)); }
     if (b.decaf) add(b, 'first:decaf', 'First decaf brew');
-    if (b.brewerType !== 'other') add(b, `first:type:${b.brewerType}`, `First ${TYPE_LABEL[b.brewerType]} brew`);
+    if (b.brewerType !== 'other') add(b, `first:type:${b.brewerType}`, `First ${BREWER_LABEL[b.brewerType].toLowerCase()}${b.brewerType === 'batch' ? '' : ' brew'}`);
   }
   const bought = bags.filter((b) => b.purchaseDate).sort((a, b) => a.purchaseDate!.localeCompare(b.purchaseDate!));
   const origin = (b: BagFact) => BREW_KEY.origins({ origin: b.origin } as BrewFact);
@@ -294,7 +293,7 @@ export function milestonesTab(brews: readonly BrewFact[], bags: readonly BagFact
   const totals = [
     { key: 'brews', label: 'Brews', value: sorted.length },
     { key: 'kgBrewed', label: 'Coffee brewed', value: kgBrewed, unit: 'kg' },
-    { key: 'waterL', label: 'Water poured', value: kg(sum(sorted, (b) => b.waterG)), unit: 'L' },
+    { key: 'waterL', label: 'Water poured', value: kg(sum(sorted, (b) => b.volumeG ?? null)), unit: 'L' },
     { key: 'bagsBought', label: 'Bags bought', value: bought.length },
     { key: 'kgBought', label: 'Coffee bought', value: kg(sum(bought, (b) => b.amountG)), unit: 'kg' },
     { key: 'bagsFinished', label: 'Bags finished', value: bags.filter(isFinished).length },

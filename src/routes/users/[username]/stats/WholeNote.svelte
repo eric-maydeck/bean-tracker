@@ -1,9 +1,10 @@
 <script lang="ts">
+  import { page } from '$app/state';
   import { wholeNote, type BrewFilterKey } from '#lib/insightsUrl.ts';
 
   // The note under whole-bag figures; its lead-in (up to the first colon) is bold.
   let { keys, items, cls = 'chart-note' }: { keys: readonly BrewFilterKey[]; items?: readonly string[]; cls?: string } = $props();
-  const text = $derived(wholeNote(keys, items));
+  const text = $derived(wholeNote(keys, items, page.data.brewer?.label));
   const at = $derived(text.indexOf(':') + 1);
 </script>
 

@@ -3,6 +3,8 @@ import { deltaInk } from '#lib/components/deltaColor.ts';
 import { formatGrams } from '#lib/grams.ts';
 import { usd } from '#lib/money.ts';
 import { mmss } from '#lib/recipes.ts';
+import { BREWER_LABEL, brewerKindLabel, brewerListLabel } from '#lib/insightsUrl.ts';
+import { r1, shotSummary } from '#lib/shotSummary.ts';
 import type { BagFact, BrewFact } from './facts';
 import { mean } from './stats';
 
@@ -46,7 +48,6 @@ export const cutNote = (s: string): string => {
 };
 const g1 = (n: number) => `${+n.toFixed(1)}g`;
 const days = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`;
-const r1 = (n: number) => n.toFixed(1);
 const ord = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
 // Rows from [label, value] pairs, skipping the unknown ones.
 const rows = (xs: (TipRow | false | null | undefined | '')[]): TipRow[] => xs.filter((x): x is TipRow => !!x);
@@ -62,6 +63,12 @@ export function brewTip(b: BrewFact, name: string | null, bag: BagFact | undefin
   const delta = rated(b) && prev ? b.rating! - prev.rating! : null;
   const ratedAll = same.filter(rated);
   const place = rated(b) ? 1 + ratedAll.filter((o) => o.rating! > b.rating!).length : 0;
+  const shot = shotSummary(b);
+  const recipe: (TipRow | null)[] = shot ? [['Shot', shot]] : [
+    b.dose ? ['Coffee dose', g1(b.dose)] : null,
+    b.waterG ? ['Water', g1(b.waterG)] : null,
+    b.ratio ? ['Ratio', `1:${r1(b.ratio)}`] : null
+  ];
   return {
     wide: true,
     title: name ?? 'No coffee linked',
@@ -75,14 +82,13 @@ export function brewTip(b: BrewFact, name: string | null, bag: BagFact | undefin
         row('Grinder', b.grinder),
         row('Grind setting', b.grind),
         b.rpm ? ['Grinder RPM', `${Math.round(b.rpm)}`] : null,
-        row('Dripper', b.dripper),
+        row(brewerKindLabel(b.brewerType), b.dripper),
+        b.dripper ? ['Brew type', BREWER_LABEL[b.brewerType]] : null,
         row('Filter', b.filter)
       ]],
       ['Recipe', [
         row('Recipe', x?.recipe),
-        b.dose ? ['Coffee dose', g1(b.dose)] : null,
-        b.waterG ? ['Water', g1(b.waterG)] : null,
-        b.ratio ? ['Ratio', `1:${r1(b.ratio)}`] : null,
+        ...recipe,
         b.tempC !== null ? ['Water temp', `${+b.tempC.toFixed(1)}°C`] : null,
         b.brewTimeSeconds ? ['Brew time', mmss(b.brewTimeSeconds)] : null
       ]],
@@ -105,6 +111,7 @@ export function bagTip(g: BagFact, ctx: RecentCtx, x: { farm?: string; notes?: s
   const consumed = mine.reduce((s, o) => s + (o.dose ?? 0), 0);
   const rest = (o: BrewFact | undefined) => (o?.restDays != null && o.restDays >= 0 ? days(o.restDays) : null);
   const drippers = [...new Set(mine.flatMap((o) => o.dripper ?? []))];
+  const brewerWord = brewerListLabel(mine.filter((o) => o.dripper).map((o) => o.brewerType));
   return {
     wide: true,
     title: g.name,
@@ -119,7 +126,7 @@ export function bagTip(g: BagFact, ctx: RecentCtx, x: { farm?: string; notes?: s
         consumed ? ['Consumed', g1(consumed)] : null,
         row('Age at first brew', rest(mine[0])),
         row('Age when finished', rest(mine.at(-1))),
-        drippers.length ? ['Drippers', drippers.join(', ')] : null
+        drippers.length ? [`${brewerWord}s`, drippers.join(', ')] : null
       ]],
       ['Ratings', [
         g.bagRating ? ['Coffee rating', r1(g.bagRating)] : null,

@@ -3032,7 +3032,7 @@ export const STATES: State[] = [
       let last = -1; // settled: scrollY equal on two reads
       await expect.poll(async () => { const v = await y(); const same = v === last; last = v; return same; }).toBe(true);
       const y0 = await y();
-      await page.getByRole('group', { name: 'Dripper' }).locator('button[aria-pressed="false"]:not([aria-haspopup])').first().evaluate((b: HTMLElement) => b.click()); // no scroll-into-view
+      await page.getByRole('group', { name: 'Brewer' }).locator('button[aria-pressed="false"]:not([aria-haspopup])').first().evaluate((b: HTMLElement) => b.click()); // no scroll-into-view
       await expect(page).toHaveURL(/dripper=.*#start-here$/);
       await expect(page.locator('#start-here')).toBeVisible();
       expect(Math.abs((await y()) - y0)).toBeLessThanOrEqual(2);
@@ -3043,10 +3043,10 @@ export const STATES: State[] = [
       // Pick a dripper, then a different filter (a chip, else from Other): the URL keeps both. The filter lists follow the
       // dripper, so try each dripper chip until one offers a filter to switch to.
       const group = (name: string) => page.getByRole('group', { name });
-      const names = await group('Dripper').locator('button[aria-pressed="false"]:not([aria-haspopup])').allInnerTexts();
+      const names = await group('Brewer').locator('button[aria-pressed="false"]:not([aria-haspopup])').allInnerTexts();
       let done = false;
       for (const name of names) {
-        await group('Dripper').getByRole('button', { name, exact: true }).click();
+        await group('Brewer').getByRole('button', { name, exact: true }).click();
         await expect(page).toHaveURL(new RegExp(`dripper=${encodeURIComponent(name).replace(/%20/g, '(\\+|%20)')}`));
         const chip = group('Filter').locator('button[aria-pressed="false"]:not([aria-haspopup])').first();
         const other = group('Filter').locator('button[aria-haspopup]');
@@ -3055,7 +3055,7 @@ export const STATES: State[] = [
         else continue;
         await expect(page).toHaveURL(/filter=/);
         await expect(page).toHaveURL(new RegExp(`dripper=${encodeURIComponent(name).replace(/%20/g, '(\\+|%20)')}`));
-        await expect(group('Dripper').getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'true');
+        await expect(group('Brewer').getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'true');
         done = true;
         break;
       }
@@ -4128,8 +4128,9 @@ export const STATES: State[] = [
             expect(await svg.getAttribute('aria-label')).toBeTruthy();
             await expect(li.locator('[data-button-row]').first()).toBeVisible();
           }
-          // The only small structures are the recipe's 4sy (matched) and the dismissed bbf: neither counts as "other". The seed's espresso weight curve adds one small structure.
-          await expect(page.getByText(/^1 other structure with fewer than/)).toHaveCount(1);
+          // The only small structures are the recipe's 4sy (matched) and the dismissed bbf: neither counts as "other", and pour readings skip the
+          // seed's espresso weight curve (#186), so the line stays hidden.
+          await expect(page.getByText(/other structures? with fewer than/)).toHaveCount(0);
           await expect(page.getByRole('link', { name: 'Hidden (1)' })).toHaveAttribute('href', '?view=hidden');
           // Card: one-liner, then a steps grid (time | text, one row per pour), then temperature · notes.
           const card = panel(page, 'Your recipes').locator('li.item').filter({ hasText: 'Seed equal pours' });
@@ -4145,7 +4146,7 @@ export const STATES: State[] = [
           await expect(page.locator('.cell-tip:popover-open')).toContainText('Water low');
           await expect(page.locator('.cell-tip:popover-open')).toContainText('Start this pour when the water is low');
           await page.mouse.click(1, 1);
-          await expect(page.getByText('Read from 25 brews with flow data · 0 low confidence · 27 with notes only')).toBeVisible(); // 25 (the seed espresso curve) + the 3 Brew now brews tagged seedlow
+          await expect(page.getByText('Read from 24 brews with flow data · 0 low confidence · 27 with notes only')).toBeVisible(); // 24 (pour readings skip the seed espresso curve, #186) + the 3 Brew now brews tagged seedlow
         }
       },
       {
@@ -7769,9 +7770,9 @@ export const STATES: State[] = [
       await expect(page).toHaveURL(/gearBy=grinder/);
       await expect(page).not.toHaveURL(/gearView=/);
       await expect(panel.locator('.stacked')).toBeVisible();
-      await panel.getByRole('button', { name: 'Dripper' }).click();
+      await panel.getByRole('button', { name: 'Brewer', exact: true }).click();
       await expect(page).not.toHaveURL(/gearBy=/);
-      await expect(panel.getByRole('button', { name: 'Dripper' })).toHaveAttribute('aria-pressed', 'true');
+      await expect(panel.getByRole('button', { name: 'Brewer', exact: true })).toHaveAttribute('aria-pressed', 'true');
     }
   },
   {
@@ -8274,7 +8275,7 @@ export const STATES: State[] = [
       const sec = page.locator('[data-section="brewing-settle-dripper"]');
       await expect(sec).toBeVisible();
       expect(await sec.locator('.settle-cols .col').count()).toBeGreaterThanOrEqual(2);
-      await expect(sec.locator('.chart-note')).toContainText('Dripper filter not applied');
+      await expect(sec.locator('.chart-note')).toContainText('Brewer filter not applied');
       await expect(sec.locator('.settle-cols .col').first()).toHaveAttribute('aria-label', /Median settle brew/);
     } },
   { name: 'insights-sample-legend', viewports: 'two', path: () => u('/stats?tab=brewing'),
@@ -10389,9 +10390,9 @@ export const STATES: State[] = [
       await page.getByRole('button', { name: /^Filters/ }).click();
       const dlg = page.getByRole('dialog', { name: 'Filters' });
       await expect(dlg).toBeVisible();
-      for (const l of ['Dripper', 'Filter', 'Grinder', 'Water', 'Dose', 'Temp']) await expect(dlg.getByLabel(l, { exact: true })).toBeVisible();
+      for (const l of ['Brewer', 'Filter', 'Grinder', 'Water', 'Dose', 'Temp']) await expect(dlg.getByLabel(l, { exact: true })).toBeVisible();
       expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe('SELECT');
-      await dlg.getByLabel('Dripper', { exact: true }).selectOption('V60');
+      await dlg.getByLabel('Brewer', { exact: true }).selectOption('V60');
       await dlg.getByLabel('Dose', { exact: true }).selectOption({ label: '15g' });
       const box = (await dlg.boundingBox())!;
       expect(box.y).toBeGreaterThanOrEqual(0);
@@ -10406,18 +10407,18 @@ export const STATES: State[] = [
       await page.locator('.filters-button').click();
       const dlg = page.getByRole('dialog', { name: 'Filters' });
       await expect(dlg).toBeVisible();
-      for (const l of ['Dripper', 'Filter', 'Grinder', 'Water', 'Dose', 'Temp']) await expect(dlg.getByLabel(l, { exact: true })).toBeVisible();
+      for (const l of ['Brewer', 'Filter', 'Grinder', 'Water', 'Dose', 'Temp']) await expect(dlg.getByLabel(l, { exact: true })).toBeVisible();
     } },
   { name: 'insights-brew-pick-any', viewports: 'two', path: () => u('/stats'),
     act: async (page) => {
       await page.locator('.filters-button').click();
       const dlg = page.getByRole('dialog', { name: 'Filters' });
-      await dlg.getByLabel('Dripper', { exact: true }).selectOption('V60');
+      await dlg.getByLabel('Brewer', { exact: true }).selectOption('V60');
       await dlg.getByRole('button', { name: 'Apply' }).click();
       await expect(page).toHaveURL(/dripper=V60/);
       await expect(page.locator('.coffee-chips .filter-chip')).toHaveCount(1);
       await page.locator('.filters-button').click();
-      await dlg.getByLabel('Dripper', { exact: true }).selectOption('');
+      await dlg.getByLabel('Brewer', { exact: true }).selectOption('');
       await dlg.getByRole('button', { name: 'Apply' }).click();
       await expect(page).not.toHaveURL(/dripper=/);
       await expect(page.locator('.coffee-chips .filter-chip')).toHaveCount(0);
@@ -10456,16 +10457,16 @@ export const STATES: State[] = [
   { name: 'insights-brew-overview', path: () => u('/stats?dripper=V60'),
     act: async (page) => {
       const note = (t: RegExp) => page.locator('.chart-panel', { has: page.getByRole('heading', { name: t }) }).locator('.chart-note');
-      await expect(note(/^Totals$/)).toHaveText("Spend and Bags finished count whole bags: the dripper filter doesn't apply.");
-      await expect(note(/^Consumption$/)).toHaveText("Time to clear counts whole bags: the dripper filter doesn't apply.");
-      await expect(note(/^Right now$/)).toHaveText("Whole bags: the dripper filter doesn't apply.");
+      await expect(note(/^Totals$/)).toHaveText("Spend and Bags finished count whole bags: the brewer filter doesn't apply.");
+      await expect(note(/^Consumption$/)).toHaveText("Time to clear counts whole bags: the brewer filter doesn't apply.");
+      await expect(note(/^Right now$/)).toHaveText("Whole bags: the brewer filter doesn't apply.");
       await expect(note(/^Totals$/).locator('strong')).toHaveText('Spend and Bags finished count whole bags:');
       await expect(note(/^Averages$/)).toHaveCount(0);
-      await expect(page.locator('.chart-panel.recent .chart-note')).toHaveText("Whole bags: the dripper filter doesn't apply.");
+      await expect(page.locator('.chart-panel.recent .chart-note')).toHaveText("Whole bags: the brewer filter doesn't apply.");
     } },
   { name: 'insights-brew-leaderboards-spend', path: () => u('/stats?tab=leaderboards&rank=spend&dripper=V60'),
     act: async (page) => {
-      await expect(page.locator('.chart-note', { hasText: "Whole bags: the dripper filter doesn't apply." })).toHaveCount(1);
+      await expect(page.locator('.chart-note', { hasText: "Whole bags: the brewer filter doesn't apply." })).toHaveCount(1);
       await expectEmptyGearCards(page);
     } },
   { name: 'insights-brew-leaderboards', viewports: 'two', path: () => u('/stats?tab=leaderboards&dripper=V60'),
@@ -10480,10 +10481,10 @@ export const STATES: State[] = [
     act: async (page) => { await expect(page.locator('.chart-note', { hasText: 'whole bags' })).toHaveCount(0); } },
   { name: 'insights-brew-consumption', path: () => u('/stats?tab=consumption&dripper=V60'),
     act: async (page) => {
-      const notes = page.locator('.chart-note', { hasText: "the dripper filter doesn't apply" });
+      const notes = page.locator('.chart-note', { hasText: "the brewer filter doesn't apply" });
       await expect(notes.first()).toBeVisible();
       await expect(page.locator('.chart-panel', { has: page.getByRole('heading', { name: 'Consumption', exact: true }) }).locator('.chart-note'))
-        .toHaveText("Bought, Net, On hand and Days to clear count whole bags: the dripper filter doesn't apply.");
+        .toHaveText("Bought, Net, On hand and Days to clear count whole bags: the brewer filter doesn't apply.");
       // Bought vs brewed, On hand over time and Time to open; Brewed over time (grams) follows the filter.
       await expect(page.locator('.chart-panel', { has: page.getByRole('heading', { name: 'Brewed over time' }) }).locator('.chart-note')).toHaveCount(1);
       await expect(notes).toHaveCount(4);
@@ -10496,7 +10497,7 @@ export const STATES: State[] = [
     } },
   { name: 'insights-brew-insights', path: () => u('/stats?tab=insights&dripper=V60'),
     act: async (page) => {
-      const notes = page.locator('.chart-note', { hasText: "whole bags: the dripper filter doesn't apply." });
+      const notes = page.locator('.chart-note', { hasText: "whole bags: the brewer filter doesn't apply." });
       expect(await notes.count()).toBeGreaterThan(0);
     } },
   { name: 'insights-brew-brewing', viewports: 'two', path: () => u('/stats?tab=brewing&water=Lab%20Water%20A'),
@@ -11172,9 +11173,9 @@ export const STATES: State[] = [
       expect(await page.evaluate(() => document.activeElement?.matches('input') ?? false)).toBe(false);
       await expect(dlg.locator('.detail-body .stat-grid')).toHaveCount(0);
       await expect(page).toHaveURL(/card=dripper-v60$/);
-      // "?" tips on Shape, Material, Flow, Size and Learn from similar gear? only; one opens in the site's tip look and focuses no input.
-      for (const n of ['Shape', 'Material', 'Flow', 'Size', 'Learn from similar gear?']) await expect(dlg.getByRole('button', { name: `About ${n}` })).toBeVisible();
-      await expect(dlg.getByRole('button', { name: /^About / })).toHaveCount(5);
+      // "?" tips on Shape, Material, Flow, Size, Brew type and Learn from similar gear? only; one opens in the site's tip look and focuses no input.
+      for (const n of ['Shape', 'Material', 'Flow', 'Size', 'Brew type', 'Learn from similar gear?']) await expect(dlg.getByRole('button', { name: `About ${n}` })).toBeVisible();
+      await expect(dlg.getByRole('button', { name: /^About / })).toHaveCount(6);
       const tipBtn = dlg.getByRole('button', { name: 'About Flow' });
       if (phone) expect((await tipBtn.boundingBox())!.width).toBeGreaterThanOrEqual(43);
       await tipBtn.click();
@@ -11498,7 +11499,7 @@ export const STATES: State[] = [
     act: async (page) => {
       await expect(page.getByRole('group', { name: 'Show:' })).toHaveCount(0);
       await expect(page).toHaveURL(/retired=open&gear=grinder$/); // a stray param is neither acted on nor rewritten
-      for (const n of ['Drippers', 'Filters', 'Grinders']) await expect(page.getByRole('heading', { level: 2, name: new RegExp(`^${n}`) })).toBeVisible();
+      for (const n of ['Brewers', 'Filters', 'Grinders']) await expect(page.getByRole('heading', { level: 2, name: new RegExp(`^${n}`) })).toBeVisible();
       const widths = await page.locator('.trophy-card').evaluateAll((cs) => cs.map((c) => Math.round(c.getBoundingClientRect().width)));
       expect(widths.length).toBeGreaterThan(3);
       expect(await page.locator('.trophy-grid.retired .trophy-card').count()).toBeGreaterThan(0);
@@ -11527,7 +11528,7 @@ export const STATES: State[] = [
       await expect(panels).toHaveCount(4); // one panel per kind, the Jump to nav outside them all
       await expect(page.locator('.chart-panel nav.board-jump')).toHaveCount(0);
       const heads = await panels.locator('> h2').allTextContents();
-      expect(heads.map((h) => h.replace(/\s*\d+$/, ''))).toEqual(['Drippers', 'Filters', 'Grinders', 'Accessories']);
+      expect(heads.map((h) => h.replace(/\s*\d+$/, ''))).toEqual(['Brewers', 'Filters', 'Grinders', 'Accessories']);
       await page.getByRole('navigation', { name: 'Jump to a section' }).getByRole('link', { name: 'Grinders' }).click();
       await expect(page).toHaveURL(/#gear-grinders$/);
       await expect(page.locator('#gear-grinders')).toBeInViewport();
@@ -11573,7 +11574,7 @@ export const STATES: State[] = [
       const go = panel.getByRole('link', { name: 'Open the Gear page →' });
       await expect(go).toHaveAttribute('href', u('/gear'));
       await expect(panel.locator('a:not(h2 a)')).toHaveCount(1); // the cards are tip anchors, not links (the heading's own link aside)
-      const blurb = panel.getByText('Browse your drippers, grinders and filters, and see or edit their details, on the Gear page.');
+      const blurb = panel.getByText('Browse your brewers, grinders and filters, and see or edit their details, on the Gear page.');
       const [bb, gb] = [(await blurb.boundingBox())!, (await go.boundingBox())!];
       expect(Math.abs(bb.y + bb.height / 2 - (gb.y + gb.height / 2)) < 40 || gb.y >= bb.y + bb.height - 1, 'the button is beside or under the blurb').toBe(true);
       const cards = panel.locator('.gear-card');
@@ -11762,7 +11763,7 @@ export const STATES: State[] = [
     act: async (page) => {
       await expect(page).toHaveURL(/\/gear$/); // the old kind filter is dropped
       await expect(page.getByRole('heading', { level: 1, name: 'Gear' })).toBeVisible();
-      await expect(page.getByRole('heading', { level: 2, name: /^Drippers/ })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 2, name: /^Brewers/ })).toBeVisible();
       await gotoReady(page, u('/stats?tab=gear&card=grinder-zp6-special&range=1w'));
       await expect(page).toHaveURL(/\/gear\?card=grinder-zp6-special$/);
       await expect(page.locator('dialog.trophy-dialog')).toBeVisible();
@@ -11791,7 +11792,7 @@ export const STATES: State[] = [
     } },
   { name: 'insights-gear', path: () => u('/stats?tab=gear'),
     act: async (page) => {
-      for (const h of ['Ratings by dripper', 'Ratings by filter', 'Filters within each dripper', 'Dripper × roast level', 'Gear usage over time'])
+      for (const h of ['Ratings by brewer', 'Ratings by filter', 'Filters within each brewer', 'Brewer × roast level', 'Gear usage over time'])
         await expect(page.getByRole('heading', { name: h })).toBeVisible();
       // Filters within each dripper: only V60 uses two filters (Abaca, Sibarist), so one row of two cells.
       await expect(page.locator('[data-section="gear-matrix"] .heat-cell')).toHaveCount(2);

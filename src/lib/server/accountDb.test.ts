@@ -84,7 +84,7 @@ describe('override tables', () => {
     expect(withAccount(2, () => getGearDetails(getDb()).map((g) => g.values.brand))).toEqual(['B']);
     expect(withAccount(3, () => getGearDetails(getDb()).map((g) => g.values.brand))).toEqual(['A']);
     expect(withAccount(OWNER, count.bind(null, 'gear_details'))).toBe(0);
-    expect(getGearDetails(getSharedDb()).map((g) => g.values.brand)).toEqual(['A']);
+    expect((getSharedDb().prepare(`SELECT fields FROM gear_details`).all() as { fields: string }[]).map((g) => JSON.parse(g.fields).brand)).toEqual(['A']);
   });
 
   it('roaster website: own override, owner shared', () => {

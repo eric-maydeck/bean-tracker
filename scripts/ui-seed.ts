@@ -3,6 +3,7 @@
 // Usage: npx vite-node --config scripts/vite-node.config.mjs scripts/ui-seed.ts .ui-test/main
 import { rmSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
+import { setBrewerType } from '../src/lib/server/brewGear.ts';
 import { getDb, setBrewingZone, withOwner } from '../src/lib/server/db.ts';
 import { getSharedDb } from '../src/lib/server/sharedDb.ts';
 import { createCoffee, type NewCoffeeInput } from '../src/lib/server/coffees.ts';
@@ -132,7 +133,9 @@ db.prepare(
 db.prepare(`INSERT INTO beanconqueror_methods (id, preparation_method, name, imported_at) VALUES ('m1', 'V60', 'V60', ?)`).run(now);
 db.prepare(`UPDATE beanconqueror_methods SET preparation_style = 'POUR OVER' WHERE id = 'm1'`).run();
 db.prepare(`INSERT INTO beanconqueror_methods (id, preparation_method, name, preparation_style, imported_at)
-  VALUES ('m2', 'CUSTOM_PREPARATION', 'OXO Rapid Brewer - Long Soup', 'ESPRESSO', ?)`).run(now);
+  VALUES ('m2', 'CUSTOM_PREPARATION', 'OXO Rapid Brewer', 'ESPRESSO', ?)`).run(now);
+setBrewerType(db, 'OXO Rapid Brewer', 'soup'); // BQ styles it ESPRESSO; the filter is a ticked tool (the owner's data after #184)
+db.prepare(`INSERT INTO beanconqueror_method_tools (uuid, method_id, name) VALUES ('tool-oxo-aeropress', 'm2', 'Aeropress')`).run();
 db.prepare(`INSERT INTO beanconqueror_grinders (id, name, imported_at) VALUES ('g1', 'ZP6 Special', ?)`).run(now);
 const brew = db.prepare(
   `INSERT INTO beanconqueror_brews (bc_created_at, bean_id, preparation_id, mill_id, ground_coffee_g, brew_temperature,
@@ -153,6 +156,10 @@ const soup = db.prepare(
      water_amount_g, rating, imported_at) VALUES (?, 'bean-part', 'm2', 'g1', 20, 93, 100, 8, ?)`
 );
 for (let i = 0; i < 3; i++) soup.run(isoDaysAgo(i + 1), now);
+for (const { id } of db.prepare(`SELECT id FROM beanconqueror_brews WHERE preparation_id = 'm2'`).all() as { id: number }[]) {
+  db.prepare(`UPDATE beanconqueror_brews SET bc_uuid = ? WHERE id = ?`).run(`brew-soup-${id}`, id);
+  db.prepare(`INSERT INTO beanconqueror_brew_tools (brew_uuid, tool_uuid) VALUES (?, 'tool-oxo-aeropress')`).run(`brew-soup-${id}`);
+}
 // One decaf brew, through a bean linked to the decaf coffee.
 bean.run('bean-decaf-linked', 'Swiss Water Decaf Colombia Huila', 'Onyx', daysAgo(5), 250, 22, 1, isoDaysAgo(4), now);
 db.prepare(`UPDATE beanconqueror_beans SET coffee_id = ? WHERE id = 'bean-decaf-linked'`).run(decaf.id);
@@ -405,7 +412,7 @@ getSharedDb().prepare(`INSERT INTO roaster_recipes (roaster, url, title, snippet
 
 // Espresso (#185): a portafilter method on its own grinder (decimal dial, so no grind warnings), six shots on the unlinked decaf bag
 // (no coffee page's brew count moves) with dose / yield / grind, some with time, first drip and temperature, one with a weight curve;
-// plus one brew on the soup brewer (m2, full immersion styled ESPRESSO). No pressure curve: the DB has no place for one yet.
+// plus one brew on the soup brewer (m2, full immersion styled ESPRESSO, set to Soup by brew type). No pressure curve: the DB has no place for one yet.
 db.prepare(`INSERT INTO beanconqueror_methods (id, preparation_method, name, preparation_style, imported_at) VALUES ('m30', 'PORTAFILTER', 'Harbor Twin', 'ESPRESSO', ?)`).run(now);
 db.prepare(`INSERT INTO beanconqueror_grinders (id, name, imported_at) VALUES ('g4', 'Corvid 55', ?)`).run(now);
 const espBrew = db.prepare(`INSERT INTO beanconqueror_brews (bc_created_at, bean_id, preparation_id, mill_id, grind_setting, ground_coffee_g, brew_temperature,

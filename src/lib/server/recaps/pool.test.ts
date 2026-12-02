@@ -29,7 +29,7 @@ const rich = (() => {
       const mm = String((out.length * 7) % 60).padStart(2, '0');
       out.push(brew({
         at: `2026-${String(m).padStart(2, '0')}-${String(day).padStart(2, '0')}T${String(h).padStart(2, '0')}:${mm}`,
-        dose: 17.89, waterG: 293.5, decaf: h >= 19 && out.length % 20 !== 0,
+        dose: 17.89, waterG: 293.5, volumeG: 293.5, decaf: h >= 19 && out.length % 20 !== 0,
         ratio: out.length % 3 ? 17 : 15, tempC: TEMP[mi], restDays: 30 + mi * 8
       }));
       const t = out.length % 10, nb = out.at(-1)!;
@@ -88,6 +88,10 @@ const scoredOf = (bs: BrewFact[]) => bs.map((b) => (b.brewIndex === 1 && b.coffe
 const full = (o: Partial<YearCtx> = {}) => ctx(shelf.brews, { bags: shelf.bags, scored: scoredOf(shelf.brews), trophies, prevBrews: [], pours: { facts: pourFacts, recipes: RECIPES }, ...o } as Partial<YearCtx>);
 
 describe('total', () => {
+  it('an espresso shot with no water adds its yield to the litres', () => {
+    const shots = days('2026-03-01', 3).map((b) => ({ ...b, brewerType: 'espresso', waterG: null, volumeG: 400 }) as BrewFact);
+    expect(fact('total').run(ctx(shots))!.context).toMatch(/through 1L of water/);
+  });
   it('counts, kg, litres, peak month', () => {
     const s = fact('total').run(ctx(rich))!;
     expect(s.big).toBe('1,489');

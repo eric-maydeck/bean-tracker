@@ -87,10 +87,10 @@
   // One line (nowrap, ellipsis); a tightened card hides it and its value's tip has it whole.
   const thin = (p: Spot) => (p.thin ? `${nb(p.thin.label)} looks higher · ${plural(p.thin.bags, 'bag')}` : null);
   // Why a tier-3 card has no comparison: its counts against the bar (a solid setting = 3+ bags and 30+ brews).
-  const NOUN: Record<string, string> = { temp: 'temps', water: 'waters', dripper: 'drippers', filter: 'filters', ratio: 'ratios', dose: 'doses', grind: 'grind settings', bloom: 'bloom times', rest: 'rest times' };
+  const NOUN: Record<string, string> = { temp: 'temps', water: 'waters', filter: 'filters', ratio: 'ratios', dose: 'doses', grind: 'grind settings', bloom: 'bloom times', rest: 'rest times' };
   const whyNot = (p: Spot, key: string): Tip => {
     const n = p.bands.filter((b) => b.brews).length, ok = p.bands.filter((b) => b.solid).length;
-    return { title: 'Not enough data', lines: [`${ok} of ${n} ${NOUN[key]} you've brewed ${ok === 1 ? 'has' : 'have'} enough to compare (3+ bags, 30+ brews). Needs 2.`] };
+    return { title: 'Not enough data', lines: [`${ok} of ${n} ${key === 'dripper' ? `${page.data.brewer.label.toLowerCase()}s` : NOUN[key]} you've brewed ${ok === 1 ? 'has' : 'have'} enough to compare (3+ bags, 30+ brews). Needs 2.`] };
   };
   const usually = (p: Spot) => (p.tier === 3 && !p.varied ? null : `Usually: ${p.usual.label}`);
   const badge = (p: Spot) => (p.verdict === 'early' || (p.tie && !p.tie.proven) ? 'early' : p.best?.strength === 'solid' || p.best?.strength === 'hint' ? p.best.strength : null);
@@ -289,7 +289,7 @@
     <section class="chart-panel" data-section="spots-top">
       <LabHead id="spots-top" title="Top bags like this" {placeTip}
         help={['The bags matching these filters with the best ratings.', "Score: each bag's average pulled toward the matching brews' average by 5 brews, so one great brew doesn't top.",
-          'SD: how much its ratings vary.', '', 'Small: consistent.', 'Big: hit or miss.', 'Under each: its roaster, then usual temp · water · dripper.']} />
+          'SD: how much its ratings vary.', '', 'Small: consistent.', 'Big: hit or miss.', 'Under each: its roaster, then usual temp · water · ' + page.data.brewer.label.toLowerCase() + '.']} />
       <!-- Numbers in aligned columns under one header (G4): brews · SD · score; the sub line is context only. -->
       <div class="board-row top-head"><span></span><span>Bag</span><span class="num">Brews</span><span class="num"
         ><button class="mode-tip-button" popovertarget="spots-top-sd" aria-describedby="spots-top-sd" onfocus={sdFocus} onblur={sdBlur}><span class="tip-text">SD</span></button></span

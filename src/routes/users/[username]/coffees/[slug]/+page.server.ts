@@ -1,6 +1,7 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb } from '#lib/server/db.ts';
+import { accountBrewerWords } from '#lib/server/insights/facts.ts';
 import { localTodayDate } from '#lib/server/localToday.ts';
 import { getCoffeeBySlug, getDistinctFieldValues, getFillHistory, getRedirectSlug } from '#lib/server/coffees.ts';
 import { getSubscriptionOptions, subscriptionOf } from '#lib/server/subscriptions.ts';
@@ -41,6 +42,7 @@ export const load: PageServerLoad = ({ params, url, setHeaders, locals }) => {
   const hideCosts = hiddenCosts(db).backlog;
   const computed = withComputedFields(coffee, localTodayDate());
   return {
+    brewer: accountBrewerWords(db), // the Dripper / Machine / Brewer words the favorite-grind tips use
     hideCosts,
     coffee: hideCosts ? withoutCoffeeCosts(computed, locals.canEdit) : computed,
     credit: creditFor(coffee, getRoasterWebsite(db, coffee.roaster), coffee.roaster_image_url ?? null),

@@ -1,5 +1,15 @@
 import { describe, it, expect } from 'vitest';
-import { GEAR_KINDS, fieldsFor, parseGearValues, OWN_DATA_ONLY, shownTrophies, topSpecs, type GearKind } from './gear';
+import { GEAR_KINDS, fieldsFor, kindLine, parseGearValues, OWN_DATA_ONLY, shownTrophies, topSpecs, type GearKind } from './gear';
+
+describe('kindLine', () => {
+  it('a brewer card shows its word and brew type; other kinds just the kind', () => {
+    expect(kindLine('dripper', 'Machine', 'Espresso')).toBe('Machine · Espresso');
+    expect(kindLine('dripper', 'Dripper', 'Pour-over')).toBe('Dripper · Pour-over');
+    expect(kindLine('dripper', 'Brewer', 'Soup')).toBe('Brewer · Soup');
+    expect(kindLine('dripper')).toBe('Dripper');
+    expect(kindLine('grinder', undefined, 'Espresso')).toBe('Grinder');
+  });
+});
 
 const t = (kind: GearKind, name: string, key: string, retired = false) => ({ kind, name, key, retired });
 const list = [t('dripper', 'V60', 'dripper-v60'), t('dripper', 'Old', 'dripper-old', true), t('grinder', 'ZP6', 'grinder-zp6', true), t('filter', 'Abaca', 'filter-abaca')];
