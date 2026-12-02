@@ -51,6 +51,8 @@ export const KIND_FIELDS: Record<GearKind, readonly GearField[]> = {
       'How fast it drains on its own. Open: grind and pour set the speed (V60). Restricted: small holes slow it (Kalita, Melitta). Valve / immersion: a valve holds the water until released (Hario Switch, Clever).'),
     text('size', 'Size', ['01', '02', '03'], undefined,
       "The maker's size code: 01 for 1–2 cups (~200–350mL), 02 for 1–4 cups (~300–600mL), 03 for larger batches."),
+    { ...text('brewType', 'Brew type', ['Pour-over', 'Espresso', 'Immersion', 'Batch brew', 'Soup', 'Other'], undefined,
+      "Blank follows the style set in BQ. Set it when BQ's style is wrong for this brewer (BQ styles custom methods Espresso by default)."), type: 'select' as const },
     ownData
   ],
   grinder: [

@@ -495,6 +495,7 @@ describe('highlights params', () => {
   it('brewer: only types present in the data', () => {
     expect(parse('brewer=soup').brewer).toBe('soup');
     expect(parse('brewer=espresso').brewer).toBeUndefined();
+    expect(parse('brewer=batch', [...BREWER_TYPES]).brewer).toBe('batch');
     expect(parse('brewer=nonsense').brewer).toBeUndefined();
   });
   it('kinds: comma list, allowed order, junk dropped', () => {

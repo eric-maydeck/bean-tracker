@@ -58,7 +58,7 @@ export function importWarnings(db: DatabaseSync): ImportWarning[] {
       else if (want && shape !== want) warn(s, 'Wrong grind format');
     }
     const filters = gearOfRow(r, kinds).filters;
-    if (r.method && !filters.length && brewerType(r.method, r.style) !== 'espresso' && brewerType(r.method, r.style) !== 'soup') warn('blank', 'No filter');
+    if (r.method && !filters.length && brewerType(r.style) !== 'espresso') warn('blank', 'No filter');
     if (filters.length > 1) warn(filters.join(' + '), 'Two filters ticked');
     for (const n of splitTools(r.ticked)) if (!latestTick.has(n)) latestTick.set(n, i);
     if (!r.dose) warn(r.dose == null ? 'blank' : '0g', 'No dose');
