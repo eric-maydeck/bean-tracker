@@ -211,6 +211,18 @@ describe('espresso tools', () => {
     expect(cards.find((c) => c.key === 'filter-abaca')!.kindOptions).toEqual(['filter', 'accessory']);
     expect(cards.find((c) => c.key === 'dripper-v60')!.kindOptions).toEqual([]);
   });
+  it('kindOptions keeps the card own kind: a saved espresso kind, or a brew on an espresso brewer, offers every tool kind', () => {
+    const tools = new Set(['Orphan basket', 'Soup spoon']);
+    const cards = trophyCase([shot({ tools: { basket: ['Orphan basket'] } }), brew({ dripper: 'Pot', brewerType: 'soup', tools: { accessory: ['Soup spoon'] } })], { ...none, tools }, T);
+    expect(cards.find((c) => c.key === 'basket-orphan-basket')!.kindOptions).toContain('basket');
+    expect(cards.find((c) => c.key === 'accessory-soup-spoon')!.kindOptions).toContain('puckpaper');
+  });
+  it('a machine card carries its brew type and its gear panel specs come from machine fields', () => {
+    const cards = trophyCase([shot()], none, T, {}, [{ kind: 'dripper', name: 'Linea', values: { machineType: 'Dual boiler' }, imageUrl: null, imageCopy: null, imageFill: null, createdAt: '', updatedAt: '' }]);
+    expect(cards.find((c) => c.key === 'dripper-linea')!.brewType).toBe('espresso');
+    expect(cards.find((c) => c.key === 'basket-vst-18g')!.brewType).toBeNull();
+    expect(gearPanel(cards)![0].specs).toEqual([['Type', 'Dual boiler']]);
+  });
   it('no stats link for an espresso tool', () => {
     const cards = trophyCase([shot()], none, T);
     const links = statsLinks(cards, { grinders: [] } as never);

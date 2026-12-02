@@ -178,7 +178,7 @@ export function gearsPreview(list: { kind: GearKind }[], brewer?: string): Previ
 const CARD_LABEL_MAX = 60; // cardFontSize keeps the label at 40px up to here (server/recaps/card.ts)
 
 // One piece of gear: name, kind, rating, brews, grams and its filled specs; its photo (a local /img/ copy) on the card.
-export function gearPreview(t: { kind: GearKind; name: string; rating: number | null; brews: number; grams: number; values: GearValues; image: { src: string; fill: string } | null; adjustableSpeed: boolean; brewType?: BrewerType }, brewer?: string): Preview {
+export function gearPreview(t: { kind: GearKind; name: string; rating: number | null; brews: number; grams: number; values: GearValues; image: { src: string; fill: string } | null; adjustableSpeed: boolean; brewType?: BrewerType | null }, brewer?: string): Preview {
   // A brewer's specs follow its brew type (given, else read back from the card's saved brewType label).
   const brewType = t.brewType ?? BREWER_TYPES.find((x) => BREWER_LABEL[x] === t.values.brewType);
   const specs = fieldsFor(t.kind, { adjustableSpeed: t.adjustableSpeed, brewType })

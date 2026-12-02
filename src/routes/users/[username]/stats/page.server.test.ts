@@ -686,7 +686,7 @@ describe('brew filters', () => {
   function seedBrews() {
     const db = getDb();
     db.exec('DELETE FROM beanconqueror_brews; DELETE FROM beanconqueror_beans; DELETE FROM coffees; DELETE FROM beanconqueror_methods;');
-    for (const m of ['V60', 'Origami']) db.prepare(`INSERT INTO beanconqueror_methods (id, name, imported_at) VALUES (?, ?, ?)`).run(m, m, today);
+    for (const m of ['V60', 'Origami']) db.prepare(`INSERT INTO beanconqueror_methods (id, name, preparation_style, imported_at) VALUES (?, ?, 'POUR OVER', ?)`).run(m, m, today);
     const ins = db.prepare(
       `INSERT INTO beanconqueror_brews (bc_created_at, bean_id, preparation_id, water, ground_coffee_g, rating, imported_at)
        VALUES (?, ?, ?, ?, 15, 8, ?)`
@@ -822,7 +822,7 @@ describe('brew filters', () => {
   it('gear tab: the Your gear panel is every active piece of gear, with its figures and specs, whatever the period', () => {
     const db = getDb();
     expect(run('?tab=gear').gearPanel).toBeNull(); // no gear yet
-    db.exec(`INSERT OR REPLACE INTO beanconqueror_methods (id, name, imported_at) VALUES ('m1', 'V60', '${today}'), ('m2', 'Kalita', '${today}'), ('m3', 'Switch', '${today}')`);
+    db.exec(`INSERT OR REPLACE INTO beanconqueror_methods (id, name, preparation_style, imported_at) VALUES ('m1', 'V60', 'POUR OVER', '${today}'), ('m2', 'Kalita', 'POUR OVER', '${today}'), ('m3', 'Switch', 'POUR OVER', '${today}')`);
     const ins = db.prepare(`INSERT INTO beanconqueror_brews (bc_created_at, ground_coffee_g, rating, preparation_id, imported_at) VALUES (?, 15, 8, ?, ?)`);
     ins.run(`${today}T15:00:00.000Z`, 'm1', today);
     ins.run(`${today}T15:00:01.000Z`, 'm3', today);

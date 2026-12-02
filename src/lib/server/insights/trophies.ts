@@ -5,10 +5,9 @@ import { wallToInstant } from '#lib/localDate.ts';
 import type { GearDetail } from '#lib/server/gearDetails.ts';
 import { pooled, type Sample } from '#lib/sample.ts';
 import { gearSlugs } from '#lib/slugify.ts';
-import type { BrewFact } from './facts';
+import { brewerType, type BrewFact } from './facts';
 import { guessedTools, loadBrewTypeOverrides, loadToolKinds, readGear, splitTools } from '../brewGear';
-import { brewGroup } from '#lib/insightsUrl.ts';
-import { brewerType } from './facts';
+import { brewGroup, type BrewerType } from '#lib/insightsUrl.ts';
 import { countsForRating } from './ratings';
 import { daysBetween, inPeriod, type Period } from './time';
 import type { Ratings } from '#lib/insightsUrl.ts';
@@ -69,6 +68,7 @@ export interface Trophy {
   firstUsed: string; lastUsed: string; favorite: { name: string; brews: number } | null;
   archived: boolean; retired: boolean; adjustableSpeed: boolean; // grinders only
   tool: boolean; // a Bean Conqueror tool (any TOOL_KINDS card): its Kind can be switched
+  brewType: BrewerType | null; // dripper cards: the last brew's type (what the brewer word reads); null for other kinds
   guessed: boolean; // a tool whose kind is only a guess from its name
   kindOptions: ToolKind[]; // the kinds a tool can switch to; empty for non-tools
   // Stored details (exact kind + name match); the picture is our copy, else the original URL, on its backdrop.
@@ -123,6 +123,7 @@ export function trophyCase(brews: readonly BrewFact[], archive: GearArchive, tod
     if (kind !== 'dripper') return one(b.dripper);
     return machine(b) && !useFilter ? b.tools?.basket ?? [] : one(b.filter);
   };
+  const isEspresso = (k: GearKind) => (ESPRESSO_TOOL_KINDS as readonly string[]).includes(k);
   const out = [...groups.values()].filter((g) => g.xs.length).map(({ kind, name, all, xs }): Trophy => {
     const ratedXs = xs.filter((b) => ratingOf(b) !== null);
     const dates = xs.map((b) => b.localDate).sort();
@@ -155,8 +156,8 @@ export function trophyCase(brews: readonly BrewFact[], archive: GearArchive, tod
       favorite: fav ? { name: fav[0], brews: fav[1] } : null,
       values: det?.values ?? {}, imageUrl: det?.imageUrl ?? null, image: src ? { src, fill: backdrop(det!.imageFill) } : null,
       added: [archive.added?.get(`${kind}\0${name}`), firstBrew].filter((d): d is string => !!d).map(wallToInstant).sort()[0], updatedAt: det?.updatedAt ?? null,
-      archived, tool, guessed: tool && !!archive.guessed?.has(name),
-      kindOptions: !tool ? [] : archive.espressoTools?.has(name) ? [...TOOL_KINDS] : ['filter', 'accessory'], adjustableSpeed: kind === 'grinder' && !!archive.adjustable?.has(name), retired: archived || daysBetween(lastUsed, today) > RETIRED_AFTER_DAYS
+      archived, tool, brewType: kind === 'dripper' ? all.at(-1)!.brewerType : null, guessed: tool && !!archive.guessed?.has(name),
+      kindOptions: !tool ? [] : archive.espressoTools?.has(name) || isEspresso(kind) || all.some((b) => brewGroup(b.brewerType) !== 'filter') ? [...TOOL_KINDS] : ['filter', 'accessory'], adjustableSpeed: kind === 'grinder' && !!archive.adjustable?.has(name), retired: archived || daysBetween(lastUsed, today) > RETIRED_AFTER_DAYS
     };
   });
   const order = (k: GearKind) => GEAR_KINDS.indexOf(k);
