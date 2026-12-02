@@ -47,7 +47,11 @@ export const actions: Actions = {
   revokeInvite: async ({ locals, request }) => {
     const actor = requireAdmin(locals);
     const db = getSharedDb();
-    if (!revokeLink(db, Number(await field(request, 'id')))) return fail(400, { siteError: 'That invite is already used or expired' });
+    const id = Number(await field(request, 'id'));
+    const link = db.prepare(`SELECT role FROM links WHERE rowid = ? AND kind = 'invite'`).get(id) as { role: Role } | undefined;
+    // Only invites for a role strictly below the actor's: an admin revokes user invites, the owner admin and user ones.
+    if (link && !canManage({ id: -1, role: actor.role }, { id: -2, role: link.role })) error(403, 'You cannot revoke that invite');
+    if (!revokeLink(db, id)) return fail(400, { siteError: 'That invite is already used or expired' });
     logAudit(db, { actor, action: 'invite_revoke' });
     return { revoked: true };
   },

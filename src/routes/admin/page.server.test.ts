@@ -57,6 +57,17 @@ describe('revokeInvite', () => {
   });
 });
 
+describe('revokeInvite rank', () => {
+  it('an admin cannot revoke an admin invite (403, still live); the owner can', async () => {
+    await call('invite', owner, { role: 'admin' });
+    const [inv] = listPendingInvites(getSharedDb());
+    expect(await call('revokeInvite', admin, { id: String(inv.id) })).toMatchObject({ status: 403 });
+    expect(listPendingInvites(getSharedDb())).toHaveLength(1);
+    await call('revokeInvite', owner, { id: String(inv.id) });
+    expect(listPendingInvites(getSharedDb())).toHaveLength(0);
+  });
+});
+
 describe('signupMode', () => {
   it('saves the mode and guild, logs one row', async () => {
     await call('signupMode', admin, { mode: 'discord_server', guild: '123' });

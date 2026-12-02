@@ -22,7 +22,7 @@
     ms === null ? 'Never' : formatInstant(new Date(ms).toISOString(), page.data.displayZone?.zone, page.data.dateFormat, seconds);
   const mb = (bytes: number) => (bytes / 1048576).toFixed(bytes < 10485760 ? 1 : 0);
   const detailText = (d: Record<string, unknown>) => Object.entries(d).map(([k, v]) => `${k.replaceAll('_', ' ')}: ${Array.isArray(v) ? v.join(', ') : v}`).join(' · ');
-  const go = (t: AdminTab) => goto(`/admin?tab=${t}`);
+  const go = (t: AdminTab) => goto(`/admin?tab=${t}`, { replace: true, reset: false });
   const copy = async (text: string) => { await navigator.clipboard.writeText(text); showToast('Invite link copied.'); };
 
   const err = $derived(form && 'siteError' in form ? (form.siteError as string) : null);
