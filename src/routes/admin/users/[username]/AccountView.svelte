@@ -41,7 +41,7 @@
 
 <p><a href="/admin">Back to admin</a></p>
 <h1>{data.displayName ?? data.username}</h1>
-<p class="lead">{data.displayName ? `${data.username} · ` : ''}{ROLE[data.role as keyof typeof ROLE]} · {STATUS[data.status as keyof typeof STATUS]}{#if deleted && data.eraseAt} · Erased {when(data.eraseAt)}{/if}</p>
+<p class="lead">{data.displayName ? `${data.username} · ` : ''}{ROLE[data.role as keyof typeof ROLE]} · {STATUS[data.status as keyof typeof STATUS]}{#if deleted && data.eraseAt}{' · '}Erases on {when(data.eraseAt)}{/if}</p>
 {#if err}<p class="badge badge-urgent" role="alert">{err}</p>{/if}
 
 <SettingCard title="Help" id="help">

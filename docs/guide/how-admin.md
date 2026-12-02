@@ -30,7 +30,7 @@ On the **Site** tab, **Sign-up mode** is **Invite only**, **Open** or **Discord 
 
 ## Held usernames
 
-A name stays held after a deleted or renamed account, so nobody else can take it. **Held usernames** shows who it was held for and until when. Press **Release** to free a name early. A deleted account's name shows **Purge first** until the account is erased.
+A name stays held after a deleted or renamed account, so nobody else can take it. **Held usernames** shows who it was held for and until when. Press **Release** to free a name early. A deleted account's name shows **Erase first** until the account is erased.
 
 ## Trusted sites
 

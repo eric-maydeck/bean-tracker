@@ -44,7 +44,7 @@
       <td>{STATUS[a.status]}</td>
       <td>{a.signIn.map((m) => METHOD[m]).join(', ') || 'None'}</td>
       <td>{mb(a.sizeBytes)} MB of {a.sizeLimitMb} MB</td>
-      <td>{a.status === 'deleted' ? `Erased ${when(a.eraseAt)}` : when(a.lastActiveAt)}</td>
+      <td>{a.status === 'deleted' ? when(a.eraseAt) : when(a.lastActiveAt)}</td>
     </tr>
   {/snippet}
   <h2 class="section-heading">Accounts</h2>
@@ -59,7 +59,7 @@
     <p class="muted">Restore a deleted account from its page until it is erased.</p>
     <div class="table-scroll">
       <table class="data-table">
-        <thead><tr><th>Username</th><th>Role</th><th>Status</th><th>Sign-in</th><th>Size</th><th>Erased</th></tr></thead>
+        <thead><tr><th>Username</th><th>Role</th><th>Status</th><th>Sign-in</th><th>Size</th><th>Erases on</th></tr></thead>
         <tbody>{#each deleted as a (a.id)}{@render row(a)}{/each}</tbody>
       </table>
     </div>
@@ -131,7 +131,7 @@
               <td>
                 {#if h.releasable}
                   <form method="POST" action="?/releaseName" use:enhance><input type="hidden" name="name" value={h.name} /><button class="button button-secondary" type="submit">Release</button></form>
-                {:else}<span class="muted">Purge first</span>{/if}
+                {:else}<span class="muted">Erase first</span>{/if}
               </td>
             </tr>
           {/each}
