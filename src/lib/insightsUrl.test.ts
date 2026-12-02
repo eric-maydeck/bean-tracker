@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  withoutCostView,
   lowFirst,
   parseInsightsUrl, insightsParams, boardAvg, EXACT_PARAM, resetInsights, withDefaults, DEFAULTS, compareOptions, isCustom, keepCompare, customRange,
   BREW_FILTERS_ON, activeBrewFilters, wholeNote,
@@ -965,5 +966,11 @@ describe('brewer labels', () => {
     expect(brewerListLabel(['espresso', 'batch'])).toBe('Machine');
     expect(brewerListLabel(['soup', 'other'])).toBe('Brewer');
     expect(brewerListLabel(['pourover', 'espresso'])).toBe('Brewer');
+describe('withoutCostView', () => {
+  it('falls tab=spend, spend/ppg ranks and the Spend chart params back to the defaults, keeping the rest', () => {
+    expect(withoutCostView({ tab: 'spend', spendView: 'ppg', spendSeries: 'all', rcSort: 'ppg', rcDir: 'asc', rcTop: '20', range: '3m' } as never)).toEqual({ range: '3m' });
+    expect(withoutCostView({ tab: 'leaderboards', rank: 'spend' })).toEqual({ tab: 'leaderboards' });
+    expect(withoutCostView({ rank: 'ppg' })).toEqual({});
+    expect(withoutCostView({ tab: 'records', rank: 'brews' })).toEqual({ tab: 'records', rank: 'brews' });
   });
 });

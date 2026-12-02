@@ -8,11 +8,13 @@
   let {
     filters = $bindable(),
     coffees,
-    plans = []
+    plans = [],
+    hideCosts = false
   }: {
     filters: Filter[];
     coffees: CoffeeWithComputed[]; // lit statuses, for the "Is any of" counts
     plans?: PlanOption[]; // the Subscription filter's plans
+    hideCosts?: boolean; // backlog costs hidden: no Cost/g filter
   } = $props();
 
   // 'new' = the "+ Filter" picker; a column key = that chip's editor.
@@ -69,7 +71,7 @@
     onclick={(e) => (open === 'new' ? close() : openEditor('new', e.currentTarget))}>+ Filter</button
   >
   {#if open === 'new'}
-    <FilterEditor {coffees} {filters} onapply={apply} onclose={close} {plans} />
+    <FilterEditor {coffees} {filters} onapply={apply} onclose={close} {plans} {hideCosts} />
   {/if}
 </div>
 

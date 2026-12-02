@@ -3,7 +3,7 @@ title: FAQ
 group: start
 toc: true
 covers:
-  - /users/[username]/account
+  - /users/[username]/account/bean-conqueror
   - /users/[username]/recipes
 ---
 

@@ -264,7 +264,7 @@
     rangeDialog?.close();
   }
 
-  const groups = $derived(statsGroups(data.recapsTab || s.tab === 'recaps'));
+  const groups = $derived(statsGroups(data.recapsTab || s.tab === 'recaps', data.hideCosts));
   const tabHref = (tab: Tab) => at(home, statsTabHref(explicit, tab));
   // Previous / Next at the end of every tab, in menu order.
   const flatTabs = $derived(groups.flatMap((g) => g.tabs));
@@ -310,6 +310,7 @@
     stack?: () => { head: string; tail: string; said: string } | null; // two-line "vs Oct 4:" / "3 brews · 48g" there
     from?: () => string | null; // a ratio tile's previous count ("31 days"): the delta reads "from 31 days (100%)"
     help?: string; // an explanation in a caption ? popover
+    money?: true; // a dollar tile: gone while costs are hidden (lean)
     row?: string; // tiles sharing a row name sit in their own labelled row (the runway's two paces)
   };
   // A stat tile's own anchor, its caption links to it: avgRating on Overview → #overview-avg-rating.
@@ -326,17 +327,18 @@
     Date.parse(d) - Date.parse(data.today) < 365 * 86_400_000 ? shortDay(d)
       : new Date(`${d}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
   const outDate = (n: number) => aheadDay(new Date(Date.parse(`${data.today}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10));
+  const lean = (ts: Tile[]) => (data.hideCosts ? ts.filter((t) => !t.money) : ts);
   const TOTALS: Tile[] = [
     { key: 'brews', split: true, label: 'Brews', fmt: count, up: 'good' },
     { key: 'roasters', label: 'Roasters', fmt: count },
     { key: 'grams', split: true, label: 'Grams', fmt: formatGrams },
-    { key: 'spend', split: true, label: 'Spend', fmt: usd, up: 'bad' },
+    { key: 'spend', money: true, split: true, label: 'Spend', fmt: usd, up: 'bad' },
     { key: 'bagsFinished', split: true, label: 'Bags finished', fmt: count, up: 'good' },
     { key: 'rated', split: true, label: 'Rated', fmt: count, ratingSwitch: true, up: 'good' }
   ];
   const AVERAGES: Tile[] = [
     { key: 'avgRating', label: 'Avg rating', fmt: (n) => n.toFixed(1), ratingSwitch: true, up: 'good' },
-    { key: 'costPerBrew', label: 'Cost per brew', fmt: usd, up: 'bad' },
+    { key: 'costPerBrew', money: true, label: 'Cost per brew', fmt: usd, up: 'bad' },
     { key: 'brewsPerDay', split: true, label: 'Brews per day', fmt: (n) => n.toFixed(1), up: 'good' },
     { key: 'avgDose', label: 'Avg dose', fmt: (n) => `${n.toFixed(1)}g` },
     { key: 'avgRestDays', label: 'Avg rest', fmt: (n) => String(Math.round(n)), suffix: 'days' },
@@ -379,11 +381,11 @@
   let ONHAND = $derived<Tile[]>([
     { key: 'bagsWaiting', label: 'Bags waiting', fmt: count },
     { key: 'gramsWaiting', split: true, label: 'Grams waiting', fmt: formatGrams },
-    { key: 'tiedUp', split: true, label: '$ tied up', fmt: usd },
+    { key: 'tiedUp', money: true, split: true, label: '$ tied up', fmt: usd },
     { key: 'avgAge', label: 'Avg age', fmt: count, suffix: 'days', help: 'Counted by roast date, minus days in the freezer.' },
     // The count is the household's bags (never divided); only the grams under it divide, and its line says so.
     { key: 'frozenBags', label: 'In the freezer', fmt: count, sub: () => (data.onHand ? `${formatGrams(data.onHand.tiles.frozenGrams)}${perPersonOn ? ' per person' : ''}` : null) },
-    { key: 'avgBagCost', label: 'Avg bag cost', fmt: usd },
+    { key: 'avgBagCost', money: true, label: 'Avg bag cost', fmt: usd },
     { key: 'oldest', label: 'Oldest unopened', fmt: count, suffix: 'days', sub: () => data.onHand?.tiles.oldest?.name ?? null, sub2: () => data.onHand?.tiles.oldest?.roaster ?? null, subHref: () => (data.onHand?.tiles.oldest?.slug ? `${R.coffees}/${data.onHand.tiles.oldest.slug}` : null) },
     { key: 'newest', label: 'Newest unopened', fmt: count, suffix: 'days', sub: () => data.onHand?.tiles.newest?.name ?? null, sub2: () => data.onHand?.tiles.newest?.roaster ?? null, subHref: () => (data.onHand?.tiles.newest?.slug ? `${R.coffees}/${data.onHand.tiles.newest.slug}` : null) }
   ]);
@@ -591,7 +593,7 @@
     filters: [...coffeeChips.map(([, v]) => v), ...brewChips.map((k) => brewFilterText(k, s[k]!))],
     chart: s.chart, rank: s.rank, low: s.low, perPerson: perPersonOn, boards: data.boards, records: data.records,
     ctx: { data, s, periodLabel, compareLabel, perPerson: perPersonOn },
-    line: data.onHand ? `${plural(data.onHand.tiles.bagsWaiting, 'bag')} waiting · ${formatGrams(data.onHand.tiles.gramsWaiting)} · ${usd(data.onHand.tiles.tiedUp)} tied up` : !data.spend ? undefined : `Spent ${usd(data.spend.tiles.spent)} · ${plural(data.spend.tiles.bags, 'bag')}${data.spend.tiles.avgPpg === null ? '' : ` · ${usd(data.spend.tiles.avgPpg)}/g avg`}`
+    line: data.onHand ? `${plural(data.onHand.tiles.bagsWaiting, 'bag')} waiting · ${formatGrams(data.onHand.tiles.gramsWaiting)}${data.hideCosts ? '' : ` · ${usd(data.onHand.tiles.tiedUp)} tied up`}` : !data.spend ? undefined : `Spent ${usd(data.spend.tiles.spent)} · ${plural(data.spend.tiles.bags, 'bag')}${data.spend.tiles.avgPpg === null ? '' : ` · ${usd(data.spend.tiles.avgPpg)}/g avg`}`
   })}
 />
 
@@ -804,7 +806,7 @@
 <span id="ratings-help-all" hidden>{RATINGS_HELP.all}</span>
 <span id="dial-help-dialed" hidden>{DIAL_HELP.dialed}</span>
 <span id="dial-help-all" hidden>{DIAL_HELP.all}</span>
-{#if peopleOn}<div class="mode-tip" id="tip-people" popover onbeforetoggle={placeTip}><TipBody tip={{ title: 'People', lines: [`Per person: ${PEOPLE_HELP.person}`, `Household: ${PEOPLE_HELP.household}`] }} />{#if data.canEdit}<a class="tip-link people-tip-link" href="{home}/account#household">Set it on Account</a>{/if}</div>
+{#if peopleOn}<div class="mode-tip" id="tip-people" popover onbeforetoggle={placeTip}><TipBody tip={{ title: 'People', lines: [`Per person: ${PEOPLE_HELP.person}`, `Household: ${PEOPLE_HELP.household}`] }} />{#if data.canEdit}<a class="tip-link people-tip-link" href="{home}/account/brewing#household">Set it on Account</a>{/if}</div>
 <span id="people-help-household" hidden>{PEOPLE_HELP.household}</span>
 <span id="people-help-person" hidden>{PEOPLE_HELP.person}</span>{/if}
 
@@ -964,7 +966,7 @@
   {/snippet}
   {#snippet runwayPanel()}{@render panel('Runway at your pace', RUNWAY, { paceDays: data.onHand!.runway.days, paceOut: data.onHand!.runway.days, pacePerDay: data.onHand!.runway.perDay, allDays: data.onHand!.runwayAll.days, allOut: data.onHand!.runwayAll.days, allPerDay: data.onHand!.runwayAll.perDay }, null, undefined, runwayChart)}{/snippet}
   <OnHand t={data.onHand} {link} runway={runwayPanel} {placeTip} unit={s.unit} waitBy={s.waitBy} {choose}>
-    {#snippet tiles()}{@render panel('On the shelf', ONHAND, { ...data.onHand!.tiles, oldest: data.onHand!.tiles.oldest?.days ?? null, newest: data.onHand!.tiles.newest?.days ?? null }, null)}{/snippet}
+    {#snippet tiles()}{@render panel('On the shelf', lean(ONHAND), { ...data.onHand!.tiles, oldest: data.onHand!.tiles.oldest?.days ?? null, newest: data.onHand!.tiles.newest?.days ?? null }, null)}{/snippet}
   </OnHand>
 {:else if s.tab === 'recaps' && data.recaps}
   <Recaps tiles={data.recaps} admin={data.canSeePrivate} period={data.recapsTab ? span(data.period) : null} />
@@ -973,8 +975,8 @@
     {#snippet tiles()}{@render panel('Spending', SPEND, data.spend!.tiles, data.spend!.deltas)}{/snippet}
   </Spend>
 {:else}
-  {@render panel('Totals', TOTALS, data.tiles, data.deltas, ['Spend', 'Bags finished'])}
-  {@render panel('Averages', AVERAGES, data.tiles, data.deltas)}
+  {@render panel('Totals', lean(TOTALS), data.tiles, data.deltas, ['Spend', 'Bags finished'])}
+  {@render panel('Averages', lean(AVERAGES), data.tiles, data.deltas)}
   {@render panel('Consumption', CONSUMPTION, data.consumption, data.consumptionDeltas, ['Time to clear'])}
   {@render panel('Right now', RIGHT_NOW, data.rightNow, data.rightNowDeltas, [])}
   {#if data.recent}<Recent {...data.recent} {wholeKeys} n={s.recent} nc={s.recentc} {choose} />{/if}
@@ -1762,23 +1764,26 @@
     .fit.n8 .stat-item {
       --c: 2;
     }
-    /* Spending: 3 across like Consumption's tiles (2 across made 229px squares on a phone); the last two share a row. */
-    .fit.spending .stat-item {
+    /* Spending: 3 across like Consumption's tiles (2 across made 229px squares on a phone); the last two share a row.
+       Any seven (Averages while costs are hidden) does the same: 4 across left "Calibrated ratings" wrapping in its tile. */
+    .fit.spending .stat-item,
+    .fit.n7 .stat-item {
       --c: 3;
     }
     .fit.n8.spending .stat-item:nth-last-child(-n + 2),
-    .fit.n7.spending .stat-item:nth-last-child(-n + 4) {
+    .fit.n7 .stat-item:nth-last-child(-n + 4) {
       --q: 2;
     }
   }
   @container (max-width: 380px) {
     .fit.spending .stat-item,
-    .fit.n7.spending .stat-item:nth-last-child(-n + 4) {
+    .fit.n7 .stat-item,
+    .fit.n7 .stat-item:nth-last-child(-n + 4) {
       --c: 2;
       --q: 2;
     }
     /* Seven tiles in two columns: the last one is alone on its row, content still one tile wide. */
-    .fit.n7.spending .stat-item:last-child {
+    .fit.n7 .stat-item:last-child {
       --q: 1;
     }
   }

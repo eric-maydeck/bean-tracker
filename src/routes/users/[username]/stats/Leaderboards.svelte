@@ -98,6 +98,7 @@
     : m > 0 ? { text: `▲${m}`, cls: 'trend-good', label: `up ${m} ${m === 1 ? 'place' : 'places'}` }
     : m < 0 ? { text: `▼${-m}`, cls: 'trend-bad', label: `down ${-m} ${m === -1 ? 'place' : 'places'}` }
     : { text: '=', cls: '', label: 'unchanged' };
+  const ranks = $derived(page.data.hideCosts ? RANKS.filter((r) => r !== 'spend' && r !== 'ppg') : RANKS);
   const RANK_HELP: Record<Rank, string> = {
     rating: 'Average of your ratings.',
     brews: 'Number of brews.',
@@ -207,11 +208,11 @@
         });
       }}
     >
-      {#each RANKS as r (r)}<option value={r} title={RANK_HELP[r]}>{RANK_LABEL[r]}</option>{/each}
+      {#each ranks as r (r)}<option value={r} title={RANK_HELP[r]}>{RANK_LABEL[r]}</option>{/each}
     </select>
   </div>
   <div class="mode-tip" id="tip-rank" popover onbeforetoggle={placeTip}>
-    <TipBody tip={{ title: 'Rank by', lines: RANKS.map((r) => `${setting(RANK_LABEL[r])}: ${RANK_HELP[r][0].toLowerCase()}${RANK_HELP[r].slice(1)}`) }} />
+    <TipBody tip={{ title: 'Rank by', lines: ranks.map((r) => `${setting(RANK_LABEL[r])}: ${RANK_HELP[r][0].toLowerCase()}${RANK_HELP[r].slice(1)}`) }} />
   </div>
   {#if rank === 'rating'}
     <div class="mode-tip" id="tip-score" popover onbeforetoggle={placeTip}><TipBody tip={{ title: 'Score', lines: ['How each score is worked out.', 'Click for the full explanation.'] }} /></div>

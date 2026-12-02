@@ -331,7 +331,7 @@
             {#if data.similar.length}<button type="button" class="tip-link" onclick={seeCoffees}>Similar coffees</button>{/if}
           {:else if pop.kind === 'prefs'}
             <TipBody tip={{ title: 'Doses and ratios', lines: ['You can change your usual doses and ratios on the Account page.'] }} />
-            <a class="tip-link" href="{home}/account#brew-now" onclick={() => (pop = null)}>Open Account</a>
+            <a class="tip-link" href="{home}/account/brewing" onclick={() => (pop = null)}>Open Account</a>
           {:else if data.suggestion.dosePlan}
             {@const plan = data.suggestion.dosePlan}
             <TipBody tip={{ title: 'Rest of the bag', lines: [`${plan.brews.map((d) => `${d}g`).join(' + ')}`, `${Math.round(plan.leftover * 10) / 10}g left over`] }} />

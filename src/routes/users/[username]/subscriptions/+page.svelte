@@ -413,7 +413,7 @@
       <tr>
         <th>Roaster/Service</th>
         <th>Name</th>
-        <th>Price</th>
+        {#if !data.hideCosts}<th>Price</th>{/if}
         {#if canEdit}
           <th>Bags</th>
           <th>g/bag</th>
@@ -459,6 +459,7 @@
               {sub.subscription_name ?? '—'}
             {/if}
           </td>
+          {#if !data.hideCosts}
           <td>
             {#if canEdit}
               <input class="inline-input" form={`sub-form-${sub.id}`} name="price" type="number" step="0.01" value={val(sub, 'price')} disabled={effectivePaused(sub.paused, pending.get(sub.id))} oninput={() => stageRow(sub.id)} />
@@ -466,6 +467,7 @@
               {#if sub.price != null}<Usd n={sub.price} whole={priceWhole} />{:else}—{/if}
             {/if}
           </td>
+          {/if}
           {#if !canEdit}
             <td>{sub.total_grams ?? '—'}</td>
             <td>{sub.paused ? '—' : formatDate(sub.next_renewal_date ?? '—')}</td>
@@ -569,7 +571,7 @@
         </tr>
         {#if canEdit && hasFillOutput(sub.id)}
           <tr class="fill-row">
-            <td colspan="8">{@render fillOutput(sub.id)}</td>
+            <td colspan={data.hideCosts ? 7 : 8}>{@render fillOutput(sub.id)}</td>
           </tr>
         {/if}
       {/each}
@@ -577,7 +579,7 @@
     <tfoot>
       <tr>
         <td colspan="2"><strong>Totals</strong></td>
-        <td><strong>{#if totals.price != null}<Usd n={totals.price} whole={priceWhole} />{:else}—{/if}</strong></td>
+        {#if !data.hideCosts}<td><strong>{#if totals.price != null}<Usd n={totals.price} whole={priceWhole} />{:else}—{/if}</strong></td>{/if}
         {#if canEdit}
           <td colspan="2"><strong>{totals.grams != null ? `${totals.grams}g` : '—'}</strong></td>
           <td></td>
@@ -662,10 +664,12 @@
                   <label for={`compact-name-${sub.id}`}>Subscription name</label>
                   <input id={`compact-name-${sub.id}`} class="inline-input" form={`sub-form-${sub.id}`} name="subscription_name" value={val(sub, 'subscription_name')} disabled={effectivePaused(sub.paused, pending.get(sub.id))} oninput={() => stageRow(sub.id)} />
                 </div>
+                {#if !data.hideCosts}
                 <div class="form-field">
                   <label for={`compact-price-${sub.id}`}>Price</label>
                   <input id={`compact-price-${sub.id}`} class="inline-input" form={`sub-form-${sub.id}`} name="price" type="number" step="0.01" value={val(sub, 'price')} disabled={effectivePaused(sub.paused, pending.get(sub.id))} oninput={() => stageRow(sub.id)} />
                 </div>
+                {/if}
                 <div class="form-field">
                   <label for={`compact-bags-${sub.id}`}># bags</label>
                   <input id={`compact-bags-${sub.id}`} class="inline-input" form={`sub-form-${sub.id}`} name="bag_count" type="number" step="1" value={val(sub, 'bag_count')} disabled={effectivePaused(sub.paused, pending.get(sub.id))} oninput={() => stageRow(sub.id)} />
@@ -726,9 +730,11 @@
               <span class="compact-row-title">{sub.roaster_service}{#if sub.paused}<span class="badge badge-neutral">Paused</span>{/if}</span>
               <span class="compact-row-sub text-muted">{sub.subscription_name ?? '—'}</span>
             </span>
+            {#if !data.hideCosts}
             <span class="compact-row-trailing">
               {sub.price != null ? usd(sub.price, priceWhole) : '—'}
             </span>
+            {/if}
           </button>
           {#if expandedId === sub.id}
             <div class="compact-row-detail">
@@ -751,7 +757,7 @@
     {/each}
   </div>
   <div class="compact-row-detail" style="border-top: 1px solid var(--color-border); padding-top: var(--space-3); margin-top: var(--space-2);">
-    <strong>Totals:</strong> {#if totals.price != null}<Usd n={totals.price} whole={priceWhole} />{:else}—{/if} · {totals.grams ?? '—'}g
+    <strong>Totals:</strong> {#if !data.hideCosts}{#if totals.price != null}<Usd n={totals.price} whole={priceWhole} />{:else}—{/if} · {/if}{totals.grams ?? '—'}g
   </div>
 {/if}
 

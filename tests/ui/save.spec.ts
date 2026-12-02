@@ -36,7 +36,7 @@ test.afterAll(() => {
   shared.close();
   const db = new DatabaseSync(uiDbPath('main'), { timeout: 5000 });
   db.prepare(`UPDATE coffees SET processing = ? WHERE coffee_name = ?`).run(aProcessing.processing, A);
-  db.prepare(`DELETE FROM app_meta WHERE key IN ('household_size', 'display_time_zone', 'date_format', 'default_caffeine')`).run();
+  db.prepare(`DELETE FROM app_meta WHERE key IN ('household_size', 'display_time_zone', 'date_format', 'default_caffeine', 'hide_costs', 'hide_costs_backlog', 'hide_costs_stats')`).run();
   db.close();
 });
 
@@ -95,9 +95,9 @@ test('coffee page: a status icon applies at once, stays on the page, and Undo re
 test('household of one hides the people switch everywhere', { tag: '@stats' }, async ({ page }) => {
   // The size is saved on Account; a shared ?people=person link then drops back to the household view.
   const saveSize = async (n: string) => {
-    await gotoReady(page, u('/account'));
+    await gotoReady(page, u('/account/brewing'));
     await page.getByLabel('Household size').fill(n);
-    await page.locator('[data-section="household"]').getByRole('button', { name: 'Save', exact: true }).click();
+    await page.locator('#household').getByRole('button', { name: 'Save', exact: true }).click();
     await expect.poll(read(`SELECT value FROM app_meta WHERE key = 'household_size'`)).toEqual({ value: n });
   };
   await gotoReady(page, u('/stats?people=person'));
@@ -570,8 +570,8 @@ test('recap banner: geometry, dismiss records it', { tag: '@recaps' }, async ({ 
 
 // Household panel on Account: a real save toasts with Undo, which restores the old size (layout checks stub this).
 test('account household: save toasts, Undo restores', { tag: '@stats' }, async ({ page }) => {
-  await gotoReady(page, u('/account'));
-  const panel = page.locator('[data-section="household"]');
+  await gotoReady(page, u('/account/brewing'));
+  const panel = page.locator('#household');
   const input = panel.getByLabel('Household size');
   const size = await input.inputValue(); // earlier save tests may have left it at 1
   await input.fill('3');
@@ -584,38 +584,38 @@ test('account household: save toasts, Undo restores', { tag: '@stats' }, async (
   await expect.poll(read(`SELECT value FROM app_meta WHERE key = 'household_size'`)).toEqual({ value: size });
 });
 
-// Visibility on Account: Private disables the checkboxes (still checked), a save survives a reload, and the block fits each viewport.
-test('visibility settings: switch, disabled boxes, save keeps values', { tag: '@account' }, async ({ page }) => {
+// Visibility on Account > Privacy: Private disables the section switches (still on), a save survives a reload, and the page fits each viewport.
+test('visibility settings: switch, disabled sections, save keeps values', { tag: '@account' }, async ({ page }) => {
   const q = readShared(`SELECT visibility, public_sections FROM accounts WHERE username = 'tester'`);
   const before = (await q()) as { visibility: string; public_sections: string };
   try {
     for (const v of VIEWPORTS) {
       await page.setViewportSize(v.viewport);
-      await gotoReady(page, u('/account'));
-      const panel = page.locator('[data-section="visibility"]');
-      await panel.getByLabel('Public', { exact: true }).check();
-      for (const n of ['Coffees and backlog', 'Stats', 'Recaps', 'Recipes', 'Water', 'Gear', 'Pick for me']) await expect(panel.getByLabel(n)).toBeEnabled();
-      await panel.getByLabel('Coffees and backlog').check();
-      await panel.getByLabel('Stats').check();
-      await panel.getByLabel('Gear').uncheck();
-      await panel.getByLabel('Private', { exact: true }).check();
-      await expect(panel.getByLabel('Stats')).toBeDisabled();
-      await expect(panel.getByLabel('Stats')).toBeChecked();
+      await gotoReady(page, u('/account/privacy'));
+      const sw = (name: string) => page.getByRole('switch', { name, exact: true });
+      await sw('Public page').check({ force: true });
+      for (const n of ['Coffees and backlog', 'Stats', 'Recaps', 'Recipes', 'Water', 'Gear', 'Pick for me']) await expect(sw(n)).toBeEnabled();
+      await sw('Coffees and backlog').check({ force: true });
+      await sw('Stats').check({ force: true });
+      await sw('Gear').uncheck({ force: true });
+      await sw('Public page').uncheck({ force: true });
+      await expect(sw('Stats')).toBeDisabled();
+      await expect(sw('Stats')).toBeChecked();
       await checkLayout(page);
-      await panel.getByRole('button', { name: 'Save' }).click();
+      await page.locator('form:has(#visibility) .form-actions').getByRole('button', { name: 'Save' }).click();
       await expect.poll(q).toEqual({ visibility: 'private', public_sections: expect.stringContaining('stats') });
       await reloadReady(page);
-      await expect(panel.getByLabel('Private', { exact: true })).toBeChecked();
-      await expect(panel.getByLabel('Stats')).toBeDisabled();
-      await expect(panel.getByLabel('Stats')).toBeChecked();
-      await expect(panel.getByLabel('Gear')).not.toBeChecked();
-      await panel.getByLabel('Public', { exact: true }).check();
-      await expect(panel.getByLabel('Stats')).toBeEnabled();
-      await panel.getByRole('button', { name: 'Save' }).click();
-      await expect.poll(q).toEqual({ visibility: 'public', public_sections: 'coffees,stats,recaps,recipes,water,pick' }); // everything but the unchecked Gear
+      await expect(sw('Public page')).not.toBeChecked();
+      await expect(sw('Stats')).toBeDisabled();
+      await expect(sw('Stats')).toBeChecked();
+      await expect(sw('Gear')).not.toBeChecked();
+      await sw('Public page').check({ force: true });
+      await expect(sw('Stats')).toBeEnabled();
+      await page.locator('form:has(#visibility) .form-actions').getByRole('button', { name: 'Save' }).click();
+      await expect.poll(q).toEqual({ visibility: 'public', public_sections: 'coffees,stats,recaps,recipes,water,pick' }); // everything but the switched-off Gear
       await reloadReady(page);
-      await expect(panel.getByLabel('Public', { exact: true })).toBeChecked();
-      await expect(panel.getByLabel('Coffees and backlog')).toBeChecked();
+      await expect(sw('Public page')).toBeChecked();
+      await expect(sw('Coffees and backlog')).toBeChecked();
       await checkLayout(page);
     }
   } finally {
@@ -625,25 +625,89 @@ test('visibility settings: switch, disabled boxes, save keeps values', { tag: '@
   }
 });
 
+// Costs and Help on Account > Privacy: each Save writes its own store and toasts; Help shows its end time.
+test('privacy costs and help: save, toast, reload', { tag: '@account' }, async ({ page }) => {
+  const q = readShared(`SELECT help_until FROM accounts WHERE username = 'tester'`);
+  const save = (card: string) => page.locator(`form:has(#${card}) .form-actions`).getByRole('button', { name: 'Save' });
+  try {
+    await gotoReady(page, u('/account/privacy'));
+    const sw = (name: string) => page.getByRole('switch', { name, exact: true });
+    const toast = (t: string) => page.getByRole('status').filter({ hasText: t });
+    await sw('Hide cost data').check({ force: true });
+    await sw('Hide costs in stats').check({ force: true });
+    await save('costs').click();
+    await expect(toast('Costs saved.')).toBeVisible();
+    await expect.poll(read(`SELECT value FROM app_meta WHERE key = 'hide_costs_stats'`)).toEqual({ value: '1' });
+    await sw('Let an admin help').evaluate((e) => e.scrollIntoView({ block: 'center' })); // clear of the phone bottom bar
+    await sw('Let an admin help').check({ force: true });
+    await page.getByLabel('For how long').selectOption('7d');
+    await save('help').click();
+    await expect(toast('Help saved.')).toBeVisible();
+    await expect.poll(q).toEqual({ help_until: expect.any(Number) });
+    await reloadReady(page);
+    await expect(page.locator('#help')).toContainText('On until');
+    await expect(page.getByLabel('For how long')).toHaveValue('7d');
+    await page.getByLabel('For how long').selectOption('24h');
+    await save('help').click();
+    await expect(toast('Help saved.')).toBeVisible();
+    await reloadReady(page);
+    await expect(page.getByLabel('For how long')).toHaveValue('24h');
+    await expect(sw('Hide costs in stats')).toBeChecked();
+    await sw('Let an admin help').uncheck({ force: true });
+    await save('help').click();
+    await expect.poll(q).toEqual({ help_until: null });
+  } finally {
+    const db = new DatabaseSync(uiSharedDbPath('main'), { timeout: 5000 });
+    db.prepare(`UPDATE accounts SET help_until = NULL WHERE username = 'tester'`).run();
+    db.close();
+    // Later tests expect costs shown: leave the switches off.
+    const adb = new DatabaseSync(uiDbPath('main'), { timeout: 5000 });
+    adb.prepare(`DELETE FROM app_meta WHERE key IN ('hide_costs', 'hide_costs_backlog', 'hide_costs_stats')`).run();
+    adb.close();
+  }
+});
+
+// Display name on Account > Profile: Save waits for a change, saves with a toast, survives a reload.
+test('display name: save, toast, reload', { tag: '@account' }, async ({ page }) => {
+  const q = readShared(`SELECT display_name FROM accounts WHERE username = 'tester'`);
+  const before = (await q()) as { display_name: string | null };
+  try {
+    await gotoReady(page, u('/account/profile'));
+    const card = page.locator('#display-name');
+    await expect(card.getByRole('button', { name: 'Save' })).toBeDisabled();
+    await card.getByLabel('Display name', { exact: true }).fill('Tester T');
+    await card.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Name saved.' })).toBeVisible();
+    await expect.poll(q).toEqual({ display_name: 'Tester T' });
+    await reloadReady(page);
+    await expect(card.getByLabel('Display name', { exact: true })).toHaveValue('Tester T');
+    await expect(card.getByRole('button', { name: 'Save' })).toBeDisabled();
+  } finally {
+    const db = new DatabaseSync(uiSharedDbPath('main'), { timeout: 5000 });
+    db.prepare(`UPDATE accounts SET display_name = ? WHERE username = 'tester'`).run(before.display_name);
+    db.close();
+  }
+});
+
 // Layout only: the rename form is never submitted here (it would rename the shared UI account).
 test('rename form: fits each viewport, Save waits for a changed name', { tag: '@account' }, async ({ page }) => {
   for (const v of VIEWPORTS) {
     await page.setViewportSize(v.viewport);
-    await gotoReady(page, u('/account'));
-    const panel = page.locator('[data-section="rename"]');
+    await gotoReady(page, u('/account/profile'));
+    const panel = page.locator('#username');
     const save = panel.getByRole('button', { name: 'Save' });
     await expect(save).toBeDisabled();
-    await panel.getByLabel('New username').fill('tester-x');
+    await panel.getByLabel('Username', { exact: true }).fill('tester-x');
     await expect(save).toBeEnabled();
-    await expect(panel).toContainText('names. Bean Conqueror uploads keep working');
+    await expect(panel).toContainText('Bean Conqueror uploads keep working');
     await checkLayout(page);
   }
 });
 
 // Kit 3's enhance navigates to the action URL minus `?/name`, which drops the page's own query: every form passes navigate: false.
 test('enhanced form on a URL with a query stays put: same URL, no history entry', { tag: '@stats' }, async ({ page }) => {
-  await gotoReady(page, u('/account?untracked=all'));
-  const panel = page.locator('[data-section="household"]');
+  await gotoReady(page, u('/account/brewing?untracked=all'));
+  const panel = page.locator('#household');
   const input = panel.getByLabel('Household size');
   const size = await input.inputValue();
   const entries = await page.evaluate(() => history.length);
@@ -653,7 +717,7 @@ test('enhanced form on a URL with a query stays put: same URL, no history entry'
   await expect(toast).toBeVisible();
   await toast.getByRole('button', { name: 'Undo' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Undone.' })).toBeVisible();
-  await expect(page).toHaveURL(/\/account\?untracked=all$/);
+  await expect(page).toHaveURL(/\/account\/brewing\?untracked=all$/);
   expect(await page.evaluate(() => history.length)).toBe(entries);
 });
 
@@ -696,6 +760,82 @@ test('hidden coffees: a visitor gets no links into Coffees, the owner keeps them
   }
 });
 
+test('hidden backlog costs: coffees, a coffee, pick and subscriptions show no cost, nothing breaks', async ({ page }) => {
+  const db = new DatabaseSync(uiDbPath('main'), { timeout: 5000 });
+  const put = db.prepare(`INSERT INTO app_meta (key, value) VALUES (?, '1') ON CONFLICT(key) DO UPDATE SET value = '1'`);
+  put.run('hide_costs'); put.run('hide_costs_backlog');
+  db.close();
+  const body = page.locator('main');
+  try {
+    for (const v of VIEWPORTS.filter((x) => TWO_VIEWPORTS.includes(x.name))) {
+      await page.setViewportSize(v.viewport);
+      for (const view of ['cards', 'compact', 'list']) {
+        await gotoReady(page, u(`/coffees?status=all&view=${view}&sort=cost_per_gram.asc&cost_per_gram=%3E0.05`));
+        await expect(body, `coffees ${view} at ${v.name}`).not.toContainText(/Cost\/g|Cost unknown|\$\d/);
+        await expect(page.locator('.chip, .filter-chip').filter({ hasText: /Cost/ }), 'the stale cost filter is dropped').toHaveCount(0);
+        await checkLayout(page);
+      }
+      await gotoReady(page, u('/coffees?status=all&view=list'));
+      await expect(page.locator('select[id^="sort-by"] option', { hasText: 'Cost/g' }), 'no Cost/g sort option').toHaveCount(0);
+      const href = await page.locator('a[href*="/coffees/"]').first().getAttribute('href');
+      await gotoReady(page, href!);
+      await expect(body, `coffee page at ${v.name}`).not.toContainText(/Cost\/gram|\$\d/);
+      await checkLayout(page);
+      await gotoReady(page, u('/pick'));
+      await expect(body, `pick at ${v.name}`).not.toContainText(/Cost unknown|\$\d/);
+      await checkLayout(page);
+      for (const view of ['list', 'compact']) {
+        await gotoReady(page, u(`/subscriptions?view=${view}`));
+        await expect(body, `subscriptions ${view} at ${v.name}`).not.toContainText(/Price|Totals:.*\$|\$\d/);
+        await checkLayout(page);
+      }
+    }
+  } finally {
+    const d = new DatabaseSync(uiDbPath('main'), { timeout: 5000 });
+    d.prepare(`DELETE FROM app_meta WHERE key IN ('hide_costs', 'hide_costs_backlog')`).run();
+    d.close();
+  }
+});
+
+test('hidden stats costs: overview and on hand keep full tile rows; Spend, money ranks, recaps and gear show no cost', async ({ page }) => {
+  const db = new DatabaseSync(uiDbPath('main'), { timeout: 5000 });
+  const put = db.prepare(`INSERT INTO app_meta (key, value) VALUES (?, '1') ON CONFLICT(key) DO UPDATE SET value = '1'`);
+  put.run('hide_costs'); put.run('hide_costs_stats');
+  db.close();
+  const body = page.locator('main');
+  const money = /\$\d|Tied up|Spend\b|Cost per brew|Avg bag cost|Spent/;
+  try {
+    for (const v of VIEWPORTS) {
+      await page.setViewportSize(v.viewport);
+      for (const tab of ['overview', 'onhand']) {
+        await gotoReady(page, u(`/stats?tab=${tab}`));
+        await expect(body, `${tab} at ${v.name}`).not.toContainText(money);
+        await expectStatRowsFull(page);
+        await checkLayout(page);
+      }
+      if (!TWO_VIEWPORTS.includes(v.name)) continue;
+      await gotoReady(page, u('/stats?tab=spend'));
+      await expect(page.locator('h1, [aria-current="page"]').filter({ hasText: /^Spend$/ }), 'tab=spend opens the overview').toHaveCount(0);
+      await expect(body).toContainText('Brews');
+      await expectStatRowsFull(page);
+      await expect(page.getByRole('link', { name: 'Spend', exact: true }), 'no Spend tab in the menu or pager').toHaveCount(0);
+      for (const q of ['tab=leaderboards&rank=spend', 'tab=leaderboards&rank=ppg', 'tab=records', 'tab=insights', 'tab=gear', 'tab=recaps']) {
+        await gotoReady(page, u(`/stats?${q}`));
+        await expect(body, `${q} at ${v.name}`).not.toContainText(money);
+        await expectStatRowsFull(page);
+        await checkLayout(page);
+      }
+      await gotoReady(page, u('/gear'));
+      await expect(body, `gear at ${v.name}`).not.toContainText(/\$\d|Cost\b/);
+      await checkLayout(page);
+    }
+  } finally {
+    const d = new DatabaseSync(uiDbPath('main'), { timeout: 5000 });
+    d.prepare(`DELETE FROM app_meta WHERE key IN ('hide_costs', 'hide_costs_stats')`).run();
+    d.close();
+  }
+});
+
 test.describe('signed out', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
   test('a wrong password keeps redirectTo, so the right one lands on /account', { tag: '@account' }, async ({ page }) => {
@@ -716,7 +856,7 @@ test.describe('signed out', () => {
 
 // Last (it adds a water): after the over-20 MB message, the next good file really imports on the first try.
 test('account upload: a good file imports on the first try after a too-big one', { tag: '@stats' }, async ({ page }) => {
-  await gotoReady(page, u('/account'));
+  await gotoReady(page, u('/account/bean-conqueror'));
   const big = join(tmpdir(), `bq-big-save-${process.pid}.zip`);
   await truncate(big, 25 * 1024 * 1024).catch(async () => { await writeFile(big, ''); await truncate(big, 25 * 1024 * 1024); });
   try {
@@ -749,17 +889,17 @@ test.describe('settings', () => {
     return (((Number(m![1]) % 12) + (m![3] === 'PM' ? 12 : 0)) * 60 + Number(m![2]) - d.getUTCHours() * 60 - d.getUTCMinutes() + 1440) % 1440;
   };
   test('display zone, date format and default caffeine', { tag: '@account' }, async ({ page }) => {
-    await gotoReady(page, u('/account'));
+    await gotoReady(page, u('/account/time'));
     const foot = page.locator('.site-footer');
     await expect(foot).not.toContainText('UTC');
     const tokyo = await offset(foot);
     const pick = async (label: string, value: string, toast: string) => {
-      await page.locator('[data-section="time"], [data-section="stats-settings"]').getByLabel(label).selectOption(value);
+      await page.locator('.acct').getByLabel(label).selectOption(value);
       await expect(page.getByRole('status').filter({ hasText: toast })).toBeVisible();
     };
     await pick('Display timezone', 'America/New_York', 'Display timezone set to America/New_York.');
     await expect.poll(read(`SELECT value FROM app_meta WHERE key = 'display_time_zone'`)).toEqual({ value: 'America/New_York' });
-    await gotoReady(page, u('/account')); // a fixed zone shows even though the tz cookie says Tokyo
+    await gotoReady(page, u('/account/time')); // a fixed zone shows even though the tz cookie says Tokyo
     await expect(foot).not.toContainText('UTC');
     expect([780, 840], 'Tokyo is 13 or 14 hours ahead of New York').toContain((tokyo - (await offset(foot)) + 1440) % 1440);
     await pick('Date format', 'eu', 'Date format set to 22/10/2026 20:05:23.');
@@ -772,7 +912,7 @@ test.describe('settings', () => {
     await gotoReady(page, u('/coffees'));
     await expect(page.locator('main').getByText(/\b\d{4}-\d\d-\d\d\b/)).toHaveCount(0);
     await expect(page.locator('main').getByText(/\b\d\d\/\d\d\/\d{4}\b/).first()).toBeAttached();
-    await gotoReady(page, u('/account'));
+    await gotoReady(page, u('/account/brewing'));
     await pick('Default caffeine filter', 'decaf', 'Default caffeine filter set to Decaf.');
     await gotoReady(page, u('/stats?tab=leaderboards&range=all'));
     await page.getByRole('button', { name: /^Filters/ }).click();
@@ -1007,7 +1147,7 @@ test.describe('coffee form data standards', { tag: '@coffees' }, () => {
       return route.fulfill({ json: { rows: [] } });
     });
     await page.route(/\?\/(create|createCoffee)$/, (route) => route.fulfill({ json: { type: 'failure', status: 400, data: '[{"error":1},"stubbed"]' } })); // nothing saves
-    await gotoReady(page, u('/account'));
+    await gotoReady(page, u('/account/bean-conqueror'));
     await page.locator('.triage-row').filter({ hasText: 'Rwanda Gitega' }).first().getByRole('button', { name: 'Create', exact: true }).click();
     await page.locator('.modal').getByRole('button', { name: 'Save', exact: true }).click();
     await expect.poll(() => sent.length).toBe(1);

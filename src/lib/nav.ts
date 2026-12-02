@@ -24,8 +24,21 @@ export const PHONE_BAR: readonly string[] = [R.coffees, R.onDeck, R.pick, R.stat
 
 export const isCurrent = (href: string, pathname: string): boolean => pathname === href || pathname.startsWith(`${href}/`);
 
-// The panel a URL shows: Stats and Help drill into their own page lists.
-export const panelFor = (pathname: string): 'main' | 'stats' | 'help' => (pathname === R.stats ? 'stats' : isCurrent('/help', pathname) ? 'help' : 'main');
+// The Account subpages: the menu panel's rows and the overview's tiles ('' is the overview itself, not a row).
+// Icon names are Icon.svelte's (checked by svelte-check there, plain tsc can't read .svelte).
+export type AccountSlug = 'profile' | 'privacy' | 'security' | 'time' | 'brewing' | 'bean-conqueror';
+export const ACCOUNT_PAGES: readonly { slug: '' | AccountSlug; title: string; icon: 'user-circle' | 'globe' | 'lock' | 'sun' | 'coffee' | 'arrow-down' }[] = [
+  { slug: 'profile', title: 'Profile', icon: 'user-circle' },
+  { slug: 'privacy', title: 'Privacy', icon: 'globe' },
+  { slug: 'security', title: 'Sign-in and security', icon: 'lock' },
+  { slug: 'time', title: 'Time and dates', icon: 'sun' },
+  { slug: 'brewing', title: 'Brewing', icon: 'coffee' },
+  { slug: 'bean-conqueror', title: 'Bean Conqueror', icon: 'arrow-down' }
+];
+
+// The panel a URL shows: Stats, Help and Account drill into their own page lists.
+export const panelFor = (pathname: string): 'main' | 'stats' | 'help' | 'account' =>
+  pathname === R.stats ? 'stats' : isCurrent('/help', pathname) ? 'help' : isCurrent(R.account, pathname) ? 'account' : 'main';
 
 // The /stats view a URL names (case-insensitive; none or unknown = Overview, as the page renders it).
 type UrlLike = { pathname: string; searchParams: { get(k: string): string | null } }; // URL, or page.url's read-only one
@@ -38,7 +51,9 @@ export const statsTabOf = (u: UrlLike): Tab => {
 export const pendingStatsTab = (to: UrlLike | null | undefined): Tab | null => (inAccount(to?.pathname ?? '') === R.stats ? statsTabOf(to!) : null);
 
 // The Recaps group appears only while there is a recap to open.
-export const statsGroups = (showRecaps: boolean): typeof TAB_GROUPS => TAB_GROUPS.filter((g) => showRecaps || g.label !== 'Recaps');
+// Costs hidden in stats: no Spend tab.
+export const statsGroups = (showRecaps: boolean, hideSpend = false): typeof TAB_GROUPS =>
+  TAB_GROUPS.filter((g) => showRecaps || g.label !== 'Recaps').map((g) => (hideSpend ? { ...g, tabs: g.tabs.filter((t) => t !== 'spend') } : g));
 
 // saved = the remembered /stats query (withoutDeepLinks(loadInsightsState(...))) or null.
 export function statsViewHref(tab: Tab, saved: string | null): string {

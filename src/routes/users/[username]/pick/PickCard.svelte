@@ -113,8 +113,9 @@
     {#if custom}{#each customStats as s (s.label)}<p class="text-muted">{s.label}: {s.text}</p>{/each}{/if}
     {#if info}
       <p class="text-muted">
+        {#if page.data.hideCosts}{info.amountG != null ? formatBag(info.amountG, info.gramsLeft) : 'Amount unknown'}{:else}
         {#if info.costPerGram != null}<Usd n={info.costPerGram} suffix="/g" />{:else}Cost unknown{/if}
-        {info.amountG != null ? ` · ${formatBag(info.amountG, info.gramsLeft)}` : ''}
+        {info.amountG != null ? ` · ${formatBag(info.amountG, info.gramsLeft)}` : ''}{/if}
       </p>
       {#if info.roastDate}
         <p class="text-muted">
