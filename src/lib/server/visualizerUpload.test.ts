@@ -138,19 +138,32 @@ describe('verifyUploadAuth', () => {
     expect(await verifyUploadAuth(basic('ivy', 'wrong'))).toBe(false);
   });
 
-  it('wrong key, other username, disabled owner, non-owner account, malformed header → false', async () => {
+  it('wrong key, other username, disabled owner, malformed header → false', async () => {
     const db = getSharedDb();
     expect(await verifyUploadAuth(basic('ivy', 'wrong'))).toBe(false);
     expect(await verifyUploadAuth(basic('ivy', ''))).toBe(false);
     expect(await verifyUploadAuth(basic('nobody', key))).toBe(false);
-    createAccount(db, { username: 'sam', role: 'admin' });
-    expect(await verifyUploadAuth(basic('sam', setKey('sam')))).toBe(false);
     expect(await verifyUploadAuth('Basic !!!')).toBe(false);
     expect(await verifyUploadAuth('Basic ' + Buffer.from('nocolon').toString('base64'))).toBe(false);
     expect(await verifyUploadAuth('Bearer ' + key)).toBe(false);
     expect(await verifyUploadAuth(null)).toBe(false);
     updateAccount(db, findByUsername(db, 'ivy')!.id, { status: 'disabled' });
     expect(await verifyUploadAuth(basic('ivy', key))).toBe(false);
+  });
+
+  it('every role can upload with its own key, and only with its own username', async () => {
+    const db = getSharedDb();
+    createAccount(db, { username: 'sam', role: 'user' });
+    createAccount(db, { username: 'amy', role: 'admin' });
+    const samKey = setKey('sam');
+    setKey('amy');
+    expect(await verifyUploadAuth(basic('sam', samKey))).toBe(true);
+    expect(await verifyUploadAuth(basic('ivy', samKey))).toBe(false);
+    expect(await verifyUploadAuth(basic('sam', key))).toBe(false);
+    renameAccount(db, findByUsername(db, 'sam')!.id, 'sam2');
+    expect(await verifyUploadAuth(basic('sam', samKey))).toBe(true);
+    updateAccount(db, findByUsername(db, 'sam2')!.id, { status: 'disabled' });
+    expect(await verifyUploadAuth(basic('sam2', samKey))).toBe(false);
   });
 
   it('an owner with no key set accepts nothing', async () => {
