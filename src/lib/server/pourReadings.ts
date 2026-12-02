@@ -5,6 +5,8 @@ import { expandFlow } from './bcFlow';
 import { readPours } from './pourDetector';
 import { rematchBrews } from './recipes';
 import { currentAccount } from './db';
+import { brewerType } from './insights/facts';
+import { gearOfRow, loadBrewTypeOverrides, loadToolKinds, toolColumns } from './brewGear';
 
 interface Row {
   bc_uuid: string;
@@ -13,10 +15,17 @@ interface Row {
   water_g: number | null;
   dose_g: number | null;
   brew_time: string | null;
+  style: string | null;
+  method: string | null;
+  tools: string | null;
+  ticked: string | null;
+  mtools: string | null;
 }
 
-const FROM = `FROM beanconqueror_brew_flows f JOIN beanconqueror_brews b ON b.bc_uuid = f.bc_uuid`;
-const COLS = `f.bc_uuid, f.weights, f.uploaded_at, b.water_amount_g water_g, b.ground_coffee_g dose_g, b.brew_time`;
+const FROM = `FROM beanconqueror_brew_flows f JOIN beanconqueror_brews b ON b.bc_uuid = f.bc_uuid
+  LEFT JOIN beanconqueror_methods m ON m.id = b.preparation_id`;
+const COLS = `f.bc_uuid, f.weights, f.uploaded_at, b.water_amount_g water_g, b.ground_coffee_g dose_g, b.brew_time,
+  m.preparation_style style, m.name method, m.preparation_tools tools, ${toolColumns()}`;
 const STALE = `${FROM} LEFT JOIN brew_pour_readings r ON r.bc_uuid = f.bc_uuid
   WHERE r.bc_uuid IS NULL OR r.detector_version <> ${DETECTOR_VERSION} OR r.flow_uploaded_at <> f.uploaded_at
     OR r.water_g IS NOT b.water_amount_g OR r.dose_g IS NOT b.ground_coffee_g
@@ -27,20 +36,31 @@ const UPSERT = `INSERT OR REPLACE INTO brew_pour_readings (bc_uuid, detector_ver
   total_s, drawdown_s, swirl_count, low_confidence, immersion, reading, read_at)
   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
 
-function store(db: DatabaseSync, r: Row): void {
+// Espresso shots have no pours to read (spec 186): they take the stored-empty path below.
+const espressoOf = (db: DatabaseSync) => {
+  const kinds = loadToolKinds(db), overrides = loadBrewTypeOverrides(db);
+  return (r: Row) => {
+    const dripper = gearOfRow(r, kinds).dripper;
+    return brewerType(r.style, dripper ? overrides.get(dripper) : null) === 'espresso';
+  };
+};
+
+function store(db: DatabaseSync, r: Row, isEspresso: (r: Row) => boolean): void {
   let x: PourReading | null = null;
-  try {
-    const w = JSON.parse(r.weights);
-    if (!Array.isArray(w)) throw new Error('weights is not an array');
-    const c = expandFlow({ v: 1, stepMs: 50, w });
-    const secs = r.brew_time == null || r.brew_time.trim() === '' ? NaN : Number(r.brew_time);
-    x = readPours(c.t, c.g, {
-      waterG: r.water_g,
-      doseG: r.dose_g,
-      brewTimeS: Number.isFinite(secs) ? secs : null
-    });
-  } catch (err) {
-    console.warn(`pour readings: could not read ${r.bc_uuid}: ${err instanceof Error ? err.message : err}`);
+  if (!isEspresso(r)) {
+    try {
+      const w = JSON.parse(r.weights);
+      if (!Array.isArray(w)) throw new Error('weights is not an array');
+      const c = expandFlow({ v: 1, stepMs: 50, w });
+      const secs = r.brew_time == null || r.brew_time.trim() === '' ? NaN : Number(r.brew_time);
+      x = readPours(c.t, c.g, {
+        waterG: r.water_g,
+        doseG: r.dose_g,
+        brewTimeS: Number.isFinite(secs) ? secs : null
+      });
+    } catch (err) {
+      console.warn(`pour readings: could not read ${r.bc_uuid}: ${err instanceof Error ? err.message : err}`);
+    }
   }
   const head = [r.bc_uuid, DETECTOR_VERSION, r.uploaded_at, r.water_g, r.dose_g, r.brew_time];
   const now = new Date().toISOString();
@@ -60,7 +80,7 @@ function store(db: DatabaseSync, r: Row): void {
 export function readBrew(db: DatabaseSync, bcUuid: string): boolean {
   const row = db.prepare(`SELECT ${COLS} ${FROM} WHERE f.bc_uuid = ?`).get(bcUuid) as Row | undefined;
   if (!row) return false;
-  store(db, row);
+  store(db, row, espressoOf(db));
   const brew = db.prepare(`SELECT id FROM beanconqueror_brews WHERE bc_uuid = ?`).get(bcUuid) as { id: number } | undefined;
   if (brew) rematchBrews(db, [brew.id]);
   return true;
@@ -72,7 +92,8 @@ export function readStale(db: DatabaseSync, limit = 25): number {
   if (!rows.length) return 0;
   db.exec('BEGIN');
   try {
-    for (const r of rows) store(db, r);
+    const isEspresso = espressoOf(db);
+    for (const r of rows) store(db, r, isEspresso);
     db.exec('COMMIT');
   } catch (e) {
     db.exec('ROLLBACK');
@@ -108,4 +129,15 @@ export function queueReadings(db: DatabaseSync): Promise<number> {
     return total;
   })().finally(() => (state.running = null));
   return state.running;
+}
+
+/** A dripper's Brew type changed: drop its brews' readings so the next run re-reads them under the new type. */
+export function rereadBrewer(db: DatabaseSync, name: string): Promise<number> {
+  const kinds = loadToolKinds(db);
+  const rows = db.prepare(`SELECT b.bc_uuid, m.name method, m.preparation_tools tools, ${toolColumns()}
+    FROM beanconqueror_brews b LEFT JOIN beanconqueror_methods m ON m.id = b.preparation_id`).all() as Pick<Row, 'bc_uuid' | 'method' | 'tools' | 'ticked' | 'mtools'>[];
+  const del = db.prepare(`DELETE FROM brew_pour_readings WHERE bc_uuid = ?`);
+  // ponytail: matched by dripper name in JS (gear has no SQL form); fine at one account's brew count
+  for (const r of rows) if (gearOfRow(r, kinds).dripper === name) del.run(r.bc_uuid);
+  return queueReadings(db);
 }

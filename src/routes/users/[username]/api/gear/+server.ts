@@ -3,6 +3,8 @@ import { curationDb, getDb } from '#lib/server/db.ts';
 import { requireOwner } from '#lib/server/auth.ts';
 import { GEAR_KINDS, isWebUrl, parseGearValues, type GearKind } from '#lib/gear.ts';
 import { saveGearDetails, setToolKind } from '#lib/server/gearDetails.ts';
+import { brewTypeOfLabel, loadBrewTypeOverrides, setBrewerType } from '#lib/server/brewGear.ts';
+import { rereadBrewer } from '#lib/server/pourReadings.ts';
 import { queueFillMissing } from '#lib/server/imageFills.ts';
 
 // Admin save of a piece of gear's stored details and photo URL. The photo's copy and
@@ -25,7 +27,14 @@ export const POST: RequestHandler = async ({ request, locals }) => {
   if (body?.toolKind !== undefined && !toolKind) return bad('Unknown tool kind');
   const db = getDb();
   const cur = curationDb(); // the owner edits the shared default, others their own override
-  saveGearDetails(cur, { kind, name, values: parsed.values, imageUrl: url || null });
+  // Brew type is per person: it goes to this account's own db, never into the (possibly shared) card.
+  const { brewType, ...values } = parsed.values;
+  saveGearDetails(cur, { kind, name, values, imageUrl: url || null });
+  if (kind === 'dripper') {
+    const before = loadBrewTypeOverrides(db).get(name);
+    setBrewerType(db, name, brewTypeOfLabel(brewType));
+    if (loadBrewTypeOverrides(db).get(name) !== before) void rereadBrewer(db, name);
+  }
   if (toolKind && toolKind !== kind && (kind === 'filter' || kind === 'accessory')) setToolKind(db, name, toolKind, new Date(), cur);
   void queueFillMissing(db);
   return Response.json({ ok: true });

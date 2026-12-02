@@ -41,8 +41,21 @@ export const COFFEES_AVG: Avg = 'k2';
 export const boardAvg = (board: Board, avg: Avg | undefined): Avg => avg ?? (board === 'coffees' ? COFFEES_AVG : DEFAULT_AVG);
 export const PEOPLE = ['household', 'person'] as const;
 export type People = (typeof PEOPLE)[number];
-export const BREWER_TYPES = ['pourover', 'espresso', 'immersion', 'soup', 'other'] as const;
+export const BREWER_TYPES = ['pourover', 'espresso', 'immersion', 'batch', 'soup', 'other'] as const;
 export type BrewerType = (typeof BREWER_TYPES)[number];
+export const BREWER_LABEL: Record<BrewerType, string> = { pourover: 'Pour-over', espresso: 'Espresso', immersion: 'Immersion', batch: 'Batch brew', soup: 'Soup', other: 'Other' };
+// What a brewer of this type is called in text (user, 2026-12-01). Labels only: the dripper= param and data fields keep their names.
+export type BrewerNoun = 'Dripper' | 'Machine' | 'Brewer';
+export const brewerKindLabel = (t: BrewerType): BrewerNoun => (t === 'pourover' ? 'Dripper' : t === 'espresso' || t === 'batch' ? 'Machine' : 'Brewer');
+// One label for a list of brewers: the shared one, else 'Brewer'; an empty list keeps 'Dripper'.
+export const brewerListLabel = (types: Iterable<BrewerType>): BrewerNoun => {
+  const labels = new Set([...types].map(brewerKindLabel));
+  return labels.size === 0 ? 'Dripper' : labels.size === 1 ? [...labels][0] : 'Brewer';
+};
+export const brewerPlural = (n: BrewerNoun): string => `${n}s`;
+// What a brew is compared with: filter coffee, espresso shots or soup.
+export type BrewGroup = 'filter' | 'espresso' | 'soup';
+export const brewGroup = (t: BrewerType): BrewGroup => (t === 'espresso' ? 'espresso' : t === 'soup' ? 'soup' : 'filter');
 // The Coffees filter's Caffeine: absent = Default (caffeinated: decaf brews skip rating views), an explicit Caffeinated (same for now), Decaf only, or All. The Caffeinated vs.
 // decaf board ignores it (always both kinds).
 export const CAFFEINES = ['caffeinated', 'decaf', 'all'] as const;
@@ -60,6 +73,8 @@ export const DOSE_BANDS: readonly { slug: string; label: string }[] = [
   { slug: '18', label: '18g' }, { slug: '20', label: '20g' }, { slug: 'gt20', label: '> 20g' }
 ];
 export const BREW_FILTER_LABEL: Record<BrewFilterKey, string> = { dripper: 'Dripper', filter: 'Filter', grinder: 'Grinder', water: 'Water', brewDose: 'Dose', brewTemp: 'Temp' };
+// A filter's label; the dripper filter follows the account's brewer word.
+export const brewFilterLabel = (k: BrewFilterKey, brewer: string = BREW_FILTER_LABEL.dripper): string => (k === 'dripper' ? brewer : BREW_FILTER_LABEL[k]);
 export const brewFilterText = (k: BrewFilterKey, v: string): string =>
   k === 'brewDose' ? (DOSE_BANDS.find((d) => d.slug === v)?.label ?? v) : k === 'brewTemp' ? `${v}°C` : v;
 
@@ -586,8 +601,8 @@ export const BREW_FILTERS_ON: Record<Tab, readonly BrewFilterKey[]> = {
 export const activeBrewFilters = (s: InsightsView): BrewFilters =>
   Object.fromEntries(BREW_FILTERS_ON[s.tab].filter((k) => s[k]).map((k) => [k, s[k]]));
 // The note under a figure that counts whole bags: brew filters can't narrow it. `items` names the figures.
-export const wholeNote = (keys: readonly BrewFilterKey[], items?: readonly string[]): string => {
-  const names = keys.map((k) => BREW_FILTER_LABEL[k].toLowerCase()).join(' and ');
+export const wholeNote = (keys: readonly BrewFilterKey[], items?: readonly string[], brewer?: string): string => {
+  const names = keys.map((k) => brewFilterLabel(k, brewer).toLowerCase()).join(' and ');
   const rest = `the ${names} ${keys.length > 1 ? "filters don't" : "filter doesn't"} apply.`;
   return items?.length ? `${items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items.at(-1)}` : items[0]} ${items.length > 1 ? 'count' : 'counts'} whole bags: ${rest}` : `Whole bags: ${rest}`;
 };
@@ -601,6 +616,8 @@ export const BOARD_NOUN: Record<Board, string> = {
   roasters: 'roasters', coffees: 'coffees', origins: 'origins', varieties: 'varieties', producers: 'producers', process: 'process groups', roast: 'roast levels',
   water: 'waters', dripper: 'drippers', filter: 'filters', grinder: 'grinders', caffeine: 'caffeine kinds'
 };
+// A board's rows noun; the dripper board follows the account's brewer word (Dripper / Machine / Brewer).
+export const boardNoun = (b: Board, brewer: string): string => (b === 'dripper' ? `${brewer.toLowerCase()}s` : BOARD_NOUN[b]);
 const count = (n: number, plural: string) => `${n} ${n === 1 ? plural.slice(0, -1) : plural}`;
 // The See all note (gate 3): what the Score/Ratings/Brews settings hide on this tab. Rows the boards would gain
 // and in-period rated brews left out.
@@ -615,7 +632,7 @@ const list = (xs: string[]) => (xs.length < 2 ? xs.join('') : xs.some((x) => x.i
 const HIDDEN_ROWS = 2;
 // One short line (user, gate P4): "75 rows and 703 brews" + "hidden by your settings", whose tip lists each board's
 // count ("Roasters 23"), then the brews', then the reasons once. null when nothing is hidden.
-export function hiddenNote(h: Hidden): { lead: string; short: string; tip: { title: string; rows: [string, string][]; note?: string } } | null {
+export function hiddenNote(h: Hidden, brewer = 'Dripper'): { lead: string; short: string; tip: { title: string; rows: [string, string][]; note?: string } } | null {
   const rows = Object.entries(h.rows) as [Board, number][];
   const n = rows.reduce((t, [, r]) => t + r, 0);
   if (!n && !h.brews) return null;
@@ -629,7 +646,7 @@ export function hiddenNote(h: Hidden): { lead: string; short: string; tip: { tit
     tip: {
       title: 'Hidden by your settings',
       rows: [
-        ...rows.slice(0, k).map(([b, r]): [string, string] => [`${BOARD_NOUN[b][0].toUpperCase()}${BOARD_NOUN[b].slice(1)}`, `${r}`]),
+        ...rows.slice(0, k).map(([b, r]): [string, string] => [`${boardNoun(b, brewer)[0].toUpperCase()}${boardNoun(b, brewer).slice(1)}`, `${r}`]),
         ...(rest ? [[`+${rows.length - k} more`, `${rest}`] as [string, string]] : []),
         ...(h.brews ? [['Rated brews', `${h.brews}`] as [string, string]] : [])
       ],

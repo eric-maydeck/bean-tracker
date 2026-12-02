@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { setBrewingZone } from '#lib/localDate.ts';
-import { parseMethod, normalizeRoastLevel, restDays, costPerBrew, seconds, loadFacts, rpmOf, brewerType, grindKey, grindValue, waitBucket, windowState } from './facts';
+import { parseMethod, normalizeRoastLevel, restDays, costPerBrew, seconds, loadFacts, rpmOf, brewerType, accountBrewerWords, brewerWords, grindKey, grindValue, waitBucket, windowState } from './facts';
 import { createDb } from '#lib/server/db.ts';
+import { setBrewerType } from '#lib/server/brewGear.ts';
 import { createCoffee } from '#lib/server/coffees.ts';
 import { createSubscription } from '#lib/server/subscriptions.ts';
 
@@ -84,16 +85,58 @@ describe('seconds', () => {
 
 describe('brewerType', () => {
   it('maps Bean Conqueror styles', () => {
-    expect(brewerType('V60 - Cafec Abaca', 'POUR OVER')).toBe('pourover');
-    expect(brewerType('Decent', 'ESPRESSO')).toBe('espresso');
-    expect(brewerType('Clever', 'FULL IMMERSION')).toBe('immersion');
-    expect(brewerType('Mystery', null)).toBe('other');
+    expect(brewerType('POUR OVER')).toBe('pourover');
+    expect(brewerType('espresso')).toBe('espresso');
+    expect(brewerType('FULL_IMMERSION')).toBe('immersion');
+    expect(brewerType('FULL IMMERSION')).toBe('immersion');
+    expect(brewerType('PERCOLATION')).toBe('batch');
+    expect(brewerType(null)).toBe('other');
+    expect(brewerType('WHATEVER')).toBe('other');
   });
-  it('OXO Rapid Brewer (and ORB) is soup, whatever its style', () => {
-    expect(brewerType('OXO Rapid Brewer - Long Soup', 'ESPRESSO')).toBe('soup');
-    expect(brewerType('OXO Rapid Brewer - Zuppa Lunga', 'ESPRESSO')).toBe('soup'); // its old name
-    expect(brewerType('My ORB', 'ESPRESSO')).toBe('soup');
-    expect(brewerType('Orbit dripper', 'POUR OVER')).toBe('pourover');
+  it('an override wins over the style', () => expect(brewerType('POUR OVER', 'soup')).toBe('soup'));
+});
+
+describe('brew type from gear details', () => {
+  function espressoDb() {
+    const db = createDb(':memory:');
+    setBrewingZone('America/Denver');
+    const now = '2026-10-09T00:00:00.000Z';
+    db.prepare(`INSERT INTO beanconqueror_methods (id, name, preparation_style, imported_at) VALUES ('e1', 'OXO Rapid Brewer - Long Soup', 'ESPRESSO', ?), ('e2', 'OXO Rapid Brewer - Filter', 'POUR OVER', ?)`).run(now, now);
+    const ins = db.prepare(`INSERT INTO beanconqueror_brews (bc_created_at, preparation_id, ground_coffee_g, water_amount_g, beverage_quantity, bloom_time, first_drip_time, imported_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
+    ins.run('2026-07-01T08:00:01.000Z', 'e1', 18, 0, 36.4, '6', '4', now);
+    ins.run('2026-07-02T08:00:01.000Z', 'e1', 18, 0, 0, '0', '0', now);
+    ins.run('2026-07-03T08:00:01.000Z', 'e2', 20, 100, 0, null, null, now);
+    ins.run('2026-07-04T08:00:01.000Z', 'e2', 20, 100, 80, null, null, now);
+    ins.run('2026-07-05T08:00:01.000Z', 'e2', 15, 250, 220, '30', null, now);
+    return { db, now };
+  }
+  it('an espresso-styled method is espresso without an override; its shot facts load', () => {
+    const [a, b] = loadFacts(espressoDb().db).brews;
+    expect(a.brewerType).toBe('espresso');
+    expect(a).toMatchObject({ yieldG: 36.4, preinfusionSeconds: 6, bloomSeconds: null, firstDripSeconds: 4, volumeG: 36.4 });
+    expect(a.ratio).toBeCloseTo(2.022, 3);
+    expect(b).toMatchObject({ yieldG: null, ratio: null });
+  });
+  it('a dripper override applies to every method on that dripper', () => {
+    const { db } = espressoDb();
+    setBrewerType(db, 'OXO Rapid Brewer', 'soup');
+    const brews = loadFacts(db).brews;
+    expect(brews.map((b) => b.brewerType)).toEqual(['soup', 'soup', 'soup', 'soup', 'soup']);
+    expect(brews.map((b) => b.ratio)).toEqual([36.4 / 18, null, 5, 4, 220 / 15]);
+  });
+  it('a brewType key left in a gear_details card has no effect', () => {
+    const { db, now } = espressoDb();
+    const before = loadFacts(db).brews.map((b) => b.brewerType);
+    db.prepare(`INSERT INTO main.gear_details (kind, name, fields, created_at, updated_at) VALUES ('dripper', 'OXO Rapid Brewer', ?, ?, ?)`).run('{"brewType":"Soup"}', now, now);
+    expect(loadFacts(db).brews.map((b) => b.brewerType)).toEqual(before);
+    expect(before).not.toContain('soup');
+  });
+  it('pour-over keeps water / dose, volume = water, bloom kept', () => {
+    const { db } = espressoDb();
+    db.prepare(`UPDATE beanconqueror_methods SET preparation_style = 'POUR OVER'`).run();
+    const b = loadFacts(db).brews[4];
+    expect(b).toMatchObject({ brewerType: 'pourover', volumeG: 250, bloomSeconds: 30, preinfusionSeconds: null });
+    expect(b.ratio).toBeCloseTo(16.67, 2);
   });
 });
 
@@ -162,6 +205,19 @@ describe('loadFacts', () => {
     brew.run('2026-07-02T15:00:00.000Z', null, null, null, null, null, 14, 7, null, null, null, null, null, now);
     return { db, coffeeId };
   }
+
+  it('accountBrewerWords agrees with brewerWords over the full facts (ticked tool, override, no method)', () => {
+    const { db } = seed();
+    db.exec(`INSERT INTO beanconqueror_methods (id, name, preparation_style, imported_at) VALUES ('m9', 'Harbor Twin', 'ESPRESSO', 'x');
+      INSERT INTO beanconqueror_method_tools (uuid, method_id, name) VALUES ('t9', 'm9', 'Cafec Abaca');
+      INSERT INTO beanconqueror_brews (bc_created_at, bc_uuid, preparation_id, imported_at) VALUES ('2026-08-01T08:00:01.000Z', 'u9', 'm9', 'x');
+      INSERT INTO beanconqueror_brew_tools (brew_uuid, tool_uuid) VALUES ('u9', 't9')`);
+    setBrewerType(db, 'CT62', 'batch');
+    const words = accountBrewerWords(db);
+    expect(words).toEqual(brewerWords(loadFacts(db).brews));
+    expect(words.byName).toMatchObject({ CT62: 'Machine' });
+    expect(words.label).toBe('Machine');
+  });
 
   it('a blank distilled or RO water is a zero profile; a blank other water stays as entered (#198)', () => {
     const { db } = seed();

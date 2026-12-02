@@ -11,7 +11,8 @@ export const fixtureText = (name: string): string => readFileSync(new URL(name, 
 export function fixtureFiles(): BeanConquerorJsonFiles {
   return {
     main: JSON.parse(fixtureText('Beanconqueror.json')),
-    brewFiles: [JSON.parse(fixtureText('Beanconqueror_Brews_1.json'))]
+    brewFiles: [JSON.parse(fixtureText('Beanconqueror_Brews_1.json'))],
+    beanFiles: []
   };
 }
 

@@ -1,6 +1,6 @@
 import { R } from '#lib/paths.ts';
 import { usd } from '#lib/money.ts';
-import { MON, type BrewFilters, type Ratings, type Theme } from '#lib/insightsUrl.ts';
+import { MON, brewerListLabel, type BrewFilters, type Ratings, type Theme } from '#lib/insightsUrl.ts';
 import { likeGap as gapText } from '#lib/components/deltaColor.ts'; // like gaps read the same as on Leaderboards ("−0.1")
 import { formatGrams } from '#lib/grams.ts';
 import { formatDays } from '#lib/hours.ts';
@@ -618,7 +618,8 @@ const settleTrend: Generator = (c) => {
 // Months (20+ brews) where one item has 80%+ of brews; consecutive eras of the same item merge, even across a mixed month.
 // With no two eras, a share-over-time card when the mix moved (15+ points) instead.
 const ERA_DIMS = [['dripper', 'Dripper'], ['water', 'Water'], ['grinder', 'Grinder']] as const;
-const gearEras: Generator = (c) => ERA_DIMS.flatMap(([dim, name]): Finding[] => {
+const gearEras: Generator = (c) => ERA_DIMS.flatMap(([dim, label]): Finding[] => {
+  const name = dim === 'dripper' ? brewerListLabel(c.brews.filter((b) => b.dripper).map((b) => b.brewerType)) : label;
   const rows = c.brews.filter((b) => b[dim]);
   const multi = monthlyMulti(rows, (b) => b[dim], shareCell, '%', 20);
   if (!multi) return [];
@@ -690,7 +691,7 @@ const wildcardBrewer: Generator = (c) => {
     body: `${hi.k} cups stray ${hi.s.toFixed(2)} from the bag's average; ${lo.k}, ${lo.s.toFixed(2)}.`,
     sample: `${hi.n + lo.n} brews`, href: `${LB}&open=dripper`
     // The pick of k drippers: a Bonferroni bar over the k compared (spec: Strength).
-  }, z, true, 'brews', Math.min(hi.n, lo.n), gs.length > 2 ? `With ${gs.length} drippers compared, one usually stands out by chance.` : undefined, gs.length);
+  }, z, true, 'brews', Math.min(hi.n, lo.n), gs.length > 2 ? `With ${gs.length} ${brewerListLabel(c.brews.filter((b) => gs.some((g) => g.k === b.dripper)).map((b) => b.brewerType)).toLowerCase()}s compared, one usually stands out by chance.` : undefined, gs.length);
 };
 
 // ---- Money ----

@@ -1,6 +1,6 @@
 import { R } from '#lib/paths.ts';
 import { pooled, single, type Sample } from '#lib/sample.ts';
-import { DOSE_BANDS, MON, BREW_FILTER_KEYS, type BrewFilterKey, type BrewFilters, type Ratings, type Slice } from '#lib/insightsUrl.ts';
+import { DOSE_BANDS, MON, BREW_FILTER_KEYS, brewerListLabel, type BrewFilterKey, type BrewFilters, type Ratings, type Slice } from '#lib/insightsUrl.ts';
 import { slugify, gearSlugs } from '#lib/slugify.ts';
 import { grindKey, type BagFact, type BrewFact } from './facts';
 import { monthlyMulti, settleGroups, type Multi } from './insightGenerators';
@@ -378,10 +378,11 @@ export function sweetSpotsTab(brews: readonly BrewFact[], bags: readonly BagFact
   const perBag = groupBy(slice, (b) => b.coffeeId);
   const sizes = bagSizes(brews.filter((b) => inPeriod(b.localDate, c.period)), c.ratings); // one-bag rule: dial-in brews count
   const groups = groupsFor(ratedIn(c.all, c.period, c.ratings), c.filters);
+  const brewerWord = brewerListLabel(c.all.filter((b) => b.dripper).map((b) => b.brewerType)); // the account's word for the dripper card
   const cards = (Object.keys(SPOT_VARS) as SpotVar[]).flatMap((key) => {
     const spot = ladder(slice, groups, SPOT_VARS[key].map((v) => labFn(v, c.grinder)), key === 'grind');
     if (spot && key === 'grind') spot.bands = fillGrind(spot.bands, emptySpot);
-    return spot ? [{ key, name: SPOT_NAMES[key], spot }] : [];
+    return spot ? [{ key, name: key === 'dripper' ? brewerWord : SPOT_NAMES[key], spot }] : [];
   });
   const overall = mean(slice.map((b) => b.rating!));
   const byId = new Map(bags.map((b) => [b.id, b]));

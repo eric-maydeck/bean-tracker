@@ -3,7 +3,8 @@ import { SETTING_FORMATS } from '#lib/gear.ts';
 import { getGearDetails } from './gearDetails';
 import { bcLocalTime } from './insights/time';
 import { brewerType } from './insights/facts';
-import { gearOfRow, loadToolKinds, splitTools, toolColumns } from './brewGear';
+import { brewGroup } from '#lib/insightsUrl.ts';
+import { gearOfRow, loadBrewTypeOverrides, loadToolKinds, splitTools, toolColumns } from './brewGear';
 import { sameToolSpelling } from '#lib/filterCatalog.ts';
 import { isZeroWater } from '#lib/water.ts';
 
@@ -44,7 +45,7 @@ export function importWarnings(db: DatabaseSync): ImportWarning[] {
     return c ? (c.dotted > c.number ? 'dotted' : 'number') : null;
   };
 
-  const kinds = loadToolKinds(db);
+  const kinds = loadToolKinds(db), overrides = loadBrewTypeOverrides(db);
   const latestTick = new Map<string, number>(); // tool name -> index of the newest brew ticking it (rows are newest first)
   const out: ImportWarning[] = [];
   for (const [i, r] of rows.entries()) {
@@ -57,12 +58,14 @@ export function importWarnings(db: DatabaseSync): ImportWarning[] {
       else if (!shape) warn(s, 'Malformed grind setting');
       else if (want && shape !== want) warn(s, 'Wrong grind format');
     }
-    const filters = gearOfRow(r, kinds).filters;
-    if (r.method && !filters.length && brewerType(r.method, r.style) !== 'espresso' && brewerType(r.method, r.style) !== 'soup') warn('blank', 'No filter');
-    if (filters.length > 1) warn(filters.join(' + '), 'Two filters ticked');
+    const gear = gearOfRow(r, kinds), filters = gear.filters;
+    const group = brewGroup(brewerType(r.style, overrides.get(gear.dripper ?? '')));
+    if (r.method && !filters.length && group === 'filter') warn('blank', 'No filter');
+    if (filters.length > 1 && group === 'filter') warn(filters.join(' + '), 'Two filters ticked');
     for (const n of splitTools(r.ticked)) if (!latestTick.has(n)) latestTick.set(n, i);
     if (!r.dose) warn(r.dose == null ? 'blank' : '0g', 'No dose');
-    if (!r.water && !r.beverage) warn(r.water == null && r.beverage == null ? 'blank' : '0g', 'No water');
+    if (group === 'espresso') { if (!r.beverage) warn(r.beverage == null ? 'blank' : '0g', 'No yield'); }
+    else if (!r.water && !r.beverage) warn(r.water == null && r.beverage == null ? 'blank' : '0g', 'No water');
   }
   // Spellings of one tool are compared across all methods; the warning sits on the newer of the two tools' latest brews.
   const names = [...latestTick.keys()].sort();

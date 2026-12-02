@@ -86,7 +86,7 @@ describe('parseBeanConquerorJson', () => {
   it('maps a mill\'s has_adjustable_speed, missing meaning false', () => {
     const p = parseBeanConquerorJson({
       main: { BEANS: [], BREWS: [], MILL: [{ config: { uuid: 'g1' }, name: 'A', has_adjustable_speed: true }, { config: { uuid: 'g2' }, name: 'B' }] }
-    , brewFiles: [] } as never);
+    , brewFiles: [], beanFiles: [] } as never);
     expect(p.grinders.map((g) => g.hasAdjustableSpeed)).toEqual([true, false]);
   });
 
@@ -195,8 +195,43 @@ describe('parseBeanConquerorJson', () => {
   });
 
   it('rejects something that is not a Bean Conqueror export', () => {
-    expect(() => parseBeanConquerorJson({ main: { hello: 1 }, brewFiles: [] })).toThrow(/doesn't look like a Bean Conqueror export/);
-    expect(() => parseBeanConquerorJson({ main: main(fixtureFiles()), brewFiles: [{}] })).toThrow(/Brews file/);
+    expect(() => parseBeanConquerorJson({ main: { hello: 1 }, brewFiles: [], beanFiles: [] })).toThrow(/doesn't look like a Bean Conqueror export/);
+    expect(() => parseBeanConquerorJson({ main: main(fixtureFiles()), brewFiles: [{}], beanFiles: [] })).toThrow(/Brews file/);
+    expect(() => parseBeanConquerorJson({ main: main(fixtureFiles()), brewFiles: [], beanFiles: [{}] })).toThrow('A Beanconqueror_Beans file is not a list of beans');
+  });
+});
+
+describe('split bean files and rating scales', () => {
+  const entry = (id: string, extra: Json = {}) => ({ config: { uuid: id, unix_timestamp: 1_700_000_000 }, ...extra });
+  const read = (mainObj: Json, brews: Json[] = [], beans: Json[] = []) =>
+    parseBeanConquerorJson({ main: { BEANS: [], BREWS: [], ...mainObj }, brewFiles: brews.length ? [brews] : [], beanFiles: beans.length ? [beans] : [] });
+
+  it('reads beans from Beanconqueror_Beans_N.json and links brews to them', async () => {
+    const zip = await zipOf({
+      'Beanconqueror.json': JSON.stringify({ BEANS: [entry('b0', { name: 'Main' })], BREWS: [entry('r0', { bean: 'b0' })] }),
+      'Beanconqueror_Beans_1.json': JSON.stringify([entry('b1', { name: 'Split' })]),
+      'Beanconqueror_Brews_1.json': JSON.stringify([entry('r1', { bean: 'b1', unix_timestamp: 1 })])
+    });
+    const p = parseBeanConquerorJson(await readBeanConquerorZip(zip));
+    expect(p.beans.map((b) => b.id).sort()).toEqual(['b0', 'b1']);
+    expect(p.brews.find((b) => b.bcUuid === 'r1')!.beanId).toBe('b1');
+  });
+
+  it('rejects a Beans file that is not a list', () => {
+    expect(() => parseBeanConquerorJson({ main: { BEANS: [], BREWS: [] }, brewFiles: [], beanFiles: [{}] })).toThrow('A Beanconqueror_Beans file is not a list of beans');
+  });
+
+  it('converts ratings to the 10-point scale from SETTINGS', () => {
+    const p = read(
+      { SETTINGS: [{ brew_rating: 5, bean_rating: 5 }], BEANS: [entry('b', { name: 'B', rating: 3.25 })], BREWS: [entry('r1', { rating: 4.5 }), entry('r2', { rating: 7, config: { uuid: 'r2', unix_timestamp: 2 } })] }
+    );
+    expect(p.beans[0].rating).toBe(6.5);
+    expect(p.brews.map((b) => b.rating)).toEqual([9, 10]);
+  });
+
+  it('keeps ratings as written on a 10 scale or with no SETTINGS', () => {
+    expect(read({ SETTINGS: [{ brew_rating: 10 }], BREWS: [entry('r', { rating: 7 })] }).brews[0].rating).toBe(7);
+    expect(read({ BREWS: [entry('r', { rating: 4 })] }).brews[0].rating).toBe(4);
   });
 });
 

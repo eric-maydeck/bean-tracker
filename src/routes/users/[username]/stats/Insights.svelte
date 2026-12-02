@@ -255,11 +255,11 @@
   // under any theme), and how many Likely badges a page of them earns by chance (about 1 in 20 tests of a zero gap).
   // Picks from a set (weekdays…) are already Bonferroni-held, so this is an upper bound.
   let tested = $derived(t.tested);
-  const MANY_TIP: Tip = { title: 'Many findings at once', lines: [
+  const MANY_TIP: Tip = $derived({ title: 'Many findings at once', lines: [
     'Each badge is about 95% (Likely) or 87% (Possible) sure on its own.',
     'Over 20 tests of gaps that are really zero, about 1 still earns Likely by chance.',
-    'Picks from a set (the best weekday, roaster or dripper) already meet a stricter bar.'
-  ] };
+    'Picks from a set (the best weekday, roaster or ' + page.data.brewer.label.toLowerCase() + ') already meet a stricter bar.'
+  ] });
 
   // ---- Too early to tell: what was seen, the sample, why it isn't trusted yet, what would settle it. ----
   const early = (f: Finding) => f.caveat ?? 'Not yet enough to rule out chance.';

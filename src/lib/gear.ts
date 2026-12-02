@@ -11,6 +11,13 @@ export const KIND_LABEL: Record<GearKind, string> = { dripper: 'Dripper', filter
 
 export const KIND_PLURAL: Record<GearKind, string> = { dripper: 'Drippers', filter: 'Filters', grinder: 'Grinders', accessory: 'Accessories' };
 
+// The labels with the account's brewer word in place of 'Dripper' (Dripper / Machine / Brewer, from brewerKindLabel / brewerListLabel). The kind key stays 'dripper'.
+export const kindLabel = (k: GearKind, brewer?: string): string => (k === 'dripper' && brewer ? brewer : KIND_LABEL[k]);
+// A gear card's kind line: a brewer adds its brew type ("Machine · Espresso").
+export const kindLine = (k: GearKind, brewer?: string, typeLabel?: string): string =>
+  k === 'dripper' && typeLabel ? `${kindLabel(k, brewer)} · ${typeLabel}` : kindLabel(k, brewer);
+export const kindPlural = (k: GearKind, brewer?: string): string => (k === 'dripper' && brewer ? `${brewer}s` : KIND_PLURAL[k]);
+
 // The trophy cards split into active and the retired shelf.
 export function shownTrophies<T extends { retired: boolean }>(list: readonly T[]): { active: T[]; retired: T[] } {
   return { active: list.filter((t) => !t.retired), retired: list.filter((t) => t.retired) };
@@ -51,6 +58,8 @@ export const KIND_FIELDS: Record<GearKind, readonly GearField[]> = {
       'How fast it drains on its own. Open: grind and pour set the speed (V60). Restricted: small holes slow it (Kalita, Melitta). Valve / immersion: a valve holds the water until released (Hario Switch, Clever).'),
     text('size', 'Size', ['01', '02', '03'], undefined,
       "The maker's size code: 01 for 1–2 cups (~200–350mL), 02 for 1–4 cups (~300–600mL), 03 for larger batches."),
+    { ...text('brewType', 'Brew type', ['Pour-over', 'Espresso', 'Immersion', 'Batch brew', 'Soup', 'Other'], undefined,
+      "Blank follows the style set in BQ. Set it when BQ's style is wrong for this brewer (BQ styles custom methods Espresso by default)."), type: 'select' as const },
     ownData
   ],
   grinder: [

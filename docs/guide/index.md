@@ -47,6 +47,6 @@ Accounts start Private: only you can see yours. You choose which sections to sha
 - [Recipes](recipes.md): how pouring patterns turn into recipes.
 - [Stats](stats.md): the Stats views and recaps.
 - [Water](water.md): the Lotus drop calculator.
-- [Gear](gear.md): your drippers, grinders and other gear.
+- [Gear](gear.md): your brewers, grinders and other gear.
 
 More pages sit in the menu: [On Deck](/on-deck) (what is open and what is next), [Pick for me](/pick) (let chance choose) and [Subscriptions](/subscriptions) (your coffee plans).

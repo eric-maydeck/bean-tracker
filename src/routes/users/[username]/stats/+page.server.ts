@@ -7,7 +7,7 @@ import { hiddenCosts, withoutGearCosts } from '#lib/server/costHiding.ts';
 import { trophyCase, gearArchive, gearPanel } from '#lib/server/insights/trophies.ts';
 import { recapTiles } from '#lib/server/recaps/recap.ts';
 import { getDb, getDateFormat, getHouseholdSize, getDefaultCaffeine, lastImportedAt } from '#lib/server/db.ts';
-import { loadFacts } from '#lib/server/insights/facts.ts';
+import { loadFacts, brewerWords } from '#lib/server/insights/facts.ts';
 import {
   localToday, periodBounds, previousPeriod, comparePeriod, compareFits, trackedDays, daysBetween, byFits, inPeriod, yearsSince, type Period
 } from '#lib/server/insights/time.ts';
@@ -156,6 +156,8 @@ export const load: PageServerLoad = ({ url, locals, params }) => {
   const onHandData = s.tab === 'onhand' ? onHandTab(whole, bags, { period, size, dataStart, today, filters: pageFilters({ ...coffees, caffeine }, everyBag) }) : null;
   if (onHandData && hideCosts) for (const k of ['tiedUp', 'avgBagCost']) delete (onHandData.tiles as Record<string, unknown>)[k];
   return {
+    // The account's word for its brewers (the filter bar, headings): from every brew, not the filtered ones.
+    brewer: brewerWords(everyBrew),
     lastImportedAt: lastImportedAt(db),
     hideCosts,
     explicit,

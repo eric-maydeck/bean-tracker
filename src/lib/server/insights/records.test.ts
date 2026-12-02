@@ -143,6 +143,11 @@ describe('volume', () => {
   });
   it('gear tour = distinct brewers on one bag', () =>
     expect(run('gearTour', ['A - x', 'B - y', 'A - x'].map((m) => brew({ coffeeId: 1, brewer: m })))?.value).toBe(2));
+  it('gearTour counts the bag\'s brewers by their kind: drippers for pour-overs, brewers when mixed', () => {
+    const two = (t2: 'pourover' | 'espresso') => [brew({ coffeeId: 1, brewer: 'A - x', dripper: 'A', brewerType: 'pourover' }), brew({ coffeeId: 1, brewer: 'B - y', dripper: 'B', brewerType: t2 })];
+    expect(run('gearTour', two('pourover'))?.detail).toBe('2 drippers');
+    expect(run('gearTour', two('espresso'))?.detail).toBe('2 brewers');
+  });
 });
 
 it('empty facts: no records', () => {
@@ -220,10 +225,27 @@ describe('floors and junk', () => {
     expect(run('ratioLong', [brew({ ratio: 16, dose: 15, waterG: 240 })])?.detail).toBe('15g to 240g');
     expect(run('brewTimeShort', b)?.value).toBe(200);
   });
+  it('espresso ratio floor 1 and brew-time floor 5s', () => {
+    const e = (o: Partial<BrewFact>) => brew({ brewerType: 'espresso', ...o });
+    expect(run('ratioShort', [e({ ratio: 0.8 }), e({ ratio: 1 })])?.value).toBe(1);
+    expect(run('brewTimeShort', [e({ brewTimeSeconds: 4 }), e({ brewTimeSeconds: 5 })])?.value).toBe(5);
+  });
+  it('an espresso holder detail starts with the shot summary; pour-over unchanged', () => {
+    const e = brew({ brewerType: 'espresso', dose: 18, yieldG: 36.4, ratio: 2.022, brewTimeSeconds: 28 });
+    expect(run('doseHeavy', [e])?.detail).toBe('18g → 36.4g (1:2.0) in 28s');
+    const withGrind = brew({ ...e, id: 9, grinder: 'Fellow', grind: '3.2' });
+    const ex = recordsTab([withGrind], BAGS, CTX).sections.find((x) => x.key === 'extremes')!.tiles;
+    expect(ex.find((x) => x.key === 'grindFine:Fellow')!.detail).toBe('18g → 36.4g (1:2.0) in 28s · 3.2');
+    expect(run('doseHeavy', [brew({ dose: 15 })])?.detail).toBeUndefined();
+    // the shot summary already says dose and water: no "18g to 100g" repeat on a ratio record
+    expect(run('ratioLong', [{ ...e, waterG: 100 }])?.detail).toBe('18g → 36.4g (1:2.0) in 28s');
+  });
+  it('most water counts an espresso yield (volumeG)', () =>
+    expect(run('waterMost', [brew({ brewerType: 'espresso', volumeG: 40, yieldG: 40 })])?.value).toBe(40));
   it('soup has no floors', () =>
     expect(run('ratioShort', [brew({ ratio: 6.7, brewerType: 'soup' })])?.value).toBe(6.7));
   it('dose, bloom, water extremes', () => {
-    const b = [brew({ dose: 12, bloomSeconds: 20, waterG: 200 }), brew({ dose: 25, bloomSeconds: 45, waterG: 400 })];
+    const b = [brew({ dose: 12, bloomSeconds: 20, waterG: 200, volumeG: 200 }), brew({ dose: 25, bloomSeconds: 45, waterG: 400, volumeG: 400 })];
     expect([run('doseHeavy', b)?.value, run('doseLight', b)?.value, run('bloomLong', b)?.value, run('bloomShort', b)?.value,
       run('waterMost', b)?.value]).toEqual([25, 12, 45, 20, 400]);
   });

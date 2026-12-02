@@ -4,7 +4,7 @@ import {
   lowFirst,
   parseInsightsUrl, insightsParams, boardAvg, EXACT_PARAM, resetInsights, withDefaults, DEFAULTS, compareOptions, isCustom, keepCompare, customRange,
   BREW_FILTERS_ON, activeBrewFilters, wholeNote,
-  parsePeople, parseRange, pickNumber, BOARDS, BAG_BOARDS, BYS, windowLabel, periodLabel, compareLabel, coffeeNote, emptyLine, type BrewerType, BREWER_TYPES, type LabValues, TABS, TAB_GROUPS, ratingsMenuOn, hiddenNote, phoneWords, withPageWide, parseLikeView, statsTabHref
+  parsePeople, parseRange, pickNumber, BOARDS, BAG_BOARDS, BYS, windowLabel, periodLabel, compareLabel, coffeeNote, emptyLine, type BrewerType, BREWER_TYPES, type LabValues, TABS, TAB_GROUPS, ratingsMenuOn, hiddenNote, phoneWords, withPageWide, parseLikeView, statsTabHref, boardNoun, brewerKindLabel, brewerListLabel
 } from './insightsUrl';
 import type { Filter } from '#lib/coffeeFilters.ts';
 import { compareFits } from '#lib/server/insights/time.ts';
@@ -496,6 +496,7 @@ describe('highlights params', () => {
   it('brewer: only types present in the data', () => {
     expect(parse('brewer=soup').brewer).toBe('soup');
     expect(parse('brewer=espresso').brewer).toBeUndefined();
+    expect(parse('brewer=batch', [...BREWER_TYPES]).brewer).toBe('batch');
     expect(parse('brewer=nonsense').brewer).toBeUndefined();
   });
   it('kinds: comma list, allowed order, junk dropped', () => {
@@ -946,6 +947,25 @@ describe('low (Lowest first)', () => {
   it('ties keep the normal tie order', () => {
     const rows = [{ key: 'a', bags: 2, value: 9 }, { key: 'b', bags: 2, value: 5 }, { key: 'c', bags: 2, value: 5 }, { key: 'd', bags: 2, value: 5 }];
     expect(lowFirst('roasters', rows).map((r) => r.key)).toEqual(['b', 'c', 'd', 'a']);
+  });
+});
+
+describe('brewer labels', () => {
+  it('names the dripper board for the account', () => {
+    expect(boardNoun('dripper', 'Dripper')).toBe('drippers');
+    expect(boardNoun('dripper', 'Brewer')).toBe('brewers');
+    expect(boardNoun('filter', 'Brewer')).toBe('filters');
+    expect(hiddenNote({ rows: { dripper: 2 }, brews: 0 }, 'Machine')!.tip.rows[0][0]).toBe('Machines');
+  });
+  it('names each type by its kind of brewer', () => {
+    expect(BREWER_TYPES.map(brewerKindLabel)).toEqual(['Dripper', 'Machine', 'Brewer', 'Machine', 'Brewer', 'Brewer']);
+  });
+  it('shares one label across a list, else Brewer', () => {
+    expect(brewerListLabel([])).toBe('Dripper');
+    expect(brewerListLabel(['pourover', 'pourover'])).toBe('Dripper');
+    expect(brewerListLabel(['espresso', 'batch'])).toBe('Machine');
+    expect(brewerListLabel(['soup', 'other'])).toBe('Brewer');
+    expect(brewerListLabel(['pourover', 'espresso'])).toBe('Brewer');
   });
 });
 

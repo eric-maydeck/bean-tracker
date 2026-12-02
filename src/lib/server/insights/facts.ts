@@ -1,11 +1,11 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { processGroup, type ProcessGroup } from '#lib/processGroups.ts';
 import { generalHardness, carbonateHardness, isZeroWater } from '#lib/water.ts';
-import type { BrewerType } from '#lib/insightsUrl.ts';
+import { BREWER_LABEL, brewGroup, brewerKindLabel, brewerListLabel, type BrewerNoun, type BrewerType } from '#lib/insightsUrl.ts';
 import { bcLocalTime, daysBetween } from './time';
 import { localDate as toLocalDate } from '#lib/localDate.ts';
 import type { GearValues } from '#lib/gear.ts';
-import { gearOfRow, loadToolKinds, toolColumns } from '../brewGear';
+import { gearOfRow, loadBrewTypeOverrides, loadToolKinds, toolColumns } from '../brewGear';
 
 // Method names are "Dripper - Filter".
 
@@ -16,11 +16,33 @@ export function parseMethod(name: string | null, tools: string | null): { drippe
   return { dripper: name.trim(), filter: tools?.replace(/ filters$/i, '').trim() || null };
 }
 
-// Bean Conqueror's preparation style, except the OXO Rapid Brewer: styled ESPRESSO in BQ but it
-// brews soup (user, 2026-10-11).
-const STYLE: Record<string, BrewerType> = { 'POUR OVER': 'pourover', ESPRESSO: 'espresso', 'FULL IMMERSION': 'immersion' };
-export const brewerType = (name: string | null, style: string | null): BrewerType =>
-  name && /oxo rapid brewer|\borb\b/i.test(name) ? 'soup' : (style && STYLE[style.toUpperCase()]) || 'other';
+// Bean Conqueror's preparation style; the brewer's gear card can override it (BQ styles custom methods Espresso).
+const STYLE: Record<string, BrewerType> = { 'POUR OVER': 'pourover', ESPRESSO: 'espresso', FULL_IMMERSION: 'immersion', 'FULL IMMERSION': 'immersion', PERCOLATION: 'batch' };
+export const brewerType = (style: string | null, override?: BrewerType | null): BrewerType =>
+  override ?? (style ? STYLE[style.toUpperCase()] : undefined) ?? 'other';
+
+// The brewer words for an account: one label for its whole list of brewers, and each brewer's own word and brew type (by name).
+export function brewerWords(brews: readonly { dripper: string | null; brewerType: BrewerType }[]): { label: BrewerNoun; byName: Record<string, BrewerNoun>; typeLabelByName: Record<string, string> } {
+  const withBrewer = brews.filter((b) => b.dripper);
+  return {
+    label: brewerListLabel(withBrewer.map((b) => b.brewerType)),
+    byName: Object.fromEntries(withBrewer.map((b) => [b.dripper!, brewerKindLabel(b.brewerType)])),
+    typeLabelByName: Object.fromEntries(withBrewer.map((b) => [b.dripper!, BREWER_LABEL[b.brewerType]]))
+  };
+}
+
+// brewerWords without loadFacts' joins: just each brew's method/tools and style, read the same way (gearOfRow, brewerType, overrides).
+export function accountBrewerWords(db: DatabaseSync) {
+  const rows = db.prepare(
+    `SELECT m.name AS method, m.preparation_tools AS tools, ${toolColumns()}, m.preparation_style AS style
+     FROM beanconqueror_brews b LEFT JOIN beanconqueror_methods m ON m.id = b.preparation_id`
+  ).all() as unknown as (Parameters<typeof gearOfRow>[0] & { style: string | null })[];
+  const kinds = loadToolKinds(db), overrides = loadBrewTypeOverrides(db);
+  return brewerWords(rows.map((r) => {
+    const dripper = gearOfRow(r, kinds).dripper;
+    return { dripper, brewerType: brewerType(r.style, dripper ? overrides.get(dripper) : null) };
+  }));
+}
 
 // Grinder RPM from BQ's grind speed. A grinder whose dial is converted (gear details: rpmConvert Yes)
 // maps linearly dial -> RPM, extrapolating past the ends; otherwise the BQ value is the RPM.
@@ -106,7 +128,14 @@ export interface BrewFact {
   brewer: string | null; // full method name, e.g. "V60 - Cafec Abaca"
   brewerType: BrewerType;
   waterG: number | null; // water_amount_g; null when not entered
-  ratio: number | null; // waterG / dose
+  ratio: number | null; // water / dose; espresso yield / dose; soup yield / dose when weighed, else water / dose
+  yieldG?: number | null; // beverage_quantity > 0 (optional: test factories omit the shot facts)
+  preinfusionSeconds?: number | null; // bloom_time, espresso and soup only
+  firstDripSeconds?: number | null; // espresso only
+  profile?: string | null;
+  tds?: number | null;
+  ey?: number | null; // extraction_yield_percent > 0
+  volumeG?: number | null; // waterG ?? yieldG
   grind: string | null; // grind_setting, trimmed
   rpm?: number | null; // grinder RPM (adjustable grinders only); optional so test factories compile
   dripper: string | null;
@@ -119,7 +148,7 @@ export interface BrewFact {
   restDays: number | null;
   costPerBrew: number | null;
   brewTimeSeconds: number | null;
-  bloomSeconds: number | null;
+  bloomSeconds: number | null; // null for espresso and soup (see preinfusionSeconds)
   hasNote: boolean; // notes non-blank
   tempC: number | null; // brew_temperature, °C; null when not entered
   brewIndex: number; // 1-based position within its bag, by time; 0 when no bag
@@ -161,6 +190,7 @@ interface BrewRow {
   decaf: number | null; roast_date: string | null; frozen_start_date: string | null; frozen_end_date: string | null;
   cost: number | null; amount_g: number | null; water_amount_g: number | null; grind_setting: string | null; style: string | null;
   brew_temperature: number | null; grind_speed_rpm: number | null; has_adjustable_speed: number | null; gear_fields: string | null;
+  beverage_quantity: number | null; first_drip_time: string | null; profile: string | null; tds_percent: number | null; extraction_yield_percent: number | null;
 }
 
 interface BagRow {
@@ -184,7 +214,8 @@ export function loadFacts(db: DatabaseSync, noCost = false): { brews: BrewFact[]
               c.id AS coffee_id, c.roaster, c.origin, c.producer, c.variety, c.region, c.processing, c.roast_level, c.decaf, c.roast_date,
               c.frozen_start_date, c.frozen_end_date, c.cost, c.amount_g,
               b.water_amount_g, b.grind_setting, b.notes, m.preparation_style AS style,
-              b.grind_speed_rpm, g.has_adjustable_speed, gd.fields AS gear_fields
+              b.grind_speed_rpm, g.has_adjustable_speed, gd.fields AS gear_fields,
+              b.beverage_quantity, b.first_drip_time, b.profile, b.tds_percent, b.extraction_yield_percent
        FROM beanconqueror_brews b
        LEFT JOIN beanconqueror_beans bean ON bean.id = b.bean_id
        LEFT JOIN coffees c ON c.id = bean.coffee_id
@@ -197,11 +228,19 @@ export function loadFacts(db: DatabaseSync, noCost = false): { brews: BrewFact[]
     .all() as unknown as BrewRow[];
 
   const kinds = loadToolKinds(db);
+  const overrides = loadBrewTypeOverrides(db);
   const brews = rows.map((r): BrewFact => {
     // bc_created_at is local wall time despite its trailing 'Z' (see bcLocalTime).
     const localTime = bcLocalTime(r.bc_created_at);
     const localDate = localTime.slice(0, 10);
     const waterG = r.water_amount_g && r.water_amount_g > 0 ? r.water_amount_g : null;
+    const gear = gearOfRow(r, kinds);
+    const type = brewerType(r.style, gear.dripper ? overrides.get(gear.dripper) : null);
+    const group = brewGroup(type);
+    const yieldG = r.beverage_quantity && r.beverage_quantity > 0 ? r.beverage_quantity : null;
+    const shot = group !== 'filter';
+    const dose = r.dose && r.dose > 0 ? r.dose : null;
+    const over = group === 'espresso' ? yieldG : group === 'soup' ? (yieldG ?? waterG) : waterG;
     return {
       id: r.id,
       coffeeId: r.coffee_id,
@@ -219,12 +258,19 @@ export function loadFacts(db: DatabaseSync, noCost = false): { brews: BrewFact[]
       roastLevel: normalizeRoastLevel(r.roast_level),
       decaf: r.decaf === 1,
       brewer: r.method,
-      brewerType: brewerType(r.method, r.style),
+      brewerType: type,
       waterG,
-      ratio: waterG && r.dose && r.dose > 0 ? waterG / r.dose : null,
+      ratio: over && dose ? over / dose : null,
+      yieldG,
+      preinfusionSeconds: shot ? seconds(r.bloom_time) : null,
+      firstDripSeconds: group === 'espresso' ? seconds(r.first_drip_time) : null,
+      profile: r.profile?.trim() || null,
+      tds: r.tds_percent && r.tds_percent > 0 ? r.tds_percent : null,
+      ey: r.extraction_yield_percent && r.extraction_yield_percent > 0 ? r.extraction_yield_percent : null,
+      volumeG: waterG ?? yieldG,
       grind: r.grind_setting?.trim() || null,
       rpm: rpmOf(r.grind_speed_rpm, r.has_adjustable_speed === 1, r.gear_fields ? JSON.parse(r.gear_fields) : null),
-      ...gearOfRow(r, kinds),
+      ...gear,
       grinder: r.grinder,
       water: r.water,
       waterProfile: !r.water_id ? null
@@ -237,7 +283,7 @@ export function loadFacts(db: DatabaseSync, noCost = false): { brews: BrewFact[]
       restDays: restDays(r.roast_date, r.frozen_start_date, r.frozen_end_date, localDate),
       costPerBrew: noCost ? null : costPerBrew(r.dose, r.cost, r.amount_g),
       brewTimeSeconds: seconds(r.brew_time),
-      bloomSeconds: seconds(r.bloom_time),
+      bloomSeconds: shot ? null : seconds(r.bloom_time),
       hasNote: !!r.notes?.trim(),
       tempC: r.brew_temperature && r.brew_temperature > 0 ? r.brew_temperature : null,
       brewIndex: 0

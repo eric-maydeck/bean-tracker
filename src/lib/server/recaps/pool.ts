@@ -1,5 +1,5 @@
 import { R } from '#lib/paths.ts';
-import { MON } from '#lib/insightsUrl.ts';
+import { MON, brewerListLabel } from '#lib/insightsUrl.ts';
 import { fmtInt, fmtKg, fmtLitres, usd } from '#lib/recapFormat.ts';
 import { seeMoreHref } from '#lib/recapsUrl.ts';
 import type { BrewFact } from '#lib/server/insights/facts.ts';
@@ -46,7 +46,7 @@ const total: FactDef = {
     const hi = counts.indexOf(Math.max(...counts));
     const values = counts.map((n) => n);
     const grams = y.brews.reduce((s, b) => s + (b.dose ?? 0), 0);
-    const water = y.brews.reduce((s, b) => s + (b.waterG ?? 0), 0);
+    const water = y.brews.reduce((s, b) => s + (b.volumeG ?? 0), 0);
     const labels = values.map((_, i) => MON[m0 + i]);
     const big = fmtInt(y.brews.length);
     return {
@@ -668,12 +668,13 @@ const topDripper: FactDef = {
     if (ds.length < 2) return null;
     const top = ds[0], share = top.brews / y.brews.length;
     if (share < 0.25) return null;
+    const word = brewerListLabel(y.brews.filter((b) => ds.some((d) => d.name === b.dripper)).map((b) => b.brewerType)).toLowerCase(); // Dripper / Machine / Brewer
     return {
-      id: 'top-dripper', lead: 'Your go-to dripper was', big: top.name,
-      context: `${pct(share)} of brews, out of ${ds.length} drippers.${!top.sample.small && top.rating !== null ? ` It averaged ${top.rating.toFixed(2)}.` : ''}`,
+      id: 'top-dripper', lead: `Your go-to ${word} was`, big: top.name,
+      context: `${pct(share)} of brews, out of ${ds.length} ${word}s.${!top.sample.small && top.rating !== null ? ` It averaged ${top.rating.toFixed(2)}.` : ''}`,
       viz: { kind: 'hlist', rows: ds.slice(0, 4).map((d) => ({ label: d.name, value: d.brews, texts: [pct(d.brews / y.brews.length), `${fmtInt(d.brews)} brews`] })) },
-      link: { tab: 'Lab', section: 'Lab · Ratings by dripper', href: seeMoreHref(y.year, 'gear') },
-      card: { big: top.name, label: 'go-to dripper' }, score: share
+      link: { tab: 'Lab', section: `Lab · Ratings by ${word}`, href: seeMoreHref(y.year, 'gear') },
+      card: { big: top.name, label: `go-to ${word}` }, score: share
     };
   }
 };

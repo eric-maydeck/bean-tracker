@@ -4,6 +4,7 @@ import { requireOwner } from '#lib/server/auth.ts';
 import { addMark, deleteMark, marksFor, biasLine } from '#lib/server/brewNow/outcome.ts';
 import { getRoasterWebsite } from '#lib/server/roasterWebsites.ts';
 import { getDb } from '#lib/server/db.ts';
+import { accountBrewerWords } from '#lib/server/insights/facts.ts';
 import { getRedirectSlug, getCoffeeBySlug, openCoffee, unopenCoffee } from '#lib/server/coffees.ts';
 import { coffeeImage } from '#lib/coffeeImage.ts';
 import { localToday } from '#lib/server/localToday.ts';
@@ -82,6 +83,7 @@ export const load: PageServerLoad = ({ params, url, setHeaders, locals }) => {
   const strip = <T extends { notes: string | null }>(b: T): T => (locals.canSeePrivate ? b : { ...b, notes: null });
   return {
     image: coffeeImage(getCoffeeBySlug(db, params.slug)!, ''),
+    brewer: accountBrewerWords(db),
     coffee, gear, defaults, options, why: view.why, from, amounts, chosenRecipe: view.recipe ?? null, // the URL's own pick (null = following the suggestion)
     suggestedRecipe: suggested && { slug: suggested.slug, name: suggested.name },
     recipes: orderRecipes(recipes, sug0.recipeRank, rows, gear.dripper).map((r) => ({ slug: r.slug, name: r.name, fits: fitsDripper(r, gear.dripper) })),

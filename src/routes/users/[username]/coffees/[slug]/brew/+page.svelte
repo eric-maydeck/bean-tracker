@@ -45,7 +45,7 @@
   // the pick when it comes from there.
   const picks = $derived([
     { key: 'grinder', label: 'Grinder', main: data.options.grinders, other: [] as string[], cur: data.gear.grinder },
-    { key: 'dripper', label: 'Dripper', main: data.options.drippers, other: data.options.otherDrippers, cur: data.gear.dripper },
+    { key: 'dripper', label: data.brewer.label, main: data.options.drippers, other: data.options.otherDrippers, cur: data.gear.dripper },
     { key: 'filter', label: 'Filter', main: data.options.filters, other: data.options.otherFilters, cur: data.gear.filter },
     { key: 'recipe', label: 'Recipe', main: data.recipes.filter((r: { fits: boolean }) => r.fits).map((r: { slug: string }) => r.slug), other: [] as string[], cur: data.recipe?.slug ?? null }
   ] as const);
@@ -116,7 +116,7 @@
     <ul class="ev">
       {#each list as b (b.id)}
         {@const grinder = [b.grind, b.grinder].filter(Boolean).join(' · ') || 'No grinder'} <!-- setting first: a cut cell hides the grinder name, not the setting -->
-        {@const gear = gearText(b) || 'No dripper'}
+        {@const gear = gearText(b) || `No ${data.brewer.label.toLowerCase()}`}
         <li>
           <div class="ev-line">
             <span class="c date">{formatDate(b.localTime)}</span>
@@ -206,7 +206,7 @@
         <span class="pk2-label" id="pk-{p.key}">{p.label}</span>
         <div class="pk2-chips" role="group" aria-labelledby="pk-{p.key}">
           {#if p.key === 'recipe' && !sp.chips.length && !sp.rest.length}
-            <span class="none pk2-none">{data.recipes.length ? 'No saved recipe for this dripper yet' : 'No saved recipes yet'}</span>
+            <span class="none pk2-none">{data.recipes.length ? `No saved recipe for this ${(data.brewer.byName[data.gear.dripper ?? ''] ?? data.brewer.label).toLowerCase()} yet` : 'No saved recipes yet'}</span>
             {#if data.canEdit}<a href="{home}/recipes">Add a recipe</a>{/if}
           {/if}
           {#each sp.chips as o (o)}
