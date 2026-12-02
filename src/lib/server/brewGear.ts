@@ -17,7 +17,7 @@ export const splitTools = (s: string | null): string[] => (s ?? '').split('\x1f'
 
 // A tool name's likely kind, first match (filter before paper, so "paper filter" is a Filter).
 export function guessToolKind(name: string): ToolKind {
-  if (/basket|vst|ims|pullman|\b\d{1,2}(\.\d)?\s?g\b/i.test(name)) return 'basket';
+  if (/basket|vst|\bims\b|pullman|\b\d{1,2}(\.\d)?\s?g\b/i.test(name)) return 'basket';
   if (/portafilter|bottomless|naked|spouted/i.test(name)) return 'portafilter';
   if (/tamp/i.test(name)) return 'tamper';
   if (/filter/i.test(name)) return 'filter';

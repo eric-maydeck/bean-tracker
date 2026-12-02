@@ -40,7 +40,7 @@ const UPSERT = `INSERT OR REPLACE INTO brew_pour_readings (bc_uuid, detector_ver
 const espressoOf = (db: DatabaseSync) => {
   const kinds = loadToolKinds(db), overrides = loadBrewTypeOverrides(db);
   return (r: Row) => {
-    const dripper = gearOfRow(r, kinds).dripper;
+    const dripper = gearOfRow(r, kinds, overrides).dripper;
     return brewerType(r.style, dripper ? overrides.get(dripper) : null) === 'espresso';
   };
 };

@@ -85,7 +85,7 @@ describe('loadToolKinds', () => {
 
 describe('guessToolKind', () => {
   it.each([
-    ['18g VST', 'basket'], ['IMS Competition', 'basket'], ['Pullman', 'basket'], ['Naked', 'portafilter'], ['Bottomless', 'portafilter'],
+    ['Basket', 'basket'], ['Portafilter', 'portafilter'], ['Simsun', 'accessory'], ['18g VST', 'basket'], ['IMS Competition', 'basket'], ['Pullman', 'basket'], ['Naked', 'portafilter'], ['Bottomless', 'portafilter'],
     ['Spouted', 'portafilter'], ['Normcore Tamper', 'tamper'], ['Paper filter', 'filter'], ['Puck screen', 'puckscreen'], ['Mesh', 'puckscreen'],
     ['Bottom paper', 'puckpaper'], ['Pebble', 'accessory']
   ])('%s -> %s', (name, kind) => expect(guessToolKind(name)).toBe(kind));
@@ -112,6 +112,14 @@ describe('espresso tool kinds', () => {
     const db = setup({ tools: ['House paper'], ticks: [['v', 'House paper']] });
     expect(loadToolKinds(db).get('House paper')).toBe('filter');
     expect(guessedTools(db).has('House paper')).toBe(false);
+  });
+  it('a soup method filters ticked on filter brews stay filter', () => {
+    const db = setup({ tools: [], ticks: [['v', 'Cafec Abaca']] });
+    db.exec(`INSERT INTO beanconqueror_methods (id, name, preparation_style, imported_at) VALUES ('s', 'Soup', 'ESPRESSO', 'x');
+      INSERT INTO brewer_types (name, type, updated_at) VALUES ('Soup', 'soup', 'x');
+      INSERT INTO beanconqueror_method_tools (uuid, method_id, name) VALUES ('s-a', 's', 'Cafec Abaca')`);
+    expect(loadToolKinds(db).get('Cafec Abaca')).toBe('filter');
+    expect(guessedTools(db).has('Cafec Abaca')).toBe(false);
   });
   it('a saved kind wins and clears the guess; junk is ignored', () => {
     const db = setup({ tools: ['Pebble', 'Odd'], saved: [['Pebble', 'basket'], ['Odd', 'bogus']] });
