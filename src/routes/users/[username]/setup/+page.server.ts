@@ -9,8 +9,9 @@ import { getSharedDb } from '#lib/server/sharedDb.ts';
 import { getAccount, renameAccount, updateAccount } from '#lib/server/accounts.ts';
 import { SECTIONS, setVisibility } from '#lib/server/visibility.ts';
 import type { Section } from '#lib/server/accountRoute.ts';
-import { SETUP_STEPS, markStep, nextStep, parseStep, setupDone, setupIncomplete, type SetupStep } from '#lib/server/setup.ts';
+import { SETUP_STEPS, markSeen, markStep, nextStep, parseStep, setupDone, setupIncomplete, setupSeen, type SetupStep } from '#lib/server/setup.ts';
 import { zoneOptions } from '#lib/timeZones.ts';
+import { discordConfigured } from '#lib/server/discord.ts';
 import { bqUpload } from '#lib/server/bqUpload.ts';
 import { handleCoffeeCreate } from '#lib/server/coffeeFormActions.ts';
 import { queueFillMissing } from '#lib/server/imageFills.ts';
@@ -35,15 +36,22 @@ export const load: PageServerLoad = ({ locals, url, params }) => {
   const first = nextStep(db);
   if (!done || !first) redirect(303, `/users/${params.username}/coffees`);
   const a = ownAccount(locals);
-  // 'name' is step 2 revisited: not a wizard step, so progress and nextStep ignore it.
-  const step = url.searchParams.get('step') === 'name' ? 'name' as const : (parseStep(url.searchParams.get('step')) ?? first);
-  // Steps 3-6 the user may go back to: done ones and those before the current one.
+  // 'signin' and 'name' are steps 1 and 2 revisited: not wizard steps, so progress and nextStep ignore them.
+  const q = url.searchParams.get('step');
+  const step: SetupStep | 'signin' | 'name' = q === 'signin' ? 'signin' : q === 'name' ? 'name' : (parseStep(q) ?? first);
   const at = SETUP_STEPS.indexOf(step as SetupStep);
-  const links: Record<number, string> = { 2: `/users/${params.username}/setup?step=name` };
-  SETUP_STEPS.forEach((s, i) => { if (s !== step && (done.includes(s) || i < at)) links[i + 3] = `/users/${params.username}/setup?step=${s}`; });
+  if (at >= 0) markSeen(db, step as SetupStep);
+  // Steps the user may go to: 1 and 2 always, then done, opened and earlier ones (never the current).
+  const base = `/users/${params.username}/setup?step=`;
+  const seen = setupSeen(db);
+  const links: Record<number, string> = { 1: `${base}signin`, 2: `${base}name` };
+  SETUP_STEPS.forEach((s, i) => { if (s !== step && (done.includes(s) || seen.includes(s) || i < at)) links[i + 3] = `${base}${s}`; });
+  const d = url.searchParams.get('discord');
   return {
-    links, back: at > 0 ? `/users/${params.username}/setup?step=${SETUP_STEPS[at - 1]}` : at === 0 ? `/users/${params.username}/setup?step=name` : null,
-    step, n: (step === 'name' ? 2 : at + 3) as 2 | 3 | 4 | 5 | 6, done, username: a.username, displayName: a.displayName ?? '',
+    links, back: at > 0 ? `${base}${SETUP_STEPS[at - 1]}` : at === 0 ? `${base}name` : step === 'name' ? `${base}signin` : null,
+    step, n: (step === 'signin' ? 1 : step === 'name' ? 2 : at + 3) as 1 | 2 | 3 | 4 | 5 | 6, done, username: a.username, displayName: a.displayName ?? '',
+    discordConfigured: discordConfigured(), discordLinked: !!a.discordId, hasPassword: !!a.passwordHash,
+    discord: d === 'linked' || d === 'taken' || d === 'failed' || d === 'reauth' ? (d as 'linked' | 'taken' | 'failed' | 'reauth') : null,
     visibility: a.visibility as 'public' | 'private', sections: a.publicSections.split(',').filter(Boolean),
     dateFormat: getDateFormat(db), householdSize: getHouseholdSize(db), defaultCaffeine: getDefaultCaffeine(db),
     zone: getBrewingZone(db), zones: zoneOptions(getBrewingZone(db)),

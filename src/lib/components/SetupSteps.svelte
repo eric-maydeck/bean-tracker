@@ -1,14 +1,15 @@
 <script lang="ts">
   const LABELS = ['Sign in', 'Your name', 'Privacy', 'Basics', 'Import from BQ', 'Add a coffee'];
   // links: step number -> url for steps the user may revisit (the wizard's visited steps).
-  let { current, links = {} }: { current: 1 | 2 | 3 | 4 | 5 | 6; links?: Record<number, string> } = $props();
+  // locked: steps after the current one are plain text (the privacy step while it can't be saved).
+  let { current, links = {}, locked = false }: { current: 1 | 2 | 3 | 4 | 5 | 6; links?: Record<number, string>; locked?: boolean } = $props();
 </script>
 
 <nav aria-label="Sign-up steps">
   <p class="stat-label">Step {current} of 6</p>
   <ol class="steps">
     {#each LABELS as label, i (label)}
-      <li class:current={i + 1 === current} aria-current={i + 1 === current ? 'step' : undefined}>{#if links[i + 1] && i + 1 !== current}<a href={links[i + 1]}>{label}</a>{:else}{label}{/if}</li>
+      <li class:current={i + 1 === current} aria-current={i + 1 === current ? 'step' : undefined}>{#if links[i + 1] && i + 1 !== current && !(locked && i + 1 > current)}<a href={links[i + 1]}>{label}</a>{:else}{label}{/if}</li>
     {/each}
   </ol>
 </nav>

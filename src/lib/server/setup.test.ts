@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { createDb, getHouseholdSize } from './db.ts';
-import { SETUP_STEPS, parseStep, startSetup, setupDone, markStep, nextStep, setupIncomplete } from './setup.ts';
+import { SETUP_STEPS, parseStep, startSetup, setupDone, markStep, nextStep, setupIncomplete, markSeen, setupSeen } from './setup.ts';
 
 describe('setup progress', () => {
   it('parseStep is case-insensitive and rejects unknowns', () => {
@@ -47,5 +47,15 @@ describe('setup progress', () => {
     for (const s of SETUP_STEPS) markStep(db, s);
     expect(nextStep(db)).toBeNull();
     expect(setupIncomplete(db)).toBe(false);
+  });
+
+  it('markSeen records opened steps for a wizard account and ignores others', () => {
+    const db = createDb(':memory:');
+    markSeen(db, 'basics');
+    expect(setupSeen(db)).toEqual([]);
+    startSetup(db);
+    markSeen(db, 'import'); markSeen(db, 'basics'); markSeen(db, 'import');
+    expect(setupSeen(db)).toEqual(['basics', 'import']);
+    expect(setupDone(db)).toEqual([]); // separate from done
   });
 });

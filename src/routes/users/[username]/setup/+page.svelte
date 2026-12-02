@@ -17,6 +17,10 @@
   // Form state follows the server's values (kept across the steps' own saves).
   let visibility = $state(data.visibility);
   let sections = $state([...data.sections]);
+  // Public with nothing ticked can't be saved: Next is off and later steps are plain text until it is fixed.
+  const visibilityValid = $derived(visibility === 'private' || sections.length > 0);
+  let addOpen = $state(!!(form && 'error' in form && data.step === 'coffee')); // the coffee form stays hidden until asked for
+  const DISCORD_RESULT = { linked: 'Discord linked.', taken: 'That Discord account already belongs to another account.', failed: 'Linking Discord failed. Try again.', reauth: 'For your security, sign in again to do this.' } as const;
   let zone = $state(data.zone);
   let username = $state(form && 'username' in form ? String(form.username) : data.username);
   let displayName = $state(form && 'displayName' in form ? String(form.displayName ?? '') : data.displayName);
@@ -41,13 +45,13 @@
     }
   }
 
-  const HELP = { privacy: '/help/how-account-settings', basics: '/help/how-account-settings', name: '/help/how-account-settings', import: '/help/how-import-bq', coffee: '/help/how-add-coffee' } as const;
+  const HELP = { privacy: '/help/how-account-settings', basics: '/help/how-account-settings', name: '/help/how-account-settings', signin: '/help/how-account-settings', import: '/help/how-import-bq', coffee: '/help/how-add-coffee' } as const;
 </script>
 
 <svelte:head><title>Bean Tracker - Set up your account</title></svelte:head>
 
 <h1>Set up your account</h1>
-<SetupSteps current={data.n} links={data.links} />
+<SetupSteps current={data.n} links={data.links} locked={data.step === 'privacy' && !visibilityValid} />
 
 {#snippet links()}
   <p class="text-muted">
@@ -58,7 +62,27 @@
 {#snippet back()}{#if data.back}<a class="button button-secondary" href={data.back}>Back</a>{/if}{/snippet}
 {#snippet skip()}<button class="button button-secondary" type="submit" name="step" value={data.step} formaction="?/skip" formnovalidate>Skip for now</button>{/snippet}
 
-{#if data.step === 'name'}
+<div class="wizard" class:wide={data.step === 'coffee'}>
+{#if data.step === 'signin'}
+  <p>This is how you sign in.</p>
+  <div class="chart-panel">
+    <h2 class="stat-label">Sign in</h2>
+    {#if data.discord}<p class="notice" role="status">{DISCORD_RESULT[data.discord]}</p>{/if}
+    {#if data.discordConfigured}
+      {#if data.discordLinked}
+        <p>Linked to Discord</p>
+      {:else}
+        <p><a class="button" href="/login/discord?intent=link&return=setup" data-sveltekit-reload>Link Discord</a></p>
+      {/if}
+    {/if}
+    {#if data.hasPassword}
+      <p>Password set</p>
+    {:else}
+      <p class="text-muted">You can add a password later in the <a href="{home}/account">security settings of your account</a>.</p>
+    {/if}
+  </div>
+  <div class="form-actions"><a class="button" href={data.links[2]}>Next</a></div>
+{:else if data.step === 'name'}
   <p>Change your username or display name. Your page is /users/{username.trim().toLowerCase() || 'name'}.</p>
   <form method="POST" action="?/name" use:enhance>
     <div class="form-field">
@@ -70,7 +94,7 @@
       <input id="displayName" name="displayName" bind:value={displayName} />
     </div>
     {@render errorLine()}
-    <div class="form-actions"><button class="button" type="submit">Next</button></div>
+    <div class="form-actions">{@render back()}<button class="button" type="submit">Next</button></div>
   </form>
 {:else if data.step === 'privacy'}
   <p>Choose who can see your site. You can change this any time.</p>
@@ -78,12 +102,12 @@
     <VisibilityControls bind:visibility bind:sections />
     <p class="text-muted">Your account starts Private: only you can see it.</p>
     {@render errorLine()}
-    <div class="form-actions">{@render back()}<button class="button" type="submit">Next</button>{@render skip()}</div>
+    <div class="form-actions">{@render back()}<button class="button" type="submit" disabled={!visibilityValid}>Next</button>{@render skip()}</div>
   </form>
 {:else if data.step === 'basics'}
   <p>Set the basics so your stats line up with your day.</p>
   <form method="POST" action="?/basics" use:enhance>
-    <div class="chart-panel basics">
+    <div class="chart-panel">
       <h2 class="stat-label">Time</h2>
       <div class="row">
         <div><label for="zone">Brewing timezone</label><br /><small class="text-muted">Where day and hour lines are drawn in your stats</small></div>
@@ -94,7 +118,7 @@
         <select class="ctl-select" id="dateFormat" name="dateFormat" value={data.dateFormat}>{#each FORMAT_OPTIONS as [k, l] (k)}<option value={k}>{l}</option>{/each}</select>
       </div>
     </div>
-    <div class="chart-panel basics">
+    <div class="chart-panel">
       <h2 class="stat-label">Household and Stats</h2>
       <div class="row">
         <div><label for="householdSize">Household size</label><br /><small class="text-muted">Per-person stats divide your totals by this number</small></div>
@@ -138,19 +162,27 @@
   </div>
 {:else}
   <p>Add the coffee you are drinking now. Everything else can wait.</p>
-  <div class="chart-panel">
-    <h2 class="stat-label">Add a coffee</h2>
-    <CoffeeForm {...data.coffeeForm} formError={failure} submitLabel="Next" before={back}>
-      {#snippet actions()}<button class="button button-secondary" type="button" onclick={skipCoffee}>Skip for now</button>{/snippet}
-    </CoffeeForm>
-  </div>
+  {#if addOpen}
+    <div class="chart-panel">
+      <h2 class="stat-label">Add a coffee</h2>
+      <CoffeeForm {...data.coffeeForm} formError={failure} submitLabel="Next" before={back}>
+        {#snippet actions()}<button class="button button-secondary" type="button" onclick={skipCoffee}>Skip for now</button>{/snippet}
+      </CoffeeForm>
+    </div>
+  {:else}
+    <div class="form-actions">
+      {@render back()}
+      <button class="button" type="button" onclick={() => (addOpen = true)}>Add a coffee</button>
+      <button class="button button-secondary" type="button" onclick={skipCoffee}>Skip for now</button>
+    </div>
+  {/if}
   {#if data.passwordOnly}<p class="text-muted"><a href="{home}/account">Link Discord to sign in with one tap</a></p>{/if}
 {/if}
 {@render links()}
+</div>
 
 <style>
-  .row { max-width: 36rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); }
-  .basics { max-width: 36rem; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); }
   .row + .row { margin-top: var(--space-3); }
   input[type='number'] { width: 6rem; }
   .row select { max-width: 100%; }

@@ -5,6 +5,7 @@
 <script lang="ts">
   // Renders inside the caller's <form>: posts `visibility` and one `section` per checked chip.
   let { visibility = $bindable('private'), sections = $bindable([]) }: { visibility: 'public' | 'private'; sections: string[] } = $props();
+  const none = $derived(visibility === 'public' && !sections.length);
 </script>
 
 <div class="chart-panel">
@@ -20,10 +21,10 @@
       <label class="toggle-chip"><input type="checkbox" name="section" value={key} bind:group={sections} disabled={visibility === 'private'} />{label}</label>
     {/each}
   </div>
-  <p class="notice vis-summary {visibility === 'private' ? 'notice-muted' : sections.length ? 'notice-fresh' : ''}" aria-live="polite">
+  <p class="notice vis-summary {none ? 'notice-urgent' : visibility === 'public' ? 'notice-fresh' : ''}" aria-live="polite" role={none ? 'alert' : undefined}>
     {#if visibility === 'private'}Visitors see nothing. Your pages are private.
     {:else if sections.length}Visitors can see: {VIS_SECTIONS.filter(([k]) => sections.includes(k)).map(([, l]) => l).join(', ')}.
-    {:else}Pick at least one section to make public.{/if}
+    {:else}Pick at least one section to make public, or choose Private.{/if}
   </p>
   <!-- Disabled checkboxes don't post; Private keeps them checked, so send them as hidden fields. -->
   {#if visibility === 'private'}{#each sections as key (key)}<input type="hidden" name="section" value={key} />{/each}{/if}
@@ -31,8 +32,7 @@
 </div>
 
 <style>
-  .vis-summary { max-width: none; padding: var(--space-2) var(--space-3); margin: var(--space-3) 0; min-height: calc(3lh + 2 * var(--space-2)); } /* room for the longest text so the box never resizes */
-  @media (min-width: 641px) { .vis-summary { min-height: calc(2lh + 2 * var(--space-2)); } }
+  .vis-summary { max-width: none; padding: var(--space-2) var(--space-3); margin: var(--space-3) 0; }
   .chips { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-3) 0; }
   .chips :global(.toggle-chip) { width: auto; padding: 0 var(--space-4); }
   .chips :global(.toggle-chip:has(input:disabled)) { opacity: 0.6; cursor: not-allowed; }

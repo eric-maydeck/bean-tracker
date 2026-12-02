@@ -6,11 +6,11 @@
   let { data, form }: { data: PageData; form: { error?: string } | null } = $props();
 
   const FEATURES = [
-    ['Coffees and backlog', "what's open, frozen, up next"],
-    ['Stats', 'leaderboards, habits, spend, sweet spots'],
-    ['Recaps', 'your year in coffee, shareable'],
-    ['Recipes, water, gear', 'what works, by coffee'],
-    ['Pick for me', "can't decide? spin for it"]
+    ['Coffees and backlog', "What's open, frozen, up next"],
+    ['Stats', 'Leaderboards, habits, spend, sweet spots'],
+    ['Recaps', 'Your year in coffee, shareable'],
+    ['Recipes, water, gear', 'What works, by coffee'],
+    ['Pick for me', "Can't decide? Spin for it"]
   ];
 </script>
 
@@ -26,8 +26,8 @@
       {#each FEATURES as [name, what] (name)}
         <li class="card"><strong>{name}</strong><span class="what">{what}</span></li>
       {/each}
-      <li class="guide"><a class="card" href="/help"><strong>Read the guide</strong><span class="what">first steps and how-tos</span></a></li>
     </ul>
+    <a class="button button-secondary" href="/help">Read the guide</a>
   </section>
   <section class="box">
     <SignInBox

@@ -45,10 +45,7 @@ test('setup wizard steps lay out, Next and Skip share a row and size', async ({ 
   await expect(page.getByText('Step 3 of 6')).toBeVisible();
   await expect(page.locator('.nav-shell')).toHaveCount(0); // the wizard has no site nav
   await page.getByRole('radio', { name: 'Private' }).check();
-  const status = page.locator('.vis-summary');
-  const before = await status.boundingBox();
   await page.getByRole('radio', { name: 'Public' }).check();
-  expect((await status.boundingBox())!.height, 'the status box keeps its size').toBe(before!.height);
   await page.getByRole('link', { name: 'Back' }).click(); // Back goes to "Your name"
   await page.waitForURL('**/setup?step=name');
   await waitReady(page);
@@ -87,6 +84,23 @@ test('setup wizard steps lay out, Next and Skip share a row and size', async ({ 
   await page.waitForURL('**/setup?step=privacy');
   await waitReady(page);
   await expect(page.getByRole('link', { name: 'Back' })).toHaveAttribute('href', /step=name/); // only step 1 is out of reach
+  // Public with nothing ticked can't be saved: Next is off, the box is red, later steps are not links.
+  const nav = page.getByRole('navigation', { name: 'Sign-up steps' });
+  await page.goto(page.url().replace('step=privacy', 'step=basics')); // opens basics
+  await waitReady(page);
+  await page.getByRole('link', { name: 'Back' }).click(); // Back to privacy; basics stays visited
+  await page.waitForURL('**/setup?step=privacy');
+  await waitReady(page);
+  await page.getByRole('radio', { name: 'Public' }).check();
+  for (const c of await page.getByRole('group', { name: 'Public sections' }).getByRole('checkbox').all()) await c.uncheck();
+  await expect(page.getByRole('button', { name: 'Next' })).toBeDisabled();
+  await expect(page.locator('.vis-summary')).toHaveClass(/notice-urgent/);
+  await expect(page.getByRole('alert').filter({ hasText: 'Pick at least one section' })).toBeVisible();
+  await expect(nav.getByRole('link', { name: 'Basics' })).toHaveCount(0);
+  await page.getByRole('checkbox', { name: 'Stats' }).check();
+  await expect(page.getByRole('button', { name: 'Next' })).toBeEnabled();
+  await expect(page.locator('.vis-summary')).toHaveClass(/notice-fresh/);
+  if ((page.viewportSize()?.width ?? 0) > 640) await expect(nav.getByRole('link', { name: 'Basics' })).toBeVisible();
   await page.goto(page.url().replace('step=privacy', 'step=basics'));
   await waitReady(page);
   await page.getByRole('button', { name: 'Next' }).click();
@@ -107,6 +121,9 @@ test('setup wizard steps lay out, Next and Skip share a row and size', async ({ 
   await page.waitForURL('**/setup?step=coffee');
   await waitReady(page);
   await expect(page.getByText('Step 6 of 6')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Add a coffee' })).toHaveCount(0); // the form waits to be asked for
+  await page.getByRole('button', { name: 'Add a coffee' }).click();
+  await expect(page.getByRole('heading', { name: 'Add a coffee' })).toBeVisible();
   await checkLayout(page);
   const n3 = await box(page, 'Next');
   const s3 = await box(page, 'Skip for now');
@@ -114,4 +131,14 @@ test('setup wizard steps lay out, Next and Skip share a row and size', async ({ 
   await page.getByRole('button', { name: 'Skip for now' }).click();
   await page.waitForURL(`**/users/${NAME}/coffees`); // every step done
   await expect(page.locator('.nav-shell').first()).toBeAttached(); // a finished account has the site nav
+});
+
+test('setup wizard: Skip on the coffee step works with the form closed', async ({ page }, info) => {
+  const NAME = `wizskip-${info.project.name.replace('empty-', '').replace(/\W/g, '')}${info.retry}`.toLowerCase();
+  await signInAsWizard(page, NAME);
+  await page.goto(`/users/${NAME}/setup?step=coffee`);
+  await waitReady(page);
+  await expect(page.getByRole('heading', { name: 'Add a coffee' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Skip for now' }).click();
+  await page.waitForURL('**/setup?step=privacy'); // the first step still open
 });

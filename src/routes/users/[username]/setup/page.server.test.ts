@@ -47,11 +47,11 @@ describe('setup load', () => {
 describe('setup load links', () => {
   it('links done steps and those before the current one, never the current', () => {
     reset(); startSetup(getDb());
-    expect(load(ev({}, '?step=coffee'))).toMatchObject({ links: { 2: '/users/wiz/setup?step=name', 3: '/users/wiz/setup?step=privacy', 4: '/users/wiz/setup?step=basics', 5: '/users/wiz/setup?step=import' }, back: '/users/wiz/setup?step=import' });
+    expect(load(ev({}, '?step=coffee'))).toMatchObject({ links: { 1: '/users/wiz/setup?step=signin', 2: '/users/wiz/setup?step=name', 3: '/users/wiz/setup?step=privacy', 4: '/users/wiz/setup?step=basics', 5: '/users/wiz/setup?step=import' }, back: '/users/wiz/setup?step=import' });
     const first = load(ev({}, '')) as { links: object; back: unknown };
-    expect(first.links).toEqual({ 2: '/users/wiz/setup?step=name' }); expect(first.back).toBe('/users/wiz/setup?step=name');
+    expect(first.links).toEqual({ 1: '/users/wiz/setup?step=signin', 2: '/users/wiz/setup?step=name', 6: '/users/wiz/setup?step=coffee' }); // coffee was opened above expect(first.back).toBe('/users/wiz/setup?step=name');
     markStep(getDb(), 'coffee');
-    expect((load(ev({}, '?step=basics')) as { links: object }).links).toEqual({ 2: '/users/wiz/setup?step=name', 3: '/users/wiz/setup?step=privacy', 6: '/users/wiz/setup?step=coffee' }); // coffee is done
+    expect((load(ev({}, '?step=basics')) as { links: object }).links).toEqual({ 1: '/users/wiz/setup?step=signin', 2: '/users/wiz/setup?step=name', 3: '/users/wiz/setup?step=privacy', 6: '/users/wiz/setup?step=coffee' }); // coffee is done
   });
 });
 
@@ -83,9 +83,20 @@ describe('setup actions', () => {
   });
   it('load: step=name is step 2 and leaves progress alone; privacy goes back to it', () => {
     reset(); startSetup(getDb());
-    expect(load(ev({}, '?step=name'))).toMatchObject({ step: 'name', n: 2, username: 'wiz', back: null });
+    expect(load(ev({}, '?step=name'))).toMatchObject({ step: 'name', n: 2, username: 'wiz', back: '/users/wiz/setup?step=signin' });
     expect(load(ev({}, '?step=privacy'))).toMatchObject({ back: '/users/wiz/setup?step=name', links: { 2: '/users/wiz/setup?step=name' } });
+    expect(load(ev({}, '?step=signin'))).toMatchObject({ step: 'signin', n: 1, back: null, discordLinked: false, hasPassword: false, discord: null });
+    expect(load(ev({}, '?step=name&discord=linked'))).toMatchObject({ back: '/users/wiz/setup?step=signin', discord: 'linked' });
+    expect(load(ev({}, '?step=name&discord=evil'))).toMatchObject({ discord: null });
     expect(setupDone(getDb())).toEqual([]);
+  });
+  it('an opened step stays a link after going back; the current one never is', () => {
+    reset(); startSetup(getDb());
+    load(ev({}, '?step=import')); // opens import
+    const d = load(ev({}, '?step=privacy')) as { links: Record<number, string> };
+    expect(d.links[5]).toBe('/users/wiz/setup?step=import');
+    expect(d.links[3]).toBeUndefined();
+    expect(d.links[4]).toBeUndefined(); // basics was never opened
   });
   it('privacy saves, marks the step, and moves on', async () => {
     reset(); startSetup(getDb());

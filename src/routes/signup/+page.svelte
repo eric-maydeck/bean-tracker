@@ -19,6 +19,7 @@
 <h1>Create your account</h1>
 <SetupSteps current={2} />
 
+<div class="wizard">
 {#if data.closed}
   <p class="notice" role="status">
     {#if data.closed === 'expired'}
@@ -62,6 +63,7 @@
   <button class="button" type="submit">Create account</button>
 </form>
 {/if}
+</div>
 
 <style>
   .help {

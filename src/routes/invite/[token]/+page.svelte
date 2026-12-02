@@ -12,6 +12,7 @@
 <h1>You're invited to Bean Tracker</h1>
 <SetupSteps current={1} />
 
+<div class="wizard">
 {#if !data.live}
   <p class="notice" role="status">This link has expired or been used. Ask the person who invited you for a new one.</p>
   <p><a href="/">Back to the home page</a></p>
@@ -25,6 +26,7 @@
     <p><a class="button" href="/signup?invite={token}">Create your account</a></p>
   {/if}
 {/if}
+</div>
 
 <style>
   .big {

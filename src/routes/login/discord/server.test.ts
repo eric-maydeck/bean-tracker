@@ -59,6 +59,16 @@ describe('GET /login/discord', () => {
     expect(scope(await run('intent=link', { account: { id: 1, username: 'amy' }, sessionId: recent() }))).toBe('identify');
   });
 
+  it('return=setup is kept for a link, so a reauth goes back to the wizard; any other return is ignored', async () => {
+    const amy = { account: { id: 1, username: 'amy' }, sessionId: recent(11 * 60_000) };
+    expect((await run('intent=link&return=setup', amy)).result).toMatchObject({ location: '/users/amy/setup?step=signin&discord=reauth' });
+    expect((await run('intent=link&return=//evil.com', amy)).result).toMatchObject({ location: '/users/amy/account?discord=reauth' });
+    const fresh = { account: { id: 1, username: 'amy' }, sessionId: recent(60_000) };
+    expect(readSigned<{ back?: string }>((await run('intent=link&return=setup', fresh)).jar.get('bt_oauth'))!.back).toBe('setup');
+    expect(readSigned<{ back?: string }>((await run('intent=link&return=x', fresh)).jar.get('bt_oauth'))!.back).toBeUndefined();
+    expect(readSigned<{ back?: string }>((await run('intent=signin&return=setup')).jar.get('bt_oauth'))!.back).toBeUndefined();
+  });
+
   it('a link intent without a session goes to /login', async () => {
     expect((await run('intent=link')).result).toMatchObject({ status: 303, location: '/login' });
   });

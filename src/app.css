@@ -661,7 +661,18 @@ input:focus-visible {
   color: var(--color-warm);
 }
 
-/* A block notice (closed sign-up, dead invite, a live status line): warm tint and left bar; -fresh and -muted recolor it. */
+/* Every sign-up and setup page: one column no wider than the Basics step, so nothing stretches edge to edge. */
+.wizard {
+  max-width: 36rem;
+}
+.wizard.wide {
+  max-width: 48rem;
+}
+.wizard .badge {
+  margin: var(--space-2) 0;
+}
+
+/* A block notice (closed sign-up, dead invite, a live status line): warm tint and left bar; -fresh and -urgent recolor it. */
 .notice {
   max-width: 30rem;
   padding: var(--space-3) var(--space-4);
@@ -677,9 +688,9 @@ input:focus-visible {
   background: color-mix(in srgb, var(--color-fresh) 15%, transparent);
 }
 
-.notice-muted {
-  border-left-color: var(--color-text-muted);
-  background: color-mix(in srgb, var(--color-text-muted) 15%, transparent);
+.notice-urgent {
+  border-left-color: var(--color-urgent);
+  background: color-mix(in srgb, var(--color-urgent) 15%, transparent);
 }
 
 .badge-fresh {
