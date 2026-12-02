@@ -23,6 +23,11 @@ describe('missingDocs', () => {
     expect(missingDocs(['src/routes/users/[username]/coffees/+page.svelte'], guides, 'Fix\n\ndocs: none\n')).toEqual([]);
     expect(missingDocs(['src/routes/users/[username]/coffees/+page.svelte'], guides, 'docs: none (bug fix, guide already right)')).toEqual([]);
     expect(missingDocs(['src/routes/users/[username]/coffees/+page.svelte'], guides, 'docs: none - bug fix')).toEqual([]);
-    expect(missingDocs(['src/routes/users/[username]/coffees/+page.svelte'], guides, 'docs: none needed? no')).toHaveLength(1);
+    for (const body of ['docs: none for coffees and stats: empty states only', 'Docs: None', '- docs: none', '**docs: none** (bug fix)', '`docs: none` — rename', 'Fix\r\n\r\ndocs: none\r\n'])
+      expect(missingDocs(['src/routes/users/[username]/coffees/+page.svelte'], guides, body)).toEqual([]);
+  });
+  it('a mention that is not a docs: none line does not opt out', () => {
+    for (const body of ['Fix the docs: none of the guides changed', 'docs: nonetheless updated', 'docs: coffees'])
+      expect(missingDocs(['src/routes/users/[username]/coffees/+page.svelte'], guides, body)).toHaveLength(1);
   });
 });
