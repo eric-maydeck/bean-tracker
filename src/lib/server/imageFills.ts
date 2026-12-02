@@ -7,6 +7,7 @@ import { LIGHT_BACKDROP, DARK_BACKDROP, NEUTRAL_BACKDROP } from '../imageBackdro
 import { FillError, safeFetchBytes } from './productFetch';
 import { getSharedDb } from './sharedDb';
 import { currentAccount, currentAccountId, isOwner } from './db';
+import { OverLimitError } from './accountSize';
 import { accountImagesRoot, sharedImagesRoot, storeImageCopy, missingCopies, type CopyKind } from './imageCopies';
 
 const SAMPLE = 64;
@@ -164,6 +165,7 @@ export function queueFillMissing(
         try {
           await processUrl(db, roots, url, need, fetchBytes);
         } catch (err) {
+          if (err instanceof OverLimitError) return; // every later URL would fail the same way; the next save or boot retries
           failed.add(url);
           console.error(`image fill/copy failed for ${url}:`, err instanceof Error ? err.message : err);
         }

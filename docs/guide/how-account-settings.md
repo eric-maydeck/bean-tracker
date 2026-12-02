@@ -5,6 +5,7 @@ covers:
   - /users/[username]/account
   - /users/[username]/account/bean-conqueror
   - /users/[username]/account/brewing
+  - /users/[username]/account/data
   - /users/[username]/account/privacy
   - /users/[username]/account/profile
   - /users/[username]/account/security
@@ -63,3 +64,12 @@ A new account gets a six-step setup: **Sign in** (link Discord or set a password
 ## Sign-in and security
 
 [Sign-in and security](/account/security) is where you change your password, connect Discord, set up or turn off an authenticator app, and sign out of signed-in devices (one at a time or **Sign out everywhere**).
+
+## Your data
+
+[Your data](/account/data) is the last tile on the Account overview and the last entry in the Account menu. It lets you take a copy of everything or delete your account. Once an account is deleted, its pages show "This account isn't available".
+
+- **Download my data:** a zip with your data and images. It has no passwords or other sign-in details.
+- **Delete my account:** enter your password (Discord-only accounts need a recent sign-in), then pick **Delete** or **Delete now**. Download first if you want a copy.
+  - **Delete (restorable for 90 days on request):** your account is switched off and your username is held. If you ask, an admin can restore it within 90 days, with everything back, including two-factor sign-in. After 90 days it is erased.
+  - **Delete now:** erases everything at once. This cannot be undone.

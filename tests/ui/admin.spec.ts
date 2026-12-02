@@ -1,0 +1,157 @@
+import { test, expect } from '@playwright/test';
+import { gotoReady, reloadReady } from './ready';
+import { checkLayout } from './checkLayout';
+import { PART } from './viewports';
+import { uiSharedDbPath } from './totp';
+import { DatabaseSync } from 'node:sqlite';
+
+// The /admin page (#156), signed in as the seeded owner (storageState from the setup project): each tab lays out cleanly
+// at every viewport the project runs, and the tab buttons write ?tab=.
+// Tables fit their box (no inner sideways scroll either) and a setting row's label keeps a readable width.
+const expectFits = (page: import('@playwright/test').Page) =>
+  page.evaluate(() => {
+    return [...document.querySelectorAll<HTMLElement>('.table-scroll')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) =>
+      `${e.scrollWidth}>${e.clientWidth} ` + JSON.stringify([...e.querySelectorAll('tr:last-child > *')].map((c) => [c.textContent, Math.round(c.getBoundingClientRect().width), getComputedStyle(c).display])));
+  }).then((bad) => expect(bad, 'tables fit without scrolling').toEqual([]));
+
+test('admin-page', { tag: ['@admin', '@two'] }, async ({ page }) => {
+  test.skip(PART > 1, 'one CI part runs it');
+  await gotoReady(page, '/admin');
+  await expect(page.getByRole('heading', { level: 1, name: 'Admin' })).toBeVisible();
+  await expect(page.locator('table.data-table tbody tr').filter({ hasText: 'tester' })).toContainText('Owner');
+  await expect(page.locator('table.data-table').first()).toContainText('MB of 250 MB');
+  await checkLayout(page);
+  await expectFits(page);
+  // Fill the Site tables (an invite, a held name, a trusted site) so the phone fit is checked with rows in them.
+  const n = test.info().project.name.replace(/\W/g, '');
+  const db = new DatabaseSync(uiSharedDbPath('main'), { timeout: 5000 });
+  const held = `heldname${n}`;
+  const host = `${n.toLowerCase()}-trusted-example.com`;
+  db.prepare(`INSERT OR REPLACE INTO held_usernames (name, account_id, held_at) VALUES (?, (SELECT id FROM accounts WHERE username = 'tester'), ?)`).run(held, Date.now());
+  try {
+    await gotoReady(page, '/admin?tab=site');
+    await page.getByRole('button', { name: 'Make an invite link' }).click();
+    await expect(page.getByText('Invite link (shown once)')).toBeVisible();
+    // Trusted sites are staged: Add and Remove only change the table once Save all is pressed.
+    const island = page.getByRole('group', { name: 'Unsaved changes' });
+    await page.getByLabel('Add a site').fill(host);
+    await page.getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(page.getByText('Will be added when you save')).toBeVisible();
+    await expect(island).toContainText('1 unsaved change');
+    await island.getByRole('button', { name: 'Save all' }).click();
+    await expect(island).toHaveCount(0);
+    await expect(page.getByRole('cell', { name: host })).toBeVisible();
+    await expect(page.getByRole('cell', { name: held })).toBeVisible();
+    await expectFits(page);
+    const hostRow = page.getByRole('row', { name: new RegExp(host) });
+    await hostRow.getByRole('button', { name: 'Remove' }).click();
+    await expect(hostRow).toContainText('Will be removed when you save');
+    await expect(page.getByRole('cell', { name: host })).toBeVisible(); // still there until saved
+    await island.getByRole('button', { name: 'Save all' }).click();
+    await expect(page.getByRole('cell', { name: host })).toHaveCount(0);
+  } finally {
+    db.prepare(`DELETE FROM held_usernames WHERE name = ?`).run(held);
+    db.close();
+  }
+  await expect(page.getByRole('heading', { name: 'Trusted sites' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Make an invite link' })).toBeVisible();
+  await checkLayout(page);
+  // Sign-up mode is staged: Discord server shows the server id and its steps, and one save bar appears.
+  await page.getByLabel('Sign-up mode').selectOption('discord_server');
+  await expect(page.getByLabel('Discord server id')).toBeVisible();
+  await expect(page.getByText('Copy Server ID')).toBeVisible();
+  const bar = page.getByRole('group', { name: 'Unsaved changes' });
+  await expect(bar).toBeVisible();
+  await checkLayout(page);
+  await bar.getByRole('button', { name: 'Revert' }).click();
+  await expect(bar).toHaveCount(0);
+  await expect(page.getByLabel('Discord server id')).toHaveCount(0);
+  await gotoReady(page, '/admin?tab=log');
+  await expect(page.getByRole('heading', { name: 'Log' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Export' })).toBeVisible();
+  await checkLayout(page);
+  await expectFits(page);
+  await page.getByRole('button', { name: 'Site' }).click();
+  await expect(page).toHaveURL(/\/admin\?tab=site$/);
+});
+
+// One account's page (#156): a live user and a deleted one, owner signed in. Two throwaway accounts, removed afterwards.
+test('admin-account-page', { tag: ['@admin', '@two'] }, async ({ page }) => {
+  test.skip(PART > 1, 'one CI part runs it');
+  // Viewport projects run at once against one shared db, so each gets its own names.
+  const n = test.info().project.name.replace(/\W/g, '');
+  const [pal, gone] = [`uipal${n}`, `uigone${n}`];
+  const db = new DatabaseSync(uiSharedDbPath('main'), { timeout: 5000 });
+  db.prepare(`DELETE FROM accounts WHERE username IN (?, ?)`).run(pal, gone);
+  const add = db.prepare(`INSERT INTO accounts (username, display_name, role, discord_id, created_at, deleted_at, status) VALUES (?, ?, 'user', ?, ?, ?, ?)`);
+  add.run(pal, 'Ui Pal', `4242${n}`, Date.now(), null, 'active');
+  add.run(gone, null, null, Date.now(), Date.now() - 86_400_000, 'disabled');
+  try {
+    await gotoReady(page, `/admin/users/${pal}`);
+    await expect(page.getByRole('heading', { level: 1, name: 'Ui Pal' })).toBeVisible();
+    for (const h of ['Help', 'Access', 'Sign-in', 'Data', 'Limits']) await expect(page.getByRole('heading', { name: h, exact: true })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Download first' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Unlink', exact: true })).toBeEnabled();
+    await checkLayout(page);
+    // One save bar for the staged edits: it appears on a change, Revert puts the value back, Save changes writes it.
+    const saveBar = page.getByRole('group', { name: 'Unsaved changes' });
+    await expect(saveBar).toHaveCount(0);
+    await page.locator('#size-limit').fill('777');
+    await expect(saveBar).toBeVisible();
+    await checkLayout(page);
+    await saveBar.getByRole('button', { name: 'Revert' }).click();
+    await expect(saveBar).toHaveCount(0);
+    await expect(page.locator('#size-limit')).toHaveValue('250');
+    await page.locator('#size-limit').fill('300');
+    await saveBar.getByRole('button', { name: 'Save all' }).click();
+    await expect(saveBar).toHaveCount(0);
+    await reloadReady(page);
+    await expect(page.locator('#size-limit')).toHaveValue('300');
+    // Buttons in one card's right-hand column share a width (phones stack them, so only wider screens).
+    if (page.viewportSize()!.width > 700) {
+      const widths = (names: string[]) => Promise.all(names.map(async (b) => (await page.getByRole('button', { name: b, exact: true }).or(page.getByRole('link', { name: b, exact: true })).boundingBox())!.width));
+      for (const names of [['Create link', 'Remove', 'Unlink'], ['Disable', 'Delete', 'Download first']]) {
+        const w = await widths(names);
+        expect(Math.max(...w) - Math.min(...w), names.join(', ')).toBeLessThan(1);
+      }
+    }
+    // Disable is staged like everything else: the status holds until Save all.
+    const lead = page.locator('p.lead');
+    await page.getByRole('button', { name: 'Disable', exact: true }).click();
+    await expect(lead).toContainText('Active');
+    await expect(saveBar).toContainText('1 unsaved change');
+    await expect(page.getByRole('button', { name: 'Undo' }).first()).toBeVisible();
+    await saveBar.getByRole('button', { name: 'Revert' }).click();
+    await expect(page.getByRole('button', { name: 'Disable', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Disable', exact: true }).click();
+    await saveBar.getByRole('button', { name: 'Save all' }).click();
+    await expect(lead).toContainText('Disabled');
+    await expect(page.getByRole('button', { name: 'Enable', exact: true })).toBeVisible();
+    // An in-app move to the other account (via the list) shows that account's own values, not an edit left on the first.
+    await page.locator('#size-limit').fill('777');
+    page.once('dialog', (d) => d.accept());
+    await page.getByRole('link', { name: 'Back to admin' }).click();
+    await page.getByRole('link', { name: gone }).click();
+    await expect(page.getByRole('button', { name: 'Restore' })).toBeVisible();
+    await expect(page.getByText('Limits')).toBeVisible();
+    await gotoReady(page, `/admin/users/${gone}`);
+    await expect(page.getByText('Active', { exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Restore' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Erase now' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Create link', exact: true })).toHaveCount(0);
+    await checkLayout(page);
+    const label = (await page.locator('label[for="confirm"]').boundingBox())!;
+    expect(label.width, 'Erase now label is not squeezed').toBeGreaterThan(Math.min(120, page.viewportSize()!.width / 4));
+    // The owner's own row links, and their page offers only the data and sign-in actions.
+    await gotoReady(page, '/admin');
+    await page.getByRole('link', { name: 'tester', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Remove', exact: true })).toBeVisible();
+    for (const b of ['Disable', 'Delete', 'Create link']) await expect(page.getByRole('button', { name: b, exact: true })).toHaveCount(0);
+    await expect(page.getByRole('combobox', { name: 'Role' })).toHaveCount(0);
+    await checkLayout(page);
+    expect((await page.request.get('/admin/log.csv')).headers()['content-type']).toContain('text/csv');
+  } finally {
+    db.prepare(`DELETE FROM accounts WHERE username IN (?, ?)`).run(pal, gone);
+    db.close();
+  }
+});

@@ -339,7 +339,16 @@ export function accountDir(id: number): string {
 // ponytail: open account connections are never closed (one small connection each); add an LRU close if accounts reach the hundreds.
 const accounts = new Map<number, AccountEntry>(); // per-account
 
+/** Closes and forgets the cached connection (purge removes the folder next). */
+export function closeAccount(id: number): void {
+  accounts.get(id)?.db.close();
+  accounts.delete(id);
+}
+
 export function openAccount(id: number): AccountEntry {
+  // Checked on every call, so a connection cached before the purge can't be used after it.
+  if ((getSharedDb().prepare(`SELECT purged_at FROM accounts WHERE id = ?`).get(id) as { purged_at: number | null } | undefined)?.purged_at)
+    throw new Error('Account purged');
   let e = accounts.get(id);
   if (!e) {
     // A script run before the first boot would create a second layout and make the next boot throw "Both layouts present".

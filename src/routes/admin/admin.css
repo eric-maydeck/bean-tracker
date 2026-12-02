@@ -1,0 +1,19 @@
+/* Admin pages: one control height, so inputs, selects and buttons in a row line up. */
+.admin :is(.control, .inline-form, .save-island) :is(.button, select, input:not([type='checkbox'], [type='radio'], [type='file'], [type='hidden'])) {
+  box-sizing: border-box;
+  height: 2.75rem;
+  min-height: 2.75rem;
+  margin: 0;
+}
+.admin :is(.control, .inline-form, .save-island) .button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+/* Buttons in one card's right-hand column share the width of that card's widest button (--btn-w, measured by equalButtons). */
+@media (min-width: 601px) {
+  .admin .setting-card .control .button { min-width: var(--btn-w, 0px); }
+}
+
+/* Room between a section heading and the field label under it (global h2 only leaves --space-1). */
+.admin h2 { margin-bottom: var(--space-3); }

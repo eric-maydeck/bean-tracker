@@ -1,4 +1,4 @@
-// Owner CLI for accounts until the /admin page exists. Run: node scripts/accounts.ts <command>
+// Owner CLI for accounts. The /admin page covers these tasks; this CLI stays for SSH use. Run: node scripts/accounts.ts <command>
 // (on the Pi: docker exec <container> node scripts/accounts.ts <command>).
 import { getSharedDb, setSetting } from '../src/lib/server/sharedDb.ts';
 import { findByUsername, updateAccount } from '../src/lib/server/accounts.ts';

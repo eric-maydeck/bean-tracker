@@ -23,6 +23,12 @@ export function findLiveLink(db: DatabaseSync, token: string, kind: Kind) {
   return r ? { id: r.id, kind: r.kind, accountId: r.account_id, role: r.role } : null;
 }
 
+/** Ends an unused invite now (the Site tab's Revoke). `rowid` is the id listPendingInvites gives. */
+export function revokeLink(db: DatabaseSync, rowid: number): boolean {
+  const now = Date.now();
+  return db.prepare(`UPDATE links SET expires_at = ? WHERE rowid = ? AND kind = 'invite' AND used_at IS NULL AND expires_at > ?`).run(now, rowid, now).changes === 1;
+}
+
 export function consumeLink(db: DatabaseSync, token: string, kind: Kind): boolean {
   const now = Date.now();
   const r = db

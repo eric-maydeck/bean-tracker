@@ -20,8 +20,8 @@ describe('account overview load', () => {
     expect(() => load(event(false))).toThrow(expect.objectContaining({ status: 303 }));
   });
 
-  it('has the six tiles in menu order', () => {
-    expect(tiles().map((t) => t.slug)).toEqual(['profile', 'privacy', 'security', 'time', 'brewing', 'bean-conqueror']);
+  it('has the seven tiles in menu order', () => {
+    expect(tiles().map((t) => t.slug)).toEqual(['profile', 'privacy', 'security', 'time', 'brewing', 'bean-conqueror', 'data']);
   });
 
   it('profile: the display name, else the username (no @); the stat is when the account was made', () => {

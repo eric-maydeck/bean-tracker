@@ -39,6 +39,7 @@ Accounts start Private: only you can see yours. You choose which sections to sha
 - [Brew now](how-brew-now.md)
 - [Spin or roll for a coffee](how-pick-a-coffee.md)
 - [Change your account settings](how-account-settings.md)
+- [Run the site as an admin](how-admin.md)
 
 ## Pages
 

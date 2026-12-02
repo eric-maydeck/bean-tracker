@@ -11,6 +11,7 @@ import { isTrustedHost } from '#lib/server/trustedHosts.ts';
 // The owner's links, and links to a host on the trusted list (trustedHosts.ts), redirect straight away; any other
 // account's link lands on the coffee page with the "You're leaving" dialog open, so our domain can't bounce visitors anywhere (#242).
 export const GET: RequestHandler = async ({ params, url, locals }) => {
+  if (locals?.noAccount) error(404, locals.noAccount); // unavailable account; endpoints skip the layout's 404
   if (locals?.sectionBlocked) error(403, 'This section is private'); // endpoints skip the layout load, so each checks the hook's flag
   const db = getDb();
   const coffee = getCoffeeBySlug(db, params.slug);

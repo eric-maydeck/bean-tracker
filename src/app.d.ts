@@ -17,6 +17,8 @@ declare global {
       canSeePrivate: boolean;
       // a page under /users/<name> the viewer may not open: the layout load answers 403
       sectionBlocked?: true;
+      // a page under /users/<name> whose account is missing or unavailable: the layout load answers 404 with this message
+      noAccount?: string;
     }
     // interface PageData {}
     // interface PageState {}

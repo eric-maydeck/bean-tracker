@@ -10,6 +10,7 @@ import { dataStamp } from '#lib/server/recaps/year.ts';
 
 // Same availability as the page; never freezes a year's ids.
 export const GET: RequestHandler = async ({ params, url, locals }) => {
+  if (locals?.noAccount) error(404, locals.noAccount); // unavailable account; endpoints skip the layout's 404
   if (locals?.sectionBlocked) error(403, 'This section is private'); // endpoints skip the layout load, so each checks the hook's flag
   const year = parseYear(params.year);
   if (year === null) error(404, 'Not found');

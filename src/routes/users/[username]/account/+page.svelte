@@ -47,8 +47,12 @@
   .at-cap { color: var(--color-text-muted); font-size: 0.9rem; line-height: 1.5; }
   /* The stat line sits at the tile's foot, level across a row, in the accent color. */
   .at-stat { align-self: end; color: var(--color-accent); font-size: 0.85rem; font-weight: 600; line-height: 1.4; }
+  /* A lone last tile sits centered under the middle column (3 across) or the middle of the row (2 across). */
+  .acct-tile:last-child:nth-child(3n + 1) { grid-column: 2; }
   @media (max-width: 640px) {
     .acct-tiles { grid-template-columns: repeat(2, 1fr); gap: var(--space-2); }
+    .acct-tile:last-child:nth-child(3n + 1) { grid-column: auto; }
+    .acct-tile:last-child:nth-child(odd) { grid-column: 1 / -1; justify-self: center; width: calc((100% - var(--space-2)) / 2); }
     .acct-tile { padding: var(--space-3) var(--space-2); min-height: 10rem; }
     .at-title { font-size: 1.15rem; }
   }

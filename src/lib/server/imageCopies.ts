@@ -10,6 +10,7 @@ import { dirname, join } from 'node:path';
 import sharp from 'sharp';
 import { dataDir } from './sharedDb';
 import { accountDir, currentAccount } from './db';
+import { assertUnderLimit, checkSizeAlert, forgetSize } from './accountSize';
 
 export const COPY_KINDS = ['coffees', 'roasters', 'gear'] as const;
 export type CopyKind = (typeof COPY_KINDS)[number];
@@ -39,6 +40,10 @@ export async function storeImageCopy(
   kind: CopyKind,
   bytes: Buffer
 ): Promise<string> {
+  // Only the account's own folder counts toward its limit (the owner's shared copies don't).
+  const id = currentAccount()?.id;
+  const own = id !== undefined && root === accountImagesRoot(id);
+  if (own) assertUnderLimit(id);
   const file = `${createHash('sha256').update(bytes).digest('hex')}.webp`;
   const path = copyPath(root, kind, file);
   if (!existsSync(path)) {
@@ -56,6 +61,7 @@ export async function storeImageCopy(
     `INSERT INTO main.image_copies (url, kind, file) VALUES (?, ?, ?)
      ON CONFLICT(url, kind) DO UPDATE SET file = excluded.file`
   ).run(url, kind, file);
+  if (own) { forgetSize(id); checkSizeAlert(db, id); }
   return file;
 }
 

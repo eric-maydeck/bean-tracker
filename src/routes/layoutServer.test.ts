@@ -35,6 +35,10 @@ describe('root layout load: signedIn', () => {
     (await (load as any)({ params: {}, locals, url: new URL('https://a.test/'), cookies: { get: () => undefined } })) as { signedIn: boolean; canEdit: boolean };
   it('a signed-in non-owner is signedIn but not admin', async () =>
     expect(await run({ canEdit: false, account: { id: 2, username: 'u', role: 'user' } })).toMatchObject({ signedIn: true, canEdit: false }));
+  it('isAdmin is true for owner and admin only', async () => {
+    const admin = async (role: string | null) => ((await run({ canEdit: false, account: role && { id: 2, username: 'u', role } })) as unknown as { isAdmin: boolean }).isAdmin;
+    expect([await admin('owner'), await admin('admin'), await admin('user'), await admin(null)]).toEqual([true, true, false, false]);
+  });
   it('signed out is not signedIn', async () => expect(await run({ canEdit: false, account: null })).toMatchObject({ signedIn: false }));
 });
 

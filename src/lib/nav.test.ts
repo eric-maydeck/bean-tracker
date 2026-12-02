@@ -24,8 +24,8 @@ describe('nav model', () => {
     expect(panelFor('/account/security/totp')).toBe('account');
     expect(panelFor('/accounts')).toBe('main');
   });
-  it('ACCOUNT_PAGES lists the six subpages once', () => {
-    expect(ACCOUNT_PAGES.map((p) => p.slug)).toEqual(['profile', 'privacy', 'security', 'time', 'brewing', 'bean-conqueror']);
+  it('ACCOUNT_PAGES lists the seven subpages once', () => {
+    expect(ACCOUNT_PAGES.map((p) => p.slug)).toEqual(['profile', 'privacy', 'security', 'time', 'brewing', 'bean-conqueror', 'data']);
   });
   it('isCurrent counts a recipe page as Recipes', () => {
     expect(isCurrent('/recipes', '/recipes/v60-hoffmann')).toBe(true);

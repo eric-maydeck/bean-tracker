@@ -14,6 +14,7 @@ import { signPreviewUrls } from '#lib/server/previewCard.ts';
 import { queueFillMissing } from '#lib/server/imageFills.ts';
 import { queueReadings } from '#lib/server/pourReadings.ts';
 import { rewriteStoredPathsAtBoot } from '#lib/server/legacyPaths.ts';
+import { startPurgeTimer } from '#lib/server/accountLifecycle.ts';
 import { visibleSections } from '#lib/server/visibility.ts';
 import { backfillRoasterWebsites } from '#lib/server/roasterWebsites.ts';
 
@@ -26,6 +27,7 @@ export const init: ServerInit = () => {
   migrateToPerAccount(dataDir());
   rewriteStoredPathsAtBoot(shared);
   recordDeploy();
+  startPurgeTimer(shared);
   const ids = shared.prepare(`SELECT id FROM accounts WHERE status = 'active' ORDER BY id`).all() as { id: number }[];
   // ponytail: sequential at boot; stagger when p215 says boot time matters
   for (const { id } of ids)
@@ -100,6 +102,7 @@ export const handle: Handle = async ({ event, resolve }) => {
   const parsed = parseAccountPath(pathname);
   if (parsed) {
     const found = findByUsername(shared, parsed.username);
+    let unavailable = found !== null && found.status !== 'active';
     if (!found) {
       // A renamed-away name: the hold points at the account id, so any old name lands on the current one.
       const holder = heldBy(shared, parsed.username);
@@ -107,8 +110,17 @@ export const handle: Handle = async ({ event, resolve }) => {
       // Temporary (never a cacheable 301): the hold can end and the name go to someone else.
       if (current?.status === 'active')
         return secured(new Response(null, { status: READ.includes(event.request.method) ? 302 : 307, headers: { location: `/users/${current.username}${parsed.rest === '/' ? '' : encode(parsed.rest)}${event.url.search}` } }));
+      unavailable = current !== null; // the holder is disabled, deleted or purged
     }
-    if (!found || found.status !== 'active') return secured(new Response('Not found', { status: 404 }));
+    if (!found || found.status !== 'active') {
+      const message = unavailable ? "This account isn't available" : 'Not found';
+      // Only page (HTML) requests get the site's error page; API, data, images, files and non-GET requests keep a plain answer.
+      if (READ.includes(event.request.method) && (event.request.headers.get('accept') ?? '').includes('text/html') && !/\/__data\.json$|^\/api\//.test(parsed.rest)) {
+        event.locals.noAccount = message;
+        return secured(await resolve(event));
+      }
+      return secured(new Response(message, { status: 404 }));
+    }
     if (found.username !== parsed.username)
       return moved(event, `/users/${found.username}${parsed.rest === '/' ? '' : encode(parsed.rest)}${event.url.search}`);
     const mine = event.locals.account?.id === found.id;

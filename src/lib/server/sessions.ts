@@ -44,6 +44,7 @@ export function startSession(event: RequestEvent, accountId: number, method: Met
     resolveClientIp(event.request, event.getClientAddress), locationFrom(event.request.headers), event.request.headers.get('user-agent'),
     mustSetUpTotp(getAccount(db, accountId)!, method) ? 1 : 0
   );
+  db.prepare(`UPDATE accounts SET last_active_at = ? WHERE id = ?`).run(now, accountId);
   event.cookies.set(SESSION_COOKIE_NAME, token, { ...cookieOpts, httpOnly: true, sameSite: 'lax', maxAge: ttl / 1000 });
 }
 
