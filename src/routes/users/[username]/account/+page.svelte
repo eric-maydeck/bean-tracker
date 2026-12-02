@@ -154,6 +154,8 @@
 
 <h1>Account</h1>
 
+{#if all.owner && all.setupIncomplete}<p><a class="button button-secondary" href="{home}/setup">Finish setting up</a></p>{/if}
+
 {#if all.security}<SecurityBlock security={all.security} {form} />{/if}
 
 <section data-row-scope class="chart-panel" data-section="rename">

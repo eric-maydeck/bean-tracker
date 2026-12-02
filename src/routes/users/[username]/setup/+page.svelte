@@ -1,0 +1,102 @@
+<script lang="ts">
+  import { enhance } from '$app/forms';
+  import { onMount } from 'svelte';
+  import { page } from '$app/state';
+  import SetupSteps from '#lib/components/SetupSteps.svelte';
+  import VisibilityControls from '#lib/components/VisibilityControls.svelte';
+  import CoffeeForm from '#lib/components/CoffeeForm.svelte';
+  import { importSummary } from '#lib/importSummary.ts';
+
+  let { data, form } = $props();
+  const home = $derived(page.data.home);
+  const failure = $derived(form && 'error' in form ? String(form.error) : null);
+  const summary = $derived(form && 'changes' in form && form.changes ? importSummary(form.changes) : null);
+
+  // Form state follows the server's values (kept across the steps' own saves).
+  let visibility = $state(data.visibility);
+  let sections = $state([...data.sections]);
+  let zone = $state(data.zone);
+  let submitting = $state(false);
+  // A fresh account's zone is the UTC default: offer the browser's own.
+  onMount(() => {
+    const here = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (data.zone === 'UTC' && data.zones.includes(here)) zone = here;
+  });
+
+  const HELP = { privacy: '/help/how-account-settings', basics: '/help/how-account-settings', import: '/help/how-import-bq', coffee: '/help/how-add-coffee' } as const;
+</script>
+
+<svelte:head><title>Bean Tracker - Set up your account</title></svelte:head>
+
+<h1>Set up your account</h1>
+<SetupSteps current={data.n} />
+
+{#snippet links()}
+  <p class="text-muted">
+    <a href={HELP[data.step]}>How this works</a> · <a href="{home}/account">Change this later in your account</a>
+  </p>
+{/snippet}
+{#snippet errorLine()}{#if failure}<p class="badge badge-urgent" role="alert">{failure}</p>{/if}{/snippet}
+{#snippet skip()}<button class="button button-secondary" type="submit" name="step" value={data.step} formaction="?/skip" formnovalidate>Skip for now</button>{/snippet}
+
+{#if data.step === 'privacy'}
+  <p>Choose who can see your site. You can change this any time.</p>
+  <form method="POST" action="?/privacy" use:enhance>
+    <VisibilityControls bind:visibility bind:sections />
+    <p class="text-muted">Your account starts Private: only you can see it.</p>
+    {@render errorLine()}
+    <div class="form-actions"><button class="button" type="submit">Next</button>{@render skip()}</div>
+  </form>
+{:else if data.step === 'basics'}
+  <p>Set the basics so your stats line up with your day.</p>
+  <form method="POST" action="?/basics" use:enhance>
+    <div class="chart-panel">
+      <h2 class="stat-label">Time</h2>
+      <div class="row">
+        <div><label for="zone">Brewing timezone</label><br /><small class="text-muted">Where day and hour lines are drawn in your stats</small></div>
+        <select class="ctl-select" id="zone" name="zone" bind:value={zone}>{#each data.zones as z (z)}<option value={z}>{z}</option>{/each}</select>
+      </div>
+    </div>
+    {@render errorLine()}
+    <div class="form-actions"><button class="button" type="submit">Next</button>{@render skip()}</div>
+  </form>
+{:else if data.step === 'import'}
+  <p>Bring in your brews and beans from Bean Conqueror, or skip and add them later.</p>
+  <div class="chart-panel">
+    <h2 class="stat-label">Import from Bean Conqueror</h2>
+    <p class="text-muted">In Bean Conqueror: Settings → Export, then pick Beanconqueror.zip here. Do this before or after the flow upload; brews and flows join up either way.</p>
+    <form method="POST" action="?/import" enctype="multipart/form-data" use:enhance={() => { submitting = true; return async ({ update }) => { await update({ reset: false }); submitting = false; }; }}>
+      <input type="file" name="file" accept=".zip" required aria-label="Beanconqueror.zip" />
+      <div class="form-actions"><button class="button" type="submit" disabled={submitting}>{submitting ? 'Importing…' : 'Import'}</button></div>
+    </form>
+    {@render errorLine()}
+    {#if summary}
+      <div role="status">
+        {#if summary.headline}<p>{summary.headline}</p>{/if}
+        {#if summary.lines.length}<ul>{#each summary.lines as line (line)}<li>{line}</li>{/each}</ul>{/if}
+      </div>
+    {/if}
+  </div>
+  <div class="form-actions">
+    {#if form && 'next' in form}
+      <a class="button" href={String(form.next)}>Next</a>
+    {:else}
+      <form method="POST" action="?/skip" use:enhance>{@render skip()}</form>
+    {/if}
+  </div>
+{:else}
+  <p>Add the coffee you are drinking now. Everything else can wait.</p>
+  <div class="chart-panel">
+    <h2 class="stat-label">Add a coffee</h2>
+    <CoffeeForm {...data.coffeeForm} formError={failure} />
+  </div>
+  <form method="POST" action="?/skip" use:enhance><div class="form-actions">{@render skip()}</div></form>
+  {#if data.passwordOnly}<p class="text-muted"><a href="{home}/account">Link Discord to sign in with one tap</a></p>{/if}
+{/if}
+{@render links()}
+
+<style>
+  .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); }
+  .row select { max-width: 100%; }
+  .form-actions :global(.button) { margin: 0; min-height: 44px; display: inline-flex; align-items: center; }
+</style>

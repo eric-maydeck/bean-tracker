@@ -1,0 +1,97 @@
+import { describe, it, expect, vi } from 'vitest';
+import { isActionFailure } from '@sveltejs/kit';
+import { getDb, getBrewingZone } from '#lib/server/db.ts';
+import { getSharedDb } from '#lib/server/sharedDb.ts';
+import { createAccount, getAccount } from '#lib/server/accounts.ts';
+import { setupDone, startSetup } from '#lib/server/setup.ts';
+import { actions, load } from './+page.server';
+
+vi.mock('#lib/server/brewNow/outcome.ts', () => ({ linkMarks: vi.fn(() => 0) }));
+
+const acct = createAccount(getSharedDb(), { username: 'wiz', role: 'user' });
+const ev = (form: Record<string, string | string[]> = {}, search = '') => {
+  const body = new FormData();
+  for (const [k, v] of Object.entries(form)) for (const x of [v].flat()) body.append(k, x);
+  return {
+    params: { username: 'wiz' }, locals: { canEdit: true, account: acct }, url: new URL(`http://x/users/wiz/setup${search}`),
+    request: new Request('http://x/users/wiz/setup', { method: 'POST', body })
+  } as never;
+};
+const redirected = async (p: unknown) => { try { await p; } catch (e) { return e; } };
+const reset = () => { getDb().prepare(`DELETE FROM app_meta WHERE key = 'setup_steps'`).run(); };
+
+describe('setup load', () => {
+  it('an account without setup_steps goes to coffees', () => {
+    reset();
+    expect(() => load(ev())).toThrow(expect.objectContaining({ status: 303, location: '/users/wiz/coffees' }));
+  });
+  it('a finished wizard goes to coffees', () => {
+    startSetup(getDb());
+    for (const s of ['privacy', 'basics', 'import', 'coffee']) getDb().prepare(`UPDATE app_meta SET value = CASE WHEN value = '' THEN ? ELSE value || ',' || ? END WHERE key = 'setup_steps'`).run(s, s);
+    expect(() => load(ev())).toThrow(expect.objectContaining({ status: 303 }));
+  });
+  it('step comes from ?step, else the first open step', () => {
+    reset(); startSetup(getDb());
+    expect(load(ev({}, '')) ).toMatchObject({ step: 'privacy' });
+    expect(load(ev({}, '?step=IMPORT'))).toMatchObject({ step: 'import' });
+    expect(load(ev({}, '?step=nope'))).toMatchObject({ step: 'privacy' });
+  });
+  it('returns the settings the steps show', () => {
+    expect(load(ev())).toMatchObject({ visibility: 'private', sections: expect.any(Array), zone: 'UTC', passwordOnly: false });
+  });
+});
+
+describe('setup actions', () => {
+  it('privacy saves, marks the step, and moves on', async () => {
+    reset(); startSetup(getDb());
+    const e = await redirected(actions.privacy(ev({ visibility: 'public', section: 'stats' })));
+    expect(e).toMatchObject({ status: 303, location: '/users/wiz/setup?step=basics' });
+    expect(getAccount(getSharedDb(), acct.id)).toMatchObject({ visibility: 'public', publicSections: 'stats' });
+    expect(setupDone(getDb())).toEqual(['privacy']);
+  });
+  it('privacy rejects a forged section or Public with none, saving nothing', async () => {
+    reset(); startSetup(getDb());
+    for (const form of [{ visibility: 'private', section: 'bogus' }, { visibility: 'public', section: [] }, { visibility: 'weird', section: [] }]) {
+      const r = await actions.privacy(ev(form));
+      expect(isActionFailure(r) && r.status).toBe(400);
+    }
+    expect(setupDone(getDb())).toEqual([]);
+    expect(getAccount(getSharedDb(), acct.id)).toMatchObject({ visibility: 'public', publicSections: 'stats' }); // unchanged by the failures
+  });
+  it('basics saves the zone; a bad zone is 400', async () => {
+    reset(); startSetup(getDb());
+    expect(await redirected(actions.basics(ev({ zone: 'America/Chicago' })))).toMatchObject({ location: '/users/wiz/setup?step=privacy' }); // the first step still open
+    expect(getBrewingZone(getDb())).toBe('America/Chicago');
+    const r = await actions.basics(ev({ zone: 'Mars/Base' }));
+    expect(isActionFailure(r) && r.status).toBe(400);
+    expect(setupDone(getDb())).toEqual(['basics']);
+  });
+  it('skip marks the step without saving it', async () => {
+    reset(); startSetup(getDb());
+    expect(await redirected(actions.skip(ev({ step: 'import' })))).toMatchObject({ status: 303, location: '/users/wiz/setup?step=privacy' });
+    expect(setupDone(getDb())).toEqual(['import']);
+    expect(getDb().prepare(`SELECT COUNT(*) n FROM beanconqueror_brews`).get()).toEqual({ n: 0 });
+    const r = await actions.skip(ev({ step: 'nope' }));
+    expect(isActionFailure(r) && r.status).toBe(400);
+  });
+  it('the last step lands on coffees', async () => {
+    reset(); startSetup(getDb());
+    for (const s of ['privacy', 'basics', 'import']) await redirected(actions.skip(ev({ step: s })));
+    expect(await redirected(actions.skip(ev({ step: 'coffee' })))).toMatchObject({ location: '/users/wiz/coffees' });
+  });
+  it('coffee creates one and goes on', async () => {
+    reset(); startSetup(getDb());
+    const form = { roaster: 'Onyx', coffee_name: 'Geometry', roast_level: 'Light', origin: 'Ethiopia', processing: 'Washed', roast_date: '2026-11-01' };
+    const e = await redirected(actions.coffee(ev(form)));
+    const r = getDb().prepare(`SELECT COUNT(*) n FROM coffees`).get() as { n: number };
+    expect(r.n).toBe(1);
+    expect(e).toMatchObject({ status: 303, location: '/users/wiz/setup?step=privacy' });
+    expect(setupDone(getDb())).toEqual(['coffee']);
+  });
+  it('import marks the step only on success', async () => {
+    reset(); startSetup(getDb());
+    const r = await actions.import(ev());
+    expect(isActionFailure(r) && r.status).toBe(400);
+    expect(setupDone(getDb())).toEqual([]);
+  });
+});

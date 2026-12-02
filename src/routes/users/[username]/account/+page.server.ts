@@ -10,7 +10,6 @@ import { canTurnOffTotp, clearTrustedDevices, disableTotp, verifyCode } from '#l
 import { discordConfigured } from '#lib/server/discord.ts';
 import { cookieOpts, endSession, isRecentSignIn, listSessions, signOutEverywhere, signOutSession } from '#lib/server/sessions.ts';
 import {
-  importBeanConquerorData,
   getUnmatchedBeanConquerorBeans,
   countUnmatchedBeanConquerorBeans,
   dismissBeanConquerorBean,
@@ -24,12 +23,11 @@ import { handleCoffeeCreateAndLink } from '#lib/server/coffeeFormActions.ts';
 import { queueFillMissing } from '#lib/server/imageFills.ts';
 import { linkBeanConquerorBean, unlinkBeanConquerorBean, getLinkableCoffees, BeanLinkError } from '#lib/server/beanConquerorLinks.ts';
 import { editBrewList, getBrewDoses, getBrewRatios } from '#lib/server/brewNow/prefs.ts';
-import { linkMarks } from '#lib/server/brewNow/outcome.ts';
-import { MAX_UPLOAD_BYTES, parseBeanConquerorJson, readBeanConquerorZip } from '#lib/server/beanConquerorJson.ts';
 import { acceptWaterWarning, importWarnings, unacceptWaterWarning, waterWarnings } from '#lib/server/importWarnings.ts';
-import { queueReadings } from '#lib/server/pourReadings.ts';
 import { discoverGroups, listRecipes } from '#lib/server/recipes.ts';
 import { uploadStatus } from '#lib/server/visualizerUpload.ts';
+import { bqUpload } from '#lib/server/bqUpload.ts';
+import { setupIncomplete } from '#lib/server/setup.ts';
 import { getSharedDb } from '#lib/server/sharedDb.ts';
 import { getAccount, newToken, renameAccount, updateAccount } from '#lib/server/accounts.ts';
 import { SECTIONS, setVisibility } from '#lib/server/visibility.ts';
@@ -67,7 +65,7 @@ export const load: PageServerLoad = ({ locals, url, params }) => {
   const db = getDb();
   const owner = getAccount(getSharedDb(), locals.account.id); // canEdit: the signed-in account is the page's account
   // Without ORIGIN, adapter-node builds url.origin from the Host header, so each domain shows its own URL.
-  return { owner: true as const, security, status: uploadStatus(db), recipes: { saved: listRecipes(db).length, groups: discoverGroups(db).length }, lastImportedAt: lastImportedAt(db), doses: getBrewDoses(db), ratios: getBrewRatios(db), uploadUrl: url.origin + '/', username: owner?.username ?? null, hasUploadKey: !!owner?.uploadKeyHash,
+  return { owner: true as const, security, status: uploadStatus(db), recipes: { saved: listRecipes(db).length, groups: discoverGroups(db).length }, lastImportedAt: lastImportedAt(db), doses: getBrewDoses(db), ratios: getBrewRatios(db), uploadUrl: url.origin + '/', username: owner?.username ?? null, hasUploadKey: !!owner?.uploadKeyHash, setupIncomplete: setupIncomplete(db),
     visibility: owner?.visibility ?? 'private', publicSections: (owner?.publicSections ?? '').split(',').filter(Boolean),
     householdSize: getHouseholdSize(db),
     settings: { brewingZone: getBrewingZone(db), displayZone: getDisplayZone(db), dateFormat: getDateFormat(db), defaultCaffeine: getDefaultCaffeine(db) },
@@ -181,27 +179,8 @@ export const actions: Actions = {
   },
   importBeanConqueror: async ({ request, locals }) => {
     requireOwner(locals);
-    const formData = await request.formData();
-    const file = formData.get('file');
-    if (!(file instanceof File)) {
-      return fail(400, { importError: 'No file uploaded' });
-    }
-    if (file.size > MAX_UPLOAD_BYTES) {
-      return fail(400, { importError: 'That file is over 20 MB. Upload Beanconqueror.zip (the regular export).' });
-    }
-    // Parse errors carry an admin-readable message (bad zip, changed format), so
-    // they surface as a clean 400 rather than a 500.
-    let parsed;
-    try {
-      parsed = parseBeanConquerorJson(await readBeanConquerorZip(await file.arrayBuffer()));
-    } catch (err) {
-      return fail(400, { importError: err instanceof Error ? err.message : 'Could not parse that Bean Conqueror export' });
-    }
-    const db = getDb();
-    const changes = importBeanConquerorData(db, parsed);
-    linkMarks(db);
-    queueReadings(db).catch((e) => console.error('pour readings failed', e));
-    return { success: true as const, changes };
+    const r = await bqUpload(getDb(), (await request.formData()).get('file'));
+    return r.ok ? { success: true as const, changes: r.changes } : fail(400, { importError: r.error });
   },
   create: async ({ request, locals }) => {
     requireOwner(locals);
