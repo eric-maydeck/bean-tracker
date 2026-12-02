@@ -21,6 +21,9 @@ export function soupBrewer(db: DatabaseSync): string[] {
   return [...brewers].map((n) => `${n}: brew type Soup`);
 }
 
-if (process.argv[1]?.endsWith('2026-12-01-soup-brewer.ts')) {
-  for (const l of withOwner(() => soupBrewer(getDb()))) console.log(`  ${l}`);
+// vite-node drops the script path from process.argv, so run whenever the tests aren't the importer.
+// ponytail: the CLI entry is checked by the prod-copy run (README), not a test.
+if (!process.env.VITEST) {
+  const done = withOwner(() => soupBrewer(getDb()));
+  console.log(done.length ? done.map((l) => `  ${l}`).join('\n') : '  nothing to change');
 }
