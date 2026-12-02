@@ -131,6 +131,24 @@ describe('handle: sessions', () => {
     expect((await go('/users/U-Gone/coffees')).res.status).toBe(404); // no redirect chain to a disabled name
   });
 
+  it("disabled, deleted and purged accounts answer 404 \"This account isn't available\"; unknown names stay 'Not found'", async () => {
+    expect(await (await go('/users/nobody2/coffees')).res.text()).toBe('Not found');
+    for (const [name, set] of [['u-dis', `status = 'disabled'`], ['u-del', `status = 'disabled', deleted_at = 5`], ['u-purged', `status = 'disabled', deleted_at = 5, purged_at = 6`]]) {
+      createAccount(getSharedDb(), { username: name, role: 'user' });
+      getSharedDb().prepare(`UPDATE accounts SET ${set} WHERE username = ?`).run(name);
+      const r = await go(`/users/${name}/coffees`);
+      expect([r.res.status, await r.res.text()]).toEqual([404, "This account isn't available"]);
+    }
+  });
+
+  it('a held name whose holder is not active does not redirect and says unavailable', async () => {
+    const id = createAccount(getSharedDb(), { username: 'u-h1', role: 'user' }).id;
+    expect(renameAccount(getSharedDb(), id, 'u-h2')).toBeNull();
+    getSharedDb().prepare(`UPDATE accounts SET status = 'disabled', deleted_at = 5 WHERE id = ?`).run(id);
+    const r = await go('/users/u-h1/stats');
+    expect([r.res.status, r.res.headers.get('location'), await r.res.text()]).toEqual([404, null, "This account isn't available"]);
+  });
+
   it('a held (renamed-away) name redirects (302, never cacheable) to the current name, query kept; 307 for writes; disabled holder is 404', async () => {
     const id = createAccount(getSharedDb(), { username: 'u-old1', role: 'user' }).id;
     expect(renameAccount(getSharedDb(), id, 'u-old2')).toBeNull();
