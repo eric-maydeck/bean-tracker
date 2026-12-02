@@ -3,8 +3,9 @@
 // covers `src/routes/users/[username]/coffees/[slug]/+page.svelte` too (per-account pages are `/users/[username]/…`).
 import type { Guide } from '../src/lib/help.ts';
 
-// A line in the PR body opts out, bare or with a reason after a dash, colon or paren (`docs: none (bug fix)`).
-export const NO_DOCS = /^docs: none\s*(?:[-—:(].*)?$/m;
+// A line in the PR body starting `docs: none` opts out, with any reason after it (`docs: none for coffees, bug fix`).
+// Case-insensitive; markdown around it (a bullet, quote, bold or backticks) is fine. Mid-sentence mentions don't count.
+export const NO_DOCS = /^[\s>*_`-]*docs:\s*none\b/im;
 
 // The guide pages that should have changed but did not, each with the .svelte files that call for it.
 export function missingDocs(changed: string[], guides: Guide[], prBody = ''): { page: string; files: string[] }[] {
