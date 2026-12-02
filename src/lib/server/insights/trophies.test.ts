@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { createDb } from '#lib/server/db.ts';
 import type { BrewFact } from './facts';
 import type { GearDetail } from '#lib/server/gearDetails.ts';
-import { gearArchive, gearPanel, trophyCase, type GearArchive } from './trophies';
+import { gearArchive, gearPanel, statsLinks, trophyCase, type GearArchive } from './trophies';
 
 let n = 0;
 const brew = (o: Partial<BrewFact>): BrewFact => ({
@@ -11,7 +11,7 @@ const brew = (o: Partial<BrewFact>): BrewFact => ({
   grind: null, dripper: null, filter: null, water: null, waterProfile: null, restDays: null, costPerBrew: null, brewTimeSeconds: null,
   bloomSeconds: null, grinder: null, hasNote: false, brewIndex: 0, tempC: null, ...o
 });
-const none: GearArchive = { dripper: new Set(), grinder: new Set(), filter: new Set(), accessory: new Set() };
+const none: GearArchive = Object.fromEntries(['dripper', 'filter', 'basket', 'portafilter', 'tamper', 'puckscreen', 'puckpaper', 'grinder', 'accessory'].map((k) => [k, new Set()])) as unknown as GearArchive;
 const T = '2026-10-22';
 const ago = (d: number) => new Date(Date.parse(T) - d * 864e5).toISOString().slice(0, 10);
 
@@ -189,5 +189,46 @@ describe('gearArchive', () => {
         added: '2026-10-20T14:00:00.000Z', updatedAt: '2026-10-02T00:00:00.000Z' });
       expect(ts.find((t) => t.key === 'grinder-zp6')).toMatchObject({ values: {}, image: null, added: '2026-10-20T14:00:00.000Z', updatedAt: null });
     });
+  });
+});
+
+describe('espresso tools', () => {
+  const shot = (o: Partial<BrewFact> = {}) => brew({ dripper: 'Linea', brewerType: 'espresso', tools: { basket: ['VST 18g'], tamper: ['Pullman'], puckpaper: ['Paper A', 'Paper B'] }, ...o });
+  it('one card per ticked basket, tamper and puck paper; both papers count the brew; the machine favors its basket', () => {
+    const cards = trophyCase([shot(), shot()], { ...none, tools: new Set(['VST 18g', 'Pullman', 'Paper A', 'Paper B']), espressoTools: new Set(['VST 18g', 'Pullman', 'Paper A', 'Paper B']) }, T);
+    expect(cards.map((c) => c.key)).toEqual(['dripper-linea', 'basket-vst-18g', 'tamper-pullman', 'puckpaper-paper-a', 'puckpaper-paper-b']);
+    expect(cards.find((c) => c.key === 'puckpaper-paper-b')).toMatchObject({ brews: 2, tool: true, favorite: { name: 'Linea', brews: 2 } });
+    expect(cards.find((c) => c.key === 'dripper-linea')!.favorite).toEqual({ name: 'VST 18g', brews: 2 });
+  });
+  it('a machine with no basket brews falls back to its filter', () => {
+    const c = trophyCase([brew({ dripper: 'Batch', brewerType: 'batch', filter: 'Cone' })], none, T).find((t) => t.key === 'dripper-batch')!;
+    expect(c.favorite).toEqual({ name: 'Cone', brews: 1 });
+  });
+  it('kindOptions: every tool kind for an espresso-used name, else filter/accessory; none for non-tools', () => {
+    const a = { ...none, tools: new Set(['VST 18g', 'Abaca']), espressoTools: new Set(['VST 18g']) };
+    const cards = trophyCase([shot(), brew({ dripper: 'V60', filter: 'Abaca' })], a, T);
+    expect(cards.find((c) => c.key === 'basket-vst-18g')!.kindOptions).toEqual(['filter', 'basket', 'portafilter', 'tamper', 'puckscreen', 'puckpaper', 'accessory']);
+    expect(cards.find((c) => c.key === 'filter-abaca')!.kindOptions).toEqual(['filter', 'accessory']);
+    expect(cards.find((c) => c.key === 'dripper-v60')!.kindOptions).toEqual([]);
+  });
+  it('no stats link for an espresso tool', () => {
+    const cards = trophyCase([shot()], none, T);
+    const links = statsLinks(cards, { grinders: [] } as never);
+    expect(links['basket-vst-18g']).toBeUndefined();
+    expect(links['dripper-linea']).toBeDefined();
+    expect(gearPanel(cards)!.map((c) => c.kind)).toEqual(['dripper']);
+  });
+  it('archive: a method-listed tool lands under its guessed kind on the retired shelf; guessed clears with a saved kind', () => {
+    const db = createDb(':memory:');
+    db.prepare(`INSERT INTO beanconqueror_methods (id, name, preparation_style, preparation_tools, bc_archived, imported_at) VALUES ('m1', 'Linea', 'ESPRESSO', '', 1, '2026-10-09')`).run();
+    db.prepare(`INSERT INTO beanconqueror_method_tools (uuid, method_id, name, archived) VALUES ('t1', 'm1', 'VST 18g basket', 1)`).run();
+    const a = gearArchive(db);
+    expect(a.basket.has('VST 18g basket')).toBe(true);
+    expect(a.guessed!.has('VST 18g basket')).toBe(true);
+    expect(a.espressoTools!.has('VST 18g basket')).toBe(true);
+    const t = trophyCase([brew({ dripper: 'Linea', brewerType: 'espresso', tools: { basket: ['VST 18g basket'] }, localDate: ago(1) })], a, T).find((c) => c.kind === 'basket')!;
+    expect(t).toMatchObject({ archived: true, retired: true, guessed: true, tool: true });
+    db.prepare(`INSERT INTO tool_kinds (name, kind, updated_at) VALUES ('VST 18g basket', 'basket', '2026-10-09')`).run();
+    expect(gearArchive(db).guessed!.has('VST 18g basket')).toBe(false);
   });
 });

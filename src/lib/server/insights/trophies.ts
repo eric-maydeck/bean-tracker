@@ -1,12 +1,14 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { GEAR_KINDS, topSpecs, type GearKind, type GearValues } from '#lib/gear.ts';
+import { ESPRESSO_TOOL_KINDS, GEAR_KINDS, TOOL_KINDS, topSpecs, type GearKind, type GearValues, type ToolKind } from '#lib/gear.ts';
 import { backdrop } from '#lib/imageBackdrop.ts';
 import { wallToInstant } from '#lib/localDate.ts';
 import type { GearDetail } from '#lib/server/gearDetails.ts';
 import { pooled, type Sample } from '#lib/sample.ts';
 import { gearSlugs } from '#lib/slugify.ts';
 import type { BrewFact } from './facts';
-import { loadToolKinds, readGear, splitTools } from '../brewGear';
+import { guessedTools, loadBrewTypeOverrides, loadToolKinds, readGear, splitTools } from '../brewGear';
+import { brewGroup } from '#lib/insightsUrl.ts';
+import { brewerType } from './facts';
 import { countsForRating } from './ratings';
 import { daysBetween, inPeriod, type Period } from './time';
 import type { Ratings } from '#lib/insightsUrl.ts';
@@ -17,11 +19,9 @@ export const RETIRED_AFTER_DAYS = 90;
 
 // Archived names per kind (Bean Conqueror's archive flag), plus `added`: `${kind}\0${name}` -> the earliest Bean Conqueror
 // created date (a wall-time 'YYYY-MM-DD...') of the gear's rows, the day we added that gear (a brew can predate it).
-// ponytail: the espresso kinds have no trophies or archive yet (a later #187 task adds them).
-const TROPHY_KINDS = ['dripper', 'grinder', 'filter', 'accessory'] as const;
-type TrophyKind = (typeof TROPHY_KINDS)[number];
-export type GearArchive = Record<TrophyKind, Set<string>> & { added?: Map<string, string>; adjustable?: Set<string>; tools?: Set<string> };
-// adjustable: grinder names where any row has Bean Conqueror's adjustable-speed flag.
+export type GearArchive = Record<GearKind, Set<string>> & { added?: Map<string, string>; adjustable?: Set<string>; tools?: Set<string>; guessed?: Set<string>; espressoTools?: Set<string> };
+// adjustable: grinder names where any row has Bean Conqueror's adjustable-speed flag. guessed: tool names whose kind is only a guess;
+// espressoTools: tool names listed or ticked on an espresso/soup method.
 
 // A grinder is archived when every row of that name is; a dripper/filter when every method parsing to it is.
 export function gearArchive(db: DatabaseSync): GearArchive {
@@ -38,21 +38,28 @@ export function gearArchive(db: DatabaseSync): GearArchive {
     note('grinder', r.name, !!r.a, r.c);
     if (r.s && r.name) adjustable.add(r.name);
   }
-  const kinds = loadToolKinds(db);
-  for (const r of db.prepare(`SELECT m.name, m.preparation_tools AS tools, m.bc_archived AS a, m.bc_created_at AS c, (SELECT group_concat(t.name, char(31)) FROM beanconqueror_method_tools t WHERE t.method_id = m.id) AS mtools FROM beanconqueror_methods m`).all() as { name: string; tools: string | null; a: number; c: string | null; mtools: string | null }[]) {
+  const espressoTools = new Set<string>();
+  const kinds = loadToolKinds(db), overrides = loadBrewTypeOverrides(db);
+  const espressoMethods = new Set<string>();
+  for (const r of db.prepare(`SELECT m.id, m.name, m.preparation_style AS style, m.preparation_tools AS tools, m.bc_archived AS a, m.bc_created_at AS c, (SELECT group_concat(t.name, char(31)) FROM beanconqueror_method_tools t WHERE t.method_id = m.id) AS mtools FROM beanconqueror_methods m`).all() as { id: string; name: string; style: string | null; tools: string | null; a: number; c: string | null; mtools: string | null }[]) {
     const mtools = splitTools(r.mtools);
-    const { dripper, filter } = readGear(r.name, mtools, [], kinds, r.tools);
+    const { dripper: d0 } = readGear(r.name, mtools, [], kinds, r.tools);
+    const group = brewGroup(brewerType(r.style, overrides.get(r.name?.trim() ?? '') ?? (d0 ? overrides.get(d0) : null)));
+    if (group !== 'filter') espressoMethods.add(r.id);
+    const { dripper, filter } = readGear(r.name, mtools, [], kinds, r.tools, group);
     note('dripper', dripper, !!r.a, r.c);
     note('filter', filter, !!r.a, r.c);
   }
   // Tool rows: archived when every row of the name is, under the tool's kind.
-  for (const r of db.prepare(`SELECT name, archived AS a, bc_created_at AS c FROM beanconqueror_method_tools`).all() as { name: string; a: number; c: string | null }[]) {
+  for (const r of db.prepare(`SELECT name, archived AS a, bc_created_at AS c, method_id AS method FROM beanconqueror_method_tools`).all() as { name: string; a: number; c: string | null; method: string }[]) {
     const name = splitTools(r.name)[0];
-    if (name) note(kinds.get(name) === 'accessory' ? 'accessory' : 'filter', name, !!r.a, r.c);
+    if (!name) continue;
+    note(kinds.get(name) ?? 'filter', name, !!r.a, r.c);
+    if (espressoMethods.has(r.method)) espressoTools.add(name);
   }
   const tools = new Set(kinds.keys());
-  const out: GearArchive = { dripper: new Set(), grinder: new Set(), filter: new Set(), accessory: new Set(), added, adjustable, tools };
-  for (const [k, v] of all) if (v) { const [kind, name] = k.split('\0'); out[kind as TrophyKind].add(name); }
+  const out = { added, adjustable, tools, guessed: guessedTools(db), espressoTools, ...Object.fromEntries(GEAR_KINDS.map((k) => [k, new Set<string>()])) } as GearArchive;
+  for (const [k, v] of all) if (v) { const [kind, name] = k.split('\0'); out[kind as GearKind].add(name); }
   return out;
 }
 
@@ -61,7 +68,9 @@ export interface Trophy {
   rating: number | null; best: number | null; sample: Sample; bags: number; days: number;
   firstUsed: string; lastUsed: string; favorite: { name: string; brews: number } | null;
   archived: boolean; retired: boolean; adjustableSpeed: boolean; // grinders only
-  tool: boolean; // a Bean Conqueror tool (a filter or accessory): its Kind can be switched
+  tool: boolean; // a Bean Conqueror tool (any TOOL_KINDS card): its Kind can be switched
+  guessed: boolean; // a tool whose kind is only a guess from its name
+  kindOptions: ToolKind[]; // the kinds a tool can switch to; empty for non-tools
   // Stored details (exact kind + name match); the picture is our copy, else the original URL, on its backdrop.
   values: GearValues; imageUrl: string | null; image: { src: string; fill: string } | null;
   // ISO instants (the page formats them in the browser's zone). Added: the earlier of Bean Conqueror's created time and the lifetime first brew
@@ -94,10 +103,10 @@ export function trophyCase(brews: readonly BrewFact[], archive: GearArchive, tod
     const r = sb ? (sb.rating ?? sb.dialRating ?? null) : null;
     return r !== null && r > 0 && countsForRating({ ...sb!, rating: r }, ratings);
   };
-  const groups = new Map<string, { kind: TrophyKind; name: string; all: BrewFact[]; xs: BrewFact[] }>();
+  const groups = new Map<string, { kind: GearKind; name: string; all: BrewFact[]; xs: BrewFact[] }>();
   for (const b of brews)
-    for (const kind of TROPHY_KINDS) {
-      for (const name of kind === 'accessory' ? b.tools?.accessory ?? [] : [b[kind]]) {
+    for (const kind of GEAR_KINDS) {
+      for (const name of kind === 'dripper' || kind === 'filter' || kind === 'grinder' ? [b[kind]] : b.tools?.[kind] ?? []) {
         if (!name) continue;
         const k = `${kind}\0${name}`;
         if (!groups.has(k)) groups.set(k, { kind, name, all: [], xs: [] });
@@ -107,28 +116,34 @@ export function trophyCase(brews: readonly BrewFact[], archive: GearArchive, tod
       }
     }
   const slugs = new Map(GEAR_KINDS.map((k) => [k, gearSlugs([...groups.values()].filter((g) => g.kind === k).map((g) => g.name))] as const));
-  const withKind = (kind: GearKind) => (kind === 'dripper' ? 'filter' : 'dripper') as 'filter' | 'dripper'; // accessories pair with a dripper
+  // A card's partners on a brew: a pour-over dripper's filter, a machine's baskets (its filter when it has none), a filter's dripper; every other kind pairs with its dripper.
+  const machine = (b: BrewFact) => b.brewerType === 'espresso' || b.brewerType === 'batch';
+  const partnersOf = (kind: GearKind, b: BrewFact, useFilter: boolean): string[] => {
+    const one = (n: string | null) => (n ? [n] : []);
+    if (kind !== 'dripper') return one(b.dripper);
+    return machine(b) && !useFilter ? b.tools?.basket ?? [] : one(b.filter);
+  };
   const out = [...groups.values()].filter((g) => g.xs.length).map(({ kind, name, all, xs }): Trophy => {
     const ratedXs = xs.filter((b) => ratingOf(b) !== null);
     const dates = xs.map((b) => b.localDate).sort();
     const life = all.map((b) => b.localDate).sort();
     const firstBrew = all.map((b) => b.localTime).sort()[0]; // 'YYYY-MM-DDTHH:mm'
-    const partners = new Map<string, number[]>();
-    for (const b of xs) {
-      const p = b[withKind(kind)];
-      if (!p) continue;
-      if (!partners.has(p)) partners.set(p, []);
-      const r = ratingOf(b);
-      if (r !== null) partners.get(p)!.push(r);
-    }
-    const count = new Map<string, number>();
-    for (const b of xs) { const p = b[withKind(kind)]; if (p) count.set(p, (count.get(p) ?? 0) + 1); }
+    const useFilter = kind === 'dripper' && !xs.some((b) => machine(b) && b.tools?.basket?.length);
+    const partners = new Map<string, number[]>(), count = new Map<string, number>();
+    for (const b of xs)
+      for (const p of partnersOf(kind, b, useFilter)) {
+        if (!partners.has(p)) partners.set(p, []);
+        const r = ratingOf(b);
+        if (r !== null) partners.get(p)!.push(r);
+        count.set(p, (count.get(p) ?? 0) + 1);
+      }
     const fav = [...count].sort(([an, ac], [bn, bc]) =>
       bc - ac || (mean(partners.get(bn)!) ?? -1) - (mean(partners.get(an)!) ?? -1) || an.localeCompare(bn))[0];
     const archived = archive[kind].has(name), lastUsed = life.at(-1)!;
     const rs = ratedXs.map((b) => ratingOf(b)!);
     const sizedXs = xs.filter(sized);
     const ratedBags = new Set(sizedXs.map((b) => b.coffeeId).filter((c) => c != null)).size;
+    const tool = !!archive.tools?.has(name) && (TOOL_KINDS as readonly string[]).includes(kind);
     const det = stored.get(`${kind}\0${name}`), src = det ? det.imageCopy ?? det.imageUrl : null;
     return {
       key: `${kind}-${slugs.get(kind)!.get(name)}`, kind, name, brews: xs.length,
@@ -140,7 +155,8 @@ export function trophyCase(brews: readonly BrewFact[], archive: GearArchive, tod
       favorite: fav ? { name: fav[0], brews: fav[1] } : null,
       values: det?.values ?? {}, imageUrl: det?.imageUrl ?? null, image: src ? { src, fill: backdrop(det!.imageFill) } : null,
       added: [archive.added?.get(`${kind}\0${name}`), firstBrew].filter((d): d is string => !!d).map(wallToInstant).sort()[0], updatedAt: det?.updatedAt ?? null,
-      archived, tool: !!archive.tools?.has(name) && (kind === 'filter' || kind === 'accessory'), adjustableSpeed: kind === 'grinder' && !!archive.adjustable?.has(name), retired: archived || daysBetween(lastUsed, today) > RETIRED_AFTER_DAYS
+      archived, tool, guessed: tool && !!archive.guessed?.has(name),
+      kindOptions: !tool ? [] : archive.espressoTools?.has(name) ? [...TOOL_KINDS] : ['filter', 'accessory'], adjustableSpeed: kind === 'grinder' && !!archive.adjustable?.has(name), retired: archived || daysBetween(lastUsed, today) > RETIRED_AFTER_DAYS
     };
   });
   const order = (k: GearKind) => GEAR_KINDS.indexOf(k);
@@ -154,7 +170,7 @@ export interface GearPanelCard {
   rating: number | null; brews: number; grams: number; specs: [string, string][];
 }
 export function gearPanel(trophies: readonly Trophy[]): GearPanelCard[] | null {
-  const cards = trophies.filter((t) => !t.retired && t.kind !== 'accessory').map((t) => ({
+  const cards = trophies.filter((t) => !t.retired && t.kind !== 'accessory' && !(ESPRESSO_TOOL_KINDS as readonly string[]).includes(t.kind)).map((t) => ({
     key: t.key, name: t.name, kind: t.kind, image: t.image, rating: t.rating, brews: t.brews, grams: t.grams, specs: topSpecs(t, 2)
   }));
   return cards.length ? cards : null;
@@ -163,7 +179,7 @@ export function gearPanel(trophies: readonly Trophy[]): GearPanelCard[] | null {
 // The Stats link of every card, keyed by trophy key. A card exists only for gear with brews, and Stats' pickers list every brewed
 // dripper, filter and grinder; a grinder's slug is the lab's own (the card's key slug if the lab lacks it).
 export function statsLinks(trophies: readonly Trophy[], lab: LabOptions): Record<string, string> {
-  return Object.fromEntries(trophies.map((t) => {
+  return Object.fromEntries(trophies.filter((t) => !(ESPRESSO_TOOL_KINDS as readonly string[]).includes(t.kind)).map((t) => {
     const slug = t.kind === 'grinder' && lab.grinders.find((x) => x.name === t.name)?.slug;
     return [t.key, statsLink(slug ? { kind: 'grinder', key: `grinder-${slug}`, name: t.name } : t)];
   }));
