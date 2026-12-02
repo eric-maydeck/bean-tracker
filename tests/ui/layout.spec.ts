@@ -8386,7 +8386,8 @@ export const STATES: State[] = [
       if (await page.evaluate(() => matchMedia('(hover: hover)').matches)) {
         // One tip per row (on .who: the link's overlay covers its parts), cut when the name or the sub line is.
         const who = panel.locator('.board-row .who');
-        const cells = await who.evaluateAll((els) => els.map((e, i) => ({ i, cut: [...e.children].some((c) => c.scrollWidth > c.clientWidth + 1) })));
+        // Unlinked BQ rows are left out: their Link the coffee overlay carries its own tip over the whole row (#265, checked below).
+        const cells = (await who.evaluateAll((els) => els.map((e, i) => ({ i, bq: !!e.querySelector('a[href$="#not-tracked"]'), cut: [...e.children].some((c) => c.scrollWidth > c.clientWidth + 1) })))).filter((c) => !c.bq);
         for (const want of [false, true]) {
           const c = cells.find((x) => x.cut === want);
           if (!c) continue;
@@ -8397,6 +8398,10 @@ export const STATES: State[] = [
           else { await page.waitForTimeout(150); await expect(tip).toHaveCount(0); }
           await page.mouse.move(0, 0);
         }
+        await bq.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+        await bq.locator('.who').hover({ position: { x: 4, y: 4 } });
+        await expect(tip).toContainText("This BQ bean isn't linked to a coffee on the Coffees page.");
+        await page.mouse.move(0, 0);
       }
       // Rating tip: hover on desktop, tap on phones; brew details, then a finished coffee's.
       for (const [i, want] of [[0, /Roaster[\s\S]*Brew/], [1, /Roaster[\s\S]*Brews/]] as const) {
