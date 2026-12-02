@@ -22,7 +22,7 @@ export const actions: Actions = {
     const f = await event.request.formData();
     const password = String(f.get('password') ?? '');
     const weak = await checkPassword(password, { username: account.username, name: account.displayName });
-    if (weak) return fail(400, { error: weak });
+    if (weak) return fail(400, { pwError: weak });
     if (password !== String(f.get('password2') ?? '')) return fail(400, { error: 'The passwords do not match' });
     // Consume first: only the winner of a double submit resets.
     if (!consumeLink(db, event.params.token, 'reset')) return fail(400, { error: GONE });

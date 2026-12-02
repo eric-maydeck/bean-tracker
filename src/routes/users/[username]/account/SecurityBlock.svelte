@@ -12,7 +12,7 @@
     username: string; role: string; hasPassword: boolean; discordLinked: boolean; discordConfigured: boolean;
     discord: 'linked' | 'taken' | 'failed' | 'reauth' | null; needsPasswordChange: boolean; totpOn: boolean; canTurnOffTotp: boolean; devices: Device[];
   };
-  let { security: s, form }: { security: Security; form: { sec?: string; secDone?: string } | null } = $props();
+  let { security: s, form }: { security: Security; form: { sec?: string; secDone?: string; pwError?: string } | null } = $props();
   const LINK_MESSAGE = {
     linked: 'Discord linked.', taken: 'That Discord account already belongs to another account.', failed: 'Linking Discord failed. Try again.', reauth: 'For your security, sign in again to do this.'
   };
@@ -38,7 +38,7 @@
         <div class="form-field"><label for="sec-current">Current password</label><input id="sec-current" name="current" type="password" autocomplete="current-password" required /></div>
       {/if}
       <div class="form-field"><label for="sec-new">New password</label><input id="sec-new" name="password" type="password" autocomplete="new-password" minlength="12" required bind:value={pw} /></div>
-      <div class="form-field"><label for="sec-confirm">New password again</label><input id="sec-confirm" name="confirm" type="password" autocomplete="new-password" minlength="12" required bind:value={pw2} /><PasswordRules {pw} {pw2} username={s.username} /></div>
+      <div class="form-field"><label for="sec-confirm">New password again</label><input id="sec-confirm" name="confirm" type="password" autocomplete="new-password" minlength="12" required bind:value={pw2} />{#key form}<PasswordRules {pw} {pw2} username={s.username} error={form?.pwError} />{/key}</div>
       <div class="action-buttons">
         <button class="button" type="submit">{s.hasPassword ? 'Change password' : 'Set password'}</button>
         {#if s.hasPassword && !s.needsPasswordChange}<button class="button button-secondary" type="button" onclick={() => (editing = false)}>Cancel</button>{/if}

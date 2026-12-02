@@ -131,6 +131,7 @@ describe('setup actions', () => {
       for (const f of [{ password: 'short', confirm: 'short' }, { password: 'Quiet-Heron-Pours-7', confirm: 'a-different-one' }]) {
         const r = await actions.password(pw(f));
         expect(isActionFailure(r) && r.status).toBe(400);
+        if (f.password === 'short') expect(r).toMatchObject({ data: { pwError: 'Use at least 12 characters' } });
       }
       expect(hash()).toBeNull();
     });

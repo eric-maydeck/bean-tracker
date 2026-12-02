@@ -27,7 +27,7 @@
     <div class="form-field">
       <label for="password2">New password again</label>
       <input id="password2" name="password2" type="password" autocomplete="new-password" minlength="12" required bind:value={pw2} />
-      <PasswordRules {pw} {pw2} />
+      {#key form}<PasswordRules {pw} {pw2} error={form?.pwError} />{/key}
     </div>
     <button class="button" type="submit">Save password</button>
   </form>

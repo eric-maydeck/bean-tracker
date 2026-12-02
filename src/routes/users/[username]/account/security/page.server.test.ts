@@ -106,7 +106,7 @@ describe('account security block', () => {
     const u = mkAccount('user', { password: true });
     const set = (f: Record<string, string>) => actions.setPassword(ev(u, null, f)) as Promise<{ status?: number }>;
     expect((await set({ current: 'nope', password: 'Quiet-Heron-Pours-7', confirm: 'Quiet-Heron-Pours-7' })).status).toBe(400);
-    expect((await set({ current: PW, password: 'short', confirm: 'short' })).status).toBe(400);
+    expect(await set({ current: PW, password: 'short', confirm: 'short' })).toMatchObject({ status: 400, data: { pwError: 'Use at least 12 characters' } });
     expect((await set({ current: PW, password: 'password1234', confirm: 'password1234' })).status).toBe(400);
     expect((await set({ current: PW, password: 'Quiet-Heron-Pours-7', confirm: 'different-long-one' })).status).toBe(400);
     const before = getAccount(shared, u.id)!.passwordHash;

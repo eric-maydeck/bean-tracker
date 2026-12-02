@@ -65,7 +65,7 @@
     <div class="form-field">
       <label for="password2">Password again</label>
       <input id="password2" name="password2" type="password" autocomplete="new-password" minlength="12" required bind:value={pw2} />
-      <PasswordRules {pw} {pw2} {username} />
+      {#key form}<PasswordRules {pw} {pw2} {username} error={form?.pwError} />{/key}
     </div>
   {/if}
   <button class="button" type="submit">Create account</button>

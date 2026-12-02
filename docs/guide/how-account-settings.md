@@ -63,7 +63,17 @@ A new account gets a six-step setup: **Sign in** (link Discord or set a password
 
 ## Sign-in and security
 
-[Sign-in and security](/account/security) is where you change your password, connect Discord, set up or turn off an authenticator app, and sign out of signed-in devices (one at a time or **Sign out everywhere**). A password needs 12 or more characters with an uppercase letter, a lowercase letter, a number and a symbol (spaces count as symbols), can't contain your username or name, and has to be hard to guess (no common words or patterns); a checklist under the field lists the rules and ticks them off as you type. If your older password misses these rules, you are asked to change it the next time you sign in.
+[Sign-in and security](/account/security) is where you change your password, connect Discord, set up or turn off an authenticator app, and sign out of signed-in devices (one at a time or **Sign out everywhere**). A password has to meet these rules:
+
+- 12 or more characters
+- an uppercase letter
+- a lowercase letter
+- a number
+- a symbol (spaces count)
+- not your username or name
+- hard to guess (no common words or patterns)
+
+A checklist under the field lists the rules and ticks them off as you type; the last one is checked when you save, and a reason shows under the checklist if the password is refused. If your older password misses these rules, you are asked to change it the next time you sign in.
 
 ## Your data
 

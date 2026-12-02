@@ -91,7 +91,7 @@ describe('password signup with an invite', () => {
   });
   it('refuses a short or mismatched password', async () => {
     const t = invite();
-    expect((await post({ invite: t, username: 'newbie', password: 'short', password2: 'short' })).result).toMatchObject({ status: 400 });
+    expect((await post({ invite: t, username: 'newbie', password: 'short', password2: 'short' })).result).toMatchObject({ status: 400, data: { pwError: 'Use at least 12 characters' } });
     expect((await post({ invite: t, username: 'newbie', password: GOOD, password2: GOOD + 'x' })).result).toMatchObject({ status: 400 });
     expect(findByUsername(getSharedDb(), 'newbie')).toBeNull();
   });

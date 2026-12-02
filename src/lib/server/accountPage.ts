@@ -48,7 +48,7 @@ export async function setPasswordAction({ request, locals, getClientAddress }: R
     if (!r.ok) return r.reason === 'locked' ? fail(429, { sec: 'Too many attempts. Try again later.' }) : bad('Current password is wrong');
   } else if (!isRecentSignIn(getSharedDb(), locals.sessionId)) return bad(REAUTH_MESSAGE);
   const weak = await checkPassword(password, { username: a.username, name: a.displayName });
-  if (weak) return bad(weak);
+  if (weak) return fail(400, { pwError: weak });
   if (password !== confirm) return bad('The two passwords differ');
   const db = getSharedDb();
   updateAccount(db, a.id, { passwordHash: hashPassword(password) });

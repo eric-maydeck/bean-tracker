@@ -59,7 +59,7 @@ export const actions: Actions = {
       if (findByDiscordId(db, s.discord.discordId)) redirect(303, '/login');
     } else {
       const weak = await checkPassword(password, { username, name: displayName });
-      if (weak) return fail(400, { error: weak, ...values });
+      if (weak) return fail(400, { pwError: weak, ...values });
       if (password !== String(f.get('password2') ?? '')) return fail(400, { error: 'The passwords do not match', ...values });
     }
     // Consume first: only the winner of a double submit gets an account.

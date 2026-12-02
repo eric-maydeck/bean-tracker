@@ -15,6 +15,7 @@
   let { data, form } = $props();
   const home = $derived(page.data.home);
   const failure = $derived(form && 'error' in form ? String(form.error) : null);
+  const pwError = $derived(form && 'pwError' in form ? String(form.pwError) : '');
   const summary = $derived(form && 'changes' in form && form.changes ? importSummary(form.changes) : null);
 
   // Form state follows the server's values (kept across the steps' own saves).
@@ -93,7 +94,7 @@
           <div class="form-field">
             <label for="confirm">Password again</label>
             <input id="confirm" name="confirm" type="password" autocomplete="new-password" minlength="12" required bind:value={pw2} />
-            <PasswordRules {pw} {pw2} {username} />
+            {#key form}<PasswordRules {pw} {pw2} {username} error={pwError} />{/key}
           </div>
         </div>
         {@render errorLine()}

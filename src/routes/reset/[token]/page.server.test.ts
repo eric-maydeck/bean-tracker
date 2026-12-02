@@ -44,7 +44,7 @@ describe('reset page', () => {
   });
   it('refuses a short or mismatched password and keeps the link live', async () => {
     const { token } = setup();
-    expect((await post(token, { password: 'short', password2: 'short' })).result).toMatchObject({ status: 400 });
+    expect((await post(token, { password: 'short', password2: 'short' })).result).toMatchObject({ status: 400, data: { pwError: 'Use at least 12 characters' } });
     expect((await post(token, { password: GOOD, password2: GOOD + 'x' })).result).toMatchObject({ status: 400 });
     expect(live(token)).toEqual({ live: true });
   });

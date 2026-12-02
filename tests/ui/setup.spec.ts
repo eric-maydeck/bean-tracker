@@ -206,6 +206,15 @@ test('account pages: the setup banner on a subpage, Dismiss in place, and the pa
   await expect(match).toContainText('Passwords match: not met');
   await page.locator('#sec-confirm').fill('correct horse battery');
   await expect(match).toContainText('Passwords match: met');
+  // A weak password the server refuses shows its reason as the checklist's last line, and drops it on the next edit.
+  await page.locator('#sec-current').fill('Quiet-Heron-Pours-7');
+  await page.locator('#sec-new').fill('Password1234!');
+  await page.locator('#sec-confirm').fill('Password1234!');
+  await page.getByRole('button', { name: 'Change password' }).last().click();
+  await expect(page.locator('.pw-error')).toContainText('Pick a stronger password');
+  await checkLayout(page);
+  await page.locator('#sec-new').fill('Password1234!x');
+  await expect(page.locator('.pw-error')).toHaveCount(0);
   await checkLayout(page);
   await page.goto(`/users/${NAME}/account/time`);
   await waitReady(page);
