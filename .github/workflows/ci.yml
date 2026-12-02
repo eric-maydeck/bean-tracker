@@ -58,11 +58,14 @@ jobs:
 
       # No --omit=dev: SvelteKit/Vite/etc. are devDependencies but get bundled into the server build.
       # GHSA-fc5q-39xc-vjpf: picomatch ReDoS, no patched release yet; build tooling only (not in the server bundle).
-      # GHSA-25mm-r35j-6hgm: tar UnpackSync hang, only in the npm bundled inside semantic-release (release tooling;
-      # bundled, so overrides can't reach it). Drop it once semantic-release ships a newer npm.
+      # tar GHSAs (UnpackSync hang, symlink containment bypasses, linkpath deadlock): only in the npm bundled inside
+      # semantic-release; release tooling only (npmPublish false), and bundled, so overrides can't reach it.
+      # Drop them once semantic-release ships an npm with tar 8.
       # Once picomatch ships a fix (#90), drop ALLOW and the filter: back to plain `npm audit --audit-level=high`.
       - env:
-          ALLOW: GHSA-fc5q-39xc-vjpf GHSA-25mm-r35j-6hgm
+          ALLOW: >-
+            GHSA-fc5q-39xc-vjpf GHSA-25mm-r35j-6hgm GHSA-mhqm-9wj8-w7r4 GHSA-jmj2-9c5q-vw73 GHSA-hqgx-p3r3-2cfg
+            GHSA-gvrf-jx37-rjv5 GHSA-6wwr-g865-f46r GHSA-4pf9-5fpx-xmr6 GHSA-3wwj-8j6r-q339 GHSA-98v3-7xjr-fg83
         run: |
           npm audit --json > audit.json || true
           node -e '
