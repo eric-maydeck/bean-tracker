@@ -7,10 +7,15 @@ covers:
 
 # Gear
 
-The [Gear page](/gear) is a trophy case of the brewers (drippers, machines and others), grinders, filters and other gear that show up in your brews. Gear appears here once a brew records it.
+The [Gear page](/gear) is a trophy case of the brewing devices (drippers, machines and other brewers), grinders, filters, espresso tools and other gear that show up in your brews. Gear appears here once a brew records it.
+
+Each type has its own panel: Drippers, Filters, Machines, Brewers, Baskets, Portafilters, Tampers, Puck screens, Puck papers, Grinders and Accessories. A panel shows only when you have gear of that type, and **Jump to** lists just those.
 
 - Press any item to open its card: first and last used, bags, days brewed, brews, grams brewed, average dose and your average and best rating.
-- Retired gear sits on its own shelf under each kind.
+- Retired gear sits on its own shelf under each panel.
 - When signed in, **Edit** on a card lets you change its details.
-- Each brewer card shows its brew type, such as **Machine · Espresso** or **Dripper · Pour-over**. It comes from Bean Conqueror's brew style; to change it, set **Brew type** in the card's edit form. The change applies to every brew with that brewer, only for your account.
+- Each brewer card shows its brew type, such as **Machine · Espresso** or **Dripper · Pour-over**. It comes from Bean Conqueror's brew style; to change it, set **Brew type** in the card's edit form. The change applies to every brew with that brewer, only for your account. The edit form shows the fields for that type (a machine's boiler and pump, a dripper's shape); values typed for another type are kept if you switch back.
+- A tool ticked in BQ (a filter, basket or tamper, say) gets a **Kind** field. Tools on espresso and soup brewers can be a Basket, Portafilter, Tamper, Puck screen, Puck paper, Filter or Accessory; tools on pour-over brewers a Filter or Accessory. Your choice sticks across imports.
+- Tools new to your account are sorted by a guess from their name. Signed in, a line above the panels ("3 tools sorted by guess: check their kind") links to each one until you save its Kind.
+- A machine card shows its favorite basket, as a dripper card shows its favorite filter.
 - For charts and ratings across all your gear, open the Gear view on [Stats](/stats?tab=gear).
