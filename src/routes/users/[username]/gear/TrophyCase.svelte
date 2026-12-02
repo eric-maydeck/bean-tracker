@@ -3,7 +3,7 @@
   import HeadingAnchor from '#lib/components/HeadingAnchor.svelte';
   import Icon from '#lib/components/Icon.svelte';
   import SampleNote from '#lib/components/SampleNote.svelte';
-  import { GEAR_SECTIONS, SECTION_LABEL, sectionOf, kindLine, fieldsFor, specText, shownTrophies, type GearSection } from '#lib/gear.ts';
+  import { GEAR_SECTIONS, SECTION_LABEL, sectionOf, kindLine, kindParts, fieldsFor, specText, shownTrophies, type GearSection } from '#lib/gear.ts';
   import { formatDate } from '#lib/formatDate.ts';
   import Stamp from '#lib/components/Stamp.svelte';
   import { formatGrams } from '#lib/grams.ts';
@@ -31,11 +31,12 @@
     choose({ retired: next.length ? next : undefined });
   }
   // A dripper-kind card is named for its own brewer type.
+  const kindBadges = (t: Trophy) => kindParts(t.kind, page.data.brewer.byName[t.name], page.data.brewer.typeLabelByName[t.name]);
   const kindOf = (t: Trophy) => kindLine(t.kind, page.data.brewer.byName[t.name], page.data.brewer.typeLabelByName[t.name]);
   // Tools whose kind is only a guess (the owner's edit prompt: same gate as the Edit button).
   const guessed = $derived(page.data.canEdit ? list.filter((t) => t.guessed) : []);
   let current = $derived(list.find((t) => t.key === s.card));
-  const KIND_COLOR = { dripper: 1, grinder: 4, filter: 6, accessory: 2, basket: 3, portafilter: 5, tamper: 7, puckscreen: 8, puckpaper: 9 } as const;
+  const KIND_COLOR = { dripper: 1, grinder: 4, filter: 6, accessory: 2, basket: 3, portafilter: 5, tamper: 7, puckscreen: 8 } as const;
   const kindVars = (t: Trophy) => `--kc:var(--series-${KIND_COLOR[t.kind]});--kc-ink:var(--series-${KIND_COLOR[t.kind]}-ink)`;
 
   let dlg: HTMLDialogElement | undefined = $state();
@@ -95,7 +96,7 @@
 {#snippet heading(t: Trophy)}
   <div class="detail-header">
     <h2 id="trophy-title" class="trophy-name" class:admin={page.data.canEdit} class:editing>{t.name}
-      <span class="badge badge-neutral">{kindOf(t)}</span>
+      <span class="kind-badges">{#each kindBadges(t) as b (b)}<span class="badge badge-neutral">{b}</span>{/each}</span>
       {#if t.retired}<span class="badge badge-warm">Retired</span>{/if}
     </h2>
   </div>
@@ -556,7 +557,10 @@
     width: 3.5rem;
     height: 3.5rem;
   }
-  /* The kind badge in the card's kind color (light tint, kind ink). */
+  .kind-badges {
+    white-space: nowrap; /* the kind and brew type badges wrap as a pair */
+  }
+  /* The kind badges in the card's kind color (light tint, kind ink). */
   .trophy-name .badge {
     background: color-mix(in srgb, var(--kc) 22%, transparent);
     color: var(--kc-ink);

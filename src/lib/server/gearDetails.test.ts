@@ -56,10 +56,10 @@ describe('gear details', () => {
     const db = createDb(':memory:');
     saveGearDetails(db, { kind: 'accessory', name: 'Gadget', values: { brand: 'X' }, imageUrl: 'https://x/g.png' });
     setToolKind(db, 'Gadget', 'basket');
-    setToolKind(db, 'Gadget', 'puckpaper');
-    setToolKind(db, 'Gadget', 'puckpaper');
-    expect(getGearDetails(db).map((r) => [r.kind, r.values, r.imageUrl])).toEqual([['puckpaper', { brand: 'X' }, 'https://x/g.png']]);
-    expect(db.prepare(`SELECT kind FROM tool_kinds WHERE name = 'Gadget'`).get()).toEqual({ kind: 'puckpaper' });
+    setToolKind(db, 'Gadget', 'puckscreen');
+    setToolKind(db, 'Gadget', 'puckscreen');
+    expect(getGearDetails(db).map((r) => [r.kind, r.values, r.imageUrl])).toEqual([['puckscreen', { brand: 'X' }, 'https://x/g.png']]);
+    expect(db.prepare(`SELECT kind FROM tool_kinds WHERE name = 'Gadget'`).get()).toEqual({ kind: 'puckscreen' });
   });
   it('setToolKind replaces a row already at the target kind (the newest source wins) with espresso kinds', () => {
     const db = createDb(':memory:');

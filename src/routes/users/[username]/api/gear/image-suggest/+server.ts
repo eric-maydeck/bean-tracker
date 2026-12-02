@@ -6,7 +6,7 @@ import { GEAR_KINDS, type GearKind } from '#lib/gear.ts';
 import { BREWER_TYPES, BREWER_LABEL, brewerKindLabel } from '#lib/insightsUrl.ts';
 
 const TERM: Record<GearKind, string> = { dripper: 'dripper', grinder: 'coffee grinder', filter: 'coffee filter', accessory: 'coffee accessory',
-  basket: 'espresso basket', portafilter: 'portafilter', tamper: 'espresso tamper', puckscreen: 'puck screen', puckpaper: 'puck paper' };
+  basket: 'espresso basket', portafilter: 'portafilter', tamper: 'espresso tamper', puckscreen: 'puck screen' };
 const BREWER_TERM: Record<string, string> = { Dripper: 'dripper', Machine: 'espresso machine', Brewer: 'coffee brewer' };
 
 // The search word: a brewer takes the word for its brew type (key or label, e.g. 'espresso' / 'Espresso'); blank = Dripper.

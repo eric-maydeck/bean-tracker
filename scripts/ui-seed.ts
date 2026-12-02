@@ -427,8 +427,8 @@ const espBrew = db.prepare(`INSERT INTO beanconqueror_brews (bc_created_at, bean
 const espFlow = compactFlow({ weight: Array.from({ length: 29 * 4 }, (_, k) => ({
   brew_time: `${Math.floor(k / 4)}.${k % 4}`, actual_smoothed_weight: Math.round(Math.max(0, (k / 4 - 6) / 22) ** 1.1 * 540) / 10 })) })!;
 flow.run('bbbbbbbb-0000-4000-8000-0000000000e1', espFlow.w.length, JSON.stringify(espFlow.w), now);
-// Harbor Twin's method tools (#187): a basket, a portafilter, a calibrated tamper, two puck papers (top and bottom) and an unguessable name (Halo).
-// One shot ticks all of them (both papers), one only the basket and portafilter, one only Halo; the other three tick nothing.
+// Harbor Twin's method tools (#187): a basket, a portafilter, a calibrated tamper, two puck papers (top and bottom: guessed as Filters, like any "paper") and an unguessable name (Halo).
+// One shot ticks all of them (both papers, ticked on a shot: not counted as a double filter), one only the basket and portafilter, one only Halo; the other three tick nothing.
 db.prepare(`INSERT INTO beanconqueror_method_tools (uuid, method_id, name) VALUES ('tool-ims', 'm30', 'IMS 18g'), ('tool-pf', 'm30', 'Bottomless PF'),
   ('tool-tamp', 'm30', 'Calibrated tamp'), ('tool-paper-top', 'm30', 'Puck paper'), ('tool-paper-bottom', 'm30', 'Puck paper bottom'), ('tool-halo', 'm30', 'Halo')`).run();
 const shotIds = (db.prepare(`SELECT id FROM beanconqueror_brews WHERE preparation_id = 'm30' ORDER BY bc_created_at, id`).all() as { id: number }[]).map((r) => r.id);
@@ -436,7 +436,7 @@ const tick = db.prepare(`INSERT INTO beanconqueror_brew_tools (brew_uuid, tool_u
 shotIds.slice(0, 3).forEach((id, j) => {
   db.prepare(`UPDATE beanconqueror_brews SET bc_uuid = COALESCE(bc_uuid, ?) WHERE id = ?`).run(`brew-shot-${j}`, id);
   const uuid = (db.prepare(`SELECT bc_uuid FROM beanconqueror_brews WHERE id = ?`).get(id) as { bc_uuid: string }).bc_uuid;
-  for (const t of j === 0 ? ['ims', 'pf', 'tamp', 'paper-top', 'paper-bottom', 'halo'] : j === 1 ? ['ims', 'pf'] : ['halo']) tick.run(uuid, `tool-${t}`);
+  for (const t of j === 0 ? ['ims', 'pf', 'tamp', 'paper-top', 'paper-bottom', 'halo'] : j === 1 ? ['ims', 'pf', 'paper-top'] : ['halo']) tick.run(uuid, `tool-${t}`);
 });
 db.prepare(`INSERT INTO beanconqueror_brews (bc_created_at, bean_id, preparation_id, mill_id, grind_setting, ground_coffee_g, water_amount_g, rating, imported_at)
   VALUES (?, 'bean-decaf', 'm2', 'g4', '3.0', 18, 120, NULL, ?)`).run(atLocal(5, 16, 40), now);

@@ -234,7 +234,7 @@ describe('gear previews', () => {
   const grinder = { kind: 'grinder' as const, name: 'K-Ultra', rating: 8.46, brews: 12, grams: 240, values: { burrSize: 48 }, adjustableSpeed: false, image: { src: `/img/gear/${hex}.webp`, fill: '#aabbcc' } };
   it('gearsPreview counts by kind', () => {
     const p = gearsPreview([{ kind: 'dripper' }, { kind: 'dripper' }, { kind: 'grinder' }]);
-    expect(p.description).toBe('2 drippers\n1 grinder');
+    expect(p.description).toBe('1 grinder\n2 drippers');
     expect(p.card?.label).toBe('3 pieces of gear');
   });
   it('gearPreview uses the local photo and one spec', () => {
@@ -252,9 +252,9 @@ describe('gear previews', () => {
 });
 
 describe('gear previews, espresso kinds', () => {
-  it('a brewer card typed espresso lists its Type and Pump', () => {
-    const p = gearPreview({ kind: 'dripper', name: 'Gaggia', rating: null, brews: 3, grams: 54, values: { brewType: 'Espresso', machineType: 'Single boiler', pump: 'Vibration' }, adjustableSpeed: false, image: null }, 'Machine');
-    expect(p.description).toContain('Type: Single boiler');
+  it('a brewer card typed espresso lists its Heating and Pump', () => {
+    const p = gearPreview({ kind: 'dripper', name: 'Gaggia', rating: null, brews: 3, grams: 54, values: { brewType: 'Espresso', heating: 'Single boiler', pump: 'Vibration' }, adjustableSpeed: false, image: null }, 'Machine');
+    expect(p.description).toContain('Heating: Single boiler');
     expect(p.description).toContain('Pump: Vibration');
     expect(p.description.split('\n')[0]).toBe('Machine');
   });

@@ -6,39 +6,40 @@ export function isWebUrl(s: string): boolean {
   try { return /^https?:$/.test(new URL(s).protocol) && s.length <= 2000; } catch { return false; }
 }
 
-export const TOOL_KINDS = ['filter', 'basket', 'portafilter', 'tamper', 'puckscreen', 'puckpaper', 'accessory'] as const;
+export const TOOL_KINDS = ['basket', 'portafilter', 'tamper', 'puckscreen', 'filter', 'accessory'] as const;
 export type ToolKind = (typeof TOOL_KINDS)[number];
-export const ESPRESSO_TOOL_KINDS = ['basket', 'portafilter', 'tamper', 'puckscreen', 'puckpaper'] as const;
+export const ESPRESSO_TOOL_KINDS = ['basket', 'portafilter', 'tamper', 'puckscreen'] as const;
 export const isEspressoTool = (k: string) => (ESPRESSO_TOOL_KINDS as readonly string[]).includes(k);
-export const GEAR_KINDS = ['dripper', 'filter', 'basket', 'portafilter', 'tamper', 'puckscreen', 'puckpaper', 'grinder', 'accessory'] as const;
+export const GEAR_KINDS = ['grinder', 'dripper', 'basket', 'portafilter', 'tamper', 'puckscreen', 'filter', 'accessory'] as const;
 export type GearKind = (typeof GEAR_KINDS)[number];
 export const KIND_LABEL: Record<GearKind, string> = {
   dripper: 'Dripper', filter: 'Filter', grinder: 'Grinder', basket: 'Basket', portafilter: 'Portafilter', tamper: 'Tamper',
-  puckscreen: 'Puck screen', puckpaper: 'Puck paper', accessory: 'Accessory'
+  puckscreen: 'Puck screen', accessory: 'Accessory'
 };
 export const KIND_PLURAL: Record<GearKind, string> = {
   dripper: 'Drippers', filter: 'Filters', grinder: 'Grinders', basket: 'Baskets', portafilter: 'Portafilters', tamper: 'Tampers',
-  puckscreen: 'Puck screens', puckpaper: 'Puck papers', accessory: 'Accessories'
+  puckscreen: 'Puck screens', accessory: 'Accessories'
 };
 
 // The gear page's sections: a brewer files under its brew type's word (Drippers / Machines / Brewers), the rest by kind.
-export const GEAR_SECTIONS = ['drippers', 'filters', 'machines', 'brewers', 'baskets', 'portafilters', 'tampers', 'puck-screens', 'puck-papers', 'grinders', 'accessories'] as const;
+export const GEAR_SECTIONS = ['grinders', 'machines', 'drippers', 'brewers', 'baskets', 'portafilters', 'tampers', 'puck-screens', 'filters', 'accessories'] as const;
 export type GearSection = (typeof GEAR_SECTIONS)[number];
 export const SECTION_LABEL: Record<GearSection, string> = {
   drippers: 'Drippers', machines: 'Machines', brewers: 'Brewers', filters: 'Filters', grinders: 'Grinders', baskets: 'Baskets', portafilters: 'Portafilters',
-  tampers: 'Tampers', 'puck-screens': 'Puck screens', 'puck-papers': 'Puck papers', accessories: 'Accessories'
+  tampers: 'Tampers', 'puck-screens': 'Puck screens', accessories: 'Accessories'
 };
 const KIND_SECTION: Record<Exclude<GearKind, 'dripper'>, GearSection> = {
-  filter: 'filters', grinder: 'grinders', basket: 'baskets', portafilter: 'portafilters', tamper: 'tampers', puckscreen: 'puck-screens', puckpaper: 'puck-papers', accessory: 'accessories'
+  filter: 'filters', grinder: 'grinders', basket: 'baskets', portafilter: 'portafilters', tamper: 'tampers', puckscreen: 'puck-screens', accessory: 'accessories'
 };
 export const sectionOf = (kind: GearKind, type?: BrewerType): GearSection =>
   kind !== 'dripper' ? KIND_SECTION[kind] : !type || type === 'pourover' ? 'drippers' : type === 'espresso' || type === 'batch' ? 'machines' : 'brewers'; // mirrors brewerKindLabel (not imported: its module chain breaks plain node)
 
 // The labels with the account's brewer word in place of 'Dripper' (Dripper / Machine / Brewer, from brewerKindLabel / brewerListLabel). The kind key stays 'dripper'.
 export const kindLabel = (k: GearKind, brewer?: string): string => (k === 'dripper' && brewer ? brewer : KIND_LABEL[k]);
-// A gear card's kind line: a brewer adds its brew type ("Machine · Espresso").
-export const kindLine = (k: GearKind, brewer?: string, typeLabel?: string): string =>
-  k === 'dripper' && typeLabel ? `${kindLabel(k, brewer)} · ${typeLabel}` : kindLabel(k, brewer);
+// A gear card's kind parts: a brewer adds its brew type (["Machine", "Espresso"]); the line joins them, the dialog shows one badge each.
+export const kindParts = (k: GearKind, brewer?: string, typeLabel?: string): string[] =>
+  k === 'dripper' && typeLabel ? [kindLabel(k, brewer), typeLabel] : [kindLabel(k, brewer)];
+export const kindLine = (k: GearKind, brewer?: string, typeLabel?: string): string => kindParts(k, brewer, typeLabel).join(' · ');
 export const kindPlural = (k: GearKind, brewer?: string): string => (k === 'dripper' && brewer ? `${brewer}s` : KIND_PLURAL[k]);
 
 // The trophy cards split into active and the retired shelf.
@@ -90,7 +91,8 @@ const BREW_HEAD: readonly GearField[] = [
   ownData
 ];
 const MACHINE_FIELDS: readonly GearField[] = [
-  sel('machineType', 'Type', ['Thermoblock', 'Single boiler', 'Heat exchanger', 'Dual boiler', 'Spring lever', 'Manual lever', 'Steam', 'Super-automatic'], "How it heats the water: on demand (thermoblock), or in a boiler (single, dual, heat exchanger). Levers and steam machines work by hand or by steam; a super-automatic grinds and brews itself."),
+  sel('heating', 'Heating', ['Thermoblock', 'Single boiler', 'Heat exchanger', 'Dual boiler'], 'How it heats the water: on demand (thermoblock) or in a boiler (single, heat exchanger, dual).'),
+  sel('machineStyle', 'Style', ['Pump', 'Spring lever', 'Manual lever', 'Steam', 'Super-automatic'], 'How it makes pressure: a pump, a lever by spring or hand, steam, or a super-automatic that does it all.'),
   sel('pump', 'Pump', ['Vibration', 'Rotary', 'Gear', 'None'], 'What pushes the water through the puck. Vibration is the cheapest and loudest, rotary is quieter and steadier; none for a lever or steam machine.'),
   { ...num('groupSize', 'Group size', 'mm', 40, 70, ['group size', 'group head size', 'group head', 'portafilter size']), options: ['58', '54', '53', '51', '49'] },
   num('boilerSize', 'Boiler size', 'mL', 0, 5000, ['boiler size', 'boiler capacity', 'boiler', 'boiler volume']),
@@ -123,7 +125,6 @@ export const KIND_FIELDS: Record<GearKind, readonly GearField[]> = {
     DIAMETER, num('thickness', 'Thickness', 'mm', 0.1, 5),
     sel('type', 'Type', ['Mesh', 'Etched'])
   ],
-  puckpaper: [DIAMETER, sel('position', 'Position', ['Top', 'Bottom', 'Either'])],
   accessory: [
     text('type', 'Type', ['WDT tool', 'Dosing funnel', 'Distributor', 'Scale', 'Flow control', 'Refractometer', 'Thermometer', 'Knock box', 'Other'])
   ],

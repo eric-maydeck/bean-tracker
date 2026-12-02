@@ -87,7 +87,7 @@ describe('guessToolKind', () => {
   it.each([
     ['Basket', 'basket'], ['Portafilter', 'portafilter'], ['Simsun', 'accessory'], ['18g VST', 'basket'], ['IMS Competition', 'basket'], ['Pullman', 'basket'], ['Naked', 'portafilter'], ['Bottomless', 'portafilter'],
     ['Spouted', 'portafilter'], ['Normcore Tamper', 'tamper'], ['Paper filter', 'filter'], ['Puck screen', 'puckscreen'], ['Mesh', 'puckscreen'],
-    ['Bottom paper', 'puckpaper'], ['Pebble', 'accessory']
+    ['Bottom paper', 'filter'], ['Pebble', 'accessory']
   ])('%s -> %s', (name, kind) => expect(guessToolKind(name)).toBe(kind));
 });
 
@@ -121,17 +121,22 @@ describe('espresso tool kinds', () => {
     expect(loadToolKinds(db).get('Cafec Abaca')).toBe('filter');
     expect(guessedTools(db).has('Cafec Abaca')).toBe(false);
   });
+  it('puck paper tools are guessed as filters; a leftover puckpaper row is ignored', () => {
+    const db = setup({ tools: ['Puck paper', 'Old'], saved: [['Old', 'puckpaper']] });
+    expect(loadToolKinds(db).get('Puck paper')).toBe('filter');
+    expect(loadToolKinds(db).get('Old')).toBe('accessory');
+  });
   it('a saved kind wins and clears the guess; junk is ignored', () => {
     const db = setup({ tools: ['Pebble', 'Odd'], saved: [['Pebble', 'basket'], ['Odd', 'bogus']] });
     expect(loadToolKinds(db).get('Pebble')).toBe('basket');
     expect(loadToolKinds(db).get('Odd')).toBe('accessory');
     expect([...guessedTools(db)]).toEqual(['Odd']);
   });
-  const kinds = new Map<string, ToolKind>([['B', 'basket'], ['P1', 'puckpaper'], ['P2', 'puckpaper']]);
+  const kinds = new Map<string, ToolKind>([['B', 'basket'], ['P1', 'puckscreen'], ['P2', 'puckscreen']]);
   it('nothing ticked: the only tool of each kind', () =>
     expect(readGear('Machine', ['B', 'P1', 'P2'], [], kinds, null, 'espresso').tools).toEqual({ basket: ['B'] }));
-  it('two puck papers ticked: both', () =>
-    expect(readGear('Machine', ['B', 'P1', 'P2'], ['P1', 'P2'], kinds, null, 'espresso').tools).toEqual({ puckpaper: ['P1', 'P2'] }));
+  it('two puck screens ticked: both', () =>
+    expect(readGear('Machine', ['B', 'P1', 'P2'], ['P1', 'P2'], kinds, null, 'espresso').tools).toEqual({ puckscreen: ['P1', 'P2'] }));
   it('gearOfRow derives the group from the style', () => {
     const r = { method: 'Machine', tools: null, ticked: null, mtools: ['B', 'P1', 'P2'].join('\x1f'), style: 'ESPRESSO' };
     expect(gearOfRow(r, kinds).tools).toEqual({ basket: ['B'] });

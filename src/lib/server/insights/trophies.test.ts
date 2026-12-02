@@ -11,7 +11,7 @@ const brew = (o: Partial<BrewFact>): BrewFact => ({
   grind: null, dripper: null, filter: null, water: null, waterProfile: null, restDays: null, costPerBrew: null, brewTimeSeconds: null,
   bloomSeconds: null, grinder: null, hasNote: false, brewIndex: 0, tempC: null, ...o
 });
-const none: GearArchive = Object.fromEntries(['dripper', 'filter', 'basket', 'portafilter', 'tamper', 'puckscreen', 'puckpaper', 'grinder', 'accessory'].map((k) => [k, new Set()])) as unknown as GearArchive;
+const none: GearArchive = Object.fromEntries(['dripper', 'filter', 'basket', 'portafilter', 'tamper', 'puckscreen', 'grinder', 'accessory'].map((k) => [k, new Set()])) as unknown as GearArchive;
 const T = '2026-10-22';
 const ago = (d: number) => new Date(Date.parse(T) - d * 864e5).toISOString().slice(0, 10);
 
@@ -25,7 +25,7 @@ describe('trophyCase', () => {
     const v60 = trophyCase(xs, none, T).find((t) => t.key === 'dripper-v60')!;
     expect(v60).toMatchObject({ kind: 'dripper', name: 'V60', brews: 3, grams: 31, rating: 7, best: 8, bags: 2, days: 3,
       firstUsed: '2026-10-01', lastUsed: '2026-10-21', favorite: { name: 'Abaca', brews: 2 }, retired: false });
-    expect(trophyCase(xs, none, T).map((t) => t.key)).toEqual(['dripper-v60', 'filter-abaca', 'filter-sibarist', 'grinder-zp6']);
+    expect(trophyCase(xs, none, T).map((t) => t.key)).toEqual(['grinder-zp6', 'dripper-v60', 'filter-abaca', 'filter-sibarist']);
   });
   it('accessories get their own card; the Stats gear panel leaves them out', () => {
     const xs = [brew({ dripper: 'Switch', filters: ['Abaca'], tools: { accessory: ['Switch base'] } })];
@@ -178,7 +178,7 @@ describe('gearArchive', () => {
     const xs = [brew({ dripper: 'V60', grinder: 'ZP6', localDate: '2026-10-20', localTime: '2026-10-20T08:00' })];
     it('ignores stored rows with no brews', () => {
       const ts = trophyCase(xs, none, T, {}, [detail({ name: 'Old Name' })]);
-      expect(ts.map((t) => t.key)).toEqual(['dripper-v60', 'grinder-zp6']);
+      expect(ts.map((t) => t.key)).toEqual(['grinder-zp6', 'dripper-v60']);
       expect(ts.every((t) => Object.keys(t.values).length === 0 && t.image === null)).toBe(true);
     });
     it('attaches values and image by kind + name', () => {
@@ -193,11 +193,11 @@ describe('gearArchive', () => {
 });
 
 describe('espresso tools', () => {
-  const shot = (o: Partial<BrewFact> = {}) => brew({ dripper: 'Linea', brewerType: 'espresso', tools: { basket: ['VST 18g'], tamper: ['Pullman'], puckpaper: ['Paper A', 'Paper B'] }, ...o });
-  it('one card per ticked basket, tamper and puck paper; both papers count the brew; the machine favors its basket', () => {
-    const cards = trophyCase([shot(), shot()], { ...none, tools: new Set(['VST 18g', 'Pullman', 'Paper A', 'Paper B']), espressoTools: new Set(['VST 18g', 'Pullman', 'Paper A', 'Paper B']) }, T);
-    expect(cards.map((c) => c.key)).toEqual(['dripper-linea', 'basket-vst-18g', 'tamper-pullman', 'puckpaper-paper-a', 'puckpaper-paper-b']);
-    expect(cards.find((c) => c.key === 'puckpaper-paper-b')).toMatchObject({ brews: 2, tool: true, favorite: { name: 'Linea', brews: 2 } });
+  const shot = (o: Partial<BrewFact> = {}) => brew({ dripper: 'Linea', brewerType: 'espresso', tools: { basket: ['VST 18g'], tamper: ['Pullman'], puckscreen: ['Screen A', 'Screen B'] }, ...o });
+  it('one card per ticked basket, tamper and puck screen; both screens count the brew; the machine favors its basket', () => {
+    const cards = trophyCase([shot(), shot()], { ...none, tools: new Set(['VST 18g', 'Pullman', 'Screen A', 'Screen B']), espressoTools: new Set(['VST 18g', 'Pullman', 'Screen A', 'Screen B']) }, T);
+    expect(cards.map((c) => c.key)).toEqual(['dripper-linea', 'basket-vst-18g', 'tamper-pullman', 'puckscreen-screen-a', 'puckscreen-screen-b']);
+    expect(cards.find((c) => c.key === 'puckscreen-screen-b')).toMatchObject({ brews: 2, tool: true, favorite: { name: 'Linea', brews: 2 } });
     expect(cards.find((c) => c.key === 'dripper-linea')!.favorite).toEqual({ name: 'VST 18g', brews: 2 });
     expect(cards.find((c) => c.key === 'dripper-linea')!.favoriteKind).toBe('basket');
     expect(cards.find((c) => c.key === 'basket-vst-18g')!.favoriteKind).toBe('dripper');
@@ -210,7 +210,7 @@ describe('espresso tools', () => {
   it('kindOptions: every tool kind for an espresso-used name, else filter/accessory; none for non-tools', () => {
     const a = { ...none, tools: new Set(['VST 18g', 'Abaca']), espressoTools: new Set(['VST 18g']) };
     const cards = trophyCase([shot(), brew({ dripper: 'V60', filter: 'Abaca' })], a, T);
-    expect(cards.find((c) => c.key === 'basket-vst-18g')!.kindOptions).toEqual(['filter', 'basket', 'portafilter', 'tamper', 'puckscreen', 'puckpaper', 'accessory']);
+    expect(cards.find((c) => c.key === 'basket-vst-18g')!.kindOptions).toEqual(['basket', 'portafilter', 'tamper', 'puckscreen', 'filter', 'accessory']);
     expect(cards.find((c) => c.key === 'filter-abaca')!.kindOptions).toEqual(['filter', 'accessory']);
     expect(cards.find((c) => c.key === 'dripper-v60')!.kindOptions).toEqual([]);
   });
@@ -218,13 +218,13 @@ describe('espresso tools', () => {
     const tools = new Set(['Orphan basket', 'Soup spoon']);
     const cards = trophyCase([shot({ tools: { basket: ['Orphan basket'] } }), brew({ dripper: 'Pot', brewerType: 'soup', tools: { accessory: ['Soup spoon'] } })], { ...none, tools }, T);
     expect(cards.find((c) => c.key === 'basket-orphan-basket')!.kindOptions).toContain('basket');
-    expect(cards.find((c) => c.key === 'accessory-soup-spoon')!.kindOptions).toContain('puckpaper');
+    expect(cards.find((c) => c.key === 'accessory-soup-spoon')!.kindOptions).toContain('puckscreen');
   });
   it('a machine card carries its brew type and its gear panel specs come from machine fields', () => {
-    const cards = trophyCase([shot()], none, T, {}, [{ kind: 'dripper', name: 'Linea', values: { machineType: 'Dual boiler' }, imageUrl: null, imageCopy: null, imageFill: null, createdAt: '', updatedAt: '' }]);
+    const cards = trophyCase([shot()], none, T, {}, [{ kind: 'dripper', name: 'Linea', values: { heating: 'Dual boiler' }, imageUrl: null, imageCopy: null, imageFill: null, createdAt: '', updatedAt: '' }]);
     expect(cards.find((c) => c.key === 'dripper-linea')!.brewType).toBe('espresso');
     expect(cards.find((c) => c.key === 'basket-vst-18g')!.brewType).toBeNull();
-    expect(gearPanel(cards)![0].specs).toEqual([['Type', 'Dual boiler']]);
+    expect(gearPanel(cards)![0].specs).toEqual([['Heating', 'Dual boiler']]);
   });
   it('no stats link for an espresso tool', () => {
     const cards = trophyCase([shot()], none, T);

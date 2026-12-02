@@ -13,16 +13,19 @@ describe('gear url state', () => {
     expect(parseGear(new URLSearchParams('card=accessory-switch-base&retired=accessory'))).toEqual({ retired: ['accessories'], card: 'accessory-switch-base' });
   });
   it('reads the retired section list in GEAR_SECTIONS order, dropping junk and repeats', () => {
-    expect(parseGear(new URLSearchParams('retired=Filters,kettle,dripper,dripper'))).toEqual({ retired: ['drippers', 'filters', 'machines', 'brewers'] });
+    expect(parseGear(new URLSearchParams('retired=Filters,kettle,dripper,dripper'))).toEqual({ retired: ['machines', 'drippers', 'brewers', 'filters'] });
     expect(parseGear(new URLSearchParams('retired=,'))).toEqual({});
   });
   it('parses section slugs, old kind keys and espresso cards', () => {
     expect(parseGear(new URLSearchParams('retired=machines,puck-screens'))).toEqual({ retired: ['machines', 'puck-screens'] });
-    expect(parseGear(new URLSearchParams('retired=dripper'))).toEqual({ retired: ['drippers', 'machines', 'brewers'] });
+    expect(parseGear(new URLSearchParams('retired=dripper'))).toEqual({ retired: ['machines', 'drippers', 'brewers'] });
     expect(parseGear(new URLSearchParams('retired=Open')).retired).toEqual([...GEAR_SECTIONS]);
     expect(parseGear(new URLSearchParams('card=PuckScreen-IMS-200')).card).toBe('puckscreen-ims-200');
     expect(parseGear(new URLSearchParams('card=tamper-x')).card).toBe('tamper-x');
     expect(parseGear(new URLSearchParams('card=kettle-x')).card).toBeUndefined();
+  });
+  it('drops the retired puck papers section and cards (the kind is gone: puck papers are filters)', () => {
+    expect(parseGear(new URLSearchParams('retired=puck-papers,machines&card=puckpaper-x'))).toEqual({ retired: ['machines'] });
   });
   it('round-trips', () => {
     const states: GearUrlState[] = [{ retired: ['filters'] }, { retired: ['machines', 'puck-screens'], card: 'filter-abc' }, { card: 'grinder-zp6-special' }];

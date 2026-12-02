@@ -11525,10 +11525,10 @@ export const STATES: State[] = [
       await expect(page).toHaveURL(/\/gear\?retired=[a-z-]+$/);
       // One section per kind in order, each with a count; its jump button scrolls to it.
       const panels = page.locator('section.chart-panel.kind-section');
-      await expect(panels).toHaveCount(10); // one panel per gear type that has cards, the Jump to nav outside them all
+      await expect(panels).toHaveCount(9); // one panel per gear type that has cards, the Jump to nav outside them all
       await expect(page.locator('.chart-panel nav.board-jump')).toHaveCount(0);
       const heads = await panels.locator('> h2').allTextContents();
-      expect(heads.map((h) => h.replace(/\s*\d+$/, ''))).toEqual(['Drippers', 'Filters', 'Machines', 'Brewers', 'Baskets', 'Portafilters', 'Tampers', 'Puck papers', 'Grinders', 'Accessories']);
+      expect(heads.map((h) => h.replace(/\s*\d+$/, ''))).toEqual(['Grinders', 'Machines', 'Drippers', 'Brewers', 'Baskets', 'Portafilters', 'Tampers', 'Filters', 'Accessories']);
       await page.getByRole('navigation', { name: 'Jump to a section' }).getByRole('link', { name: 'Grinders', exact: true }).click();
       await expect(page).toHaveURL(/#gear-grinders$/);
       await expect(page.locator('#gear-grinders')).toBeInViewport();
@@ -11578,17 +11578,39 @@ export const STATES: State[] = [
       await dlg.locator('.trophy-top').getByRole('button', { name: 'Edit' }).click();
       const kind = dlg.locator('form.gear-form').getByLabel('Kind', { exact: true });
       await expect(kind).toHaveValue('basket');
-      await expect(kind.locator('option')).toHaveText(['Filter', 'Basket', 'Portafilter', 'Tamper', 'Puck screen', 'Puck paper', 'Accessory']);
+      await expect(kind.locator('option')).toHaveText(['Basket', 'Portafilter', 'Tamper', 'Puck screen', 'Filter', 'Accessory']);
       await page.goto(u('/gear?card=filter-abaca'));
       await dlg.locator('.trophy-top').getByRole('button', { name: 'Edit' }).click();
       await expect(dlg.locator('form.gear-form').getByLabel('Kind', { exact: true }).locator('option')).toHaveText(['Filter', 'Accessory']);
+    } },
+  // A puck paper is a Filter (no kind of its own): its card sits under Filters and its Kind select, on an espresso brewer, offers all six kinds.
+  { name: 'gear-puck-paper-filter', viewports: 'two', path: () => u('/gear?card=filter-puck-paper'),
+    act: async (page) => {
+      const dlg = page.locator('dialog.trophy-dialog');
+      await expect(dlg.getByRole('heading', { name: /^Puck paper Filter/ })).toBeVisible();
+      await expect(dlg.locator('.trophy-name .badge')).toHaveText(['Filter']);
+      await expect(page.locator('[data-section="gear-filters"] .trophy-card[data-key="filter-puck-paper"]')).toBeAttached();
+      await expect(page.locator('[data-section="gear-puck-papers"]')).toHaveCount(0);
+      await dlg.locator('.trophy-top').getByRole('button', { name: 'Edit' }).click();
+      const kind = dlg.locator('form.gear-form').getByLabel('Kind', { exact: true });
+      await expect(kind).toHaveValue('filter');
+      await expect(kind.locator('option')).toHaveText(['Basket', 'Portafilter', 'Tamper', 'Puck screen', 'Filter', 'Accessory']);
     } },
   { name: 'gear-machine-form', viewports: 'two', path: () => u('/gear?card=dripper-harbor-twin'),
     act: async (page) => {
       const dlg = page.locator('dialog.trophy-dialog');
       await expect(dlg.getByRole('heading', { name: 'Harbor Twin' })).toBeVisible();
+      // The kind and the brew type are two badges, side by side on one line.
+      const badges = dlg.locator('.trophy-name .badge');
+      await expect(badges).toHaveText(['Machine', 'Espresso']);
+      const [b0, b1] = [(await badges.nth(0).boundingBox())!, (await badges.nth(1).boundingBox())!];
+      expect(Math.abs(b0.y - b1.y)).toBeLessThan(2);
       await dlg.locator('.trophy-top').getByRole('button', { name: 'Edit' }).click();
       const form = dlg.locator('form.gear-form');
+      // Heating and Style (the old Type split) start the machine fields, sharing one row.
+      const [heating, style] = [(await form.getByLabel('Heating', { exact: true }).boundingBox())!, (await form.getByLabel('Style', { exact: true }).boundingBox())!];
+      expect(Math.abs(heating.y - style.y), JSON.stringify([heating, style])).toBeLessThan(2);
+      expect(heating.x).toBeLessThan(style.x);
       await expect(form.getByLabel('Group size (mm)')).toBeVisible();
       await expect(form.locator('datalist#gear-opts-groupSize option')).toHaveCount(5);
       await form.getByLabel('Boiler size (mL)').fill('900');
@@ -11754,6 +11776,7 @@ export const STATES: State[] = [
         await expectTapTip(page, card, tip, page.getByRole('heading', { level: 2, name: 'Your gear' }));
         await tapOn(card);
       } else {
+        await card.evaluate((e) => e.scrollIntoView({ inline: 'center', block: 'nearest' })); // not under the row's Next arrow
         await card.hover();
         await expect(tip).toBeVisible();
         await tip.getByRole('link').hover(); // the pointer crosses onto the tip: it stays (the click below needs it open)
