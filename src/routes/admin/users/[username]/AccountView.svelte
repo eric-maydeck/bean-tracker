@@ -8,6 +8,7 @@
   import { importSummary } from '#lib/importSummary.ts';
   import { formatInstant } from '#lib/localDate.ts';
   import { showToast } from '#lib/toast.svelte.ts';
+  import { copyText } from '#lib/copyLink.ts';
   import SaveBar from '../../SaveBar.svelte';
   import { equalButtons } from '../../equalButtons.ts';
   import '../../admin.css';
@@ -85,7 +86,7 @@
     }
   };
   const who = (id: number | null, name: string | null) => name ?? (id === null ? 'The system' : `Deleted account #${id}`);
-  const copy = async (text: string) => { await navigator.clipboard.writeText(text); showToast('Link copied.'); };
+  const copy = async (text: string) => { if ((await copyText(text)) === 'copied') showToast('Link copied.'); };
 </script>
 
 <svelte:head>
