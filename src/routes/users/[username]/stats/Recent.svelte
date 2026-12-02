@@ -29,7 +29,7 @@
 {#snippet who(name: string, slug: string | null, sub: string, unlinked = false)}
   <span class="who" use:truncTip={`${name} · ${sub}${unlinked ? ` · ${unlinkedLabel}` : ''}`}>
     {#if slug && linkable(page.data.visible, R.coffees)}<a href="{home}/coffees/{slug}"><CoffeeName {name} /></a>{:else}<span class="name"><CoffeeName {name} /></span>{/if}
-    <small>{sub}{#if unlinked}{' · '}{#if page.data.canEdit}<a href="{home}{R.account}/bean-conqueror#not-tracked" use:labelTip={UNLINKED_TIP}>{unlinkedLabel}</a>{:else}<span class="unlinked" use:labelTip={UNLINKED_TIP}>{unlinkedLabel}</span>{/if}{/if}</small>
+    <small>{sub}{#if unlinked}{' · '}{#if page.data.canEdit}<a href="{home}{R.account}/bean-conqueror#not-tracked" use:labelTip={UNLINKED_TIP}>{unlinkedLabel}</a>{:else}<span use:labelTip={UNLINKED_TIP}>{unlinkedLabel}</span>{/if}{/if}</small>
   </span>
 {/snippet}
 

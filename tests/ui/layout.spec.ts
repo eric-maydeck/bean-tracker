@@ -14449,6 +14449,16 @@ test.describe('signed out', () => {
     await expect(page.locator('.recap-tile .badge')).toHaveCount(0);
     await checkLayout(page);
   });
+  // A visitor sees an unlinked BQ bean's brew marked Not linked (with its tip), no link to the owner's account page (#265).
+  test('insights-recent-unlinked-visitor', { tag: ['@stats', '@stats:overview', '@two'] }, async ({ page }) => {
+    await gotoReady(page, u('/stats'));
+    const bq = page.locator('section.recent .board-rows').first().locator('.board-row', { hasText: 'Rwanda Gitega Natural Anaerobic' }).first();
+    await expect(bq.locator('small')).toContainText(/^Flower Child · .+ · Not linked$/);
+    await expect(bq.getByRole('link', { name: 'Link the coffee' })).toHaveCount(0);
+    await bq.locator('small span').filter({ hasText: 'Not linked' }).click();
+    await expect(page.locator('[popover]:popover-open')).toContainText("This BQ bean isn't linked to a coffee on the Coffees page.");
+    await checkLayout(page);
+  });
   // Signed out, nothing to show: the tab says so and offers Sign in (it never bounces to another tab).
   test('insights-recaps-signed-out-empty', { tag: ['@stats', '@stats:recaps', '@two'] }, async ({ page }) => {
     await gotoReady(page, u('/stats?tab=recaps&range=2015-01-01..2015-02-01'));
