@@ -584,38 +584,44 @@ test('account household: save toasts, Undo restores', { tag: '@stats' }, async (
   await expect.poll(read(`SELECT value FROM app_meta WHERE key = 'household_size'`)).toEqual({ value: size });
 });
 
-// Visibility on Account > Privacy: Private disables the section switches (still on), a save survives a reload, and the page fits each viewport.
-test('visibility settings: switch, disabled sections, save keeps values', { tag: '@account' }, async ({ page }) => {
+// Visibility on Account > Privacy (the wizard's chips): Private disables the section chips (still ticked), Public with none can't be saved, a save survives a reload, and the page fits each viewport.
+test('visibility settings: chips, disabled sections, save keeps values', { tag: '@account' }, async ({ page }) => {
   const q = readShared(`SELECT visibility, public_sections FROM accounts WHERE username = 'tester'`);
   const before = (await q()) as { visibility: string; public_sections: string };
   try {
     for (const v of VIEWPORTS) {
       await page.setViewportSize(v.viewport);
       await gotoReady(page, u('/account/privacy'));
-      const sw = (name: string) => page.getByRole('switch', { name, exact: true });
-      await sw('Public page').check({ force: true });
-      for (const n of ['Coffees and backlog', 'Stats', 'Recaps', 'Recipes', 'Water', 'Gear', 'Pick for me']) await expect(sw(n)).toBeEnabled();
-      await sw('Coffees and backlog').check({ force: true });
-      await sw('Stats').check({ force: true });
-      await sw('Gear').uncheck({ force: true });
-      await sw('Public page').uncheck({ force: true });
-      await expect(sw('Stats')).toBeDisabled();
-      await expect(sw('Stats')).toBeChecked();
+      const radio = (name: string) => page.getByRole('radio', { name, exact: true });
+      const box = (name: string) => page.getByRole('checkbox', { name, exact: true });
+      const save = page.locator('form:has(.vis-summary) .form-actions').getByRole('button', { name: 'Save' });
+      await radio('Public').check();
+      for (const n of ['Coffees and backlog', 'Stats', 'Recaps', 'Recipes', 'Water', 'Gear', 'Pick for me']) await expect(box(n)).toBeEnabled();
+      await box('Coffees and backlog').check();
+      await box('Stats').check();
+      await box('Gear').uncheck();
+      await radio('Private').check();
+      await expect(box('Stats')).toBeDisabled();
+      await expect(box('Stats')).toBeChecked();
       await checkLayout(page);
-      await page.locator('form:has(#visibility) .form-actions').getByRole('button', { name: 'Save' }).click();
+      await save.click();
       await expect.poll(q).toEqual({ visibility: 'private', public_sections: expect.stringContaining('stats') });
       await reloadReady(page);
-      await expect(sw('Public page')).not.toBeChecked();
-      await expect(sw('Stats')).toBeDisabled();
-      await expect(sw('Stats')).toBeChecked();
-      await expect(sw('Gear')).not.toBeChecked();
-      await sw('Public page').check({ force: true });
-      await expect(sw('Stats')).toBeEnabled();
-      await page.locator('form:has(#visibility) .form-actions').getByRole('button', { name: 'Save' }).click();
-      await expect.poll(q).toEqual({ visibility: 'public', public_sections: 'coffees,stats,recaps,recipes,water,pick' }); // everything but the switched-off Gear
+      await expect(radio('Private')).toBeChecked();
+      await expect(box('Stats')).toBeDisabled();
+      await expect(box('Stats')).toBeChecked();
+      await expect(box('Gear')).not.toBeChecked();
+      await radio('Public').check();
+      await expect(box('Stats')).toBeEnabled();
+      for (const c of await page.getByRole('group', { name: 'Public sections' }).getByRole('checkbox').all()) await c.uncheck();
+      await expect(save, 'Public with nothing ticked cannot be saved').toBeDisabled();
+      await box('Gear').uncheck();
+      for (const n of ['Coffees and backlog', 'Stats', 'Recaps', 'Recipes', 'Water', 'Pick for me']) await box(n).check();
+      await save.click();
+      await expect.poll(q).toEqual({ visibility: 'public', public_sections: 'coffees,stats,recaps,recipes,water,pick' }); // everything but the unticked Gear
       await reloadReady(page);
-      await expect(sw('Public page')).toBeChecked();
-      await expect(sw('Coffees and backlog')).toBeChecked();
+      await expect(radio('Public')).toBeChecked();
+      await expect(box('Coffees and backlog')).toBeChecked();
       await checkLayout(page);
     }
   } finally {
@@ -897,7 +903,7 @@ test.describe('settings', () => {
       await page.locator('.acct').getByLabel(label).selectOption(value);
       await expect(page.getByRole('status').filter({ hasText: toast })).toBeVisible();
     };
-    await pick('Display timezone', 'America/New_York', 'Display timezone set to America/New_York.');
+    await pick('Display timezone', 'America/New_York', 'Display timezone set to UTC−05:00/−04:00 · New York.');
     await expect.poll(read(`SELECT value FROM app_meta WHERE key = 'display_time_zone'`)).toEqual({ value: 'America/New_York' });
     await gotoReady(page, u('/account/time')); // a fixed zone shows even though the tz cookie says Tokyo
     await expect(foot).not.toContainText('UTC');

@@ -3,15 +3,13 @@
   import SettingRow from '#lib/components/SettingRow.svelte';
   import { showToast } from '#lib/toast.svelte.ts';
   import { refreshTracked } from '#lib/urlState.ts';
-  import { DATE_FORMAT_LABEL, type DateFormat } from '#lib/localDate.ts';
 
   // One select setting row: saves on change, toasts with Undo (the previous value posted back), and a bad value shows its
   // error under the row. `value` is what is saved; the select follows it after each save.
   let { name, label, help, value, options }: {
     name: 'brewingZone' | 'displayZone' | 'dateFormat' | 'defaultCaffeine'; label: string; help: string; value: string; options: readonly (readonly [string, string])[];
   } = $props();
-  const shown = (v: string) =>
-    name === 'dateFormat' ? DATE_FORMAT_LABEL[v as DateFormat] : v === 'browser' ? 'Browser time' : name === 'defaultCaffeine' ? v[0].toUpperCase() + v.slice(1) : v;
+  const shown = (v: string) => options.find(([o]) => o === v)?.[1] ?? v; // the option's own label (a zone reads "UTC−05:00/−04:00 · New York")
   const action = $derived(`set${name[0].toUpperCase()}${name.slice(1)}`);
   let error = $state<string | null>(null);
   const save: import('$app/forms').SubmitFunction = ({ formData }) => {

@@ -7,7 +7,7 @@ import { getSharedDb, resetSharedDbForTests, setSetting } from '#lib/server/shar
 import { readSigned, signValue } from '#lib/server/signedCookie.ts';
 import { GET } from './+server';
 
-type Oauth = { state: string; verifier: string; intent: string; redirectTo: string; accountId?: number; remember?: boolean };
+type Oauth = { back?: string; state: string; verifier: string; intent: string; redirectTo: string; accountId?: number; remember?: boolean };
 const oauth = (o: Partial<Oauth> = {}): Oauth => ({ state: 'st', verifier: 'ver', intent: 'signin', redirectTo: '/stats', ...o });
 
 let fetchMock: ReturnType<typeof vi.fn>;
@@ -146,6 +146,26 @@ describe('GET /login/discord/callback', () => {
     expect(result).toMatchObject({ location: '/users/ben/account/security?discord=failed' });
     expect(getAccount(getSharedDb(), a.id)!.discordId).toBeNull();
     expect(getAccount(getSharedDb(), b.id)!.discordId).toBeNull();
+  });
+
+  it('a link that started in the wizard ends there; a failure too', async () => {
+    mk('bob', '777');
+    const a = mk('amy');
+    const taken = await run({ cookie: oauth({ intent: 'link', accountId: a.id, back: 'setup' }), locals: { account: a } });
+    expect(taken.result).toMatchObject({ location: '/users/amy/setup?step=signin&discord=taken' });
+    const c = mk('cat');
+    const bad = await run({ cookie: oauth({ intent: 'link', accountId: a.id, back: 'setup' }), locals: { account: c } });
+    expect(bad.result).toMatchObject({ location: '/users/cat/setup?step=signin&discord=failed' });
+  });
+
+  it('a link that started in the wizard lands on its sign-in step when linked; a bogus back is ignored', async () => {
+    const a = mk('amy');
+    expect((await run({ cookie: oauth({ intent: 'link', accountId: a.id, back: 'setup' }), locals: { account: a } })).result)
+      .toMatchObject({ location: '/users/amy/setup?step=signin&discord=linked' });
+    updateAccount(getSharedDb(), a.id, { discordId: null }); // 777 is free again
+    const b = mk('ben');
+    expect((await run({ cookie: oauth({ intent: 'link', accountId: b.id, back: '//evil.com' as never }), locals: { account: b } })).result)
+      .toMatchObject({ location: '/users/ben/account/security?discord=linked' });
   });
 
   it('link without a session goes to /login', async () => {

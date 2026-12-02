@@ -9,6 +9,7 @@ import { withComputedFields } from '#lib/server/urgency.ts';
 import { hiddenCosts, withoutCoffeeCosts } from '#lib/server/costHiding.ts';
 import { requireOwner } from '#lib/server/auth.ts';
 import { handleCoffeeCreate } from '#lib/server/coffeeFormActions.ts';
+import { setupIncomplete } from '#lib/server/setup.ts';
 import { queueFillMissing } from '#lib/server/imageFills.ts';
 
 export const load: PageServerLoad = ({ locals, params }) => {
@@ -28,6 +29,7 @@ export const load: PageServerLoad = ({ locals, params }) => {
     open,
     archive,
     roastLevels,
+    wizard: setupIncomplete(db),
     subscriptions: locals.canEdit ? getSubscriptionOptions(db) : [],
     plans: getSubscriptionOptions(db).map(({ id, label }) => ({ id, label })), // public: the Subscription filter
     roasters: getDistinctFieldValues(db, 'roaster'),

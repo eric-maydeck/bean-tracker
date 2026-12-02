@@ -661,6 +661,38 @@ input:focus-visible {
   color: var(--color-warm);
 }
 
+/* Every sign-up and setup page: one column wide enough for a Basics row on one line, so nothing stretches edge to edge. */
+.wizard {
+  max-width: 48rem;
+}
+.wizard-form {
+  max-width: 20rem; /* a form of text fields: sign-up and the name step share it */
+}
+.wizard .badge {
+  margin: var(--space-2) 0;
+}
+
+/* A block notice (closed sign-up, dead invite, a live status line): warm tint and left bar; -fresh and -urgent recolor it. */
+.notice {
+  max-width: 30rem;
+  padding: var(--space-3) var(--space-4);
+  border-left: 4px solid var(--color-warm);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--color-warm) 15%, transparent);
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.notice-fresh {
+  border-left-color: var(--color-fresh);
+  background: color-mix(in srgb, var(--color-fresh) 15%, transparent);
+}
+
+.notice-urgent {
+  border-left-color: var(--color-urgent);
+  background: color-mix(in srgb, var(--color-urgent) 15%, transparent);
+}
+
 .badge-fresh {
   background: color-mix(in srgb, var(--color-fresh) 20%, transparent);
   color: var(--color-fresh);
@@ -763,6 +795,7 @@ input:focus-visible {
 }
 
 .form-field input:not([type='checkbox']),
+.setting-row .control input:not([type='checkbox']),
 .form-field select,
 .form-field textarea {
   padding: var(--space-2);
@@ -1621,6 +1654,7 @@ table.data-table.coffees-list td.row-form-cell {
   .search-input,
   .inline-input,
   .form-field input:not([type='checkbox']),
+  .setting-row .control input:not([type='checkbox']),
   .form-field select,
   .form-field textarea {
     font-size: 16px;
@@ -3387,3 +3421,9 @@ button .sample-chip {
     border-color: color-mix(in srgb, var(--color-accent) 40%, var(--color-border));
   }
 }
+
+/* Selectable on/off chip: a label around a visually hidden radio or checkbox; accent fill when checked. */
+.toggle-chip { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 4.75rem; box-sizing: border-box; height: var(--h, 44px); padding: 0; border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-surface); font-weight: 400; white-space: nowrap; cursor: pointer; }
+.toggle-chip input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.toggle-chip:has(input:checked) { background: var(--color-accent); color: var(--color-accent-contrast); border-color: var(--color-accent); }
+.toggle-chip:has(input:focus-visible) { outline: 2px solid var(--color-accent); outline-offset: 2px; }

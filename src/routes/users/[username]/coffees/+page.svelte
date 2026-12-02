@@ -59,6 +59,7 @@
   } from '#lib/coffeeViewState.ts';
   import { writeUrlParams, refreshTracked } from '#lib/urlState.ts';
   import { formatBag, formatGrams } from '#lib/grams.ts';
+  import FirstRun from '#lib/components/FirstRun.svelte';
   import { sortDirLabel, sortDirTip } from '#lib/sortDirLabels.ts';
   const home = $derived(page.data.home);
 
@@ -753,7 +754,9 @@
   {/if}
 {/if}
 
-{#if view === 'cards'}
+{#if data.canEdit && !data.backlog.length && !data.open.length && !data.archive.length}
+  <FirstRun {home} wizard={data.wizard} onAdd={openAdd} />
+{:else if view === 'cards'}
   <section class="grid grid-max-3">
     {#each sortedCoffees as coffee (coffee.id)}
       {#if data.canEdit}

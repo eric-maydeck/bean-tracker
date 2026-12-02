@@ -8,12 +8,18 @@ import { load } from './+page.server';
 
 const jar = new Map<string, string>();
 const cookies = { delete: (k: string) => void jar.delete(k) };
-const run = (token: string) => (load as (e: unknown) => { live: boolean; discord: boolean })({ params: { token }, cookies });
+const run = (token: string) => (load as (e: unknown) => { live: boolean; discord: boolean })({ params: { token }, cookies, locals: {} });
 
 beforeEach(() => resetSharedDbForTests());
 afterEach(() => { delete process.env.DISCORD_CLIENT_ID; delete process.env.DISCORD_CLIENT_SECRET; });
 
 describe('invite page load', () => {
+  it('signed in: says so and the invite stays live', () => {
+    const t = createLink(getSharedDb(), { kind: 'invite', role: 'user', createdBy: null });
+    const r = (load as (e: unknown) => unknown)({ params: { token: t }, cookies, locals: { account: { username: 'amy' } } });
+    expect(r).toMatchObject({ alreadySignedUp: 'amy' });
+    expect(run(t).live).toBe(true);
+  });
   it('a bad token is not live', () => expect(run('nope').live).toBe(false));
   it('a live invite is live, and Discord shows only when configured', () => {
     const t = createLink(getSharedDb(), { kind: 'invite', role: 'user', createdBy: null });

@@ -5,7 +5,8 @@ import { getDb, setBrewingZone, setDateFormat, setHouseholdSize } from '#lib/ser
 import { setCostHiding } from '#lib/server/costHiding.ts';
 import { setVisibility } from '#lib/server/visibility.ts';
 import { importBeanConquerorData } from '#lib/server/beanconqueror.ts';
-import { load } from './+page.server';
+import { startSetup, markStep, setupIncomplete } from '#lib/server/setup.ts';
+import { load, actions } from './+page.server';
 
 const acct = () => findByUsername(getSharedDb(), 'ovw') ?? createAccount(getSharedDb(), { username: 'ovw', role: 'owner' });
 const event = (canEdit = true) =>
@@ -79,5 +80,19 @@ describe('account overview load', () => {
       beanOrigins: [], methods: [], grinders: [], brews: []
     });
     expect(tile('bean-conqueror').stat).toEqual(['1 bean to match']);
+  });
+
+  it('dismissSetup is owner only and hides the setup nudge', async () => {
+    acct();
+    startSetup(getDb());
+    await expect(Promise.resolve().then(() => actions.dismissSetup({ locals: { canEdit: false, account: null }, request: new Request('https://x/'), params: { username: 'ovw' } } as never))).rejects.toBeTruthy();
+    expect(setupIncomplete(getDb())).toBe(true);
+    const r = await Promise.resolve().then(() => actions.dismissSetup({ locals: { canEdit: true, account: acct() }, request: new Request('https://x/', { headers: { referer: 'https://beans.example/users/ovw/account/time' } }), params: { username: 'ovw' } } as never)).catch((e) => e);
+    expect(r).toMatchObject({ status: 303, location: '/users/ovw/account/time' });
+    expect(setupIncomplete(getDb())).toBe(false);
+  });
+  it('dismissSetup never redirects off the account pages', async () => {
+    const r = await Promise.resolve().then(() => actions.dismissSetup({ locals: { canEdit: true, account: acct() }, request: new Request('https://x/', { headers: { referer: 'https://evil.example/elsewhere' } }), params: { username: 'ovw' } } as never)).catch((e) => e);
+    expect(r).toMatchObject({ status: 303, location: '/users/ovw/account' });
   });
 });

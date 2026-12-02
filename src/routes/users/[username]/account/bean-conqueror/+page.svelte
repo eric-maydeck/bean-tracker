@@ -2,7 +2,7 @@
   import Stamp from '#lib/components/Stamp.svelte';
   import { enhance } from '$app/forms';
   import CoffeeName from '#lib/components/CoffeeName.svelte';
-  import { labelTip } from '#lib/components/labelTip.ts';
+  import BqZipPicker from '#lib/components/BqZipPicker.svelte';
   import BeanTriage from '../BeanTriage.svelte';
   import SettingCard from '#lib/components/SettingCard.svelte';
   import { showToast } from '#lib/toast.svelte.ts';
@@ -21,9 +21,6 @@
     };
   };
   const s = $derived(data.status);
-  let picked = $state<string | null>(null);
-  let tooBig = $state(false);
-  let submitting = $state(false);
   const summary = $derived(form && 'changes' in form && form.changes ? importSummary(form.changes) : null);
 </script>
 
@@ -37,52 +34,7 @@
 <SettingCard title="Brew data (zip)" id="brew-data">
 <div class="body">
   <p class="text-muted">Last updated: <Stamp iso={data.lastImportedAt} /></p>
-  <form
-    class="bq-upload"
-    method="POST"
-    action="?/importBeanConqueror"
-    enctype="multipart/form-data"
-    use:enhance={() => {
-      submitting = true;
-      return async ({ result, update }) => {
-        await update({ navigate: false });
-        submitting = false;
-        // update() resets the form (and its file input) only on success; after an error the file is still there to retry.
-        if (result.type === 'success') picked = null;
-      };
-    }}
-  >
-    <div class="bq-pick">
-      <label class="button button-secondary bq-choose">
-        Choose export
-        <!-- The server drops bodies over 20 MB (BODY_SIZE_LIMIT) with a bare error: stop them here.
-             Must match MAX_UPLOAD_BYTES in src/lib/server/beanConquerorJson.ts. -->
-        <input
-          class="sr-only"
-          type="file"
-          name="file"
-          accept=".zip"
-          required
-          onchange={(e) => {
-            const input = e.currentTarget;
-            const f = input.files?.[0] ?? null;
-            const big = (f?.size ?? 0) > 20 * 1024 * 1024;
-            input.setCustomValidity(big ? 'Over 20 MB: upload Beanconqueror.zip (the regular export, not the one with photos)' : '');
-            picked = f && !big ? f.name : null;
-            tooBig = big;
-          }}
-        />
-      </label>
-      <span class="bq-file" class:text-muted={!picked} use:labelTip={picked ?? undefined}>{picked ?? 'No file chosen'}</span>
-    </div>
-    <button class="button bq-go" type="submit" disabled={!picked || submitting}>
-      <span class:bq-hide={submitting}>Import</span>
-      <span class="bq-busy" class:bq-hide={!submitting} aria-hidden={!submitting}>Importing…</span>
-    </button>
-  </form>
-  {#if tooBig}
-    <p class="badge badge-urgent">Over 20 MB: upload Beanconqueror.zip (the regular export, not the one with photos)</p>
-  {/if}
+  <BqZipPicker action="?/importBeanConqueror" />
   {#if form && 'importError' in form && form.importError}
     <p class="badge badge-urgent"><CoffeeName text={form.importError} /></p>
   {:else if summary}
@@ -185,7 +137,7 @@
   <ol>
     <li>In Bean Conqueror, open Settings → Visualizer.</li>
     <li>Choose a custom server and enter the URL <code>{data.uploadUrl}</code>.</li>
-    <li>Username: <code>{data.username}</code>. Password: your upload key (below).</li>
+    <li><strong>Username:</strong> <code>{data.username}</code><br /><strong>Password:</strong> your upload key (below)</li>
     <li>Turn on "Upload each brewing automatically".</li>
     <li>Tap "Upload all brews" once to send your past brews.</li>
   </ol>
@@ -214,14 +166,6 @@
   .warn-row { padding: var(--space-3) 0; border-bottom: 1px solid var(--color-border); overflow-wrap: anywhere; }
   .warn-row:last-child { border-bottom: 0; }
   .warn-what { color: var(--color-urgent); font-weight: 600; }
-  .bq-upload { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--space-2) var(--space-4); }
-  .bq-pick { display: flex; flex: 1; align-items: center; gap: var(--space-1) var(--space-3); min-width: 0; }
-  .bq-choose, .bq-go { position: relative; min-height: 44px; margin: 0; display: inline-flex; align-items: center; justify-content: center; }
-  .bq-choose:focus-within { outline: 2px solid var(--color-accent); outline-offset: 2px; }
-  .bq-file { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .bq-go { display: inline-grid; padding-inline: var(--space-5, 1.5rem); }
-  .bq-go > span { grid-area: 1 / 1; }
-  .bq-hide { visibility: hidden; }
   .bq-result { margin-top: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius); background: color-mix(in srgb, var(--color-accent) 10%, var(--color-surface)); }
   .bq-nothing { margin: 0; }
   .bq-nothing ~ ul { margin-top: var(--space-2); }
@@ -229,9 +173,4 @@
   .bq-result ul { margin: 0; padding-left: 1.2em; }
   .bq-links { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-3) 0 0; }
   .bq-links .button { margin: 0; min-height: 44px; display: inline-flex; align-items: center; }
-  @media (max-width: 600px) {
-    .bq-upload { flex-direction: column; align-items: stretch; }
-    .bq-pick { flex-direction: column; align-items: stretch; }
-    .bq-file { text-align: center; white-space: normal; overflow-wrap: anywhere; }
-  }
 </style>

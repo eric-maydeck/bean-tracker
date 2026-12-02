@@ -2,16 +2,17 @@
   import { enhance } from '$app/forms';
   import SettingCard from '#lib/components/SettingCard.svelte';
   import SettingRow from '#lib/components/SettingRow.svelte';
+  import VisibilityControls from '#lib/components/VisibilityControls.svelte';
   import Switch from '#lib/components/Switch.svelte';
   import { page } from '$app/state';
   import { showToast } from '#lib/toast.svelte.ts';
   import { formatInstant } from '#lib/localDate.ts';
   let { data, form } = $props();
-  // Private disables the section switches but keeps them checked (and posts them via hidden inputs), so Public restores them.
-  const VIS_SECTIONS = [['coffees', 'Coffees and backlog'], ['stats', 'Stats'], ['recaps', 'Recaps'], ['recipes', 'Recipes'], ['water', 'Water'], ['gear', 'Gear'], ['pick', 'Pick for me']] as const;
-  let isPublic = $state(data.visibility === 'public');
-  let checked = $state<Record<string, boolean>>(Object.fromEntries(VIS_SECTIONS.map(([k]) => [k, data.publicSections.includes(k)])));
-  const visDirty = $derived(isPublic !== (data.visibility === 'public') || VIS_SECTIONS.some(([k]) => checked[k] !== data.publicSections.includes(k)));
+  // The wizard's visibility chips: Private keeps the ticked sections (posted as hidden fields), so Public restores them.
+  let visibility = $state<'public' | 'private'>(data.visibility === 'public' ? 'public' : 'private');
+  let sections = $state([...data.publicSections]);
+  const visValid = $derived(visibility === 'private' || sections.length > 0);
+  const visDirty = $derived(visibility !== data.visibility || sections.length !== data.publicSections.length || sections.some((k) => !data.publicSections.includes(k)));
   let costs = $state({ ...data.costs });
   const costsDirty = $derived(costs.all !== data.costs.all || costs.backlog !== data.costs.backlog || costs.stats !== data.costs.stats);
   const HELP_OPTIONS = [['1h', '1 hour'], ['24h', '24 hours'], ['7d', '7 days'], ['always', 'Always']] as const;
@@ -38,21 +39,9 @@
 <p class="lead">Who can open your page. Signed in as you, you always see everything.</p>
 
 <form method="POST" action="?/visibility" use:enhance={save('Privacy saved.')}>
-  <input type="hidden" name="visibility" value={isPublic ? 'public' : 'private'} />
-  <SettingCard title="Visitors" id="visibility">
-    <SettingRow label="Public page" help="Visitors can open the sections switched on below. Off hides all of them.">
-      <Switch name="public" bind:checked={isPublic} label="Public page" />
-    </SettingRow>
-    {#each VIS_SECTIONS as [key, label] (key)}
-      <SettingRow {label} child disabled={!isPublic}>
-        <Switch name="section-{key}" bind:checked={checked[key]} disabled={!isPublic} {label} />
-      </SettingRow>
-      {#if checked[key]}<input type="hidden" name="section" value={key} />{/if}
-    {/each}
-  </SettingCard>
-  <p class="text-muted">Coffee names from hidden sections still show elsewhere, without links.</p>
+  <VisibilityControls bind:visibility bind:sections />
   {#if form && 'visError' in form && form.visError}<p class="badge badge-urgent" role="alert">{form.visError}</p>{/if}
-  <div class="form-actions"><button class="button button-solid button-success" type="submit" disabled={!visDirty}>Save</button></div>
+  <div class="form-actions"><button class="button button-solid button-success" type="submit" disabled={!visDirty || !visValid}>Save</button></div>
 </form>
 
 <form method="POST" action="?/costs" use:enhance={save('Costs saved.')}>

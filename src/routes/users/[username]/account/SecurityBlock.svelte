@@ -2,6 +2,7 @@
   import { page } from '$app/state';
   import { enhance } from '$app/forms';
   import Stamp from '#lib/components/Stamp.svelte';
+  import PasswordMatch from '#lib/components/PasswordMatch.svelte';
   import SettingCard from '#lib/components/SettingCard.svelte';
   import SettingRow from '#lib/components/SettingRow.svelte';
   const home = $derived(page.data.home);
@@ -16,6 +17,8 @@
     linked: 'Discord linked.', taken: 'That Discord account already belongs to another account.', failed: 'Linking Discord failed. Try again.', reauth: 'For your security, sign in again to do this.'
   };
   let editing = $state(false);
+  let pw = $state('');
+  let pw2 = $state('');
   // The site's destructive-action confirm is the native dialog (as for Delete on coffees).
   const ask = (message: string) => ({ cancel }: { cancel: () => void }) => { if (!confirm(message)) cancel(); };
 </script>
@@ -28,13 +31,13 @@
 
 <SettingCard title="Password" id="password">
   {#if !s.hasPassword || editing}
-    <form method="POST" action="?/setPassword" use:enhance={() => async ({ result, update }) => { await update(); if (result.type === 'success') editing = false; }} class="sec-form">
+    <form method="POST" action="?/setPassword" use:enhance={() => async ({ result, update }) => { await update(); if (result.type === 'success') { editing = false; pw = ''; pw2 = ''; } }} class="sec-form">
       <input type="text" name="username" value={s.username} autocomplete="username" hidden />
       {#if s.hasPassword}
         <div class="form-field"><label for="sec-current">Current password</label><input id="sec-current" name="current" type="password" autocomplete="current-password" required /></div>
       {/if}
-      <div class="form-field"><label for="sec-new">New password (12 characters or more)</label><input id="sec-new" name="password" type="password" autocomplete="new-password" minlength="12" required /></div>
-      <div class="form-field"><label for="sec-confirm">New password again</label><input id="sec-confirm" name="confirm" type="password" autocomplete="new-password" minlength="12" required /></div>
+      <div class="form-field"><label for="sec-new">New password (12 characters or more)</label><input id="sec-new" name="password" type="password" autocomplete="new-password" minlength="12" required bind:value={pw} /></div>
+      <div class="form-field"><label for="sec-confirm">New password again</label><input id="sec-confirm" name="confirm" type="password" autocomplete="new-password" minlength="12" required bind:value={pw2} /><PasswordMatch a={pw} b={pw2} /></div>
       <div class="action-buttons">
         <button class="button" type="submit">{s.hasPassword ? 'Change password' : 'Set password'}</button>
         {#if s.hasPassword}<button class="button button-secondary" type="button" onclick={() => (editing = false)}>Cancel</button>{/if}

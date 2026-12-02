@@ -22,6 +22,7 @@ describe('accountRoute', () => {
     expect(sectionOf('/img/coffees/a.webp')).toBe('public');
     expect(sectionOf('/')).toBe('public');
     expect(sectionOf('/water')).toBe('water');
+    expect(sectionOf('/setup')).toBe('owner-only');
     expect(sectionOf('/mystery')).toBe('owner-only');
   });
   it('basicUsername', () => {

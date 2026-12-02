@@ -1,4 +1,6 @@
-import type { PageServerLoad } from './$types';
+import { redirect } from '@sveltejs/kit';
+import type { Actions, PageServerLoad } from './$types';
+import { requireOwner } from '#lib/server/auth.ts';
 import { requireAccountPage } from '#lib/server/accountPage.ts';
 import { getDb, getBrewingZone, getDateFormat, getHouseholdSize, lastImportedAt } from '#lib/server/db.ts';
 import { getAccount, accountCreatedAt } from '#lib/server/accounts.ts';
@@ -12,6 +14,7 @@ import { countUnmatchedBeanConquerorBeans } from '#lib/server/beanconqueror.ts';
 import { localToday } from '#lib/server/localToday.ts';
 import { localStamp, formatDay } from '#lib/localDate.ts';
 import { ACCOUNT_PAGES } from '#lib/nav.ts';
+import { dismissSetup } from '#lib/server/setup.ts';
 
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -56,4 +59,16 @@ export const load: PageServerLoad = ({ locals, url, params }) => {
     }
   };
   return { tiles: ACCOUNT_PAGES.map((p) => ({ slug: p.slug, ...tile[p.slug] })) };
+};
+
+export const actions: Actions = {
+  // Posted from any account page; without JS, go back to the page it came from (an account page of this account only).
+  dismissSetup: ({ locals, request, params }) => {
+    requireOwner(locals);
+    dismissSetup(getDb());
+    const back = new URL(request.headers.get('referer') ?? 'http://x/').pathname;
+    const home = `/users/${params.username}/account`;
+    if (back === home || back.startsWith(`${home}/`)) redirect(303, back);
+    redirect(303, home);
+  }
 };
