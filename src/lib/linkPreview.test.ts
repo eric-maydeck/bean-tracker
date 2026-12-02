@@ -250,3 +250,15 @@ describe('gear previews', () => {
     expect(gearPreview({ ...grinder, rating: null }).card?.label).toMatch(/^Grinder · 12 brews/);
   });
 });
+
+describe('gear previews, espresso kinds', () => {
+  it('a brewer card typed espresso lists its Type and Pump', () => {
+    const p = gearPreview({ kind: 'dripper', name: 'Gaggia', rating: null, brews: 3, grams: 54, values: { brewType: 'Espresso', machineType: 'Single boiler', pump: 'Vibration' }, adjustableSpeed: false, image: null }, 'Machine');
+    expect(p.description).toContain('Type: Single boiler');
+    expect(p.description).toContain('Pump: Vibration');
+    expect(p.description.split('\n')[0]).toBe('Machine');
+  });
+  it('a basket card gets its specs', () => {
+    expect(gearPreview({ kind: 'basket', name: 'VST', rating: null, brews: 1, grams: 18, values: { dose: 18, diameter: 58 }, adjustableSpeed: false, image: null }).description).toContain('Dose: 18g');
+  });
+});

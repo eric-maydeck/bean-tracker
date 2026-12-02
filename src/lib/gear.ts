@@ -91,8 +91,8 @@ const BREW_TAIL: readonly GearField[] = [
 const MACHINE_FIELDS: readonly GearField[] = [
   sel('machineType', 'Type', ['Thermoblock', 'Single boiler', 'Heat exchanger', 'Dual boiler', 'Spring lever', 'Manual lever', 'Steam', 'Super-automatic'], 'How it heats the water: thermoblock (heats on demand), a boiler (single, dual, heat exchanger), a lever, steam, or a super-automatic that grinds and brews itself.'),
   sel('pump', 'Pump', ['Vibration', 'Rotary', 'Gear', 'None'], 'What pushes the water through the puck. Vibration is the cheapest and loudest, rotary is quieter and steadier; none for a lever or steam machine.'),
-  { ...num('groupSize', 'Group size', 'mm', 40, 70, ['group size', 'group head size', 'portafilter size']), options: ['58', '54', '53', '51', '49'] },
-  num('boilerSize', 'Boiler size', 'mL', 0, 5000, ['boiler size', 'boiler capacity']),
+  { ...num('groupSize', 'Group size', 'mm', 40, 70, ['group size', 'group head size', 'group head', 'portafilter size']), options: ['58', '54', '53', '51', '49'] },
+  num('boilerSize', 'Boiler size', 'mL', 0, 5000, ['boiler size', 'boiler capacity', 'boiler', 'boiler volume']),
   sel('pid', 'PID', YES_NO, 'A controller that holds the boiler temperature steady.'),
   sel('pressureProfiling', 'Pressure profiling', YES_NO, 'Whether you can change the brew pressure during a shot.'),
   sel('flowControl', 'Flow control', YES_NO, 'Whether you can change the water flow during a shot, e.g. with a paddle or valve.'),
@@ -107,7 +107,7 @@ export const KIND_FIELDS: Record<GearKind, readonly GearField[]> = {
   // Every brew type's fields, so parseGearValues keeps a value whichever type the brewer is now; fieldsFor shows one set.
   dripper: unionByKey(POUR_FIELDS, MACHINE_FIELDS, SOUP_FIELDS),
   basket: [
-    num('dose', 'Dose', 'g', 1, 40, ['dose', 'capacity']), DIAMETER,
+    num('dose', 'Dose', 'g', 1, 40, ['dose', 'capacity', 'basket size', 'basket capacity']), DIAMETER,
     sel('style', 'Style', ['Ridged', 'Ridgeless']), sel('walls', 'Walls', ['Straight', 'Tapered'], 'Straight walls hold the same width top to bottom; tapered walls narrow toward the base.'),
     sel('pressurized', 'Pressurized (dual wall)', YES_NO, 'A dual-wall basket has a tiny outlet hole that builds pressure for you, so it forgives grind and tamp.'), text('holePattern', 'Hole pattern')
   ],
