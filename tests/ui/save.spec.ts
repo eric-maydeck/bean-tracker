@@ -660,6 +660,10 @@ test('privacy costs and help: save, toast, reload', { tag: '@account' }, async (
     const db = new DatabaseSync(uiSharedDbPath('main'), { timeout: 5000 });
     db.prepare(`UPDATE accounts SET help_until = NULL WHERE username = 'tester'`).run();
     db.close();
+    // Later tests expect costs shown: leave the switches off.
+    const adb = new DatabaseSync(uiDbPath('main'), { timeout: 5000 });
+    adb.prepare(`DELETE FROM app_meta WHERE key IN ('hide_costs', 'hide_costs_backlog', 'hide_costs_stats')`).run();
+    adb.close();
   }
 });
 

@@ -1764,23 +1764,26 @@
     .fit.n8 .stat-item {
       --c: 2;
     }
-    /* Spending: 3 across like Consumption's tiles (2 across made 229px squares on a phone); the last two share a row. */
-    .fit.spending .stat-item {
+    /* Spending: 3 across like Consumption's tiles (2 across made 229px squares on a phone); the last two share a row.
+       Any seven (Averages while costs are hidden) does the same: 4 across left "Calibrated ratings" wrapping in its tile. */
+    .fit.spending .stat-item,
+    .fit.n7 .stat-item {
       --c: 3;
     }
     .fit.n8.spending .stat-item:nth-last-child(-n + 2),
-    .fit.n7.spending .stat-item:nth-last-child(-n + 4) {
+    .fit.n7 .stat-item:nth-last-child(-n + 4) {
       --q: 2;
     }
   }
   @container (max-width: 380px) {
     .fit.spending .stat-item,
-    .fit.n7.spending .stat-item:nth-last-child(-n + 4) {
+    .fit.n7 .stat-item,
+    .fit.n7 .stat-item:nth-last-child(-n + 4) {
       --c: 2;
       --q: 2;
     }
     /* Seven tiles in two columns: the last one is alone on its row, content still one tile wide. */
-    .fit.n7.spending .stat-item:last-child {
+    .fit.n7 .stat-item:last-child {
       --q: 1;
     }
   }
