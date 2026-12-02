@@ -518,7 +518,7 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-1);
+    gap: var(--space-1) 0;
     margin-bottom: var(--space-3);
     min-height: 2.25rem;
   }
@@ -531,14 +531,9 @@
   .board-head :global(.form-field) {
     margin: 0;
   }
+  /* "Brewing device" plus the List / Over time tools must fit one row on the narrowest card (360 px phone, or a 3-up landscape card). */
   .board-head :global(h2) {
     white-space: nowrap;
-  }
-  /* "Brewing device" plus the List / Over time tools must fit one row on the narrowest card (360 px phone, or a 3-up landscape card). */
-  .board-head {
-    column-gap: 0;
-  }
-  .board-head :global(h2) {
     font-size: 0.95rem;
   }
   .board-head :global(.tab-group) {
