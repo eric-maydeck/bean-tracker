@@ -8,13 +8,13 @@ covers:
 
 # Run the site as an admin
 
-Owners and admins see **Admin** in the menu. Everyone else gets a not-found page. You can act only on accounts whose role is below yours: the owner manages admins and users, an admin manages users. Other admins and the owner are listed but not linked. Every action is written to the log.
+Owners and admins see **Admin** in the menu. Everyone else gets a not-found page. You can change only accounts whose role is below yours: the owner manages admins and users, an admin manages users. You can open any account's page to look at it. For an account you can't change (another admin, the owner, or your own page as an admin) the page is read-only and says so at the top. The owner's own page is the one exception: it offers Download, Remove authenticator, Unlink Discord, Import, Visibility and Limits, but not Role, Disable or Delete. Every action is written to the log.
 
 The Admin page has three tabs: **Accounts**, **Site** and **Log**.
 
 ## Find an account
 
-The **Accounts** tab lists each account with its role, status (Active, Disabled or Deleted), sign-in methods, size against its limit and when it was last active. Press a username to open that account's page. Deleted accounts sit below in their own **Deleted** group, with the date they will be erased.
+The **Accounts** tab lists each account with its role, status (Active, Disabled or Deleted), sign-in methods, size against its limit and when it was last active. Press any username, yours included, to open that account's page. Deleted accounts sit below in their own **Deleted** group, with the date they will be erased.
 
 ## Invite someone
 
@@ -26,7 +26,15 @@ The **Accounts** tab lists each account with its role, status (Active, Disabled 
 
 ## Change who can sign up
 
-On the **Site** tab, **Sign-up mode** is **Invite only**, **Open** or **Discord server** (which also asks for the **Discord server id**). Press **Save**.
+On the **Site** tab, **Sign-up mode** is **Invite only**, **Open** or **Discord server**. Changes are staged: a bar with **Revert** and **Save changes** appears, and nothing is written until you press **Save changes**.
+
+To use **Discord server**:
+
+1. In Discord, turn on Developer Mode (User settings, Advanced).
+2. Right-click the server and choose **Copy Server ID**.
+3. Paste it into **Discord server id** and press **Save changes**.
+
+People who sign in with Discord and are in that server can then create an account without an invite.
 
 ## Held usernames
 
@@ -41,12 +49,14 @@ Links to **Trusted sites** open straight away on other people's pages. Any other
 Open the person's page from the **Accounts** tab. The page has these sections.
 
 - **Help:** whether the person has let admins help, and until when. They turn it on in their privacy settings.
-- **Access:** the role (owner only), **Disable** or **Enable**, and **Delete**.
+- **Access:** the role (owner only), **Disable** or **Enable**, and **Delete**. Hidden on your own page as the owner.
 - **Sign-in:** **Make a reset link** (works for 24 hours, shown once), **Remove authenticator** and **Unlink Discord**. The person links Discord again from their security settings.
-- **Data:** **Download** the account as a zip, or **Import** a Bean Conqueror export (`Beanconqueror.zip`).
-- **Visibility:** make the page public or private and pick its sections, then **Save visibility**.
-- **Limits:** the size limit in MB and the **Searches a month** allowance. Press **Save**.
-- **Activity:** the log entries for this account.
+- **Data:** **Download** the account as a zip. **Brew data (zip)** imports a Bean Conqueror export (`Beanconqueror.zip`) the same way the person's own page does.
+- **Visibility:** make the page public or private and pick its sections.
+- **Limits:** the size limit in MB and the **Searches a month** allowance.
+- **Activity:** the log entries for this account, with an **Export** button.
+
+Role, Visibility and Limits are staged together: change any of them and a bar with **Revert** and **Save changes** appears. One press of **Save changes** writes them all, and each changed value gets its own log entry. Leaving the page with unsaved changes asks first. The other buttons act at once.
 
 ### Disable or enable an account
 
@@ -69,7 +79,7 @@ Each account can hold 250 MB by default. When an account is over the limit, impo
 
 ## Read the log
 
-The **Log** tab lists the newest actions first: when, who, the action, the account and a detail. Press **Older** for more.
+The **Log** tab lists the newest actions first: when, who, the action, the account and a detail. Press **Older** for more. An entry with no detail shows a dash. **Export** downloads the whole log as a CSV file (when, actor, account, action and detail); an account's page has the same button for just that account. Each export is logged.
 
 ## The command line
 

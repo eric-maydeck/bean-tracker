@@ -6,6 +6,8 @@
   import { AUDIT_ACTION as ACTION, auditDetailText as detailText } from '#lib/adminLabels.ts';
   import { formatInstant } from '#lib/localDate.ts';
   import { showToast } from '#lib/toast.svelte.ts';
+  import SaveBar from './SaveBar.svelte';
+  import './admin.css';
   let { data, form } = $props();
 
   const TAB_LABEL: Record<AdminTab, string> = { accounts: 'Accounts', site: 'Site', log: 'Log' };
@@ -19,7 +21,12 @@
   const copy = async (text: string) => { await navigator.clipboard.writeText(text); showToast('Invite link copied.'); };
 
   const err = $derived(form && 'siteError' in form ? (form.siteError as string) : null);
+  // Sign-up mode and server id are staged: nothing is written until "Save changes".
   let mode = $state(data.tab === 'site' ? data.mode : 'invite');
+  let guild = $state(data.tab === 'site' ? data.guildId : '');
+  const signupDirty = $derived(data.tab === 'site' && (mode !== data.mode || (mode === 'discord_server' && guild !== data.guildId)));
+  const signupValid = $derived(mode !== 'discord_server' || guild.trim() !== '');
+  const revertSignup = () => { if (data.tab === 'site') { mode = data.mode; guild = data.guildId; } };
   const live = $derived(data.accounts?.filter((a) => a.status !== 'deleted') ?? []);
   const deleted = $derived(data.accounts?.filter((a) => a.status === 'deleted') ?? []);
 </script>
@@ -29,6 +36,8 @@
 </svelte:head>
 
 <h1>Admin</h1>
+
+<div class="admin">
 
 <div class="tab-group" role="group" aria-label="Admin sections">
   {#each ADMIN_TABS as t (t)}
@@ -41,7 +50,7 @@
     {@const roleText = a.role === 'owner' ? 'Owner' : a.role === 'admin' ? 'Admin' : 'User'}
     {@const signInText = a.signIn.map((m) => METHOD[m]).join(', ') || 'None'}
     <tr>
-      <td>{#if a.canManage}<a href="/admin/users/{a.username}">{a.username}</a>{:else}{a.username}{/if}<span class="sub">{roleText} · {signInText}</span></td>
+      <td><a href="/admin/users/{a.username}">{a.username}</a><span class="sub">{roleText} · {signInText}</span></td>
       <td class="wide">{roleText}</td>
       <td>{STATUS[a.status]}</td>
       <td class="wide">{signInText}</td>
@@ -102,7 +111,7 @@
   {:else}<p class="muted">No pending invites.</p>{/if}
 
   <h2 class="section-heading">Sign-up</h2>
-  <form method="POST" action="?/signupMode" use:enhance class="inline-form">
+  <form id="signup-form" method="POST" action="?/signupMode" use:enhance class="inline-form">
     <div class="form-field">
       <label for="mode">Sign-up mode</label>
       <select id="mode" name="mode" class="ctl-select" bind:value={mode}>
@@ -114,11 +123,14 @@
     {#if mode === 'discord_server'}
       <div class="form-field">
         <label for="guild">Discord server id</label>
-        <input id="guild" name="guild" value={data.guildId} autocomplete="off" required />
+        <input id="guild" name="guild" bind:value={guild} autocomplete="off" required />
       </div>
     {/if}
-    <button class="button" type="submit">Save</button>
   </form>
+  {#if mode === 'discord_server'}
+    <p class="text-muted help">In Discord, turn on Developer Mode (User settings, Advanced), then right-click the server and choose Copy Server ID. People who sign in with Discord and are in that server can create an account.</p>
+  {/if}
+  <SaveBar dirty={signupDirty} valid={signupValid} form="signup-form" onrevert={revertSignup} />
   {#if form && 'modeSaved' in form}<p class="muted" role="status">Sign-up mode saved.</p>{/if}
 
   <h2 class="section-heading">Held usernames</h2>
@@ -168,6 +180,7 @@
   {/if}
 {:else}
   <h2 class="section-heading">Log</h2>
+  <p><a class="button button-secondary export" href="/admin/log.csv" data-sveltekit-reload download>Export</a></p>
   {#if data.audit.length}
     <div class="table-scroll">
       <table class="data-table">
@@ -179,7 +192,7 @@
               <td>{e.actorName ?? (e.actorId === null ? 'The system' : `Deleted account #${e.actorId}`)}</td>
               <td>{ACTION[e.action] ?? e.action}</td>
               <td>{e.accountName ?? (e.accountId === null ? '' : `Deleted account #${e.accountId}`)}</td>
-              <td>{detailText(e.detail)}</td>
+              <td>{detailText(e.detail) || '—'}</td>
             </tr>
           {/each}
         </tbody>
@@ -188,6 +201,7 @@
     {#if data.olderBefore !== null}<p><a class="button button-secondary" href="?tab=log&before={data.olderBefore}">Older</a></p>{/if}
   {:else}<p class="muted">Nothing logged yet.</p>{/if}
 {/if}
+</div>
 
 <style>
   /* Phone: Role and Sign-in move under the username so the table fits without sideways scroll. */
@@ -200,6 +214,8 @@
     .sub { display: block; }
   }
   .muted { color: var(--color-text-muted); }
+  .help { max-width: 40rem; margin-top: var(--space-2); }
+  .export { margin: 0; min-height: 2.75rem; display: inline-flex; align-items: center; }
   .inline-form { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2) var(--space-4); }
   .inline-form :global(.form-field) { margin-bottom: 0; }
   .invite-url { overflow-wrap: anywhere; }
