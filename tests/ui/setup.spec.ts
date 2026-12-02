@@ -17,6 +17,7 @@ async function signInAsWizard(page: Page, NAME: string) {
     shared.close();
   }
   await page.goto('/login');
+  await page.getByText('Use a username and password').click();
   await page.locator('#username').fill(NAME);
   await page.locator('#password').fill('test');
   await page.locator('#password').press('Enter');
