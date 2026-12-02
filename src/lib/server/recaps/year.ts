@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { ESPRESSO_TOOL_KINDS } from '#lib/gear.ts';
+import { isEspressoTool } from '#lib/gear.ts';
 import type { DatabaseSync } from 'node:sqlite';
 import { getHouseholdSize } from '#lib/server/db.ts';
 import { getGearDetails } from '#lib/server/gearDetails.ts';
@@ -38,7 +38,7 @@ export function loadYear(db: DatabaseSync, year: number, today: string, preview:
     prevBrews: everyBrew.filter((b) => b.localDate.startsWith(`${year - 1}-`)),
     pours: loadPourFacts(db, everyBrew),
     // Accessories and espresso tools stay out of the recap, like the Stats gear panel (#188 handles recaps).
-    trophies: trophyCase(everyBrew, gearArchive(db), today, { period, ratings: 'current', scored }, withoutGearCosts(getGearDetails(db), noCost)).filter((t) => t.kind !== 'accessory' && !(ESPRESSO_TOOL_KINDS as readonly string[]).includes(t.kind)),
+    trophies: trophyCase(everyBrew, gearArchive(db), today, { period, ratings: 'current', scored }, withoutGearCosts(getGearDetails(db), noCost)).filter((t) => t.kind !== 'accessory' && !isEspressoTool(t.kind)),
     size: getHouseholdSize(db), db
   };
 }

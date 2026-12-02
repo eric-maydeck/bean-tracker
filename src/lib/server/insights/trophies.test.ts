@@ -199,10 +199,13 @@ describe('espresso tools', () => {
     expect(cards.map((c) => c.key)).toEqual(['dripper-linea', 'basket-vst-18g', 'tamper-pullman', 'puckpaper-paper-a', 'puckpaper-paper-b']);
     expect(cards.find((c) => c.key === 'puckpaper-paper-b')).toMatchObject({ brews: 2, tool: true, favorite: { name: 'Linea', brews: 2 } });
     expect(cards.find((c) => c.key === 'dripper-linea')!.favorite).toEqual({ name: 'VST 18g', brews: 2 });
+    expect(cards.find((c) => c.key === 'dripper-linea')!.favoriteKind).toBe('basket');
+    expect(cards.find((c) => c.key === 'basket-vst-18g')!.favoriteKind).toBe('dripper');
   });
   it('a machine with no basket brews falls back to its filter', () => {
     const c = trophyCase([brew({ dripper: 'Batch', brewerType: 'batch', filter: 'Cone' })], none, T).find((t) => t.key === 'dripper-batch')!;
     expect(c.favorite).toEqual({ name: 'Cone', brews: 1 });
+    expect(c.favoriteKind).toBe('filter');
   });
   it('kindOptions: every tool kind for an espresso-used name, else filter/accessory; none for non-tools', () => {
     const a = { ...none, tools: new Set(['VST 18g', 'Abaca']), espressoTools: new Set(['VST 18g']) };

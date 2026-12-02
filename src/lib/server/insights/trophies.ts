@@ -1,12 +1,12 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { ESPRESSO_TOOL_KINDS, GEAR_KINDS, TOOL_KINDS, topSpecs, type GearKind, type GearValues, type ToolKind } from '#lib/gear.ts';
+import { GEAR_KINDS, isEspressoTool, TOOL_KINDS, topSpecs, type GearKind, type GearValues, type ToolKind } from '#lib/gear.ts';
 import { backdrop } from '#lib/imageBackdrop.ts';
 import { wallToInstant } from '#lib/localDate.ts';
 import type { GearDetail } from '#lib/server/gearDetails.ts';
 import { pooled, type Sample } from '#lib/sample.ts';
 import { gearSlugs } from '#lib/slugify.ts';
 import { brewerType, type BrewFact } from './facts';
-import { guessedTools, loadBrewTypeOverrides, loadToolKinds, readGear, splitTools } from '../brewGear';
+import { guessedTools, loadBrewTypeOverrides, loadToolKinds, methodGroup, readGear, splitTools } from '../brewGear';
 import { brewGroup, type BrewerType } from '#lib/insightsUrl.ts';
 import { countsForRating } from './ratings';
 import { daysBetween, inPeriod, type Period } from './time';
@@ -42,8 +42,7 @@ export function gearArchive(db: DatabaseSync): GearArchive {
   const espressoMethods = new Set<string>();
   for (const r of db.prepare(`SELECT m.id, m.name, m.preparation_style AS style, m.preparation_tools AS tools, m.bc_archived AS a, m.bc_created_at AS c, (SELECT group_concat(t.name, char(31)) FROM beanconqueror_method_tools t WHERE t.method_id = m.id) AS mtools FROM beanconqueror_methods m`).all() as { id: string; name: string; style: string | null; tools: string | null; a: number; c: string | null; mtools: string | null }[]) {
     const mtools = splitTools(r.mtools);
-    const { dripper: d0 } = readGear(r.name, mtools, [], kinds, r.tools);
-    const group = brewGroup(brewerType(r.style, overrides.get(r.name?.trim() ?? '') ?? (d0 ? overrides.get(d0) : null)));
+    const group = methodGroup(r.style, r.name, r.tools, overrides);
     if (group !== 'filter') espressoMethods.add(r.id);
     const { dripper, filter } = readGear(r.name, mtools, [], kinds, r.tools, group);
     note('dripper', dripper, !!r.a, r.c);
@@ -66,6 +65,7 @@ export interface Trophy {
   key: string; kind: GearKind; name: string; brews: number; grams: number;
   rating: number | null; best: number | null; sample: Sample; bags: number; days: number;
   firstUsed: string; lastUsed: string; favorite: { name: string; brews: number } | null;
+  favoriteKind: 'basket' | 'filter' | 'dripper' | null; // what the favorite is: a dripper's basket or filter, else its dripper
   archived: boolean; retired: boolean; adjustableSpeed: boolean; // grinders only
   tool: boolean; // a Bean Conqueror tool (any TOOL_KINDS card): its Kind can be switched
   brewType: BrewerType | null; // dripper cards: the last brew's type (what the brewer word reads); null for other kinds
@@ -123,7 +123,6 @@ export function trophyCase(brews: readonly BrewFact[], archive: GearArchive, tod
     if (kind !== 'dripper') return one(b.dripper);
     return machine(b) && !useFilter ? b.tools?.basket ?? [] : one(b.filter);
   };
-  const isEspresso = (k: GearKind) => (ESPRESSO_TOOL_KINDS as readonly string[]).includes(k);
   const out = [...groups.values()].filter((g) => g.xs.length).map(({ kind, name, all, xs }): Trophy => {
     const ratedXs = xs.filter((b) => ratingOf(b) !== null);
     const dates = xs.map((b) => b.localDate).sort();
@@ -154,10 +153,11 @@ export function trophyCase(brews: readonly BrewFact[], archive: GearArchive, tod
       bags: new Set(xs.map((b) => b.coffeeId).filter((c) => c != null)).size,
       days: new Set(dates).size, firstUsed: life[0], lastUsed,
       favorite: fav ? { name: fav[0], brews: fav[1] } : null,
+      favoriteKind: !fav ? null : kind !== 'dripper' ? 'dripper' : useFilter ? 'filter' : 'basket',
       values: det?.values ?? {}, imageUrl: det?.imageUrl ?? null, image: src ? { src, fill: backdrop(det!.imageFill) } : null,
       added: [archive.added?.get(`${kind}\0${name}`), firstBrew].filter((d): d is string => !!d).map(wallToInstant).sort()[0], updatedAt: det?.updatedAt ?? null,
       archived, tool, brewType: kind === 'dripper' ? all.at(-1)!.brewerType : null, guessed: tool && !!archive.guessed?.has(name),
-      kindOptions: !tool ? [] : archive.espressoTools?.has(name) || isEspresso(kind) || all.some((b) => brewGroup(b.brewerType) !== 'filter') ? [...TOOL_KINDS] : ['filter', 'accessory'], adjustableSpeed: kind === 'grinder' && !!archive.adjustable?.has(name), retired: archived || daysBetween(lastUsed, today) > RETIRED_AFTER_DAYS
+      kindOptions: !tool ? [] : archive.espressoTools?.has(name) || isEspressoTool(kind) || all.some((b) => brewGroup(b.brewerType) !== 'filter') ? [...TOOL_KINDS] : ['filter', 'accessory'], adjustableSpeed: kind === 'grinder' && !!archive.adjustable?.has(name), retired: archived || daysBetween(lastUsed, today) > RETIRED_AFTER_DAYS
     };
   });
   const order = (k: GearKind) => GEAR_KINDS.indexOf(k);
@@ -171,7 +171,7 @@ export interface GearPanelCard {
   rating: number | null; brews: number; grams: number; specs: [string, string][];
 }
 export function gearPanel(trophies: readonly Trophy[]): GearPanelCard[] | null {
-  const cards = trophies.filter((t) => !t.retired && t.kind !== 'accessory' && !(ESPRESSO_TOOL_KINDS as readonly string[]).includes(t.kind)).map((t) => ({
+  const cards = trophies.filter((t) => !t.retired && t.kind !== 'accessory' && !isEspressoTool(t.kind)).map((t) => ({
     key: t.key, name: t.name, kind: t.kind, image: t.image, rating: t.rating, brews: t.brews, grams: t.grams, specs: topSpecs(t, 2)
   }));
   return cards.length ? cards : null;
@@ -180,7 +180,7 @@ export function gearPanel(trophies: readonly Trophy[]): GearPanelCard[] | null {
 // The Stats link of every card, keyed by trophy key. A card exists only for gear with brews, and Stats' pickers list every brewed
 // dripper, filter and grinder; a grinder's slug is the lab's own (the card's key slug if the lab lacks it).
 export function statsLinks(trophies: readonly Trophy[], lab: LabOptions): Record<string, string> {
-  return Object.fromEntries(trophies.filter((t) => !(ESPRESSO_TOOL_KINDS as readonly string[]).includes(t.kind)).map((t) => {
+  return Object.fromEntries(trophies.filter((t) => !isEspressoTool(t.kind)).map((t) => {
     const slug = t.kind === 'grinder' && lab.grinders.find((x) => x.name === t.name)?.slug;
     return [t.key, statsLink(slug ? { kind: 'grinder', key: `grinder-${slug}`, name: t.name } : t)];
   }));

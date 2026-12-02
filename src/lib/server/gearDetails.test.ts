@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { createDb, getDb, withAccount } from '#lib/server/db.ts';
 import { createAccount } from './accounts';
 import { getSharedDb } from './sharedDb';
+import { parseGearValues } from '#lib/gear.ts';
 import { getGearDetails, saveGearDetails, setToolKind } from './gearDetails';
 
 const d = { kind: 'dripper' as const, name: 'V60', values: { brand: 'Hario', coneAngle: 60 }, imageUrl: 'https://x/v60.png' };
@@ -59,5 +60,20 @@ describe('gear details', () => {
     setToolKind(db, 'Gadget', 'puckpaper');
     expect(getGearDetails(db).map((r) => [r.kind, r.values, r.imageUrl])).toEqual([['puckpaper', { brand: 'X' }, 'https://x/g.png']]);
     expect(db.prepare(`SELECT kind FROM tool_kinds WHERE name = 'Gadget'`).get()).toEqual({ kind: 'puckpaper' });
+  });
+  it('setToolKind replaces a row already at the target kind (the newest source wins) with espresso kinds', () => {
+    const db = createDb(':memory:');
+    saveGearDetails(db, { kind: 'tamper', name: 'Pull', values: { brand: 'Old' }, imageUrl: null });
+    saveGearDetails(db, { kind: 'basket', name: 'Pull', values: { brand: 'New' }, imageUrl: null }, new Date('2030-01-01'));
+    setToolKind(db, 'Pull', 'tamper');
+    expect(getGearDetails(db).map((r) => [r.kind, r.values])).toEqual([['tamper', { brand: 'New' }]]);
+  });
+  it('a row moved from accessory Type Scale to tamper still saves (the stale select value is dropped)', () => {
+    const db = createDb(':memory:');
+    saveGearDetails(db, { kind: 'accessory', name: 'Gadget', values: { type: 'Scale' }, imageUrl: null });
+    setToolKind(db, 'Gadget', 'tamper');
+    const stored = getGearDetails(db)[0];
+    const r = parseGearValues('tamper', stored.values);
+    expect('values' in r && r.values).toEqual({});
   });
 });

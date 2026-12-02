@@ -2,7 +2,7 @@
   import { page } from '$app/state';
   import { refreshTracked } from '#lib/urlState.ts';
   import { showToast } from '#lib/toast.svelte.ts';
-  import { COMMON_FIELDS, CONVERT_KEYS, KIND_LABEL, fieldsFor, isWebUrl, type GearKind } from '#lib/gear.ts';
+  import { CONVERT_KEYS, KIND_LABEL, fieldsFor, isWebUrl, type GearKind } from '#lib/gear.ts';
   import { BREWER_LABEL, BREWER_TYPES, brewerKindLabel } from '#lib/insightsUrl.ts';
   import ImageSuggest from '#lib/components/ImageSuggest.svelte';
   import Icon from '#lib/components/Icon.svelte';
@@ -26,10 +26,7 @@
   // svelte-ignore state_referenced_locally
   let values = $state<Record<string, string | number | null>>(Object.fromEntries(Object.entries(trophy.values).map(([k, v]) => [k, shown(k, v)])));
   const formType = $derived(BREWER_TYPES.find((x) => BREWER_LABEL[x] === values.brewType) ?? trophy.brewType ?? undefined);
-  const fields = $derived.by(() => {
-    const all = fieldsFor(trophy.kind, { adjustableSpeed: trophy.adjustableSpeed, brewType: formType });
-    return trophy.kind !== 'dripper' ? all : [...all.slice(0, COMMON_FIELDS.length), ...all.filter((f) => f.key === 'brewType' || f.key === 'ownData'), ...all.slice(COMMON_FIELDS.length).filter((f) => f.key !== 'brewType' && f.key !== 'ownData')];
-  });
+  const fields = $derived(fieldsFor(trophy.kind, { adjustableSpeed: trophy.adjustableSpeed, brewType: formType }));
   // A tool card's Kind select is the first field, so the grid counts one more.
   const count = $derived(fields.length + (trophy.tool ? 1 : 0)), at = $derived(trophy.tool ? 1 : 0);
   const last = $derived(Math.ceil(count / 2)); // the last field row

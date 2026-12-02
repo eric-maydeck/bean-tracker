@@ -137,4 +137,23 @@ describe('espresso tool kinds', () => {
     expect(gearOfRow(r, kinds).tools).toEqual({ basket: ['B'] });
     expect(gearOfRow({ ...r, style: 'POUR OVER' }, kinds).tools).toEqual({});
   });
+  it('a soup-typed method keeps a stored filter card and a catalog filter name (not guessed)', () => {
+    const db = setup({ tools: [] });
+    db.exec(`INSERT INTO beanconqueror_methods (id, name, preparation_style, imported_at) VALUES ('s', 'Soup', 'ESPRESSO', 'x');
+      INSERT INTO brewer_types (name, type, updated_at) VALUES ('Soup', 'soup', 'x');
+      INSERT INTO beanconqueror_method_tools (uuid, method_id, name) VALUES ('s-a', 's', 'Aeropress filters'), ('s-c', 's', 'Cafec Abaca filters');
+      INSERT INTO main.gear_details (kind, name, fields, created_at, updated_at) VALUES ('filter', 'Aeropress', '{}', 'x', 'x')`);
+    const k = loadToolKinds(db);
+    expect(k.get('Aeropress')).toBe('filter');
+    expect(k.get('Cafec Abaca')).toBe('filter');
+    expect([...guessedTools(db)]).toEqual([]);
+  });
+  it('a shot method named "X - Y" with one tool keeps the parsed dripper and its espresso group', () => {
+    const r = { method: 'Gaggia - IMS', tools: null, ticked: null, mtools: 'B', style: 'ESPRESSO' };
+    const gear = gearOfRow(r, kinds);
+    expect(gear.dripper).toBe('Gaggia');
+    expect(gear.tools).toEqual({ basket: ['B'] });
+    expect(gearOfRow({ ...r, mtools: 'B\x1fP1' }, kinds).dripper).toBe('Gaggia - IMS');
+    expect(gearOfRow({ ...r, style: 'POUR OVER' }, kinds, new Map([['Gaggia', 'espresso']])).tools).toEqual({ basket: ['B'] });
+  });
 });

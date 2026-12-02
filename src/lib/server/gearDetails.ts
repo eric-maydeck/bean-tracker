@@ -63,7 +63,7 @@ export function setToolKind(db: DatabaseSync, name: string, kind: ToolKind, now 
   };
   const moveGear = () => {
     const others = TOOL_KINDS.filter((k) => k !== kind);
-    const from = gearDb.prepare(`SELECT kind FROM main.gear_details WHERE name = ? AND kind IN (${others.map(() => '?').join(',')}) LIMIT 1`)
+    const from = gearDb.prepare(`SELECT kind FROM main.gear_details WHERE name = ? AND kind IN (${others.map(() => '?').join(',')}) ORDER BY updated_at DESC LIMIT 1`)
       .get(name, ...others) as { kind: string } | undefined;
     if (!from) return;
     gearDb.prepare(`DELETE FROM main.gear_details WHERE kind = ? AND name = ?`).run(kind, name);

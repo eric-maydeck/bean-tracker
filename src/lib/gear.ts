@@ -9,6 +9,7 @@ export function isWebUrl(s: string): boolean {
 export const TOOL_KINDS = ['filter', 'basket', 'portafilter', 'tamper', 'puckscreen', 'puckpaper', 'accessory'] as const;
 export type ToolKind = (typeof TOOL_KINDS)[number];
 export const ESPRESSO_TOOL_KINDS = ['basket', 'portafilter', 'tamper', 'puckscreen', 'puckpaper'] as const;
+export const isEspressoTool = (k: string) => (ESPRESSO_TOOL_KINDS as readonly string[]).includes(k);
 export const GEAR_KINDS = ['dripper', 'filter', 'basket', 'portafilter', 'tamper', 'puckscreen', 'puckpaper', 'grinder', 'accessory'] as const;
 export type GearKind = (typeof GEAR_KINDS)[number];
 export const KIND_LABEL: Record<GearKind, string> = {
@@ -83,7 +84,7 @@ const POUR_FIELDS: readonly GearField[] = [
     text('size', 'Size', ['01', '02', '03'], undefined,
       "The maker's size code: 01 for 1–2 cups (~200–350mL), 02 for 1–4 cups (~300–600mL), 03 for larger batches.")
 ];
-const BREW_TAIL: readonly GearField[] = [
+const BREW_HEAD: readonly GearField[] = [
     { ...text('brewType', 'Brew type', ['Pour-over', 'Espresso', 'Immersion', 'Batch brew', 'Soup', 'Other'], undefined,
       "Blank follows the style set in BQ. Set it when BQ's style is wrong for this brewer (BQ styles custom methods Espresso by default)."), type: 'select' as const },
   ownData
@@ -97,15 +98,14 @@ const MACHINE_FIELDS: readonly GearField[] = [
   sel('pressureProfiling', 'Pressure profiling', YES_NO, 'Whether you can change the brew pressure during a shot.'),
   sel('flowControl', 'Flow control', YES_NO, 'Whether you can change the water flow during a shot, e.g. with a paddle or valve.'),
   num('pumpPressure', 'Pump pressure setting', 'bar', 0, 20, ['pump pressure', 'pump pressure setting', 'pressure']),
-  ...BREW_TAIL
 ];
-const SOUP_FIELDS: readonly GearField[] = [num('basketDiameter', 'Basket diameter', 'mm', 20, 120, ['basket diameter']), ...BREW_TAIL];
+const SOUP_FIELDS: readonly GearField[] = [num('basketDiameter', 'Basket diameter', 'mm', 20, 120, ['basket diameter'])];
 const DIAMETER = num('diameter', 'Diameter', 'mm', 40, 70);
 const unionByKey = (...lists: (readonly GearField[])[]): GearField[] => [...new Map(lists.flat().map((f) => [f.key, f])).values()];
 
 export const KIND_FIELDS: Record<GearKind, readonly GearField[]> = {
   // Every brew type's fields, so parseGearValues keeps a value whichever type the brewer is now; fieldsFor shows one set.
-  dripper: unionByKey(POUR_FIELDS, MACHINE_FIELDS, SOUP_FIELDS),
+  dripper: unionByKey(BREW_HEAD, POUR_FIELDS, MACHINE_FIELDS, SOUP_FIELDS),
   basket: [
     num('dose', 'Dose', 'g', 1, 40, ['dose', 'capacity', 'basket size', 'basket capacity']), DIAMETER,
     sel('style', 'Style', ['Ridged', 'Ridgeless']), sel('walls', 'Walls', ['Straight', 'Tapered'], 'Straight walls hold the same width top to bottom; tapered walls narrow toward the base.'),
@@ -167,9 +167,9 @@ export const KIND_FIELDS: Record<GearKind, readonly GearField[]> = {
 };
 export const CONVERT_KEYS = ['rpmConvert', 'dialMin', 'dialMax', 'rpmMin', 'rpmMax'];
 // A grinder shows `rpm` or the dial conversion set, by whether BQ marks its speed adjustable.
-// A brewer shows the set for its brew type (machine for espresso / batch, soup, the bare tail for immersion / other, pour-over otherwise).
+// A brewer shows Brew type and Learn-from-similar first, then the set for its brew type (machine for espresso / batch, soup, nothing for immersion / other, pour-over otherwise).
 const brewerFields = (t?: BrewerType): readonly GearField[] =>
-  t === 'espresso' || t === 'batch' ? MACHINE_FIELDS : t === 'soup' ? SOUP_FIELDS : t === 'immersion' || t === 'other' ? BREW_TAIL : [...POUR_FIELDS, ...BREW_TAIL];
+  [...BREW_HEAD, ...(t === 'espresso' || t === 'batch' ? MACHINE_FIELDS : t === 'soup' ? SOUP_FIELDS : t === 'immersion' || t === 'other' ? [] : POUR_FIELDS)];
 export const fieldsFor = (kind: GearKind, opts: { adjustableSpeed?: boolean; brewType?: BrewerType } = {}): GearField[] =>
   [...COMMON_FIELDS, ...(kind === 'dripper' ? brewerFields(opts.brewType) : KIND_FIELDS[kind])].filter((f) => f.key === 'rpm' ? !opts.adjustableSpeed : !CONVERT_KEYS.includes(f.key) || !!opts.adjustableSpeed);
 
@@ -197,8 +197,7 @@ export function parseGearValues(kind: GearKind, raw: unknown): { values: GearVal
       if (!isWebUrl(s)) return { error: `${f.label} isn't a web address` };
       values[f.key] = s;
     } else if (f.type === 'select') {
-      if (!f.options?.includes(s)) return { error: `${f.label} must be one of ${f.options?.join(', ')}` };
-      values[f.key] = s;
+      if (f.options?.includes(s)) values[f.key] = s; // else dropped: a kind switch can leave a value the new kind's list lacks (Scale -> tamper)
     } else {
       if (s.length > MAX_TEXT) return { error: `${f.label} is too long (${MAX_TEXT} characters at most)` };
       values[f.key] = s;

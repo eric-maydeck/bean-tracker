@@ -23,6 +23,9 @@ describe('shownTrophies', () => {
 });
 
 describe('parseGearValues', () => {
+  it('drops a select value outside its options instead of failing', () => {
+    expect(parseGearValues('tamper', { type: 'Scale', brand: 'X' })).toEqual({ values: { brand: 'X' } });
+  });
   it('keeps known keys, trims, drops blanks and unknown keys', () => {
     expect(parseGearValues('dripper', { brand: ' Hario ', shape: '', bogus: 'x', coneAngle: '60' }))
       .toEqual({ values: { brand: 'Hario', coneAngle: 60 } });
@@ -50,14 +53,14 @@ describe('parseGearValues', () => {
     expect(parseGearValues('grinder', { adjustment: 'Stepped', stepSize: '12' })).toEqual({ values: { adjustment: 'Stepped', stepSize: 12 } });
     expect(parseGearValues('grinder', { adjustment: 'Stepless', stepSize: '12' })).toEqual({ values: { adjustment: 'Stepless' } });
     expect(parseGearValues('grinder', { stepSize: '12' })).toEqual({ values: {} });
-    expect(parseGearValues('grinder', { adjustment: 'Clicky' })).toEqual({ error: 'Adjustment must be one of Stepped, Stepless' });
+    expect(parseGearValues('grinder', { adjustment: 'Clicky' })).toEqual({ values: {} }); // an unknown option is dropped, not an error
   });
 });
 
 describe('ownData', () => {
   it('is a select on dripper and filter only', () => {
     expect(parseGearValues('dripper', { ownData: OWN_DATA_ONLY })).toEqual({ values: { ownData: OWN_DATA_ONLY } });
-    expect('error' in parseGearValues('filter', { ownData: 'bogus' })).toBe(true);
+    expect(parseGearValues('filter', { ownData: 'bogus' })).toEqual({ values: {} });
     expect(parseGearValues('grinder', { ownData: OWN_DATA_ONLY })).toEqual({ values: {} });
   });
 });
@@ -118,6 +121,12 @@ describe('espresso kinds', () => {
   it('a brewer keeps every type\'s values', () => {
     const r = parseGearValues('dripper', { shape: 'Conical', machineType: 'Dual boiler' });
     expect('values' in r && r.values).toEqual({ shape: 'Conical', machineType: 'Dual boiler' });
+  });
+  it('brewer fields lead with Brew type and Learn from similar gear for every type, after the common ones', () => {
+    for (const t of [undefined, 'espresso', 'batch', 'soup', 'immersion', 'other'] as const) {
+      const keys = fieldsFor('dripper', { brewType: t }).map((f) => f.key);
+      expect(keys.slice(4, 6)).toEqual(['brewType', 'ownData']);
+    }
   });
   it('pairs start in the left column for every new kind', () => {
     const pairs: Record<string, [string, string][]> = {
