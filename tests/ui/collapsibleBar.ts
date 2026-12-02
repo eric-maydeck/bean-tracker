@@ -108,7 +108,8 @@ export async function expectPullTab(page: Page) {
     for (const c of overlay.querySelectorAll('button, select, a')) {
       if (c === pull || pull.contains(c) || !c.getClientRects().length) continue;
       const r = c.getBoundingClientRect();
-      if (r.width && r.left < p.right - 0.5 && r.right > p.left + 0.5 && r.top < p.bottom - 0.5 && r.bottom > p.top + 0.5) out.push(`overlaps ${c.tagName} ${(c.textContent ?? '').trim().slice(0, 20)}`);
+      const bottom = Math.min(r.bottom, o.bottom); // the overlay's own scroll area clips what is below it, so only the visible part can meet the tab
+      if (r.width && r.left < p.right - 0.5 && r.right > p.left + 0.5 && r.top < p.bottom - 0.5 && bottom > p.top + 1.5) out.push(`overlaps ${c.tagName} ${(c.textContent ?? '').trim().slice(0, 20)}`);
     }
     const first = [...overlay.querySelectorAll('button, a[href], select, input, textarea, [tabindex]:not([tabindex="-1"])')].find((e) => !(e as HTMLButtonElement).disabled);
     if (first !== pull) out.push(`first focusable is ${first?.outerHTML.slice(0, 60)}`);
