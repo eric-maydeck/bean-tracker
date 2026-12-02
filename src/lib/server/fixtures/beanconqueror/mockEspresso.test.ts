@@ -7,6 +7,8 @@ import { zipOf } from './fixture';
 import { bcTimestamp, parseBeanConquerorJson, readBeanConquerorZip } from '../../beanConquerorJson';
 import { importBeanConquerorData } from '../../beanconqueror';
 import { createDb } from '../../db';
+import { loadFacts } from '../../insights/facts';
+import { importWarnings } from '../../importWarnings';
 
 type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const median = (a: number[]) => { const s = a.slice().sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
@@ -428,5 +430,27 @@ describe('mock espresso export, determinism and reader', () => {
     const db = createDb(':memory:');
     importBeanConquerorData(db, parsed);
     expect((db.prepare('SELECT COUNT(*) n FROM beanconqueror_brews').get() as { n: number }).n).toBe(330);
+  });
+});
+
+describe('mock espresso export, small: brew types and warnings after import', () => {
+  it('types every brew by its method style and reads the shot facts', async () => {
+    const parsed = parseBeanConquerorJson(await readBeanConquerorZip(await zipOf(small.out.zipFiles)));
+    const db = createDb(':memory:');
+    importBeanConquerorData(db, parsed);
+    const styleOfRow = new Map((db.prepare('SELECT id, bc_uuid FROM beanconqueror_brews').all() as { id: number; bc_uuid: string }[])
+      .map((r) => [r.id, small.style(brewByUuid.get(r.bc_uuid)!)]));
+    const brews = loadFacts(db).brews;
+    const of = (style: string) => brews.filter((b) => styleOfRow.get(b.id) === style);
+    const [esp, perc, imm] = [of('ESPRESSO'), of('PERCOLATION'), of('FULL_IMMERSION')];
+    for (const set of [esp, perc, imm]) expect(set.length).toBeGreaterThan(0);
+    expect(esp.every((b) => b.brewerType === 'espresso')).toBe(true);
+    expect(perc.every((b) => b.brewerType === 'batch')).toBe(true);
+    expect(imm.every((b) => b.brewerType === 'immersion')).toBe(true);
+    const shots = esp.filter((b) => (b.yieldG ?? 0) > 0 && (b.dose ?? 0) > 0);
+    expect(shots.length).toBeGreaterThan(0);
+    expect(shots.every((b) => b.ratio != null && Math.abs(b.ratio - b.yieldG! / b.dose!) < 1e-9)).toBe(true);
+    const espIds = new Set(esp.map((b) => b.id));
+    expect(importWarnings(db).filter((w) => espIds.has(w.id) && ['Two filters ticked', 'No filter'].includes(w.reason))).toEqual([]);
   });
 });
