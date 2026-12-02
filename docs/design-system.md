@@ -35,6 +35,9 @@ cited file, not by copying it elsewhere.
 - Icons: one set, Phosphor regular paths in `src/lib/components/Icon.svelte`. No emoji.
 - Toggle / segmented switch: `.tab-group` of `button[aria-pressed]`, accent fill when pressed, `aria-disabled` plus a title for an unavailable option (`src/app.css`). Use for 2 to 4 short options; a native `select` for 5+ (`ui-rules.md` rule 32).
 
+- On/off setting: `Switch` (`src/lib/components/Switch.svelte`), a real `<input type="checkbox" role="switch">` (forms post it, keyboards work) with a 40x24 accent track and a 44px tap target; `label` is its accessible name, `disabled` greys it. Use it for every on/off setting, never a bare checkbox.
+- Settings subpages (Account): `SettingCard` (`src/lib/components/SettingCard.svelte`: surface card, small uppercase muted heading) holding `SettingRow`s (`SettingRow.svelte`: bold label and a one-line muted help on the left, the control on the right; wraps under the text on phones). `child` indents a row under its parent switch and `disabled` greys it until the parent is on. A select row saves on change and toasts with Undo (`account/SettingSelect.svelte`).
+
 ## Layout and patterns
 
 - Navigation: one drill-in site nav (`src/lib/nav.ts` model, `SiteNav.svelte`). Desktop: a left sidebar that collapses to an icon rail (the choice is the `nav` cookie, so the server renders the right width). Phone: a bottom bar (Coffees · On Deck · Pick · Stats · Menu) plus the same panel as a drawer; Account and Sign in live only in the drawer (owner, 2026-11-29; replaces "both"). Pick, like Stats, keeps the current URL when tapped on its own page. Stats drills into its own views panel (`← Main menu` to return). The current page wears variant B's accent rail: 3px accent bar, accent label, `-fill` icon, tinted fill, `aria-current="page"`; Stats shows a quieter "contains current" state. A Stats page has no nav of its own: its `.page-subtitle` (Lora, accent) under the h1 names the view.

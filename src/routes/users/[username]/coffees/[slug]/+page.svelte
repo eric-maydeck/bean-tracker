@@ -77,13 +77,13 @@
     }
   } : undefined);
 
-  // Unlink toasts with Undo: relinks the bean (the link action lives on /account).
+  // Unlink toasts with Undo: relinks the bean (the link action lives on /account/bean-conqueror).
   const unlinking: SubmitFunction = () => {
     const bean = data.beanConqueror, coffeeId = data.coffee.id;
     return async ({ result, update }) => {
       await update({ navigate: false });
       if (result.type !== 'success' || !bean) return;
-      showToast(`Unlinked BQ bean "${bean.name}".`, { undo: () => postAction(`${home}/account?/linkBeanConqueror`, { beanId: bean.id, coffeeId }) });
+      showToast(`Unlinked BQ bean "${bean.name}".`, { undo: () => postAction(`${home}/account/bean-conqueror?/linkBeanConqueror`, { beanId: bean.id, coffeeId }) });
     };
   };
 

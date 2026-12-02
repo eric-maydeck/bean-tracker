@@ -804,7 +804,7 @@
 <span id="ratings-help-all" hidden>{RATINGS_HELP.all}</span>
 <span id="dial-help-dialed" hidden>{DIAL_HELP.dialed}</span>
 <span id="dial-help-all" hidden>{DIAL_HELP.all}</span>
-{#if peopleOn}<div class="mode-tip" id="tip-people" popover onbeforetoggle={placeTip}><TipBody tip={{ title: 'People', lines: [`Per person: ${PEOPLE_HELP.person}`, `Household: ${PEOPLE_HELP.household}`] }} />{#if data.canEdit}<a class="tip-link people-tip-link" href="{home}/account#household">Set it on Account</a>{/if}</div>
+{#if peopleOn}<div class="mode-tip" id="tip-people" popover onbeforetoggle={placeTip}><TipBody tip={{ title: 'People', lines: [`Per person: ${PEOPLE_HELP.person}`, `Household: ${PEOPLE_HELP.household}`] }} />{#if data.canEdit}<a class="tip-link people-tip-link" href="{home}/account/brewing#household">Set it on Account</a>{/if}</div>
 <span id="people-help-household" hidden>{PEOPLE_HELP.household}</span>
 <span id="people-help-person" hidden>{PEOPLE_HELP.person}</span>{/if}
 

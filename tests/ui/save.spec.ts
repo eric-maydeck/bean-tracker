@@ -95,9 +95,9 @@ test('coffee page: a status icon applies at once, stays on the page, and Undo re
 test('household of one hides the people switch everywhere', { tag: '@stats' }, async ({ page }) => {
   // The size is saved on Account; a shared ?people=person link then drops back to the household view.
   const saveSize = async (n: string) => {
-    await gotoReady(page, u('/account'));
+    await gotoReady(page, u('/account/brewing'));
     await page.getByLabel('Household size').fill(n);
-    await page.locator('[data-section="household"]').getByRole('button', { name: 'Save', exact: true }).click();
+    await page.locator('#household').getByRole('button', { name: 'Save', exact: true }).click();
     await expect.poll(read(`SELECT value FROM app_meta WHERE key = 'household_size'`)).toEqual({ value: n });
   };
   await gotoReady(page, u('/stats?people=person'));
@@ -570,8 +570,8 @@ test('recap banner: geometry, dismiss records it', { tag: '@recaps' }, async ({ 
 
 // Household panel on Account: a real save toasts with Undo, which restores the old size (layout checks stub this).
 test('account household: save toasts, Undo restores', { tag: '@stats' }, async ({ page }) => {
-  await gotoReady(page, u('/account'));
-  const panel = page.locator('[data-section="household"]');
+  await gotoReady(page, u('/account/brewing'));
+  const panel = page.locator('#household');
   const input = panel.getByLabel('Household size');
   const size = await input.inputValue(); // earlier save tests may have left it at 1
   await input.fill('3');
@@ -584,38 +584,38 @@ test('account household: save toasts, Undo restores', { tag: '@stats' }, async (
   await expect.poll(read(`SELECT value FROM app_meta WHERE key = 'household_size'`)).toEqual({ value: size });
 });
 
-// Visibility on Account: Private disables the checkboxes (still checked), a save survives a reload, and the block fits each viewport.
-test('visibility settings: switch, disabled boxes, save keeps values', { tag: '@account' }, async ({ page }) => {
+// Visibility on Account > Privacy: Private disables the section switches (still on), a save survives a reload, and the page fits each viewport.
+test('visibility settings: switch, disabled sections, save keeps values', { tag: '@account' }, async ({ page }) => {
   const q = readShared(`SELECT visibility, public_sections FROM accounts WHERE username = 'tester'`);
   const before = (await q()) as { visibility: string; public_sections: string };
   try {
     for (const v of VIEWPORTS) {
       await page.setViewportSize(v.viewport);
-      await gotoReady(page, u('/account'));
-      const panel = page.locator('[data-section="visibility"]');
-      await panel.getByLabel('Public', { exact: true }).check();
-      for (const n of ['Coffees and backlog', 'Stats', 'Recaps', 'Recipes', 'Water', 'Gear', 'Pick for me']) await expect(panel.getByLabel(n)).toBeEnabled();
-      await panel.getByLabel('Coffees and backlog').check();
-      await panel.getByLabel('Stats').check();
-      await panel.getByLabel('Gear').uncheck();
-      await panel.getByLabel('Private', { exact: true }).check();
-      await expect(panel.getByLabel('Stats')).toBeDisabled();
-      await expect(panel.getByLabel('Stats')).toBeChecked();
+      await gotoReady(page, u('/account/privacy'));
+      const sw = (name: string) => page.getByRole('switch', { name, exact: true });
+      await sw('Public page').check({ force: true });
+      for (const n of ['Coffees and backlog', 'Stats', 'Recaps', 'Recipes', 'Water', 'Gear', 'Pick for me']) await expect(sw(n)).toBeEnabled();
+      await sw('Coffees and backlog').check({ force: true });
+      await sw('Stats').check({ force: true });
+      await sw('Gear').uncheck({ force: true });
+      await sw('Public page').uncheck({ force: true });
+      await expect(sw('Stats')).toBeDisabled();
+      await expect(sw('Stats')).toBeChecked();
       await checkLayout(page);
-      await panel.getByRole('button', { name: 'Save' }).click();
+      await page.getByRole('button', { name: 'Save' }).click();
       await expect.poll(q).toEqual({ visibility: 'private', public_sections: expect.stringContaining('stats') });
       await reloadReady(page);
-      await expect(panel.getByLabel('Private', { exact: true })).toBeChecked();
-      await expect(panel.getByLabel('Stats')).toBeDisabled();
-      await expect(panel.getByLabel('Stats')).toBeChecked();
-      await expect(panel.getByLabel('Gear')).not.toBeChecked();
-      await panel.getByLabel('Public', { exact: true }).check();
-      await expect(panel.getByLabel('Stats')).toBeEnabled();
-      await panel.getByRole('button', { name: 'Save' }).click();
-      await expect.poll(q).toEqual({ visibility: 'public', public_sections: 'coffees,stats,recaps,recipes,water,pick' }); // everything but the unchecked Gear
+      await expect(sw('Public page')).not.toBeChecked();
+      await expect(sw('Stats')).toBeDisabled();
+      await expect(sw('Stats')).toBeChecked();
+      await expect(sw('Gear')).not.toBeChecked();
+      await sw('Public page').check({ force: true });
+      await expect(sw('Stats')).toBeEnabled();
+      await page.getByRole('button', { name: 'Save' }).click();
+      await expect.poll(q).toEqual({ visibility: 'public', public_sections: 'coffees,stats,recaps,recipes,water,pick' }); // everything but the switched-off Gear
       await reloadReady(page);
-      await expect(panel.getByLabel('Public', { exact: true })).toBeChecked();
-      await expect(panel.getByLabel('Coffees and backlog')).toBeChecked();
+      await expect(sw('Public page')).toBeChecked();
+      await expect(sw('Coffees and backlog')).toBeChecked();
       await checkLayout(page);
     }
   } finally {
@@ -629,21 +629,21 @@ test('visibility settings: switch, disabled boxes, save keeps values', { tag: '@
 test('rename form: fits each viewport, Save waits for a changed name', { tag: '@account' }, async ({ page }) => {
   for (const v of VIEWPORTS) {
     await page.setViewportSize(v.viewport);
-    await gotoReady(page, u('/account'));
-    const panel = page.locator('[data-section="rename"]');
+    await gotoReady(page, u('/account/profile'));
+    const panel = page.locator('#username');
     const save = panel.getByRole('button', { name: 'Save' });
     await expect(save).toBeDisabled();
-    await panel.getByLabel('New username').fill('tester-x');
+    await panel.getByLabel('Username', { exact: true }).fill('tester-x');
     await expect(save).toBeEnabled();
-    await expect(panel).toContainText('names. Bean Conqueror uploads keep working');
+    await expect(panel).toContainText('Bean Conqueror uploads keep working');
     await checkLayout(page);
   }
 });
 
 // Kit 3's enhance navigates to the action URL minus `?/name`, which drops the page's own query: every form passes navigate: false.
 test('enhanced form on a URL with a query stays put: same URL, no history entry', { tag: '@stats' }, async ({ page }) => {
-  await gotoReady(page, u('/account?untracked=all'));
-  const panel = page.locator('[data-section="household"]');
+  await gotoReady(page, u('/account/brewing?untracked=all'));
+  const panel = page.locator('#household');
   const input = panel.getByLabel('Household size');
   const size = await input.inputValue();
   const entries = await page.evaluate(() => history.length);
@@ -653,7 +653,7 @@ test('enhanced form on a URL with a query stays put: same URL, no history entry'
   await expect(toast).toBeVisible();
   await toast.getByRole('button', { name: 'Undo' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Undone.' })).toBeVisible();
-  await expect(page).toHaveURL(/\/account\?untracked=all$/);
+  await expect(page).toHaveURL(/\/account\/brewing\?untracked=all$/);
   expect(await page.evaluate(() => history.length)).toBe(entries);
 });
 
@@ -716,7 +716,7 @@ test.describe('signed out', () => {
 
 // Last (it adds a water): after the over-20 MB message, the next good file really imports on the first try.
 test('account upload: a good file imports on the first try after a too-big one', { tag: '@stats' }, async ({ page }) => {
-  await gotoReady(page, u('/account'));
+  await gotoReady(page, u('/account/bean-conqueror'));
   const big = join(tmpdir(), `bq-big-save-${process.pid}.zip`);
   await truncate(big, 25 * 1024 * 1024).catch(async () => { await writeFile(big, ''); await truncate(big, 25 * 1024 * 1024); });
   try {
@@ -749,17 +749,17 @@ test.describe('settings', () => {
     return (((Number(m![1]) % 12) + (m![3] === 'PM' ? 12 : 0)) * 60 + Number(m![2]) - d.getUTCHours() * 60 - d.getUTCMinutes() + 1440) % 1440;
   };
   test('display zone, date format and default caffeine', { tag: '@account' }, async ({ page }) => {
-    await gotoReady(page, u('/account'));
+    await gotoReady(page, u('/account/time'));
     const foot = page.locator('.site-footer');
     await expect(foot).not.toContainText('UTC');
     const tokyo = await offset(foot);
     const pick = async (label: string, value: string, toast: string) => {
-      await page.locator('[data-section="time"], [data-section="stats-settings"]').getByLabel(label).selectOption(value);
+      await page.locator('.acct').getByLabel(label).selectOption(value);
       await expect(page.getByRole('status').filter({ hasText: toast })).toBeVisible();
     };
     await pick('Display timezone', 'America/New_York', 'Display timezone set to America/New_York.');
     await expect.poll(read(`SELECT value FROM app_meta WHERE key = 'display_time_zone'`)).toEqual({ value: 'America/New_York' });
-    await gotoReady(page, u('/account')); // a fixed zone shows even though the tz cookie says Tokyo
+    await gotoReady(page, u('/account/time')); // a fixed zone shows even though the tz cookie says Tokyo
     await expect(foot).not.toContainText('UTC');
     expect([780, 840], 'Tokyo is 13 or 14 hours ahead of New York').toContain((tokyo - (await offset(foot)) + 1440) % 1440);
     await pick('Date format', 'eu', 'Date format set to 22/10/2026 20:05:23.');
@@ -772,7 +772,7 @@ test.describe('settings', () => {
     await gotoReady(page, u('/coffees'));
     await expect(page.locator('main').getByText(/\b\d{4}-\d\d-\d\d\b/)).toHaveCount(0);
     await expect(page.locator('main').getByText(/\b\d\d\/\d\d\/\d{4}\b/).first()).toBeAttached();
-    await gotoReady(page, u('/account'));
+    await gotoReady(page, u('/account/brewing'));
     await pick('Default caffeine filter', 'decaf', 'Default caffeine filter set to Decaf.');
     await gotoReady(page, u('/stats?tab=leaderboards&range=all'));
     await page.getByRole('button', { name: /^Filters/ }).click();
@@ -1007,7 +1007,7 @@ test.describe('coffee form data standards', { tag: '@coffees' }, () => {
       return route.fulfill({ json: { rows: [] } });
     });
     await page.route(/\?\/(create|createCoffee)$/, (route) => route.fulfill({ json: { type: 'failure', status: 400, data: '[{"error":1},"stubbed"]' } })); // nothing saves
-    await gotoReady(page, u('/account'));
+    await gotoReady(page, u('/account/bean-conqueror'));
     await page.locator('.triage-row').filter({ hasText: 'Rwanda Gitega' }).first().getByRole('button', { name: 'Create', exact: true }).click();
     await page.locator('.modal').getByRole('button', { name: 'Save', exact: true }).click();
     await expect.poll(() => sent.length).toBe(1);
