@@ -38,19 +38,21 @@
 
 {#if data.tab === 'accounts'}
   {#snippet row(a: (typeof data.accounts & {})[number])}
+    {@const roleText = a.role === 'owner' ? 'Owner' : a.role === 'admin' ? 'Admin' : 'User'}
+    {@const signInText = a.signIn.map((m) => METHOD[m]).join(', ') || 'None'}
     <tr>
-      <td>{#if a.canManage}<a href="/admin/users/{a.username}">{a.username}</a>{:else}{a.username}{/if}</td>
-      <td>{a.role === 'owner' ? 'Owner' : a.role === 'admin' ? 'Admin' : 'User'}</td>
+      <td>{#if a.canManage}<a href="/admin/users/{a.username}">{a.username}</a>{:else}{a.username}{/if}<span class="sub">{roleText} · {signInText}</span></td>
+      <td class="wide">{roleText}</td>
       <td>{STATUS[a.status]}</td>
-      <td>{a.signIn.map((m) => METHOD[m]).join(', ') || 'None'}</td>
+      <td class="wide">{signInText}</td>
       <td>{mb(a.sizeBytes)} MB of {a.sizeLimitMb} MB</td>
       <td>{a.status === 'deleted' ? when(a.eraseAt) : when(a.lastActiveAt)}</td>
     </tr>
   {/snippet}
   <h2 class="section-heading">Accounts</h2>
   <div class="table-scroll">
-    <table class="data-table">
-      <thead><tr><th>Username</th><th>Role</th><th>Status</th><th>Sign-in</th><th>Size</th><th>Last active</th></tr></thead>
+    <table class="data-table fit">
+      <thead><tr><th>Username</th><th class="wide">Role</th><th>Status</th><th class="wide">Sign-in</th><th>Size</th><th>Last active</th></tr></thead>
       <tbody>{#each live as a (a.id)}{@render row(a)}{/each}</tbody>
     </table>
   </div>
@@ -58,8 +60,8 @@
     <h2 class="section-heading">Deleted</h2>
     <p class="muted">Restore a deleted account from its page until it is erased.</p>
     <div class="table-scroll">
-      <table class="data-table">
-        <thead><tr><th>Username</th><th>Role</th><th>Status</th><th>Sign-in</th><th>Size</th><th>Erases on</th></tr></thead>
+      <table class="data-table fit">
+        <thead><tr><th>Username</th><th class="wide">Role</th><th>Status</th><th class="wide">Sign-in</th><th>Size</th><th>Erases on</th></tr></thead>
         <tbody>{#each deleted as a (a.id)}{@render row(a)}{/each}</tbody>
       </table>
     </div>
@@ -188,6 +190,15 @@
 {/if}
 
 <style>
+  /* Phone: Role and Sign-in move under the username so the table fits without sideways scroll. */
+  .sub { display: none; color: var(--color-text-muted); font-size: 0.8rem; }
+  @media (max-width: 640px) {
+    .wide { display: none; }
+    /* The site's phone rule (min-width 700px, no wrapping) is for wide tables; these four columns wrap instead. */
+    table.data-table.fit { min-width: 0; }
+    table.data-table.fit :is(th, td) { white-space: normal; }
+    .sub { display: block; }
+  }
   .muted { color: var(--color-text-muted); }
   .inline-form { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2) var(--space-4); }
   .inline-form :global(.form-field) { margin-bottom: 0; }

@@ -82,7 +82,7 @@
   {/if}
   {#if deleted}
     <form method="POST" action="?/purge" use:enhance={ask('Erase everything now? This cannot be undone.')}>
-      <SettingRow label="Erase now" help="Erases everything at once and cannot be undone. Type the username to confirm." for="confirm">
+      <SettingRow stack label="Erase now" help="Erases everything at once and cannot be undone. Type the username to confirm." for="confirm">
         <input id="confirm" name="confirm" bind:value={confirmName} autocomplete="off" placeholder={data.username} aria-label="Username to confirm" />
         <button class="button button-danger" type="submit" disabled={confirmName.trim().toLowerCase() !== data.username}>Erase now</button>
       </SettingRow>

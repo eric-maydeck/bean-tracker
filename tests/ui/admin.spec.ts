@@ -7,6 +7,13 @@ import { DatabaseSync } from 'node:sqlite';
 
 // The /admin page (#156), signed in as the seeded owner (storageState from the setup project): each tab lays out cleanly
 // at every viewport the project runs, and the tab buttons write ?tab=.
+// Tables fit their box (no inner sideways scroll either) and a setting row's label keeps a readable width.
+const expectFits = (page: import('@playwright/test').Page) =>
+  page.evaluate(() => {
+    return [...document.querySelectorAll<HTMLElement>('.table-scroll')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) =>
+      `${e.scrollWidth}>${e.clientWidth} ` + JSON.stringify([...e.querySelectorAll('tr:last-child > *')].map((c) => [c.textContent, Math.round(c.getBoundingClientRect().width), getComputedStyle(c).display])));
+  }).then((bad) => expect(bad, 'tables fit without scrolling').toEqual([]));
+
 test('admin-page', { tag: ['@admin', '@two'] }, async ({ page }) => {
   test.skip(PART > 1, 'one CI part runs it');
   await gotoReady(page, '/admin');
@@ -14,6 +21,7 @@ test('admin-page', { tag: ['@admin', '@two'] }, async ({ page }) => {
   await expect(page.locator('table.data-table tbody tr').filter({ hasText: 'tester' })).toContainText('Owner');
   await expect(page.locator('table.data-table').first()).toContainText('MB of 250 MB');
   await checkLayout(page);
+  await expectFits(page);
   await gotoReady(page, '/admin?tab=site');
   await expect(page.getByRole('heading', { name: 'Trusted sites' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Make an invite link' })).toBeVisible();
@@ -55,6 +63,8 @@ test('admin-account-page', { tag: ['@admin', '@two'] }, async ({ page }) => {
     await expect(page.getByRole('button', { name: 'Erase now' })).toBeDisabled();
     await expect(page.getByRole('button', { name: 'Make a reset link' })).toHaveCount(0);
     await checkLayout(page);
+    const label = (await page.locator('label[for="confirm"]').boundingBox())!;
+    expect(label.width, 'Erase now label is not squeezed').toBeGreaterThan(Math.min(120, page.viewportSize()!.width / 4));
     expect((await page.request.get('/admin/users/tester')).status()).toBe(404);
   } finally {
     db.prepare(`DELETE FROM accounts WHERE username IN (?, ?)`).run(pal, gone);
