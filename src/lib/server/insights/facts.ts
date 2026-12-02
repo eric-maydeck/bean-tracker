@@ -22,10 +22,15 @@ export const brewerType = (style: string | null, override?: BrewerType | null): 
   override ?? (style ? STYLE[style.toUpperCase()] : undefined) ?? 'other';
 
 // The brewer words for an account: one label for its whole list of brewers, and each brewer's own word and brew type (by name).
-export function brewerWords(brews: readonly { dripper: string | null; brewerType: BrewerType }[]): { label: BrewerNoun; byName: Record<string, BrewerNoun>; typeLabelByName: Record<string, string> } {
+// `shown` (Stats: the brews matching the active filters) sets `label`, the word for the boards and headings; `filterLabel` is always the account's
+// own word, so the Brewer filter's own label does not rename itself as you pick a brewer.
+type BrewerFact = { dripper: string | null; brewerType: BrewerType };
+export function brewerWords(brews: readonly BrewerFact[], shown: readonly BrewerFact[] = brews): { label: BrewerNoun; filterLabel: BrewerNoun; byName: Record<string, BrewerNoun>; typeLabelByName: Record<string, string> } {
   const withBrewer = brews.filter((b) => b.dripper);
+  const word = (xs: readonly BrewerFact[]) => brewerListLabel(xs.filter((b) => b.dripper).map((b) => b.brewerType));
   return {
-    label: brewerListLabel(withBrewer.map((b) => b.brewerType)),
+    label: word(shown),
+    filterLabel: word(brews),
     byName: Object.fromEntries(withBrewer.map((b) => [b.dripper!, brewerKindLabel(b.brewerType)])),
     typeLabelByName: Object.fromEntries(withBrewer.map((b) => [b.dripper!, BREWER_LABEL[b.brewerType]]))
   };

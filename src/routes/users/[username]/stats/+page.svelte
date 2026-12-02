@@ -765,8 +765,8 @@
       </label>
       {#each brewSelects as key (key)}
         <label class="form-field">
-          <span>{brewFilterLabel(key, data.brewer.label)}</span>
-          <select class="ctl-select" aria-label={brewFilterLabel(key, data.brewer.label)} value={fdraft[key] ?? ''}
+          <span>{brewFilterLabel(key, data.brewer.filterLabel)}</span>
+          <select class="ctl-select" aria-label={brewFilterLabel(key, data.brewer.filterLabel)} value={fdraft[key] ?? ''}
             onchange={(e) => (fdraft[key] = e.currentTarget.value)}>
             <option value="">Any</option>
             {#each BREW_OPTIONS[key] as v (v)}<option value={v}>{brewText(key, v)}</option>{/each}

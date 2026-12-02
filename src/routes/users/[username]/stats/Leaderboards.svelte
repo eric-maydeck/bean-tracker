@@ -511,7 +511,7 @@
   .board-tools {
     display: flex;
     align-items: center;
-    gap: 2px;
+    gap: var(--space-1); /* room between the sort button and the List / Over time switch; 8px would not fit "Brewing device" on a 360px card (3px short) */
   }
   .board-head {
     display: flex;
