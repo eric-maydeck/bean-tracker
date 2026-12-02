@@ -16,6 +16,6 @@
 <style>
   .steps { list-style: none; display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); padding: 0; margin: var(--space-2) 0 var(--space-4); color: var(--color-text-muted); font-size: 0.85rem; }
   .steps .current { color: var(--color-accent); font-weight: 600; }
-  .steps a { display: inline-flex; align-items: center; min-height: 44px; }
+  .steps li { display: inline-flex; align-items: center; min-height: 44px; }
   @media (max-width: 640px) { .steps li:not(.current) { display: none; } }
 </style>

@@ -22,12 +22,12 @@
   <section class="intro">
     <h1>Track every bag and every brew</h1>
     <p>A home for your coffee: what's open, what's next, and how it brewed. Brews come in from Bean Conqueror.</p>
-    <ul>
-      {#each FEATURES as [name, what]}
-        <li><strong>{name}</strong> <span class="what">{what}</span></li>
+    <ul class="features">
+      {#each FEATURES as [name, what] (name)}
+        <li class="card"><strong>{name}</strong><span class="what">{what}</span></li>
       {/each}
+      <li class="guide"><a class="card" href="/help"><strong>Read the guide</strong><span class="what">first steps and how-tos</span></a></li>
     </ul>
-    <a href="/help">Read the guide</a>
   </section>
   <section class="box">
     <SignInBox
@@ -51,14 +51,29 @@
   .box {
     order: -1;
   }
-  ul {
+  .features {
     list-style: none;
     padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--space-3);
+  }
+  .features li {
+    display: grid; /* the guide's link fills its cell; equal heights per row */
+  }
+  .features .card {
+    padding: var(--space-3);
+  }
+  .features li.card:hover {
+    transform: none;
+    box-shadow: var(--shadow); /* only the guide card is a link */
+  }
+  .features strong {
+    display: block;
+    color: var(--color-accent);
   }
   .what {
+    display: block;
     color: var(--color-text-muted);
   }
   @media (min-width: 768px) {
@@ -68,6 +83,9 @@
     }
     .box {
       order: 0;
+    }
+    .features {
+      grid-template-columns: 1fr 1fr;
     }
   }
 </style>

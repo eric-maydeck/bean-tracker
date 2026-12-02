@@ -44,6 +44,18 @@ test('setup wizard steps lay out, Next and Skip share a row and size', async ({ 
   await waitReady(page);
   await expect(page.getByText('Step 3 of 6')).toBeVisible();
   await expect(page.locator('.nav-shell')).toHaveCount(0); // the wizard has no site nav
+  await page.getByRole('radio', { name: 'Private' }).check();
+  const status = page.locator('.vis-summary');
+  const before = await status.boundingBox();
+  await page.getByRole('radio', { name: 'Public' }).check();
+  expect((await status.boundingBox())!.height, 'the status box keeps its size').toBe(before!.height);
+  await page.getByRole('link', { name: 'Back' }).click(); // Back goes to "Your name"
+  await page.waitForURL('**/setup?step=name');
+  await waitReady(page);
+  await page.getByLabel('Display name').fill('Wizard Person');
+  await page.getByRole('button', { name: 'Next' }).click();
+  await page.waitForURL('**/setup?step=privacy');
+  await waitReady(page);
   await page.getByRole('radio', { name: 'Public' }).check();
   const line = page.locator('[aria-live=polite]', { hasText: 'Visitors' }); // a new account starts with every section ticked
   await expect(line).toContainText('Stats');
@@ -63,6 +75,8 @@ test('setup wizard steps lay out, Next and Skip share a row and size', async ({ 
   await page.waitForURL('**/setup?step=basics');
   await waitReady(page);
   await expect(page.getByText('Step 4 of 6')).toBeVisible();
+  const tops = await page.locator('nav[aria-label="Sign-up steps"] li').evaluateAll((els) => els.filter((e) => (e as HTMLElement).offsetParent).map((e) => e.getBoundingClientRect().top));
+  expect(Math.max(...tops) - Math.min(...tops), 'step labels share one top').toBeLessThanOrEqual(1);
   for (const l of ['Brewing timezone', 'Date format', 'Household size', 'Default caffeine filter']) await expect(page.getByLabel(l)).toBeVisible();
   await checkLayout(page);
   const n2 = await box(page, 'Next');
@@ -72,7 +86,7 @@ test('setup wizard steps lay out, Next and Skip share a row and size', async ({ 
   await page.getByRole('link', { name: 'Back' }).click();
   await page.waitForURL('**/setup?step=privacy');
   await waitReady(page);
-  await expect(page.getByRole('link', { name: 'Back' })).toHaveCount(0); // steps 1-2 can't be revisited
+  await expect(page.getByRole('link', { name: 'Back' })).toHaveAttribute('href', /step=name/); // only step 1 is out of reach
   await page.goto(page.url().replace('step=privacy', 'step=basics'));
   await waitReady(page);
   await page.getByRole('button', { name: 'Next' }).click();

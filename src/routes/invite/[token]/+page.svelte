@@ -22,7 +22,7 @@
   {#if data.discord}
     <p class="alt"><a href="/signup?invite={token}">Use a username and password instead</a></p>
   {:else}
-    <p><a class="button big" href="/signup?invite={token}">Create your account</a></p>
+    <p><a class="button" href="/signup?invite={token}">Create your account</a></p>
   {/if}
 {/if}
 

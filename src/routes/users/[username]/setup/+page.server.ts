@@ -6,10 +6,10 @@ import {
 } from '#lib/server/db.ts';
 import { requireOwner } from '#lib/server/auth.ts';
 import { getSharedDb } from '#lib/server/sharedDb.ts';
-import { getAccount } from '#lib/server/accounts.ts';
+import { getAccount, renameAccount, updateAccount } from '#lib/server/accounts.ts';
 import { SECTIONS, setVisibility } from '#lib/server/visibility.ts';
 import type { Section } from '#lib/server/accountRoute.ts';
-import { SETUP_STEPS, markStep, nextStep, parseStep, setupDone, type SetupStep } from '#lib/server/setup.ts';
+import { SETUP_STEPS, markStep, nextStep, parseStep, setupDone, setupIncomplete, type SetupStep } from '#lib/server/setup.ts';
 import { zoneOptions } from '#lib/timeZones.ts';
 import { bqUpload } from '#lib/server/bqUpload.ts';
 import { handleCoffeeCreate } from '#lib/server/coffeeFormActions.ts';
@@ -35,14 +35,15 @@ export const load: PageServerLoad = ({ locals, url, params }) => {
   const first = nextStep(db);
   if (!done || !first) redirect(303, `/users/${params.username}/coffees`);
   const a = ownAccount(locals);
-  const step = parseStep(url.searchParams.get('step')) ?? first;
+  // 'name' is step 2 revisited: not a wizard step, so progress and nextStep ignore it.
+  const step = url.searchParams.get('step') === 'name' ? 'name' as const : (parseStep(url.searchParams.get('step')) ?? first);
   // Steps 3-6 the user may go back to: done ones and those before the current one.
-  const at = SETUP_STEPS.indexOf(step);
-  const links: Record<number, string> = {};
+  const at = SETUP_STEPS.indexOf(step as SetupStep);
+  const links: Record<number, string> = { 2: `/users/${params.username}/setup?step=name` };
   SETUP_STEPS.forEach((s, i) => { if (s !== step && (done.includes(s) || i < at)) links[i + 3] = `/users/${params.username}/setup?step=${s}`; });
   return {
-    links, back: at > 0 ? `/users/${params.username}/setup?step=${SETUP_STEPS[at - 1]}` : null,
-    step, n: (SETUP_STEPS.indexOf(step) + 3) as 3 | 4 | 5 | 6, done,
+    links, back: at > 0 ? `/users/${params.username}/setup?step=${SETUP_STEPS[at - 1]}` : at === 0 ? `/users/${params.username}/setup?step=name` : null,
+    step, n: (step === 'name' ? 2 : at + 3) as 2 | 3 | 4 | 5 | 6, done, username: a.username, displayName: a.displayName ?? '',
     visibility: a.visibility as 'public' | 'private', sections: a.publicSections.split(',').filter(Boolean),
     dateFormat: getDateFormat(db), householdSize: getHouseholdSize(db), defaultCaffeine: getDefaultCaffeine(db),
     zone: getBrewingZone(db), zones: zoneOptions(getBrewingZone(db)),
@@ -80,6 +81,19 @@ export const actions: Actions = {
       return fail(400, { error: v === 'public' && !sections.length ? 'Check at least one section to make public.' : 'Could not save visibility' });
     setVisibility(getSharedDb(), a.id, v, sections as Section[]);
     finish(e, 'privacy');
+  },
+  // Step 2 again: the same rules as /signup; the first name is not held or rate-limited.
+  name: async (e) => {
+    guard(e);
+    if (!setupIncomplete(getDb())) redirect(303, `/users/${e.params.username}/coffees`);
+    const a = ownAccount(e.locals);
+    const f = await e.request.formData();
+    const username = String(f.get('username') ?? '').trim().toLowerCase();
+    const displayName = String(f.get('displayName') ?? '').trim() || null;
+    const problem = renameAccount(getSharedDb(), a.id, username, { hold: false });
+    if (problem) return fail(400, { error: problem, username, displayName: displayName ?? '' });
+    updateAccount(getSharedDb(), a.id, { displayName });
+    redirect(303, `/users/${username}/setup?step=privacy`);
   },
   basics: async (e) => {
     guard(e);

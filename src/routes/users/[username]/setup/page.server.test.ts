@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { isActionFailure } from '@sveltejs/kit';
 import { getDb, getBrewingZone, setBrewingZone, getDateFormat, setDateFormat, getHouseholdSize, setHouseholdSize, getDefaultCaffeine, setDefaultCaffeine } from '#lib/server/db.ts';
 import { getSharedDb } from '#lib/server/sharedDb.ts';
-import { createAccount, getAccount } from '#lib/server/accounts.ts';
+import { createAccount, getAccount, heldBy, renameAccount, updateAccount } from '#lib/server/accounts.ts';
 import { setVisibility } from '#lib/server/visibility.ts';
 import { markStep, setupDone, startSetup } from '#lib/server/setup.ts';
 import { actions, load } from './+page.server';
@@ -47,20 +47,45 @@ describe('setup load', () => {
 describe('setup load links', () => {
   it('links done steps and those before the current one, never the current', () => {
     reset(); startSetup(getDb());
-    expect(load(ev({}, '?step=coffee'))).toMatchObject({ links: { 3: '/users/wiz/setup?step=privacy', 4: '/users/wiz/setup?step=basics', 5: '/users/wiz/setup?step=import' }, back: '/users/wiz/setup?step=import' });
+    expect(load(ev({}, '?step=coffee'))).toMatchObject({ links: { 2: '/users/wiz/setup?step=name', 3: '/users/wiz/setup?step=privacy', 4: '/users/wiz/setup?step=basics', 5: '/users/wiz/setup?step=import' }, back: '/users/wiz/setup?step=import' });
     const first = load(ev({}, '')) as { links: object; back: unknown };
-    expect(first.links).toEqual({}); expect(first.back).toBeNull();
+    expect(first.links).toEqual({ 2: '/users/wiz/setup?step=name' }); expect(first.back).toBe('/users/wiz/setup?step=name');
     markStep(getDb(), 'coffee');
-    expect((load(ev({}, '?step=basics')) as { links: object }).links).toEqual({ 3: '/users/wiz/setup?step=privacy', 6: '/users/wiz/setup?step=coffee' }); // coffee is done
+    expect((load(ev({}, '?step=basics')) as { links: object }).links).toEqual({ 2: '/users/wiz/setup?step=name', 3: '/users/wiz/setup?step=privacy', 6: '/users/wiz/setup?step=coffee' }); // coffee is done
   });
 });
 
 describe('setup actions', () => {
   it('refuse on an account that is not in the wizard', async () => {
     reset();
-    for (const a of ['privacy', 'basics', 'import', 'create', 'skip'] as const)
+    for (const a of ['privacy', 'name', 'basics', 'import', 'create', 'skip'] as const)
       expect(await redirected(actions[a]!(ev({ step: 'import', visibility: 'private' })))).toMatchObject({ status: 303, location: '/users/wiz/coffees' });
     expect(setupDone(getDb())).toBeNull();
+  });
+  it('name renames and sets the display name, holding nothing', async () => {
+    reset(); startSetup(getDb());
+    const e = await redirected(actions.name(ev({ username: ' Wiz-New ', displayName: 'Wizzy' })));
+    expect(e).toMatchObject({ status: 303, location: '/users/wiz-new/setup?step=privacy' });
+    expect(getAccount(getSharedDb(), acct.id)).toMatchObject({ username: 'wiz-new', displayName: 'Wizzy' });
+    expect(heldBy(getSharedDb(), 'wiz')).toBeNull();
+    expect(setupDone(getDb())).toEqual([]); // not a wizard step
+    renameAccount(getSharedDb(), acct.id, 'wiz', { hold: false });
+  });
+  it('name with a taken or bad username is 400 and changes nothing', async () => {
+    reset(); startSetup(getDb());
+    createAccount(getSharedDb(), { username: 'taken-one', role: 'user' });
+    updateAccount(getSharedDb(), acct.id, { displayName: null });
+    for (const username of ['taken-one', 'x']) {
+      const r = await actions.name(ev({ username, displayName: 'Nope' }));
+      expect(isActionFailure(r) && r.status).toBe(400);
+    }
+    expect(getAccount(getSharedDb(), acct.id)).toMatchObject({ username: 'wiz', displayName: null });
+  });
+  it('load: step=name is step 2 and leaves progress alone; privacy goes back to it', () => {
+    reset(); startSetup(getDb());
+    expect(load(ev({}, '?step=name'))).toMatchObject({ step: 'name', n: 2, username: 'wiz', back: null });
+    expect(load(ev({}, '?step=privacy'))).toMatchObject({ back: '/users/wiz/setup?step=name', links: { 2: '/users/wiz/setup?step=name' } });
+    expect(setupDone(getDb())).toEqual([]);
   });
   it('privacy saves, marks the step, and moves on', async () => {
     reset(); startSetup(getDb());

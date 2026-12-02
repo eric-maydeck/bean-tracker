@@ -18,6 +18,8 @@
   let visibility = $state(data.visibility);
   let sections = $state([...data.sections]);
   let zone = $state(data.zone);
+  let username = $state(form && 'username' in form ? String(form.username) : data.username);
+  let displayName = $state(form && 'displayName' in form ? String(form.displayName ?? '') : data.displayName);
   const FORMAT_OPTIONS = (Object.keys(DATE_FORMAT_LABEL) as DateFormat[]).map((k) => [k, DATE_FORMAT_LABEL[k]] as const);
   const CAFFEINE_OPTIONS = [['caffeinated', 'Caffeinated'], ['decaf', 'Decaf'], ['all', 'All']] as const;
   let submitting = $state(false);
@@ -39,7 +41,7 @@
     }
   }
 
-  const HELP = { privacy: '/help/how-account-settings', basics: '/help/how-account-settings', import: '/help/how-import-bq', coffee: '/help/how-add-coffee' } as const;
+  const HELP = { privacy: '/help/how-account-settings', basics: '/help/how-account-settings', name: '/help/how-account-settings', import: '/help/how-import-bq', coffee: '/help/how-add-coffee' } as const;
 </script>
 
 <svelte:head><title>Bean Tracker - Set up your account</title></svelte:head>
@@ -56,18 +58,32 @@
 {#snippet back()}{#if data.back}<a class="button button-secondary" href={data.back}>Back</a>{/if}{/snippet}
 {#snippet skip()}<button class="button button-secondary" type="submit" name="step" value={data.step} formaction="?/skip" formnovalidate>Skip for now</button>{/snippet}
 
-{#if data.step === 'privacy'}
+{#if data.step === 'name'}
+  <p>Change your username or display name. Your page is /users/{username.trim().toLowerCase() || 'name'}.</p>
+  <form method="POST" action="?/name" use:enhance>
+    <div class="form-field">
+      <label for="username">Username</label>
+      <input id="username" name="username" autocomplete="username" bind:value={username} required />
+    </div>
+    <div class="form-field">
+      <label for="displayName">Display name (optional)</label>
+      <input id="displayName" name="displayName" bind:value={displayName} />
+    </div>
+    {@render errorLine()}
+    <div class="form-actions"><button class="button" type="submit">Next</button></div>
+  </form>
+{:else if data.step === 'privacy'}
   <p>Choose who can see your site. You can change this any time.</p>
   <form method="POST" action="?/privacy" use:enhance>
     <VisibilityControls bind:visibility bind:sections />
     <p class="text-muted">Your account starts Private: only you can see it.</p>
     {@render errorLine()}
-    <div class="form-actions"><button class="button" type="submit">Next</button>{@render skip()}</div>
+    <div class="form-actions">{@render back()}<button class="button" type="submit">Next</button>{@render skip()}</div>
   </form>
 {:else if data.step === 'basics'}
   <p>Set the basics so your stats line up with your day.</p>
   <form method="POST" action="?/basics" use:enhance>
-    <div class="chart-panel">
+    <div class="chart-panel basics">
       <h2 class="stat-label">Time</h2>
       <div class="row">
         <div><label for="zone">Brewing timezone</label><br /><small class="text-muted">Where day and hour lines are drawn in your stats</small></div>
@@ -78,7 +94,7 @@
         <select class="ctl-select" id="dateFormat" name="dateFormat" value={data.dateFormat}>{#each FORMAT_OPTIONS as [k, l] (k)}<option value={k}>{l}</option>{/each}</select>
       </div>
     </div>
-    <div class="chart-panel">
+    <div class="chart-panel basics">
       <h2 class="stat-label">Household and Stats</h2>
       <div class="row">
         <div><label for="householdSize">Household size</label><br /><small class="text-muted">Per-person stats divide your totals by this number</small></div>
@@ -134,6 +150,7 @@
 
 <style>
   .row { max-width: 36rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); }
+  .basics { max-width: 36rem; }
   .row + .row { margin-top: var(--space-3); }
   input[type='number'] { width: 6rem; }
   .row select { max-width: 100%; }
