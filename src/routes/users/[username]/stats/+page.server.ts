@@ -26,6 +26,7 @@ import { dialInIds, onceDialed } from '#lib/server/insights/dialed.ts';
 import { insightsTab } from '#lib/server/insights/insightGenerators.ts';
 import { getRoastLevels } from '#lib/server/roastLevels.ts';
 import { loadPourFacts, poursTab } from '#lib/server/insights/pours.ts';
+import { setupDone } from '#lib/server/setup.ts';
 import { labOptions, matchesBrew, exceptOwn, matchesCoffee, ratedIn, bothCaffeineKinds, sweetSpotsTab, brewingTab, waterTab, gearTab } from '#lib/server/insights/lab.ts';
 import { RANGES, BYS, BREWER_TYPES, LAB_TABS, EXACT_PARAM, VIEW_BOARDS, boardAvg, parseInsightsUrl, withDefaults, compareOptions, isCustom, ratingsMenuOn, activeBrewFilters } from '#lib/insightsUrl.ts';
 
@@ -248,6 +249,8 @@ export const load: PageServerLoad = ({ url, locals, params }) => {
     // The last-brews and finished-bags lists show every coffee and its rating, whatever the Caffeine filter says.
     recent: s.tab === 'overview' ? recent(ownBrews, cafBags, 50, { all: everyBrew, dialIn, day: (d) => formatDay(d, canEdit ? getDateFormat(db) : DEFAULT_DATE_FORMAT), extra: (b, g) => recentExtra(db, b, g) }) : null,
     rightNow: now,
+    firstRun: canEdit && everyBrew.length === 0, // no brews at all, whatever the period
+    wizard: setupDone(db) !== null,
     rightNowDeltas: nowPrev && {
       finished: paceDelta(now.finished, nowPrev.finished, days(period), days(prev!), pace),
       finishedG: paceDelta(now.finishedG, nowPrev.finishedG, days(period), days(prev!), pace)

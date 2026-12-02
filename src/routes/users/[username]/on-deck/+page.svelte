@@ -18,6 +18,7 @@
   import { formatBag } from '#lib/grams.ts';
   import ShareButton from '#lib/components/ShareButton.svelte';
   import PreviewMeta from '#lib/components/PreviewMeta.svelte';
+  import FirstRun from '#lib/components/FirstRun.svelte';
   import HeadingAnchor from '#lib/components/HeadingAnchor.svelte';
   import { onDeckPreview } from '#lib/linkPreview.ts';
   import { onDeckParams, parseOnDeckView, VIEWS, VIEW_LABEL, type OnDeckView } from './onDeckUrl';
@@ -139,7 +140,7 @@
   <section class="detail-section">
     <HeadingAnchor id="currently-open">Currently open</HeadingAnchor>
     {#if current.open.length === 0}
-      <p class="text-muted">Nothing open right now.</p>
+      {#if data.firstRun}<FirstRun {home} wizard={data.wizard} />{:else}<p class="text-muted">Nothing open right now.</p>{/if}
     {:else}
       <section class="grid">
         {#each current.open as coffee (coffee.id)}
@@ -183,7 +184,7 @@
   <section class="detail-section">
     <HeadingAnchor id="next-up">Next up</HeadingAnchor>
     {#if current.nextUp.length === 0}
-      <p class="text-muted">Backlog is empty.</p>
+      {#if data.firstRun}<FirstRun {home} wizard={data.wizard} />{:else}<p class="text-muted">Backlog is empty.</p>{/if}
     {:else}
       <section class="grid">
         {#each current.nextUp as coffee (coffee.id)}

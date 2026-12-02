@@ -37,6 +37,30 @@ test('every page renders on an empty database, signed in', async ({ page }) => {
   await visitAll(page);
 });
 
+// First-run empty states: the account sees three next steps, a visitor never does.
+const FIRST_RUN_PAGES = [u('/coffees'), u('/on-deck'), u('/stats')];
+
+test('first-run empty states show next steps to the account', async ({ page }) => {
+  await signIn(page, EMPTY_RECOVERY);
+  for (const path of FIRST_RUN_PAGES) {
+    await page.goto(path, { waitUntil: 'load' });
+    await waitReady(page);
+    await expect(page.getByText('Nothing here yet.'), path).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Import from Bean Conqueror' }), path).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Add a coffee' }).or(page.getByRole('link', { name: 'Add a coffee' })), path).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Read the guide' }), path).toBeVisible();
+    await checkLayout(page);
+  }
+});
+
+test('first-run empty states stay hidden from a visitor', async ({ page }) => {
+  for (const path of FIRST_RUN_PAGES) {
+    await page.goto(path, { waitUntil: 'load' });
+    await waitReady(page);
+    await expect(page.getByText('Nothing here yet.'), path).toHaveCount(0);
+  }
+});
+
 // A new account is Private: a signed-out visit to any of its sections says so (403), and the page still has the site shell.
 test('private account section is hidden from a visitor', async ({ page }) => {
   const db = new DatabaseSync(uiSharedDbPath('empty'));
