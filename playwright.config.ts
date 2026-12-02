@@ -69,10 +69,12 @@ export default defineConfig({
       ...(TWO_VIEWPORTS.includes(name) ? {} : { grepInvert: /@two\b/ }),
       use: { ...use, storageState: '.ui-test/admin.json' }
     })),
-    // Brand-new empty database: every page, signed out and in, at two viewports. Own server and DB, so no dependencies.
+    // Brand-new empty database: every page, signed out and in, at two viewports. Own server and DB; empty-setup warms it first.
+    ...(PART > 1 ? [] : [{ name: 'empty-setup', testMatch: /empty\.setup\.ts/, use: { baseURL: `http://localhost:${EMPTY_PORT}` } }]),
     ...VIEWPORTS.filter((v) => PART <= 1 && TWO_VIEWPORTS.includes(v.name)).map(({ name, ...use }) => ({
       name: `empty-${name}`,
       testMatch: /(emptyDb|home|signup|setup)\.spec\.ts/,
+      dependencies: ['empty-setup'], // warms the cold server and sets up two-step sign-in first
       use: { ...use, baseURL: `http://localhost:${EMPTY_PORT}` }
     })),
     // Adds coffees to the shared DB, so it waits for every layout check. (UI_PART > 1 runs layout states only.)
