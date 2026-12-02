@@ -14,6 +14,7 @@ export type Account = {
   totpSecret: string | null;
   totpLastStep: number | null;
   uploadKeyHash: string | null;
+  helpUntil: number | null;
   visibility: 'public' | 'private';
   publicSections: string;
 };
@@ -93,6 +94,7 @@ const toAccount = (r: Row | undefined): Account | null =>
     totpSecret: r.totp_secret as string | null,
     totpLastStep: r.totp_last_step as number | null,
     uploadKeyHash: r.upload_key_hash as string | null,
+    helpUntil: r.help_until as number | null,
     visibility: r.visibility as Account['visibility'],
     publicSections: r.public_sections as string
   } : null;
@@ -126,7 +128,7 @@ export function createAccount(
 
 const COLUMNS = {
   displayName: 'display_name', discordId: 'discord_id', passwordHash: 'password_hash', totpSecret: 'totp_secret',
-  totpLastStep: 'totp_last_step', uploadKeyHash: 'upload_key_hash', role: 'role', status: 'status'
+  totpLastStep: 'totp_last_step', uploadKeyHash: 'upload_key_hash', role: 'role', status: 'status', helpUntil: 'help_until'
 } as const;
 
 export function updateAccount(db: DatabaseSync, id: number, patch: Partial<Pick<Account, keyof typeof COLUMNS>>): void {

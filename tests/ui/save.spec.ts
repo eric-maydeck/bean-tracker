@@ -602,7 +602,7 @@ test('visibility settings: switch, disabled sections, save keeps values', { tag:
       await expect(sw('Stats')).toBeDisabled();
       await expect(sw('Stats')).toBeChecked();
       await checkLayout(page);
-      await page.getByRole('button', { name: 'Save' }).click();
+      await page.locator('form:has(#visibility) .form-actions').getByRole('button', { name: 'Save' }).click();
       await expect.poll(q).toEqual({ visibility: 'private', public_sections: expect.stringContaining('stats') });
       await reloadReady(page);
       await expect(sw('Public page')).not.toBeChecked();
@@ -611,7 +611,7 @@ test('visibility settings: switch, disabled sections, save keeps values', { tag:
       await expect(sw('Gear')).not.toBeChecked();
       await sw('Public page').check({ force: true });
       await expect(sw('Stats')).toBeEnabled();
-      await page.getByRole('button', { name: 'Save' }).click();
+      await page.locator('form:has(#visibility) .form-actions').getByRole('button', { name: 'Save' }).click();
       await expect.poll(q).toEqual({ visibility: 'public', public_sections: 'coffees,stats,recaps,recipes,water,pick' }); // everything but the switched-off Gear
       await reloadReady(page);
       await expect(sw('Public page')).toBeChecked();
@@ -621,6 +621,60 @@ test('visibility settings: switch, disabled sections, save keeps values', { tag:
   } finally {
     const db = new DatabaseSync(uiSharedDbPath('main'), { timeout: 5000 });
     db.prepare(`UPDATE accounts SET visibility = ?, public_sections = ? WHERE username = 'tester'`).run(before.visibility, before.public_sections);
+    db.close();
+  }
+});
+
+// Costs and Help on Account > Privacy: each Save writes its own store and toasts; Help shows its end time.
+test('privacy costs and help: save, toast, reload', { tag: '@account' }, async ({ page }) => {
+  const q = readShared(`SELECT help_until FROM accounts WHERE username = 'tester'`);
+  const save = (card: string) => page.locator(`form:has(#${card}) .form-actions`).getByRole('button', { name: 'Save' });
+  try {
+    await gotoReady(page, u('/account/privacy'));
+    const sw = (name: string) => page.getByRole('switch', { name, exact: true });
+    const toast = (t: string) => page.getByRole('status').filter({ hasText: t });
+    await sw('Hide cost data').check({ force: true });
+    await sw('Hide costs in stats').check({ force: true });
+    await save('costs').click();
+    await expect(toast('Costs saved.')).toBeVisible();
+    await expect.poll(read(`SELECT value FROM app_meta WHERE key = 'hide_costs_stats'`)).toEqual({ value: '1' });
+    await sw('Let an admin help').evaluate((e) => e.scrollIntoView({ block: 'center' })); // clear of the phone bottom bar
+    await sw('Let an admin help').check({ force: true });
+    await page.getByLabel('For how long').selectOption('7d');
+    await save('help').click();
+    await expect(toast('Help saved.')).toBeVisible();
+    await expect.poll(q).toEqual({ help_until: expect.any(Number) });
+    await reloadReady(page);
+    await expect(page.locator('#help')).toContainText('On until');
+    await expect(sw('Hide costs in stats')).toBeChecked();
+    await sw('Let an admin help').uncheck({ force: true });
+    await save('help').click();
+    await expect.poll(q).toEqual({ help_until: null });
+  } finally {
+    const db = new DatabaseSync(uiSharedDbPath('main'), { timeout: 5000 });
+    db.prepare(`UPDATE accounts SET help_until = NULL WHERE username = 'tester'`).run();
+    db.close();
+  }
+});
+
+// Display name on Account > Profile: Save waits for a change, saves with a toast, survives a reload.
+test('display name: save, toast, reload', { tag: '@account' }, async ({ page }) => {
+  const q = readShared(`SELECT display_name FROM accounts WHERE username = 'tester'`);
+  const before = (await q()) as { display_name: string | null };
+  try {
+    await gotoReady(page, u('/account/profile'));
+    const card = page.locator('#display-name');
+    await expect(card.getByRole('button', { name: 'Save' })).toBeDisabled();
+    await card.getByLabel('Display name', { exact: true }).fill('Tester T');
+    await card.getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Name saved.' })).toBeVisible();
+    await expect.poll(q).toEqual({ display_name: 'Tester T' });
+    await reloadReady(page);
+    await expect(card.getByLabel('Display name', { exact: true })).toHaveValue('Tester T');
+    await expect(card.getByRole('button', { name: 'Save' })).toBeDisabled();
+  } finally {
+    const db = new DatabaseSync(uiSharedDbPath('main'), { timeout: 5000 });
+    db.prepare(`UPDATE accounts SET display_name = ? WHERE username = 'tester'`).run(before.display_name);
     db.close();
   }
 });

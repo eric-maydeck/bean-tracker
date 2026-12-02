@@ -4,9 +4,14 @@
   import SettingCard from '#lib/components/SettingCard.svelte';
   import SettingRow from '#lib/components/SettingRow.svelte';
   import { showToast } from '#lib/toast.svelte.ts';
-  let { form } = $props();
+  let { data, form } = $props();
   const home = $derived(page.data.home);
   let newName = $state(page.params.username ?? '');
+  let displayName = $state(data.displayName);
+  const saveName: import('$app/forms').SubmitFunction = () => async ({ result, update }) => {
+    await update({ navigate: false, reset: false });
+    if (result.type === 'success') showToast('Name saved.');
+  };
   const saveRename: import('$app/forms').SubmitFunction = () => async ({ result, update }) => {
     await update();
     if (result.type === 'success' || result.type === 'redirect') showToast('Username changed. Sign in with your new name from now on.');
@@ -19,6 +24,16 @@
 
 <h1>Profile</h1>
 <p class="lead">How your page is named and found.</p>
+
+<SettingCard title="Display name" id="display-name">
+  <form method="POST" action="?/displayName" use:enhance={saveName}>
+    <SettingRow label="Display name" help="Optional, up to 40 characters. Shown instead of your username where a name appears." for="display-name-input">
+      <input id="display-name-input" name="displayName" bind:value={displayName} autocomplete="off" maxlength="40" />
+      <button class="button button-solid button-success" type="submit" disabled={displayName.trim() === data.displayName}>Save</button>
+    </SettingRow>
+    {#if form && 'nameError' in form && form.nameError}<p class="badge badge-urgent err" role="alert">{form.nameError}</p>{/if}
+  </form>
+</SettingCard>
 
 <SettingCard title="Username" id="username">
   <form method="POST" action="?/rename" use:enhance={saveRename}>

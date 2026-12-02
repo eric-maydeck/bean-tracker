@@ -53,3 +53,22 @@ describe('?/rename', () => {
     await expect(actions.rename({ locals: { account: null } } as never)).rejects.toMatchObject({ status: 401 });
   });
 });
+
+describe('?/displayName', () => {
+  const dn = (v: string, acct: unknown = user2()) => {
+    const body = new FormData();
+    body.append('displayName', v);
+    return { locals: { canEdit: true, account: acct }, request: new Request('http://localhost/account', { method: 'POST', body }) } as never;
+  };
+  it('saves trimmed, empty clears, load shows it', async () => {
+    expect(await actions.displayName(dn('  Sam  '))).toEqual({ nameSaved: true });
+    expect(getAccount(getSharedDb(), user2().id)!.displayName).toBe('Sam');
+    expect((load(event(true)) as unknown as { displayName: string }).displayName).toBe('Sam');
+    await actions.displayName(dn(''));
+    expect(getAccount(getSharedDb(), user2().id)!.displayName).toBeNull();
+  });
+  it('rejects over 40 characters, 401 signed out', async () => {
+    expect(failure(await actions.displayName(dn('x'.repeat(41))))).toMatchObject({ status: 400, data: { nameError: 'Up to 40 characters' } });
+    await expect(actions.displayName(dn('a', null))).rejects.toMatchObject({ status: 401 });
+  });
+});

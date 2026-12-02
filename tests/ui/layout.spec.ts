@@ -4050,6 +4050,25 @@ export const STATES: State[] = [
       await pub.setChecked(was, { force: true });
     }
   },
+  {
+    // Privacy Costs and Help cards: children are disabled until the parent is on; Save waits for a change; the length select follows the Help switch.
+    name: 'account-privacy-costs-help', viewports: 'all' as const, path: () => u('/account/privacy'),
+    act: async (page: Page) => {
+      const sw = (name: string) => page.getByRole('switch', { name, exact: true });
+      const help = page.locator('#help');
+      await expect(page.locator('form:has(#costs) .form-actions').getByRole('button', { name: 'Save' })).toBeDisabled();
+      await expect(sw('Hide costs in stats')).toBeDisabled();
+      await sw('Hide cost data').setChecked(true, { force: true });
+      await expect(sw('Hide costs in stats')).toBeEnabled();
+      await expect(sw('Hide costs in backlog and subscriptions')).toBeEnabled();
+      await expect(page.locator('form:has(#costs) .form-actions').getByRole('button', { name: 'Save' })).toBeEnabled();
+      await sw('Let an admin help').evaluate((e) => e.scrollIntoView({ block: 'center' })); // clear of the phone bottom bar
+      await sw('Let an admin help').setChecked(true, { force: true });
+      await expect(page.getByLabel('For how long')).toBeEnabled();
+      await expect(help).toContainText('Admins can open your account');
+      await expect(page.getByText("The site owner can always help, and you'll see a note here when they do.")).toBeVisible();
+    }
+  },
   ...(() => {
     // /recipes: seeded with 24 flow brews (10 bbs, 10 bbj, 3 4sy, 1 bbf), the recipe "Seed equal pours" (the 4sy
     // brews, 3 of 24 flow brews) and the bbf structure dismissed; bbs and bbj have MIN_GROUP (10) brews each. `item` finds a list item by text inside one panel.
