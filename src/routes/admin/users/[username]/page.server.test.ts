@@ -54,7 +54,7 @@ describe('load', () => {
     expect(run(admin, 'ursula')).toMatchObject({ mode: 'full', canMakeRole: false });
     expect(run(admin, 'otto')).toMatchObject({ mode: 'view', canMakeRole: false });
     expect(run(admin, 'olive')).toMatchObject({ mode: 'view' });
-    expect(run(admin, 'adam')).toMatchObject({ mode: 'view' });
+    expect(run(admin, 'adam')).toMatchObject({ mode: 'self', canMakeRole: false });
     expect(run(owner, 'olive')).toMatchObject({ mode: 'self', canMakeRole: false });
   });
 });
@@ -63,12 +63,13 @@ describe('every action 404s on a target the actor cannot manage', () => {
   it.each(ALL)('%s: admin on admin, owner and self; unknown name', async (name) => {
     expect(await call(name, admin, 'otto')).toMatchObject({ status: 404 });
     expect(await call(name, admin, 'olive')).toMatchObject({ status: 404 });
-    expect(await call(name, admin, 'adam')).toMatchObject({ status: 404 });
+    if (!SELF_OK.includes(name)) expect(await call(name, admin, 'adam')).toMatchObject({ status: 404 });
     expect(await call(name, admin, 'nobody')).toMatchObject({ status: 404 });
     expect(rows()).toHaveLength(0);
   });
-  it.each(ALL.filter((n) => !SELF_OK.includes(n)))('%s: refused for the owner on their own page', async (name) => {
+  it.each(ALL.filter((n) => !SELF_OK.includes(n)))('%s: refused for the owner and for an admin on their own page', async (name) => {
     expect(await call(name, owner, 'olive')).toMatchObject({ status: 404 });
+    expect(await call(name, admin, 'adam')).toMatchObject({ status: 404 });
     expect(rows()).toHaveLength(0);
   });
 });
@@ -92,6 +93,16 @@ describe('the owner on their own page', () => {
     const res = await (GET as unknown as (e: never) => Promise<Response>)(ev(owner, 'olive'));
     expect(res.headers.get('Content-Type')).toBe('application/zip');
     await res.arrayBuffer();
+  });
+});
+
+describe('an admin on their own page', () => {
+  it('may save visibility and limits, never role; logs the admin as actor and account', async () => {
+    await call('save', admin, 'adam', { visibility: 'public', section: ['stats'], sizeLimitMb: '400', searchCap: '5' });
+    expect(get(admin.id)).toMatchObject({ visibility: 'public', sizeLimitMb: 400, role: 'admin' });
+    expect(rows().map((r) => [r.action, r.actorId, r.accountId])).toEqual([['limits', admin.id, admin.id], ['visibility', admin.id, admin.id]]);
+    expect(await call('save', admin, 'adam', { role: 'user' })).toMatchObject({ status: 403 });
+    expect(get(admin.id).role).toBe('admin');
   });
 });
 

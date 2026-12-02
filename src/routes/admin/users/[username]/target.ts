@@ -9,12 +9,12 @@ export function viewTarget(locals: App.Locals, username: string) {
   const target = findByUsername(getSharedDb(), username.toLowerCase());
   if (!target || target.purgedAt) error(404);
   const manage = canManage(actor, target);
-  // The owner on their own page: only the data and sign-in actions below, never role, disable or delete.
-  const self = actor.role === 'owner' && actor.id === target.id;
+  // Anyone with /admin on their own page: only the data and sign-in actions below, never role, disable, delete, purge or a reset link.
+  const self = actor.id === target.id;
   return { actor, target, mode: manage ? ('full' as const) : self ? ('self' as const) : ('view' as const) };
 }
 
-/** Every action and the export call this first. 404 unless the actor manages the target, or (`selfOk`) is the owner on their own page. */
+/** Every action and the export call this first. 404 unless the actor manages the target, or (`selfOk`) is on their own page. */
 export function adminTarget(locals: App.Locals, username: string, selfOk = false) {
   const t = viewTarget(locals, username);
   if (t.mode === 'view' || (t.mode === 'self' && !selfOk)) error(404);

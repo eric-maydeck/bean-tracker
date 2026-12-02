@@ -30,13 +30,19 @@ describe('/admin/users/[username] gate', () => {
     createAccount(db, { username: 'peer', role: 'admin' });
     const boss = createAccount(db, { username: 'boss', role: 'owner' });
     const adm = createAccount(db, { username: 'adm', role: 'admin' });
-    for (const [role, id, who] of [['admin', adm.id, 'peer'], ['admin', adm.id, 'boss'], ['admin', adm.id, 'adm']] as const) {
+    for (const [role, id, who] of [['admin', adm.id, 'peer'], ['admin', adm.id, 'boss']] as const) {
       expect(loadOf(ev(role, id, who))).toMatchObject({ mode: 'view' });
       await expect(exportOf(ev(role, id, who))).rejects.toMatchObject({ status: 404 });
       for (const name of Object.keys(actions))
         await expect((actions as Record<string, (e: never) => unknown>)[name](ev(role, id, who))).rejects.toMatchObject({ status: 404 });
     }
     expect(loadOf(ev('owner', boss.id, 'boss'))).toMatchObject({ mode: 'self' });
+    // An admin on their own page gets the same self-service as the owner: the export passes, role/disable/delete/purge/reset do not.
+    expect(loadOf(ev('admin', adm.id, 'adm'))).toMatchObject({ mode: 'self', canMakeRole: false });
+    const res = await exportOf(ev('admin', adm.id, 'adm'));
+    await res.arrayBuffer();
+    for (const name of ['disable', 'enable', 'delete', 'restore', 'purge', 'resetLink'])
+      await expect((actions as Record<string, (e: never) => unknown>)[name](ev('admin', adm.id, 'adm'))).rejects.toMatchObject({ status: 404 });
   });
   it('the activity csv: 404 for a user, a header and one row for an admin, logs audit_export with no names', async () => {
     const adm = createAccount(getSharedDb(), { username: 'adm', role: 'admin' });
