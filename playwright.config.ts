@@ -48,7 +48,7 @@ export default defineConfig({
     url: `http://localhost:${PORT}/login`,
     reuseExistingServer: false,
     timeout: 120_000,
-    env: { CONFIG_PATH: 'tests/ui/fixtures/config.yaml', DATA_DIR: '.ui-test/main', ADMIN_PASSWORD_HASH, OWNER_USERNAME: 'tester', TOTP_KEY, SESSION_SECRET: 'ui-test-only-session-secret' }
+    env: { CONFIG_PATH: 'tests/ui/fixtures/config.yaml', DATA_DIR: '.ui-test/main', ADMIN_PASSWORD_HASH, OWNER_USERNAME: 'tester', DISCORD_CLIENT_ID: '', DISCORD_CLIENT_SECRET: '', TOTP_KEY, SESSION_SECRET: 'ui-test-only-session-secret' }
   }, {
     // A brand-new empty database (never seeded), for tests/ui/emptyDb.spec.ts. Dev server only.
     command: `${rmDir('.ui-test/empty')} && npx vite dev --port ${EMPTY_PORT} --strictPort`,

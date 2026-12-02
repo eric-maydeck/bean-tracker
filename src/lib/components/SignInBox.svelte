@@ -2,19 +2,20 @@
   import { enhance } from '$app/forms';
   import { stay } from '#lib/stay.ts';
 
-  let { discordEnabled, signupMode, error, redirectTo, passwordOpen }: {
+  let { discordEnabled, signupMode, error, redirectTo, passwordOpen, heading = true }: {
     discordEnabled: boolean;
     signupMode: 'invite' | 'discord_server' | 'open';
     error: string | null;
     redirectTo: string;
     passwordOpen: boolean;
+    heading?: boolean; // false where the page already has a "Sign in" h1
   } = $props();
   let remember = $state(false);
   const discordHref = $derived(`/login/discord?intent=signin${remember ? '&remember=1' : ''}&redirectTo=${encodeURIComponent(redirectTo)}`);
 </script>
 
 <div class="card sign-in">
-  <h2>Sign in</h2>
+  {#if heading}<h2>Sign in</h2>{/if}
   {#if error}
     <p class="badge badge-urgent">{error}</p>
   {/if}
@@ -22,10 +23,13 @@
   {#if discordEnabled}
     <a class="button discord" href={discordHref} data-sveltekit-reload>Continue with Discord</a>
   {/if}
-  <label class="remember">
-    <input name="remember" type="checkbox" form="sign-in-form" bind:checked={remember} />
-    Stay signed in
-  </label>
+  {#snippet stayBox()}
+    <label class="remember">
+      <input name="remember" type="checkbox" form="sign-in-form" bind:checked={remember} />
+      Stay signed in
+    </label>
+  {/snippet}
+  {#if discordEnabled}{@render stayBox()}{/if}
 
   {#snippet passwordForm()}
     <form id="sign-in-form" method="POST" action="/login?/login" use:enhance={stay}>
@@ -38,6 +42,7 @@
         <label for="password">Password</label>
         <input id="password" name="password" type="password" autocomplete="current-password" required />
       </div>
+      {#if !discordEnabled}{@render stayBox()}{/if}
       <button class="button" type="submit">Sign in</button>
     </form>
   {/snippet}

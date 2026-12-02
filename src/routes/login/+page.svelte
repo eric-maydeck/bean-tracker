@@ -12,6 +12,7 @@
 
 <div class="box">
   <SignInBox
+    heading={false}
     discordEnabled={data.discordEnabled}
     signupMode={data.signupMode}
     error={form?.error ?? data.discordError}
