@@ -55,7 +55,7 @@ describe('auditCsv', () => {
     logAudit(db, { actor: { id: 3, username: 'a,"b"' }, action: 'audit_export', detail: { scope: 'all' } });
     const [head, second, first] = auditCsv(listAudit(db, {})).split('\r\n');
     expect(head).toBe('when,actor_id,actor_name,account_id,account_name,action,detail');
-    expect(second).toMatch(/,3,"a,""b""",,,audit_export,scope: all$/);
-    expect(first).toMatch(/,1,'=SUM\(A1\),2,'-cmd,limits,size limit mb: 500 · search cap: 3$/);
+    expect(second).toMatch(/,3,"a,""b""",,,audit_export,Scope: All$/);
+    expect(first).toMatch(/,1,'=SUM\(A1\),2,'-cmd,limits,Size limit \(MB\): 500 · Searches a month: 3$/);
   });
 });

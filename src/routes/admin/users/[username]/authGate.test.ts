@@ -54,7 +54,7 @@ describe('/admin/users/[username] gate', () => {
     const all = await (logCsv as (e: never) => Response)(ev('admin', adm.id, 'adm')).text();
     const [head, row] = all.split('\r\n');
     expect(head).toBe('when,actor_id,actor_name,account_id,account_name,action,detail');
-    expect(row).toMatch(new RegExp(`^\\d{4}-\\d{2}-\\d{2}T[\\d:.]+Z,${adm.id},admin${adm.id},,,audit_export,scope: account$`));
+    expect(row).toMatch(new RegExp(`^\\d{4}-\\d{2}-\\d{2}T[\\d:.]+Z,${adm.id},admin${adm.id},,,audit_export,Scope: Account$`));
     expect(listAudit(getSharedDb(), {}).map((r) => [r.action, r.detail])).toEqual([['audit_export', { scope: 'all' }], ['audit_export', { scope: 'account' }]]);
     await expect(Promise.resolve().then(() => (logCsv as (e: never) => unknown)(ev(null, 99, 'x')))).rejects.toMatchObject({ status: 404 });
   });
