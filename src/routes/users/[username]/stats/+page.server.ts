@@ -1,5 +1,5 @@
 import { redirect } from '@sveltejs/kit';
-import { at } from '#lib/paths.ts';
+import { at, R } from '#lib/paths.ts';
 import type { PageServerLoad } from './$types';
 import { gearRedirect } from '#lib/gearUrl.ts';
 import { getGearDetails } from '#lib/server/gearDetails.ts';
@@ -65,7 +65,7 @@ export const load: PageServerLoad = ({ url, locals, params }) => {
     to.delete('dripper'); to.delete('brewer');
     if (parsed.brewer) to.set('brewer', parsed.brewer);
     if (parsed.type) to.set('type', parsed.type);
-    redirect(307, at(`/users/${params.username}`, `/stats?${to}`));
+    redirect(307, at(`/users/${params.username}`, `${R.stats}?${to}`));
   }
   // No pour-over or immersion brews: no Pours tab, and an explicit tab=pours falls back like an unknown tab.
   const pours = everyBrew.some((b) => pourType(b.brewerType));
