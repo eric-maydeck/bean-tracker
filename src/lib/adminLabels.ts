@@ -4,7 +4,7 @@ export const AUDIT_ACTION: Record<string, string> = {
   delete: 'Deleted', restore: 'Restored', purge: 'Purged', export: 'Exported data', import: 'Imported data', reset_link: 'Made a reset link',
   mfa_off: 'Turned off two-step sign-in', discord_unlink: 'Unlinked Discord', visibility: 'Changed visibility', limits: 'Changed limits',
   invite: 'Made an invite', invite_revoke: 'Revoked an invite', signup_mode: 'Changed sign-up mode', name_release: 'Released a username',
-  trusted_host_add: 'Added a trusted site', trusted_host_remove: 'Removed a trusted site'
+  trusted_host_add: 'Added a trusted site', trusted_host_remove: 'Removed a trusted site', audit_export: 'Exported the log'
 };
 
 export const auditDetailText = (d: Record<string, unknown>): string =>

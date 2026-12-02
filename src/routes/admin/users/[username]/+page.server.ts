@@ -14,18 +14,19 @@ import { siteFor } from '#lib/server/siteConfig.ts';
 import { getSharedDb } from '#lib/server/sharedDb.ts';
 import { SECTIONS, setVisibility } from '#lib/server/visibility.ts';
 import type { Section } from '#lib/server/accountRoute.ts';
-import { adminTarget } from './target.ts';
+import { adminTarget, viewTarget } from './target.ts';
 
 const inRange = (n: number, lo: number, hi: number) => Number.isInteger(n) && n >= lo && n <= hi;
 const GONE = 'Restore the account first';
 
 export const load: PageServerLoad = ({ locals, params }) => {
-  const { actor, target: t } = adminTarget(locals, params.username);
+  const { actor, target: t, mode } = viewTarget(locals, params.username);
   const db = getSharedDb();
   return {
+    mode,
     id: t.id, username: t.username, displayName: t.displayName, role: t.role,
     status: t.deletedAt ? ('deleted' as const) : t.status, eraseAt: t.deletedAt ? t.deletedAt + RESTORE_MS : null,
-    helpActive: helpActive(t), helpUntil: t.helpUntil, canMakeRole: canChangeRole(actor),
+    helpActive: helpActive(t), helpUntil: t.helpUntil, canMakeRole: mode === 'full' && canChangeRole(actor),
     hasPassword: !!t.passwordHash, hasAuthenticator: !!t.totpSecret, hasDiscord: !!t.discordId,
     visibility: t.visibility, publicSections: t.publicSections.split(',').filter(Boolean),
     sizeBytes: accountSizeBytes(t.id), sizeLimitMb: t.sizeLimitMb, searchCap: t.searchCap,
@@ -34,15 +35,41 @@ export const load: PageServerLoad = ({ locals, params }) => {
 };
 
 export const actions: Actions = {
-  role: async ({ locals, params, request }) => {
-    const { actor, target } = adminTarget(locals, params.username);
-    if (!canChangeRole(actor)) error(403, 'Only the owner can change roles');
-    const role = String((await request.formData()).get('role'));
-    if (role !== 'admin' && role !== 'user') return fail(400, { error: 'Pick a role' });
+  // The page's staged edits (role, visibility, limits) in one go. A field that is absent or unchanged writes nothing and logs nothing.
+  save: async ({ locals, params, request }) => {
+    const { actor, target } = adminTarget(locals, params.username, true);
     if (target.deletedAt) return fail(400, { error: GONE });
-    updateAccount(getSharedDb(), target.id, { role });
-    logAudit(getSharedDb(), { actor, account: target, action: 'role', detail: { old_role: target.role, new_role: role } });
-    return { done: 'Role saved.' };
+    const f = await request.formData();
+    const db = getSharedDb();
+
+    const role = f.get('role') === null ? null : String(f.get('role'));
+    if (role !== null && role !== target.role) {
+      if (actor.id === target.id || !canChangeRole(actor)) error(403, 'Only the owner can change roles');
+      if (role !== 'admin' && role !== 'user') return fail(400, { error: 'Pick a role' });
+    }
+    const vis = f.get('visibility') === null ? null : String(f.get('visibility'));
+    const sections = SECTIONS.filter((s) => f.getAll('section').map(String).includes(s));
+    if (vis !== null && (!['public', 'private'].includes(vis) || f.getAll('section').some((s) => !SECTIONS.includes(String(s) as Section))))
+      return fail(400, { error: 'Could not save visibility' });
+    const hasLimits = f.get('sizeLimitMb') !== null || f.get('searchCap') !== null;
+    const sizeLimitMb = Number(f.get('sizeLimitMb') ?? target.sizeLimitMb);
+    const searchCap = Number(f.get('searchCap') ?? target.searchCap);
+    if (hasLimits && !inRange(sizeLimitMb, 50, 100_000)) return fail(400, { error: 'Size limit must be 50 to 100000 MB' });
+    if (hasLimits && !inRange(searchCap, 0, 10_000)) return fail(400, { error: 'Monthly searches must be 0 to 10000' });
+
+    if (role !== null && role !== target.role) {
+      updateAccount(db, target.id, { role: role as 'admin' | 'user' });
+      logAudit(db, { actor, account: target, action: 'role', detail: { old_role: target.role, new_role: role } });
+    }
+    if (vis !== null && (vis !== target.visibility || sections.join(',') !== target.publicSections)) {
+      setVisibility(db, target.id, vis as 'public' | 'private', sections);
+      logAudit(db, { actor, account: target, action: 'visibility', detail: { visibility: vis, sections } });
+    }
+    if (hasLimits && (sizeLimitMb !== target.sizeLimitMb || searchCap !== target.searchCap)) {
+      updateAccount(db, target.id, { sizeLimitMb, searchCap });
+      logAudit(db, { actor, account: target, action: 'limits', detail: { size_limit_mb: sizeLimitMb, search_cap: searchCap } });
+    }
+    return { done: 'Changes saved.' };
   },
   disable: async ({ locals, params }) => {
     const { actor, target } = adminTarget(locals, params.username);
@@ -85,50 +112,27 @@ export const actions: Actions = {
     return { resetUrl: `${siteFor(url.host).canonical ?? url.origin}/reset/${token}` };
   },
   mfaOff: async ({ locals, params }) => {
-    const { actor, target } = adminTarget(locals, params.username);
+    const { actor, target } = adminTarget(locals, params.username, true);
     if (target.deletedAt) return fail(400, { error: GONE });
     disableTotp(getSharedDb(), target.id);
     logAudit(getSharedDb(), { actor, account: target, action: 'mfa_off' });
     return { done: 'Authenticator removed.' };
   },
   discordUnlink: async ({ locals, params }) => {
-    const { actor, target } = adminTarget(locals, params.username);
+    const { actor, target } = adminTarget(locals, params.username, true);
     if (target.deletedAt) return fail(400, { error: GONE });
     updateAccount(getSharedDb(), target.id, { discordId: null });
     logAudit(getSharedDb(), { actor, account: target, action: 'discord_unlink' });
     return { done: 'Discord unlinked.' };
   },
-  visibility: async ({ locals, params, request }) => {
-    const { actor, target } = adminTarget(locals, params.username);
-    if (target.deletedAt) return fail(400, { error: GONE });
-    const f = await request.formData();
-    const v = String(f.get('visibility'));
-    const sections = f.getAll('section').map(String);
-    if ((v !== 'public' && v !== 'private') || sections.some((s) => !SECTIONS.includes(s as Section))) return fail(400, { error: 'Could not save visibility' });
-    setVisibility(getSharedDb(), target.id, v, sections as Section[]);
-    logAudit(getSharedDb(), { actor, account: target, action: 'visibility', detail: { visibility: v, sections: SECTIONS.filter((s) => sections.includes(s)) } });
-    return { done: 'Visibility saved.' };
-  },
-  limits: async ({ locals, params, request }) => {
-    const { actor, target } = adminTarget(locals, params.username);
-    if (target.deletedAt) return fail(400, { error: GONE });
-    const f = await request.formData();
-    const sizeLimitMb = Number(f.get('sizeLimitMb'));
-    const searchCap = Number(f.get('searchCap'));
-    if (!inRange(sizeLimitMb, 50, 100_000)) return fail(400, { error: 'Size limit must be 50 to 100000 MB' });
-    if (!inRange(searchCap, 0, 10_000)) return fail(400, { error: 'Monthly searches must be 0 to 10000' });
-    updateAccount(getSharedDb(), target.id, { sizeLimitMb, searchCap });
-    logAudit(getSharedDb(), { actor, account: target, action: 'limits', detail: { size_limit_mb: sizeLimitMb, search_cap: searchCap } });
-    return { done: 'Limits saved.' };
-  },
   // bqUpload already refreshes the size cache and the 90% alert.
   import: async ({ locals, params, request }) => {
-    const { actor, target } = adminTarget(locals, params.username);
+    const { actor, target } = adminTarget(locals, params.username, true);
     if (target.deletedAt) return fail(400, { error: GONE });
     const file = (await request.formData()).get('file');
     const r = await withAccount(target.id, () => bqUpload(getDb(), file));
     if (!r.ok) return fail(400, { error: r.error });
     logAudit(getSharedDb(), { actor, account: target, action: 'import' });
-    return { done: 'Import finished.' };
+    return { done: 'Import finished.', changes: r.changes };
   }
 };

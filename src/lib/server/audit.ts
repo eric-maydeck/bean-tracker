@@ -1,9 +1,10 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { auditDetailText } from '../adminLabels.ts';
 
 export type AuditAction =
   | 'view_as_start' | 'view_as_stop' | 'role' | 'disable' | 'enable' | 'delete' | 'restore' | 'purge' | 'export' | 'import'
   | 'reset_link' | 'mfa_off' | 'discord_unlink' | 'visibility' | 'limits' | 'invite' | 'invite_revoke' | 'signup_mode'
-  | 'name_release' | 'trusted_host_add' | 'trusted_host_remove';
+  | 'name_release' | 'trusted_host_add' | 'trusted_host_remove' | 'audit_export';
 type Detail = Record<string, string | number | boolean | null | string[]>;
 export type AuditEntry = {
   id: number; at: number; actorId: number | null; actorName: string | null; accountId: number | null;
@@ -42,3 +43,14 @@ export function redactAudit(db: DatabaseSync, accountId: number): void {
 
 export const auditName = (id: number | null, name: string | null): string =>
   name ?? (id === null ? 'the system' : `deleted account #${id}`);
+
+const cell = (v: string | number | null): string => {
+  const t = v === null ? '' : String(v);
+  return /[",\n\r]/.test(t) ? `"${t.replaceAll('"', '""')}"` : t;
+};
+
+/** The Log tab's and an account's Export: one row per entry, `when` as ISO 8601 UTC, `detail` as the page's readable text. */
+export function auditCsv(entries: AuditEntry[]): string {
+  const rows = entries.map((e) => [new Date(e.at).toISOString(), e.actorId, e.actorName, e.accountId, e.accountName, e.action, auditDetailText(e.detail)]);
+  return [['when', 'actor_id', 'actor_name', 'account_id', 'account_name', 'action', 'detail'], ...rows].map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n';
+}

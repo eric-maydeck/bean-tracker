@@ -3,6 +3,9 @@ import { createAccount } from '#lib/server/accounts.ts';
 import { getSharedDb, resetSharedDbForTests } from '#lib/server/sharedDb.ts';
 import { actions, load } from './+page.server';
 import { GET } from './export/+server';
+import { GET as activityCsv } from './activity.csv/+server';
+import { GET as logCsv } from '../../log.csv/+server';
+import { listAudit } from '#lib/server/audit.ts';
 
 type Role = 'owner' | 'admin' | 'user';
 const ev = (role: Role | null, id: number, username: string) =>
@@ -22,15 +25,30 @@ describe('/admin/users/[username] gate', () => {
     for (const name of Object.keys(actions))
       await expect((actions as Record<string, (e: never) => unknown>)[name](ev(role, 99, 'target'))).rejects.toMatchObject({ status: 404 });
   });
-  it('an admin gets 404 on an admin and the owner, and the owner on the owner, for load and export', async () => {
+  it('an admin or the owner can view a peer or the owner, but every action and the export 404', async () => {
     const db = getSharedDb();
     createAccount(db, { username: 'peer', role: 'admin' });
     const boss = createAccount(db, { username: 'boss', role: 'owner' });
     const adm = createAccount(db, { username: 'adm', role: 'admin' });
-    for (const [role, id, who] of [['admin', adm.id, 'peer'], ['admin', adm.id, 'boss'], ['owner', boss.id, 'boss']] as const) {
-      expect(() => loadOf(ev(role, id, who))).toThrow(expect.objectContaining({ status: 404 }));
+    for (const [role, id, who] of [['admin', adm.id, 'peer'], ['admin', adm.id, 'boss'], ['admin', adm.id, 'adm']] as const) {
+      expect(loadOf(ev(role, id, who))).toMatchObject({ mode: 'view' });
       await expect(exportOf(ev(role, id, who))).rejects.toMatchObject({ status: 404 });
+      for (const name of Object.keys(actions))
+        await expect((actions as Record<string, (e: never) => unknown>)[name](ev(role, id, who))).rejects.toMatchObject({ status: 404 });
     }
+    expect(loadOf(ev('owner', boss.id, 'boss'))).toMatchObject({ mode: 'self' });
+  });
+  it('the activity csv: 404 for a user, a header and one row for an admin, logs audit_export with no names', async () => {
+    const adm = createAccount(getSharedDb(), { username: 'adm', role: 'admin' });
+    await expect(Promise.resolve().then(() => (activityCsv as (e: never) => unknown)(ev('user', 99, 'target')))).rejects.toMatchObject({ status: 404 });
+    const res = (activityCsv as (e: never) => Response)(ev('admin', adm.id, 'adm')); // an admin may view their own page
+    expect(res.headers.get('Content-Disposition')).toMatch(/^attachment; filename="bean-tracker-adm-activity-\d{4}-\d{2}-\d{2}\.csv"$/);
+    const all = await (logCsv as (e: never) => Response)(ev('admin', adm.id, 'adm')).text();
+    const [head, row] = all.split('\r\n');
+    expect(head).toBe('when,actor_id,actor_name,account_id,account_name,action,detail');
+    expect(row).toMatch(new RegExp(`^\\d{4}-\\d{2}-\\d{2}T[\\d:.]+Z,${adm.id},admin${adm.id},,,audit_export,scope: account$`));
+    expect(listAudit(getSharedDb(), {}).map((r) => [r.action, r.detail])).toEqual([['audit_export', { scope: 'all' }], ['audit_export', { scope: 'account' }]]);
+    await expect(Promise.resolve().then(() => (logCsv as (e: never) => unknown)(ev(null, 99, 'x')))).rejects.toMatchObject({ status: 404 });
   });
   it('an admin passes for a user, and the export is a zip', async () => {
     const adm = createAccount(getSharedDb(), { username: 'adm', role: 'admin' });

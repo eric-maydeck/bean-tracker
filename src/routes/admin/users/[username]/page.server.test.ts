@@ -26,7 +26,8 @@ const call = async (name: string, actor: Account, username: string, fields: Fiel
 const status = (r: unknown) => (isActionFailure(r) ? r.status : (r as { status?: number }).status ?? null);
 const rows = () => listAudit(getSharedDb(), {});
 const get = (id: number) => getAccount(getSharedDb(), id)!;
-const ALL = ['role', 'disable', 'enable', 'delete', 'restore', 'purge', 'resetLink', 'mfaOff', 'discordUnlink', 'visibility', 'limits', 'import'];
+const ALL = ['save', 'disable', 'enable', 'delete', 'restore', 'purge', 'resetLink', 'mfaOff', 'discordUnlink', 'import'];
+const SELF_OK = ['save', 'mfaOff', 'discordUnlink', 'import'];
 
 beforeEach(() => {
   resetSharedDbForTests();
@@ -39,10 +40,7 @@ beforeEach(() => {
 
 describe('load', () => {
   const run = (actor: Account, username: string) => (load as (e: unknown) => unknown)(ev(actor, username));
-  it('404s for a peer, the owner, an unknown name and a purged account', () => {
-    expect(() => run(admin, 'otto')).toThrow(expect.objectContaining({ status: 404 }));
-    expect(() => run(admin, 'olive')).toThrow(expect.objectContaining({ status: 404 }));
-    expect(() => run(owner, 'olive')).toThrow(expect.objectContaining({ status: 404 }));
+  it('404s for an unknown name and a purged account', () => {
     expect(() => run(admin, 'nobody')).toThrow(expect.objectContaining({ status: 404 }));
     updateAccount(getSharedDb(), user.id, { purgedAt: Date.now() });
     expect(() => run(owner, 'ursula')).toThrow(expect.objectContaining({ status: 404 }));
@@ -50,30 +48,86 @@ describe('load', () => {
   it('returns the account, help state and limits; only the owner may set roles', () => {
     updateAccount(getSharedDb(), user.id, { displayName: 'Ursula U' });
     expect(run(admin, 'ursula')).toMatchObject({ username: 'ursula', displayName: 'Ursula U', role: 'user', helpActive: false, sizeLimitMb: 250, canMakeRole: false });
-    expect(run(owner, 'otto')).toMatchObject({ canMakeRole: true });
+    expect(run(owner, 'otto')).toMatchObject({ mode: 'full', canMakeRole: true });
+  });
+  it('anyone with /admin can view any account; mode says what they may do', () => {
+    expect(run(admin, 'ursula')).toMatchObject({ mode: 'full', canMakeRole: false });
+    expect(run(admin, 'otto')).toMatchObject({ mode: 'view', canMakeRole: false });
+    expect(run(admin, 'olive')).toMatchObject({ mode: 'view' });
+    expect(run(admin, 'adam')).toMatchObject({ mode: 'view' });
+    expect(run(owner, 'olive')).toMatchObject({ mode: 'self', canMakeRole: false });
   });
 });
 
 describe('every action 404s on a target the actor cannot manage', () => {
-  it.each(ALL)('%s: admin on admin and owner, owner on owner', async (name) => {
+  it.each(ALL)('%s: admin on admin, owner and self; unknown name', async (name) => {
     expect(await call(name, admin, 'otto')).toMatchObject({ status: 404 });
     expect(await call(name, admin, 'olive')).toMatchObject({ status: 404 });
-    expect(await call(name, owner, 'olive')).toMatchObject({ status: 404 });
+    expect(await call(name, admin, 'adam')).toMatchObject({ status: 404 });
     expect(await call(name, admin, 'nobody')).toMatchObject({ status: 404 });
+    expect(rows()).toHaveLength(0);
+  });
+  it.each(ALL.filter((n) => !SELF_OK.includes(n)))('%s: refused for the owner on their own page', async (name) => {
+    expect(await call(name, owner, 'olive')).toMatchObject({ status: 404 });
     expect(rows()).toHaveLength(0);
   });
 });
 
-describe('role', () => {
-  it('is owner-only: an admin gets 403, the owner changes it and it logs old and new', async () => {
-    expect(await call('role', admin, 'ursula', { role: 'admin' })).toMatchObject({ status: 403 });
+describe('the owner on their own page', () => {
+  it('may remove the authenticator, unlink Discord, save visibility and limits; logs the owner as actor and account', async () => {
+    updateAccount(getSharedDb(), owner.id, { totpSecret: 'abc', discordId: '7' });
+    await call('mfaOff', owner, 'olive');
+    await call('discordUnlink', owner, 'olive');
+    await call('save', owner, 'olive', { visibility: 'public', section: ['stats'], sizeLimitMb: '500', searchCap: '5' });
+    expect(get(owner.id)).toMatchObject({ totpSecret: null, discordId: null, visibility: 'public', sizeLimitMb: 500, searchCap: 5, role: 'owner' });
+    expect(rows().map((r) => [r.action, r.actorId, r.accountId])).toEqual([
+      ['limits', owner.id, owner.id], ['visibility', owner.id, owner.id], ['discord_unlink', owner.id, owner.id], ['mfa_off', owner.id, owner.id]]);
+  });
+  it('a role change on themselves is a 403', async () => {
+    expect(await call('save', owner, 'olive', { role: 'user' })).toMatchObject({ status: 403 });
+    expect(get(owner.id).role).toBe('owner');
+  });
+  it('the export download passes the gate', async () => {
+    const { GET } = await import('./export/+server');
+    const res = await (GET as unknown as (e: never) => Promise<Response>)(ev(owner, 'olive'));
+    expect(res.headers.get('Content-Type')).toBe('application/zip');
+    await res.arrayBuffer();
+  });
+});
+
+describe('save', () => {
+  it('role is owner-only: an admin gets 403, the owner changes it and it logs old and new', async () => {
+    expect(await call('save', admin, 'ursula', { role: 'admin' })).toMatchObject({ status: 403 });
     expect(get(user.id).role).toBe('user');
-    await call('role', owner, 'ursula', { role: 'admin' });
+    await call('save', owner, 'ursula', { role: 'admin' });
     expect(get(user.id).role).toBe('admin');
     expect(rows()).toMatchObject([{ action: 'role', detail: { old_role: 'user', new_role: 'admin' } }]);
   });
-  it('rejects other values', async () => {
-    expect(status(await call('role', owner, 'ursula', { role: 'owner' }))).toBe(400);
+  it('rejects other role values', async () => {
+    expect(status(await call('save', owner, 'ursula', { role: 'owner' }))).toBe(400);
+  });
+  it('an admin sending the unchanged role is fine', async () => {
+    await call('save', admin, 'ursula', { role: 'user' });
+    expect(rows()).toHaveLength(0);
+  });
+  it('applies all fields at once, one audit row each, none for unchanged', async () => {
+    await call('save', owner, 'ursula', { role: 'admin', visibility: 'public', section: ['stats', 'gear'], sizeLimitMb: '500', searchCap: '300' });
+    expect(get(user.id)).toMatchObject({ role: 'admin', visibility: 'public', publicSections: 'stats,gear', sizeLimitMb: 500, searchCap: 300 });
+    expect(rows().map((r) => r.action).sort()).toEqual(['limits', 'role', 'visibility']);
+    expect(rows().find((r) => r.action === 'visibility')!.detail).toEqual({ visibility: 'public', sections: ['stats', 'gear'] });
+    expect(rows().find((r) => r.action === 'limits')!.detail).toEqual({ size_limit_mb: 500, search_cap: 300 });
+    await call('save', owner, 'ursula', { role: 'admin', visibility: 'public', section: ['stats', 'gear'], sizeLimitMb: '500', searchCap: '300' });
+    expect(rows()).toHaveLength(3);
+    await call('save', owner, 'ursula', { visibility: 'public', section: ['stats', 'gear'], sizeLimitMb: '600', searchCap: '300' });
+    expect(rows()[0].action).toBe('limits');
+    expect(rows()).toHaveLength(4);
+  });
+  it('bad visibility or limits is a 400 and writes nothing, even beside a valid role', async () => {
+    expect(status(await call('save', owner, 'ursula', { role: 'admin', visibility: 'public', section: ['nope'] }))).toBe(400);
+    for (const f of [{ sizeLimitMb: '49', searchCap: '1' }, { sizeLimitMb: '100001', searchCap: '1' }, { sizeLimitMb: '60', searchCap: '-1' }, { sizeLimitMb: '60', searchCap: '10001' }, { sizeLimitMb: 'x', searchCap: '1' }])
+      expect(status(await call('save', owner, 'ursula', { role: 'admin', ...f }))).toBe(400);
+    expect(get(user.id).role).toBe('user');
+    expect(rows()).toHaveLength(0);
   });
 });
 
@@ -108,8 +162,8 @@ describe('disable, enable, delete, restore, purge', () => {
     await call('delete', admin, 'ursula');
     expect(status(await call('enable', admin, 'ursula'))).toBe(400);
     expect(status(await call('resetLink', admin, 'ursula'))).toBe(400);
-    expect(status(await call('visibility', admin, 'ursula', { visibility: 'private' }))).toBe(400);
-    expect(status(await call('limits', admin, 'ursula', { sizeLimitMb: '500', searchCap: '1' }))).toBe(400);
+    expect(status(await call('save', admin, 'ursula', { visibility: 'private' }))).toBe(400);
+    expect(status(await call('save', admin, 'ursula', { sizeLimitMb: '500', searchCap: '1' }))).toBe(400);
     await call('restore', admin, 'ursula');
     expect(get(user.id)).toMatchObject({ sizeLimitMb: 250, visibility: 'private', status: 'active' });
   });
@@ -132,23 +186,6 @@ describe('sign-in actions', () => {
     await call('discordUnlink', admin, 'ursula');
     expect(get(user.id).discordId).toBeNull();
     expect(rows()).toMatchObject([{ action: 'discord_unlink' }]);
-  });
-});
-
-describe('visibility and limits', () => {
-  it('visibility saves and logs the sections', async () => {
-    await call('visibility', admin, 'ursula', { visibility: 'public', section: ['stats', 'gear'] });
-    expect(get(user.id)).toMatchObject({ visibility: 'public', publicSections: 'stats,gear' });
-    expect(rows()).toMatchObject([{ action: 'visibility', detail: { visibility: 'public', sections: ['stats', 'gear'] } }]);
-    expect(status(await call('visibility', admin, 'ursula', { visibility: 'public', section: ['nope'] }))).toBe(400);
-  });
-  it('limits saves in range, 400s outside', async () => {
-    await call('limits', admin, 'ursula', { sizeLimitMb: '500', searchCap: '300' });
-    expect(get(user.id)).toMatchObject({ sizeLimitMb: 500, searchCap: 300 });
-    expect(rows()).toMatchObject([{ action: 'limits', detail: { size_limit_mb: 500, search_cap: 300 } }]);
-    for (const f of [{ sizeLimitMb: '49', searchCap: '1' }, { sizeLimitMb: '100001', searchCap: '1' }, { sizeLimitMb: '60', searchCap: '-1' }, { sizeLimitMb: '60', searchCap: '10001' }, { sizeLimitMb: 'x', searchCap: '1' }])
-      expect(status(await call('limits', admin, 'ursula', f))).toBe(400);
-    expect(rows()).toHaveLength(1);
   });
 });
 
