@@ -23,6 +23,12 @@ const call = (body: unknown, canEdit = true) =>
   } as Parameters<typeof POST>[0]);
 
 describe('POST /api/gear', () => {
+  it('400s an unknown toolKind', async () => {
+    const res = await call({ kind: 'basket', name: 'B1', values: {}, image_url: '', toolKind: 'grinder' });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'Unknown tool kind' });
+  });
+
   it('rejects an unauthenticated request with a 401 before touching the request body', async () => {
     await expect(call(undefined, false)).rejects.toMatchObject({ status: 401 });
   });

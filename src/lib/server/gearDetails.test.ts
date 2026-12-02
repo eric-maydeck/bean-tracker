@@ -51,4 +51,13 @@ describe('gear details', () => {
     expect(getGearDetails(db)).toHaveLength(1);
     expect(db.prepare(`SELECT kind FROM tool_kinds WHERE name = 'Switch base'`).get()).toEqual({ kind: 'accessory' });
   });
+  it('setToolKind moves between espresso kinds with its image', () => {
+    const db = createDb(':memory:');
+    saveGearDetails(db, { kind: 'accessory', name: 'Gadget', values: { brand: 'X' }, imageUrl: 'https://x/g.png' });
+    setToolKind(db, 'Gadget', 'basket');
+    setToolKind(db, 'Gadget', 'puckpaper');
+    setToolKind(db, 'Gadget', 'puckpaper');
+    expect(getGearDetails(db).map((r) => [r.kind, r.values, r.imageUrl])).toEqual([['puckpaper', { brand: 'X' }, 'https://x/g.png']]);
+    expect(db.prepare(`SELECT kind FROM tool_kinds WHERE name = 'Gadget'`).get()).toEqual({ kind: 'puckpaper' });
+  });
 });
