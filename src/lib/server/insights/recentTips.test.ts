@@ -78,7 +78,7 @@ describe('recent tips', () => {
       return rows(recent(bs, [bag({ status: 'archive', firstBrew: '2026-09-01', lastBrew: '2026-09-03' })], 10, { all: bs }).bags[0].tip);
     };
     expect(tip(['espresso'])).toHaveProperty('Machines');
-    expect(tip(['espresso', 'pourover'])).toHaveProperty('Brewers');
+    expect(tip(['espresso', 'pourover'])).toHaveProperty('Brewing devices');
   });
   it('a finished coffee tip: totals, cost, ages, best brew, averages, drippers, notes', () => {
     const done = bag({ status: 'archive', firstBrew: '2026-09-01', lastBrew: '2026-09-03', cost: 20, amountG: 250, purchaseDate: '2026-08-27', bagRating: 8.5, origin: 'Kenya', producer: 'Coop' });

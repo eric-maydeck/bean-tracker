@@ -17,7 +17,10 @@ export const RETIRED_AFTER_DAYS = 90;
 
 // Archived names per kind (Bean Conqueror's archive flag), plus `added`: `${kind}\0${name}` -> the earliest Bean Conqueror
 // created date (a wall-time 'YYYY-MM-DD...') of the gear's rows, the day we added that gear (a brew can predate it).
-export type GearArchive = Record<GearKind, Set<string>> & { added?: Map<string, string>; adjustable?: Set<string>; tools?: Set<string> };
+// ponytail: the espresso kinds have no trophies or archive yet (a later #187 task adds them).
+const TROPHY_KINDS = ['dripper', 'grinder', 'filter', 'accessory'] as const;
+type TrophyKind = (typeof TROPHY_KINDS)[number];
+export type GearArchive = Record<TrophyKind, Set<string>> & { added?: Map<string, string>; adjustable?: Set<string>; tools?: Set<string> };
 // adjustable: grinder names where any row has Bean Conqueror's adjustable-speed flag.
 
 // A grinder is archived when every row of that name is; a dripper/filter when every method parsing to it is.
@@ -49,7 +52,7 @@ export function gearArchive(db: DatabaseSync): GearArchive {
   }
   const tools = new Set(kinds.keys());
   const out: GearArchive = { dripper: new Set(), grinder: new Set(), filter: new Set(), accessory: new Set(), added, adjustable, tools };
-  for (const [k, v] of all) if (v) { const [kind, name] = k.split('\0'); out[kind as GearKind].add(name); }
+  for (const [k, v] of all) if (v) { const [kind, name] = k.split('\0'); out[kind as TrophyKind].add(name); }
   return out;
 }
 
@@ -91,9 +94,9 @@ export function trophyCase(brews: readonly BrewFact[], archive: GearArchive, tod
     const r = sb ? (sb.rating ?? sb.dialRating ?? null) : null;
     return r !== null && r > 0 && countsForRating({ ...sb!, rating: r }, ratings);
   };
-  const groups = new Map<string, { kind: GearKind; name: string; all: BrewFact[]; xs: BrewFact[] }>();
+  const groups = new Map<string, { kind: TrophyKind; name: string; all: BrewFact[]; xs: BrewFact[] }>();
   for (const b of brews)
-    for (const kind of GEAR_KINDS) {
+    for (const kind of TROPHY_KINDS) {
       for (const name of kind === 'accessory' ? b.accessories ?? [] : [b[kind]]) {
         if (!name) continue;
         const k = `${kind}\0${name}`;

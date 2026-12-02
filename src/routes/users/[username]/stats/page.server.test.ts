@@ -786,7 +786,7 @@ describe('brew filters', () => {
     expect(to('?tab=gear&card=x')).toMatchObject({ status: 308, location: '/users/tester/gear' }); // a junk card key is dropped, the address still moved
     expect(to('?tab=gear&gear=grinder')).toMatchObject({ status: 308, location: '/users/tester/gear' }); // the old kind filter is dropped
     expect(to('?tab=gear&card=dripper-v60&range=1w')).toMatchObject({ status: 308, location: '/users/tester/gear?card=dripper-v60' });
-    expect(to('?tab=gear&gear=grinder&retired=open&range=all')).toMatchObject({ status: 308, location: '/users/tester/gear?retired=dripper%2Cfilter%2Cgrinder%2Caccessory' });
+    expect(to('?tab=gear&gear=grinder&retired=open&range=all')).toMatchObject({ status: 308, location: '/users/tester/gear?retired=dripper%2Cfilter%2Cgrinder%2Cbasket%2Cportafilter%2Ctamper%2Cpuckscreen%2Cpuckpaper%2Caccessory' });
     expect(to('?tab=gear')).toBeUndefined();
     expect(to('?tab=overview&gear=dripper')).toBeUndefined();
   });
@@ -850,7 +850,7 @@ describe('brew filters', () => {
     m.run('bw2', 'Harbor Twin - Basket', 'ESPRESSO', today);
     db.prepare(`UPDATE beanconqueror_brews SET preparation_id = 'bw2' WHERE bc_created_at LIKE '%02T%'`).run();
     const d = run('?tab=overview&dripper=V60');
-    expect(d.brewer.label).toBe('Brewer'); // the V60 filter doesn't hide the machine
+    expect(d.brewer.label).toBe('Brewing device'); // the V60 filter doesn't hide the machine
     expect(d.brewer.byName['Harbor Twin']).toBe('Machine');
     db.exec("UPDATE beanconqueror_brews SET preparation_id = NULL; DELETE FROM beanconqueror_methods WHERE id LIKE 'bw%'");
   });

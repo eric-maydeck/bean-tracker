@@ -3,7 +3,8 @@ import { isCatalogFilter } from '#lib/filterCatalog.ts';
 import { BREWER_LABEL, BREWER_TYPES, type BrewerType } from '#lib/insightsUrl.ts';
 import { parseMethod } from './insights/facts';
 
-export type ToolKind = 'filter' | 'accessory';
+export type { ToolKind } from '#lib/gear.ts';
+import type { ToolKind } from '#lib/gear.ts';
 export interface BrewGear { dripper: string | null; filter: string | null; filters: string[]; accessories: string[] }
 
 // Select columns for a brew's ticked tool names and its method's tool names (char(31)-joined). One fragment for every reader.

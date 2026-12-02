@@ -4,7 +4,7 @@ import {
   lowFirst,
   parseInsightsUrl, insightsParams, boardAvg, EXACT_PARAM, resetInsights, withDefaults, DEFAULTS, compareOptions, isCustom, keepCompare, customRange,
   BREW_FILTERS_ON, activeBrewFilters, wholeNote,
-  parsePeople, parseRange, pickNumber, BOARDS, BAG_BOARDS, BYS, windowLabel, periodLabel, compareLabel, coffeeNote, emptyLine, type BrewerType, BREWER_TYPES, type LabValues, TABS, TAB_GROUPS, ratingsMenuOn, hiddenNote, phoneWords, withPageWide, parseLikeView, statsTabHref, boardNoun, brewerKindLabel, brewerListLabel
+  parsePeople, parseRange, pickNumber, BOARDS, BAG_BOARDS, BYS, windowLabel, periodLabel, compareLabel, coffeeNote, emptyLine, type BrewerType, BREWER_TYPES, type LabValues, TABS, TAB_GROUPS, ratingsMenuOn, hiddenNote, phoneWords, withPageWide, parseLikeView, statsTabHref, boardNoun, brewerKindLabel, brewerListLabel, brewerPlural
 } from './insightsUrl';
 import type { Filter } from '#lib/coffeeFilters.ts';
 import { compareFits } from '#lib/server/insights/time.ts';
@@ -965,7 +965,8 @@ describe('brewer labels', () => {
     expect(brewerListLabel(['pourover', 'pourover'])).toBe('Dripper');
     expect(brewerListLabel(['espresso', 'batch'])).toBe('Machine');
     expect(brewerListLabel(['soup', 'other'])).toBe('Brewer');
-    expect(brewerListLabel(['pourover', 'espresso'])).toBe('Brewer');
+    expect(brewerListLabel(['pourover', 'espresso'])).toBe('Brewing device');
+    expect(brewerPlural('Brewing device')).toBe('Brewing devices');
   });
 });
 

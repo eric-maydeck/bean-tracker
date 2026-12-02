@@ -33,7 +33,7 @@
   const kindOf = (t: Trophy) => kindLine(t.kind, page.data.brewer.byName[t.name], page.data.brewer.typeLabelByName[t.name]);
   const slug = (k: GearKind) => KIND_PLURAL[k].toLowerCase();
   let current = $derived(list.find((t) => t.key === s.card));
-  const KIND_COLOR = { dripper: 1, grinder: 4, filter: 6, accessory: 2 } as const;
+  const KIND_COLOR = { dripper: 1, grinder: 4, filter: 6, accessory: 2, basket: 3, portafilter: 5, tamper: 7, puckscreen: 8, puckpaper: 9 } as const;
   const kindVars = (t: Trophy) => `--kc:var(--series-${KIND_COLOR[t.kind]});--kc-ink:var(--series-${KIND_COLOR[t.kind]}-ink)`;
 
   let dlg: HTMLDialogElement | undefined = $state();

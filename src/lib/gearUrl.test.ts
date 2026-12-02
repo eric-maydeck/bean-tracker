@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { GEAR_KINDS } from './gear.ts';
 import { gearRedirect, parseGear, serializeGear, statsLink, type GearUrlState } from './gearUrl.ts';
 
 describe('gear url state', () => {
   it('parses the two params; a legacy gear= is ignored', () => {
     expect(parseGear(new URLSearchParams('gear=grinder&retired=open&card=Grinder-ZP6-Special'))).toEqual({
-      retired: ['dripper', 'filter', 'grinder', 'accessory'], card: 'grinder-zp6-special'
+      retired: [...GEAR_KINDS], card: 'grinder-zp6-special'
     });
     expect(parseGear(new URLSearchParams('gear=kettle&retired=yes'))).toEqual({});
   });

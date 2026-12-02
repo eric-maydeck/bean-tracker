@@ -146,7 +146,7 @@ describe('volume', () => {
   it('gearTour counts the bag\'s brewers by their kind: drippers for pour-overs, brewers when mixed', () => {
     const two = (t2: 'pourover' | 'espresso') => [brew({ coffeeId: 1, brewer: 'A - x', dripper: 'A', brewerType: 'pourover' }), brew({ coffeeId: 1, brewer: 'B - y', dripper: 'B', brewerType: t2 })];
     expect(run('gearTour', two('pourover'))?.detail).toBe('2 drippers');
-    expect(run('gearTour', two('espresso'))?.detail).toBe('2 brewers');
+    expect(run('gearTour', two('espresso'))?.detail).toBe('2 brewing devices');
   });
 });
 

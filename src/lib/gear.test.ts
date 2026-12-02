@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { GEAR_KINDS, fieldsFor, kindLine, parseGearValues, OWN_DATA_ONLY, shownTrophies, topSpecs, type GearKind } from './gear';
+import { GEAR_KINDS, GEAR_SECTIONS, SECTION_LABEL, sectionOf, TOOL_KINDS, ESPRESSO_TOOL_KINDS, fieldsFor, kindLine, parseGearValues, OWN_DATA_ONLY, shownTrophies, topSpecs, type GearKind } from './gear';
 
 describe('kindLine', () => {
   it('a brewer card shows its word and brew type; other kinds just the kind', () => {
@@ -88,6 +88,50 @@ describe('grinder RPM', () => {
     for (const [dial, rpm] of [['dialMin', 'rpmMin'], ['dialMax', 'rpmMax']]) {
       expect(keys.indexOf(dial) % 2).toBe(0);
       expect(keys.indexOf(rpm)).toBe(keys.indexOf(dial) + 1);
+    }
+  });
+});
+
+describe('espresso kinds', () => {
+  it('sectionOf puts a brewer by its brew type and others by kind', () => {
+    expect(sectionOf('dripper', 'espresso')).toBe('machines');
+    expect(sectionOf('dripper', 'soup')).toBe('brewers');
+    expect(sectionOf('dripper')).toBe('drippers');
+    expect(sectionOf('puckscreen')).toBe('puck-screens');
+    for (const s of GEAR_SECTIONS) expect(SECTION_LABEL[s]).toBeTruthy();
+    expect(SECTION_LABEL.machines).toBe('Machines');
+  });
+  it('lists the tool kinds', () => {
+    expect(TOOL_KINDS).toEqual(['filter', 'basket', 'portafilter', 'tamper', 'puckscreen', 'puckpaper', 'accessory']);
+    expect(ESPRESSO_TOOL_KINDS).toHaveLength(5);
+  });
+  it('a brewer shows the fields of its brew type', () => {
+    const keys = (brewType: 'espresso' | 'immersion' | 'soup' | 'pourover') => fieldsFor('dripper', { brewType }).map((f) => f.key);
+    expect(keys('espresso')).toContain('machineType');
+    expect(keys('espresso')).not.toContain('shape');
+    expect(keys('immersion')).not.toContain('basketDiameter');
+    expect(keys('soup')).toContain('basketDiameter');
+    expect(keys('pourover')).toContain('shape');
+  });
+  it('a brewer keeps every type\'s values', () => {
+    const r = parseGearValues('dripper', { shape: 'Conical', machineType: 'Dual boiler' });
+    expect('values' in r && r.values).toEqual({ shape: 'Conical', machineType: 'Dual boiler' });
+  });
+  it('pairs start in the left column for every new kind', () => {
+    const pairs: Record<string, [string, string][]> = {
+      basket: [['dose', 'diameter'], ['style', 'walls'], ['pressurized', 'holePattern']],
+      portafilter: [['style', 'diameter']],
+      tamper: [['diameter', 'base']],
+      puckscreen: [['diameter', 'thickness']],
+      puckpaper: [['diameter', 'position']]
+    };
+    for (const [kind, ps] of Object.entries(pairs)) {
+      const keys = fieldsFor(kind as GearKind).map((f) => f.key);
+      for (const [l, r] of ps) { expect(keys.indexOf(l) % 2).toBe(0); expect(keys.indexOf(r)).toBe(keys.indexOf(l) + 1); }
+    }
+    const m = fieldsFor('dripper', { brewType: 'espresso' }).map((f) => f.key);
+    for (const [l, r] of [['machineType', 'pump'], ['groupSize', 'boilerSize'], ['pid', 'pressureProfiling'], ['flowControl', 'pumpPressure']]) {
+      expect(m.indexOf(l) % 2).toBe(0); expect(m.indexOf(r)).toBe(m.indexOf(l) + 1);
     }
   });
 });
