@@ -59,6 +59,18 @@ CREATE TABLE IF NOT EXISTS links (
   used_at INTEGER
 );
 CREATE TABLE IF NOT EXISTS site_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS audit_log (
+  id INTEGER PRIMARY KEY,
+  at INTEGER NOT NULL,
+  actor_id INTEGER,
+  actor_name TEXT,
+  account_id INTEGER,
+  account_name TEXT,
+  action TEXT NOT NULL,
+  detail TEXT NOT NULL DEFAULT '{}'
+);
+CREATE INDEX IF NOT EXISTS audit_log_account ON audit_log(account_id);
+CREATE INDEX IF NOT EXISTS audit_log_at ON audit_log(at);
 CREATE TABLE IF NOT EXISTS held_usernames (
   name TEXT PRIMARY KEY,
   account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
@@ -133,6 +145,10 @@ export function getSharedDb(): DatabaseSync {
   // Let an admin help (#155): epoch ms until which admins may open the account; past it counts as off (adminHelp.ts).
   if (!db.prepare(`SELECT 1 FROM pragma_table_info('accounts') WHERE name = 'help_until'`).get())
     db.exec(`ALTER TABLE accounts ADD COLUMN help_until INTEGER`);
+  // Admin page (#156): soft delete, purge and the per-account size limit (MB).
+  for (const [col, ddl] of [['deleted_at', 'INTEGER'], ['purged_at', 'INTEGER'], ['size_limit_mb', 'INTEGER NOT NULL DEFAULT 250']])
+    if (!db.prepare(`SELECT 1 FROM pragma_table_info('accounts') WHERE name = ?`).get(col))
+      db.exec(`ALTER TABLE accounts ADD COLUMN ${col} ${ddl}`);
   bootstrapOwner(db);
   publishOwnerOnce(db);
   singletonPath = path;

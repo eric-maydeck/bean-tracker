@@ -17,6 +17,12 @@ export type Account = {
   helpUntil: number | null;
   visibility: 'public' | 'private';
   publicSections: string;
+  deletedAt: number | null;
+  purgedAt: number | null;
+  sizeLimitMb: number;
+  searchCap: number;
+  createdAt: number;
+  lastActiveAt: number | null;
 };
 
 // Every top-level route folder (scripts/conventions.test.ts enforces it) plus the fixed names.
@@ -98,7 +104,13 @@ const toAccount = (r: Row | undefined): Account | null =>
     uploadKeyHash: r.upload_key_hash as string | null,
     helpUntil: r.help_until as number | null,
     visibility: r.visibility as Account['visibility'],
-    publicSections: r.public_sections as string
+    publicSections: r.public_sections as string,
+    deletedAt: r.deleted_at as number | null,
+    purgedAt: r.purged_at as number | null,
+    sizeLimitMb: r.size_limit_mb as number,
+    searchCap: r.search_cap as number,
+    createdAt: r.created_at as number,
+    lastActiveAt: r.last_active_at as number | null
   } : null;
 
 export const getAccount = (db: DatabaseSync, id: number) =>
@@ -133,7 +145,8 @@ export function createAccount(
 
 const COLUMNS = {
   displayName: 'display_name', discordId: 'discord_id', passwordHash: 'password_hash', totpSecret: 'totp_secret',
-  totpLastStep: 'totp_last_step', uploadKeyHash: 'upload_key_hash', role: 'role', status: 'status', helpUntil: 'help_until'
+  totpLastStep: 'totp_last_step', uploadKeyHash: 'upload_key_hash', role: 'role', status: 'status', helpUntil: 'help_until',
+  deletedAt: 'deleted_at', purgedAt: 'purged_at', sizeLimitMb: 'size_limit_mb', searchCap: 'search_cap'
 } as const;
 
 export function updateAccount(db: DatabaseSync, id: number, patch: Partial<Pick<Account, keyof typeof COLUMNS>>): void {

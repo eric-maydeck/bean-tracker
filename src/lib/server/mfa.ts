@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { randomBytes } from 'node:crypto';
 import { hashToken, newToken, updateAccount, type Account } from './accounts.ts';
+import { canManage } from './adminRules.ts';
 import { base32Decode, base32Encode, decryptSecret, encryptSecret, matchStep } from './totp.ts';
 
 const TRUST_MS = 30 * 24 * 3600 * 1000;
@@ -83,7 +84,7 @@ export function clearTrustedDevices(db: DatabaseSync, accountId: number): void {
 }
 
 export function adminTurnOffMfa(db: DatabaseSync, actor: Account, target: Account): 'ok' | 'forbidden' {
-  if (actor.role !== 'owner' && !(actor.role === 'admin' && target.role === 'user')) return 'forbidden';
+  if (!canManage(actor, target)) return 'forbidden';
   disableTotp(db, target.id);
   return 'ok';
 }
