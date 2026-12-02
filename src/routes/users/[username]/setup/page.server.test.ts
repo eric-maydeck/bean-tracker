@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { isActionFailure } from '@sveltejs/kit';
-import { getDb, getBrewingZone } from '#lib/server/db.ts';
+import { getDb, getBrewingZone, setBrewingZone, getDateFormat, setDateFormat, getHouseholdSize, setHouseholdSize, getDefaultCaffeine, setDefaultCaffeine } from '#lib/server/db.ts';
 import { getSharedDb } from '#lib/server/sharedDb.ts';
 import { createAccount, getAccount } from '#lib/server/accounts.ts';
 import { setVisibility } from '#lib/server/visibility.ts';
@@ -68,13 +68,34 @@ describe('setup actions', () => {
     expect(setupDone(getDb())).toEqual([]);
     expect(getAccount(getSharedDb(), acct.id)).toMatchObject({ visibility: 'public', publicSections: 'stats' }); // unchanged by the failures
   });
-  it('basics saves the zone; a bad zone is 400', async () => {
+  it('basics saves all four settings and moves on', async () => {
     reset(); startSetup(getDb());
-    expect(await redirected(actions.basics(ev({ zone: 'America/Chicago' })))).toMatchObject({ location: '/users/wiz/setup?step=privacy' }); // the first step still open
-    expect(getBrewingZone(getDb())).toBe('America/Chicago');
-    const r = await actions.basics(ev({ zone: 'Mars/Base' }));
+    const e = await redirected(actions.basics(ev({ zone: 'America/Chicago', dateFormat: 'eu', householdSize: '4', defaultCaffeine: 'decaf' })));
+    expect(e).toMatchObject({ location: '/users/wiz/setup?step=privacy' }); // the first step still open
+    const db = getDb();
+    expect([getBrewingZone(db), getDateFormat(db), getHouseholdSize(db), getDefaultCaffeine(db)]).toEqual(['America/Chicago', 'eu', 4, 'decaf']);
+    expect(setupDone(db)).toEqual(['basics']);
+  });
+  it.each([
+    ['zone', { zone: 'Mars/Base' }],
+    ['dateFormat', { dateFormat: 'nope' }],
+    ['householdSize', { householdSize: '0' }],
+    ['householdSize', { householdSize: 'abc' }],
+    ['defaultCaffeine', { defaultCaffeine: 'nope' }]
+  ])('basics with a bad %s is 400 and saves nothing', async (_f, bad) => {
+    reset(); startSetup(getDb());
+    const db = getDb();
+    setBrewingZone(db, 'UTC'); setDateFormat(db, 'iso12'); setHouseholdSize(db, 2); setDefaultCaffeine(db, 'all');
+    const r = await actions.basics(ev({ zone: 'America/Chicago', dateFormat: 'us', householdSize: '5', defaultCaffeine: 'decaf', ...bad }));
     expect(isActionFailure(r) && r.status).toBe(400);
-    expect(setupDone(getDb())).toEqual(['basics']);
+    expect([getBrewingZone(db), getDateFormat(db), getHouseholdSize(db), getDefaultCaffeine(db)]).toEqual(['UTC', 'iso12', 2, 'all']);
+    expect(setupDone(db)).toEqual([]);
+  });
+  it('load returns the current basics', () => {
+    reset(); startSetup(getDb());
+    const db = getDb();
+    setDateFormat(db, 'us'); setHouseholdSize(db, 3); setDefaultCaffeine(db, 'all');
+    expect(load(ev())).toMatchObject({ dateFormat: 'us', householdSize: 3, defaultCaffeine: 'all' });
   });
   it('skip marks the step without saving it', async () => {
     reset(); startSetup(getDb());

@@ -13,7 +13,7 @@
 <SetupSteps current={1} />
 
 {#if !data.live}
-  <p class="closed">This link has expired or been used. Ask the person who invited you for a new one.</p>
+  <p class="notice" role="status">This link has expired or been used. Ask the person who invited you for a new one.</p>
   <p><a href="/">Back to the home page</a></p>
 {:else}
   {#if data.discord}
@@ -23,9 +23,6 @@
 {/if}
 
 <style>
-  .closed {
-    max-width: 30rem;
-  }
   .big {
     display: inline-flex;
     align-items: center;

@@ -5,6 +5,7 @@
   import SetupSteps from '#lib/components/SetupSteps.svelte';
   import VisibilityControls from '#lib/components/VisibilityControls.svelte';
   import CoffeeForm from '#lib/components/CoffeeForm.svelte';
+  import { DATE_FORMAT_LABEL, type DateFormat } from '#lib/localDate.ts';
   import { importSummary } from '#lib/importSummary.ts';
 
   let { data, form } = $props();
@@ -16,6 +17,8 @@
   let visibility = $state(data.visibility);
   let sections = $state([...data.sections]);
   let zone = $state(data.zone);
+  const FORMAT_OPTIONS = (Object.keys(DATE_FORMAT_LABEL) as DateFormat[]).map((k) => [k, DATE_FORMAT_LABEL[k]] as const);
+  const CAFFEINE_OPTIONS = [['caffeinated', 'Caffeinated'], ['decaf', 'Decaf'], ['all', 'All']] as const;
   let submitting = $state(false);
   // A fresh account's zone is the UTC default: offer the browser's own.
   onMount(() => {
@@ -68,6 +71,21 @@
         <div><label for="zone">Brewing timezone</label><br /><small class="text-muted">Where day and hour lines are drawn in your stats</small></div>
         <select class="ctl-select" id="zone" name="zone" bind:value={zone}>{#each data.zones as z (z)}<option value={z}>{z}</option>{/each}</select>
       </div>
+      <div class="row">
+        <div><label for="dateFormat">Date format</label><br /><small class="text-muted">How dates and times are written</small></div>
+        <select class="ctl-select" id="dateFormat" name="dateFormat" value={data.dateFormat}>{#each FORMAT_OPTIONS as [k, l] (k)}<option value={k}>{l}</option>{/each}</select>
+      </div>
+    </div>
+    <div class="chart-panel">
+      <h2 class="stat-label">Household and Stats</h2>
+      <div class="row">
+        <div><label for="householdSize">Household size</label><br /><small class="text-muted">Per-person stats divide your totals by this number</small></div>
+        <input class="ctl-select" id="householdSize" name="householdSize" type="number" step="1" inputmode="numeric" value={data.householdSize} required />
+      </div>
+      <div class="row">
+        <div><label for="defaultCaffeine">Default caffeine filter</label><br /><small class="text-muted">What the Stats Caffeine filter shows when it is on Default</small></div>
+        <select class="ctl-select" id="defaultCaffeine" name="defaultCaffeine" value={data.defaultCaffeine}>{#each CAFFEINE_OPTIONS as [k, l] (k)}<option value={k}>{l}</option>{/each}</select>
+      </div>
     </div>
     {@render errorLine()}
     <div class="form-actions"><button class="button" type="submit">Next</button>{@render skip()}</div>
@@ -113,6 +131,8 @@
 
 <style>
   .row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); }
+  .row + .row { margin-top: var(--space-3); }
+  input[type='number'] { width: 6rem; }
   .row select { max-width: 100%; }
   .form-actions :global(.button) { margin: 0; min-height: 44px; display: inline-flex; align-items: center; }
 </style>

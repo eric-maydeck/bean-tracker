@@ -17,7 +17,7 @@
 <div class="card sign-in">
   {#if heading}<h2>Sign in</h2>{/if}
   {#if error}
-    <p class="badge badge-urgent">{error}</p>
+    <p class="badge badge-urgent err">{error}</p>
   {/if}
 
   {#if discordEnabled}
@@ -69,6 +69,9 @@
     gap: var(--space-3);
   }
   h2 {
+    margin: 0;
+  }
+  .err {
     margin: 0;
   }
   .discord {

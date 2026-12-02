@@ -43,6 +43,16 @@ test('setup wizard steps lay out, Next and Skip share a row and size', async ({ 
   await page.goto(`/users/${NAME}/setup`);
   await waitReady(page);
   await expect(page.getByText('Step 3 of 6')).toBeVisible();
+  await expect(page.locator('.nav-shell')).toHaveCount(0); // the wizard has no site nav
+  await page.getByRole('radio', { name: 'Public' }).check();
+  const line = page.locator('[aria-live=polite]', { hasText: 'Visitors' }); // a new account starts with every section ticked
+  await expect(line).toContainText('Stats');
+  await expect(line).toContainText('Gear');
+  await page.getByRole('checkbox', { name: 'Gear' }).uncheck();
+  await expect(line).not.toContainText('Gear');
+  await expect(line).toContainText('Stats');
+  await page.getByRole('radio', { name: 'Private' }).check();
+  await expect(page.getByText('Visitors see nothing. Your pages are private.')).toBeVisible();
   await expect(page.getByText('Your account starts Private: only you can see it.')).toBeVisible();
   await checkLayout(page);
   const next = await box(page, 'Next');
@@ -53,6 +63,7 @@ test('setup wizard steps lay out, Next and Skip share a row and size', async ({ 
   await page.waitForURL('**/setup?step=basics');
   await waitReady(page);
   await expect(page.getByText('Step 4 of 6')).toBeVisible();
+  for (const l of ['Brewing timezone', 'Date format', 'Household size', 'Default caffeine filter']) await expect(page.getByLabel(l)).toBeVisible();
   await checkLayout(page);
   const n2 = await box(page, 'Next');
   const s2 = await box(page, 'Skip for now');
@@ -75,4 +86,5 @@ test('setup wizard steps lay out, Next and Skip share a row and size', async ({ 
   expect([s3.y, s3.height]).toEqual([n3.y, n3.height]);
   await page.getByRole('button', { name: 'Skip for now' }).click();
   await page.waitForURL(`**/users/${NAME}/coffees`); // every step done
+  await expect(page.locator('.nav-shell').first()).toBeAttached(); // a finished account has the site nav
 });

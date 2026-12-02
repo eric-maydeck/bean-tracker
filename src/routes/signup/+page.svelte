@@ -20,7 +20,7 @@
 <SetupSteps current={2} />
 
 {#if data.closed}
-  <p class="closed">
+  <p class="notice" role="status">
     {#if data.closed === 'expired'}
       This link has expired or been used. Ask the person who invited you for a new one.
     {:else if data.closed === 'discord'}
@@ -64,9 +64,6 @@
 {/if}
 
 <style>
-  .closed {
-    max-width: 30rem;
-  }
   .help {
     margin: var(--space-1) 0 0;
     font-size: 0.85rem;

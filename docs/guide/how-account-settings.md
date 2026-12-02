@@ -18,4 +18,4 @@ Everything below is on [Account](/account) (on a phone, open **Menu**, then **Ac
 - **Visibility:** make your pages public or private, and pick which sections visitors can see. Account settings are always private.
 - **Username:** change the name in your page links (`/users/<name>`). You can change it once every 30 days. Links to your old names keep working, and nobody else can take them.
 
-New accounts get a short setup after sign-up: Privacy, Basics, Import from BQ and Add a coffee. You can skip any step and change it all here later. Until you finish, a **Finish setting up** link shows at the top of this page.
+New accounts get a short setup after sign-up: Privacy, Basics (brewing timezone, date format, household size and default caffeine filter), Import from BQ and Add a coffee. You can skip any step and change it all here later. Until you finish, a **Finish setting up** link shows at the top of this page.

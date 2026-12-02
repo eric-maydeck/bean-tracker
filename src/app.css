@@ -661,6 +661,17 @@ input:focus-visible {
   color: var(--color-warm);
 }
 
+/* A block notice (closed sign-up, dead invite): warm tint, left bar. */
+.notice {
+  max-width: 30rem;
+  padding: var(--space-3) var(--space-4);
+  border-left: 4px solid var(--color-warm);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--color-warm) 15%, transparent);
+  color: var(--color-text);
+  font-weight: 600;
+}
+
 .badge-fresh {
   background: color-mix(in srgb, var(--color-fresh) 20%, transparent);
   color: var(--color-fresh);

@@ -1,6 +1,9 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
-import { getDb, getBrewingZone, setBrewingZone, InvalidTimeZoneError } from '#lib/server/db.ts';
+import {
+  getDb, getBrewingZone, setBrewingZone, InvalidTimeZoneError, getDateFormat, setDateFormat, getHouseholdSize, setHouseholdSize,
+  InvalidHouseholdSizeError, getDefaultCaffeine, setDefaultCaffeine, InvalidSettingError
+} from '#lib/server/db.ts';
 import { requireOwner } from '#lib/server/auth.ts';
 import { getSharedDb } from '#lib/server/sharedDb.ts';
 import { getAccount } from '#lib/server/accounts.ts';
@@ -37,6 +40,7 @@ export const load: PageServerLoad = ({ locals, url, params }) => {
   return {
     step, n: (SETUP_STEPS.indexOf(step) + 3) as 3 | 4 | 5 | 6, done,
     visibility: a.visibility as 'public' | 'private', sections: a.publicSections.split(',').filter(Boolean),
+    dateFormat: getDateFormat(db), householdSize: getHouseholdSize(db), defaultCaffeine: getDefaultCaffeine(db),
     zone: getBrewingZone(db), zones: timeZones(getBrewingZone(db)),
     passwordOnly: !!a.passwordHash && !a.discordId,
     coffeeForm: {
@@ -75,10 +79,20 @@ export const actions: Actions = {
   },
   basics: async (e) => {
     guard(e);
+    const f = await e.request.formData();
+    const db = getDb();
+    // Validate every field before saving any: a bad one saves nothing. Each setter is the source of truth for its range.
+    const zone = String(f.get('zone') ?? ''), dateFormat = String(f.get('dateFormat') ?? ''), caffeine = String(f.get('defaultCaffeine') ?? '');
+    const size = Number(f.get('householdSize'));
+    const [oldZone, oldFormat, oldSize, oldCaffeine] = [getBrewingZone(db), getDateFormat(db), getHouseholdSize(db), getDefaultCaffeine(db)];
     try {
-      setBrewingZone(getDb(), String((await e.request.formData()).get('zone') ?? ''));
+      setBrewingZone(db, zone); setDateFormat(db, dateFormat); setHouseholdSize(db, size); setDefaultCaffeine(db, caffeine);
     } catch (err) {
+      // ponytail: save-then-roll-back instead of a separate validate pass; setters stay the only range checks.
+      setBrewingZone(db, oldZone); setDateFormat(db, oldFormat); setHouseholdSize(db, oldSize); setDefaultCaffeine(db, oldCaffeine);
       if (err instanceof InvalidTimeZoneError) return fail(400, { error: 'Unknown time zone' });
+      if (err instanceof InvalidHouseholdSizeError) return fail(400, { error: 'Household size must be a whole number from 1 to 20' });
+      if (err instanceof InvalidSettingError) return fail(400, { error: err.message.startsWith('unknown date') ? 'Unknown date format' : 'Unknown caffeine filter' });
       throw err;
     }
     finish(e, 'basics');

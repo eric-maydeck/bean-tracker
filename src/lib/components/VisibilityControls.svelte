@@ -20,6 +20,11 @@
       <label class="toggle-chip"><input type="checkbox" name="section" value={key} bind:group={sections} disabled={visibility === 'private'} />{label}</label>
     {/each}
   </div>
+  <p class="text-muted" aria-live="polite">
+    {#if visibility === 'private'}Visitors see nothing. Your pages are private.
+    {:else if sections.length}Visitors can see: {VIS_SECTIONS.filter(([k]) => sections.includes(k)).map(([, l]) => l).join(', ')}.
+    {:else}Pick at least one section to make public.{/if}
+  </p>
   <!-- Disabled checkboxes don't post; Private keeps them checked, so send them as hidden fields. -->
   {#if visibility === 'private'}{#each sections as key (key)}<input type="hidden" name="section" value={key} />{/each}{/if}
   <p class="text-muted">Coffee names from hidden sections still show elsewhere, without links.</p>

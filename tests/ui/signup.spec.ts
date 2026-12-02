@@ -18,6 +18,8 @@ test('sign-up: closed pages (invite-only, dead invite)', async ({ page }) => {
   await waitReady(page);
   await expect(page.getByText('Sign-up is invite-only for now. Ask the person who runs this site for an invite.')).toBeVisible();
   await expect(page.getByText('Step 2 of 6')).toBeVisible();
+  await expect(page.locator('.nav-shell')).toHaveCount(0); // no site nav before sign-in
+  await expect(page.getByRole('status')).toContainText('invite-only');
   await checkLayout(page);
   await page.goto('/signup?invite=nope');
   await expect(page.getByText('This link has expired or been used.')).toBeVisible();
