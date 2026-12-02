@@ -1,3 +1,24 @@
+# [3.3.0](https://github.com/eric-maydeck/bean-tracker/compare/v3.2.0...v3.3.0) (2026-12-02)
+
+
+### Bug Fixes
+
+* view as bar gives stop room, notes are bold red and line up in cards ([#156](https://github.com/eric-maydeck/bean-tracker/issues/156)) ([04869ec](https://github.com/eric-maydeck/bean-tracker/commit/04869ecaba3a14774e213eed8d1e51375336e603))
+* view as blocked pages mint nothing, bar spacing, alert note ([#156](https://github.com/eric-maydeck/bean-tracker/issues/156)) ([9f0bc41](https://github.com/eric-maydeck/bean-tracker/commit/9f0bc41578353d519cf3c2f1388a969d8e783995))
+* view as blocks username rename, allows share links ([#156](https://github.com/eric-maydeck/bean-tracker/issues/156)) ([8f595fe](https://github.com/eric-maydeck/bean-tracker/commit/8f595fee721d05a32284f674752f35d4e289c73d))
+* view as keeps one help-off alert per viewer, wider stop button ([#156](https://github.com/eric-maydeck/bean-tracker/issues/156)) ([ba088cc](https://github.com/eric-maydeck/bean-tracker/commit/ba088cca9fe69740542ca982c4fd882396f515f8))
+* view as keeps pinned headers below the bar ([#156](https://github.com/eric-maydeck/bean-tracker/issues/156)) ([b259d4d](https://github.com/eric-maydeck/bean-tracker/commit/b259d4d0fc6de4d068b3730adac7da32ea1855ce))
+* view as logs a stop when its session ends ([#156](https://github.com/eric-maydeck/bean-tracker/issues/156)) ([8575ab7](https://github.com/eric-maydeck/bean-tracker/commit/8575ab7bedfc6ede6ccb5f6763c744fbcb88293d))
+* view as refuses writes by default and closes sign-in doors ([#156](https://github.com/eric-maydeck/bean-tracker/issues/156)) ([a0e0992](https://github.com/eric-maydeck/bean-tracker/commit/a0e0992d08c3e07c213ec96b7303b0dad6a4da16))
+* view as uses the real admin for gates and audit ([#156](https://github.com/eric-maydeck/bean-tracker/issues/156)) ([2e3851a](https://github.com/eric-maydeck/bean-tracker/commit/2e3851a158f7956665685d330632bd8711e0fc9f))
+
+
+### Features
+
+* view as banner and off-limits ([#156](https://github.com/eric-maydeck/bean-tracker/issues/156)) ([fd8ca42](https://github.com/eric-maydeck/bean-tracker/commit/fd8ca422e94ee5eff41e8e489dbebe1a89a7dfe3))
+* view as friendly off-limits page and nav ([#156](https://github.com/eric-maydeck/bean-tracker/issues/156)) ([1aa4b74](https://github.com/eric-maydeck/bean-tracker/commit/1aa4b747d3e040d195ad1169b827221bcd0e412d))
+* view as session ([#156](https://github.com/eric-maydeck/bean-tracker/issues/156)) ([35a1d7f](https://github.com/eric-maydeck/bean-tracker/commit/35a1d7f7fe4eee1ce1581620a220075ec9933433))
+
 # [3.2.0](https://github.com/eric-maydeck/bean-tracker/compare/v3.1.0...v3.2.0) (2026-12-02)
 
 
