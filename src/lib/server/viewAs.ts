@@ -26,7 +26,7 @@ export function startViewAs(db: DatabaseSync, actor: Actor, target: Account, ses
 export function resolveViewAs(db: DatabaseSync, real: SessionAccount, actingAs: number, sessionId: number, now = Date.now()): SessionAccount | null {
   const t = getAccount(db, actingAs);
   if (t && allowed(real, t, now)) return { id: t.id, username: t.username, displayName: t.displayName, role: t.role };
-  const reason = !t || t.deletedAt ? 'deleted' : t.status !== 'active' ? 'disabled' : 'help_ended';
+  const reason = !t || t.deletedAt ? 'deleted' : t.status !== 'active' ? 'disabled' : !canManage(real, t) ? 'not_allowed' : 'help_ended';
   const at = t?.deletedAt ?? (reason === 'help_ended' ? t?.helpUntil : null) ?? now;
   if (Number(db.prepare(`UPDATE sessions SET acting_as = NULL WHERE id = ? AND acting_as IS NOT NULL`).run(sessionId).changes))
     logAudit(db, { actor: real, account: t, action: 'view_as_stop', detail: { reason }, at });

@@ -29,10 +29,10 @@ export const load: PageServerLoad = ({ locals, params }) => {
     status: t.deletedAt ? ('deleted' as const) : t.status, eraseAt: t.deletedAt ? t.deletedAt + RESTORE_MS : null,
     helpActive: helpActive(t),
     // why "View as" is off (null = allowed); only meaningful in mode full
-    viewAsBlocked: mode !== 'full' ? ('You can only view as someone you manage.')
+    viewAsBlocked: mode !== 'full' ? 'You can only view as someone you manage.'
       : t.deletedAt || t.status !== 'active' ? 'This account is disabled or deleted.'
       : !helpActive(t) && actor.role !== 'owner' ? 'Help is off for this account.' : null,
-helpUntil: t.helpUntil, canMakeRole: mode === 'full' && canChangeRole(actor),
+    helpUntil: t.helpUntil, canMakeRole: mode === 'full' && canChangeRole(actor),
     hasPassword: !!t.passwordHash, hasAuthenticator: !!t.totpSecret, hasDiscord: !!t.discordId,
     visibility: t.visibility, publicSections: t.publicSections.split(',').filter(Boolean),
     sizeBytes: accountSizeBytes(t.id), sizeLimitMb: t.sizeLimitMb, searchCap: t.searchCap,

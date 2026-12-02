@@ -11,9 +11,13 @@ export const canManage = (actor: { role: Role; id: number }, target: { role: Rol
 
 export const canChangeRole = (actor: { role: Role }): boolean => actor.role === 'owner';
 
+/** Who an audited write names as actor: the real admin while viewing as someone, else the signed-in account. */
+export const auditActor = (locals: App.Locals): SessionAccount | null => locals.actingAdmin ?? locals.account;
+
 /** Every /admin action and endpoint calls this (form actions don't run layout loads). 404 hides /admin from everyone else. */
 export function requireAdmin(locals: App.Locals): SessionAccount {
   const a = locals.account;
+  if (locals.actingAdmin) error(404); // while viewing as someone, /admin is closed: the account is the target's
   if (a?.role !== 'owner' && a?.role !== 'admin') error(404);
   return a;
 }

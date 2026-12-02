@@ -82,6 +82,11 @@ describe('resolveViewAs', () => {
     expect(resolveViewAs(db, real(), sam.id, sid, NOW + 10)).toBeNull();
     expect(stops()[0].detail).toEqual({ reason: 'disabled' });
   });
+  it('no longer manageable (role changed): stop with not_allowed', () => {
+    updateAccount(db, sam.id, { role: 'admin' });
+    expect(resolveViewAs(db, real(), sam.id, sid, NOW + 10)).toBeNull();
+    expect(stops()[0].detail).toEqual({ reason: 'not_allowed' });
+  });
   it('deleted: stop with deleted', () => {
     updateAccount(db, sam.id, { status: 'disabled', deletedAt: NOW + 5 });
     resolveViewAs(db, real(), sam.id, sid, NOW + 10);
