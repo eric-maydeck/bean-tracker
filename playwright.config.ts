@@ -61,7 +61,7 @@ export default defineConfig({
     { name: 'setup', testMatch: /auth\.setup\.ts/ },
     ...VIEWPORTS.map(({ name, ...use }) => ({
       name,
-      testMatch: /layout\.spec\.ts/,
+      testMatch: /(layout|admin)\.spec\.ts/,
       dependencies: ['setup'],
       // States never save, so tests within a viewport can spread across workers.
       fullyParallel: true,
