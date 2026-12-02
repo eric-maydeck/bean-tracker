@@ -217,7 +217,7 @@
   </fieldset>
 
   {#snippet pickChip(i: number, v: string, label: string)}
-    <label class="chip" class:low={v === 'low'}><input type="radio" name="re-len{i}" value={v} checked={ui[i].sel === v} onchange={() => pick(i, v)} onclick={() => focusBox(i, v)} />{label}</label>
+    <label class="toggle-chip" class:low={v === 'low'}><input type="radio" name="re-len{i}" value={v} checked={ui[i].sel === v} onchange={() => pick(i, v)} onclick={() => focusBox(i, v)} />{label}</label>
   {/snippet}
   {#each copy.pours as p, i (i)}
     <fieldset class="pour">
@@ -400,10 +400,6 @@
   .editor :global(.form-field.sfx input:not([type='checkbox'])) { width: 100%; padding-right: 1.4rem; appearance: textfield; -moz-appearance: textfield; }
   .len-err { color: var(--color-urgent); font-size: 0.75rem; line-height: 1.15; max-width: 9rem; flex: 1 1 8rem; max-height: var(--h); overflow: hidden; }
   .chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
-  .chip { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 4.75rem; box-sizing: border-box; height: var(--h); padding: 0; border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-surface); font-weight: 400; white-space: nowrap; cursor: pointer; }
-  .chip input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
-  .chip:has(input:checked) { background: var(--color-accent); color: var(--color-accent-contrast); border-color: var(--color-accent); }
-  .chip:has(input:focus-visible) { outline: 2px solid var(--color-accent); outline-offset: 2px; }
   .steps { white-space: pre-line; color: var(--color-text-muted); }
   .tools { display: flex; gap: var(--space-2); }
   .form-field-checkbox { align-self: end; }
@@ -428,9 +424,9 @@
     .chips { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-2); align-items: center; }
     .pair { display: contents; }
     .rest { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; }
-    .chips > .chip, .pair > .chip { width: auto; padding: 0 var(--space-2); }
+    .chips > .toggle-chip, .pair > .toggle-chip { width: auto; padding: 0 var(--space-2); }
     .times { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); min-width: 0; }
-    .times .chip { width: auto; min-width: 0; padding: 0; }
+    .times .toggle-chip { width: auto; min-width: 0; padding: 0; }
     .check, .form-field-checkbox label { min-height: 44px; }
     .editor :global(.form-actions .button) { flex: 1 1 auto; text-align: center; }
   }
