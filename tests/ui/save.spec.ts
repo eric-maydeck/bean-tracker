@@ -852,7 +852,7 @@ test.describe('signed out', () => {
     await expect(page.getByText('Incorrect username or password')).toBeVisible();
     await expect(page).toHaveURL(/redirectTo=%2Fusers%2Ftester%2Faccount/);
     await page.locator('#username').fill('tester');
-    await page.locator('#password').fill('test');
+    await page.locator('#password').fill('quiet-heron-pours-slowly');
     await page.locator('#password').press('Enter');
     await page.locator('#code').fill(await takeRecoveryCode());
     await page.locator('#code').press('Enter');

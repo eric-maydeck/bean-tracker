@@ -9,9 +9,9 @@ import { uiSharedDbPath } from './totp';
 // The account is a plain user (no two-step sign-in needed) with setup_steps = '' written into its own account.db.
 
 async function signInAsWizard(page: Page, NAME: string) {
-  const shared = new DatabaseSync(uiSharedDbPath('empty'));
+  const shared = new DatabaseSync(uiSharedDbPath('empty'), { timeout: 5000 });
   try {
-    const hash = execFileSync('node', ['scripts/hash-password.ts', 'test']).toString().trim();
+    const hash = execFileSync('node', ['scripts/hash-password.ts', 'quiet-heron-pours-slowly']).toString().trim();
     shared.prepare(`INSERT OR IGNORE INTO accounts (username, role, password_hash, created_at) VALUES (?, 'user', ?, ?)`).run(NAME, hash, Date.now());
   } finally {
     shared.close();
@@ -19,13 +19,13 @@ async function signInAsWizard(page: Page, NAME: string) {
   await page.goto('/login?method=password'); // opens the form: a click before hydration was undone by it (CI)
   await waitReady(page);
   await page.locator('#username').fill(NAME);
-  await page.locator('#password').fill('test');
+  await page.locator('#password').fill('quiet-heron-pours-slowly');
   await page.locator('#password').press('Enter');
   await page.waitForURL(`**/users/${NAME}/coffees`);
-  const reader = new DatabaseSync(uiSharedDbPath('empty'), { readOnly: true });
+  const reader = new DatabaseSync(uiSharedDbPath('empty'), { readOnly: true, timeout: 5000 });
   const { id } = reader.prepare(`SELECT id FROM accounts WHERE username = ?`).get(NAME) as { id: number };
   reader.close();
-  const db = new DatabaseSync(`.ui-test/empty/users/${id}/account.db`);
+  const db = new DatabaseSync(`.ui-test/empty/users/${id}/account.db`, { timeout: 5000 });
   try {
     db.exec('PRAGMA busy_timeout = 5000');
     db.prepare(`INSERT INTO app_meta (key, value) VALUES ('setup_steps', '') ON CONFLICT(key) DO UPDATE SET value = ''`).run();
@@ -221,10 +221,10 @@ test('account pages: the setup banner on a subpage, Dismiss in place, and the pa
 test("jump links: a non-owner account's product link opens the leaving dialog", async ({ page }, info) => {
   const NAME = `wizgo-${info.project.name.replace('empty-', '').replace(/\W/g, '')}${info.retry}`.toLowerCase();
   await signInAsWizard(page, NAME);
-  const reader = new DatabaseSync(uiSharedDbPath('empty'), { readOnly: true });
+  const reader = new DatabaseSync(uiSharedDbPath('empty'), { readOnly: true, timeout: 5000 });
   const { id } = reader.prepare(`SELECT id FROM accounts WHERE username = ?`).get(NAME) as { id: number };
   reader.close();
-  const db = new DatabaseSync(`.ui-test/empty/users/${id}/account.db`);
+  const db = new DatabaseSync(`.ui-test/empty/users/${id}/account.db`, { timeout: 5000 });
   const href = 'https://a-rather-long-unknown-roaster-domain.example/collections/all/products/a-very-long-product-slug-that-must-wrap-on-phones';
   try {
     db.exec('PRAGMA busy_timeout = 5000');

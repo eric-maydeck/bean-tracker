@@ -63,7 +63,7 @@ test('first-run empty states stay hidden from a visitor', async ({ page }) => {
 
 // A new account is Private: a signed-out visit to any of its sections says so (403), and the page still has the site shell.
 test('private account section is hidden from a visitor', async ({ page }) => {
-  const db = new DatabaseSync(uiSharedDbPath('empty'));
+  const db = new DatabaseSync(uiSharedDbPath('empty'), { timeout: 5000 });
   try {
     db.prepare(`INSERT OR IGNORE INTO accounts (username, role, created_at) VALUES ('hush', 'user', ?)`).run(Date.now());
   } finally {
