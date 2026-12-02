@@ -1,12 +1,14 @@
 import { error, redirect } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
-import { getDb } from '#lib/server/db.ts';
+import { getDb, isOwner } from '#lib/server/db.ts';
 import { getCoffeeBySlug } from '#lib/server/coffees.ts';
 import { getRoasterWebsite } from '#lib/server/roasterWebsites.ts';
 import { creditFor } from '#lib/imageCredit.ts';
-import { goTarget } from '#lib/server/goLink.ts';
+import { goTarget, ownerTrustsHost } from '#lib/server/goLink.ts';
 
 // Public, like the coffee page. Only ever redirects to a URL stored on this coffee (or its roaster's website).
+// The owner's links, and links to a host the owner lists as a roaster website, redirect straight away; any other
+// account's link lands on the coffee page with the "You're leaving" dialog open, so our domain can't bounce visitors anywhere (#242).
 export const GET: RequestHandler = async ({ params, url, locals }) => {
   if (locals?.sectionBlocked) error(403, 'This section is private'); // endpoints skip the layout load, so each checks the hook's flag
   const db = getDb();
@@ -19,5 +21,7 @@ export const GET: RequestHandler = async ({ params, url, locals }) => {
     : to === 'product' ? coffee.product_url
     : null;
   if (!target || !/^https?:\/\//i.test(target)) error(404, 'No link');
-  redirect(302, await goTarget(target, site), { external: true }); // the stored product or credit URL, validated http(s) above
+  const href = await goTarget(target, site); // the dead-link fallback can swap in the roaster site, so trust is checked on the result
+  if ((locals?.target && isOwner(locals.target.id)) || ownerTrustsHost(db, href)) redirect(302, href, { external: true });
+  redirect(303, `/users/${params.username}/coffees/${params.slug}?leave=${to}`);
 };
