@@ -9,7 +9,7 @@ test('home page: layout, sign-in box above the fold, password form hidden until 
   await waitReady(page);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Track every bag and every brew');
   await expect(page.locator('.nav-shell')).toHaveCount(0); // no site nav before sign-in
-  await expect(page.getByRole('link', { name: 'Read the guide' })).toHaveAttribute('href', '/help');
+  await expect(page.getByRole('link', { name: 'Read the docs' })).toHaveAttribute('href', '/help');
   const box = page.locator('.sign-in');
   await expect(box).toContainText('Sign-up is invite-only for now.');
   await expect(page.getByRole('link', { name: 'Continue with Discord' })).toBeVisible();

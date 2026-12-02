@@ -4,6 +4,7 @@
   import { page } from '$app/state';
   import SetupSteps from '#lib/components/SetupSteps.svelte';
   import VisibilityControls from '#lib/components/VisibilityControls.svelte';
+  import Icon from '#lib/components/Icon.svelte';
   import CoffeeForm from '#lib/components/CoffeeForm.svelte';
   import { representativeOf } from '#lib/timeZones.ts';
   import { DATE_FORMAT_LABEL, type DateFormat } from '#lib/localDate.ts';
@@ -19,7 +20,6 @@
   let sections = $state([...data.sections]);
   // Public with nothing ticked can't be saved: Next is off and later steps are plain text until it is fixed.
   const visibilityValid = $derived(visibility === 'private' || sections.length > 0);
-  let addOpen = $state(!!(form && 'error' in form && data.step === 'coffee')); // the coffee form stays hidden until asked for
   const DISCORD_RESULT = { linked: 'Discord linked.', taken: 'That Discord account already belongs to another account.', failed: 'Linking Discord failed. Try again.', reauth: 'For your security, sign in again to do this.' } as const;
   let zone = $state(data.zone);
   let username = $state(form && 'username' in form ? String(form.username) : data.username);
@@ -62,7 +62,7 @@
 {#snippet back()}{#if data.back}<a class="button button-secondary" href={data.back}>Back</a>{/if}{/snippet}
 {#snippet skip()}<button class="button button-secondary" type="submit" name="step" value={data.step} formaction="?/skip" formnovalidate>Skip for now</button>{/snippet}
 
-<div class="wizard" class:wide={data.step === 'coffee'}>
+<div class="wizard">
 {#if data.step === 'signin'}
   <p>This is how you sign in.</p>
   <div class="chart-panel">
@@ -84,7 +84,7 @@
   <div class="form-actions"><a class="button" href={data.links[2]}>Next</a></div>
 {:else if data.step === 'name'}
   <p>Change your username or display name. Your page is /users/{username.trim().toLowerCase() || 'name'}.</p>
-  <form method="POST" action="?/name" use:enhance>
+  <form class="wizard-form" method="POST" action="?/name" use:enhance>
     <div class="form-field">
       <label for="username">Username</label>
       <input id="username" name="username" autocomplete="username" bind:value={username} required />
@@ -162,20 +162,16 @@
   </div>
 {:else}
   <p>Add the coffee you are drinking now. Everything else can wait.</p>
-  {#if addOpen}
+  <details class="add" open={!!failure}>
+    <summary><Icon name="caret-right" /> Add a coffee</summary>
     <div class="chart-panel">
-      <h2 class="stat-label">Add a coffee</h2>
-      <CoffeeForm {...data.coffeeForm} formError={failure} submitLabel="Next" before={back}>
-        {#snippet actions()}<button class="button button-secondary" type="button" onclick={skipCoffee}>Skip for now</button>{/snippet}
-      </CoffeeForm>
+      <CoffeeForm {...data.coffeeForm} formError={failure} submitLabel="Next" />
     </div>
-  {:else}
-    <div class="form-actions">
-      {@render back()}
-      <button class="button" type="button" onclick={() => (addOpen = true)}>Add a coffee</button>
-      <button class="button button-secondary" type="button" onclick={skipCoffee}>Skip for now</button>
-    </div>
-  {/if}
+  </details>
+  <div class="form-actions">
+    {@render back()}
+    <button class="button button-secondary" type="button" onclick={skipCoffee}>Skip for now</button>
+  </div>
   {#if data.passwordOnly}<p class="text-muted"><a href="{home}/account">Link Discord to sign in with one tap</a></p>{/if}
 {/if}
 {@render links()}
@@ -187,4 +183,10 @@
   input[type='number'] { width: 6rem; }
   .row select { max-width: 100%; }
   .form-actions :global(.button) { margin: 0; min-height: 44px; display: inline-flex; align-items: center; }
+  .add { margin-bottom: var(--space-4); }
+  .add summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; gap: var(--space-2); font-weight: 600; list-style: none; }
+  .add summary::-webkit-details-marker { display: none; }
+  .add :global(button[type=submit]) { min-height: 44px; }
+  .add summary :global(svg) { transition: transform 0.15s; }
+  .add[open] summary :global(svg) { transform: rotate(90deg); }
 </style>

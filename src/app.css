@@ -661,12 +661,12 @@ input:focus-visible {
   color: var(--color-warm);
 }
 
-/* Every sign-up and setup page: one column no wider than the Basics step, so nothing stretches edge to edge. */
+/* Every sign-up and setup page: one column wide enough for a Basics row on one line, so nothing stretches edge to edge. */
 .wizard {
-  max-width: 36rem;
-}
-.wizard.wide {
   max-width: 48rem;
+}
+.wizard-form {
+  max-width: 20rem; /* a form of text fields: sign-up and the name step share it */
 }
 .wizard .badge {
   margin: var(--space-2) 0;

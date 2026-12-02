@@ -49,6 +49,7 @@ test('setup wizard steps lay out, Next and Skip share a row and size', async ({ 
   await page.getByRole('link', { name: 'Back' }).click(); // Back goes to "Your name"
   await page.waitForURL('**/setup?step=name');
   await waitReady(page);
+  if ((page.viewportSize()?.width ?? 0) >= 1280) expect((await page.locator('#username').boundingBox())!.width, 'same width as the sign-up form').toBeCloseTo(320, -1);
   await page.getByLabel('Display name').fill('Wizard Person');
   await page.getByRole('button', { name: 'Next' }).click();
   await page.waitForURL('**/setup?step=privacy');
@@ -74,6 +75,12 @@ test('setup wizard steps lay out, Next and Skip share a row and size', async ({ 
   await expect(page.getByText('Step 4 of 6')).toBeVisible();
   const tops = await page.locator('nav[aria-label="Sign-up steps"] li').evaluateAll((els) => els.filter((e) => (e as HTMLElement).offsetParent).map((e) => e.getBoundingClientRect().top));
   expect(Math.max(...tops) - Math.min(...tops), 'step labels share one top').toBeLessThanOrEqual(1);
+  if ((page.viewportSize()?.width ?? 0) >= 1280) { // a row stays on one line on a desktop, even with the longest zone label
+    const zoneSel = page.getByLabel('Brewing timezone');
+    await zoneSel.selectOption({ label: 'UTC−05:00/−04:00 · New York' });
+    const [lt, st] = [(await page.locator('label[for=zone]').boundingBox())!.y, (await zoneSel.boundingBox())!.y];
+    expect(Math.abs(st - lt), 'zone select sits beside its label').toBeLessThan(12);
+  }
   for (const l of ['Brewing timezone', 'Date format', 'Household size', 'Default caffeine filter']) await expect(page.getByLabel(l)).toBeVisible();
   await checkLayout(page);
   const n2 = await box(page, 'Next');
@@ -121,13 +128,17 @@ test('setup wizard steps lay out, Next and Skip share a row and size', async ({ 
   await page.waitForURL('**/setup?step=coffee');
   await waitReady(page);
   await expect(page.getByText('Step 6 of 6')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Add a coffee' })).toHaveCount(0); // the form waits to be asked for
-  await page.getByRole('button', { name: 'Add a coffee' }).click();
-  await expect(page.getByRole('heading', { name: 'Add a coffee' })).toBeVisible();
+  await expect(page.locator('details.add')).not.toHaveAttribute('open', ''); // the form waits to be asked for
+  await expect(page.locator('#roaster')).toBeHidden();
+  await page.locator('details.add > summary').click();
+  await expect(page.locator('#roaster')).toBeVisible();
+  await page.locator('details.add > summary').click(); // and closes again
+  await expect(page.locator('#roaster')).toBeHidden();
+  await page.locator('details.add > summary').click();
   await checkLayout(page);
   const n3 = await box(page, 'Next');
   const s3 = await box(page, 'Skip for now');
-  expect([s3.y, s3.height]).toEqual([n3.y, n3.height]);
+  expect(s3.height).toBe(n3.height); // Next ends the form above; Skip sits below it
   await page.getByRole('button', { name: 'Skip for now' }).click();
   await page.waitForURL(`**/users/${NAME}/coffees`); // every step done
   await expect(page.locator('.nav-shell').first()).toBeAttached(); // a finished account has the site nav
@@ -136,9 +147,12 @@ test('setup wizard steps lay out, Next and Skip share a row and size', async ({ 
 test('setup wizard: Skip on the coffee step works with the form closed', async ({ page }, info) => {
   const NAME = `wizskip-${info.project.name.replace('empty-', '').replace(/\W/g, '')}${info.retry}`.toLowerCase();
   await signInAsWizard(page, NAME);
+  await page.goto('/invite/nope'); // signed in: the sign-up pages still have no site nav
+  await waitReady(page);
+  await expect(page.locator('.nav-shell')).toHaveCount(0);
   await page.goto(`/users/${NAME}/setup?step=coffee`);
   await waitReady(page);
-  await expect(page.getByRole('heading', { name: 'Add a coffee' })).toHaveCount(0);
+  await expect(page.locator('details.add')).not.toHaveAttribute('open', '');
   await page.getByRole('button', { name: 'Skip for now' }).click();
   await page.waitForURL('**/setup?step=privacy'); // the first step still open
 });

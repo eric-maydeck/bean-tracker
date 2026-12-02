@@ -41,8 +41,7 @@
     showClone = true,
     cloned = false,
     submitLabel = null,
-    actions = null,
-    before = null
+    actions = null
   }: {
     coffee?: CoffeeRow | null;
     prefill?: Partial<CoffeeRow> | null;
@@ -77,7 +76,6 @@
     // Setup wizard: the add button's label, and extra buttons in the same action row.
     submitLabel?: string | null;
     actions?: import('svelte').Snippet | null;
-    before?: import('svelte').Snippet | null; // left of the submit button (the wizard's Back)
   } = $props();
 
   let formEl: HTMLFormElement;
@@ -885,7 +883,6 @@
     {/if}
   </div>
 
-  {@render before?.()}
   {#if showSubmit}
     <button class="button" type="submit" disabled={onstage ? !mounted : false}>{submitLabel ?? (onstage ? 'Update' : 'Save')}</button>
   {/if}

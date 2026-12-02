@@ -27,7 +27,8 @@
         <li class="card"><strong>{name}</strong><span class="what">{what}</span></li>
       {/each}
     </ul>
-    <a class="button button-secondary" href="/help">Read the guide</a>
+    <h2>Want to learn more?</h2>
+    <p><a href="/help">Read the docs</a></p>
   </section>
   <section class="box">
     <SignInBox

@@ -17,7 +17,7 @@
 </svelte:head>
 
 <h1>Create your account</h1>
-<SetupSteps current={2} />
+<SetupSteps current={2} links={!data.closed && data.invite ? { 1: `/invite/${data.invite}` } : {}} />
 
 <div class="wizard">
 {#if data.closed}
@@ -39,7 +39,7 @@
   <p class="badge badge-urgent">{form.error}</p>
 {/if}
 
-<form method="POST" use:enhance={stay}>
+<form class="wizard-form" method="POST" use:enhance={stay}>
   {#if data.invite}<input type="hidden" name="invite" value={data.invite} />{/if}
   <div class="form-field">
     <label for="username">Username</label>
@@ -71,8 +71,5 @@
     font-size: 0.85rem;
     color: var(--color-text-muted);
     overflow-wrap: anywhere;
-  }
-  form {
-    max-width: 20rem;
   }
 </style>
