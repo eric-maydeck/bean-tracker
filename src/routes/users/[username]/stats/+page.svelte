@@ -973,7 +973,7 @@
   <Spend t={data.spend} {choose} {placeTip} spendView={s.spendView} spendSeries={s.spendSeries} rcSort={s.rcSort} rcDir={s.rcDir} rcTop={s.rcTop} {compareLabel} {compareDates} {link}>
     {#snippet tiles()}{@render panel('Spending', SPEND, data.spend!.tiles, data.spend!.deltas)}{/snippet}
   </Spend>
-{:else if data.firstRun}
+{:else if data.firstRun && s.tab === 'overview'}
   <FirstRun {home} wizard={data.wizard} />
 {:else}
   {@render panel('Totals', TOTALS, data.tiles, data.deltas, ['Spend', 'Bags finished'])}
