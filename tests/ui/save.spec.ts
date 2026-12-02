@@ -36,7 +36,7 @@ test.afterAll(() => {
   shared.close();
   const db = new DatabaseSync(uiDbPath('main'), { timeout: 5000 });
   db.prepare(`UPDATE coffees SET processing = ? WHERE coffee_name = ?`).run(aProcessing.processing, A);
-  db.prepare(`DELETE FROM app_meta WHERE key IN ('household_size', 'display_time_zone', 'date_format', 'default_caffeine')`).run();
+  db.prepare(`DELETE FROM app_meta WHERE key IN ('household_size', 'display_time_zone', 'date_format', 'default_caffeine', 'hide_costs', 'hide_costs_backlog', 'hide_costs_stats')`).run();
   db.close();
 });
 
@@ -693,6 +693,43 @@ test('hidden coffees: a visitor gets no links into Coffees, the owner keeps them
   } finally {
     set(before.visibility, before.public_sections);
     await visitor.close();
+  }
+});
+
+test('hidden backlog costs: coffees, a coffee, pick and subscriptions show no cost, nothing breaks', async ({ page }) => {
+  const db = new DatabaseSync(uiDbPath('main'), { timeout: 5000 });
+  const put = db.prepare(`INSERT INTO app_meta (key, value) VALUES (?, '1') ON CONFLICT(key) DO UPDATE SET value = '1'`);
+  put.run('hide_costs'); put.run('hide_costs_backlog');
+  db.close();
+  const body = page.locator('main');
+  try {
+    for (const v of VIEWPORTS.filter((x) => TWO_VIEWPORTS.includes(x.name))) {
+      await page.setViewportSize(v.viewport);
+      for (const view of ['cards', 'compact', 'list']) {
+        await gotoReady(page, u(`/coffees?status=all&view=${view}&sort=cost_per_gram.asc&cost_per_gram=%3E0.05`));
+        await expect(body, `coffees ${view} at ${v.name}`).not.toContainText(/Cost\/g|Cost unknown|\$\d/);
+        await expect(page.locator('.chip, .filter-chip').filter({ hasText: /Cost/ }), 'the stale cost filter is dropped').toHaveCount(0);
+        await checkLayout(page);
+      }
+      await gotoReady(page, u('/coffees?status=all&view=list'));
+      await expect(page.locator('select[id^="sort-by"] option', { hasText: 'Cost/g' }), 'no Cost/g sort option').toHaveCount(0);
+      const href = await page.locator('a[href*="/coffees/"]').first().getAttribute('href');
+      await gotoReady(page, href!);
+      await expect(body, `coffee page at ${v.name}`).not.toContainText(/Cost\/gram|\$\d/);
+      await checkLayout(page);
+      await gotoReady(page, u('/pick'));
+      await expect(body, `pick at ${v.name}`).not.toContainText(/Cost unknown|\$\d/);
+      await checkLayout(page);
+      for (const view of ['list', 'compact']) {
+        await gotoReady(page, u(`/subscriptions?view=${view}`));
+        await expect(body, `subscriptions ${view} at ${v.name}`).not.toContainText(/Price|Totals:.*\$|\$\d/);
+        await checkLayout(page);
+      }
+    }
+  } finally {
+    const d = new DatabaseSync(uiDbPath('main'), { timeout: 5000 });
+    d.prepare(`DELETE FROM app_meta WHERE key IN ('hide_costs', 'hide_costs_backlog')`).run();
+    d.close();
   }
 });
 

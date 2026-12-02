@@ -7,6 +7,7 @@ import { isRedirect, isActionFailure } from '@sveltejs/kit';
 // (vitest isolates modules per test file, so this doesn't leak elsewhere).
 
 import { getDb, setDefaultCaffeine } from '#lib/server/db.ts';
+import { setCostHiding } from '#lib/server/costHiding.ts';
 import { createCoffee, updateCoffee, getRedirectSlug, type NewCoffeeInput } from '#lib/server/coffees.ts';
 import { load, actions } from './+page.server';
 import { load as insightsLoad } from '../../stats/+page.server';
@@ -175,5 +176,22 @@ describe('coffee page vs like coffees', () => {
     // A 4th early brew makes the first 2 dial-in brews too; they count once, under Before calibration (rows add up).
     db.prepare(`INSERT INTO beanconqueror_brews (bc_created_at, bean_id, ground_coffee_g, rating, imported_at) VALUES ('2026-05-04T08:00:00', 'lko', 15, 8, '2026-10-01')`).run();
     expect(at(old.slug).noLike.rows).toEqual([['Rated brews', '4'], ['Before calibration', '4'], ['Dial-in brews', '0']]);
+  });
+});
+
+describe('coffee page with backlog costs hidden', () => {
+  const at = (slug: string, canEdit = false) =>
+    load({ params: { slug }, url: new URL('http://x/'), setHeaders: () => {}, locals: { canEdit } } as never) as unknown as {
+      coffee: { cost: number | null; cost_per_gram: number | null };
+      hideCosts: boolean;
+    };
+
+  it('a visitor gets no cost or cost/g; off it is back; the account keeps cost for its edit form only', () => {
+    const { slug } = createCoffee(getDb(), sampleInput({ coffee_name: 'Hidden Cost Test', cost: 20, amount_g: 200 }));
+    setCostHiding(getDb(), { all: true, backlog: true, stats: false });
+    expect(at(slug)).toMatchObject({ hideCosts: true, coffee: { cost: null, cost_per_gram: null } });
+    expect(at(slug, true)).toMatchObject({ hideCosts: true, coffee: { cost: 20, cost_per_gram: null } });
+    setCostHiding(getDb(), { all: false, backlog: true, stats: false });
+    expect(at(slug)).toMatchObject({ hideCosts: false, coffee: { cost: 20, cost_per_gram: 0.1 } });
   });
 });
