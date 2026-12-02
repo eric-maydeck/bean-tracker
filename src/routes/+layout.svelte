@@ -74,10 +74,10 @@
   // The recap story is full-screen: no site header, tab bar or footer.
   const recapPage = $derived(page.route.id === '/users/[username]/recaps/[year]' && !page.error); // a 404 keeps the site chrome
 
-  // No site nav on the sign-up pages (invite, sign-up, the setup wizard), signed in or not, nor on the signed-out home, sign-in and reset pages.
+  // No site nav before sign-in (home, sign-in, sign-up, invite, reset) or inside the setup wizard.
   const bareNav = $derived(
-    ['/users/[username]/setup', '/signup', '/invite/[token]'].includes(page.route.id ?? '') ||
-    (!data.signedIn && ['/', '/login', '/reset/[token]'].includes(page.route.id ?? ''))
+    page.route.id === '/users/[username]/setup' ||
+    (!data.signedIn && ['/', '/login', '/signup', '/invite/[token]', '/reset/[token]'].includes(page.route.id ?? ''))
   );
 
   async function markAlertReadClick(id: number) {

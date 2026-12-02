@@ -11,11 +11,12 @@ import { setupDone } from '#lib/server/setup.ts';
 import { actions, load } from './+page.server';
 
 const GOOD = 'a-long-enough-pw';
-const mk = (jar: Map<string, string>, url: string, fields?: Record<string, string>) => {
+const mk = (jar: Map<string, string>, url: string, fields?: Record<string, string>, locals: object = {}) => {
   const body = new FormData();
   for (const [k, v] of Object.entries(fields ?? {})) body.set(k, v);
   return {
     url: new URL(url),
+    locals,
     request: new Request(url, { method: 'POST', body }),
     cookies: { get: (k: string) => jar.get(k), set: (k: string, v: string) => void jar.set(k, v), delete: (k: string) => void jar.delete(k) },
     getClientAddress: () => '5.5.5.5'
@@ -28,17 +29,29 @@ const caught = async (p: () => unknown) => {
     return e;
   }
 };
-const post = async (fields: Record<string, string>, jar = new Map<string, string>()) => ({
-  result: await caught(() => (actions.default as (e: unknown) => unknown)(mk(jar, 'http://x/signup', fields))),
+const post = async (fields: Record<string, string>, jar = new Map<string, string>(), locals: object = {}) => ({
+  result: await caught(() => (actions.default as (e: unknown) => unknown)(mk(jar, 'http://x/signup', fields, locals))),
   jar
 });
-const doLoad = (url: string, jar = new Map<string, string>()) => caught(() => (load as (e: unknown) => unknown)(mk(jar, url)));
+const doLoad = (url: string, jar = new Map<string, string>(), locals: object = {}) => caught(() => (load as (e: unknown) => unknown)(mk(jar, url, undefined, locals)));
 const invite = (role: 'user' | 'admin' = 'user') => createLink(getSharedDb(), { kind: 'invite', role, createdBy: null });
 const discordJar = (inviteToken: string | null = null) =>
   new Map([['bt_signup', signValue({ discordId: 'd1', discordName: 'Cool Name!', inviteToken }, 60_000)]]);
 const sessions = () => (getSharedDb().prepare(`SELECT COUNT(*) AS n FROM sessions`).get() as { n: number }).n;
 
 beforeEach(() => resetSharedDbForTests());
+
+describe('signed in', () => {
+  const me = { account: { id: 1, username: 'amy' } };
+  it('load says so and leaves the invite live; the action refuses and creates nothing', async () => {
+    const t = invite();
+    expect(await doLoad(`http://x/signup?invite=${t}`, new Map(), me)).toMatchObject({ alreadySignedUp: 'amy' });
+    const r = await post({ invite: t, username: 'newbie', password: GOOD, password2: GOOD }, new Map(), me);
+    expect(r.result).toMatchObject({ status: 400 });
+    expect(findByUsername(getSharedDb(), 'newbie')).toBeNull();
+    expect(await doLoad(`http://x/signup?invite=${t}`)).toMatchObject({ closed: null, invite: t }); // still live for someone signed out
+  });
+});
 
 describe('signup load', () => {
   it('reports a closed page (no redirect) with no invite, or a dead one', async () => {

@@ -73,6 +73,9 @@
     display: block;
     color: var(--color-accent);
   }
+  h2 {
+    margin-top: var(--space-6);
+  }
   .what {
     display: block;
     color: var(--color-text-muted);

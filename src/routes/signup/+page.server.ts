@@ -26,6 +26,7 @@ function source(event: RequestEvent, inviteParam: string | null, passwordForm = 
 }
 
 export const load: PageServerLoad = (event) => {
+  if (event.locals.account) return { alreadySignedUp: event.locals.account.username, closed: null, invite: null, discordName: null, username: '', displayName: '' };
   const s = source(event, event.url.searchParams.get('invite'));
   if (!s.ok) {
     if (signupMode(getSharedDb()) !== 'invite') return { closed: 'discord' as const };
@@ -42,6 +43,7 @@ export const load: PageServerLoad = (event) => {
 
 export const actions: Actions = {
   default: async (event) => {
+    if (event.locals.account) return fail(400, { error: 'You already have an account', username: '', displayName: null }); // a stale form must not make a second one
     const db = getSharedDb();
     const f = await event.request.formData();
     const s = source(event, String(f.get('invite') ?? '') || null, f.has('password'));

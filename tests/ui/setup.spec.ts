@@ -147,9 +147,11 @@ test('setup wizard steps lay out, Next and Skip share a row and size', async ({ 
 test('setup wizard: Skip on the coffee step works with the form closed', async ({ page }, info) => {
   const NAME = `wizskip-${info.project.name.replace('empty-', '').replace(/\W/g, '')}${info.retry}`.toLowerCase();
   await signInAsWizard(page, NAME);
-  await page.goto('/invite/nope'); // signed in: the sign-up pages still have no site nav
+  await page.goto('/invite/nope'); // signed in: say so, with the site nav
   await waitReady(page);
-  await expect(page.locator('.nav-shell')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'You already have an account' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Go to your coffees' })).toHaveAttribute('href', `/users/${NAME}/coffees`);
+  await expect(page.locator('.nav-shell').first()).toBeAttached();
   await page.goto(`/users/${NAME}/setup?step=coffee`);
   await waitReady(page);
   await expect(page.locator('details.add')).not.toHaveAttribute('open', '');

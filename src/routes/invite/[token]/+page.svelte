@@ -1,5 +1,6 @@
 <script lang="ts">
   import { page } from '$app/state';
+  import AlreadySignedUp from '#lib/components/AlreadySignedUp.svelte';
   import SetupSteps from '#lib/components/SetupSteps.svelte';
   let { data } = $props();
   const token = $derived(page.params.token);
@@ -9,6 +10,9 @@
   <title>Bean Tracker - Invitation</title>
 </svelte:head>
 
+{#if 'alreadySignedUp' in data}
+  <AlreadySignedUp username={String(data.alreadySignedUp)} />
+{:else}
 <h1>You're invited to Bean Tracker</h1>
 <SetupSteps current={1} />
 
@@ -27,6 +31,7 @@
   {/if}
 {/if}
 </div>
+{/if}
 
 <style>
   .big {

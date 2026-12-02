@@ -1,6 +1,7 @@
 <script lang="ts">
   import { enhance } from '$app/forms';
   import { stay } from '#lib/stay.ts';
+  import AlreadySignedUp from '#lib/components/AlreadySignedUp.svelte';
   import SetupSteps from '#lib/components/SetupSteps.svelte';
   let { data, form } = $props();
   // svelte-ignore state_referenced_locally
@@ -16,6 +17,9 @@
   <title>Bean Tracker - Create Account</title>
 </svelte:head>
 
+{#if 'alreadySignedUp' in data}
+  <AlreadySignedUp username={String(data.alreadySignedUp)} />
+{:else}
 <h1>Create your account</h1>
 <SetupSteps current={2} links={!data.closed && data.invite ? { 1: `/invite/${data.invite}` } : {}} />
 
@@ -64,6 +68,7 @@
 </form>
 {/if}
 </div>
+{/if}
 
 <style>
   .help {

@@ -5,6 +5,7 @@
   import SetupSteps from '#lib/components/SetupSteps.svelte';
   import VisibilityControls from '#lib/components/VisibilityControls.svelte';
   import Icon from '#lib/components/Icon.svelte';
+  import BqZipPicker from '#lib/components/BqZipPicker.svelte';
   import CoffeeForm from '#lib/components/CoffeeForm.svelte';
   import { representativeOf } from '#lib/timeZones.ts';
   import { DATE_FORMAT_LABEL, type DateFormat } from '#lib/localDate.ts';
@@ -26,7 +27,6 @@
   let displayName = $state(form && 'displayName' in form ? String(form.displayName ?? '') : data.displayName);
   const FORMAT_OPTIONS = (Object.keys(DATE_FORMAT_LABEL) as DateFormat[]).map((k) => [k, DATE_FORMAT_LABEL[k]] as const);
   const CAFFEINE_OPTIONS = [['caffeinated', 'Caffeinated'], ['decaf', 'Decaf'], ['all', 'All']] as const;
-  let submitting = $state(false);
   // A fresh account's zone is the UTC default: offer the browser's own.
   onMount(() => {
     const here = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -54,7 +54,7 @@
 <SetupSteps current={data.n} links={data.links} locked={data.step === 'privacy' && !visibilityValid} />
 
 {#snippet links()}
-  <p class="text-muted">
+  <p class="text-muted helper">
     <a href={HELP[data.step]}>How this works</a> · <a href="{home}/account">Change this later in your account</a>{#if data.step === 'coffee'} · <a href="/help#first-steps">First steps in the guide</a>{/if}
   </p>
 {/snippet}
@@ -84,7 +84,10 @@
   <div class="form-actions"><a class="button" href={data.links[2]}>Next</a></div>
 {:else if data.step === 'name'}
   <p>Change your username or display name. Your page is /users/{username.trim().toLowerCase() || 'name'}.</p>
-  <form class="wizard-form" method="POST" action="?/name" use:enhance>
+  <form method="POST" action="?/name" use:enhance>
+   <div class="chart-panel">
+    <h2 class="stat-label">Your name</h2>
+    <div class="wizard-form">
     <div class="form-field">
       <label for="username">Username</label>
       <input id="username" name="username" autocomplete="username" bind:value={username} required />
@@ -93,6 +96,8 @@
       <label for="displayName">Display name (optional)</label>
       <input id="displayName" name="displayName" bind:value={displayName} />
     </div>
+    </div>
+   </div>
     {@render errorLine()}
     <div class="form-actions">{@render back()}<button class="button" type="submit">Next</button></div>
   </form>
@@ -137,10 +142,7 @@
   <div class="chart-panel">
     <h2 class="stat-label">Import from BQ</h2>
     <p class="text-muted">In Bean Conqueror: Settings → Export, then pick Beanconqueror.zip here.</p>
-    <form method="POST" action="?/import" enctype="multipart/form-data" use:enhance={() => { submitting = true; return async ({ update }) => { await update({ reset: false }); submitting = false; }; }}>
-      <input type="file" name="file" accept=".zip" required aria-label="Beanconqueror.zip" />
-      <div class="form-actions"><button class="button" type="submit" disabled={submitting}>{submitting ? 'Importing…' : 'Import'}</button></div>
-    </form>
+    <BqZipPicker action="?/import" />
     {@render errorLine()}
     {#if summary}
       <div role="status">
@@ -161,13 +163,14 @@
     {/if}
   </div>
 {:else}
-  <p>Add the coffee you are drinking now. Everything else can wait.</p>
-  <details class="add" open={!!failure}>
-    <summary><Icon name="caret-right" /> Add a coffee</summary>
-    <div class="chart-panel">
+  <div class="chart-panel">
+    <h2 class="stat-label">Add a coffee</h2>
+    <p>Add the coffee you are drinking now. Everything else can wait.</p>
+    <details class="add" open={!!failure}>
+      <summary><Icon name="caret-right" /> Fill in a coffee</summary>
       <CoffeeForm {...data.coffeeForm} formError={failure} submitLabel="Next" />
-    </div>
-  </details>
+    </details>
+  </div>
   <div class="form-actions">
     {@render back()}
     <button class="button button-secondary" type="button" onclick={skipCoffee}>Skip for now</button>
@@ -183,10 +186,10 @@
   input[type='number'] { width: 6rem; }
   .row select { max-width: 100%; }
   .form-actions :global(.button) { margin: 0; min-height: 44px; display: inline-flex; align-items: center; }
-  .add { margin-bottom: var(--space-4); }
-  .add summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; gap: var(--space-2); font-weight: 600; list-style: none; }
+  .helper { margin-top: var(--space-4); }
+  .add summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; gap: var(--space-2); list-style: none; }
   .add summary::-webkit-details-marker { display: none; }
   .add :global(button[type=submit]) { min-height: 44px; }
-  .add summary :global(svg) { transition: transform 0.15s; }
+  .add summary :global(svg) { width: 1.25rem; height: 1.25rem; transition: transform 0.15s; }
   .add[open] summary :global(svg) { transform: rotate(90deg); }
 </style>
