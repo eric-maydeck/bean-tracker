@@ -237,6 +237,7 @@
     border-radius: var(--radius);
     background: var(--color-surface);
     cursor: pointer;
+    text-align: center;
   }
   .gear-card[aria-expanded='true'],
   .gear-card:focus-visible {
