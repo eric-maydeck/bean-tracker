@@ -27,8 +27,12 @@
   async function skipCoffee() {
     const body = new FormData();
     body.set('step', 'coffee');
-    const res = await fetch('?/skip', { method: 'POST', body, headers: { 'x-sveltekit-action': 'true' } });
-    await applyAction(deserialize(await res.text()));
+    try {
+      const res = await fetch('?/skip', { method: 'POST', body, headers: { 'x-sveltekit-action': 'true' } });
+      await applyAction(deserialize(await res.text()));
+    } catch {
+      location.reload();
+    }
   }
 
   const HELP = { privacy: '/help/how-account-settings', basics: '/help/how-account-settings', import: '/help/how-import-bq', coffee: '/help/how-add-coffee' } as const;
@@ -41,7 +45,7 @@
 
 {#snippet links()}
   <p class="text-muted">
-    <a href={HELP[data.step]}>How this works</a> · <a href="{home}/account">Change this later in your account</a>
+    <a href={HELP[data.step]}>How this works</a> · <a href="{home}/account">Change this later in your account</a>{#if data.step === 'coffee'} · <a href="/help#first-steps">First steps in the guide</a>{/if}
   </p>
 {/snippet}
 {#snippet errorLine()}{#if failure}<p class="badge badge-urgent" role="alert">{failure}</p>{/if}{/snippet}
@@ -71,8 +75,8 @@
 {:else if data.step === 'import'}
   <p>Bring in your brews and beans from Bean Conqueror, or skip and add them later.</p>
   <div class="chart-panel">
-    <h2 class="stat-label">Import from Bean Conqueror</h2>
-    <p class="text-muted">In Bean Conqueror: Settings → Export, then pick Beanconqueror.zip here. Do this before or after the flow upload; brews and flows join up either way.</p>
+    <h2 class="stat-label">Import from BQ</h2>
+    <p class="text-muted">In Bean Conqueror: Settings → Export, then pick Beanconqueror.zip here.</p>
     <form method="POST" action="?/import" enctype="multipart/form-data" use:enhance={() => { submitting = true; return async ({ update }) => { await update({ reset: false }); submitting = false; }; }}>
       <input type="file" name="file" accept=".zip" required aria-label="Beanconqueror.zip" />
       <div class="form-actions"><button class="button" type="submit" disabled={submitting}>{submitting ? 'Importing…' : 'Import'}</button></div>
@@ -82,6 +86,9 @@
       <div role="status">
         {#if summary.headline}<p>{summary.headline}</p>{/if}
         {#if summary.lines.length}<ul>{#each summary.lines as line (line)}<li>{line}</li>{/each}</ul>{/if}
+        {#if form && 'changes' in form && form.changes && form.changes.untracked.total > 0}
+          <p><a href="{home}/account#bean-conqueror">Track them on your account page</a></p>
+        {/if}
       </div>
     {/if}
   </div>

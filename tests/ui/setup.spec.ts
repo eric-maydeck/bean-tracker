@@ -62,7 +62,7 @@ test('setup wizard steps lay out, Next and Skip share a row and size', async ({ 
   await page.waitForURL('**/setup?step=import');
   await waitReady(page);
   await expect(page.getByText('Step 5 of 6')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Import from Bean Conqueror' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Import from BQ' })).toBeVisible();
   await checkLayout(page);
   await page.getByRole('button', { name: 'Skip for now' }).click();
 

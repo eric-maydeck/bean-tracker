@@ -92,7 +92,7 @@ export const actions: Actions = {
     markStep(db, 'import');
     return { changes: r.changes, next: stepUrl(e.params.username!, nextStep(db)) };
   },
-  coffee: async (e) => {
+  create: async (e) => {
     guard(e);
     const db = getDb();
     const r = handleCoffeeCreate(db, await e.request.formData());
@@ -107,5 +107,3 @@ export const actions: Actions = {
     finish(e, step);
   }
 };
-// CoffeeForm posts to ?/create.
-actions.create = actions.coffee;
