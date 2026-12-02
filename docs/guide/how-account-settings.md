@@ -3,6 +3,7 @@ title: Change your account settings
 group: how-to
 covers:
   - /users/[username]/account
+  - /users/[username]/setup
 ---
 
 # Change your account settings
@@ -16,3 +17,5 @@ Everything below is on [Account](/account) (on a phone, open **Menu**, then **Ac
 - **Recipes:** a count of saved and found recipes, with a link to [Recipes](/recipes).
 - **Visibility:** make your pages public or private, and pick which sections visitors can see. Account settings are always private.
 - **Username:** change the name in your page links (`/users/<name>`). You can change it once every 30 days. Links to your old names keep working, and nobody else can take them.
+
+New accounts get a short setup after sign-up: Privacy, Basics, Import from BQ and Add a coffee. You can skip any step and change it all here later. Until you finish, a **Finish setting up** link shows at the top of this page.
