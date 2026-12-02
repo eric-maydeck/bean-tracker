@@ -2,8 +2,9 @@
   import { at, linkable } from '#lib/paths.ts';
   import HeadingAnchor from '#lib/components/HeadingAnchor.svelte';
   import Icon from '#lib/components/Icon.svelte';
+  import CollapsibleBar from '#lib/components/CollapsibleBar.svelte';
   import SampleNote from '#lib/components/SampleNote.svelte';
-  import { GEAR_KINDS, KIND_PLURAL, kindLine, kindPlural, fieldsFor, specText, shownTrophies, type GearKind } from '#lib/gear.ts';
+  import { GEAR_SECTIONS, SECTION_LABEL, sectionOf, kindLine, kindParts, fieldsFor, specText, shownTrophies, type GearSection } from '#lib/gear.ts';
   import { formatDate } from '#lib/formatDate.ts';
   import Stamp from '#lib/components/Stamp.svelte';
   import { formatGrams } from '#lib/grams.ts';
@@ -22,18 +23,21 @@
     choose: (c: Partial<GearUrlState>) => void;
   } = $props();
 
-  // One section per kind that has gear, in GEAR_KINDS order, each with its own retired shelf.
-  const sections = $derived(GEAR_KINDS.filter((k) => list.some((t) => t.kind === k)).map((kind) => ({ kind, ...shownTrophies(list.filter((t) => t.kind === kind)) })));
-  function toggleShelf(k: GearKind) {
+  // One section per gear type that has cards, in GEAR_SECTIONS order (a brewer files by its brew type), each with its own retired shelf.
+  const secOf = (t: Trophy) => sectionOf(t.kind, t.brewType ?? undefined);
+  const sections = $derived(GEAR_SECTIONS.filter((k) => list.some((t) => secOf(t) === k)).map((section) => ({ section, ...shownTrophies(list.filter((t) => secOf(t) === section)) })));
+  function toggleShelf(sec: GearSection) {
     const open = s.retired ?? [];
-    const next = GEAR_KINDS.filter((x) => (x === k ? !open.includes(x) : open.includes(x)));
+    const next = GEAR_SECTIONS.filter((x) => (x === sec ? !open.includes(x) : open.includes(x)));
     choose({ retired: next.length ? next : undefined });
   }
-  // A dripper-kind card is named for its own brewer type; headings use the list's shared word.
+  // A dripper-kind card is named for its own brewer type.
+  const kindBadges = (t: Trophy) => kindParts(t.kind, page.data.brewer.byName[t.name], page.data.brewer.typeLabelByName[t.name]);
   const kindOf = (t: Trophy) => kindLine(t.kind, page.data.brewer.byName[t.name], page.data.brewer.typeLabelByName[t.name]);
-  const slug = (k: GearKind) => KIND_PLURAL[k].toLowerCase();
+  // Tools whose kind is only a guess (the owner's edit prompt: same gate as the Edit button).
+  const guessed = $derived(page.data.canEdit ? list.filter((t) => t.guessed) : []);
   let current = $derived(list.find((t) => t.key === s.card));
-  const KIND_COLOR = { dripper: 1, grinder: 4, filter: 6, accessory: 2 } as const;
+  const KIND_COLOR = { dripper: 1, grinder: 4, filter: 6, accessory: 2, basket: 3, portafilter: 5, tamper: 7, puckscreen: 8 } as const;
   const kindVars = (t: Trophy) => `--kc:var(--series-${KIND_COLOR[t.kind]});--kc-ink:var(--series-${KIND_COLOR[t.kind]}-ink)`;
 
   let dlg: HTMLDialogElement | undefined = $state();
@@ -61,9 +65,9 @@
   }
   const reason = (t: Trophy) => (t.archived ? 'Archived in Bean Conqueror' : `No brew since ${formatDate(t.lastUsed)}`);
   // Every field the edit form has, in its order and two to a row; blanks show a dash. Gear with nothing filled in shows a note instead.
-  const specs = (t: Trophy) => fieldsFor(t.kind, { adjustableSpeed: t.adjustableSpeed }).filter((f) => !(page.data.hideCosts && f.type === 'money')); // costs hidden: the Cost spec is gone (the edit form keeps its input)
+  const specs = (t: Trophy) => fieldsFor(t.kind, { adjustableSpeed: t.adjustableSpeed, brewType: t.brewType ?? undefined }).filter((f) => !(page.data.hideCosts && f.type === 'money')); // costs hidden: the Cost spec is gone (the edit form keeps its input)
   const hasSpecs = (t: Trophy) => specs(t).some((f) => t.values[f.key] !== undefined);
-  const withLabel = (t: Trophy) => (t.kind === 'dripper' ? 'Favorite filter' : `Favorite ${(page.data.brewer.byName[t.favorite?.name ?? ''] ?? page.data.brewer.label).toLowerCase()}`);
+  const withLabel = (t: Trophy) => (t.kind === 'dripper' ? (t.favoriteKind === 'basket' ? 'Favorite basket' : 'Favorite filter') : `Favorite ${(page.data.brewer.byName[t.favorite?.name ?? ''] ?? page.data.brewer.label).toLowerCase()}`);
 </script>
 
 <!-- Focus is on the body once the Edit button is gone, so Esc is caught on the window (an open help tip still closes on Esc). -->
@@ -93,7 +97,7 @@
 {#snippet heading(t: Trophy)}
   <div class="detail-header">
     <h2 id="trophy-title" class="trophy-name" class:admin={page.data.canEdit} class:editing>{t.name}
-      <span class="badge badge-neutral">{kindOf(t)}</span>
+      <span class="kind-badges">{#each kindBadges(t) as b (b)}<span class="badge badge-neutral">{b}</span>{/each}</span>
       {#if t.retired}<span class="badge badge-warm">Retired</span>{/if}
     </h2>
   </div>
@@ -149,17 +153,25 @@
 
 {#if list.length}
   <div data-section="gear-trophies">
-    <nav class="board-jump" aria-label="Jump to a section">
-      <span>Jump to</span>
-      {#each sections as { kind } (kind)}<a href="#gear-{slug(kind)}">{kindPlural(kind, page.data.brewer.label)}</a>{/each}
-    </nav>
-    {#each sections as { kind, active, retired } (kind)}
-      {@const shelf = !!s.retired?.includes(kind)}
-      <section class="chart-panel kind-section" data-section="gear-{slug(kind)}">
-        <HeadingAnchor id="gear-{slug(kind)}">{kindPlural(kind, page.data.brewer.label)} <span class="kind-count">{active.length}</span></HeadingAnchor>
+    {#if guessed.length}
+      <p class="text-muted guess-line" data-section="gear-guessed">{guessed.length} {guessed.length === 1 ? 'tool' : 'tools'} sorted by guess: check their kind ({#each guessed as t, i (t.key)}{#if i}{', '}{/if}<a href="{home}/gear?card={t.key}" onclick={(e) => { e.preventDefault(); choose({ card: t.key }); }}>{t.name}</a>{/each})</p>
+    {/if}
+    <CollapsibleBar>
+      {#snippet children()}
+        <nav class="board-jump" aria-label="Jump to a section">
+          <span>Jump to</span>
+          {#each sections as { section } (section)}<a href="#gear-{section}">{SECTION_LABEL[section]}</a>{/each}
+        </nav>
+      {/snippet}
+      {#snippet summary()}Jump to a section{/snippet}
+    </CollapsibleBar>
+    {#each sections as { section, active, retired } (section)}
+      {@const shelf = !!s.retired?.includes(section)}
+      <section class="chart-panel kind-section" data-section="gear-{section}">
+        <HeadingAnchor id="gear-{section}">{SECTION_LABEL[section]} <span class="kind-count">{active.length}</span></HeadingAnchor>
         {#if active.length}{@render grid(active, false)}{/if}
         {#if retired.length}
-          <button type="button" class="retired-toggle" aria-expanded={shelf} onclick={() => toggleShelf(kind)}>
+          <button type="button" class="retired-toggle" aria-expanded={shelf} onclick={() => toggleShelf(section)}>
             Retired ({retired.length})<span class="caret"><Icon name="caret-right" /></span>
           </button>
           {#if shelf}{@render grid(retired, true)}{/if}
@@ -551,10 +563,17 @@
     width: 3.5rem;
     height: 3.5rem;
   }
-  /* The kind badge in the card's kind color (light tint, kind ink). */
-  .trophy-name .badge {
+  .kind-badges {
+    white-space: nowrap; /* the kind and brew type badges wrap as a pair */
+  }
+  /* The kind badges in the card's kind color (light tint, kind ink). */
+  .trophy-name .badge:first-child {
     background: color-mix(in srgb, var(--kc) 22%, transparent);
     color: var(--kc-ink);
+  }
+  /* The brew type badge (Espresso, Pour-over) keeps the neutral gray: a different thing from the kind, so a different color. */
+  .kind-badges .badge + .badge {
+    margin-left: var(--space-2);
   }
   .trophy-name {
     margin: 0;

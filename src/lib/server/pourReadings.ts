@@ -41,7 +41,7 @@ const UPSERT = `INSERT OR REPLACE INTO brew_pour_readings (bc_uuid, detector_ver
 const typeOf = (db: DatabaseSync) => {
   const kinds = loadToolKinds(db), overrides = loadBrewTypeOverrides(db);
   return (r: Omit<Row, 'bc_uuid' | 'weights' | 'uploaded_at' | 'water_g' | 'dose_g' | 'brew_time'>): BrewerType => {
-    const dripper = gearOfRow(r, kinds).dripper;
+    const dripper = gearOfRow(r, kinds, overrides).dripper;
     return brewerType(r.style, dripper ? overrides.get(dripper) : null);
   };
 };

@@ -1,7 +1,7 @@
 import type { RequestHandler } from './$types';
 import { curationDb, getDb } from '#lib/server/db.ts';
 import { requireOwner } from '#lib/server/auth.ts';
-import { GEAR_KINDS, isWebUrl, parseGearValues, type GearKind } from '#lib/gear.ts';
+import { GEAR_KINDS, TOOL_KINDS, isWebUrl, parseGearValues, type GearKind } from '#lib/gear.ts';
 import { saveGearDetails, setToolKind } from '#lib/server/gearDetails.ts';
 import { brewTypeOfLabel, loadBrewTypeOverrides, setBrewerType } from '#lib/server/brewGear.ts';
 import { queueReadings } from '#lib/server/pourReadings.ts';
@@ -23,7 +23,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
   if ('error' in parsed) return bad(parsed.error);
   const url = typeof body?.image_url === 'string' ? body.image_url.trim() : body?.image_url == null ? '' : null;
   if (url !== '' && !(url !== null && isWebUrl(url))) return bad("That image isn't a web address");
-  const toolKind = body?.toolKind === undefined ? undefined : (['filter', 'accessory'] as const).find((k) => k === body.toolKind);
+  const toolKind = body?.toolKind === undefined ? undefined : TOOL_KINDS.find((k) => k === body.toolKind);
   if (body?.toolKind !== undefined && !toolKind) return bad('Unknown tool kind');
   const db = getDb();
   const cur = curationDb(); // the owner edits the shared default, others their own override
@@ -35,7 +35,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
     setBrewerType(db, name, brewTypeOfLabel(brewType));
     if (loadBrewTypeOverrides(db).get(name) !== before) void queueReadings(db); // re-reads brews whose type changed
   }
-  if (toolKind && toolKind !== kind && (kind === 'filter' || kind === 'accessory')) setToolKind(db, name, toolKind, new Date(), cur);
+  if (toolKind && toolKind !== kind && (TOOL_KINDS as readonly string[]).includes(kind)) setToolKind(db, name, toolKind, new Date(), cur);
   void queueFillMissing(db);
   return Response.json({ ok: true });
 };

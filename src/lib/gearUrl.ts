@@ -1,25 +1,29 @@
 import { R } from '#lib/paths.ts';
-import { GEAR_KINDS, type GearKind } from '#lib/gear.ts';
+import { GEAR_KINDS, GEAR_SECTIONS, type GearKind, type GearSection } from '#lib/gear.ts';
 
-// /gear view state: the kinds whose retired shelf is open, the open trophy card. Explicit choices only.
-export interface GearUrlState { retired?: GearKind[]; card?: string }
+// /gear view state: the sections whose retired shelf is open, the open trophy card. Explicit choices only.
+export interface GearUrlState { retired?: GearSection[]; card?: string }
 
-// A comma list of kinds, in GEAR_KINDS order; junk is dropped and nothing valid is undefined. "open" (the old value) is every kind.
-function kindList(v: string | null): GearKind[] | undefined {
-  const given = new Set((v ?? '').toLowerCase().split(',').map((x) => x.trim()));
-  const picked = given.has('open') ? [...GEAR_KINDS] : GEAR_KINDS.filter((k) => given.has(k));
+// The old kind keys (before sections) still open their shelves; a dripper kind now spans three sections.
+const LEGACY: Record<string, GearSection[]> = { dripper: ['drippers', 'machines', 'brewers'], filter: ['filters'], grinder: ['grinders'], accessory: ['accessories'] };
+
+// A comma list of section slugs (or old kind keys), in GEAR_SECTIONS order; junk is dropped and nothing valid is undefined. "open" is every section.
+function sectionList(v: string | null): GearSection[] | undefined {
+  const given = (v ?? '').toLowerCase().split(',').map((x) => x.trim());
+  const set = new Set<string>(given.flatMap((x) => LEGACY[x] ?? [x]));
+  const picked = set.has('open') ? [...GEAR_SECTIONS] : GEAR_SECTIONS.filter((k) => set.has(k));
   return picked.length ? picked : undefined;
 }
 
 // The open trophy card on Gear: one "kind-slug" key, lowercased; anything else is dropped.
-const CARD = /^(dripper|grinder|filter|accessory)-[a-z0-9]+(-[a-z0-9]+)*$/;
+const CARD = new RegExp(`^(${GEAR_KINDS.join('|')})-[a-z0-9]+(-[a-z0-9]+)*$`);
 export function parseCard(v: string | null): string | undefined {
   const x = (v ?? '').trim().toLowerCase();
   return CARD.test(x) ? x : undefined;
 }
 
 export function parseGear(p: URLSearchParams): GearUrlState {
-  return { retired: kindList(p.get('retired')), card: parseCard(p.get('card')) };
+  return { retired: sectionList(p.get('retired')), card: parseCard(p.get('card')) };
 }
 
 export function serializeGear(s: GearUrlState): URLSearchParams {

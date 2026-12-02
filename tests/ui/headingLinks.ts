@@ -2,13 +2,14 @@ import { expect, type Page } from '@playwright/test';
 
 // Every id is on an h2/h3 with a self link and a copy button; the page (loaded with #land) has `land` at the top;
 // its copy button copies the current URL.
-// `id` sits at the top of the viewport, or the page ended first so it could not get there.
+// `id` sits at the top of the viewport (below a pinned bar's scroll padding, if any), or the page ended first so it could not get there.
 export async function expectAtTop(page: Page, id: string): Promise<void> {
   await expect.poll(() =>
     page.evaluate((id) => {
       const t = document.getElementById(id)!.getBoundingClientRect().top;
       const atEnd = scrollY + innerHeight >= document.documentElement.scrollHeight - 4; // a few px of slack: scrollHeight rounds up
-      return (t >= -1 && t <= 16) || (atEnd && t >= 0 && t < innerHeight);
+      const pinned = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0; // a pinned bar (CollapsibleBar) holds the top
+      return (t >= pinned - 1 && t <= pinned + 16) || (atEnd && t >= 0 && t < innerHeight);
     }, id), { message: `${id} at the top` }).toBe(true);
 }
 

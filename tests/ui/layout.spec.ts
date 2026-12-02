@@ -139,7 +139,7 @@ interface State {
 }
 
 // The gear edit form's grid (wide dialogs): Save/Cancel fill the cell after the last field, Preview/Discard share their row and
-// Image URL sits on the row above. Measured on the dripper's 10 fields (Size + Learn from similar gear? fill the last row, the buttons sit on the row below).
+// Image URL sits on the row above. Measured on the dripper's 11 fields (Brew type and Learn from similar gear? lead the brewer's own fields; Size is alone on the last row beside the buttons, Material and Flow share the Image URL row).
 async function expectEditAligned(page: Page) {
   const dlg = page.locator('dialog.trophy-dialog');
   const bx = async (l: Locator) => (await l.boundingBox())!;
@@ -150,10 +150,10 @@ async function expectEditAligned(page: Page) {
   const [prev, disc] = [await bx(dlg.getByRole('button', { name: 'Preview' })), await bx(dlg.getByRole('button', { name: 'Discard image' }))];
   expect(Math.abs(save.y - prev.y), 'Save top = Preview top').toBeLessThan(2);
   expect(Math.abs(cancel.y - prev.y)).toBeLessThan(2);
-  expect(save.y, 'buttons below the last field row').toBeGreaterThan(size.y + size.height);
+  expect(save.y, 'buttons below the Image URL row').toBeGreaterThan(mat.y + mat.height);
   const url = await bx(dlg.getByLabel('Image URL'));
-  expect(Math.abs(url.y - size.y), 'Image URL input top = Size input top').toBeLessThan(2);
-  expect(Math.abs((await bx(dlg.getByText('Image URL', { exact: true }))).y - (await bx(dlg.getByText('Size', { exact: true }).first())).y), 'labels level').toBeLessThan(2);
+  expect(Math.abs(url.y - mat.y), 'Image URL input top = Material input top').toBeLessThan(2);
+  expect(Math.abs((await bx(dlg.getByText('Image URL', { exact: true }))).y - (await bx(dlg.getByText('Material', { exact: true }).first())).y), 'labels level').toBeLessThan(2);
   expect(Math.abs(prev.x - url.x)).toBeLessThan(1.5);
   expect(Math.abs(disc.x + disc.width - (url.x + url.width))).toBeLessThan(1.5);
   // Compact: label to input ~4px, field to field ~10-12px, inputs at the site's normal height.
@@ -3032,7 +3032,7 @@ export const STATES: State[] = [
       let last = -1; // settled: scrollY equal on two reads
       await expect.poll(async () => { const v = await y(); const same = v === last; last = v; return same; }).toBe(true);
       const y0 = await y();
-      await page.getByRole('group', { name: 'Brewer' }).locator('button[aria-pressed="false"]:not([aria-haspopup])').first().evaluate((b: HTMLElement) => b.click()); // no scroll-into-view
+      await page.getByRole('group', { name: 'Brewing device' }).locator('button[aria-pressed="false"]:not([aria-haspopup])').first().evaluate((b: HTMLElement) => b.click()); // no scroll-into-view
       await expect(page).toHaveURL(/dripper=.*#start-here$/);
       await expect(page.locator('#start-here')).toBeVisible();
       expect(Math.abs((await y()) - y0)).toBeLessThanOrEqual(2);
@@ -3043,10 +3043,10 @@ export const STATES: State[] = [
       // Pick a dripper, then a different filter (a chip, else from Other): the URL keeps both. The filter lists follow the
       // dripper, so try each dripper chip until one offers a filter to switch to.
       const group = (name: string) => page.getByRole('group', { name });
-      const names = await group('Brewer').locator('button[aria-pressed="false"]:not([aria-haspopup])').allInnerTexts();
+      const names = await group('Brewing device').locator('button[aria-pressed="false"]:not([aria-haspopup])').allInnerTexts();
       let done = false;
       for (const name of names) {
-        await group('Brewer').getByRole('button', { name, exact: true }).click();
+        await group('Brewing device').getByRole('button', { name, exact: true }).click();
         await expect(page).toHaveURL(new RegExp(`dripper=${encodeURIComponent(name).replace(/%20/g, '(\\+|%20)')}`));
         const chip = group('Filter').locator('button[aria-pressed="false"]:not([aria-haspopup])').first();
         const other = group('Filter').locator('button[aria-haspopup]');
@@ -3055,7 +3055,7 @@ export const STATES: State[] = [
         else continue;
         await expect(page).toHaveURL(/filter=/);
         await expect(page).toHaveURL(new RegExp(`dripper=${encodeURIComponent(name).replace(/%20/g, '(\\+|%20)')}`));
-        await expect(group('Brewer').getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'true');
+        await expect(group('Brewing device').getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'true');
         done = true;
         break;
       }
@@ -7792,9 +7792,9 @@ export const STATES: State[] = [
       await expect(page).toHaveURL(/gearBy=grinder/);
       await expect(page).not.toHaveURL(/gearView=/);
       await expect(panel.locator('.stacked')).toBeVisible();
-      await panel.getByRole('button', { name: 'Brewer', exact: true }).click();
+      await panel.getByRole('button', { name: 'Brewing device', exact: true }).click();
       await expect(page).not.toHaveURL(/gearBy=/);
-      await expect(panel.getByRole('button', { name: 'Brewer', exact: true })).toHaveAttribute('aria-pressed', 'true');
+      await expect(panel.getByRole('button', { name: 'Brewing device', exact: true })).toHaveAttribute('aria-pressed', 'true');
     }
   },
   {
@@ -8297,7 +8297,7 @@ export const STATES: State[] = [
       const sec = page.locator('[data-section="brewing-settle-dripper"]');
       await expect(sec).toBeVisible();
       expect(await sec.locator('.settle-cols .col').count()).toBeGreaterThanOrEqual(2);
-      await expect(sec.locator('.chart-note')).toContainText('Brewer filter not applied');
+      await expect(sec.locator('.chart-note')).toContainText('Brewing device filter not applied');
       await expect(sec.locator('.settle-cols .col').first()).toHaveAttribute('aria-label', /Median settle brew/);
     } },
   { name: 'insights-sample-legend', viewports: 'two', path: () => u('/stats?tab=brewing'),
@@ -8701,7 +8701,7 @@ export const STATES: State[] = [
       await expect(line.locator('.real')).toHaveText(/more (is|are) hidden\. Show (it|them)$/);
       expect(Math.abs((await top()) - y0)).toBeLessThanOrEqual(2);
     } },
-  // No board head wraps: its children share a top, in List and Over time, Lowest first on and off, for every board.
+  // Board heads wrap all or none (one row where they fit): children share a top, in List and Over time, Lowest first on and off, for every board.
   ...[false, true].flatMap((low) => [false, true].map((time) => ({
     name: `insights-board-head-one-row-${low ? 'low' : 'high'}-${time ? 'time' : 'list'}`,
     path: () => u(`/stats?tab=leaderboards&range=all${time ? '&views=process-time,roast-time,water-time,dripper-time,filter-time,grinder-time' : ''}${low ? '&low=roasters,coffees,origins,varieties,producers,process,roast,water,dripper,filter,grinder,caffeine' : ''}`),
@@ -8713,7 +8713,16 @@ export const STATES: State[] = [
         const ys = m.map((c) => c[3]);
         return [h.querySelector('h2')?.textContent ?? '', Math.max(...ys) - Math.min(...ys), Math.round(h.getBoundingClientRect().width) + ' ' + JSON.stringify(m.map((c) => c.slice(0, 3)))] as const;
       }));
-      for (const [title, spread, boxes] of mids) expect(spread, `${title}: head wraps ${boxes}`).toBeLessThanOrEqual(2);
+      // All or none: one head that can't fit one row sends every head to two rows (title, then tools). Wide screens stay one row.
+      // Heads without tools (Caffeine, cards with nothing to order) can't wrap, so only the ones with tools count.
+      const withTools = await page.locator('.board-head').evaluateAll((heads) => heads.map((h) => !!(h.querySelector('.board-tools')?.getBoundingClientRect().width)));
+      const wrapped = mids.map(([, spread]) => spread > 2).filter((_, i) => withTools[i]);
+      expect(new Set(wrapped).size, `heads wrap all or none: ${JSON.stringify(mids.map(([t, s]) => [t, Math.round(s)]))}`).toBeLessThanOrEqual(1);
+      if (page.viewportSize()!.width >= 1280) expect(wrapped.some(Boolean), `one row at 1280: ${JSON.stringify(mids)}`).toBe(false);
+      const stacked = wrapped.filter(Boolean).length;
+      // Stacking comes only after the 3 -> 2 column drop: while the last band runs 3 across, no head stacks.
+      const cols = await page.locator('.band-7').evaluate((e) => getComputedStyle(e).gridTemplateColumns.split(' ').length);
+      if (cols === 3) expect(stacked, 'no stacked heads while the boards are 3-up').toBe(0);
       // The Lowest first switch and the List / Over time group keep their x and width when the view flips.
       const rects = () => page.locator('.board').evaluateAll((cards) => Object.fromEntries(cards.flatMap((c) => {
         const o = c.getBoundingClientRect(), r = (sel: string) => { const e = c.querySelector(sel)?.getBoundingClientRect(); return e ? [Math.round(e.x - o.x), Math.round(e.width)] : null; };
@@ -10412,9 +10421,9 @@ export const STATES: State[] = [
       await page.getByRole('button', { name: /^Filters/ }).click();
       const dlg = page.getByRole('dialog', { name: 'Filters' });
       await expect(dlg).toBeVisible();
-      for (const l of ['Brewer', 'Filter', 'Grinder', 'Water', 'Dose', 'Temp']) await expect(dlg.getByLabel(l, { exact: true })).toBeVisible();
+      for (const l of ['Brewing device', 'Filter', 'Grinder', 'Water', 'Dose', 'Temp']) await expect(dlg.getByLabel(l, { exact: true })).toBeVisible();
       expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe('SELECT');
-      await dlg.getByLabel('Brewer', { exact: true }).selectOption('V60');
+      await dlg.getByLabel('Brewing device', { exact: true }).selectOption('V60');
       await dlg.getByLabel('Dose', { exact: true }).selectOption({ label: '15g' });
       const box = (await dlg.boundingBox())!;
       expect(box.y).toBeGreaterThanOrEqual(0);
@@ -10429,18 +10438,18 @@ export const STATES: State[] = [
       await page.locator('.filters-button').click();
       const dlg = page.getByRole('dialog', { name: 'Filters' });
       await expect(dlg).toBeVisible();
-      for (const l of ['Brewer', 'Filter', 'Grinder', 'Water', 'Dose', 'Temp']) await expect(dlg.getByLabel(l, { exact: true })).toBeVisible();
+      for (const l of ['Brewing device', 'Filter', 'Grinder', 'Water', 'Dose', 'Temp']) await expect(dlg.getByLabel(l, { exact: true })).toBeVisible();
     } },
   { name: 'insights-brew-pick-any', viewports: 'two', path: () => u('/stats'),
     act: async (page) => {
       await page.locator('.filters-button').click();
       const dlg = page.getByRole('dialog', { name: 'Filters' });
-      await dlg.getByLabel('Brewer', { exact: true }).selectOption('V60');
+      await dlg.getByLabel('Brewing device', { exact: true }).selectOption('V60');
       await dlg.getByRole('button', { name: 'Apply' }).click();
       await expect(page).toHaveURL(/dripper=V60/);
       await expect(page.locator('.coffee-chips .filter-chip')).toHaveCount(1);
       await page.locator('.filters-button').click();
-      await dlg.getByLabel('Brewer', { exact: true }).selectOption('');
+      await dlg.getByLabel('Brewing device', { exact: true }).selectOption('');
       await dlg.getByRole('button', { name: 'Apply' }).click();
       await expect(page).not.toHaveURL(/dripper=/);
       await expect(page.locator('.coffee-chips .filter-chip')).toHaveCount(0);
@@ -10479,16 +10488,16 @@ export const STATES: State[] = [
   { name: 'insights-brew-overview', path: () => u('/stats?dripper=V60'),
     act: async (page) => {
       const note = (t: RegExp) => page.locator('.chart-panel', { has: page.getByRole('heading', { name: t }) }).locator('.chart-note');
-      await expect(note(/^Totals$/)).toHaveText("Spend and Bags finished count whole bags: the brewer filter doesn't apply.");
-      await expect(note(/^Consumption$/)).toHaveText("Time to clear counts whole bags: the brewer filter doesn't apply.");
-      await expect(note(/^Right now$/)).toHaveText("Whole bags: the brewer filter doesn't apply.");
+      await expect(note(/^Totals$/)).toHaveText("Spend and Bags finished count whole bags: the brewing device filter doesn't apply.");
+      await expect(note(/^Consumption$/)).toHaveText("Time to clear counts whole bags: the brewing device filter doesn't apply.");
+      await expect(note(/^Right now$/)).toHaveText("Whole bags: the brewing device filter doesn't apply.");
       await expect(note(/^Totals$/).locator('strong')).toHaveText('Spend and Bags finished count whole bags:');
       await expect(note(/^Averages$/)).toHaveCount(0);
-      await expect(page.locator('.chart-panel.recent .chart-note')).toHaveText("Whole bags: the brewer filter doesn't apply.");
+      await expect(page.locator('.chart-panel.recent .chart-note')).toHaveText("Whole bags: the brewing device filter doesn't apply.");
     } },
   { name: 'insights-brew-leaderboards-spend', path: () => u('/stats?tab=leaderboards&rank=spend&dripper=V60'),
     act: async (page) => {
-      await expect(page.locator('.chart-note', { hasText: "Whole bags: the brewer filter doesn't apply." })).toHaveCount(1);
+      await expect(page.locator('.chart-note', { hasText: "Whole bags: the brewing device filter doesn't apply." })).toHaveCount(1);
       await expectEmptyGearCards(page);
     } },
   { name: 'insights-brew-leaderboards', viewports: 'two', path: () => u('/stats?tab=leaderboards&dripper=V60'),
@@ -10503,10 +10512,10 @@ export const STATES: State[] = [
     act: async (page) => { await expect(page.locator('.chart-note', { hasText: 'whole bags' })).toHaveCount(0); } },
   { name: 'insights-brew-consumption', path: () => u('/stats?tab=consumption&dripper=V60'),
     act: async (page) => {
-      const notes = page.locator('.chart-note', { hasText: "the brewer filter doesn't apply" });
+      const notes = page.locator('.chart-note', { hasText: "the brewing device filter doesn't apply" });
       await expect(notes.first()).toBeVisible();
       await expect(page.locator('.chart-panel', { has: page.getByRole('heading', { name: 'Consumption', exact: true }) }).locator('.chart-note'))
-        .toHaveText("Bought, Net, On hand and Days to clear count whole bags: the brewer filter doesn't apply.");
+        .toHaveText("Bought, Net, On hand and Days to clear count whole bags: the brewing device filter doesn't apply.");
       // Bought vs brewed, On hand over time and Time to open; Brewed over time (grams) follows the filter.
       await expect(page.locator('.chart-panel', { has: page.getByRole('heading', { name: 'Brewed over time' }) }).locator('.chart-note')).toHaveCount(1);
       await expect(notes).toHaveCount(4);
@@ -10519,7 +10528,7 @@ export const STATES: State[] = [
     } },
   { name: 'insights-brew-insights', path: () => u('/stats?tab=insights&dripper=V60'),
     act: async (page) => {
-      const notes = page.locator('.chart-note', { hasText: "whole bags: the brewer filter doesn't apply." });
+      const notes = page.locator('.chart-note', { hasText: "whole bags: the brewing device filter doesn't apply." });
       expect(await notes.count()).toBeGreaterThan(0);
     } },
   { name: 'insights-brew-brewing', viewports: 'two', path: () => u('/stats?tab=brewing&water=Lab%20Water%20A'),
@@ -11513,7 +11522,7 @@ export const STATES: State[] = [
       await expect(page).not.toHaveURL(/card=/);
       await expect(dlg).toBeHidden();
       await page.locator('button.retired-toggle').click();
-      await expect(page).toHaveURL(/retired=dripper/);
+      await expect(page).toHaveURL(/retired=/);
       expect(loads).toEqual([]);
     } },
   // No card on the page stretches: with every shelf open, a lone retired card is as wide as an active one; the Show chips and the gear param are gone.
@@ -11544,16 +11553,36 @@ export const STATES: State[] = [
       await expect(toggle).toHaveAttribute('aria-expanded', 'false');
       await toggle.click();
       await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-      await expect(page).toHaveURL(/\/gear\?retired=dripper$/);
+      await expect(page).toHaveURL(/\/gear\?retired=[a-z-]+$/);
       // One section per kind in order, each with a count; its jump button scrolls to it.
       const panels = page.locator('section.chart-panel.kind-section');
-      await expect(panels).toHaveCount(4); // one panel per kind, the Jump to nav outside them all
+      await expect(panels).toHaveCount(9); // one panel per gear type that has cards, the Jump to nav outside them all
       await expect(page.locator('.chart-panel nav.board-jump')).toHaveCount(0);
       const heads = await panels.locator('> h2').allTextContents();
-      expect(heads.map((h) => h.replace(/\s*\d+$/, ''))).toEqual(['Brewers', 'Filters', 'Grinders', 'Accessories']);
-      await page.getByRole('navigation', { name: 'Jump to a section' }).getByRole('link', { name: 'Grinders' }).click();
+      expect(heads.map((h) => h.replace(/\s*\d+$/, ''))).toEqual(['Grinders', 'Machines', 'Drippers', 'Brewers', 'Baskets', 'Portafilters', 'Tampers', 'Filters', 'Accessories']);
+      await page.getByRole('navigation', { name: 'Jump to a section' }).getByRole('link', { name: 'Grinders', exact: true }).click();
       await expect(page).toHaveURL(/#gear-grinders$/);
       await expect(page.locator('#gear-grinders')).toBeInViewport();
+    } },
+  // Jump to follows the scroll like the Stats controls: pinned at the top on desktop, a short row plus the expandable bar on a phone. On load it covers neither the guess line nor the first panel's heading, and a jump lands below it.
+  { name: 'gear-jump-island', path: () => u('/gear'),
+    act: async (page) => {
+      const bar = page.locator('.cbar');
+      const bottomOf = (sel: string) => page.locator(sel).first().evaluate((e) => e.getBoundingClientRect().bottom);
+      const box = (await bar.boundingBox())!;
+      if (await page.locator('.guess-line').count()) expect(await bottomOf('.guess-line'), 'guess line sits above the bar').toBeLessThanOrEqual(box.y + 1);
+      expect((await page.locator('#gear-grinders').boundingBox())!.y, 'first heading below the bar on load').toBeGreaterThanOrEqual(box.y + box.height - 1);
+      await page.evaluate(() => { document.documentElement.style.paddingBottom = '200vh'; scrollTo({ top: 1200, behavior: 'instant' }); });
+      if (!isPhone(page)) {
+        await expect.poll(async () => Math.abs((await bar.boundingBox())!.y)).toBeLessThanOrEqual(1);
+      } else {
+        await expectShortRow(page);
+        await expandBar(page);
+        await expectPullTab(page);
+      }
+      await page.getByRole('navigation', { name: 'Jump to a section' }).getByRole('link', { name: 'Tampers', exact: true }).click();
+      await expect(page).toHaveURL(/#gear-tampers$/);
+      await expect.poll(() => anchorGap(page, 'gear-tampers')).toBeGreaterThanOrEqual(-1);
     } },
   // A ticked tool beside a catalog filter is an Accessory: its card opens, and the edit form has a Kind select (also on a ticked filter, never on a dripper).
   { name: 'gear-accessory-kind', viewports: 'two', path: () => u('/gear?card=accessory-switch-base'),
@@ -11579,11 +11608,82 @@ export const STATES: State[] = [
       await expect(page.getByText('1 brew has two filters ticked')).toBeVisible();
       await expect(page.getByRole('link', { name: "check each tool's kind" })).toHaveAttribute('href', u('/gear?card=filter-abaca'));
     } },
+  // Espresso gear (#187): the machine and tool panels, the "sorted by guess" line, the Kind select's options and the brewer form's live Brew type.
+  { name: 'gear-espresso-panels', viewports: 'two', path: () => u('/gear'),
+    act: async (page) => {
+      for (const id of ['gear-machines', 'gear-baskets']) await expect(page.locator(`section[data-section="${id}"]`)).toBeVisible();
+      await expect(page.getByRole('navigation', { name: 'Jump to a section' }).getByRole('link', { name: 'Machines' })).toBeVisible();
+      await expect(page.locator('[data-section="gear-machines"] .trophy-card[data-key="dripper-harbor-twin"] .trophy-kind')).toHaveText('Machine · Espresso');
+      const line = page.locator('[data-section="gear-guessed"]');
+      await expect(line).toContainText('sorted by guess: check their kind');
+      await expect(line.getByRole('link', { name: 'Halo' })).toBeVisible();
+      expect((await line.boundingBox())!.height).toBeLessThan(120);
+      await line.getByRole('link', { name: 'Halo' }).click();
+      await expect(page).toHaveURL(/card=accessory-halo$/);
+      await expect(page.locator('dialog.trophy-dialog').getByRole('heading', { name: 'Halo' })).toBeVisible();
+    } },
+  { name: 'gear-basket-kind', viewports: 'two', path: () => u('/gear?card=basket-ims-18g'),
+    act: async (page) => {
+      const dlg = page.locator('dialog.trophy-dialog');
+      await expect(dlg.getByRole('heading', { name: 'IMS 18g' })).toBeVisible();
+      await dlg.locator('.trophy-top').getByRole('button', { name: 'Edit' }).click();
+      const kind = dlg.locator('form.gear-form').getByLabel('Kind', { exact: true });
+      await expect(kind).toHaveValue('basket');
+      await expect(kind.locator('option')).toHaveText(['Basket', 'Portafilter', 'Tamper', 'Puck screen', 'Filter', 'Accessory']);
+      await page.goto(u('/gear?card=filter-abaca'));
+      await dlg.locator('.trophy-top').getByRole('button', { name: 'Edit' }).click();
+      await expect(dlg.locator('form.gear-form').getByLabel('Kind', { exact: true }).locator('option')).toHaveText(['Filter', 'Accessory']);
+    } },
+  // A puck paper is a Filter (no kind of its own): its card sits under Filters and its Kind select, on an espresso brewer, offers all six kinds.
+  { name: 'gear-puck-paper-filter', viewports: 'two', path: () => u('/gear?card=filter-puck-paper'),
+    act: async (page) => {
+      const dlg = page.locator('dialog.trophy-dialog');
+      await expect(dlg.getByRole('heading', { name: /^Puck paper Filter/ })).toBeVisible();
+      await expect(dlg.locator('.trophy-name .badge')).toHaveText(['Filter']);
+      await expect(page.locator('[data-section="gear-filters"] .trophy-card[data-key="filter-puck-paper"]')).toBeAttached();
+      await expect(page.locator('[data-section="gear-puck-papers"]')).toHaveCount(0);
+      await dlg.locator('.trophy-top').getByRole('button', { name: 'Edit' }).click();
+      const kind = dlg.locator('form.gear-form').getByLabel('Kind', { exact: true });
+      await expect(kind).toHaveValue('filter');
+      await expect(kind.locator('option')).toHaveText(['Basket', 'Portafilter', 'Tamper', 'Puck screen', 'Filter', 'Accessory']);
+    } },
+  { name: 'gear-machine-form', viewports: 'two', path: () => u('/gear?card=dripper-harbor-twin'),
+    act: async (page) => {
+      const dlg = page.locator('dialog.trophy-dialog');
+      await expect(dlg.getByRole('heading', { name: 'Harbor Twin' })).toBeVisible();
+      // The kind and the brew type are two badges, side by side on one line.
+      const badges = dlg.locator('.trophy-name .badge');
+      await expect(badges).toHaveText(['Machine', 'Espresso']);
+      const [b0, b1] = [(await badges.nth(0).boundingBox())!, (await badges.nth(1).boundingBox())!];
+      expect(Math.abs(b0.y - b1.y)).toBeLessThan(2);
+      await dlg.locator('.trophy-top').getByRole('button', { name: 'Edit' }).click();
+      const form = dlg.locator('form.gear-form');
+      // Heating and Style (the old Type split) start the machine fields, sharing one row.
+      const [heating, style] = [(await form.getByLabel('Heating', { exact: true }).boundingBox())!, (await form.getByLabel('Style', { exact: true }).boundingBox())!];
+      expect(Math.abs(heating.y - style.y), JSON.stringify([heating, style])).toBeLessThan(2);
+      expect(heating.x).toBeLessThan(style.x);
+      await expect(form.getByLabel('Group size (mm)')).toBeVisible();
+      await expect(form.locator('datalist#gear-opts-groupSize option')).toHaveCount(5);
+      await form.getByLabel('Boiler size (mL)').fill('900');
+      const bt = form.getByLabel('Brew type', { exact: true });
+      // Relative to the form: the dialog is centered, so a shorter field set moves the whole sheet.
+      const rect = async () => { const [b, f] = [(await bt.boundingBox())!, (await form.boundingBox())!]; return [b.x - f.x, b.y - f.y, b.width, b.height].map((n) => Math.round(n)); };
+      const before = await rect();
+      await bt.selectOption('Pour-over');
+      await expect(form.getByLabel('Cone angle (°)')).toBeVisible();
+      await expect(form.getByLabel('Boiler size (mL)')).toHaveCount(0);
+      const mid = await rect();
+      expect(mid).toEqual(before);
+      await bt.selectOption('Espresso');
+      await expect(form.getByLabel('Boiler size (mL)')).toHaveValue('900');
+      const after = await rect();
+      expect(after).toEqual(before);
+    } },
   // Each kind header on Gear links to itself; the Jump to nav still lands its heading.
   { name: 'gear-heading-links', viewports: 'two', path: () => u('/gear#gear-grinders'),
     act: async (page) => {
       await expectHeadingLinks(page, ['gear-drippers', 'gear-filters', 'gear-grinders'], 'gear-grinders');
-      await page.getByRole('navigation', { name: 'Jump to a section' }).getByRole('link', { name: 'Filters' }).click();
+      await page.getByRole('navigation', { name: 'Jump to a section' }).getByRole('link', { name: 'Filters', exact: true }).click();
       await expect(page).toHaveURL(/#gear-filters$/);
       await expectAtTop(page, 'gear-filters');
     } },
@@ -11596,7 +11696,7 @@ export const STATES: State[] = [
       const go = panel.getByRole('link', { name: 'Open the Gear page →' });
       await expect(go).toHaveAttribute('href', u('/gear'));
       await expect(panel.locator('a:not(h2 a)')).toHaveCount(1); // the cards are tip anchors, not links (the heading's own link aside)
-      const blurb = panel.getByText('Browse your brewers, grinders and filters, and see or edit their details, on the Gear page.');
+      const blurb = panel.getByText('Browse your brewing devices, grinders and filters, and see or edit their details, on the Gear page.');
       const [bb, gb] = [(await blurb.boundingBox())!, (await go.boundingBox())!];
       expect(Math.abs(bb.y + bb.height / 2 - (gb.y + gb.height / 2)) < 40 || gb.y >= bb.y + bb.height - 1, 'the button is beside or under the blurb').toBe(true);
       const cards = panel.locator('.gear-card');
@@ -11727,6 +11827,7 @@ export const STATES: State[] = [
         await expectTapTip(page, card, tip, page.getByRole('heading', { level: 2, name: 'Your gear' }));
         await tapOn(card);
       } else {
+        await card.evaluate((e) => e.scrollIntoView({ inline: 'center', block: 'nearest' })); // not under the row's Next arrow
         await card.hover();
         await expect(tip).toBeVisible();
         await tip.getByRole('link').hover(); // the pointer crosses onto the tip: it stays (the click below needs it open)
@@ -11814,7 +11915,7 @@ export const STATES: State[] = [
     } },
   { name: 'insights-gear', path: () => u('/stats?tab=gear'),
     act: async (page) => {
-      for (const h of ['Ratings by brewer', 'Ratings by filter', 'Filters within each brewer', 'Brewer × roast level', 'Gear usage over time'])
+      for (const h of ['Ratings by brewing device', 'Ratings by filter', 'Filters within each brewing device', 'Brewing device × roast level', 'Gear usage over time'])
         await expect(page.getByRole('heading', { name: h })).toBeVisible();
       // Filters within each dripper: only V60 uses two filters (Abaca, Sibarist), so one row of two cells.
       await expect(page.locator('[data-section="gear-matrix"] .heat-cell')).toHaveCount(2);

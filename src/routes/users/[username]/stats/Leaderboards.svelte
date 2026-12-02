@@ -455,8 +455,10 @@
       --cols: 2;
     }
   }
-  /* viewport 1000px */
-  @container insights (min-width: 968px) {
+  /* viewport ~1280px. Three across only where the widest head (title + tools, 284px, plus 4) fits one row: a 3-up card head is
+     ~288px at 992px of band width (measured), so 996px keeps a little room. Below that it is 2-up; heads stack only once 2-up
+     or 1-up can't fit either (see the stacking rules at .board-head). */
+  @container insights (min-width: 996px) {
     .band-6,
     .band-7 {
       --cols: 3;
@@ -511,14 +513,14 @@
   .board-tools {
     display: flex;
     align-items: center;
-    gap: 2px;
+    gap: var(--space-2);
   }
   .board-head {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: var(--space-1);
+    gap: var(--space-1) 0;
     margin-bottom: var(--space-3);
     min-height: 2.25rem;
   }
@@ -527,9 +529,42 @@
       min-height: 44px;
     }
   }
+  /* Where the widest head (title + tools, 284px, plus 4) can't fit one row, ALL heads stack: title, then the tools. CSS on the
+     band's width, not measured per head, so it holds from first paint (no shift under a jump target) and never depends on a
+     board's title. 1-up: head = band - 34px, so under 335px; 2-up: head = band / 2 - 39.5px, so under 656px (measured). 3-up never
+     stacks (it starts at 996px, see above). */
+  @media (max-width: 640px) {
+    @container insights (max-width: 334px) {
+      .board-head {
+        flex-direction: column;
+        align-items: flex-start;
+        min-height: 0;
+      }
+      .board:not(.fixed) .board-head .board-tools {
+        min-height: 44px; /* a head without tools keeps the same two-row height */
+      }
+    }
+  }
+  @media (min-width: 641px) {
+    @container insights (max-width: 655px) {
+      .board-head {
+        flex-direction: column;
+        align-items: flex-start;
+        min-height: 0;
+      }
+      .board:not(.fixed) .board-head .board-tools {
+        min-height: 2.25rem;
+      }
+    }
+  }
   .board-head :global(h2),
   .board-head :global(.form-field) {
     margin: 0;
+  }
+  /* "Brewing device" plus the List / Over time tools must fit one row on the narrowest card (360 px phone, or a 3-up landscape card). */
+  .board-head :global(h2) {
+    white-space: nowrap;
+    font-size: 0.95rem;
   }
   .board-head :global(.tab-group) {
     flex-wrap: nowrap;

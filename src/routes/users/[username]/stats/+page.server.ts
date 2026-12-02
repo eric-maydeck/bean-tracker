@@ -156,8 +156,8 @@ export const load: PageServerLoad = ({ url, locals, params }) => {
   const onHandData = s.tab === 'onhand' ? onHandTab(whole, bags, { period, size, dataStart, today, filters: pageFilters({ ...coffees, caffeine }, everyBag) }) : null;
   if (onHandData && hideCosts) for (const k of ['tiedUp', 'avgBagCost']) delete (onHandData.tiles as Record<string, unknown>)[k];
   return {
-    // The account's word for its brewers (the filter bar, headings): from every brew, not the filtered ones.
-    brewer: brewerWords(everyBrew),
+    // The account's word for its brewers: `label` (boards, headings) from the brews matching the filters, `filterLabel` (the Brewer filter) from every brew.
+    brewer: brewerWords(everyBrew, brews),
     lastImportedAt: lastImportedAt(db),
     hideCosts,
     explicit,

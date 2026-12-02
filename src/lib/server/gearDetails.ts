@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import type { GearKind, GearValues } from '#lib/gear.ts';
+import { TOOL_KINDS, type GearKind, type GearValues } from '#lib/gear.ts';
 import { imgBase } from './db.ts';
 import { BREWER_LABEL } from '../insightsUrl.ts';
 import { loadBrewTypeOverrides, type ToolKind } from './brewGear.ts';
@@ -47,11 +47,10 @@ export function saveGearDetails(
   ).run(d.kind, d.name, JSON.stringify(d.values), d.imageUrl, at, at);
 }
 
-// Switches a Bean Conqueror tool between Filter and Accessory: stores the choice, then moves the gear row (and its image) to the
+// Switches a Bean Conqueror tool between any two tool kinds: stores the choice, then moves the gear row (and its image) to the
 // new kind, replacing any row already there. A rerun changes nothing.
 // gearDb is where the gear row lives: the account db, or shared.db when the owner edits the shared default.
 export function setToolKind(db: DatabaseSync, name: string, kind: ToolKind, now = new Date(), gearDb: DatabaseSync = db): void {
-  const other = kind === 'filter' ? 'accessory' : 'filter';
   const tx = (d: DatabaseSync, fn: () => void) => {
     d.exec('BEGIN');
     try {
@@ -63,8 +62,12 @@ export function setToolKind(db: DatabaseSync, name: string, kind: ToolKind, now 
     }
   };
   const moveGear = () => {
-    gearDb.prepare(`DELETE FROM main.gear_details WHERE kind = ? AND name = ? AND EXISTS (SELECT 1 FROM main.gear_details WHERE kind = ? AND name = ?)`).run(kind, name, other, name);
-    gearDb.prepare(`UPDATE main.gear_details SET kind = ? WHERE kind = ? AND name = ?`).run(kind, other, name);
+    const others = TOOL_KINDS.filter((k) => k !== kind);
+    const from = gearDb.prepare(`SELECT kind FROM main.gear_details WHERE name = ? AND kind IN (${others.map(() => '?').join(',')}) ORDER BY updated_at DESC LIMIT 1`)
+      .get(name, ...others) as { kind: string } | undefined;
+    if (!from) return;
+    gearDb.prepare(`DELETE FROM main.gear_details WHERE kind = ? AND name = ?`).run(kind, name);
+    gearDb.prepare(`UPDATE main.gear_details SET kind = ? WHERE kind = ? AND name = ?`).run(kind, from.kind, name);
   };
   const store = () => db.prepare(`INSERT INTO tool_kinds (name, kind, updated_at) VALUES (?, ?, ?)
                 ON CONFLICT(name) DO UPDATE SET kind = excluded.kind, updated_at = excluded.updated_at`).run(name, kind, now.toISOString());

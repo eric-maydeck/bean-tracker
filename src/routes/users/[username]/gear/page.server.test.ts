@@ -59,6 +59,17 @@ describe('/gear load', () => {
     expect(run().doubleFilter).toEqual({ brews: 1, firstKey: 'filter-abaca' });
   });
 
+  it('doubleFilter ignores a shot with two puck papers ticked', () => {
+    const db = getDb();
+    const today = localToday();
+    db.exec(`DELETE FROM beanconqueror_brew_tools`);
+    db.exec(`INSERT OR REPLACE INTO beanconqueror_methods (id, name, preparation_style, imported_at) VALUES ('m32', 'Linea', 'ESPRESSO', '${today}')`);
+    db.exec(`INSERT INTO beanconqueror_method_tools (uuid, method_id, name) VALUES ('te', 'm32', 'Puck paper top'), ('tf', 'm32', 'Puck paper bottom')`);
+    db.prepare(`INSERT INTO beanconqueror_brews (bc_uuid, bc_created_at, ground_coffee_g, preparation_id, imported_at) VALUES ('bw4', ?, 18, 'm32', ?)`).run(`${today}T13:00:00.000Z`, today);
+    db.exec(`INSERT INTO beanconqueror_brew_tools (brew_uuid, tool_uuid) VALUES ('bw4', 'te'), ('bw4', 'tf')`);
+    expect(run().doubleFilter).toBeNull();
+  });
+
   it('doubleFilter has no link when none of the two-filter brews\' filters has a card', () => {
     const db = getDb();
     db.exec(`DELETE FROM beanconqueror_brew_tools WHERE brew_uuid IN ('bw1', 'bw2')`);

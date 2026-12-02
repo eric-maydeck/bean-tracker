@@ -6,6 +6,7 @@ import { formatBag, formatGrams } from './grams';
 import { originWithFlag } from './countryFlags';
 import { glue, unitGap } from './unitGap';
 import { GEAR_KINDS, KIND_PLURAL, kindLabel, fieldsFor, specText, type GearKind, type GearValues } from './gear';
+import { BREWER_TYPES, BREWER_LABEL, type BrewerType } from './insightsUrl';
 import { KINDS, type ChartTimeline } from './pourShapes';
 import type { Recap } from './server/recaps/recap';
 
@@ -177,8 +178,10 @@ export function gearsPreview(list: { kind: GearKind }[], brewer?: string): Previ
 const CARD_LABEL_MAX = 60; // cardFontSize keeps the label at 40px up to here (server/recaps/card.ts)
 
 // One piece of gear: name, kind, rating, brews, grams and its filled specs; its photo (a local /img/ copy) on the card.
-export function gearPreview(t: { kind: GearKind; name: string; rating: number | null; brews: number; grams: number; values: GearValues; image: { src: string; fill: string } | null; adjustableSpeed: boolean }, brewer?: string): Preview {
-  const specs = fieldsFor(t.kind, { adjustableSpeed: t.adjustableSpeed })
+export function gearPreview(t: { kind: GearKind; name: string; rating: number | null; brews: number; grams: number; values: GearValues; image: { src: string; fill: string } | null; adjustableSpeed: boolean; brewType?: BrewerType | null }, brewer?: string): Preview {
+  // A brewer's specs follow its brew type (given, else read back from the card's saved brewType label).
+  const brewType = t.brewType ?? BREWER_TYPES.find((x) => BREWER_LABEL[x] === t.values.brewType);
+  const specs = fieldsFor(t.kind, { adjustableSpeed: t.adjustableSpeed, brewType })
     .filter((f) => f.type !== 'url' && t.values[f.key] !== undefined)
     .map((f) => `${f.label}: ${specText(f, t.values[f.key])}`);
   const avg = t.rating != null && `${f1(Math.round(t.rating * 10) / 10)} avg`;

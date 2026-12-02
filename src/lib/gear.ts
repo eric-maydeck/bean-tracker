@@ -1,21 +1,45 @@
 import { unitGap, withUnit } from './unitGap.ts';
 import { usd } from './money.ts';
+import type { BrewerType } from './insightsUrl.ts';
 // An http(s) address of sane length.
 export function isWebUrl(s: string): boolean {
   try { return /^https?:$/.test(new URL(s).protocol) && s.length <= 2000; } catch { return false; }
 }
 
-export const GEAR_KINDS = ['dripper', 'filter', 'grinder', 'accessory'] as const;
+export const TOOL_KINDS = ['basket', 'portafilter', 'tamper', 'puckscreen', 'filter', 'accessory'] as const;
+export type ToolKind = (typeof TOOL_KINDS)[number];
+export const ESPRESSO_TOOL_KINDS = ['basket', 'portafilter', 'tamper', 'puckscreen'] as const;
+export const isEspressoTool = (k: string) => (ESPRESSO_TOOL_KINDS as readonly string[]).includes(k);
+export const GEAR_KINDS = ['grinder', 'dripper', 'basket', 'portafilter', 'tamper', 'puckscreen', 'filter', 'accessory'] as const;
 export type GearKind = (typeof GEAR_KINDS)[number];
-export const KIND_LABEL: Record<GearKind, string> = { dripper: 'Dripper', filter: 'Filter', grinder: 'Grinder', accessory: 'Accessory' };
+export const KIND_LABEL: Record<GearKind, string> = {
+  dripper: 'Dripper', filter: 'Filter', grinder: 'Grinder', basket: 'Basket', portafilter: 'Portafilter', tamper: 'Tamper',
+  puckscreen: 'Puck screen', accessory: 'Accessory'
+};
+export const KIND_PLURAL: Record<GearKind, string> = {
+  dripper: 'Drippers', filter: 'Filters', grinder: 'Grinders', basket: 'Baskets', portafilter: 'Portafilters', tamper: 'Tampers',
+  puckscreen: 'Puck screens', accessory: 'Accessories'
+};
 
-export const KIND_PLURAL: Record<GearKind, string> = { dripper: 'Drippers', filter: 'Filters', grinder: 'Grinders', accessory: 'Accessories' };
+// The gear page's sections: a brewer files under its brew type's word (Drippers / Machines / Brewers), the rest by kind.
+export const GEAR_SECTIONS = ['grinders', 'machines', 'drippers', 'brewers', 'baskets', 'portafilters', 'tampers', 'puck-screens', 'filters', 'accessories'] as const;
+export type GearSection = (typeof GEAR_SECTIONS)[number];
+export const SECTION_LABEL: Record<GearSection, string> = {
+  drippers: 'Drippers', machines: 'Machines', brewers: 'Brewers', filters: 'Filters', grinders: 'Grinders', baskets: 'Baskets', portafilters: 'Portafilters',
+  tampers: 'Tampers', 'puck-screens': 'Puck screens', accessories: 'Accessories'
+};
+const KIND_SECTION: Record<Exclude<GearKind, 'dripper'>, GearSection> = {
+  filter: 'filters', grinder: 'grinders', basket: 'baskets', portafilter: 'portafilters', tamper: 'tampers', puckscreen: 'puck-screens', accessory: 'accessories'
+};
+export const sectionOf = (kind: GearKind, type?: BrewerType): GearSection =>
+  kind !== 'dripper' ? KIND_SECTION[kind] : !type || type === 'pourover' ? 'drippers' : type === 'espresso' || type === 'batch' ? 'machines' : 'brewers'; // mirrors brewerKindLabel (not imported: its module chain breaks plain node)
 
 // The labels with the account's brewer word in place of 'Dripper' (Dripper / Machine / Brewer, from brewerKindLabel / brewerListLabel). The kind key stays 'dripper'.
 export const kindLabel = (k: GearKind, brewer?: string): string => (k === 'dripper' && brewer ? brewer : KIND_LABEL[k]);
-// A gear card's kind line: a brewer adds its brew type ("Machine · Espresso").
-export const kindLine = (k: GearKind, brewer?: string, typeLabel?: string): string =>
-  k === 'dripper' && typeLabel ? `${kindLabel(k, brewer)} · ${typeLabel}` : kindLabel(k, brewer);
+// A gear card's kind parts: a brewer adds its brew type (["Machine", "Espresso"]); the line joins them, the dialog shows one badge each.
+export const kindParts = (k: GearKind, brewer?: string, typeLabel?: string): string[] =>
+  k === 'dripper' && typeLabel ? [kindLabel(k, brewer), typeLabel] : [kindLabel(k, brewer)];
+export const kindLine = (k: GearKind, brewer?: string, typeLabel?: string): string => kindParts(k, brewer, typeLabel).join(' · ');
 export const kindPlural = (k: GearKind, brewer?: string): string => (k === 'dripper' && brewer ? `${brewer}s` : KIND_PLURAL[k]);
 
 // The trophy cards split into active and the retired shelf.
@@ -35,6 +59,9 @@ const text = (key: string, label: string, options?: readonly string[], aliases: 
 const num = (key: string, label: string, unit: string, min: number, max: number, aliases: readonly string[] = [label.toLowerCase()], help?: string): GearField =>
   ({ key, label, type: 'number', unit, min, max, aliases, help });
 
+const sel = (key: string, label: string, options: readonly string[], help?: string): GearField => ({ ...text(key, label, options, undefined, help), type: 'select' });
+const YES_NO = ['Yes', 'No'] as const;
+
 export const COMMON_FIELDS: readonly GearField[] = [
   // Two to a row on the view and edit screens: Brand | Official website, then Model | Cost.
   text('brand', 'Brand', undefined, ['brand', 'manufacturer']),
@@ -47,8 +74,7 @@ export const OWN_DATA_ONLY = "No, only this gear's brews";
 const ownData = { ...text('ownData', 'Learn from similar gear?', [OWN_DATA_SIMILAR, OWN_DATA_ONLY], undefined,
   "Brew now suggests grind settings, a brew temperature, and a recipe using data from your past brews. Yes: also uses brews from similar gear (e.g. other ~60° cones) when there isn't much data. No: uses only brews made with this exact gear. Choose this for gear that brews differently."), type: 'select' as const };
 export const SETTING_FORMATS = ['Number (e.g. 5.5)', 'Dotted (e.g. 1.4.2)', 'Custom (any text)'] as const;
-export const KIND_FIELDS: Record<GearKind, readonly GearField[]> = {
-  dripper: [
+const POUR_FIELDS: readonly GearField[] = [
     text('shape', 'Shape', ['Conical', 'Flat bottom', 'Wave', 'Hybrid'], undefined,
       "The dripper's bed shape. Conical (V60, Origami): one drain point. Flat bottom (Kalita Wave, Orea): an even bed. Wave/hybrid: between."),
     num('coneAngle', 'Cone angle', '°', 0, 180, ['cone angle', 'angle']),
@@ -57,10 +83,50 @@ export const KIND_FIELDS: Record<GearKind, readonly GearField[]> = {
     text('flow', 'Flow', ['Open', 'Restricted', 'Valve / immersion'], ['flow', 'flow rate'],
       'How fast it drains on its own. Open: grind and pour set the speed (V60). Restricted: small holes slow it (Kalita, Melitta). Valve / immersion: a valve holds the water until released (Hario Switch, Clever).'),
     text('size', 'Size', ['01', '02', '03'], undefined,
-      "The maker's size code: 01 for 1–2 cups (~200–350mL), 02 for 1–4 cups (~300–600mL), 03 for larger batches."),
+      "The maker's size code: 01 for 1–2 cups (~200–350mL), 02 for 1–4 cups (~300–600mL), 03 for larger batches.")
+];
+const BREW_HEAD: readonly GearField[] = [
     { ...text('brewType', 'Brew type', ['Pour-over', 'Espresso', 'Immersion', 'Batch brew', 'Soup', 'Other'], undefined,
       "Blank follows the style set in BQ. Set it when BQ's style is wrong for this brewer (BQ styles custom methods Espresso by default)."), type: 'select' as const },
-    ownData
+  ownData
+];
+const MACHINE_FIELDS: readonly GearField[] = [
+  sel('heating', 'Heating', ['Thermoblock', 'Single boiler', 'Heat exchanger', 'Dual boiler'], 'How it heats the water: on demand (thermoblock) or in a boiler (single, heat exchanger, dual).'),
+  sel('machineStyle', 'Style', ['Pump', 'Spring lever', 'Manual lever', 'Steam', 'Super-automatic'], 'How it makes pressure: a pump, a lever by spring or hand, steam, or a super-automatic that does it all.'),
+  sel('pump', 'Pump', ['Vibration', 'Rotary', 'Gear', 'None'], 'What pushes the water through the puck. Vibration is the cheapest and loudest, rotary is quieter and steadier; none for a lever or steam machine.'),
+  { ...num('groupSize', 'Group size', 'mm', 40, 70, ['group size', 'group head size', 'group head', 'portafilter size']), options: ['58', '54', '53', '51', '49'] },
+  num('boilerSize', 'Boiler size', 'mL', 0, 5000, ['boiler size', 'boiler capacity', 'boiler', 'boiler volume']),
+  sel('pid', 'PID', YES_NO, 'A controller that holds the boiler temperature steady.'),
+  sel('pressureProfiling', 'Pressure profiling', YES_NO, 'Whether you can change the brew pressure during a shot.'),
+  sel('flowControl', 'Flow control', YES_NO, 'Whether you can change the water flow during a shot, e.g. with a paddle or valve.'),
+  num('pumpPressure', 'Pump pressure setting', 'bar', 0, 20, ['pump pressure', 'pump pressure setting', 'pressure']),
+];
+const SOUP_FIELDS: readonly GearField[] = [num('basketDiameter', 'Basket diameter', 'mm', 20, 120, ['basket diameter'])];
+const DIAMETER = num('diameter', 'Diameter', 'mm', 40, 70);
+const unionByKey = (...lists: (readonly GearField[])[]): GearField[] => [...new Map(lists.flat().map((f) => [f.key, f])).values()];
+
+export const KIND_FIELDS: Record<GearKind, readonly GearField[]> = {
+  // Every brew type's fields, so parseGearValues keeps a value whichever type the brewer is now; fieldsFor shows one set.
+  dripper: unionByKey(BREW_HEAD, POUR_FIELDS, MACHINE_FIELDS, SOUP_FIELDS),
+  basket: [
+    num('dose', 'Dose', 'g', 1, 40, ['dose', 'capacity', 'basket size', 'basket capacity']), DIAMETER,
+    sel('style', 'Style', ['Ridged', 'Ridgeless']), sel('walls', 'Walls', ['Straight', 'Tapered'], 'Straight walls hold the same width top to bottom; tapered walls narrow toward the base.'),
+    sel('pressurized', 'Pressurized (dual wall)', YES_NO, 'A dual-wall basket has a tiny outlet hole that builds pressure for you, so it forgives grind and tamp.'), text('holePattern', 'Hole pattern')
+  ],
+  portafilter: [
+    sel('style', 'Style', ['Bottomless', 'Single spout', 'Double spout']), DIAMETER,
+    text('material', 'Material', undefined, ['material', 'materials'])
+  ],
+  tamper: [
+    DIAMETER, sel('base', 'Base', ['Flat', 'Convex', 'Ripple']),
+    sel('type', 'Type', ['Standard', 'Calibrated', 'Self-levelling'], 'Calibrated tampers click at a set force; self-levelling ones keep the tamp flat.')
+  ],
+  puckscreen: [
+    DIAMETER, num('thickness', 'Thickness', 'mm', 0.1, 5),
+    sel('type', 'Type', ['Mesh', 'Etched'])
+  ],
+  accessory: [
+    text('type', 'Type', ['WDT tool', 'Dosing funnel', 'Distributor', 'Scale', 'Flow control', 'Refractometer', 'Thermometer', 'Knock box', 'Other'])
   ],
   grinder: [
     text('type', 'Type', ['Hand', 'Electric'], undefined,
@@ -88,7 +154,6 @@ export const KIND_FIELDS: Record<GearKind, readonly GearField[]> = {
     { ...text('settingFormat', 'Setting format', SETTING_FORMATS, [],
       "The shape of this grinder's grind settings. Blank: worked out from this grinder's brews. Custom: any text, never flagged. The import data warnings on Account use it to flag settings in the other shape."), type: 'select' }
   ],
-  accessory: [],
   filter: [
     text('material', 'Material', ['Paper', 'Cloth', 'Metal'], ['material', 'materials'],
       'Paper is the norm (bleached or natural/unbleached); cloth gives more body; metal lets oils and fines through.'),
@@ -103,14 +168,17 @@ export const KIND_FIELDS: Record<GearKind, readonly GearField[]> = {
 };
 export const CONVERT_KEYS = ['rpmConvert', 'dialMin', 'dialMax', 'rpmMin', 'rpmMax'];
 // A grinder shows `rpm` or the dial conversion set, by whether BQ marks its speed adjustable.
-export const fieldsFor = (kind: GearKind, opts: { adjustableSpeed?: boolean } = {}): GearField[] =>
-  [...COMMON_FIELDS, ...KIND_FIELDS[kind]].filter((f) => f.key === 'rpm' ? !opts.adjustableSpeed : !CONVERT_KEYS.includes(f.key) || !!opts.adjustableSpeed);
+// A brewer shows Brew type and Learn-from-similar first, then the set for its brew type (machine for espresso / batch, soup, nothing for immersion / other, pour-over otherwise).
+const brewerFields = (t?: BrewerType): readonly GearField[] =>
+  [...BREW_HEAD, ...(t === 'espresso' || t === 'batch' ? MACHINE_FIELDS : t === 'soup' ? SOUP_FIELDS : t === 'immersion' || t === 'other' ? [] : POUR_FIELDS)];
+export const fieldsFor = (kind: GearKind, opts: { adjustableSpeed?: boolean; brewType?: BrewerType } = {}): GearField[] =>
+  [...COMMON_FIELDS, ...(kind === 'dripper' ? brewerFields(opts.brewType) : KIND_FIELDS[kind])].filter((f) => f.key === 'rpm' ? !opts.adjustableSpeed : !CONVERT_KEYS.includes(f.key) || !!opts.adjustableSpeed);
 
 export type GearValues = Record<string, string | number>;
 export const specText = (f: GearField, v: string | number) => (f.type === 'money' ? usd(+v) : f.unit ? withUnit(v, f.unit) : String(v));
 // The first n filled-in specs as [label, text], in the form's order, so the brand comes first (links and the model skipped: the name carries it): a tip's short list.
-export const topSpecs = (t: { kind: GearKind; values: GearValues; adjustableSpeed: boolean }, n: number): [string, string][] =>
-  fieldsFor(t.kind, { adjustableSpeed: t.adjustableSpeed }).filter((f) => f.type !== 'url' && f.key !== 'model' && t.values[f.key] !== undefined).slice(0, n).map((f) => [f.label, specText(f, t.values[f.key])]);
+export const topSpecs = (t: { kind: GearKind; values: GearValues; adjustableSpeed: boolean; brewType?: BrewerType | null }, n: number): [string, string][] =>
+  fieldsFor(t.kind, { adjustableSpeed: t.adjustableSpeed, brewType: t.brewType ?? undefined }).filter((f) => f.type !== 'url' && f.key !== 'model' && t.values[f.key] !== undefined).slice(0, n).map((f) => [f.label, specText(f, t.values[f.key])]);
 const MAX_TEXT = 120;
 
 // Validates a details form/import payload: known keys only, trimmed, blanks dropped. First problem wins.
@@ -130,8 +198,7 @@ export function parseGearValues(kind: GearKind, raw: unknown): { values: GearVal
       if (!isWebUrl(s)) return { error: `${f.label} isn't a web address` };
       values[f.key] = s;
     } else if (f.type === 'select') {
-      if (!f.options?.includes(s)) return { error: `${f.label} must be one of ${f.options?.join(', ')}` };
-      values[f.key] = s;
+      if (f.options?.includes(s)) values[f.key] = s; // else dropped: a kind switch can leave a value the new kind's list lacks (Scale -> tamper)
     } else {
       if (s.length > MAX_TEXT) return { error: `${f.label} is too long (${MAX_TEXT} characters at most)` };
       values[f.key] = s;

@@ -34,6 +34,14 @@ describe('loadYear', () => {
     expect(y.period).toEqual({ start: '2026-01-01', end: '2026-12-31' });
     expect(y.prevBrews.map((b) => b.localDate)).toEqual(['2025-12-31']);
   });
+  it('espresso tool cards stay out of the recap trophies', () => {
+    const { db } = seed();
+    db.prepare(`INSERT INTO beanconqueror_methods (id, name, preparation_style, preparation_tools, imported_at) VALUES ('m1', 'Linea', 'ESPRESSO', '', '2026-10-09')`).run();
+    db.prepare(`INSERT INTO beanconqueror_method_tools (uuid, method_id, name) VALUES ('t1', 'm1', 'VST 18g basket')`).run();
+    db.prepare(`UPDATE beanconqueror_brews SET bc_uuid = 'u1', preparation_id = 'm1' WHERE bc_created_at = '2026-01-01T00:10:00.000Z'`).run();
+    db.prepare(`INSERT INTO beanconqueror_brew_tools (brew_uuid, tool_uuid) VALUES ('u1', 't1')`).run();
+    expect(loadYear(db, 2026, '2027-02-01', false)!.trophies.map((t) => t.kind)).toEqual(['dripper']);
+  });
   it('23:30 Dec 31 brew counts in its own year', () => {
     expect(loadYear(seed().db, 2025, '2027-02-01', false)!.brews).toHaveLength(1);
   });

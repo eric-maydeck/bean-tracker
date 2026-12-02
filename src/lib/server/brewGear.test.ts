@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { createDb } from './db';
-import { loadToolKinds, readGear, splitTools, toolColumns, type ToolKind } from './brewGear';
+import { gearOfRow, guessedTools, guessToolKind, loadToolKinds, readGear, splitTools, toolColumns, type ToolKind } from './brewGear';
 
 const kinds = (o: Record<string, ToolKind> = {}) => new Map(Object.entries(o));
 const four = ['Cafec Abaca', 'Cafec T90', 'Sibarist Fast', 'Switch base'];
@@ -8,12 +8,12 @@ const four = ['Cafec Abaca', 'Cafec T90', 'Sibarist Fast', 'Switch base'];
 describe('readGear', () => {
   it('ticked filter: dripper is the whole name', () => {
     expect(readGear('V60 Ceramic Pearl - 02', four, ['Cafec Abaca'], kinds(), null)).toEqual({
-      dripper: 'V60 Ceramic Pearl - 02', filter: 'Cafec Abaca', filters: ['Cafec Abaca'], accessories: []
+      dripper: 'V60 Ceramic Pearl - 02', filter: 'Cafec Abaca', filters: ['Cafec Abaca'], tools: {}
     });
   });
   it('splits ticked filter from accessory', () => {
     const g = readGear('Switch', four, ['Cafec Abaca', 'Switch base'], kinds({ 'Switch base': 'accessory' }), null);
-    expect(g).toMatchObject({ filter: 'Cafec Abaca', accessories: ['Switch base'] });
+    expect(g).toMatchObject({ filter: 'Cafec Abaca', tools: { accessory: ['Switch base'] } });
   });
   it('two ticked filters: no single filter', () => {
     const g = readGear('V60', four, ['Cafec Abaca', 'Cafec T90'], kinds(), null);
@@ -38,7 +38,7 @@ describe('readGear', () => {
   });
   it('a saved accessory kind keeps the fallback filter out of filters', () => {
     expect(readGear('ORB Long Soup - Aeropress', [], [], kinds({ Aeropress: 'accessory' }), null)).toMatchObject({
-      dripper: 'ORB Long Soup', filter: null, filters: [], accessories: ['Aeropress']
+      dripper: 'ORB Long Soup', filter: null, filters: [], tools: { accessory: ['Aeropress'] }
     });
   });
   it('a method with no filter in its name reads the ticked filter', () => {
@@ -81,4 +81,84 @@ describe('loadToolKinds', () => {
     expect(setup([['Cafec Abaca', 'Switch base']]).get('Switch base')).toBe('accessory'));
   it('non-catalog alone is a filter', () => expect(setup([['House paper']]).get('House paper')).toBe('filter'));
   it('saved but never ticked is included', () => expect(setup([], [['Old', 'accessory']]).get('Old')).toBe('accessory'));
+});
+
+describe('guessToolKind', () => {
+  it.each([
+    ['Basket', 'basket'], ['Portafilter', 'portafilter'], ['Simsun', 'accessory'], ['18g VST', 'basket'], ['IMS Competition', 'basket'], ['Pullman', 'basket'], ['Naked', 'portafilter'], ['Bottomless', 'portafilter'],
+    ['Spouted', 'portafilter'], ['Normcore Tamper', 'tamper'], ['Paper filter', 'filter'], ['Puck screen', 'puckscreen'], ['Mesh', 'puckscreen'],
+    ['Bottom paper', 'filter'], ['Pebble', 'accessory']
+  ])('%s -> %s', (name, kind) => expect(guessToolKind(name)).toBe(kind));
+});
+
+describe('espresso tool kinds', () => {
+  const setup = (opts: { tools: string[]; ticks?: [string, string][]; saved?: [string, string][] }) => {
+    const db = createDb(':memory:');
+    db.exec(`INSERT INTO beanconqueror_methods (id, name, preparation_style, imported_at) VALUES ('v', 'V60', 'POUR OVER', 'x'), ('e', 'Machine', 'ESPRESSO', 'x')`);
+    for (const n of opts.tools) db.prepare(`INSERT INTO beanconqueror_method_tools (uuid, method_id, name) VALUES (?, 'e', ?)`).run(`e-${n}`, n);
+    for (const [method, n] of opts.ticks ?? []) {
+      db.prepare(`INSERT OR IGNORE INTO beanconqueror_method_tools (uuid, method_id, name) VALUES (?, ?, ?)`).run(`${method}-${n}`, method, n);
+      db.prepare(`INSERT INTO beanconqueror_brew_tools (brew_uuid, tool_uuid) VALUES (?, ?)`).run(`b-${method}`, `${method}-${n}`);
+    }
+    for (const [n, k] of opts.saved ?? []) db.prepare(`INSERT INTO tool_kinds (name, kind, updated_at) VALUES (?, ?, 'x')`).run(n, k);
+    return db;
+  };
+  it('guesses tools of an espresso method and reports them', () => {
+    const db = setup({ tools: ['18g VST', 'Pebble'] });
+    expect(loadToolKinds(db).get('18g VST')).toBe('basket');
+    expect([...guessedTools(db)].sort()).toEqual(['18g VST', 'Pebble']);
+  });
+  it('a tool ticked on a filter brew and a shot keeps its filter kind', () => {
+    const db = setup({ tools: ['House paper'], ticks: [['v', 'House paper']] });
+    expect(loadToolKinds(db).get('House paper')).toBe('filter');
+    expect(guessedTools(db).has('House paper')).toBe(false);
+  });
+  it('a soup method filters ticked on filter brews stay filter', () => {
+    const db = setup({ tools: [], ticks: [['v', 'Cafec Abaca']] });
+    db.exec(`INSERT INTO beanconqueror_methods (id, name, preparation_style, imported_at) VALUES ('s', 'Soup', 'ESPRESSO', 'x');
+      INSERT INTO brewer_types (name, type, updated_at) VALUES ('Soup', 'soup', 'x');
+      INSERT INTO beanconqueror_method_tools (uuid, method_id, name) VALUES ('s-a', 's', 'Cafec Abaca')`);
+    expect(loadToolKinds(db).get('Cafec Abaca')).toBe('filter');
+    expect(guessedTools(db).has('Cafec Abaca')).toBe(false);
+  });
+  it('puck paper tools are guessed as filters; a leftover puckpaper row is ignored', () => {
+    const db = setup({ tools: ['Puck paper', 'Old'], saved: [['Old', 'puckpaper']] });
+    expect(loadToolKinds(db).get('Puck paper')).toBe('filter');
+    expect(loadToolKinds(db).get('Old')).toBe('accessory');
+  });
+  it('a saved kind wins and clears the guess; junk is ignored', () => {
+    const db = setup({ tools: ['Pebble', 'Odd'], saved: [['Pebble', 'basket'], ['Odd', 'bogus']] });
+    expect(loadToolKinds(db).get('Pebble')).toBe('basket');
+    expect(loadToolKinds(db).get('Odd')).toBe('accessory');
+    expect([...guessedTools(db)]).toEqual(['Odd']);
+  });
+  const kinds = new Map<string, ToolKind>([['B', 'basket'], ['P1', 'puckscreen'], ['P2', 'puckscreen']]);
+  it('nothing ticked: the only tool of each kind', () =>
+    expect(readGear('Machine', ['B', 'P1', 'P2'], [], kinds, null, 'espresso').tools).toEqual({ basket: ['B'] }));
+  it('two puck screens ticked: both', () =>
+    expect(readGear('Machine', ['B', 'P1', 'P2'], ['P1', 'P2'], kinds, null, 'espresso').tools).toEqual({ puckscreen: ['P1', 'P2'] }));
+  it('gearOfRow derives the group from the style', () => {
+    const r = { method: 'Machine', tools: null, ticked: null, mtools: ['B', 'P1', 'P2'].join('\x1f'), style: 'ESPRESSO' };
+    expect(gearOfRow(r, kinds).tools).toEqual({ basket: ['B'] });
+    expect(gearOfRow({ ...r, style: 'POUR OVER' }, kinds).tools).toEqual({});
+  });
+  it('a soup-typed method keeps a stored filter card and a catalog filter name (not guessed)', () => {
+    const db = setup({ tools: [] });
+    db.exec(`INSERT INTO beanconqueror_methods (id, name, preparation_style, imported_at) VALUES ('s', 'Soup', 'ESPRESSO', 'x');
+      INSERT INTO brewer_types (name, type, updated_at) VALUES ('Soup', 'soup', 'x');
+      INSERT INTO beanconqueror_method_tools (uuid, method_id, name) VALUES ('s-a', 's', 'Aeropress filters'), ('s-c', 's', 'Cafec Abaca filters');
+      INSERT INTO main.gear_details (kind, name, fields, created_at, updated_at) VALUES ('filter', 'Aeropress', '{}', 'x', 'x')`);
+    const k = loadToolKinds(db);
+    expect(k.get('Aeropress')).toBe('filter');
+    expect(k.get('Cafec Abaca')).toBe('filter');
+    expect([...guessedTools(db)]).toEqual([]);
+  });
+  it('a shot method named "X - Y" with one tool keeps the parsed dripper and its espresso group', () => {
+    const r = { method: 'Gaggia - IMS', tools: null, ticked: null, mtools: 'B', style: 'ESPRESSO' };
+    const gear = gearOfRow(r, kinds);
+    expect(gear.dripper).toBe('Gaggia');
+    expect(gear.tools).toEqual({ basket: ['B'] });
+    expect(gearOfRow({ ...r, mtools: 'B\x1fP1' }, kinds).dripper).toBe('Gaggia - IMS');
+    expect(gearOfRow({ ...r, style: 'POUR OVER' }, kinds, new Map([['Gaggia', 'espresso']])).tools).toEqual({ basket: ['B'] });
+  });
 });

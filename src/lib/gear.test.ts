@@ -1,5 +1,14 @@
 import { describe, it, expect } from 'vitest';
-import { GEAR_KINDS, fieldsFor, kindLine, parseGearValues, OWN_DATA_ONLY, shownTrophies, topSpecs, type GearKind } from './gear';
+import { GEAR_KINDS, GEAR_SECTIONS, SECTION_LABEL, sectionOf, TOOL_KINDS, ESPRESSO_TOOL_KINDS, fieldsFor, kindLine, kindParts, parseGearValues, OWN_DATA_ONLY, shownTrophies, topSpecs, type GearKind } from './gear';
+
+describe('kindParts', () => {
+  it('splits a brewer into its word and its brew type, one badge each', () => {
+    expect(kindParts('dripper', 'Machine', 'Espresso')).toEqual(['Machine', 'Espresso']);
+    expect(kindParts('dripper', 'Brewer', 'Soup')).toEqual(['Brewer', 'Soup']);
+    expect(kindParts('dripper')).toEqual(['Dripper']);
+    expect(kindParts('grinder', undefined, 'Espresso')).toEqual(['Grinder']);
+  });
+});
 
 describe('kindLine', () => {
   it('a brewer card shows its word and brew type; other kinds just the kind', () => {
@@ -23,6 +32,9 @@ describe('shownTrophies', () => {
 });
 
 describe('parseGearValues', () => {
+  it('drops a select value outside its options instead of failing', () => {
+    expect(parseGearValues('tamper', { type: 'Scale', brand: 'X' })).toEqual({ values: { brand: 'X' } });
+  });
   it('keeps known keys, trims, drops blanks and unknown keys', () => {
     expect(parseGearValues('dripper', { brand: ' Hario ', shape: '', bogus: 'x', coneAngle: '60' }))
       .toEqual({ values: { brand: 'Hario', coneAngle: 60 } });
@@ -50,14 +62,14 @@ describe('parseGearValues', () => {
     expect(parseGearValues('grinder', { adjustment: 'Stepped', stepSize: '12' })).toEqual({ values: { adjustment: 'Stepped', stepSize: 12 } });
     expect(parseGearValues('grinder', { adjustment: 'Stepless', stepSize: '12' })).toEqual({ values: { adjustment: 'Stepless' } });
     expect(parseGearValues('grinder', { stepSize: '12' })).toEqual({ values: {} });
-    expect(parseGearValues('grinder', { adjustment: 'Clicky' })).toEqual({ error: 'Adjustment must be one of Stepped, Stepless' });
+    expect(parseGearValues('grinder', { adjustment: 'Clicky' })).toEqual({ values: {} }); // an unknown option is dropped, not an error
   });
 });
 
 describe('ownData', () => {
   it('is a select on dripper and filter only', () => {
     expect(parseGearValues('dripper', { ownData: OWN_DATA_ONLY })).toEqual({ values: { ownData: OWN_DATA_ONLY } });
-    expect('error' in parseGearValues('filter', { ownData: 'bogus' })).toBe(true);
+    expect(parseGearValues('filter', { ownData: 'bogus' })).toEqual({ values: {} });
     expect(parseGearValues('grinder', { ownData: OWN_DATA_ONLY })).toEqual({ values: {} });
   });
 });
@@ -88,6 +100,58 @@ describe('grinder RPM', () => {
     for (const [dial, rpm] of [['dialMin', 'rpmMin'], ['dialMax', 'rpmMax']]) {
       expect(keys.indexOf(dial) % 2).toBe(0);
       expect(keys.indexOf(rpm)).toBe(keys.indexOf(dial) + 1);
+    }
+  });
+});
+
+describe('espresso kinds', () => {
+  it('sectionOf puts a brewer by its brew type and others by kind', () => {
+    expect(sectionOf('dripper', 'espresso')).toBe('machines');
+    expect(sectionOf('dripper', 'soup')).toBe('brewers');
+    expect(sectionOf('dripper')).toBe('drippers');
+    expect(sectionOf('puckscreen')).toBe('puck-screens');
+    for (const s of GEAR_SECTIONS) expect(SECTION_LABEL[s]).toBeTruthy();
+    expect(SECTION_LABEL.machines).toBe('Machines');
+  });
+  it('lists the tool kinds', () => {
+    expect(TOOL_KINDS).toEqual(['basket', 'portafilter', 'tamper', 'puckscreen', 'filter', 'accessory']); // the Kind select's order
+    expect([...ESPRESSO_TOOL_KINDS]).toEqual(['basket', 'portafilter', 'tamper', 'puckscreen']);
+    expect([...GEAR_KINDS]).toEqual(['grinder', 'dripper', 'basket', 'portafilter', 'tamper', 'puckscreen', 'filter', 'accessory']);
+    // The /gear panel order, top to bottom (no Puck papers: they are Filters).
+    expect([...GEAR_SECTIONS]).toEqual(['grinders', 'machines', 'drippers', 'brewers', 'baskets', 'portafilters', 'tampers', 'puck-screens', 'filters', 'accessories']);
+  });
+  it('a brewer shows the fields of its brew type', () => {
+    const keys = (brewType: 'espresso' | 'immersion' | 'soup' | 'pourover') => fieldsFor('dripper', { brewType }).map((f) => f.key);
+    expect(keys('espresso')).toContain('heating');
+    expect(keys('espresso')).not.toContain('shape');
+    expect(keys('immersion')).not.toContain('basketDiameter');
+    expect(keys('soup')).toContain('basketDiameter');
+    expect(keys('pourover')).toContain('shape');
+  });
+  it('a brewer keeps every type\'s values', () => {
+    const r = parseGearValues('dripper', { shape: 'Conical', heating: 'Dual boiler' });
+    expect('values' in r && r.values).toEqual({ shape: 'Conical', heating: 'Dual boiler' });
+  });
+  it('brewer fields lead with Brew type and Learn from similar gear for every type, after the common ones', () => {
+    for (const t of [undefined, 'espresso', 'batch', 'soup', 'immersion', 'other'] as const) {
+      const keys = fieldsFor('dripper', { brewType: t }).map((f) => f.key);
+      expect(keys.slice(4, 6)).toEqual(['brewType', 'ownData']);
+    }
+  });
+  it('pairs start in the left column for every new kind', () => {
+    const pairs: Record<string, [string, string][]> = {
+      basket: [['dose', 'diameter'], ['style', 'walls'], ['pressurized', 'holePattern']],
+      portafilter: [['style', 'diameter']],
+      tamper: [['diameter', 'base']],
+      puckscreen: [['diameter', 'thickness']]
+    };
+    for (const [kind, ps] of Object.entries(pairs)) {
+      const keys = fieldsFor(kind as GearKind).map((f) => f.key);
+      for (const [l, r] of ps) { expect(keys.indexOf(l) % 2).toBe(0); expect(keys.indexOf(r)).toBe(keys.indexOf(l) + 1); }
+    }
+    const m = fieldsFor('dripper', { brewType: 'espresso' }).map((f) => f.key);
+    for (const [l, r] of [['heating', 'machineStyle'], ['pump', 'groupSize'], ['boilerSize', 'pid'], ['pressureProfiling', 'flowControl']]) {
+      expect(m.indexOf(l) % 2).toBe(0); expect(m.indexOf(r)).toBe(m.indexOf(l) + 1);
     }
   });
 });

@@ -45,12 +45,12 @@ export const BREWER_TYPES = ['pourover', 'espresso', 'immersion', 'batch', 'soup
 export type BrewerType = (typeof BREWER_TYPES)[number];
 export const BREWER_LABEL: Record<BrewerType, string> = { pourover: 'Pour-over', espresso: 'Espresso', immersion: 'Immersion', batch: 'Batch brew', soup: 'Soup', other: 'Other' };
 // What a brewer of this type is called in text (user, 2026-12-01). Labels only: the dripper= param and data fields keep their names.
-export type BrewerNoun = 'Dripper' | 'Machine' | 'Brewer';
+export type BrewerNoun = 'Dripper' | 'Machine' | 'Brewer' | 'Brewing device';
 export const brewerKindLabel = (t: BrewerType): BrewerNoun => (t === 'pourover' ? 'Dripper' : t === 'espresso' || t === 'batch' ? 'Machine' : 'Brewer');
-// One label for a list of brewers: the shared one, else 'Brewer'; an empty list keeps 'Dripper'.
+// One label for a list of brewers: the shared one, else 'Brewing device'; an empty list keeps 'Dripper'.
 export const brewerListLabel = (types: Iterable<BrewerType>): BrewerNoun => {
   const labels = new Set([...types].map(brewerKindLabel));
-  return labels.size === 0 ? 'Dripper' : labels.size === 1 ? [...labels][0] : 'Brewer';
+  return labels.size === 0 ? 'Dripper' : labels.size === 1 ? [...labels][0] : 'Brewing device';
 };
 export const brewerPlural = (n: BrewerNoun): string => `${n}s`;
 // What a brew is compared with: filter coffee, espresso shots or soup.

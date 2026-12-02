@@ -4,7 +4,7 @@ import { generalHardness, carbonateHardness, isZeroWater } from '#lib/water.ts';
 import { BREWER_LABEL, brewGroup, brewerKindLabel, brewerListLabel, type BrewerNoun, type BrewerType } from '#lib/insightsUrl.ts';
 import { bcLocalTime, daysBetween } from './time';
 import { localDate as toLocalDate } from '#lib/localDate.ts';
-import type { GearValues } from '#lib/gear.ts';
+import type { GearValues, ToolKind } from '#lib/gear.ts';
 import { gearOfRow, loadBrewTypeOverrides, loadToolKinds, toolColumns } from '../brewGear';
 
 // Method names are "Dripper - Filter".
@@ -22,10 +22,15 @@ export const brewerType = (style: string | null, override?: BrewerType | null): 
   override ?? (style ? STYLE[style.toUpperCase()] : undefined) ?? 'other';
 
 // The brewer words for an account: one label for its whole list of brewers, and each brewer's own word and brew type (by name).
-export function brewerWords(brews: readonly { dripper: string | null; brewerType: BrewerType }[]): { label: BrewerNoun; byName: Record<string, BrewerNoun>; typeLabelByName: Record<string, string> } {
+// `shown` (Stats: the brews matching the active filters) sets `label`, the word for the boards and headings; `filterLabel` is always the account's
+// own word, so the Brewer filter's own label does not rename itself as you pick a brewer.
+type BrewerFact = { dripper: string | null; brewerType: BrewerType };
+export function brewerWords(brews: readonly BrewerFact[], shown: readonly BrewerFact[] = brews): { label: BrewerNoun; filterLabel: BrewerNoun; byName: Record<string, BrewerNoun>; typeLabelByName: Record<string, string> } {
   const withBrewer = brews.filter((b) => b.dripper);
+  const word = (xs: readonly BrewerFact[]) => brewerListLabel(xs.filter((b) => b.dripper).map((b) => b.brewerType));
   return {
-    label: brewerListLabel(withBrewer.map((b) => b.brewerType)),
+    label: word(shown),
+    filterLabel: word(brews),
     byName: Object.fromEntries(withBrewer.map((b) => [b.dripper!, brewerKindLabel(b.brewerType)])),
     typeLabelByName: Object.fromEntries(withBrewer.map((b) => [b.dripper!, BREWER_LABEL[b.brewerType]]))
   };
@@ -39,7 +44,7 @@ export function accountBrewerWords(db: DatabaseSync) {
   ).all() as unknown as (Parameters<typeof gearOfRow>[0] & { style: string | null })[];
   const kinds = loadToolKinds(db), overrides = loadBrewTypeOverrides(db);
   return brewerWords(rows.map((r) => {
-    const dripper = gearOfRow(r, kinds).dripper;
+    const dripper = gearOfRow(r, kinds, overrides).dripper;
     return { dripper, brewerType: brewerType(r.style, dripper ? overrides.get(dripper) : null) };
   }));
 }
@@ -141,7 +146,7 @@ export interface BrewFact {
   dripper: string | null;
   filter: string | null;
   filters?: string[]; // every ticked filter; `filter` is the one when exactly one (optional: test factories omit them)
-  accessories?: string[];
+  tools?: Partial<Record<ToolKind, string[]>>; // every ticked non-filter tool by kind
   grinder: string | null;
   water: string | null;
   waterProfile: WaterProfile | null;
@@ -234,7 +239,7 @@ export function loadFacts(db: DatabaseSync, noCost = false): { brews: BrewFact[]
     const localTime = bcLocalTime(r.bc_created_at);
     const localDate = localTime.slice(0, 10);
     const waterG = r.water_amount_g && r.water_amount_g > 0 ? r.water_amount_g : null;
-    const gear = gearOfRow(r, kinds);
+    const gear = gearOfRow(r, kinds, overrides);
     const type = brewerType(r.style, gear.dripper ? overrides.get(gear.dripper) : null);
     const group = brewGroup(type);
     const yieldG = r.beverage_quantity && r.beverage_quantity > 0 ? r.beverage_quantity : null;

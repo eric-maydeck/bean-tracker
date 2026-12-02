@@ -32,7 +32,7 @@
     title: c.name,
     rows: [...c.specs.filter(([l]) => l === 'Brand'), ['Average', c.rating === null ? 'No ratings' : c.rating.toFixed(1)], ['Brews', String(c.brews)], ['Brewed', formatGrams(c.grams)], ...c.specs.filter(([l]) => l !== 'Brand')]
   });
-  const KIND_COLOR = { dripper: 1, grinder: 4, filter: 6, accessory: 2 } as const;
+  const KIND_COLOR = { dripper: 1, grinder: 4, filter: 6, accessory: 2, basket: 3, portafilter: 5, tamper: 7, puckscreen: 8 } as const;
 
   // Paging. The cards are sized (css) so a whole number (n) fit the row. An arrow is enabled only when there is more that way
   // (updated on scroll and resize). On a phone the arrows sit below the row and a page is n cards. Wide, they lie over the row's
@@ -121,7 +121,7 @@
     <button type="button" class="page-btn next" aria-label="Next gear" bind:this={nextBtn} disabled={!more.next} onclick={() => page(1)}><Icon name="caret-right" /></button>
   </div>
   <div class="go-row">
-    <p class="blurb">Browse your {route.data.brewer.label.toLowerCase()}s, grinders and filters, and see or edit their details, on the Gear page.</p>
+    <p class="blurb">Browse your {route.data.brewer.filterLabel.toLowerCase()}s, grinders and filters, and see or edit their details, on the Gear page.</p>
     {#if linkable(route.data.visible, R.gear)}<a class="button go" href="{home}/gear">Open the Gear page →</a>{/if}
   </div>
 </section>

@@ -686,7 +686,7 @@ describe('brew filters', () => {
   function seedBrews() {
     const db = getDb();
     db.exec('DELETE FROM beanconqueror_brews; DELETE FROM beanconqueror_beans; DELETE FROM coffees; DELETE FROM beanconqueror_methods;');
-    for (const m of ['V60', 'Origami']) db.prepare(`INSERT INTO beanconqueror_methods (id, name, imported_at) VALUES (?, ?, ?)`).run(m, m, today);
+    for (const m of ['V60', 'Origami']) db.prepare(`INSERT INTO beanconqueror_methods (id, name, preparation_style, imported_at) VALUES (?, ?, 'POUR OVER', ?)`).run(m, m, today);
     const ins = db.prepare(
       `INSERT INTO beanconqueror_brews (bc_created_at, bean_id, preparation_id, water, ground_coffee_g, rating, imported_at)
        VALUES (?, ?, ?, ?, 15, 8, ?)`
@@ -786,7 +786,7 @@ describe('brew filters', () => {
     expect(to('?tab=gear&card=x')).toMatchObject({ status: 308, location: '/users/tester/gear' }); // a junk card key is dropped, the address still moved
     expect(to('?tab=gear&gear=grinder')).toMatchObject({ status: 308, location: '/users/tester/gear' }); // the old kind filter is dropped
     expect(to('?tab=gear&card=dripper-v60&range=1w')).toMatchObject({ status: 308, location: '/users/tester/gear?card=dripper-v60' });
-    expect(to('?tab=gear&gear=grinder&retired=open&range=all')).toMatchObject({ status: 308, location: '/users/tester/gear?retired=dripper%2Cfilter%2Cgrinder%2Caccessory' });
+    expect(to('?tab=gear&gear=grinder&retired=open&range=all')).toMatchObject({ status: 308, location: '/users/tester/gear?retired=grinders%2Cmachines%2Cdrippers%2Cbrewers%2Cbaskets%2Cportafilters%2Ctampers%2Cpuck-screens%2Cfilters%2Caccessories' });
     expect(to('?tab=gear')).toBeUndefined();
     expect(to('?tab=overview&gear=dripper')).toBeUndefined();
   });
@@ -822,7 +822,7 @@ describe('brew filters', () => {
   it('gear tab: the Your gear panel is every active piece of gear, with its figures and specs, whatever the period', () => {
     const db = getDb();
     expect(run('?tab=gear').gearPanel).toBeNull(); // no gear yet
-    db.exec(`INSERT OR REPLACE INTO beanconqueror_methods (id, name, imported_at) VALUES ('m1', 'V60', '${today}'), ('m2', 'Kalita', '${today}'), ('m3', 'Switch', '${today}')`);
+    db.exec(`INSERT OR REPLACE INTO beanconqueror_methods (id, name, preparation_style, imported_at) VALUES ('m1', 'V60', 'POUR OVER', '${today}'), ('m2', 'Kalita', 'POUR OVER', '${today}'), ('m3', 'Switch', 'POUR OVER', '${today}')`);
     const ins = db.prepare(`INSERT INTO beanconqueror_brews (bc_created_at, ground_coffee_g, rating, preparation_id, imported_at) VALUES (?, 15, 8, ?, ?)`);
     ins.run(`${today}T15:00:00.000Z`, 'm1', today);
     ins.run(`${today}T15:00:01.000Z`, 'm3', today);
@@ -840,18 +840,22 @@ describe('brew filters', () => {
     expect(run('?tab=overview').gearPanel).toBeNull();
   });
 
-  it('names the account\'s brewers for the filter bar: Dripper for pour-over only, Brewer once a machine joins, whatever is filtered', () => {
+  it('names the brewers: the filter keeps the account\'s word, the boards follow the brews the filters leave', () => {
     seed([['2020-05-01', 15], ['2020-05-02', 15]]);
     const db = getDb();
     const m = db.prepare(`INSERT INTO beanconqueror_methods (id, name, preparation_style, imported_at) VALUES (?, ?, ?, ?)`);
     m.run('bw1', 'V60 - Cafec', 'POUR OVER', today);
     db.prepare(`UPDATE beanconqueror_brews SET preparation_id = 'bw1'`).run();
     expect(run().brewer.label).toBe('Dripper');
+    expect(run().brewer.filterLabel).toBe('Dripper');
     m.run('bw2', 'Harbor Twin - Basket', 'ESPRESSO', today);
     db.prepare(`UPDATE beanconqueror_brews SET preparation_id = 'bw2' WHERE bc_created_at LIKE '%02T%'`).run();
     const d = run('?tab=overview&dripper=V60');
-    expect(d.brewer.label).toBe('Brewer'); // the V60 filter doesn't hide the machine
+    expect(d.brewer.filterLabel).toBe('Brewing device'); // the filter's own word stays the account's while you pick
+    expect(d.brewer.label).toBe('Dripper'); // only V60 brews are left
     expect(d.brewer.byName['Harbor Twin']).toBe('Machine');
+    expect(run('?tab=overview&dripper=Harbor%20Twin').brewer.label).toBe('Machine');
+    expect(run('?tab=overview').brewer.label).toBe('Brewing device');
     db.exec("UPDATE beanconqueror_brews SET preparation_id = NULL; DELETE FROM beanconqueror_methods WHERE id LIKE 'bw%'");
   });
 });
