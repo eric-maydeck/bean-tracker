@@ -363,6 +363,10 @@ CREATE TABLE IF NOT EXISTS roaster_websites (
   roaster TEXT PRIMARY KEY COLLATE NOCASE,
   url TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS trusted_hosts (
+  host TEXT PRIMARY KEY COLLATE NOCASE,
+  added_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS image_copies (
   url TEXT NOT NULL,
   kind TEXT NOT NULL CHECK (kind IN ('coffees', 'roasters', 'gear')),

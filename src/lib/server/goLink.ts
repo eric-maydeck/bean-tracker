@@ -1,4 +1,6 @@
+import type { DatabaseSync } from 'node:sqlite';
 import { safeFetch } from './productFetch';
+import { isTrustedHost } from './trustedHosts.ts';
 
 // Click-time dead-link check for the coffee page's /go route. Only 404 and 410 mean dead -> the roaster
 // site; 401/403/429 (bot protection), other 4xx, 5xx, timeout or a network error -> the link anyway.
@@ -14,6 +16,12 @@ export function clearGoCache(): void {
 
 export async function checkStatus(url: string): Promise<number> {
   return (await safeFetch(url, AbortSignal.timeout(GO_TIMEOUT_MS))).status;
+}
+
+/** A stored link the "You're leaving" dialog must gate: on a non-owner account, to a host not on the trusted list. Else null. */
+export function leavingLink(db: DatabaseSync, ownerPage: boolean, url: string | null | undefined): { href: string; host: string } | null {
+  if (ownerPage || !url || !/^https?:\/\//i.test(url) || isTrustedHost(db, url)) return null;
+  return { href: url, host: new URL(url).host };
 }
 
 export async function goTarget(

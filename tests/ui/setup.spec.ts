@@ -215,3 +215,36 @@ test('account pages: the setup banner on a subpage, Dismiss in place, and the pa
   await expect(page.getByRole('link', { name: 'Finish setting up' })).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`/users/${NAME}/account/time$`)); // stayed on the subpage
 });
+
+// #242: a non-owner account's jump link to a host the owner doesn't list opens the "You're leaving" dialog instead of going out;
+// a direct /go visit lands on the coffee page with it open (?leave=product), and closing it drops the param.
+test("jump links: a non-owner account's product link opens the leaving dialog", async ({ page }, info) => {
+  const NAME = `wizgo-${info.project.name.replace('empty-', '').replace(/\W/g, '')}${info.retry}`.toLowerCase();
+  await signInAsWizard(page, NAME);
+  const reader = new DatabaseSync(uiSharedDbPath('empty'), { readOnly: true });
+  const { id } = reader.prepare(`SELECT id FROM accounts WHERE username = ?`).get(NAME) as { id: number };
+  reader.close();
+  const db = new DatabaseSync(`.ui-test/empty/users/${id}/account.db`);
+  const href = 'https://a-rather-long-unknown-roaster-domain.example/collections/all/products/a-very-long-product-slug-that-must-wrap-on-phones';
+  try {
+    db.exec('PRAGMA busy_timeout = 5000');
+    db.prepare(`INSERT INTO coffees (roaster, coffee_name, slug, product_url, created_at, updated_at) VALUES ('Odd', 'Y', 'odd-y', ?, '2026-11-01T10:00:00Z', '2026-11-01T10:00:00Z')`).run(href);
+  } finally {
+    db.close();
+  }
+  await page.goto(`/users/${NAME}/coffees/odd-y/go?to=product`);
+  await page.waitForURL(`**/users/${NAME}/coffees/odd-y?leave=product`);
+  await waitReady(page);
+  const dlg = page.getByRole('dialog', { name: "You're leaving Bean Tracker" });
+  await expect(dlg).toBeVisible();
+  await expect(dlg.getByRole('link', { name: 'Continue' })).toHaveAttribute('href', href);
+  await checkLayout(page);
+  const [cancel, go] = [await dlg.getByRole('button', { name: 'Cancel' }).boundingBox(), await dlg.getByRole('link', { name: 'Continue' }).boundingBox()];
+  expect([cancel!.y, cancel!.height], 'Cancel and Continue share a row and height').toEqual([go!.y, go!.height]);
+  await dlg.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dlg).toBeHidden();
+  await expect(page).toHaveURL(new RegExp(`/coffees/odd-y$`));
+  await page.getByRole('link', { name: 'Product page ↗' }).click(); // a plain click opens the dialog in place
+  await expect(dlg).toBeVisible();
+  await expect(page).toHaveURL(/\?leave=product$/);
+});

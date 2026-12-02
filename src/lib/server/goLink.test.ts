@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { clearGoCache, goTarget } from './goLink';
+import { clearGoCache, goTarget, leavingLink } from './goLink';
+import { createDb } from './db.ts';
 
 const url = 'https://shop.com/p';
 const site = 'https://roaster.coffee';
@@ -43,5 +44,19 @@ describe('goTarget', () => {
     vi.advanceTimersByTime(10 * 60_000 + 1);
     await goTarget(url, site, check);
     expect(check).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('leavingLink (#242)', () => {
+  const db = createDb(':memory:');
+  db.prepare(`INSERT INTO shared.trusted_hosts (host, added_at) VALUES ('sey.example', 'x')`).run();
+  it('gates a non-owner link to a host that is not trusted', () => {
+    expect(leavingLink(db, false, 'https://evil.example/x')).toEqual({ href: 'https://evil.example/x', host: 'evil.example' });
+  });
+  it("passes the owner's links, trusted hosts (www ignored) and non-http or empty links", () => {
+    expect(leavingLink(db, true, 'https://evil.example/x')).toBeNull();
+    expect(leavingLink(db, false, 'https://www.sey.example/p')).toBeNull();
+    expect(leavingLink(db, false, 'javascript:alert(1)')).toBeNull();
+    expect(leavingLink(db, false, null)).toBeNull();
   });
 });

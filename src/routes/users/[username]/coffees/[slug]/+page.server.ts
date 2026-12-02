@@ -1,6 +1,7 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
-import { getDb } from '#lib/server/db.ts';
+import { getDb, isOwner } from '#lib/server/db.ts';
+import { leavingLink } from '#lib/server/goLink.ts';
 import { accountBrewerWords } from '#lib/server/insights/facts.ts';
 import { localTodayDate } from '#lib/server/localToday.ts';
 import { getCoffeeBySlug, getDistinctFieldValues, getFillHistory, getRedirectSlug } from '#lib/server/coffees.ts';
@@ -41,11 +42,15 @@ export const load: PageServerLoad = ({ params, url, setHeaders, locals }) => {
   const roastLevels = getRoastLevels(db);
   const hideCosts = hiddenCosts(db).backlog;
   const computed = withComputedFields(coffee, localTodayDate());
+  const credit = creditFor(coffee, getRoasterWebsite(db, coffee.roaster), coffee.roaster_image_url ?? null);
+  const ownerPage = !!locals.target && isOwner(locals.target.id);
   return {
+    // #242: links that open the "You're leaving" dialog instead of going straight out (null = straight out).
+    leaving: { product: leavingLink(db, ownerPage, coffee.product_url), credit: leavingLink(db, ownerPage, credit?.href) },
     brewer: accountBrewerWords(db), // the Dripper / Machine / Brewer words the favorite-grind tips use
     hideCosts,
     coffee: hideCosts ? withoutCoffeeCosts(computed, locals.canEdit) : computed,
-    credit: creditFor(coffee, getRoasterWebsite(db, coffee.roaster), coffee.roaster_image_url ?? null),
+    credit,
     roastLevels,
     // Built here, not in the browser: protobufjs's runtime codegen needs eval, which the CSP blocks.
     bqShareUrl: buildShareUrl(hideCosts && !locals.canEdit ? { ...coffee, cost: null } : coffee, roastLevels),

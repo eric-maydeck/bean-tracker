@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync, rmSync } from 'node:fs';
 import { sharedTablesSchema } from './schema.ts';
+import { seedTrustedHostsOnce } from './trustedHosts.ts';
 import { dirname, join } from 'node:path';
 
 // Where the account folders and shared.db live.
@@ -151,6 +152,7 @@ export function getSharedDb(): DatabaseSync {
       db.exec(`ALTER TABLE accounts ADD COLUMN ${col} ${ddl}`);
   bootstrapOwner(db);
   publishOwnerOnce(db);
+  seedTrustedHostsOnce(db);
   singletonPath = path;
   return (singleton = db);
 }
