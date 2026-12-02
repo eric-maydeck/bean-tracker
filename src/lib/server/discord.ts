@@ -10,6 +10,17 @@ const API = 'https://discord.com/api';
 
 export const discordConfigured = (): boolean => !!process.env.DISCORD_CLIENT_ID && !!process.env.DISCORD_CLIENT_SECRET;
 
+/** The message for a `?discord=` code on / or /login (set by login/discord/callback). */
+export function discordErrorFor(code: string | null): string | null {
+  return code === 'none'
+    ? 'No account for this Discord user. Sign-up is invite-only for now.'
+    : code === 'denied'
+      ? "This Discord account can't sign in here."
+      : code === 'failed'
+        ? 'Discord sign-in failed. Try again.'
+        : null;
+}
+
 const redirectUri = (origin: string) => `${origin}/login/discord/callback`;
 
 export function pkce(): { verifier: string; challenge: string } {

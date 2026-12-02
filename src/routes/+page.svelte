@@ -1,0 +1,70 @@
+<script lang="ts">
+  import { page } from '$app/state';
+  import SignInBox from '#lib/components/SignInBox.svelte';
+  let { data } = $props();
+
+  const FEATURES = [
+    ['Coffees and backlog', "what's open, frozen, up next"],
+    ['Stats', 'leaderboards, habits, spend, sweet spots'],
+    ['Recaps', 'your year in coffee, shareable'],
+    ['Recipes, water, gear', 'what works, by coffee'],
+    ['Pick for me', "can't decide? spin for it"]
+  ];
+</script>
+
+<svelte:head>
+  <title>Bean Tracker</title>
+</svelte:head>
+
+<div class="home">
+  <section class="intro">
+    <h1>Track every bag and every brew</h1>
+    <p>A home for your coffee: what's open, what's next, and how it brewed. Brews come in from Bean Conqueror.</p>
+    <ul>
+      {#each FEATURES as [name, what]}
+        <li><strong>{name}</strong> <span class="what">{what}</span></li>
+      {/each}
+    </ul>
+    <a href="/help">Read the guide</a>
+  </section>
+  <section class="box">
+    <SignInBox
+      discordEnabled={data.discordEnabled}
+      signupMode={data.signupMode}
+      error={data.discordError}
+      redirectTo={page.url.searchParams.get('redirectTo') ?? ''}
+      passwordOpen={false}
+    />
+  </section>
+</div>
+
+<style>
+  .home {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: var(--space-6);
+    align-items: start;
+  }
+  /* Phone: the sign-in box stacks first. */
+  .box {
+    order: -1;
+  }
+  ul {
+    list-style: none;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+  .what {
+    color: var(--color-text-muted);
+  }
+  @media (min-width: 768px) {
+    .home {
+      grid-template-columns: 1fr minmax(18rem, 24rem);
+    }
+    .box {
+      order: 0;
+    }
+  }
+</style>

@@ -1,26 +1,19 @@
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
-import { discordConfigured } from '#lib/server/discord.ts';
+import { discordConfigured, discordErrorFor } from '#lib/server/discord.ts';
+import { getSharedDb, signupMode } from '#lib/server/sharedDb.ts';
 import type { Account } from '#lib/server/accounts.ts';
 import { attemptLogin, resolveClientIp } from '#lib/server/loginRateLimit.ts';
 import { endSession, passwordSignIn } from '#lib/server/sessions.ts';
 import { completeSignIn } from '#lib/server/signIn.ts';
 import { homeOf } from '#lib/server/accountRoute.ts';
 
-export const load: PageServerLoad = ({ url }) => {
-  const d = url.searchParams.get('discord');
-  return {
-    discordEnabled: discordConfigured(),
-    discordError:
-      d === 'none'
-        ? 'No account for this Discord user. Ask for an invite.'
-        : d === 'denied'
-          ? "This Discord account can't sign in here."
-          : d === 'failed'
-            ? 'Discord sign-in failed. Try again.'
-            : null
-  };
-};
+export const load: PageServerLoad = ({ url }) => ({
+  discordEnabled: discordConfigured(),
+  signupMode: signupMode(getSharedDb()),
+  passwordOpen: url.searchParams.get('method') === 'password',
+  discordError: discordErrorFor(url.searchParams.get('discord'))
+});
 
 export const actions: Actions = {
   login: async (event) => {
