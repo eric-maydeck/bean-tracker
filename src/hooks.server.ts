@@ -200,7 +200,11 @@ export const handle: Handle = async ({ event, resolve }) => {
   const go = () => resolve(event, { transformPageChunk: ({ html }) => signPreviewUrls(html) });
   const res = secured(await (accountId === null ? go() : withAccount(accountId, go)));
   // A write an admin made while viewing as someone leaves a row (refused or failed writes do not).
-  if (parsed && event.locals.actingAdmin && !READ.includes(event.request.method) && res.status < 400)
+  // An enhanced form action answers 200 even when it fails, with the outcome in the JSON body.
+  const failedAction = async () =>
+    !!res.headers.get('content-type')?.includes('application/json') &&
+    ['failure', 'error'].includes(((await res.clone().json().catch(() => null)) as { type?: string } | null)?.type ?? '');
+  if (parsed && event.locals.actingAdmin && !READ.includes(event.request.method) && res.status < 400 && !(await failedAction()))
     logAudit(shared, {
       actor: event.locals.actingAdmin, account: event.locals.account!, action: 'view_as_write',
       detail: { path: pathname, action: [...event.url.searchParams.keys()].find((k) => k.startsWith('/'))?.slice(1) ?? null }

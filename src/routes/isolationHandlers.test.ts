@@ -269,5 +269,10 @@ describe('viewing as someone', () => {
     await call('/users/hb/coffees?/save', { method: 'POST', jar });
     expect(writes()).toHaveLength(before + 1);
     expect(writes()[0]).toMatchObject({ actorName: 'hadmin', accountName: 'hb', detail: { path: '/users/hb/coffees', action: 'save' } });
+    // an enhanced action that fails answers 200 with { type: 'failure' }: not a write
+    const url = new URL('http://localhost/users/hb/coffees?/save');
+    const request = new Request(url, { method: 'POST', body: new FormData(), headers: { origin: 'http://localhost', 'x-sveltekit-action': 'true' } });
+    await handle({ event: { request, url, cookies: jar, locals: {}, getClientAddress: () => '1.1.1.1' }, resolve: async () => Response.json({ type: 'failure', status: 400 }) } as never);
+    expect(writes()).toHaveLength(before + 1);
   });
 });
