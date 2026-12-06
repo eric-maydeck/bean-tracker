@@ -260,7 +260,7 @@ describe('import', () => {
 
 describe('viewAs', () => {
   const go = (actor: Account, username: string) =>
-    A.viewAs({ ...(ev(actor, username) as object), locals: { sessionId: 1, account: { id: actor.id, username: actor.username, displayName: null, role: actor.role } } } as never).catch((e) => e);
+    A.viewAs({ ...(ev(actor, username) as object), cookies: { set: () => {} }, locals: { sessionId: 1, account: { id: actor.id, username: actor.username, displayName: null, role: actor.role } } } as never).catch((e) => e);
   const info = (actor: Account, username: string) => (load as (e: unknown) => unknown)(ev(actor, username));
   beforeEach(() => {
     getSharedDb().prepare(`INSERT INTO sessions (id, token_hash, account_id, created_at, expires_at, last_seen_at, method) VALUES (1, 'h', ?, 0, 9e15, 0, 'password')`).run(admin.id);

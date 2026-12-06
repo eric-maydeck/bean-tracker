@@ -96,6 +96,13 @@ export function isRecentSignIn(db: DatabaseSync, sessionId: number | null): bool
   return !!r && Date.now() - r.created_at <= RECENT_AUTH_MS;
 }
 
+/** A new token for the same session (a view-as start or stop): the cookie is reissued and the old token stops working. */
+export function rotateSessionToken(event: Pick<RequestEvent, 'cookies'>, sessionId: number): void {
+  const { token, hash } = newToken();
+  const row = getSharedDb().prepare(`UPDATE sessions SET token_hash = ? WHERE id = ? RETURNING expires_at`).get(hash, sessionId) as { expires_at: number } | undefined;
+  if (row) event.cookies.set(SESSION_COOKIE_NAME, token, { ...cookieOpts, httpOnly: true, sameSite: 'lax', maxAge: Math.max(1, Math.round((row.expires_at - Date.now()) / 1000)) });
+}
+
 export function endSession(event: RequestEvent): void {
   const token = event.cookies.get(SESSION_COOKIE_NAME);
   if (token) deleteSessions(getSharedDb(), 'token_hash = ?', [hashToken(token)], 'signed_out');

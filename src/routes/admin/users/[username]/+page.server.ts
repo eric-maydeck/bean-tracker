@@ -7,6 +7,7 @@ import { listAudit, logAudit } from '#lib/server/audit.ts';
 import { deleteAccount, disableAccount, enableAccount, purgeAccount, restoreAccount, RESTORE_MS } from '#lib/server/accountLifecycle.ts';
 import { accountSizeBytes } from '#lib/server/accountSize.ts';
 import { startViewAs } from '#lib/server/viewAs.ts';
+import { rotateSessionToken } from '#lib/server/sessions.ts';
 import { bqUpload } from '#lib/server/bqUpload.ts';
 import { getDb, withAccount } from '#lib/server/db.ts';
 import { createLink } from '#lib/server/links.ts';
@@ -128,11 +129,12 @@ export const actions: Actions = {
     return { done: 'Changes saved.', ...(changes ? { changes } : {}) };
   },
   // Navigation, not a staged setting: starts the view and goes to the person's page.
-  viewAs: async ({ locals, params }) => {
+  viewAs: async ({ locals, params, cookies }) => {
     const { actor, target } = adminTarget(locals, params.username);
     if (locals.sessionId === null) error(404);
     const r = startViewAs(getSharedDb(), actor, target, locals.sessionId);
     if (r !== 'ok') return fail(400, { error: r === 'help_off' ? 'Help is off for this account' : 'This account cannot be viewed' });
+    rotateSessionToken({ cookies }, locals.sessionId);
     redirect(303, `/users/${target.username}`);
   },
   resetLink: async ({ locals, params, url }) => {

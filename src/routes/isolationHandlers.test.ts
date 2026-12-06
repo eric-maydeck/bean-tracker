@@ -239,11 +239,24 @@ describe('viewing as someone', () => {
     expect(audit().filter((a) => a === 'view_as_stop').length).toBe(before + 1);
   });
 
-  // #157 finding: the spec (section 14) says a new session token at impersonation start and stop; startViewAs/stopViewAs only flip sessions.acting_as, the token stays.
-  it.fails('starting a view gives the session a new token', () => {
-    const { row } = begin('hb');
-    const after = s().prepare(`SELECT token_hash FROM sessions WHERE id = ?`).get(row.id) as { token_hash: string };
-    expect(after.token_hash).not.toBe(row.token_hash);
+  it('start and stop each give the session a new token; the old one stops working', async () => {
+    const { actions } = await import('./admin/users/[username]/+page.server.ts');
+    const jar = jarFor('hadmin');
+    const old = jar.get('bt_session')!;
+    const sid = (s().prepare(`SELECT id FROM sessions WHERE account_id = ? ORDER BY id DESC`).get(ids.hadmin) as { id: number }).id;
+    s().prepare(`UPDATE accounts SET help_until = ? WHERE id = ?`).run(Date.now() + 60_000, ids.hb);
+    const admin = getAccount(s(), ids.hadmin)!;
+    await (actions.viewAs as (e: unknown) => Promise<unknown>)({
+      locals: { sessionId: sid, account: { id: admin.id, username: 'hadmin', displayName: null, role: 'admin' } }, params: { username: 'hb' }, cookies: jar
+    }).catch(() => {}); // redirects
+    const started = jar.get('bt_session')!;
+    expect(started).not.toBe(old);
+    expect((await call('/help', { jar: { get: () => old } })).locals).toMatchObject({ account: null });
+    expect((await call('/help', { jar })).locals).toMatchObject({ account: { username: 'hb' }, actingAdmin: { username: 'hadmin' } });
+    await call('/view-as/stop', { method: 'POST', jar });
+    expect(jar.get('bt_session')).not.toBe(started);
+    expect((await call('/help', { jar: { get: () => started } })).locals).toMatchObject({ account: null });
+    expect((await call('/help', { jar })).locals).toMatchObject({ account: { username: 'hadmin' }, actingAdmin: null });
   });
 
   // #157 finding: only start and stop are audited (spec 6.3 lists those); a save or delete made while viewing leaves no audit row naming the admin.
