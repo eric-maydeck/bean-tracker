@@ -259,11 +259,15 @@ describe('viewing as someone', () => {
     expect((await call('/help', { jar })).locals).toMatchObject({ account: { username: 'hadmin' }, actingAdmin: null });
   });
 
-  // #157 finding: only start and stop are audited (spec 6.3 lists those); a save or delete made while viewing leaves no audit row naming the admin.
-  it.fails('a write made while viewing as someone is audited', async () => {
+  it('a write made while viewing as someone is audited (admin as actor, viewed account); reads and refused writes are not', async () => {
     const { jar } = begin('hb');
-    const before = audit().length;
+    const writes = () => listAudit(s(), {}).filter((e) => e.action === 'view_as_write');
+    const before = writes().length;
+    await call('/users/hb/coffees', { jar });
+    await call('/users/hb/account/security?/setPassword', { method: 'POST', jar }); // refused: off-limits
+    expect(writes()).toHaveLength(before);
     await call('/users/hb/coffees?/save', { method: 'POST', jar });
-    expect(audit().length).toBeGreaterThan(before);
+    expect(writes()).toHaveLength(before + 1);
+    expect(writes()[0]).toMatchObject({ actorName: 'hadmin', accountName: 'hb', detail: { path: '/users/hb/coffees', action: 'save' } });
   });
 });
