@@ -757,6 +757,21 @@ describe('dial', () => {
   });
 });
 
+describe('group', () => {
+  it('group: filter, espresso or soup, case-insensitive; junk is dropped; absent stays absent', () => {
+    expect(parse('group=ESPRESSO').group).toBe('espresso');
+    expect(parse('group=soup').group).toBe('soup');
+    expect(parse('group=other').group).toBeUndefined();
+    expect(parse('').group).toBeUndefined();
+    expect(withDefaults(parse('')).group).toBeUndefined();
+  });
+  it('round-trips, sticky across tabs, and a finding link keeps it', () => {
+    expect(insightsParams(parse('group=espresso&tab=brewing')).toString()).toBe('group=espresso&tab=brewing');
+    expect(withPageWide('/stats?tab=records', parse('group=soup'))).toBe('/stats?group=soup&tab=records');
+  });
+  it('Reset clears it', () => expect(resetInsights(parse('group=soup&tab=brewing'))).toEqual({ tab: 'brewing' }));
+});
+
 describe('coffees filter note', () => {
   it('names the set fields in process · roast · origin · roaster order', () => {
     expect(coffeeNote({ roast: 'Light', process: 'Washed' })).toBe('Washed · Light');

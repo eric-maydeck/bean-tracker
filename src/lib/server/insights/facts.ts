@@ -161,6 +161,7 @@ export interface BrewFact {
   brewTimeSeconds: number | null;
   bloomSeconds: number | null; // null for espresso and soup (see preinfusionSeconds)
   hasNote: boolean; // notes non-blank
+  doseBand?: string | null; // the Dose filter's band slug for this brew's group (withDoseBands); unset = the fixed bands
   tempC: number | null; // brew_temperature, °C; null when not entered
   brewIndex: number; // 1-based position within its bag, by time; 0 when no bag
   bqBean?: { name: string; roaster: string | null } | null; // the BQ bean, only when it isn't linked to a coffee (Recent shows it)

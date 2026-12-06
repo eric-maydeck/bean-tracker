@@ -936,10 +936,15 @@ describe('brew filters', () => {
       expect(run('?range=all&type=espresso').brewFilters).toEqual({ type: 'espresso' });
       expect(run().brewOptions.types).toEqual(['pourover', 'espresso']);
     });
-    it('Brewing variables run per brew group; type= leaves one group, so none', () => {
+    it('group: the picked one when present, else the one with most brews; type= leaves one, so no switch', () => {
       seedTypes();
-      expect(run('?tab=brewing&range=all&dial=all&ratings=all').brewing.groups.map((g: { group: string }) => g.group).sort()).toEqual(['espresso', 'filter']);
-      expect(run('?tab=brewing&range=all&dial=all&ratings=all&type=espresso').brewing.groups).toBeNull();
+      const at = (q = '') => run(`?tab=brewing&range=all&dial=all&ratings=all${q}`);
+      expect([...at().groups].sort()).toEqual(['espresso', 'filter']);
+      expect(at('&group=espresso').group).toBe('espresso');
+      expect(at('&group=soup').group).toBe(at().group);
+      expect(at('&type=espresso').groups).toEqual(['espresso']);
+      expect(at('&type=espresso&group=filter').group).toBe('espresso');
+      expect(at('&group=filter').brewing.thin).toBeDefined();
     });
   });
 });

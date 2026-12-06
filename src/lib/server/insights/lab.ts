@@ -1,6 +1,6 @@
 import { R } from '#lib/paths.ts';
 import { pooled, single, type Sample } from '#lib/sample.ts';
-import { BREWER_TYPES, type BrewGroup, DOSE_BANDS, MON, BREW_FILTER_KEYS, brewerListLabel, type BrewerType, type BrewFilterKey, type BrewFilters, type Ratings, type Slice } from '#lib/insightsUrl.ts';
+import { BREWER_TYPES, type BrewGroup, MON, BREW_FILTER_KEYS, brewerListLabel, type BrewerType, type BrewFilterKey, type BrewFilters, type Ratings, type Slice } from '#lib/insightsUrl.ts';
 import { slugify, gearSlugs } from '#lib/slugify.ts';
 import { byGroup, grindKey, groupsOf, type BagFact, type BrewFact } from './facts';
 import { monthlyMulti, settleGroups, type Multi } from './insightGenerators';
@@ -276,12 +276,21 @@ export function breakdown(rows: readonly BrewFact[], band: BandFn, slice: (b: Br
   }, ordered);
 }
 
+// The Dose filter's band for a brew: filter brews the fixed bands, espresso and soup their group's tertile band (the label is the slug),
+// so a Dose pick narrows to one group. Unset (withDoseBands not run) = the fixed bands.
+const doseSlug = (b: BrewFact): string | null => (b.doseBand === undefined ? doseBand(b.dose) : b.doseBand);
+export function withDoseBands(brews: BrewFact[]): BrewFact[] {
+  const edges = { espresso: groupEdges(brews, 'espresso'), soup: groupEdges(brews, 'soup') };
+  return brews.map((b) => ({ ...b, doseBand: b.group === 'filter' ? doseBand(b.dose) : edges[b.group].dose?.length ? bandOf('dose', b, null, edges[b.group])?.label ?? null : null }));
+}
+
 export interface LabOptions {
   bags: { slug: string; label: string; onHand: boolean; roast: string | null; process: string }[];
   roasts: string[]; processes: string[]; origins: string[]; roasters: string[];
   grinders: { slug: string; name: string }[]; // every grinder with a brew, most rated brews first: [0] is the default
   drippers: string[]; filters: string[]; waters: string[];
-  doses: string[]; // band slugs present, band order
+  doses: string[]; // every group's Dose band slugs present (what the parser accepts)
+  dosesBy: Partial<Record<BrewGroup, string[]>>; // each group's own, low to high; none when its brews share one dose
   temps: string[]; // numeric order
   types: BrewerType[]; // non-other types present, BREWER_TYPES order; [] under two
 }
@@ -299,13 +308,18 @@ export function labOptions(brews: readonly BrewFact[], bags: readonly BagFact[])
   const uniq = (f: (b: BrewFact) => string | null) =>
     [...new Set(brews.map(f).filter((v): v is string => !!v))].sort((a, b) => a.localeCompare(b));
   const present = BREWER_TYPES.filter((t) => t !== 'other' && brews.some((b) => b.brewerType === t));
-  const dosesPresent = new Set(brews.map((b) => doseBand(b.dose)));
+  const dosesBy: LabOptions['dosesBy'] = {};
+  for (const g of groupsOf(brews)) {
+    const low = new Map<string, number>();
+    for (const b of brews) { const s = b.group === g ? doseSlug(b) : null; if (s) low.set(s, Math.min(low.get(s) ?? Infinity, b.dose!)); }
+    dosesBy[g] = [...low].sort((x, y) => x[1] - y[1]).map(([s]) => s);
+  }
   return {
     bags: bags.filter((b) => b.slug).map((b) => ({ slug: b.slug!, label: `${b.roaster} ${b.name}`, onHand: b.status !== 'archive', roast: b.roastLevel, process: b.processGroup })),
     roasts: values((b) => b.roastLevel, MIN_BAGS), processes: values((b) => b.processGroup), origins: values((b) => b.origin), roasters: values((b) => b.roaster),
     grinders: grinders.map((name) => ({ slug: grinderSlugs.get(name)!, name })),
     drippers: uniq((b) => b.dripper), filters: groupsOf(brews).includes('filter') ? uniq((b) => b.filter) : [], waters: uniq((b) => b.water),
-    doses: DOSE_BANDS.map((d) => d.slug).filter((s) => dosesPresent.has(s)),
+    doses: [...new Set(Object.values(dosesBy).flat())], dosesBy,
     types: present.length >= 2 ? present : [],
     temps: [...new Set(brews.map((b) => b.tempC).filter((t): t is number => t !== null))].sort((a, b) => a - b).map(String)
   };
@@ -314,7 +328,7 @@ export function labOptions(brews: readonly BrewFact[], bags: readonly BagFact[])
 // The brew filters: each set key must match; a missing value never does.
 export const matchesBrew = (f: BrewFilters) => (b: BrewFact): boolean =>
   (!f.type || b.brewerType === f.type) && (!f.brewer || b.dripper === f.brewer) && (!f.filter || b.filter === f.filter) &&
-  (!f.grinder || b.grinder === f.grinder) && (!f.water || b.water === f.water) && (!f.brewDose || doseBand(b.dose) === f.brewDose) &&
+  (!f.grinder || b.grinder === f.grinder) && (!f.water || b.water === f.water) && (!f.brewDose || doseSlug(b) === f.brewDose) &&
   (!f.brewTemp || (b.tempC !== null && b.tempC === Number(f.brewTemp)));
 // A control's own filter doesn't narrow its own options.
 export const exceptOwn = (f: BrewFilters, k: BrewFilterKey | string): BrewFilters => {
@@ -437,10 +451,10 @@ export interface BrewingTab {
   // Brews until dialed in (gate P4): per roast level / process / dripper / water, the median brew its bags settle at (the dialinBy
   // findings' measure), fastest first; empty under 2 groups.
   settle: Record<'roast' | 'process' | 'dripper' | 'water', { label: string; value: number; bags: number; brews: number; sample: Sample }[]>;
+  // The picked Brew group's charts (espresso and soup bands are tertiles of the group's own values); `thin`: variables another group
+  // charts but this one has too few paired brews for. Drift pools every group.
   vars: VarChart[];
-  // vars and drift once per brew group when the tab's rated brews hold 2+ groups (both above are then empty; espresso and
-  // soup bands are tertiles of the group's own values); null with one.
-  groups: { group: BrewGroup; vars: VarChart[]; drift: BrewingTab['drift'] }[] | null;
+  thin: BrewVar[];
   // Rating by wait and Rest window (freshness.ts), beside the rest curve; null with no bags passed or nothing to show.
   wait: WaitWindow | null;
 }
@@ -451,6 +465,7 @@ const dial = (g: string | null) => grindKey(g)?.reduce((s, n, i) => s + n / 10 *
 
 export function brewingTab(brews: readonly BrewFact[], c: {
   period: Period; ratings: Ratings; grinder: string | null; by: Partial<Record<BrewVar, Slice>>; exact: Partial<Record<BrewVar, boolean>>;
+  group?: BrewGroup; // the Brew group switch (default filter)
   all: readonly BrewFact[]; // every rating: the dial-in views (Once dialed exempts them)
   whole?: readonly BrewFact[]; brewFilters?: BrewFilters; // before the brew filters, every rating: the settle charts. Default: `all`.
   bags?: readonly BagFact[]; // for Rating by wait and Rest window (each bag's rest window)
@@ -483,35 +498,32 @@ export function brewingTab(brews: readonly BrewFact[], c: {
   // What the window hides (ui-rules 47): those bags whose best brew came after #7, by that brew's number.
   const after = groupBy(every.filter((b) => b.brewIndex > BEST_WINDOW), (b) => b.coffeeId);
   const later = windows.flatMap((g) => { const l = after.get(g[0].coffeeId!); return l && top(l).rating! > top(g).rating! ? [bandOf('brewNo', top(l))!.label] : []; });
-  // A lone espresso or soup group still gets its own tertile bands (filter: no edges, the fixed bands).
-  const only = (rs: BrewFact[]) => (rs.length ? groupEdges(rs, groupsOf(rs)[0]) : {});
-  // Grind drift and the variable charts over `rows` (rated, in period) and `all` (every rating): once, or once per brew group.
-  const varsAndDrift = (rows: BrewFact[], all: readonly BrewFact[], edges: GroupEdges) => {
-    // Baseline = the bag's first in-period brew on the chosen grinder. Ignores the ratings switch: drift is
-    // about settings, not ratings (controller ruling).
-    const first = new Map<number, number>();
-    for (const b of all) if (b.coffeeId !== null && inPeriod(b.localDate, c.period) && b.grinder === c.grinder && !first.has(b.coffeeId) && dial(b.grind) !== null) first.set(b.coffeeId, dial(b.grind)!);
-    const drifted = all.filter((b) => inPeriod(b.localDate, c.period) && b.grinder === c.grinder && first.has(b.coffeeId!) && dial(b.grind) !== null && b.brewIndex > 0);
-    const drift = [...groupBy(drifted, (b) => bandOf('brewNo', b)!.label)].map(([label, g]) => {
-      const bags = new Set(g.map((b) => b.coffeeId)).size;
-      return { label, value: round2(mean(g.map((b) => dial(b.grind)! - first.get(b.coffeeId!)!))), bags, sample: pooled(bags, g.length) };
-    }).sort((a, b) => BREW_NO_LABELS.indexOf(a.label) - BREW_NO_LABELS.indexOf(b.label));
-    const VARS: BrewVar[] = ['temp', 'ratio', 'dose', 'time', 'bloom', 'grind'];
-    const vars = VARS.flatMap((key) => {
+  // Grind drift: baseline = the bag's first in-period brew on the chosen grinder. Ignores the ratings switch (drift is
+  // about settings, not ratings, controller ruling) and the Brew group (it pools every group).
+  const first = new Map<number, number>();
+  for (const b of c.all) if (b.coffeeId !== null && inPeriod(b.localDate, c.period) && b.grinder === c.grinder && !first.has(b.coffeeId) && dial(b.grind) !== null) first.set(b.coffeeId, dial(b.grind)!);
+  const drifted = c.all.filter((b) => inPeriod(b.localDate, c.period) && b.grinder === c.grinder && first.has(b.coffeeId!) && dial(b.grind) !== null && b.brewIndex > 0);
+  const drift = [...groupBy(drifted, (b) => bandOf('brewNo', b)!.label)].map(([label, g]) => {
+    const bags = new Set(g.map((b) => b.coffeeId)).size;
+    return { label, value: round2(mean(g.map((b) => dial(b.grind)! - first.get(b.coffeeId!)!))), bags, sample: pooled(bags, g.length) };
+  }).sort((a, b) => BREW_NO_LABELS.indexOf(a.label) - BREW_NO_LABELS.indexOf(b.label));
+  const VARS: BrewVar[] = ['temp', 'ratio', 'dose', 'time', 'bloom', 'grind'];
+  const varsOf = (group: BrewGroup): VarChart[] => {
+    const gr = rows.filter((b) => b.group === group), edges = groupEdges(gr, group);
+    return VARS.flatMap((key) => {
       const f = labFn(c.exact[key] ? `${key}Exact` : key, c.grinder, edges); // each chart's own Band/Exact toggle (G10)
       // A band with no paired brews carries no delta: dropped, except exact temps (every whole °C used is listed, user)
       // and grind (round 2: a setting with brews but no same-bag pair shows as "no match", as Recipes do).
-      const paired = pairedDeltas(rows, f).filter((b) => b.delta !== null || key === 'grind' || (key === 'temp' && c.exact.temp));
+      const paired = pairedDeltas(gr, f).filter((b) => b.delta !== null || key === 'grind' || (key === 'temp' && c.exact.temp));
       // Grind bands: no step skipped inside the range (M-6); Exact lists only the settings used.
       const bands = key === 'grind' && !c.exact.grind ? fillGrind(paired, emptyStat) : paired;
       const by = c.by[key];
-      return bands.length ? [{ key, bands, by: by ? breakdown(rows, f, SLICE_OF[by], bands.map((b) => b.label), 2, key === 'grind') : null }] : [];
+      return bands.length ? [{ key, bands, by: by ? breakdown(gr, f, SLICE_OF[by], bands.map((b) => b.label), 2, key === 'grind') : null }] : [];
     });
-    return { vars, drift: drift.length >= 2 ? drift : [] };
   };
-  const groups = groupsOf(rows).length >= 2
-    ? byGroup(rows, (bs, group) => varsAndDrift(bs, c.all.filter((b) => b.group === group), groupEdges(bs, group))).map((r) => ({ group: r.group, ...r.result }))
-    : null;
+  const group = c.group ?? 'filter', vars = varsOf(group);
+  const charted = new Set(groupsOf(rows).filter((g) => g !== group).flatMap((g) => varsOf(g).map((v) => v.key)));
+  const thin = VARS.filter((k) => charted.has(k) && !vars.some((v) => v.key === k));
   const ww = c.bags ? waitWindow(brews, c.whole ?? c.all, c.bags, c) : null;
   return {
     wait: ww && (ww.byWait.some((w) => w.rating !== null) || ww.window.some((w) => w.brews > 0) ? ww : null),
@@ -525,7 +537,7 @@ export function brewingTab(brews: readonly BrewFact[], c: {
         .map(({ label, value, bags, brews, sample }) => ({ label, value, bags, brews, sample }));
       return [k, g.length >= 2 ? g : []];
     })) as BrewingTab['settle'],
-    ...(groups ? { vars: [], drift: [], groups } : { ...varsAndDrift(rows, c.all, only(rows)), groups: null })
+    vars, thin, drift: drift.length >= 2 ? drift : []
   };
 }
 

@@ -152,6 +152,10 @@
     // A new custom Period has no menu yet: keep what could apply and let the parser drop what doesn't fit.
     const menu = change.range ? data.compareMenus[change.range] : undefined;
     if (change.range) next.compare = keepCompare(next.compare, menu ? menu.flatMap((g) => g.options.map((o) => o.value)) : ['1', 'before']);
+    // A shared chart keeps the group it shows (a link without it would open on the default).
+    if (change.chart && data.groups.length >= 2 && ['brewing', 'sweetspots', 'records'].includes(s.tab)) next.group ??= data.group;
+    // A Dose band belongs to one brew group: a new group drops one it doesn't have.
+    if (change.group && next.brewDose && !data.brewOptions.dosesBy[change.group]?.includes(next.brewDose)) next.brewDose = undefined;
     // A by the new range doesn't offer is dropped, like the compare.
     if (menu && next.by && !data.byMenus[change.range!].includes(next.by)) next.by = undefined;
     const qs = insightsParams(next).toString();

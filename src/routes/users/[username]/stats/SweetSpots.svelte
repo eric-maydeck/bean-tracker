@@ -12,7 +12,7 @@
   import SampleNote from '#lib/components/SampleNote.svelte';
   import { sampleField } from '#lib/sample.ts';
   import LabHead from './LabHead.svelte';
-  import ChartToggle from './ChartToggle.svelte';
+  import GroupSwitch from './GroupSwitch.svelte';
   import TileCaption from './TileCaption.svelte';
   import FloatTip from '#lib/components/FloatTip.svelte';
   import { labDelta } from '#lib/components/deltaColor.ts';
@@ -97,10 +97,8 @@
   const badge = (p: Spot) => (p.verdict === 'early' || (p.tie && !p.tie.proven) ? 'early' : p.best?.strength === 'solid' || p.best?.strength === 'hint' ? p.best.strength : null);
 
   let sized = $derived(sizedGrid(t.cards, () => false));
-  // A card split by brew group opens on its first group; the pick is this card's own, never in the URL.
-  let picked = $state<Partial<Record<string, BrewGroup>>>({});
-  const groupOf = (c: SweetSpotsTab['cards'][number]) => c.groups?.find((g) => g.group === picked[c.key])?.group ?? c.groups?.[0].group;
-  const spotOf = (c: SweetSpotsTab['cards'][number]) => (c.groups ? c.groups.find((g) => g.group === groupOf(c))?.spot ?? null : c.spot);
+  // A card split by brew group shows the page's Brew group (group=); one with no rated brews there has no spot.
+  const spotOf = (c: SweetSpotsTab['cards'][number]) => (c.groups ? c.groups.find((g) => g.group === page.data.group)?.spot ?? null : c.spot);
 
   // The card's mini chart: every band of the evidence it used, zero-centred. Tier 1 bars are same-bag
   // deltas; tier 2/3 bars are bag means less their bag-weighted average, so above/below reads the same
@@ -254,10 +252,10 @@
             {/if}
           </div>
           {#if t.cards.some((x) => x.groups)}<!-- every card keeps the slot, so the values stay level -->
-            <div class="group-slot">{#if c.groups}<ChartToggle label="Brew group" options={c.groups.map((g) => [g.group, GROUP_LABEL[g.group]] as const)} value={groupOf(c)!} pick={(g) => (picked[c.key] = g)} />{/if}</div>
+            <div class="group-slot">{#if c.groups}<GroupSwitch {choose} />{/if}</div>
           {/if}
           {#if none}
-            <span class="hl-line">{GROUP_LABEL[groupOf(c)!]}: too few rated brews to find a sweet spot.</span>
+            <span class="hl-line">{GROUP_LABEL[page.data.group as BrewGroup]}: too few rated brews to find a sweet spot.</span>
           {:else}
           <span class="hl-value" class:long={say.length > 9}>{#if tight[id] || v === 'Not enough data'}<TextTip value label={say} tip={full} />{:else}{say}{/if}</span>
           {#if p.bands.length > 1}

@@ -4,10 +4,6 @@
   import { RECORD_TITLE } from './chartLink';
 
   const TITLE = RECORD_TITLE;
-  const partsOf = (tiles: RecordTile[]) => {
-    const groups = [...new Set(tiles.flatMap((t) => (t.group ? [t.group] : [])))];
-    return [{ group: undefined, tiles: tiles.filter((t) => !t.group) }, ...groups.map((group) => ({ group, tiles: tiles.filter((t) => t.group === group) }))].filter((p) => p.tiles.length);
-  };
   const sectionList = (t: RecordsTab) => t.sections.map((s) => ({ ...s, title: TITLE[s.key] }));
   export function jumpLinks(t: RecordsTab): JumpLink[] {
     return sectionList(t).map((s) => [`records-${s.key}`, s.title] as const);
@@ -32,7 +28,7 @@
   import { holderDate, isDateHolder, holderName, recordAnchor, recordParts, recordValue } from './chartLink';
   import HeadingAnchor from '#lib/components/HeadingAnchor.svelte';
   import LikeLine from './LikeLine.svelte';
-  import GroupHead from './GroupHead.svelte';
+  import GroupSwitch from './GroupSwitch.svelte';
   import ShowMore from './ShowMore.svelte';
   import TileCaption from './TileCaption.svelte';
   import CapItem from '#lib/components/CapItem.svelte';
@@ -205,18 +201,22 @@
 {/if}
 {#each sections as s (s.key)}
   <section class="chart-panel">
-    <HeadingAnchor id="records-{s.key}">{s.title}</HeadingAnchor>
+    {#if s.tiles.some((r) => r.group)}
+      <!-- The brew extremes read one brew group: the page-wide switch (2+ groups). -->
+      <div class="chart-panel-header">
+        <HeadingAnchor id="records-{s.key}">{s.title}</HeadingAnchor>
+        <GroupSwitch {choose} />
+      </div>
+    {:else}
+      <HeadingAnchor id="records-{s.key}">{s.title}</HeadingAnchor>
+    {/if}
     {#if !s.tiles.length}
       <p class="hl-empty">{emptyLine('No brews in this period.')}</p>
     {:else}
-      <!-- Brew extremes split by brew group (2+ groups): the pooled tiles first, then each group under its own heading. -->
-      {#each partsOf(s.tiles) as part (part.group ?? '')}
-        {#if part.group}<GroupHead group={part.group} section="records-{s.key}" />{/if}
-        {@const vars = rowVars(part.tiles.length)}
-        <div class="hl-grid record-grid">
-          {#each part.tiles as r, i (r.key)}{@render tile(r, `${s.key}-${part.group ? `${part.group}-` : ''}${i}`, vars[i])}{/each}
-        </div>
-      {/each}
+      {@const vars = rowVars(s.tiles.length)}
+      <div class="hl-grid record-grid">
+        {#each s.tiles as r, i (r.key)}{@render tile(r, `${s.key}-${i}`, vars[i])}{/each}
+      </div>
       <!-- One note per section, naming its whole-bag cards (the rest of the section follows the filters). -->
       {#if wholeKeys.length && s.tiles.some((r) => r.whole)}
         <WholeNote keys={wholeKeys} items={s.tiles.filter((r) => r.whole).map((r) => (r.group ? `${r.label} · ${GROUP_LABEL[r.group]}` : r.label))} />
