@@ -78,7 +78,7 @@ const EDGE_VALUE = {
 };
 const EDGE_STEP = { temp: 1, ratio: 0.1, dose: 0.5, time: 5 };
 const EDGE_LABELS: Record<keyof GroupEdges, [(e: number) => string, (a: number, b: number) => string, (e: number) => string]> = {
-  temp: [(e) => `< ${e}°C`, (a, b) => `${a}–${b - 1}°C`, (e) => `${e}+°C`],
+  temp: [(e) => `< ${e}°C`, (a, b) => (b - 1 === a ? `${a}°C` : `${a}–${b - 1}°C`), (e) => `${e}+°C`],
   ratio: [(e) => `< 1:${e}`, (a, b) => `1:${a}–${b}`, (e) => `1:${e}+`],
   dose: [(e) => `< ${e}g`, (a, b) => `${a}–${b}g`, (e) => `${e}+g`],
   time: [(e) => `< ${mmss(e)}`, (a, b) => `${mmss(a)}–${mmss(b - 1)}`, (e) => `${mmss(e)}+`]

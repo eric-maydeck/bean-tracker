@@ -503,6 +503,15 @@ describe('brewingTab', () => {
     const lone = [21, 22, 23].map((id) => brew({ coffeeId: id, group: 'espresso', brewerType: 'espresso', ratio: 2, rating: 8 }));
     expect(brewingTab([...rows, ...lone], { all: [...rows, ...lone], period: P, ratings: 'all', grinder: 'A4Z', by: {}, exact: {} }).groups!.find((g) => g.group === 'espresso')!.vars).toEqual([]);
   });
+  it('a lone espresso group gets tertile bands too (no group split)', () => {
+    const shots = [11, 12, 13].flatMap((id) => Array.from({ length: 10 }, (_, i) =>
+      brew({ coffeeId: id, group: 'espresso', brewerType: 'espresso', ratio: i % 2 ? 2 : 2.4, rating: 7 + (i % 2) * 0.5, brewIndex: i + 1 })));
+    const t = brewingTab(shots, { all: shots, period: P, ratings: 'all', grinder: 'A4Z', by: {}, exact: {} });
+    expect(t.groups).toBeNull();
+    const labels = t.vars.find((v) => v.key === 'ratio')!.bands.map((b) => b.label);
+    expect(labels.length).toBeGreaterThan(0);
+    expect(labels.every((l) => /^(< )?1:2(\.\d)?/.test(l))).toBe(true);
+  });
   it('rest heatmap: a row per roast level, cells = bag-mean per band less the roast level\'s mean', () => {
     const r = tab().rest!;
     expect(r.cols).toEqual(['0–21 d', '22–30 d', '31–45 d']); // trimmed to the bands with data

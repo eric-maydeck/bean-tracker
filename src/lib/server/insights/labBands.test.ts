@@ -171,6 +171,7 @@ describe('groupEdges and per-group bands', () => {
     expect([1.9, 2, 2.3].map((ratio) => l('ratio', { ratio: [2, 2.3] }, { ratio }))).toEqual(['< 1:2', '1:2–2.3', '1:2.3+']);
     expect([90, 92, 94].map((tempC) => l('temp', { temp: [92, 94] }, { tempC }))).toEqual(['< 92°C', '92–93°C', '94+°C']);
     expect([20, 25, 35].map((brewTimeSeconds) => l('time', { time: [25, 30] }, { brewTimeSeconds }))).toEqual(['< 0:25', '0:25–0:29', '0:30+']);
+    expect([91, 92, 93].map((tempC) => l('temp', { temp: [92, 93] }, { tempC }))).toEqual(['< 92°C', '92°C', '93+°C']); // a one-degree band is that degree
     expect(l('doseExact', { dose: [18, 19.5] }, { dose: 17 })).toBe('17g'); // exact ignores edges
     expect(l('ratio', {}, { ratio: 16 })).toBe('1:15.5–16.5');
   });

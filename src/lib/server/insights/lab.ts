@@ -402,7 +402,7 @@ export function sweetSpotsTab(brews: readonly BrewFact[], bags: readonly BagFact
       const first = gs.find((g) => g.spot);
       return first ? [{ key, name: SPOT_NAMES[key], spot: gs[0].spot ?? first.spot!, groups: gs }] : [];
     }
-    const spot = spotOf(slice, groups, key);
+    const spot = spotOf(slice, groups, key, slice.length ? groupEdges(slice, groupsOf(slice)[0]) : {});
     return spot ? [{ key, name: key === 'dripper' ? brewerWord : SPOT_NAMES[key], spot, groups: null }] : [];
   });
   const overall = mean(slice.map((b) => b.rating!));
@@ -483,6 +483,8 @@ export function brewingTab(brews: readonly BrewFact[], c: {
   // What the window hides (ui-rules 47): those bags whose best brew came after #7, by that brew's number.
   const after = groupBy(every.filter((b) => b.brewIndex > BEST_WINDOW), (b) => b.coffeeId);
   const later = windows.flatMap((g) => { const l = after.get(g[0].coffeeId!); return l && top(l).rating! > top(g).rating! ? [bandOf('brewNo', top(l))!.label] : []; });
+  // A lone espresso or soup group still gets its own tertile bands (filter: no edges, the fixed bands).
+  const only = (rs: BrewFact[]) => (rs.length ? groupEdges(rs, groupsOf(rs)[0]) : {});
   // Grind drift and the variable charts over `rows` (rated, in period) and `all` (every rating): once, or once per brew group.
   const varsAndDrift = (rows: BrewFact[], all: readonly BrewFact[], edges: GroupEdges) => {
     // Baseline = the bag's first in-period brew on the chosen grinder. Ignores the ratings switch: drift is
@@ -523,7 +525,7 @@ export function brewingTab(brews: readonly BrewFact[], c: {
         .map(({ label, value, bags, brews, sample }) => ({ label, value, bags, brews, sample }));
       return [k, g.length >= 2 ? g : []];
     })) as BrewingTab['settle'],
-    ...(groups ? { vars: [], drift: [], groups } : { ...varsAndDrift(rows, c.all, {}), groups: null })
+    ...(groups ? { vars: [], drift: [], groups } : { ...varsAndDrift(rows, c.all, only(rows)), groups: null })
   };
 }
 
