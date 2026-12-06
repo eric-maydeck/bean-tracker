@@ -231,8 +231,10 @@
     <LabHead id="spots-cards" title="Sweet spots" {placeTip}
       help={['For each setting, the band your ratings favor for coffees like this.', 'First choice: the same bag brewed both ways.',
         "+0.4: beat the same bag's other brews by 0.4.", "Too few of those: bag averages across similar coffees, widening the group until there's enough.", STRENGTH_LINE,
-        'Early: ahead or looking tied, but too few bags to call.']} />
-    <div class="hl-grid finding-grid spot-grid" class:grouped={t.cards.some((c) => c.groups)} use:tighten={sized}>
+        'Early: ahead or looking tied, but too few bags to call.']}>
+      {#if t.cards.some((c) => c.groups)}<GroupSwitch {choose} />{/if}
+    </LabHead>
+    <div class="hl-grid finding-grid spot-grid" use:tighten={sized}>
       {#each sized as { item: c, style } (c.key)}
         {@const none = !spotOf(c)}
         {@const p = spotOf(c) ?? c.spot}
@@ -251,9 +253,6 @@
               <div class="mode-tip" id="{id}-badge" popover onbeforetoggle={placeTip}><TipBody tip={STRENGTH_TIP[b]} /></div>
             {/if}
           </div>
-          {#if t.cards.some((x) => x.groups)}<!-- every card keeps the slot, so the values stay level -->
-            <div class="group-slot">{#if c.groups}<GroupSwitch {choose} />{/if}</div>
-          {/if}
           {#if none}
             <span class="hl-line">{GROUP_LABEL[page.data.group as BrewGroup]}: too few rated brews to find a sweet spot.</span>
           {:else}
@@ -289,7 +288,7 @@
           {#if thin(p)}<span class="hl-line thin">{thin(p)}</span>{/if}
           {#if usually(p)}<span class="hl-line usually">{usually(p)}</span>{/if}
           {/if}
-          <TileCaption href="#{id}" label={c.key === 'grind' && grinderName ? `${c.name} · ${grinderName}` : c.name} />
+          <TileCaption href="#{id}" label={[c.name, c.key === 'grind' && grinderName, c.groups && GROUP_LABEL[page.data.group as BrewGroup]].filter(Boolean).join(' · ')} />
           {#if !none}<span id="{id}-full" hidden>{tipText(full)}</span>{/if}
         </div>
       {/each}
@@ -353,18 +352,7 @@
 
   /* Findings card language (Insights.svelte): its row's height token, badge band, value, muted lines, caption. */
   .spot-card {
-    height: calc(var(--h) + var(--grow, 0px));
-  }
-  /* A card with a Brew group toggle (a 44px tap row) needs the room: every card in the grid grows by it, so the rows stay level. */
-  .spot-grid.grouped {
-    --grow: 5.5rem;
-  }
-  .group-slot {
-    height: 4rem;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    margin-top: calc(-1 * var(--space-1));
+    height: var(--h);
   }
   .spot-card > * {
     flex-shrink: 0;

@@ -9841,25 +9841,30 @@ export const STATES: State[] = [
     } },
   { name: 'insights-sweetspots-groups', viewports: 'all', path: () => u('/stats?tab=sweetspots&range=all&ratings=all&dial=all'),
     act: async (page) => {
-      // The seed has filter, espresso and soup brews: the temp, ratio, dose and grind cards share the page's Brew group switch, at one size.
-      const card = page.locator('#spot-temp');
-      const toggle = card.getByRole('group', { name: 'Brew group' });
+      // The seed has filter, espresso and soup brews: one Brew group switch in the panel head; the temp, ratio, dose and grind cards follow it and name the group in their caption.
+      const toggle = page.locator('[data-section="spots-cards"] .lab-head').getByRole('group', { name: 'Brew group' });
       await expect(toggle).toBeVisible();
+      await expect(page.locator('.spot-card [role="group"][aria-label="Brew group"]'), 'no switch inside a card').toHaveCount(0);
       const names = await toggle.getByRole('button').allInnerTexts();
       expect(names.length).toBeGreaterThanOrEqual(2);
       expect(names[0]).toBe('Filter');
       await expect(toggle.getByRole('button', { name: 'Filter' })).toHaveAttribute('aria-pressed', 'true');
-      const all = page.locator('.spot-card [role="group"][aria-label="Brew group"]');
-      expect(await all.count(), 'the split cards each carry the switch').toBeGreaterThanOrEqual(2);
+      const cap = (k: string) => page.locator(`#spot-${k} .stat-label`);
+      await expect(cap('temp')).toContainText('Filter');
+      await expect(cap('water'), 'a card that is not split names no group').not.toContainText('Filter');
       const boxes = () => page.locator('.spot-card').evaluateAll((cs) => cs.map((c) => { const r = c.getBoundingClientRect(), v = c.querySelector('.spot-chart')?.getBoundingClientRect(); return [c.id, r.width, r.height, v ? v.top - r.top : null]; }));
       const before = await boxes();
+      // Cards are their old height: a split card is no taller than one that isn't split (no forehead).
+      const h = (k: string) => before.find((b) => b[0] === `spot-${k}`)![2];
+      expect(Math.abs((h('temp') as number) - (h('water') as number)), 'split and plain cards share a height').toBeLessThanOrEqual(1);
       await toggle.getByRole('button', { name: names[1] }).click();
       await expect(page).toHaveURL(new RegExp(`[?&]group=${names[1].toLowerCase()}(&|$)`));
-      for (const t of await all.all()) await expect(t.getByRole('button', { name: names[1] })).toHaveAttribute('aria-pressed', 'true'); // every switched card follows
+      await expect(toggle.getByRole('button', { name: names[1] })).toHaveAttribute('aria-pressed', 'true');
+      await expect(cap('temp')).toContainText(names[1]);
       const after = await boxes();
       expect(after.map((b) => b.slice(0, 3)), 'cards keep their size across groups').toEqual(before.map((b) => b.slice(0, 3)));
       for (const [i, b] of before.entries()) if (b[3] !== null && after[i][3] !== null) expect(Math.abs((after[i][3] as number) - (b[3] as number)), `${b[0]}: the plot stays level`).toBeLessThanOrEqual(1);
-      // Every card on the last group: one with too few brews shows neither a badge nor the hidden full text.
+      // The last group: a card with too few brews shows neither a badge nor the hidden full text.
       await toggle.getByRole('button').last().click();
       for (const c of await page.locator('.spot-card', { hasText: 'too few rated brews' }).all()) {
         await expect(c.locator('.hl-badge')).toHaveCount(0);
