@@ -10654,9 +10654,9 @@ export const STATES: State[] = [
       await page.getByRole('button', { name: /^Filters/ }).click();
       const dlg = page.getByRole('dialog', { name: 'Filters' });
       await expect(dlg).toBeVisible();
-      for (const l of ['Brewing device', 'Filter', 'Grinder', 'Water', 'Dose', 'Temp']) await expect(dlg.getByLabel(l, { exact: true })).toBeVisible();
+      for (const l of ['Dripper', 'Filter', 'Grinder', 'Water', 'Dose', 'Temp']) await expect(dlg.getByLabel(l, { exact: true })).toBeVisible();
       expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe('SELECT');
-      await dlg.getByLabel('Brewing device', { exact: true }).selectOption('V60');
+      await dlg.getByLabel('Dripper', { exact: true }).selectOption('V60');
       await dlg.getByLabel('Dose', { exact: true }).selectOption({ label: '15g' });
       const box = (await dlg.boundingBox())!;
       expect(box.y).toBeGreaterThanOrEqual(0);
@@ -10671,18 +10671,18 @@ export const STATES: State[] = [
       await page.locator('.filters-button').click();
       const dlg = page.getByRole('dialog', { name: 'Filters' });
       await expect(dlg).toBeVisible();
-      for (const l of ['Brewing device', 'Filter', 'Grinder', 'Water', 'Dose', 'Temp']) await expect(dlg.getByLabel(l, { exact: true })).toBeVisible();
+      for (const l of ['Dripper', 'Filter', 'Grinder', 'Water', 'Dose', 'Temp']) await expect(dlg.getByLabel(l, { exact: true })).toBeVisible();
     } },
   { name: 'insights-brew-pick-any', viewports: 'two', path: () => u('/stats'),
     act: async (page) => {
       await page.locator('.filters-button').click();
       const dlg = page.getByRole('dialog', { name: 'Filters' });
-      await dlg.getByLabel('Brewing device', { exact: true }).selectOption('V60');
+      await dlg.getByLabel('Dripper', { exact: true }).selectOption('V60');
       await dlg.getByRole('button', { name: 'Apply' }).click();
       await expect(page).toHaveURL(/brewer=V60/);
       await expect(page.locator('.coffee-chips .filter-chip')).toHaveCount(1);
       await page.locator('.filters-button').click();
-      await dlg.getByLabel('Brewing device', { exact: true }).selectOption('');
+      await dlg.getByLabel('Dripper', { exact: true }).selectOption('');
       await dlg.getByRole('button', { name: 'Apply' }).click();
       await expect(page).not.toHaveURL(/brewer=/);
       await expect(page.locator('.coffee-chips .filter-chip')).toHaveCount(0);
@@ -10721,16 +10721,16 @@ export const STATES: State[] = [
   { name: 'insights-brew-overview', path: () => u('/stats?brewer=V60'),
     act: async (page) => {
       const note = (t: RegExp) => page.locator('.chart-panel', { has: page.getByRole('heading', { name: t }) }).locator('.chart-note');
-      await expect(note(/^Totals$/)).toHaveText("Spend and Bags finished count whole bags: the brewing device filter doesn't apply.");
-      await expect(note(/^Consumption$/)).toHaveText("Time to clear counts whole bags: the brewing device filter doesn't apply.");
-      await expect(note(/^Right now$/)).toHaveText("Whole bags: the brewing device filter doesn't apply.");
+      await expect(note(/^Totals$/)).toHaveText("Spend and Bags finished count whole bags: the dripper filter doesn't apply.");
+      await expect(note(/^Consumption$/)).toHaveText("Time to clear counts whole bags: the dripper filter doesn't apply.");
+      await expect(note(/^Right now$/)).toHaveText("Whole bags: the dripper filter doesn't apply.");
       await expect(note(/^Totals$/).locator('strong')).toHaveText('Spend and Bags finished count whole bags:');
       await expect(note(/^Averages$/)).toHaveCount(0);
-      await expect(page.locator('.chart-panel.recent .chart-note')).toHaveText("Whole bags: the brewing device filter doesn't apply.");
+      await expect(page.locator('.chart-panel.recent .chart-note')).toHaveText("Whole bags: the dripper filter doesn't apply.");
     } },
   { name: 'insights-brew-leaderboards-spend', path: () => u('/stats?tab=leaderboards&rank=spend&brewer=V60'),
     act: async (page) => {
-      await expect(page.locator('.chart-note', { hasText: "Whole bags: the brewing device filter doesn't apply." })).toHaveCount(1);
+      await expect(page.locator('.chart-note', { hasText: "Whole bags: the dripper filter doesn't apply." })).toHaveCount(1);
       await expectEmptyGearCards(page);
     } },
   { name: 'insights-brew-leaderboards', viewports: 'two', path: () => u('/stats?tab=leaderboards&brewer=V60'),
@@ -10745,10 +10745,10 @@ export const STATES: State[] = [
     act: async (page) => { await expect(page.locator('.chart-note', { hasText: 'whole bags' })).toHaveCount(0); } },
   { name: 'insights-brew-consumption', path: () => u('/stats?tab=consumption&brewer=V60'),
     act: async (page) => {
-      const notes = page.locator('.chart-note', { hasText: "the brewing device filter doesn't apply" });
+      const notes = page.locator('.chart-note', { hasText: "the dripper filter doesn't apply" });
       await expect(notes.first()).toBeVisible();
       await expect(page.locator('.chart-panel', { has: page.getByRole('heading', { name: 'Consumption', exact: true }) }).locator('.chart-note'))
-        .toHaveText("Bought, Net, On hand and Days to clear count whole bags: the brewing device filter doesn't apply.");
+        .toHaveText("Bought, Net, On hand and Days to clear count whole bags: the dripper filter doesn't apply.");
       // Bought vs brewed, On hand over time and Time to open; Brewed over time (grams) follows the filter.
       await expect(page.locator('.chart-panel', { has: page.getByRole('heading', { name: 'Brewed over time' }) }).locator('.chart-note')).toHaveCount(1);
       await expect(notes).toHaveCount(4);
@@ -10761,7 +10761,7 @@ export const STATES: State[] = [
     } },
   { name: 'insights-brew-insights', path: () => u('/stats?tab=insights&brewer=V60'),
     act: async (page) => {
-      const notes = page.locator('.chart-note', { hasText: "whole bags: the brewing device filter doesn't apply." });
+      const notes = page.locator('.chart-note', { hasText: "whole bags: the dripper filter doesn't apply." });
       expect(await notes.count()).toBeGreaterThan(0);
     } },
   { name: 'insights-brew-brewing', viewports: 'two', path: () => u('/stats?tab=brewing&water=Lab%20Water%20A'),

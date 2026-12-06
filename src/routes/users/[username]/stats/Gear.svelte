@@ -41,7 +41,7 @@
   // The toggle's options and default follow the account's brewers (eraOptions); the dripper option is named for the dripper-side brewers only.
   const ERA_LABEL = $derived({ dripper: drippersLabel, machine: 'Machine', grinder: 'Grinder' });
   const ERA_BY_OPTIONS = $derived(eraOptions(drippers, machines).map((k) => [k, ERA_LABEL[k]] as const));
-  const defaultBy = $derived(eraDefault(drippers, machines));
+  const defaultBy = $derived(eraDefault(drippers, machines, { dripper: !!t.eras, machine: !!t.machineEras }));
   let gearBy = $derived(s.gearBy ?? defaultBy);
   let eras = $derived(gearBy === 'grinder' ? t.grinderEras : gearBy === 'machine' ? t.machineEras : t.eras);
   // The matrix fills the shorter board's column when both boards are there (ui-rules 40).
@@ -134,7 +134,7 @@
     <section class="chart-panel" data-section="gear-eras">
       <LabHead id="gear-eras" title="Gear usage over time" {placeTip}
         help={[`Each ${gearBy}'s share of the month's brews, rated or not.`, 'Shows when you switched.', 'Bars stack to 100%; Lines draw each one on its own.']}>
-        <ChartToggle label="Gear" options={ERA_BY_OPTIONS} value={gearBy} pick={(v) => choose({ gearBy: v === defaultBy || v === 'dripper' ? undefined : v })} />
+        {#if ERA_BY_OPTIONS.length > 1}<ChartToggle label="Gear" options={ERA_BY_OPTIONS} value={gearBy} pick={(v) => choose({ gearBy: v === defaultBy || v === 'dripper' ? undefined : v })} />{/if}
         <ChartToggle label="Bars or lines" options={ERA_VIEW_OPTIONS} value={s.gearView ?? 'bars'} pick={(v) => choose({ gearView: v === 'lines' ? 'lines' : undefined })} />
       </LabHead>
       {#if eras}

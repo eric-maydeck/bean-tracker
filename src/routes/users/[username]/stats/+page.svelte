@@ -93,11 +93,6 @@
     ...(s.caffeine ? [['caffeine', CAFFEINE_CHIP[s.caffeine]] as const] : [])
   ]);
 
-  // The Gear usage toggle's dripper option: the shared kind word of the dripper-side brewers (Dripper / Brewer), else Brewing device.
-  const drippersLabel = $derived.by(() => {
-    const words = new Set(data.brewOptions.drippers.map((d) => data.brewer.byName[d]));
-    return words.size === 1 ? [...words][0]! : words.size ? 'Brewing device' : 'Dripper';
-  });
   // Brew filters: one select each, on the tabs that use them (BREW_FILTERS_ON); a chip for every one set, any tab.
   const BREW_OPTIONS = $derived({
     type: data.brewOptions.types, brewer: data.brewOptions.drippers, filter: data.brewOptions.filters, water: data.brewOptions.waters,
@@ -595,7 +590,7 @@
   );
   // The Jump to chips: each tab's own jumpLinks, in the tab's own branch order (the overview is the fallthrough).
   const jump = $derived.by((): JumpLink[] => {
-    if (data.boards) return boardsLinks(data.boards, data.boardsCut, s.rank, data.brewer.label, data.gearBoards);
+    if (data.boards) return boardsLinks(data.boards, data.boardsCut, s.rank, data.brewer.dripperLabel, data.gearBoards);
     if (s.tab === 'habits' && data.habits) return habitsLinks(data.habits);
     if (s.tab === 'consumption' && data.consumptionTab) return consumptionLinks(data.consumptionTab, s.trend);
     if (s.tab === 'sweetspots' && data.sweetSpots && data.lab) return [];
@@ -795,8 +790,8 @@
       </label>
       {#each brewSelects as key (key)}
         <label class="form-field">
-          <span>{brewFilterLabel(key, data.brewer.filterLabel)}</span>
-          <select class="ctl-select" aria-label={brewFilterLabel(key, data.brewer.filterLabel)} value={fdraft[key] ?? ''}
+          <span>{brewFilterLabel(key, data.brewer.dripperLabel)}</span>
+          <select class="ctl-select" aria-label={brewFilterLabel(key, data.brewer.dripperLabel)} value={fdraft[key] ?? ''}
             onchange={(e) => (fdraft[key] = e.currentTarget.value)}>
             <option value="">Any</option>
             {#each BREW_OPTIONS[key] as v (v)}<option value={v}>{brewText(key, v)}</option>{/each}
@@ -821,8 +816,8 @@
     {#if s.avg === 'raw' && s.ratings === 'all' && s.dial === 'all'}
       <p class="chart-note see-all">Showing everything<span class="wide-only">, including low-confidence rows</span>.
         <button type="button" class="filter-clear-all" onclick={() => choose({ avg: undefined, ratings: undefined, dial: undefined })}>Back to defaults</button></p>
-    {:else if hiddenNote(data.hidden, data.brewer.label)}
-      {@const note = hiddenNote(data.hidden, data.brewer.label)!}
+    {:else if hiddenNote(data.hidden, data.brewer.dripperLabel)}
+      {@const note = hiddenNote(data.hidden, data.brewer.dripperLabel)!}
       <p class="chart-note see-all"><span class="wide-only">{note.lead}</span><span class="phone-only">{note.short}</span> <TextTip label="hidden by your settings" tip={note.tip}>hidden<span class="wide-only">{' '}by your settings</span></TextTip>.
         <button type="button" class="filter-clear-all" onclick={() => choose({ avg: 'raw', ratings: 'all', dial: 'all' })}>See all</button></p>
     {/if}
@@ -997,7 +992,7 @@
 {:else if s.tab === 'water' && data.water}
   <Water t={data.water} {s} {placeTip} {choose} />
 {:else if s.tab === 'gear' && data.gear}
-  <Gear t={data.gear} panel={data.gearPanel} brewer={data.brewer.label} drippers={data.brewOptions.drippers.length} drippersLabel={drippersLabel} machines={data.brewOptions.machines.length} {s} {placeTip} {choose} />
+  <Gear t={data.gear} panel={data.gearPanel} brewer={data.brewer.label} drippers={data.brewOptions.drippers.length} drippersLabel={data.brewer.dripperLabel} machines={data.brewOptions.machines.length} {s} {placeTip} {choose} />
 {:else if s.tab === 'onhand' && data.onHand}
   {#snippet runwayChart()}
     <RunwayChart t={data.onHand!} today={data.today} paces={runwayPaces({ range: s.range, periodLabel, runwayDays: data.onHand!.runway.days, allDays: data.onHand!.runwayAll.days })} />

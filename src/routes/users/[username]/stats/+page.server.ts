@@ -194,8 +194,8 @@ export const load: PageServerLoad = ({ url, locals, params }) => {
     brewFilters: bf,
     brewOptions: { types: opts.types, grinders: opts.grinders, machines: opts.machines, soupbrewers: opts.soupbrewers, baskets: opts.baskets, drippers: opts.drippers, filters: opts.filters, waters: opts.waters, doses: opts.dosesBy[group] ?? [], dosesBy: opts.dosesBy, temps: opts.temps },
     groups, group,
-    // The Machine, Soup brewer and Basket boards a person has any brew for (every brew, whatever the filters).
-    gearBoards: (['machine', 'soupbrewer', 'basket'] as const).filter((b) => everyBrew.some((x) => BREW_KEY[b](x))),
+    // The Dripper, Machine, Soup brewer and Basket boards a person has any brew for (every brew, whatever the filters).
+    gearBoards: (['dripper', 'machine', 'soupbrewer', 'basket'] as const).filter((b) => everyBrew.some((x) => BREW_KEY[b](x))),
     coffeeFilters: pageFilters({ ...coffees, caffeine }, everyBag),
     householdSize,
     years,

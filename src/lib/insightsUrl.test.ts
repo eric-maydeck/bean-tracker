@@ -654,6 +654,10 @@ describe('brewing lab params', () => {
     expect(eraOptions(0, 2)).toEqual(['machine', 'grinder']);
     expect(eraDefault(0, 2)).toBe('machine');
     expect(eraDefault(0, 0)).toBe('grinder');
+    // under a machine-side filter the Dripper chart is empty: open on Machine (when offered), else stay
+    expect(eraDefault(2, 2, { dripper: false, machine: true })).toBe('machine');
+    expect(eraDefault(2, 1, { dripper: false, machine: true })).toBe('dripper');
+    expect(eraDefault(2, 2, { dripper: true, machine: true })).toBe('dripper');
   });
   it('machine, soupbrewer, basket: slugs from the data, case-insensitive, unknown dropped, page-wide', () => {
     for (const [k, v] of [['machine', 'harbor-twin'], ['soupbrewer', 'ladle'], ['basket', 'vst-18g']] as const) {

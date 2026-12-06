@@ -150,9 +150,9 @@ export function insightsPreview(v: PreviewInput): Preview {
     const header = `${v.rank === 'rating' ? 'Avg rating' : RANK_LABEL[v.rank]} · ${v.period}${lowest ? ' · lowest first' : ''}`;
     const items = rows.map((r) => ({ value: boardValue(r.value, v.rank, v.perPerson, whole), name: board === 'origins' ? originWithFlag(r.label) : r.label }));
     return {
-      title: `Stats: ${boardTitle(board, v.ctx?.data.brewer?.label)}`,
+      title: `Stats: ${boardTitle(board, v.ctx?.data.brewer?.dripperLabel)}`,
       description: ranked(header, items, lowest),
-      card: statsCard(boardTitle(board, v.ctx?.data.brewer?.label), v, bars(rows.map((r, i) => ({ value: r.value, text: items[i].value, name: items[i].name })), lowest))
+      card: statsCard(boardTitle(board, v.ctx?.data.brewer?.dripperLabel), v, bars(rows.map((r, i) => ({ value: r.value, text: items[i].value, name: items[i].name })), lowest))
     };
   }
   const rec = v.records;

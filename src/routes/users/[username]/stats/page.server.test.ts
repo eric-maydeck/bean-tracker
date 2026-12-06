@@ -951,11 +951,39 @@ describe('brew filters', () => {
       const to = (q: string) => { try { run(q); } catch (e) { return e as { status: number; location: string }; } };
       expect(to('?brewer=Espresso')).toMatchObject({ status: 307, location: '/users/tester/stats?machine=espresso' });
     });
-    it('gearBoards: only the gear boards the person has brews for', () => {
+    it('gearBoards: only the boards the person has brews for; the dripper board needs a dripper-side brewer', () => {
       seed([['2020-05-01', 15]]);
-      expect(run('?tab=leaderboards&range=all').gearBoards).toEqual([]);
+      expect(run('?tab=leaderboards&range=all').gearBoards).toEqual([]); // no brewer named at all
+      getDb().exec("INSERT OR REPLACE INTO beanconqueror_methods (id, name, preparation_style, imported_at) VALUES ('bw1', 'V60', 'POUR OVER', '2020-01-01'); UPDATE beanconqueror_brews SET preparation_id = 'bw1'");
+      expect(run('?tab=leaderboards&range=all').gearBoards).toEqual(['dripper']);
       seedTypes();
-      expect(run('?tab=leaderboards&range=all').gearBoards).toEqual(['machine']);
+      expect(run('?tab=leaderboards&range=all').gearBoards).toEqual(['dripper', 'machine']);
+    });
+    const only = (style: string, type?: BrewerType) => {
+      seed([['2020-05-01', 15], ['2020-05-02', 15]]);
+      const db = getDb();
+      db.exec("DELETE FROM beanconqueror_methods WHERE id LIKE 'bw%'");
+      db.prepare(`INSERT INTO beanconqueror_methods (id, name, preparation_style, imported_at) VALUES ('bw1', 'Solo Brewer', ?, ?)`).run(style, today);
+      if (type) setBrewerType(db, 'Solo Brewer', type);
+      db.prepare(`UPDATE beanconqueror_brews SET preparation_id = 'bw1'`).run();
+    };
+    it('an espresso-only account has no dripper board, and the words never say Machine twice', () => {
+      only('ESPRESSO');
+      const d = run('?tab=leaderboards&range=all');
+      expect(d.gearBoards).toEqual(['machine']);
+      expect(d.brewer.dripperLabel).toBe('Dripper');
+    });
+    it('a soup-only account has no dripper board', () => {
+      only('ESPRESSO', 'soup');
+      expect(run('?tab=leaderboards&range=all').gearBoards).toEqual(['soupbrewer']);
+    });
+    it('a mixed account: type=espresso keeps the Dripper board and its word; all-pour-over drippers read Dripper', () => {
+      seedTypes();
+      const d = run('?tab=leaderboards&range=all&type=espresso');
+      expect(d.gearBoards).toContain('dripper');
+      expect(d.brewer.label).toBe('Machine');
+      expect(d.brewer.dripperLabel).toBe('Dripper');
+      expect(run('?tab=leaderboards&range=all').brewer.dripperLabel).toBe('Dripper');
     });
     it('type= narrows the whole tab; options need two types', () => {
       seedTypes();

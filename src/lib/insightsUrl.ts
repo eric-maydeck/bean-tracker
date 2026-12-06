@@ -147,7 +147,10 @@ export type EraBy = (typeof ERA_BYS)[number];
 // brewer kind (it is then the default, kept off the URL); Grinder always.
 export const eraOptions = (drippers: number, machines: number): EraBy[] =>
   [...(drippers > 0 ? ['dripper' as const] : []), ...(machines > 1 || (machines === 1 && !drippers) ? ['machine' as const] : []), 'grinder'];
-export const eraDefault = (drippers: number, machines: number): EraBy => (drippers > 0 ? 'dripper' : machines > 0 ? 'machine' : 'grinder');
+// `have`: which usage charts have data under the current filters; with a dripper-side brewer but an empty Dripper chart, a machine-side filter
+// (machine=, basket=, type=espresso) opens on Machine instead (when Machine is offered).
+export const eraDefault = (drippers: number, machines: number, have: { dripper: boolean; machine: boolean } = { dripper: true, machine: false }): EraBy =>
+  drippers > 0 ? (!have.dripper && have.machine && machines > 1 ? 'machine' : 'dripper') : machines > 0 ? 'machine' : 'grinder';
 export const ERA_VIEWS = ['bars', 'lines'] as const;
 export type EraView = (typeof ERA_VIEWS)[number];
 // Once dialed: rating views skip each bag's dial-in brews (dialed.ts). Only `all`
