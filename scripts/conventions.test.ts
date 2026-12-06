@@ -57,6 +57,21 @@ describe('conventions', () => {
     expect(uiTestHits(/networkidle/)).toEqual([]);
   });
 
+  it('withAccount( is only called from the allow-listed files (copySource.readFromAccount is the one nested open, #231)', () => {
+    const allowed: Record<string, string> = {
+      'src/hooks.server.ts': 'opens the request account, and boot-time per-account jobs',
+      'src/lib/server/accountExport.ts': 'snapshots one account for its export',
+      'src/lib/server/copySource.ts': 'readFromAccount: the one read of another account, for copy to my account',
+      'src/lib/server/db.ts': 'defines it',
+      'src/lib/server/viewAs.ts': 'reads the target account when an admin starts viewing as it',
+      'src/routes/admin/users/[username]/+page.server.ts': 'admin reads and changes one account',
+      'src/routes/signup/+page.server.ts': 'seeds the new account'
+    };
+    const hits = walk('src', (f) => /\.(ts|svelte)$/.test(f) && !/\.test\.ts$/.test(f))
+      .filter((f) => /\bwithAccount\(/.test(readFileSync(f, 'utf8')) && !(f in allowed));
+    expect(hits).toEqual([]);
+  });
+
   it('no console.log in tests/ui', () => {
     expect(uiTestHits(/console\.log\(/)).toEqual([]);
   });
