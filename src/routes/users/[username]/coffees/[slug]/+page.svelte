@@ -352,7 +352,7 @@
     </button>
     <a class="button button-secondary detail-brew" href="{home}/coffees/{data.coffee.slug}/brew">Brew now</a>
     {#if showCopyButton(page.data)}
-      <CopyDialog class="button button-secondary detail-copy" label="Add to my backlog" done="Added to your backlog" body={() => ({ kind: 'coffee', from: page.params.username, slug: data.coffee.slug })} />
+      <CopyDialog class="button button-secondary detail-copy" label="Copy to my account" done="Copied to your backlog" body={() => ({ kind: 'coffee', from: page.params.username, slug: data.coffee.slug })} />
     {/if}
     {#if data.canEdit}
       <button class="button button-secondary detail-add" type="button" onclick={() => openModal({}, true)}>+ Add Coffee</button>

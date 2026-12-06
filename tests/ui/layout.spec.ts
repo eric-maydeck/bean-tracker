@@ -15194,17 +15194,17 @@ test.describe('copy to my account', () => {
   test('copy-coffee-button', { tag: ['@coffees'] }, async ({ page }, info) => {
     await signInAsVisitor(page, 'view', info);
     await gotoReady(page, u(`/coffees/${seed().slugs.long}`));
-    await expect(page.getByRole('button', { name: 'Add to my backlog' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Copy to my account' })).toBeVisible();
     await checkLayout(page);
   });
   test('copy-recipe-button', { tag: ['@recipes'] }, async ({ page }, info) => {
     await signInAsVisitor(page, 'view', info);
     await gotoReady(page, u('/recipes'));
-    await expect(page.getByRole('button', { name: 'Copy to my recipes' }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Copy to my account' }).first()).toBeVisible();
     await checkLayout(page);
     const slug = (await page.locator('a.recipe-link').first().getAttribute('href'))!.split('/').pop();
     await gotoReady(page, u(`/recipes/${slug}`));
-    await expect(page.getByRole('button', { name: 'Copy to my recipes' }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Copy to my account' }).first()).toBeVisible();
     await checkLayout(page);
   });
   test('copy-pick-button', { tag: ['@pick'] }, async ({ page }, info) => {
@@ -15218,9 +15218,9 @@ test.describe('copy to my account', () => {
   test('copy-hidden', { tag: ['@coffees'] }, async ({ page, browser }, info) => {
     const none = async (p: Page) => {
       await gotoReady(p, u(`/coffees/${seed().slugs.long}`));
-      await expect(p.getByRole('button', { name: 'Add to my backlog' })).toHaveCount(0);
+      await expect(p.getByRole('button', { name: 'Copy to my account' })).toHaveCount(0);
       await gotoReady(p, u('/recipes'));
-      await expect(p.getByRole('button', { name: 'Copy to my recipes' })).toHaveCount(0);
+      await expect(p.getByRole('button', { name: 'Copy to my account' })).toHaveCount(0);
       await gotoReady(p, u('/pick'));
       await openPickRules(p);
       await expect(p.getByRole('button', { name: 'Copy to my account' })).toHaveCount(0);
@@ -15235,9 +15235,9 @@ test.describe('copy to my account', () => {
   test('copy-coffee-flow', { tag: ['@coffees', '@two'] }, async ({ page }, info) => {
     await signInAsVisitor(page, 'coffee', info);
     await gotoReady(page, u(`/coffees/${seed().slugs.long}`));
-    const add = page.getByRole('button', { name: 'Add to my backlog' });
+    const add = page.getByRole('button', { name: 'Copy to my account' });
     await add.click();
-    await expect(popup(page)).toContainText('Added to your backlog');
+    await expect(popup(page)).toContainText('Copied to your backlog');
     await expect(popup(page).getByRole('button', { name: 'Close' })).toBeVisible();
     await expect(popup(page).getByRole('button', { name: 'Undo' })).toHaveCount(0);
     await checkLayout(page);
@@ -15246,9 +15246,9 @@ test.describe('copy to my account', () => {
     await expect(dlg).toContainText('You already have this coffee: in your backlog');
     await expectDialogFits(page);
     await checkLayout(page);
-    await dlg.getByRole('button', { name: 'Add anyway' }).click();
+    await dlg.getByRole('button', { name: 'Copy anyway' }).click();
     await expect(dlg).toHaveCount(0);
-    await expect(popup(page)).toContainText('Added to your backlog');
+    await expect(popup(page)).toContainText('Copied to your backlog');
     await popup(page).getByRole('link', { name: 'Open' }).click();
     await page.waitForURL(/\/users\/cp-coffee-[a-z0-9]+\/coffees\/[a-z0-9-]+$/);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
@@ -15256,14 +15256,14 @@ test.describe('copy to my account', () => {
   test('copy-recipe-flow', { tag: ['@recipes', '@two'] }, async ({ page }, info) => {
     await signInAsVisitor(page, 'recipe', info);
     await gotoReady(page, u('/recipes'));
-    const copy = page.getByRole('button', { name: 'Copy to my recipes' }).first();
+    const copy = page.getByRole('button', { name: 'Copy to my account' }).first();
     await copy.click();
     await expect(popup(page)).toContainText('Copied to your recipes');
     await expect(popup(page).getByRole('link', { name: 'Open' })).toHaveAttribute('href', /^\/users\/cp-recipe-[a-z0-9]+\/recipes\/[a-z0-9-]+$/);
     await copy.click();
     const dlg = page.locator('dialog.copy-dialog');
     await expect(dlg).toContainText('You already have a recipe named');
-    const name = dlg.getByLabel('Save it as');
+    const name = dlg.getByLabel('Copy it as');
     await expect(name, 'opening does not focus the name field').not.toBeFocused();
     await expect(name).toHaveValue(/\(from tester\)$/);
     await expectDialogFits(page);
@@ -15274,7 +15274,7 @@ test.describe('copy to my account', () => {
     await copy.click();
     await expect(name).toBeVisible();
     await name.fill('My own copy');
-    await dlg.getByRole('button', { name: 'Save' }).click();
+    await dlg.getByRole('button', { name: 'Copy', exact: true }).click();
     await expect(dlg).toHaveCount(0);
     await expect(popup(page)).toContainText('Copied to your recipes');
     const open = popup(page).getByRole('link', { name: 'Open' });
@@ -15294,8 +15294,8 @@ test.describe('copy to my account', () => {
     await expect(dlg.getByLabel('Profile name'), 'opening does not focus the name field').not.toBeFocused();
     await expectDialogFits(page);
     await checkLayout(page);
-    await dlg.getByRole('button', { name: 'Save' }).click();
-    await expect(popup(page)).toContainText('Saved to your Pick for me');
+    await dlg.getByRole('button', { name: 'Copy', exact: true }).click();
+    await expect(popup(page)).toContainText('Copied to your Pick for me');
     await popup(page).getByRole('link', { name: 'Open' }).click();
     await page.waitForURL(/\/users\/cp-pick-[a-z0-9]+\/pick/);
     await expect(page.getByRole('dialog', { name: 'Rules' })).toBeVisible();

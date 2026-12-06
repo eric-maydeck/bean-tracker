@@ -23,7 +23,7 @@ Back, the stage buttons, **Import into Bean Conqueror**, **Brew now**, **+ Add C
 
 ## Copy to my account
 
-On someone else's coffee page, signed in, **Add to my backlog** copies the coffee into your own backlog: roaster, name, link, photo, bag size and bean facts, and the cost when they show it. Their dates, ratings, notes and brews stay behind. If you already have the coffee, you are asked first, and can add it anyway. The copy is yours: change it as you like.
+On someone else's coffee page, signed in, **Copy to my account** copies the coffee into your own backlog: roaster, name, link, photo, bag size and bean facts, and the cost when they show it. Their dates, ratings, notes and brews stay behind. If you already have the coffee, you are asked first, and can copy it anyway. The copy is yours: change it as you like.
 
 ## How to
 

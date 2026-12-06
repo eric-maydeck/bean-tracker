@@ -62,7 +62,7 @@
   const coffeeText = (c: Extract<CopyConflict, { kind: 'coffee' }>) => coffeeConflictText(c, formatDate);
   // Pick: the name field shows until the name clashes; then the question replaces it.
   const askName = $derived(!!name && !conflict || conflict?.kind === 'recipe');
-  const confirmLabel = $derived(conflict?.kind === 'coffee' ? 'Add anyway' : conflict?.kind === 'pick' ? 'Replace' : 'Save');
+  const confirmLabel = $derived(conflict?.kind === 'coffee' ? 'Copy anyway' : conflict?.kind === 'pick' ? 'Replace' : 'Copy');
   let pressedBackdrop = false;
 </script>
 
@@ -81,13 +81,13 @@
     </h2>
     {#if askName}
       <div class="form-field">
-        <label for="copy-name">{conflict?.kind === 'recipe' ? 'Save it as' : 'Profile name'}</label>
+        <label for="copy-name">{conflict?.kind === 'recipe' ? 'Copy it as' : 'Profile name'}</label>
         <input id="copy-name" type="text" maxlength="40" bind:value onkeydown={(e) => e.key === 'Enter' && value.trim() && confirm()} />
       </div>
     {/if}
     {#if error}<p class="badge badge-urgent" role="alert">{error}</p>{/if}
     <div class="dlg-buttons" data-button-row>
-      <button type="button" class="button" disabled={busy || (askName && !value.trim())} onclick={confirm}>{conflict ? confirmLabel : 'Save'}</button>
+      <button type="button" class="button" disabled={busy || (askName && !value.trim())} onclick={confirm}>{conflict ? confirmLabel : 'Copy'}</button>
       <button type="button" class="button button-ghost" onclick={() => dlg?.close()}>Cancel</button>
     </div>
   </dialog>

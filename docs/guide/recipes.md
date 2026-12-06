@@ -32,7 +32,7 @@ Every brew is matched again whenever you save or delete a recipe.
 
 ## Copy to my account
 
-On someone else's recipe, signed in, **Copy to my recipes** adds it to your own: its name, steps, drippers and tags. Their brews and dripper locks stay behind. Your brews are matched to it from then on, like any recipe you save. If you already have a recipe with that name, you pick a new name first. Your own recipe is never replaced.
+On someone else's recipe, signed in, **Copy to my account** copies it to your recipes: its name, steps, drippers and tags. Their brews and dripper locks stay behind. Your brews are matched to it from then on, like any recipe you save. If you already have a recipe with that name, you pick a new name first. Your own recipe is never replaced.
 
 ## Use a recipe
 
