@@ -60,7 +60,6 @@
 
 <div class="toast" class:fading role="status" onmouseenter={pause} onmouseleave={resume} onfocusin={pause} onfocusout={resume}>
   <span>{t.text}</span>
-  {#if t.link}<a class="toast-link" href={t.link.href}>{t.link.label}</a>{/if}
   {#if t.undo}<button class="undo" type="button" onclick={() => undoToast(t)}>Undo</button>{/if}
   {#if t.reload}<button class="undo" type="button" onclick={() => location.reload()}>Reload</button>{/if}
 </div>
@@ -83,13 +82,6 @@
     opacity: 0;
     transition: opacity 400ms ease-in;
   }
-  /* The toast's ground is the inverted text color, so the link takes the toast's own color (the accent would fail contrast on it), underlined like a link. */
-  .toast-link {
-    flex: none;
-    color: inherit;
-    font-weight: 700;
-    text-decoration: underline;
-  }
   .undo {
     flex: none; /* never squeezed by a long message */
     min-height: 32px;
@@ -109,12 +101,6 @@
   }
   /* Phones, portrait and landscape: a 44 px tap target; negative block margins keep the toast slim. */
   @media (max-width: 640px), (max-height: 450px) {
-    .toast-link {
-      display: inline-flex;
-      align-items: center;
-      min-height: 44px;
-      margin-block: calc(-1 * var(--space-2));
-    }
     .undo {
       min-width: 44px;
       min-height: 44px;

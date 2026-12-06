@@ -222,7 +222,7 @@
             <button type="button" class="button button-danger" disabled={!selected} onclick={() => (step = 'delete')}>Delete</button>
             <button type="button" class="button button-ghost wide" onclick={onreset}>Reset to defaults</button>
             {#if showCopyButton(page.data)}
-              <CopyDialog class="button wide" label="Save these rules" done="Saved to your Pick for me" body={() => ({ kind: 'pick', rules: $state.snapshot(rules) })} name={copyName} />
+              <CopyDialog class="button wide" label="Copy to my account" done="Saved to your Pick for me" body={() => ({ kind: 'pick', rules: $state.snapshot(rules) })} name={copyName} />
             {/if}
           </div>
           {#if step === 'naming'}

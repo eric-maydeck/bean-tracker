@@ -22,4 +22,4 @@ Press **Rules** to choose which stages are in the pool (Open and Backlog by defa
 
 ## Copy to my account
 
-On someone else's Pick for me, signed in, open **Rules** and press **Save these rules** to keep them as one of your own profiles. You choose the name. The rules are saved as you have them on the page, but their excluded coffees and specific crit coffees are left out, because those are their coffees. If a profile with that name exists, you can replace it or cancel.
+On someone else's Pick for me, signed in, open **Rules** and press **Copy to my account** to keep them as one of your own profiles. You choose the name. The rules are saved as you have them on the page, but their excluded coffees and specific crit coffees are left out, because those are their coffees. If a profile with that name exists, you can replace it or cancel.

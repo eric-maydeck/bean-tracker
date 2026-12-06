@@ -1,16 +1,16 @@
 <script lang="ts">
-  // "Copy to my account" (#231): the button, its one confirm dialog and the toast. One component for a coffee, a recipe and
+  // "Copy to my account" (#231): the button, its one confirm dialog and the Open popup. One component for a coffee, a recipe and
   // Pick for me rules. The button sends the copy; a 409 opens the dialog (coffee: already have it; recipe: name taken; pick:
-  // profile exists), and Pick always asks for the profile name first. The result is a toast with an "Open it" link.
+  // profile exists), and Pick always asks for the profile name first. The result is the AddedToast popup (Open, Close).
   import { page } from '$app/state';
   import { coffeeConflictText, copyToAccount, type CopyConflict } from '#lib/copyToAccount.ts';
   import { formatDate } from '#lib/formatDate.ts';
-  import { showToast } from '#lib/toast.svelte.ts';
+  import AddedToast from './AddedToast.svelte';
 
   let { body, label, done, name, class: cls = 'button button-secondary' }: {
     body: () => Record<string, unknown> & { kind: 'coffee' | 'recipe' | 'pick' };
     label: string;
-    done: string; // the toast text
+    done: string; // the popup text
     name?: () => string; // Pick: the profile name to prefill (the dialog always opens first)
     class?: string;
   } = $props();
@@ -21,6 +21,7 @@
   let value = $state('');
   let busy = $state(false);
   let error = $state('');
+  let added = $state<string | null>(null); // the copy's href while its popup shows
   const home = $derived<string>(page.data.accountHome);
 
   const close = () => { open = false; conflict = null; error = ''; };
@@ -38,13 +39,13 @@
     busy = false;
     if ('href' in r) {
       close();
-      showToast(done, { link: { label: 'Open it', href: r.href } });
+      added = r.href;
     } else if ('conflict' in r) {
       conflict = r.conflict;
       if (r.conflict.kind === 'recipe') value = r.conflict.suggested;
       open = true;
     } else if (open) error = r.error;
-    else showToast(r.error);
+    else { error = r.error; open = true; }
   }
 
   function click() {
@@ -65,6 +66,9 @@
 </script>
 
 <button class={cls} type="button" onclick={click} disabled={busy && !open}>{label}</button>
+
+<!-- moved to <body>: the popup's buttons must not join the button row this component sits in -->
+<div {@attach (el) => { document.body.append(el); }}><AddedToast bind:slug={added} message={done} href={added ?? undefined} /></div>
 
 {#if open}
   <dialog class="copy-dialog" aria-labelledby="copy-title" bind:this={dlg} onclose={close} onpointerdown={(e) => (pressedBackdrop = e.target === dlg)} onclick={(e) => e.target === dlg && pressedBackdrop && dlg?.close()}>
