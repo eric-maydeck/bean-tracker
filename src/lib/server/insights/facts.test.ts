@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { setBrewingZone } from '#lib/localDate.ts';
-import { parseMethod, normalizeRoastLevel, restDays, costPerBrew, seconds, loadFacts, rpmOf, brewerType, accountBrewerWords, accountBrewerFacts, brewerWords, grindKey, grindValue, waitBucket, windowState, groupsOf, byGroup } from './facts';
+import { parseMethod, normalizeRoastLevel, restDays, costPerBrew, seconds, loadFacts, rpmOf, brewerType, accountBrewerWords, accountBrewerFacts, brewerWords, grindKey, grindValue, waitBucket, windowState, groupsOf, byGroup, tempC } from './facts';
 import type { BrewFact } from './facts';
 import type { BrewGroup } from '#lib/insightsUrl.ts';
 import { createDb } from '#lib/server/db.ts';
@@ -41,6 +41,14 @@ describe('parseMethod', () => {
     expect(parseMethod('Kalita Wave', 'Kalita Wave 185 filters')).toEqual({ dripper: 'Kalita Wave', filter: 'Kalita Wave 185' }));
   it('no " - " and no tools: no filter', () => expect(parseMethod('Aeropress', null)).toEqual({ dripper: 'Aeropress', filter: null }));
   it('no method', () => expect(parseMethod(null, null)).toEqual({ dripper: null, filter: null }));
+});
+
+describe('tempC', () => {
+  it('reads 150-212 as °F, drops other values above 100 or at/below 0', () => {
+    expect([tempC(92), tempC(100), tempC(null), tempC(0), tempC(-5)]).toEqual([92, 100, null, null, null]);
+    expect([tempC(200), tempC(150), tempC(212)]).toEqual([93.3, 65.6, 100]);
+    expect([tempC(101), tempC(149), tempC(213), tempC(300)]).toEqual([null, null, null, null]);
+  });
 });
 
 describe('normalizeRoastLevel', () => {
