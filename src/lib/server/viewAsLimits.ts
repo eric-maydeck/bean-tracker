@@ -26,7 +26,7 @@ const OPEN_WRITE = [
 const OPEN_ACTIONS: [RegExp, string[]][] = [
   [re('account/bean-conqueror'), ['importBeanConqueror', 'create', 'linkBeanConqueror', 'dismissBeanConqueror', 'acceptWaterWarning', 'unacceptWaterWarning', 'undismissBeanConqueror', 'unlinkBeanConqueror']],
   [re('account/profile'), ['displayName']], // not rename: that changes the sign-in name
-  [re('setup'), ['name', 'basics', 'import', 'create', 'skip']]
+  [re('setup'), ['basics','import', 'create', 'skip']]
 ];
 
 /** What an admin must not do while viewing as someone. Reads are open except the closed pages; writes are open only where listed. */

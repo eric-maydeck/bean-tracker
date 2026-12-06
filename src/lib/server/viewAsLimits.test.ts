@@ -9,7 +9,7 @@ describe('offLimits', () => {
     ['/users/sam/account/bean-conqueror', 'POST', '?/newUploadKey'],
     ['/users/sam/account/data', 'POST', '?/delete'], ['/users/sam/account/data', 'POST', '?x&/delete'],
     ['/users/sam/account/data', 'POST', '?/delete=1'], ['/users/sam/account/data', 'POST', '?%2Fdelete'],
-    ['/users/sam/setup', 'POST', '?/password'], ['/users/sam/setup', 'POST', '?/privacy'], ['/users/sam/setup', 'POST', ''],
+    ['/users/sam/setup', 'POST', '?/password'], ['/users/sam/setup', 'POST', '?/name'], ['/users/sam/setup', 'POST', '?/privacy'], ['/users/sam/setup', 'POST', ''],
     ['/users/sam/account/bean-conqueror', 'POST', '?x&/newUploadKey'], ['/users/sam/account/bean-conqueror', 'POST', ''],
     ['/admin', 'GET', ''], ['/admin/users/sam', 'POST', '?/save'], ['/admin/log.csv', 'GET', ''],
     ['/account/security', 'GET', ''],
@@ -26,7 +26,7 @@ describe('offLimits', () => {
     ['/users/sam/account/time', 'POST', '?/save'], ['/users/sam/account/profile', 'POST', '?/displayName'], ['/s', 'POST', ''], ['/users/sam/account', 'POST', '?/dismissSetup'],
     ['/users/sam/account/privacy', 'GET', ''], ['/users/sam/account/data', 'GET', ''], ['/users/sam/account/data/export', 'GET', ''],
     ['/users/sam/account/bean-conqueror', 'POST', '?/linkBeanConqueror'], ['/users/sam/account/bean-conqueror', 'GET', ''],
-    ['/users/sam/setup', 'POST', '?/name'], ['/users/sam/setup', 'GET', '?step=signin'],
+    ['/users/sam/setup', 'POST', '?/basics'], ['/users/sam/setup', 'GET', '?step=signin'],
     ['/view-as/stop', 'POST', ''], ['/login', 'POST', '?/logout'], ['/login', 'GET', ''], ['/administrators', 'GET', '']
   ])('allows %s %s %s', (p, m, s) => expect(offLimits(p, m, s)).toBe(false));
 });
