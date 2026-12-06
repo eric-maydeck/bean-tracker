@@ -10218,8 +10218,13 @@ export const STATES: State[] = [
       // The switch is labelled like its siblings and sits on their baseline.
       const head = page.locator('[data-section="brewing-temp"] .var-ctls');
       await expect(head.locator('.group-field > span', { hasText: 'Brew group' })).toBeVisible();
-      const bottoms = await head.locator('.tab-group, select').evaluateAll((es) => es.map((e) => Math.round(e.getBoundingClientRect().bottom)));
-      expect(new Set(bottoms).size, 'controls share a baseline (wrapped rows aside)').toBeLessThanOrEqual(2);
+      // Each control sits the same distance under its label and has the same height as its peers (wrapped rows may differ in top).
+      const fields = await head.locator('.group-field').evaluateAll((fs) => fs.map((f) => {
+        const l = f.querySelector(':scope > span')!.getBoundingClientRect(), c = f.querySelector('select, .tab-group button')!.getBoundingClientRect();
+        return `${Math.round(c.top - l.top)}/${Math.round(c.height)}`;
+      }));
+      expect(fields.length).toBe(3);
+      expect(new Set(fields).size, 'label offset and control height match across the row').toBe(1);
       expect(await head.locator('.group-field > span').evaluateAll((es) => es.map((e) => Math.round(e.getBoundingClientRect().height) > 0))).not.toContain(false);
       const boxes = () => vars.evaluateAll((ps) => ps.map((p) => {
         const r = p.getBoundingClientRect(), b = p.querySelector('.fit-body')!.getBoundingClientRect();

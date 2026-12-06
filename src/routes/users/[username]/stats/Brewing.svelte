@@ -302,18 +302,18 @@
     align-items: end;
     gap: var(--space-2) var(--space-3);
   }
-  .var-ctls .form-field {
+  .var-ctls :global(.form-field) {
     margin-bottom: 0;
   }
-  .var-ctls .tab-group {
+  .var-ctls :global(.tab-group) {
     flex-wrap: nowrap;
   }
   /* The select's height, so the two controls share a baseline (ui-rules 32): 44px where .ctl-select is. */
-  .var-ctls .tab-group button {
+  .var-ctls :global(.tab-group button) {
     min-height: 2.25rem;
   }
   @media (max-width: 640px) {
-    .var-ctls .tab-group button {
+    .var-ctls :global(.tab-group button) {
       min-height: 44px;
     }
   }
