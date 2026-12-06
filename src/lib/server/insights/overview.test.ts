@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  overviewTiles, tileDelta, compareTiles, perPerson, consumption, gramsOnHand, rightNow, paceDelta, recent, TILE_KIND, type OverviewTiles
+  overviewTiles, groupAverages, tileDelta, compareTiles, perPerson, consumption, gramsOnHand, rightNow, paceDelta, recent, TILE_KIND, type OverviewTiles
 } from './overview';
 import type { BrewFact, BagFact } from './facts';
 
@@ -113,6 +113,22 @@ describe('overviewTiles', () => {
     const { deltas } = compareTiles(r(8), r(4), 60, 30);
     expect(deltas.roasters).toMatchObject({ abs: 4, base: 4 });
     expect(deltas.roasters).not.toHaveProperty('paced');
+  });
+});
+
+describe('groupAverages', () => {
+  const rows = [
+    brew({ group: 'filter', dose: 15, brewTimeSeconds: 180, tempC: 94 }), brew({ group: 'filter', dose: 17 }),
+    brew({ group: 'espresso', dose: 18, brewTimeSeconds: 28, tempC: 93 }), brew({ group: 'filter', dose: 99, localDate: '2026-10-05' })
+  ];
+  it('null with one group in the period', () => {
+    expect(groupAverages(rows.filter((b) => b.group === 'filter'), SEPT)).toBeNull();
+  });
+  it('one row per group, most brews first, each group its own means', () => {
+    expect(groupAverages(rows, SEPT)).toEqual([
+      { group: 'filter', avgDose: 16, avgBrewTime: 180, avgTempC: 94 },
+      { group: 'espresso', avgDose: 18, avgBrewTime: 28, avgTempC: 93 }
+    ]);
   });
 });
 

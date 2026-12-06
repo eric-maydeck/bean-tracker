@@ -12,7 +12,7 @@ import {
   localToday, periodBounds, previousPeriod, comparePeriod, compareFits, trackedDays, daysBetween, byFits, inPeriod, yearsSince, type Period
 } from '#lib/server/insights/time.ts';
 import { RATINGS_SETTLED_FROM, roastMix } from '#lib/server/insights/ratings.ts';
-import { overviewTiles, compareTiles, perPerson, consumption, gramsOnHand, loggedGrams, tileDelta, rightNow, paceDelta, recent, TILE_KIND } from '#lib/server/insights/overview.ts';
+import { overviewTiles, groupAverages, compareTiles, perPerson, consumption, gramsOnHand, loggedGrams, tileDelta, rightNow, paceDelta, recent, TILE_KIND } from '#lib/server/insights/overview.ts';
 import { boardSeries, cutBoards, fieldCoverage, hiddenRows, leaderboards, pageFilters, smallHidden } from '#lib/server/insights/leaderboards.ts';
 import { habits } from '#lib/server/insights/habits.ts';
 import { consumptionTab } from '#lib/server/insights/consumption.ts';
@@ -134,6 +134,8 @@ export const load: PageServerLoad = ({ url, locals, params }) => {
   const cmp = prev && compareTiles(
     tiles, perPerson(overviewTiles(scored, bags, prev, s.ratings, prev.end, dataStart), size), days(period), days(prev), pace
   );
+  const groupAvgs = groupAverages(scored, period);
+  const groupAvgsPrev = groupAvgs && prev ? groupAverages(scored, prev, 1) : null;
   const now = rightNow(bags, whole, period, size);
   const nowPrev = prev && rightNow(bags, whole, prev, size);
   const ctx = { period, prev, size, dataStart, today, pace };
@@ -285,6 +287,8 @@ export const load: PageServerLoad = ({ url, locals, params }) => {
     },
     tiles,
     deltas: cmp ? noMoney(cmp.deltas) : null,
+    groupAvgs,
+    groupAvgsPrev,
     scaled: cmp ? cmp.scaled : false,
     consumption: use,
     consumptionDeltas: usePrev && {

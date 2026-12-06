@@ -98,6 +98,20 @@ describe('/stats load', () => {
     expect(d.deltas.grams.abs).toBe(15 - 20);
   });
 
+  it('groupAvgs: per brew group when the period holds several; groupAvgsPrev with compare', () => {
+    seed([[today, 15], [today, 18], [prev1.end, 10], [prev1.end, 16]]);
+    const db = getDb();
+    db.prepare(`INSERT INTO beanconqueror_methods (id, name, preparation_style, imported_at) VALUES ('em', 'Espresso M', 'ESPRESSO', ?)`).run(today);
+    db.exec(`UPDATE beanconqueror_brews SET preparation_id = 'em' WHERE ground_coffee_g IN (18, 16)`);
+    type Row = { group: string; avgDose: number };
+    const d = run('?range=12m&compare=1');
+    expect(d.groupAvgs.map((r: Row) => [r.group, r.avgDose]).sort()).toEqual([['espresso', 18], ['filter', 15]]);
+    expect(d.groupAvgsPrev.map((r: Row) => [r.group, r.avgDose]).sort()).toEqual([['espresso', 16], ['filter', 10]]);
+    expect(run('?range=12m').groupAvgsPrev).toBeNull();
+    db.exec(`UPDATE beanconqueror_brews SET preparation_id = NULL`);
+    expect(run('?range=12m&compare=1').groupAvgs).toBeNull(); // one group: the tiles say it
+  });
+
   it('compare=2 reaches two periods back', () => {
     seed([[today, 15], [prev1.end, 10], [prev2.end, 20], [prev2.start!, 20]]);
     const d = run('?range=12m&compare=2');

@@ -21,7 +21,7 @@
   import { plural } from '#lib/linkPreview.ts';
   import { formatDays, hour12 } from '#lib/hours.ts';
   import {
-    PEOPLE, RANGES, RANGE_LABELS, withPageWide, customRange, peopleHelp, insightsParams, isCustom, keepCompare, resetInsights, withDefaults, TAB_LABEL, statsTabHref, LAB_TABS, WEEKDAYS, periodLabel as periodName, compareLabel as compareName, windowLabel, type Tab, type InsightsUrlState, DIAL_HELP, DIAL_LABEL, RATINGS_LABEL, coffeeNote, ratingsMenuOn, hiddenNote, phoneWords, type Caffeine, BREW_FILTER_KEYS, BREW_FILTERS_ON, brewFilterLabel, brewFilterText, type BrewFilterKey
+    PEOPLE, RANGES, RANGE_LABELS, withPageWide, customRange, peopleHelp, insightsParams, isCustom, keepCompare, resetInsights, withDefaults, TAB_LABEL, statsTabHref, LAB_TABS, WEEKDAYS, periodLabel as periodName, compareLabel as compareName, windowLabel, type Tab, type InsightsUrlState, DIAL_HELP, DIAL_LABEL, RATINGS_LABEL, coffeeNote, ratingsMenuOn, hiddenNote, phoneWords, type Caffeine, BREW_FILTER_KEYS, BREW_FILTERS_ON, brewFilterLabel, brewFilterText, type BrewFilterKey, GROUP_LABEL
   } from '#lib/insightsUrl.ts';
   import { provideCoffeeNote } from './coffeeNote';
   import { provideChartLink, insightsPreview } from './chartLink';
@@ -347,6 +347,15 @@
     { key: 'avgBagSize', label: 'Avg bag size', fmt: formatGrams },
     { key: 'avgTempC', label: 'Avg brew temp', fmt: (n) => `${Number(n.toFixed(1))}°C` }
   ];
+  // Avg dose, brew time and temperature: one line per brew group when the period has several, each with its own change.
+  const groupLines = (t: Tile) => {
+    const k = t.key as 'avgDose' | 'avgBrewTime' | 'avgTempC';
+    if (!data.groupAvgs || !['avgDose', 'avgBrewTime', 'avgTempC'].includes(k)) return null;
+    return data.groupAvgs.map((r) => {
+      const v: number | null = r[k], b: number | null = data.groupAvgsPrev?.find((x) => x.group === r.group)?.[k] ?? null;
+      return { group: r.group, v, d: v === null || b === null || b <= 0 ? null : { abs: v - b, pct: ((v - b) / b) * 100, base: b } as NonNullable<D> };
+    });
+  };
   const CONSUMPTION: Tile[] = [
     { key: 'perDay', label: 'Per day', fmt: formatGrams, split: true },
     { key: 'perWeek', label: 'Per week', fmt: formatGrams, split: true },
@@ -829,7 +838,15 @@
         {@const d = (deltas as Record<string, D> | null)?.[t.key]}
         {@const pp = t.split && perPersonOn}
         {@const unit = t.suffix && v !== null ? ` ${unitText(t, v, valueText(t, v))}` : ''}
+        {@const gl = groupLines(t)}
         <div class="stat-item" id={tileId(t.key)} class:stack={t.stack?.() && t.sub?.()}>
+          {#if gl}
+            <span class="group-lines">
+              {#each gl as r (r.group)}
+                <span class="group-line">{GROUP_LABEL[r.group]} {valueText(t, r.v)}{#if r.d && deltaText(r.d, t) !== 'No change'}{' '}<span class="insights-delta {trend(r.d, t)}" use:labelTip={deltaTitle(r.d, t)}><span aria-hidden="true">{r.d.abs > 0 ? '▲' : '▼'} {paced(t)(Math.abs(r.d.abs))}</span><span class="sr-only">{deltaTitle(r.d, t)}</span></span>{/if}</span>
+              {/each}
+            </span>
+          {:else}
           <!-- The unit (0.4em) counts toward the shrink-to-fit length, so "1,234 days" stays in its tile. -->
           <span class="stat-value" style:--len={valueText(t, v).length + Math.ceil(unit.length * 0.4)}
             >{#if t.fmt === usd && v !== null}<Usd n={v} />{:else}{valueText(t, v)}{/if}{#if unit}<small>{unit}</small>{/if}</span
@@ -842,6 +859,7 @@
             {#if paceText(d, t)}<span class="insights-pace">{paceText(d, t)}</span>{/if}
           {:else if t.was?.()}
             <span class="stat-unit insights-delta">{t.was()}</span>
+          {/if}
           {/if}
           {#if !d && t.stack?.()}
             {@const st = t.stack()!}
@@ -1498,6 +1516,31 @@
      shared size (app.css). */
   .stat-item .stat-value {
     font-size: min(25.81cqw, calc(160cqw / var(--len, 1))); /* same top as its row (the value-offset check) */
+  }
+  /* The averages' per-group lines fill the value's slot (24cqw down to the caption at 74cqw). */
+  .stat-item .group-lines {
+    position: absolute;
+    top: 14cqw;
+    height: 56cqw;
+    left: var(--space-2);
+    right: var(--space-2);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 1cqw;
+    text-align: center;
+    font-size: max(0.6rem, 8.5cqw);
+    font-weight: 600;
+    line-height: 1.15;
+  }
+  .group-line {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .group-line .insights-delta {
+    font-size: 0.85em;
+    text-transform: none;
   }
   .stat-value small {
     font-size: 0.4em;
