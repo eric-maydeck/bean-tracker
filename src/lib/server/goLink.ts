@@ -37,7 +37,7 @@ export async function goTarget(
     const status = await check(url);
     dead = status === 404 || status === 410;
   } catch {
-    return url; // timeouts and network errors aren't cached: the next click tries again
+    // a timeout or network error counts as alive and is cached like any verdict, so clicks don't each wait on the fetch
   }
   cache.set(url, { dead, at: Date.now() });
   return dead ? site : url;
