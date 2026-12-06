@@ -1,4 +1,4 @@
-import { BAG_BOARDS, BOARDS, LIKE_BOARDS, MON, lowFirst, type Board, type Rank, type Tab } from '#lib/insightsUrl.ts';
+import { BAG_BOARDS, BOARDS, GROUP_LABEL, LIKE_BOARDS, MON, lowFirst, type Board, type Rank, type Tab } from '#lib/insightsUrl.ts';
 import { DESCRIPTION_MAX, fitList, plural, type Card, type Preview, type Thumb } from '#lib/linkPreview.ts';
 import { originWithFlag } from '#lib/countryFlags.ts';
 import { formatGrams } from '#lib/grams.ts';
@@ -181,7 +181,8 @@ export function insightsPreview(v: PreviewInput): Preview {
     ].filter(Boolean) as string[];
     const date = isDateHolder(tile.holder);
     const thumb: Thumb = { kind: 'tile', value: clip(recordValue(tile, tile.fmt)), holder: clip(date ? holderName(tile.holder) : tile.key === 'leastOrigin' ? originWithFlag(tile.holder.label) : holderRow(tile.holder)), ...(!date && tile.holder.date && { date: tile.holder.date }) };
-    return { title: `Stats: ${tile.label}`, description: fitList(lines, '\n', false), card: statsCard(tile.label, v, thumb) };
+    const name = tile.group ? `${tile.label} · ${GROUP_LABEL[tile.group]}` : tile.label; // a per-group extreme names its group
+    return { title: `Stats: ${name}`, description: fitList(lines, '\n', false), card: statsCard(name, v, thumb) };
   }
   const page = pagePreview(v);
   const t = v.ctx && thumbFor(chart)?.(v.ctx);

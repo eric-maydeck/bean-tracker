@@ -26,7 +26,7 @@
   import Icon from '#lib/components/Icon.svelte';
   import TipBody from '#lib/components/TipBody.svelte';
   import CoffeeName from '#lib/components/CoffeeName.svelte';
-  import { DIAL_HELP, RATINGS_LABEL, type BrewFilterKey, type InsightsUrlState, type Ratings, type Dial, type Top } from '#lib/insightsUrl.ts';
+  import { DIAL_HELP, GROUP_LABEL, RATINGS_LABEL, type BrewFilterKey, type InsightsUrlState, type Ratings, type Dial, type Top } from '#lib/insightsUrl.ts';
   import type { Fmt, Holder, RecordPick } from '#lib/server/insights/records.ts';
   import { rowVars } from './rows';
   import { holderDate, isDateHolder, holderName, recordAnchor, recordParts, recordValue } from './chartLink';
@@ -219,7 +219,7 @@
       {/each}
       <!-- One note per section, naming its whole-bag cards (the rest of the section follows the filters). -->
       {#if wholeKeys.length && s.tiles.some((r) => r.whole)}
-        <WholeNote keys={wholeKeys} items={s.tiles.filter((r) => r.whole).map((r) => r.label)} />
+        <WholeNote keys={wholeKeys} items={s.tiles.filter((r) => r.whole).map((r) => (r.group ? `${r.label} · ${GROUP_LABEL[r.group]}` : r.label))} />
       {/if}
     {/if}
     {#if s.key === 'taste'}

@@ -44,7 +44,7 @@ When you brew two or more types (pour-over, espresso, soup and so on), **Filters
 
 ## Brew groups
 
-When your brews include more than one of filter, espresso and soup, the figures about the recipe (dose, ratio, brew time, temperature, grind) are shown for each group instead of mixed together, so a 1:2 shot isn't compared with a 1:16 pour-over. Espresso and soup ranges follow your own shots rather than fixed steps. On Sweet spots, each of those cards has a **Brew group** switch.
+When your brews include more than one of filter, espresso and soup, the figures about the recipe (dose, ratio, brew time, temperature, grind) are shown for each group instead of mixed together, so a 1:2 shot isn't compared with a 1:16 pour-over. Espresso and soup ranges follow your own shots rather than fixed steps. Overview, Brewing and Records list each group under its own heading. On Sweet spots, the temperature, ratio, dose and grind cards have a **Brew group** switch.
 
 ## Recaps
 
