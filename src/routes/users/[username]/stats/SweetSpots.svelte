@@ -357,6 +357,15 @@
   .spot-card > * {
     flex-shrink: 0;
   }
+  /* A caption naming its group (and grinder) takes a second line, on the narrowest phones a third: every caption keeps them, so first lines start level in a row (ui-rules 44). */
+  .spot-card :global(.hl-caption .stat-label) {
+    min-height: 2lh;
+  }
+  @media (max-width: 400px) {
+    .spot-card :global(.hl-caption .stat-label) {
+      min-height: 3lh;
+    }
+  }
   .hl-top {
     align-self: stretch;
     display: flex;

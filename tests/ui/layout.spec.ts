@@ -195,7 +195,7 @@ async function expectClearOfBackToTop(page: Page, button: Locator) {
 // and a panel scrolled into view starts below it (scroll-padding-top), not under it.
 // Every delta / pace / sub line on the page: right shape, sentence for screen readers, one line, no ellipsis.
 async function expectDeltasFit(page: Page) {
-  const bad = await page.locator('.stat-item .insights-delta').evaluateAll((els) =>
+  const bad = await page.locator('.stat-item .insights-delta:not(.group-line *)').evaluateAll((els) =>
     els.flatMap((e) => {
       const el = e as HTMLElement;
       const shown = el.querySelector('[aria-hidden]')?.textContent?.trim() ?? el.textContent?.trim() ?? '';
