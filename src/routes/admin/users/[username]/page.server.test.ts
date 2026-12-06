@@ -32,7 +32,7 @@ const STAGED: Record<string, Record<string, string>> = {
   purge: { lifecycle: 'purge', confirm: 'x' }, role: { role: 'user' }, mfaOff: { mfaOff: '1' }, discordUnlink: { discordUnlink: '1' },
   visibility: { visibility: 'private' }, limits: { sizeLimitMb: '500', searchCap: '1' }, import: { file: '' }
 };
-const SELF_OK = ['mfaOff', 'discordUnlink', 'visibility', 'limits', 'import'];
+const SELF_OK = ['discordUnlink', 'visibility', 'limits', 'import'];
 
 beforeEach(() => {
   resetSharedDbForTests();
@@ -89,14 +89,14 @@ describe('every staged change 404s on a target the actor cannot manage', () => {
 });
 
 describe('the owner on their own page', () => {
-  it('may remove the authenticator, unlink Discord, save visibility and limits; logs the owner as actor and account', async () => {
+  it('may unlink Discord, save visibility and limits, but not remove their own authenticator here; logs the owner as actor and account', async () => {
     updateAccount(getSharedDb(), owner.id, { totpSecret: 'abc', discordId: '7' });
-    await call('save', owner, 'olive', { mfaOff: '1' });
+    expect(await call('save', owner, 'olive', { mfaOff: '1' })).toMatchObject({ status: 404 }); // #157: the security page is the self-service path
     await call('save', owner, 'olive', { discordUnlink: '1' });
     await call('save', owner, 'olive', { visibility: 'public', section: ['stats'], sizeLimitMb: '500', searchCap: '5' });
-    expect(get(owner.id)).toMatchObject({ totpSecret: null, discordId: null, visibility: 'public', sizeLimitMb: 500, searchCap: 5, role: 'owner' });
+    expect(get(owner.id)).toMatchObject({ totpSecret: 'abc', discordId: null, visibility: 'public', sizeLimitMb: 500, searchCap: 5, role: 'owner' });
     expect(rows().map((r) => [r.action, r.actorId, r.accountId])).toEqual([
-      ['limits', owner.id, owner.id], ['visibility', owner.id, owner.id], ['discord_unlink', owner.id, owner.id], ['mfa_off', owner.id, owner.id]]);
+      ['limits', owner.id, owner.id], ['visibility', owner.id, owner.id], ['discord_unlink', owner.id, owner.id]]);
   });
   it('a role change on themselves is a 403', async () => {
     expect(await call('save', owner, 'olive', { role: 'user' })).toMatchObject({ status: 403 });
@@ -260,7 +260,7 @@ describe('import', () => {
 
 describe('viewAs', () => {
   const go = (actor: Account, username: string) =>
-    A.viewAs({ ...(ev(actor, username) as object), locals: { sessionId: 1, account: { id: actor.id, username: actor.username, displayName: null, role: actor.role } } } as never).catch((e) => e);
+    A.viewAs({ ...(ev(actor, username) as object), cookies: { set: () => {} }, locals: { sessionId: 1, account: { id: actor.id, username: actor.username, displayName: null, role: actor.role } } } as never).catch((e) => e);
   const info = (actor: Account, username: string) => (load as (e: unknown) => unknown)(ev(actor, username));
   beforeEach(() => {
     getSharedDb().prepare(`INSERT INTO sessions (id, token_hash, account_id, created_at, expires_at, last_seen_at, method) VALUES (1, 'h', ?, 0, 9e15, 0, 'password')`).run(admin.id);

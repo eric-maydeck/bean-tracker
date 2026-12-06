@@ -144,11 +144,11 @@ test('admin-account-page', { tag: ['@admin', '@two'] }, async ({ page }) => {
     await checkLayout(page);
     const label = (await page.locator('label[for="confirm"]').boundingBox())!;
     expect(label.width, 'Erase now label is not squeezed').toBeGreaterThan(Math.min(120, page.viewportSize()!.width / 4));
-    // The owner's own row links, and their page offers only the data and sign-in actions.
+    // The owner's own row links, and their page offers only the data and Discord actions (the authenticator is turned off from security settings, with a code).
     await gotoReady(page, '/admin');
     await page.getByRole('link', { name: 'tester', exact: true }).click();
-    await expect(page.getByRole('button', { name: 'Remove', exact: true })).toBeVisible();
-    for (const b of ['Disable', 'Delete', 'Create link']) await expect(page.getByRole('button', { name: b, exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Unlink', exact: true })).toBeVisible();
+    for (const b of ['Remove', 'Disable', 'Delete', 'Create link']) await expect(page.getByRole('button', { name: b, exact: true })).toHaveCount(0);
     await expect(page.getByRole('combobox', { name: 'Role' })).toHaveCount(0);
     await checkLayout(page);
     expect((await page.request.get('/admin/log.csv')).headers()['content-type']).toContain('text/csv');

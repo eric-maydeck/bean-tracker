@@ -2,7 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { auditDetailText } from '../adminLabels.ts';
 
 export type AuditAction =
-  | 'view_as_start' | 'view_as_stop' | 'role' | 'disable' | 'enable' | 'delete' | 'restore' | 'purge' | 'export' | 'import'
+  | 'view_as_start' | 'view_as_stop' | 'view_as_write' | 'role' | 'disable' | 'enable' | 'delete' | 'restore' | 'purge' | 'export' | 'import'
   | 'reset_link' | 'mfa_off' | 'discord_unlink' | 'visibility' | 'limits' | 'invite' | 'invite_revoke' | 'signup_mode'
   | 'name_release' | 'trusted_host_add' | 'trusted_host_remove' | 'audit_export';
 type Detail = Record<string, string | number | boolean | null | string[]>;

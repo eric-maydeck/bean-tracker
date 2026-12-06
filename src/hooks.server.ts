@@ -17,6 +17,7 @@ import { queueFillMissing } from '#lib/server/imageFills.ts';
 import { queueReadings } from '#lib/server/pourReadings.ts';
 import { rewriteStoredPathsAtBoot } from '#lib/server/legacyPaths.ts';
 import { startPurgeTimer } from '#lib/server/accountLifecycle.ts';
+import { logAudit } from '#lib/server/audit.ts';
 import { visibleSections } from '#lib/server/visibility.ts';
 import { backfillRoasterWebsites } from '#lib/server/roasterWebsites.ts';
 
@@ -198,6 +199,16 @@ export const handle: Handle = async ({ event, resolve }) => {
   const t0 = performance.now();
   const go = () => resolve(event, { transformPageChunk: ({ html }) => signPreviewUrls(html) });
   const res = secured(await (accountId === null ? go() : withAccount(accountId, go)));
+  // A write an admin made while viewing as someone leaves a row (refused or failed writes do not).
+  // An enhanced form action answers 200 even when it fails, with the outcome in the JSON body.
+  const failedAction = async () =>
+    !!res.headers.get('content-type')?.includes('application/json') &&
+    ['failure', 'error'].includes(((await res.clone().json().catch(() => null)) as { type?: string } | null)?.type ?? '');
+  if (parsed && event.locals.actingAdmin && !READ.includes(event.request.method) && res.status < 400 && !(await failedAction()))
+    logAudit(shared, {
+      actor: event.locals.actingAdmin, account: event.locals.account!, action: 'view_as_write',
+      detail: { path: pathname, action: [...event.url.searchParams.keys()].find((k) => k.startsWith('/'))?.slice(1) ?? null }
+    });
   res.headers.set('Server-Timing', `app;dur=${(performance.now() - t0).toFixed(1)}`);
   return res;
 };

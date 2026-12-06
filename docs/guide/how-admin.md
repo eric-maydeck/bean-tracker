@@ -8,7 +8,7 @@ covers:
 
 # Run the site as an admin
 
-Owners and admins see **Admin** in the menu. Everyone else gets a not-found page. You can change only accounts whose role is below yours: the owner manages admins and users, an admin manages users. You can open any account's page to look at it. For an account you can't change (another admin or the owner) the page is read-only and says so at the top. Your own page, as an admin or the owner, offers Download, Remove (the authenticator), Unlink (Discord), Import, Visibility and Limits, but not Role, Disable, Delete or a reset link. Every action is written to the log.
+Owners and admins see **Admin** in the menu. Everyone else gets a not-found page. You can change only accounts whose role is below yours: the owner manages admins and users, an admin manages users. You can open any account's page to look at it. For an account you can't change (another admin or the owner) the page is read-only and says so at the top. Your own page, as an admin or the owner, offers Download, Unlink (Discord), Import, Visibility and Limits, but not Role, Disable, Delete, a reset link or removing your authenticator (turn that off in your own security settings). Every action is written to the log.
 
 **Nothing changes until you press Save all.** On the account page and the Site tab every change is staged: the button turns into **Undo**, the row says what will happen when you save, and a floating bar shows how many changes are unsaved, with **Revert** and **Save all**. Leaving with unsaved changes asks first. Only things that give you something to take away act at once: **Download**, **Export**, **Create link** (the reset link), **Make an invite link** and **Revoke** on a pending invite.
 
@@ -52,8 +52,8 @@ On a person's page, the **Help** section has **View as** followed by their name.
 
 - It works only when the person has turned help on, or you are the owner (the owner can always view, and the person gets a note that you did). You can't view as yourself, as another admin (as an admin) or as a disabled or deleted account. The button is greyed out with the reason.
 - A bar at the top says **Viewing as** and their name. Press **Stop** to end it and return to their page in Admin. It also ends when you sign out, when help runs out, or when the account is disabled or deleted.
-- You can edit their coffees, recipes and settings as they would, except sign-in details (security, passwords, Discord), privacy and help, the Bean Conqueror upload key and deleting the account. Those controls say "Not available while viewing as someone". Admin is closed while you view.
-- The log records when you started and stopped, under your name. Exports and other recorded actions while viewing are logged as you, on their account.
+- You can edit their coffees, recipes and settings as they would, except sign-in details (security, passwords, Discord, their username during setup), privacy and help, the Bean Conqueror upload key and deleting the account. Those controls say "Not available while viewing as someone". Admin is closed while you view.
+- The log records when you started and stopped, and every change you save while viewing, under your name on their account.
 
 ## Help someone with their account
 

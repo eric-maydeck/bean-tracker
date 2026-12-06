@@ -25,10 +25,11 @@ describe('goTarget', () => {
   });
   it('404 with no site still goes to the url', async () => expect(await goTarget(url, null, status(404))).toBe(url));
   it('5xx goes to the url', async () => expect(await goTarget(url, site, status(503))).toBe(url));
-  it('a thrown error (timeout, network) goes to the url and is not cached', async () => {
+  it('a thrown error (timeout, network) goes to the url and is cached like any verdict, so clicks do not refetch (#157)', async () => {
     const check = vi.fn().mockRejectedValueOnce(new Error('timeout')).mockResolvedValueOnce(404);
     expect(await goTarget(url, site, check)).toBe(url);
-    expect(await goTarget(url, site, check)).toBe(site);
+    expect(await goTarget(url, site, check)).toBe(url);
+    expect(check).toHaveBeenCalledOnce();
   });
   it('skips the check when the target is the site itself', async () => {
     expect(await goTarget(site, site, status(404))).toBe(site);

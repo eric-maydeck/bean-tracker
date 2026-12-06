@@ -208,10 +208,28 @@ async function openZip(data: Uint8Array | ArrayBuffer): Promise<JSZip> {
   }
 }
 
-// ponytail: the zip's own header size, so a crafted zip could understate it; the
-// action is admin-only. Count bytes while inflating if that ever changes.
+// The zip's own header size: a cheap pre-check only. A crafted zip can understate it, so `inflate` counts the real bytes.
 const declaredSize = (f: JSZip.JSZipObject) =>
   (f as unknown as { _data?: { uncompressedSize?: number } })._data?.uncompressedSize ?? 0;
+
+/** Inflate one entry, failing as soon as the running total in `budget` passes its cap (a zip bomb never fills memory). */
+function inflate(f: JSZip.JSZipObject, budget: { left: number }): Promise<Uint8Array> {
+  return new Promise((resolve, reject) => {
+    const chunks: Uint8Array[] = [];
+    const stream = f.nodeStream('nodebuffer');
+    stream
+      .on('data', (c: Buffer) => {
+        budget.left -= c.length;
+        if (budget.left < 0) {
+          stream.pause();
+          reject(new BeanConquerorZipError('That export is too large to import'));
+        } else chunks.push(c);
+      })
+      .on('error', () => reject(new BeanConquerorZipError('Could not read that file as a .zip')))
+      .on('end', () => resolve(Buffer.concat(chunks)))
+      .resume();
+  });
+}
 
 export async function readBeanConquerorZip(
   data: Uint8Array | ArrayBuffer,
@@ -223,7 +241,7 @@ export async function readBeanConquerorZip(
     if (declaredSize(inner) > MAX_UPLOAD_BYTES) {
       throw new BeanConquerorZipError('That export is too large to import');
     }
-    zip = await openZip(await inner.async('uint8array'));
+    zip = await openZip(await inflate(inner, { left: MAX_UPLOAD_BYTES }));
   }
   const mainFile = zip.file(MAIN_FILE)[0];
   if (!mainFile) {
@@ -234,8 +252,9 @@ export async function readBeanConquerorZip(
   if ([mainFile, ...brewFiles, ...beanFiles].reduce((n, f) => n + declaredSize(f), 0) > maxJsonBytes) {
     throw new BeanConquerorZipError('That export is too large to import');
   }
+  const budget = { left: maxJsonBytes };
   const read = async (f: JSZip.JSZipObject): Promise<unknown> => {
-    const json = await f.async('string');
+    const json = new TextDecoder().decode(await inflate(f, budget));
     try {
       return JSON.parse(json);
     } catch {
