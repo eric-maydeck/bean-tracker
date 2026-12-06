@@ -140,7 +140,7 @@ export const AGG_LABEL: Record<Agg, string> = { average: 'Avg per day', brewday:
 export const TRENDS = ['brews', 'water', 'rating'] as const;
 export type Trend = (typeof TRENDS)[number];
 // Gear's "Gear usage over time" subject (absent = Dripper) and the usage charts' Bars | Lines views (absent = Bars): one param per chart.
-export const ERA_BYS = ['dripper', 'grinder'] as const;
+export const ERA_BYS = ['dripper', 'grinder', 'machine'] as const;
 export type EraBy = (typeof ERA_BYS)[number];
 export const ERA_VIEWS = ['bars', 'lines'] as const;
 export type EraView = (typeof ERA_VIEWS)[number];
@@ -324,7 +324,7 @@ export interface InsightsUrlState {
   pairs?: string[]; // Water's "Same bag, different water": the recipe pairs shown in full (WaterPair slugs, "a--b")
   agg?: Agg; // average is the default and never explicit
   trend?: Trend; // Consumption: Brewed over time's measure (absent = the Unit)
-  gearBy?: 'grinder'; // Gear usage over time: Grinder (absent = Dripper)
+  gearBy?: 'grinder' | 'machine'; // Gear usage over time: Grinder or Machine (absent = Dripper); Machine needs 2+ machines
   gearView?: 'lines'; // Gear usage over time: Lines (absent = Bars)
   waterView?: 'lines'; // Water usage over time: Lines (absent = Bars); each chart keeps its own
   speedBy?: 'process' | 'origin'; // Gear: Grind speed × coffee group's Group by (absent = Roast)
@@ -335,7 +335,7 @@ export interface InsightsUrlState {
 type Optional = 'avg' | 'trend' | 'gearBy' | 'gearView' | 'waterView' | 'speedBy' | 'open' | 'low' | 'views' | 'by' | 'agg' | 'dial' | 'kinds' | 'caffeine' | 'top' | 'topc' | 'recent' | 'recentc' | 'theme' | 'drinkers' | 'gpp' | 'inflow' | 'bpd' | 'dose' | 'group'
   | 'bag' | 'roast' | 'process' | 'origin' | 'roaster' | 'grinder' | BrewFilterKey | ByParam | ExactParam | 'pairs' | 'chart' | 'spendView' | 'spendSeries' | 'rcSort' | 'rcDir' | 'rcTop' | 'waitBy' | 'recipeBy' | 'pourThin' | 'recipeVs';
 export type InsightsView = Required<Omit<InsightsUrlState, Optional>> & {
-  avg?: Avg; trend?: Trend; gearBy?: 'grinder'; gearView?: 'lines'; waterView?: 'lines'; speedBy?: 'process' | 'origin'; open?: Board[]; low?: Board[]; views?: BoardViews; by?: By; agg: Agg; dial: Dial; type?: BrewerType; kinds?: Kind[]; caffeine?: Caffeine; top?: Top; topc?: Top; recent?: Top; recentc?: Top;
+  avg?: Avg; trend?: Trend; gearBy?: 'grinder' | 'machine'; gearView?: 'lines'; waterView?: 'lines'; speedBy?: 'process' | 'origin'; open?: Board[]; low?: Board[]; views?: BoardViews; by?: By; agg: Agg; dial: Dial; type?: BrewerType; kinds?: Kind[]; caffeine?: Caffeine; top?: Top; topc?: Top; recent?: Top; recentc?: Top;
   theme?: Theme; drinkers?: number; gpp?: number; inflow?: number; bpd?: number; dose?: number; group?: BrewGroup;
   bag?: string; roast?: string; process?: string; origin?: string; roaster?: string; grinder?: string;
   tempBy?: Slice; ratioBy?: Slice; doseBy?: Slice; timeBy?: Slice; bloomBy?: Slice; grindBy?: Slice; pairs?: string[]; chart?: string; spendView?: 'ppg'; spendSeries?: SpendSeries; rcSort?: RcCol; rcDir?: 'asc' | 'desc'; rcTop?: Top; waitBy?: WaitBy; recipeBy?: 'process' | 'roaster'; pourThin?: 'open'; recipeVs?: (typeof RECIPE_VS)[number];
@@ -461,7 +461,7 @@ export function parseInsightsUrl(
     by: ((b) => (b && byFits(r, b) ? b : undefined))(pickOne(p, 'by', BYS)),
     agg: ((a) => (a === 'brewday' || a === 'total' ? a : undefined))(pickOne(p, 'agg', AGGS)),
     trend: pickOne(p, 'trend', TRENDS),
-    gearBy: pickOne(p, 'gearBy', ['grinder']),
+    gearBy: pickOne(p, 'gearBy', lab.machines.length > 1 ? (['grinder', 'machine'] as const) : (['grinder'] as const)),
     gearView: pickOne(p, 'gearView', ['lines']),
     waterView: pickOne(p, 'waterView', ['lines']),
     speedBy: pickOne(p, 'speedBy', ['process', 'origin']),

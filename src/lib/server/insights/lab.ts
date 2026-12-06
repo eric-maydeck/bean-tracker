@@ -712,9 +712,9 @@ export function speedTab(rows: readonly BrewFact[], slice: (b: BrewFact) => stri
   };
 }
 
-export interface GearTab { drippers: BandStat[]; filters: BandStat[]; matrix: Breakdown | null; byRoast: Breakdown | null; speeds: BandStat[]; speedPlot: SpeedPlot | null; speedByGroup: Breakdown | null; speedOmitted: { label: string; brews: number }[]; eras: Eras | null; grinderEras: Eras | null }
+export interface GearTab { drippers: BandStat[]; filters: BandStat[]; matrix: Breakdown | null; byRoast: Breakdown | null; speeds: BandStat[]; speedPlot: SpeedPlot | null; speedByGroup: Breakdown | null; speedOmitted: { label: string; brews: number }[]; eras: Eras | null; grinderEras: Eras | null; machineEras: Eras | null }
 // `usage`: the brews a usage chart reads for its own kind (the page passes them without that kind's filter); default `brews`.
-export function gearTab(brews: readonly BrewFact[], bags: readonly BagFact[], c: { period: Period; ratings: Ratings; speedBy?: Slice; usage?: (k: 'dripper' | 'grinder') => readonly BrewFact[] }): GearTab {
+export function gearTab(brews: readonly BrewFact[], bags: readonly BagFact[], c: { period: Period; ratings: Ratings; speedBy?: Slice; usage?: (k: 'dripper' | 'grinder' | 'machine') => readonly BrewFact[] }): GearTab {
   const rows = ratedIn(brews, c.period, c.ratings);
   const filter = labFn('filter');
   const drippers = ranked(pairedDeltas(rows, labFn('dripper')));
@@ -735,7 +735,8 @@ export function gearTab(brews: readonly BrewFact[], bags: readonly BagFact[], c:
     }) : null,
     byRoast: breakdown(rows, labFn('dripper'), SLICE_OF.roast, drippers.map((d) => d.label)),
     ...speed,
-    eras: eraOf(c.usage?.('dripper') ?? brews, c.period, (b) => b.dripper),
-    grinderEras: eraOf(c.usage?.('grinder') ?? brews, c.period, (b) => b.grinder)
+    eras: eraOf(c.usage?.('dripper') ?? brews, c.period, (b) => (isMachine(b.brewerType) || isSoupBrewer(b.brewerType) ? null : b.dripper)),
+    grinderEras: eraOf(c.usage?.('grinder') ?? brews, c.period, (b) => b.grinder),
+    machineEras: eraOf(c.usage?.('machine') ?? brews, c.period, (b) => (isMachine(b.brewerType) ? b.dripper : null))
   };
 }

@@ -634,6 +634,12 @@ describe('brewing lab params', () => {
     expect(parse('grinder=a4z-femobook').grinder).toBe('a4z-femobook');
     expect(parse('grinder=virtuoso').grinder).toBeUndefined();
   });
+  it('gearBy=machine needs 2+ machines, and round-trips', () => {
+    const two = parseInsightsUrl(new URLSearchParams('tab=gear&gearBy=MACHINE'), [2026], [2026], () => false, 1, () => true, '2026-10-12', { ...LAB, machines: ['a', 'b'] });
+    expect(two.gearBy).toBe('machine');
+    expect(insightsParams(two).toString()).toBe('tab=gear&gearBy=machine');
+    expect(parse('gearBy=machine').gearBy).toBeUndefined(); // one machine: nothing to switch to
+  });
   it('machine, soupbrewer, basket: slugs from the data, case-insensitive, unknown dropped, page-wide', () => {
     for (const [k, v] of [['machine', 'harbor-twin'], ['soupbrewer', 'ladle'], ['basket', 'vst-18g']] as const) {
       const s = parse(`${k}=${v.toUpperCase()}`);

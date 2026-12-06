@@ -228,10 +228,25 @@ describe('espresso tools', () => {
   });
   it('no stats link for an espresso tool', () => {
     const cards = trophyCase([shot()], none, T);
-    const links = statsLinks(cards, { grinders: [] } as never);
-    expect(links['basket-vst-18g']).toBeUndefined();
-    expect(links['dripper-linea']).toBeDefined();
+    const links = statsLinks(cards, { grinders: [], machines: [{ slug: 'linea', name: 'Linea' }], soupbrewers: [], baskets: [] } as never);
+    expect(links['dripper-linea']).toBe('/stats?machine=linea');
+    expect(links['basket-vst-18g']).toBeUndefined(); // the lab has no such basket
     expect(gearPanel(cards)!.map((c) => c.kind)).toEqual(['dripper']);
+  });
+  it('stats links: a basket links by the lab slug; tamper and puck screen have none', () => {
+    const cards = trophyCase([shot()], none, T);
+    const lab = { grinders: [], machines: [{ slug: 'linea', name: 'Linea' }], soupbrewers: [], baskets: [{ slug: 'vst-18g', name: 'VST 18g' }] } as never;
+    const links = statsLinks(cards, lab);
+    expect(links['basket-vst-18g']).toBe('/stats?basket=vst-18g');
+    for (const c of cards.filter((c) => c.kind === 'tamper' || c.kind === 'puckscreen')) expect(links[c.key]).toBeUndefined();
+  });
+  it('stats links: a machine whose card slug collides with a dripper links by the lab slug, found by name', () => {
+    const cards = trophyCase([shot(), brew({ dripper: 'LINEA', brewerType: 'pourover', localDate: ago(2) })], none, T);
+    const machine = cards.find((c) => c.name === 'Linea')!;
+    expect(machine.key).toBe('dripper-linea-2'); // slugged together with the dripper LINEA here
+    const links = statsLinks(cards, { grinders: [], machines: [{ slug: 'linea', name: 'Linea' }], soupbrewers: [], baskets: [] } as never);
+    expect(links[machine.key]).toBe('/stats?machine=linea');
+    expect(links['dripper-linea']).toBe('/stats?brewer=LINEA');
   });
   it('archive: a method-listed tool lands under its guessed kind on the retired shelf; guessed clears with a saved kind', () => {
     const db = createDb(':memory:');

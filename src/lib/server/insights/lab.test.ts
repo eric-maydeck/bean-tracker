@@ -864,6 +864,17 @@ describe('gearTab', () => {
     expect(t.eras!.lines.map((l) => l.label)).toEqual(['V60']);
     expect(gearTab(many(30, 1, 92, 8, { dripper: 'V60' }), [], { period: P, ratings: 'all' }).grinderEras).toBeNull();
   });
+  it('eras: a machine\'s usage is its own chart, and the dripper chart drops machines and soup brewers', () => {
+    const months = ['2026-07-10', '2026-08-10', '2026-09-10'];
+    const r = months.flatMap((localDate) => [
+      ...many(20, 1, 92, 8, { dripper: 'V60', localDate }),
+      ...many(20, 1, 92, 8, { dripper: 'Harbor Twin', brewerType: 'espresso', localDate }),
+      ...many(20, 1, 92, 8, { dripper: 'Corvid Duo', brewerType: 'batch', localDate }),
+      ...many(20, 1, 92, 8, { dripper: 'Ladle', brewerType: 'soup', localDate })]);
+    const t = gearTab(r, [], { period: { start: null, end: '2026-09-30' }, ratings: 'all' });
+    expect(t.machineEras!.lines.map((l) => [l.label, l.values[0]]).sort()).toEqual([['Corvid Duo', 50], ['Harbor Twin', 50]]);
+    expect(t.eras!.lines.map((l) => l.label)).toEqual(['V60']);
+  });
   it('eras: usage brews replace the narrowed ones, so a usage chart can ignore its own filter', () => {
     const r = ['2026-07-10', '2026-08-10', '2026-09-10'].flatMap((localDate) => ['V60', 'Origami'].flatMap((dripper) => many(10, 1, 92, 8, { dripper, localDate })));
     const narrowed = r.filter((b) => b.dripper === 'V60');
