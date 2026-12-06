@@ -352,7 +352,6 @@ export function loadFacts(db: DatabaseSync, noCost = false): { brews: BrewFact[]
   return { brews, bags };
 }
 
-// Groups with at least one brew, most brews first; ties in filter, espresso, soup order.
 // A stored brew temperature in °C. 150-212 is read as °F (one decimal); anything else above 100, or ≤ 0, is null.
 // ponytail: interim rule until #270 adds an account unit setting.
 export function tempC(t: number | null): number | null {
@@ -361,6 +360,7 @@ export function tempC(t: number | null): number | null {
   return t > 100 ? null : t;
 }
 
+// Groups with at least one brew, most brews first; ties in filter, espresso, soup order.
 export function groupsOf(brews: readonly Pick<BrewFact, 'group'>[]): BrewGroup[] {
   const n: Record<BrewGroup, number> = { filter: 0, espresso: 0, soup: 0 };
   for (const b of brews) n[b.group]++;
