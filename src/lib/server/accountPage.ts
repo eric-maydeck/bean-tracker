@@ -7,6 +7,7 @@ import { hashPassword, requireOwner, verifyPassword } from './auth.ts';
 import { attemptLogin, resolveClientIp } from './loginRateLimit.ts';
 import { deleteSessions, isRecentSignIn } from './sessions.ts';
 import { updateAccount } from './accounts.ts';
+import { clearTrustedDevices } from './mfa.ts';
 
 /** The guard every account subpage's load runs: signed out goes to sign-in (and back), another account's page is a 403. */
 export function requireAccountPage(locals: App.Locals, url: URL) {
@@ -53,6 +54,7 @@ export async function setPasswordAction({ request, locals, getClientAddress }: R
   const db = getSharedDb();
   updateAccount(db, a.id, { passwordHash: hashPassword(password) });
   deleteSessions(db, 'account_id = ? AND id IS NOT ?', [a.id, locals.sessionId ?? -1], 'signed_out');
+  clearTrustedDevices(db, a.id);
   db.prepare(`UPDATE sessions SET needs_password_change = 0 WHERE id = ?`).run(locals.sessionId);
   locals.needsPasswordChange = false;
   return { secDone: 'Password saved' };
