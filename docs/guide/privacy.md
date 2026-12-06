@@ -19,7 +19,7 @@ Our hosting provider may also set its own security cookies, to block bots and at
 
 ## Browser storage
 
-Your browser keeps a few preferences on your device: the theme, and the view, sort and filter you last picked on Coffees, Stats, Water, Subscriptions and On Deck. They never leave your device.
+Your browser keeps a few preferences on your device: the theme, the view, sort and filter you last picked on Coffees, Stats, Water, Subscriptions and On Deck, your Pick for me rules, profiles and today's picks, and a "don't ask again" choice on Account settings. They never leave your device.
 
 ## Your account
 
