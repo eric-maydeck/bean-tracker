@@ -1,11 +1,11 @@
 import { R } from '#lib/paths.ts';
 import { usd } from '#lib/money.ts';
-import { MON, brewerListLabel, type BrewFilters, type Ratings, type Theme } from '#lib/insightsUrl.ts';
+import { GROUP_LABEL, MON, brewerListLabel, type BrewFilters, type Ratings, type Theme } from '#lib/insightsUrl.ts';
 import { likeGap as gapText } from '#lib/components/deltaColor.ts'; // like gaps read the same as on Leaderboards ("−0.1")
 import { formatGrams } from '#lib/grams.ts';
 import { formatDays } from '#lib/hours.ts';
 import type { WhatIf } from '#lib/insightsWhatIf.ts';
-import { grindValue, restDays, type BagFact, type BrewFact } from './facts';
+import { grindValue, groupsOf, restDays, type BagFact, type BrewFact } from './facts';
 import { bagSizes, countsForRating, fullBags } from './ratings';
 import { SETTLE_WINDOW, settleWithin } from './dialed';
 import { bagWeight, brewZ, demeaned, effN, mean, wmean, weightedMedian, MIN_BAGS, MIN_BREWS, partialR, pearson, rBand, restZ, sd, spearman, solidBar, strengthOf, type Strength } from './stats';
@@ -858,34 +858,40 @@ const backlogWaitMyth: Generator = (c) => {
 
 // |r| of each brew variable vs demeaned rating (grind as its rank within one grinder); one card when all ≤ 0.1.
 const variablesMyth: Generator = (c) => {
-  const rows = demeaned(counted(c));
-  const rs: { name: string; r: number; n: number }[] = [];
-  const add = (name: string, pts: number[][]) => {
-    const r = pts.length >= MIN_BREWS ? pearson(pts.map((p) => p[0]), pts.map((p) => p[1])) : null;
-    if (r !== null) rs.push({ name, r, n: pts.length });
-  };
-  const VARS: [string, (b: BrewFact) => number | null][] = [
-    ['ratio', (b) => b.ratio], ['dose', (b) => (b.dose && b.dose > 0 ? b.dose : null)], ['bloom', (b) => b.bloomSeconds], ['time', (b) => b.brewTimeSeconds]
-  ];
-  for (const [name, f] of VARS) add(name, rows.flatMap((r) => { const v = f(r); return v === null ? [] : [[v, r.dm]]; }));
-  for (const [grinder, g] of groupBy(rows.filter((r) => grindValue(r.grind) !== null), (r) => r.grinder)) {
-    const pos = (s: string) => grindValue(s)!;
-    const settings = [...new Set(g.map((r) => r.grind!))].sort((a, b) => pos(a) - pos(b));
-    add(`${grinder} grind`, g.map((r) => [settings.indexOf(r.grind!), r.dm]));
+  const all = demeaned(counted(c));
+  // Each brew group (filter, espresso, soup) is tested on its own; the first one that qualifies (most brews first) is the card.
+  const groups = groupsOf(all);
+  for (const group of groups) {
+    const rows = all.filter((r) => r.group === group);
+    const rs: { name: string; r: number; n: number }[] = [];
+    const add = (name: string, pts: number[][]) => {
+      const r = pts.length >= MIN_BREWS ? pearson(pts.map((p) => p[0]), pts.map((p) => p[1])) : null;
+      if (r !== null) rs.push({ name, r, n: pts.length });
+    };
+    const VARS: [string, (b: BrewFact) => number | null][] = [
+      ['ratio', (b) => b.ratio], ['dose', (b) => (b.dose && b.dose > 0 ? b.dose : null)], ['bloom', (b) => b.bloomSeconds], ['time', (b) => b.brewTimeSeconds]
+    ];
+    for (const [name, f] of VARS) add(name, rows.flatMap((r) => { const v = f(r); return v === null ? [] : [[v, r.dm]]; }));
+    for (const [grinder, g] of groupBy(rows.filter((r) => grindValue(r.grind) !== null), (r) => r.grinder)) {
+      const pos = (s: string) => grindValue(s)!;
+      const settings = [...new Set(g.map((r) => r.grind!))].sort((a, b) => pos(a) - pos(b));
+      add(`${grinder} grind`, g.map((r) => [settings.indexOf(r.grind!), r.dm]));
+    }
+    if (rs.length < 2) continue;
+    const max = Math.max(...rs.map((x) => Math.abs(x.r)));
+    // Rounds to 0.00: the variables barely vary at all, so "|r| ≤ 0.00" would say nothing.
+    if (max > 0.1 || max < 0.005) continue;
+    const names = rs.map((x) => x.name);
+    names[0] = names[0][0].toUpperCase() + names[0].slice(1);
+    return myth({
+      key: 'variablesMyth', theme: 'dialin', headline: `Your ${groups.length > 1 ? `${GROUP_LABEL[group].toLowerCase()} ` : ''}brew variables barely move the rating`, value: 'No link',
+      headPoints: [['Strongest link', `|r| ≤ ${max.toFixed(2)} ± ${num(rBand(Math.min(...rs.map((x) => x.n))))}`]],
+      body: `Within a bag, ${list(names.map((n) => (/^[A-Z][a-z]/.test(n) ? n[0].toLowerCase() + n.slice(1) : n)))} barely change the rating.`,
+      sample: `${rows.length} brews`, href: `${LB}&open=grinder`,
+      ...bars(rs.map((x, i) => ({ label: names[i], value: x.r })), true, true)
+    });
   }
-  if (rs.length < 2) return null;
-  const max = Math.max(...rs.map((x) => Math.abs(x.r)));
-  // Rounds to 0.00: the variables barely vary at all, so "|r| ≤ 0.00" would say nothing.
-  if (max > 0.1 || max < 0.005) return null;
-  const names = rs.map((x) => x.name);
-  names[0] = names[0][0].toUpperCase() + names[0].slice(1);
-  return myth({
-    key: 'variablesMyth', theme: 'dialin', headline: 'Your brew variables barely move the rating', value: 'No link',
-    headPoints: [['Strongest link', `|r| ≤ ${max.toFixed(2)} ± ${num(rBand(Math.min(...rs.map((x) => x.n))))}`]],
-    body: `Within a bag, ${list(names.map((n) => (/^[A-Z][a-z]/.test(n) ? n[0].toLowerCase() + n.slice(1) : n)))} barely change the rating.`,
-    sample: `${rows.length} brews`, href: `${LB}&open=grinder`,
-    ...bars(rs.map((x, i) => ({ label: names[i], value: x.r })), true, true)
-  });
+  return null;
 };
 
 // Rating SD of the first vs last full month with 30+ rated brews (every rated brew: ignores the Current/All

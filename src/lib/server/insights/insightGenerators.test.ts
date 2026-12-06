@@ -701,6 +701,13 @@ describe('brew variables myth', () => {
   it('no card when every |r| rounds to 0.00', () => expect(gen('variablesMyth', mk(10, undefined, [7.9, 8.1, 8.1, 7.9]))).toBeNull());
   it('a variable that matters: no myth', () => expect(gen('variablesMyth', mk(10, [15, 17, 17, 15]))).toBeNull());
   it('null under 30 brews', () => expect(gen('variablesMyth', mk(7))).toBeNull());
+  it('per brew group: the first group that qualifies names itself; one group keeps today\'s headline', () => {
+    const shots = (...a: Parameters<typeof mk>) => mk(...a).map((b) => ({ ...b, coffeeId: b.coffeeId! + 100, group: 'espresso' as const }));
+    expect(gen('variablesMyth', mk(10))!.headline).toBe('Your brew variables barely move the rating');
+    expect(gen('variablesMyth', [...mk(10), ...shots(10, [15, 17, 17, 15])])!.headline).toBe('Your filter brew variables barely move the rating');
+    expect(gen('variablesMyth', [...mk(10, [15, 17, 17, 15]), ...shots(10)])!.headline).toBe('Your espresso brew variables barely move the rating');
+    expect(gen('variablesMyth', [...mk(10, [15, 17, 17, 15]), ...shots(10, [15, 17, 17, 15])])).toBeNull();
+  });
 });
 
 describe('calibration', () => {

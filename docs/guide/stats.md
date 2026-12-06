@@ -42,6 +42,10 @@ Stats names your brewers by their brew type: **Dripper**, **Machine** or **Brewe
 
 When you brew two or more types (pour-over, espresso, soup and so on), **Filters** offers **Brew type**. Pick one and every tab with brew filters narrows to those brews, like the other brew filters. It replaces the type buttons Records used to have. Links to a brewer now say `brewer=`; older `dripper=` links still work.
 
+## Brew groups
+
+When your brews include more than one of filter, espresso and soup, the figures about the recipe (dose, ratio, brew time, temperature, grind) are shown for each group instead of mixed together, so a 1:2 shot isn't compared with a 1:16 pour-over. Espresso and soup ranges follow your own shots rather than fixed steps. On Sweet spots, each of those cards has a **Brew group** switch.
+
 ## Recaps
 
 [Recaps](/stats?tab=recaps) lists a tile for each year with brews. Open one for a story-style summary of that year. The current year's recap is visible once you sign in.
