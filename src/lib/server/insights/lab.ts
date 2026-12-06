@@ -350,6 +350,7 @@ export function groupsFor(rows: readonly BrewFact[], f: LabFilters): Group[] {
 export type SpotVar = 'temp' | 'water' | 'dripper' | 'filter' | 'ratio' | 'dose' | 'grind' | 'bloom' | 'rest';
 const SPOT_NAMES: Record<SpotVar, string> = { temp: 'Temp', water: 'Water', dripper: 'Dripper', filter: 'Filter', ratio: 'Ratio', dose: 'Dose', grind: 'Grind', bloom: 'Bloom', rest: 'Rest' };
 const SPOT_VARS: Record<SpotVar, LabVar[]> = { temp: ['tempExact', 'temp'], water: ['water'], dripper: ['dripper'], filter: ['filter'], ratio: ['ratio'], dose: ['dose'], grind: ['grind'], bloom: ['bloom'], rest: ['rest'] };
+const GROUP_SPOT_KEYS: SpotVar[] = ['temp', 'ratio', 'dose', 'grind']; // the cards split per brew group
 export interface SweetSpotsTab {
   matching: { bags: number; brews: number };
   // `groups`: with 2+ brew groups among the rated brews, the temp, ratio, dose and grind cards' spot per group (null: the group has no
@@ -395,8 +396,9 @@ export function sweetSpotsTab(brews: readonly BrewFact[], bags: readonly BagFact
     ? byGroup(slice, (rows, group) => ({ rows, edges: groupEdges(rows, group), coffees: groupsFor(ratedIn(c.all.filter((b) => b.group === group), c.period, c.ratings), c.filters) }))
     : null;
   const cards = (Object.keys(SPOT_VARS) as SpotVar[]).flatMap((key): SweetSpotsTab['cards'] => {
-    if (perGroup && ['temp', 'ratio', 'dose', 'grind'].includes(key)) {
-      const gs = perGroup.map(({ group, result: r }) => ({ group, spot: spotOf(r.rows, r.coffees, key, r.edges) }));
+    if (perGroup && GROUP_SPOT_KEYS.includes(key)) {
+      // A variable that collapsed to one band (every shot at 1:2.0) has nothing to compare: no spot.
+      const gs = perGroup.map(({ group, result: r }) => ({ group, spot: key in r.edges && !r.edges[key as keyof GroupEdges]!.length ? null : spotOf(r.rows, r.coffees, key, r.edges) }));
       const first = gs.find((g) => g.spot);
       return first ? [{ key, name: SPOT_NAMES[key], spot: gs[0].spot ?? first.spot!, groups: gs }] : [];
     }

@@ -390,9 +390,7 @@
   }
   /* A short setting ("V60") in a tightened card is a text tip: pad its tap target out to 44px wide (rule 4). */
   .spot-card > .hl-value :global(.text-tip) {
-    display: inline-block;
     padding-inline: 4px;
-    min-width: 44px;
   }
   /* Floors keep the setting the largest text in a narrow phone card (a row of 3 at 360px). */
   .spot-card > .hl-value {
