@@ -178,7 +178,7 @@ export function pickNumber(p: URLSearchParams, name: string, min: number, max: n
 // What if inputs: [min, max] for the URL parser and the inputs.
 export const WHATIF_LIMITS = { drinkers: [1, 20], gpp: [1, 500], inflow: [0, 10000], bpd: [0.5, 20], dose: [5, 40] } as const;
 
-export const BOARDS = ['roasters', 'coffees', 'origins', 'varieties', 'producers', 'process', 'roast', 'water', 'dripper', 'filter', 'grinder', 'caffeine'] as const;
+export const BOARDS = ['roasters', 'coffees', 'origins', 'varieties', 'producers', 'process', 'roast', 'water', 'dripper', 'filter', 'grinder', 'machine', 'soupbrewer', 'basket', 'caffeine'] as const;
 export type Board = (typeof BOARDS)[number];
 // Lowest first: the descending rows reversed, one-bag groups dropped (a lone bag is noise at the bottom) except
 // on Coffees, where each row is one bag.
@@ -192,7 +192,7 @@ export const LIKE_BOARDS: readonly Board[] = ['coffees', 'roasters'];
 // The small boards' List · Over time switch: views=roast-time,water-time-wide (absent = List; `wide`: the Over time card
 // expanded to the band's full row). Caffeine is not one: its card is always Over time (a fixed-height chart), so
 // views=caffeine-time[-wide] is ignored.
-export const VIEW_BOARDS = ['process', 'roast', 'water', 'dripper', 'filter', 'grinder'] as const satisfies readonly Board[];
+export const VIEW_BOARDS = ['process', 'roast', 'water', 'dripper', 'filter', 'grinder', 'machine', 'soupbrewer', 'basket'] as const satisfies readonly Board[];
 export type ViewBoard = (typeof VIEW_BOARDS)[number];
 export type BoardView = 'time' | 'wide';
 export type BoardViews = Partial<Record<ViewBoard, BoardView>>;
@@ -631,7 +631,7 @@ export const resetInsights = (s: InsightsUrlState): InsightsUrlState =>
 // A board's rows, plural (the singular drops the s).
 export const BOARD_NOUN: Record<Board, string> = {
   roasters: 'roasters', coffees: 'coffees', origins: 'origins', varieties: 'varieties', producers: 'producers', process: 'process groups', roast: 'roast levels',
-  water: 'waters', dripper: 'drippers', filter: 'filters', grinder: 'grinders', caffeine: 'caffeine kinds'
+  water: 'waters', dripper: 'drippers', filter: 'filters', grinder: 'grinders', machine: 'machines', soupbrewer: 'soup brewers', basket: 'baskets', caffeine: 'caffeine kinds'
 };
 // A board's rows noun; the dripper board follows the account's brewer word (Dripper / Machine / Brewer).
 export const boardNoun = (b: Board, brewer: string): string => (b === 'dripper' ? `${brewer.toLowerCase()}s` : BOARD_NOUN[b]);

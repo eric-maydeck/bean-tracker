@@ -6,11 +6,13 @@
   import { boardTitle } from './chartLink';
 
   type Rows = NonNullable<PageData['boards']>;
-  const BANDS: Board[][] = [['roasters', 'coffees'], ['origins'], ['varieties', 'producers'], ['process', 'roast', 'water', 'dripper', 'filter', 'grinder', 'caffeine']];
-  export function jumpLinks(boards: Rows, cut: Board[], rank: Rank, brewer: string): JumpLink[] {
+  const BANDS: Board[][] = [['roasters', 'coffees'], ['origins'], ['varieties', 'producers'], ['process', 'roast', 'water', 'dripper', 'filter', 'grinder', 'machine', 'soupbrewer', 'basket', 'caffeine']];
+  // Machine, Soup brewer and Basket show only for a person who has them (data.gearBoards).
+  const shown = (b: Board, gearBoards: Board[]) => !(['machine', 'soupbrewer', 'basket'] as Board[]).includes(b) || gearBoards.includes(b);
+  export function jumpLinks(boards: Rows, cut: Board[], rank: Rank, brewer: string, gearBoards: Board[]): JumpLink[] {
     // A whole tab with nothing to rank is one empty panel: no chips.
     if (!cut.length && BANDS.flat().every((b) => !boards[b].length)) return [];
-    return BANDS.flat().filter((b) => (rank !== 'like' || LIKE_BOARDS.includes(b)) && (b !== 'caffeine' || boards.caffeine.length)).map((b) => [`leaderboard-${b}`, boardTitle(b, brewer)] as const);
+    return BANDS.flat().filter((b) => (rank !== 'like' || LIKE_BOARDS.includes(b)) && shown(b, gearBoards) && (b !== 'caffeine' || boards.caffeine.length)).map((b) => [`leaderboard-${b}`, boardTitle(b, brewer)] as const);
   }
 </script>
 
@@ -44,11 +46,11 @@
   import { deltaColor, deltaInk, likeGap } from '#lib/components/deltaColor.ts';
 
   let {
-    boards, coverage, wholeKeys, cut, small, rank, avg, open, low, views, series, comparing, perPerson, placeTip, choose, link, part
+    boards, gearBoards, coverage, wholeKeys, cut, small, rank, avg, open, low, views, series, comparing, perPerson, placeTip, choose, link, part
   }: {
     part?: 'bar'; // 'bar': only the Rank by / Score controls (rendered inside the sticky bar), else the boards
     // avg: the URL's Score; undefined = each board's default (boardAvg).
-    boards: Rows; coverage: PageData['boardCoverage'] & {}; wholeKeys: BrewFilterKey[]; cut: Board[]; small: Partial<Record<Board, number>>; rank: Rank; avg: Avg | undefined; open: Board[]; low: Board[]; comparing: boolean; perPerson: boolean;
+    boards: Rows; gearBoards: Board[]; coverage: PageData['boardCoverage'] & {}; wholeKeys: BrewFilterKey[]; cut: Board[]; small: Partial<Record<Board, number>>; rank: Rank; avg: Avg | undefined; open: Board[]; low: Board[]; comparing: boolean; perPerson: boolean;
     placeTip: (e: ToggleEvent) => void; choose: (c: InsightsUrlState) => void;
     // views: the small boards' Over time pick, `wide` when expanded (URL; absent = List); series: Over time's lines (server,
     // only boards on it).
@@ -384,7 +386,7 @@
 {:else}
   <!-- Under like only coffees and roasters rank; the rest are left out, with one line saying so (no empty cards). -->
   {#each BANDS as full, i (i)}
-    {@const band = full.filter((b) => (rank !== 'like' || LIKE_BOARDS.includes(b)) && (b !== 'caffeine' || boards.caffeine.length))}
+    {@const band = full.filter((b) => (rank !== 'like' || LIKE_BOARDS.includes(b)) && shown(b, gearBoards) && (b !== 'caffeine' || boards.caffeine.length))}
     {#if band.length}
       <div class="board-band band-{band.length}" class:has-like={rank !== 'like' && band.some((b) => boards[b].some((r) => r.like))} class:has-foot={footed(band)}>
         {#each band as b (b)}{@render board(b)}{/each}
@@ -451,7 +453,10 @@
   @media (min-width: 641px) {
     .band-2,
     .band-6,
-    .band-7 {
+    .band-7,
+    .band-8,
+    .band-9,
+    .band-10 {
       --cols: 2;
     }
   }
@@ -460,8 +465,15 @@
      or 1-up can't fit either (see the stacking rules at .board-head). */
   @container insights (min-width: 996px) {
     .band-6,
-    .band-7 {
+    .band-7,
+    .band-8,
+    .band-9,
+    .band-10 {
       --cols: 3;
+    }
+    /* Ten boards (the gear boards all present) leave a lone last card when 3-up. */
+    .band-10 > .board:last-child {
+      grid-column: 1 / -1;
     }
   }
   .board {

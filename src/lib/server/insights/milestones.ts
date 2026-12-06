@@ -153,7 +153,7 @@ const FIRSTS: [dim: string, title: (v: string, b: BrewFact) => string, key: (b: 
   ['origin', (v) => `First brew from origin: ${v}`, BREW_KEY.origins],
   ['process', (v) => `First ${v} coffee`, (b) => (b.processGroup === 'Other / Unknown' ? null : b.processGroup)],
   ['roast', (v) => `First ${v}${/roast/i.test(v) ? '' : ' roast'}`, BREW_KEY.roast],
-  ['dripper', (v, b) => `First brew with ${brewerKindLabel(b.brewerType).toLowerCase()}: ${v}`, BREW_KEY.dripper],
+  ['dripper', (v, b) => `First brew with ${brewerKindLabel(b.brewerType).toLowerCase()}: ${v}`, (b) => b.dripper],
   ['filter', (v) => `First brew with filter: ${v}`, BREW_KEY.filter],
   ['grinder', (v) => `First brew with grinder: ${v}`, BREW_KEY.grinder],
   ['water', (v) => `First brew with water: ${v}`, BREW_KEY.water]
@@ -222,7 +222,7 @@ export function bestEvents(brews: readonly BrewFact[], bags: readonly BagFact[],
 
 // Dripper, filter and water mileage (no dripper+filter combos: they repeat the dripper's).
 const GEAR: [dim: string, key: (b: BrewFact) => string | null, verb: string][] = [
-  ['dripper', BREW_KEY.dripper, 'on'], ['filter', BREW_KEY.filter, 'with'], ['water', BREW_KEY.water, 'with']
+  ['dripper', (b) => b.dripper, 'on'], ['filter', BREW_KEY.filter, 'with'], ['water', BREW_KEY.water, 'with']
 ];
 export function gearEvents(brews: readonly BrewFact[], bags: readonly BagFact[] = []): MilestoneEvent[] {
   const sorted = byTime(brews), link = brewLinker(bags);

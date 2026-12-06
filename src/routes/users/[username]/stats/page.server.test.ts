@@ -336,7 +336,7 @@ describe('/stats load', () => {
     expect(run().boards).toBeNull();
     const d = run('?tab=leaderboards&rank=grams');
     expect(d.explicit).toMatchObject({ tab: 'leaderboards', rank: 'grams' });
-    expect(Object.keys(d.boards)).toHaveLength(12);
+    expect(Object.keys(d.boards)).toHaveLength(15);
     expect(d.boards.roasters).toEqual([expect.objectContaining({ label: 'R', value: 15, bags: 1, brews: 1 })]);
   });
 
@@ -950,6 +950,12 @@ describe('brew filters', () => {
       getDb().prepare(`UPDATE beanconqueror_methods SET name = 'Espresso - Basket' WHERE id = 'bw2'`).run();
       const to = (q: string) => { try { run(q); } catch (e) { return e as { status: number; location: string }; } };
       expect(to('?brewer=Espresso')).toMatchObject({ status: 307, location: '/users/tester/stats?machine=espresso' });
+    });
+    it('gearBoards: only the gear boards the person has brews for', () => {
+      seed([['2020-05-01', 15]]);
+      expect(run('?tab=leaderboards&range=all').gearBoards).toEqual([]);
+      seedTypes();
+      expect(run('?tab=leaderboards&range=all').gearBoards).toEqual(['machine']);
     });
     it('type= narrows the whole tab; options need two types', () => {
       seedTypes();

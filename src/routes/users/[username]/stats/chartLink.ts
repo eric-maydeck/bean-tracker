@@ -26,7 +26,7 @@ export const useChartLink = (): HeadingLink => useHeadingLink()!; // /stats alwa
 
 export const BOARD_TITLE: Record<Board, string> = {
   roasters: 'Roasters', coffees: 'Coffees', origins: 'Origins', varieties: 'Varieties', producers: 'Producers', process: 'Process group', roast: 'Roast level',
-  water: 'Water', dripper: 'Dripper', filter: 'Filter', grinder: 'Grinder', caffeine: 'Caffeinated vs. decaf'
+  water: 'Water', dripper: 'Dripper', filter: 'Filter', grinder: 'Grinder', machine: 'Machine', soupbrewer: 'Soup brewer', basket: 'Basket', caffeine: 'Caffeinated vs. decaf'
 };
 // A board's title; the dripper board follows the account's brewer word.
 export const boardTitle = (b: Board, brewer = 'Dripper'): string => (b === 'dripper' ? brewer : BOARD_TITLE[b]);

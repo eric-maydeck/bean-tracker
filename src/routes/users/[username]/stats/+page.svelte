@@ -590,7 +590,7 @@
   );
   // The Jump to chips: each tab's own jumpLinks, in the tab's own branch order (the overview is the fallthrough).
   const jump = $derived.by((): JumpLink[] => {
-    if (data.boards) return boardsLinks(data.boards, data.boardsCut, s.rank, data.brewer.label);
+    if (data.boards) return boardsLinks(data.boards, data.boardsCut, s.rank, data.brewer.label, data.gearBoards);
     if (s.tab === 'habits' && data.habits) return habitsLinks(data.habits);
     if (s.tab === 'consumption' && data.consumptionTab) return consumptionLinks(data.consumptionTab, s.trend);
     if (s.tab === 'sweetspots' && data.sweetSpots && data.lab) return [];
@@ -922,6 +922,7 @@
   <Leaderboards
     {part}
     boards={data.boards}
+    gearBoards={data.gearBoards}
     coverage={data.boardCoverage!}
     cut={data.boardsCut}
     small={data.boardsSmall}

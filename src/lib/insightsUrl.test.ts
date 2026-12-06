@@ -344,7 +344,7 @@ describe('leaderboards params', () => {
   it('defaults: overview, rating, nothing open', () =>
     expect(withDefaults({})).toMatchObject({ tab: 'overview', rank: 'rating', open: undefined }));
   it('spend and $/g apply to bag boards only', () =>
-    expect(BOARDS.filter((b) => !BAG_BOARDS.includes(b))).toEqual(['water', 'dripper', 'filter', 'grinder']));
+    expect(BOARDS.filter((b) => !BAG_BOARDS.includes(b))).toEqual(['water', 'dripper', 'filter', 'grinder', 'machine', 'soupbrewer', 'basket']));
 });
 
 describe('habits and consumption params', () => {
@@ -506,6 +506,7 @@ describe('highlights params', () => {
       .toEqual({ roast: 'wide', water: 'time' });
     // Caffeine is always Over time: its views entry is ignored.
     expect(parse('views=caffeine-time').views).toBeUndefined();
+    expect(parse('views=machine-time,basket-time-wide,soupbrewer-time').views).toEqual({ machine: 'time', basket: 'wide', soupbrewer: 'time' });
     expect(parse('open=caffeine').open).toBeUndefined(); // no Show all on the Caffeine card
     expect(parse('low=caffeine,water').low).toEqual(['water']);
     expect(parse('views=caffeine-time-wide,water-time').views).toEqual({ water: 'time' });
