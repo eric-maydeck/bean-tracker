@@ -9377,6 +9377,13 @@ export const STATES: State[] = [
       // Nothing clips: every line and its children fit their own width (a wide line wraps its change instead).
       const clipped = await page.evaluate(() => [...document.querySelectorAll('.group-line, .group-line .insights-delta')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent));
       expect(clipped, 'group lines are not clipped').toEqual([]);
+      expect(await page.locator('.group-line .insights-delta').count(), 'compare=1 renders changes').toBeGreaterThan(0);
+      // Every tile's lines end above its caption, whatever they wrap to.
+      const spill = await page.evaluate(() => [...document.querySelectorAll('.group-lines')].filter((g) => {
+        const cap = g.parentElement!.querySelector('.stat-caption')!.getBoundingClientRect().top;
+        return g.scrollHeight > g.clientHeight + 1 || g.lastElementChild!.getBoundingClientRect().bottom > cap;
+      }).map((g) => g.parentElement!.id));
+      expect(spill, 'group lines stay above the caption').toEqual([]);
     } },
   { name: 'insights-habits-anchor', path: () => u('/stats?tab=habits#habits-current-streak'),
     act: async (page) => {

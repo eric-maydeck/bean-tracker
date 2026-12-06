@@ -1531,7 +1531,7 @@
     justify-content: center;
     gap: 1cqw;
     text-align: center;
-    font-size: max(0.6rem, 8.5cqw);
+    font-size: max(0.55rem, 6.5cqw); /* three lines that each wrap their change still end above the caption */
     font-weight: 600;
     line-height: 1.15;
   }
