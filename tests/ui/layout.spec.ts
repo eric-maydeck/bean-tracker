@@ -2,6 +2,10 @@ import { expect, request, type Browser, type Page, type Locator, type Route, typ
 import { test, u } from './fixtures';
 import { gotoReady, reloadReady } from './ready';
 import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { DatabaseSync } from 'node:sqlite';
+import { uiSharedDbPath } from './totp';
+import { waitReady } from './ready';
 import { truncate, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { stringify } from 'devalue';
@@ -15162,3 +15166,153 @@ for (const [label, w, h] of [['desktop', 1280, 800], ['phone', 480, 909]] as con
     });
   }
 }
+
+// "Copy to my account" (#231): a second signed-in account on tester's public pages. The copies save into that account, never
+// into tester's; each project, attempt and kind gets its own, so workers never share one.
+const VISITOR_HASH = execFileSync('node', ['scripts/hash-password.ts', 'Quiet-Heron-Pours-7']).toString().trim();
+async function signInAsVisitor(page: Page, who: string, info: TestInfo) {
+  const name = `cp-${who}-${info.project.name.replace(/\W/g, '')}${info.retry}`.toLowerCase();
+  const shared = new DatabaseSync(uiSharedDbPath('main'), { timeout: 5000 });
+  try {
+    shared.prepare(`INSERT OR IGNORE INTO accounts (username, role, password_hash, created_at) VALUES (?, 'user', ?, ?)`).run(name, VISITOR_HASH, Date.now());
+  } finally {
+    shared.close();
+  }
+  await page.goto('/login?method=password');
+  await waitReady(page);
+  await page.locator('#username').fill(name);
+  await page.locator('#password').fill('Quiet-Heron-Pours-7');
+  await page.locator('#password').press('Enter');
+  await page.waitForURL(`**/users/${name}/coffees`);
+  return name;
+}
+const popup = (page: Page) => page.locator('.added-toast');
+// The dialog sits fully on screen at this width and its buttons are 44px tall.
+async function expectDialogFits(page: Page) {
+  const box = (await page.locator('dialog.copy-dialog').boundingBox())!;
+  const vp = page.viewportSize()!;
+  expect(box.x, 'dialog inside left edge').toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width, 'dialog inside right edge').toBeLessThanOrEqual(vp.width);
+  expect(box.y + box.height, 'dialog inside bottom edge').toBeLessThanOrEqual(vp.height);
+  for (const b of await page.locator('dialog.copy-dialog .button').all()) expect((await b.boundingBox())!.height, 'dialog button height').toBeGreaterThanOrEqual(44);
+}
+const openPickRules = async (page: Page) => {
+  await page.getByRole('button', { name: 'Rules', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Rules' })).toBeVisible();
+};
+
+test.describe('copy to my account', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test('copy-coffee-button', { tag: ['@coffees'] }, async ({ page }, info) => {
+    await signInAsVisitor(page, 'view', info);
+    await gotoReady(page, u(`/coffees/${seed().slugs.long}`));
+    await expect(page.getByRole('button', { name: 'Copy to my account' })).toBeVisible();
+    await checkLayout(page);
+  });
+  test('copy-recipe-button', { tag: ['@recipes'] }, async ({ page }, info) => {
+    await signInAsVisitor(page, 'view', info);
+    await gotoReady(page, u('/recipes'));
+    await expect(page.getByRole('button', { name: 'Copy to my account' }).first()).toBeVisible();
+    await checkLayout(page);
+    const slug = (await page.locator('a.recipe-link').first().getAttribute('href'))!.split('/').pop();
+    await gotoReady(page, u(`/recipes/${slug}`));
+    await expect(page.getByRole('button', { name: 'Copy to my account' }).first()).toBeVisible();
+    await checkLayout(page);
+  });
+  test('copy-pick-button', { tag: ['@pick'] }, async ({ page }, info) => {
+    await signInAsVisitor(page, 'view', info);
+    await gotoReady(page, u('/pick'));
+    await openPickRules(page);
+    await expect(page.getByRole('button', { name: 'Copy to my account' })).toBeVisible();
+    await checkLayout(page);
+  });
+  // Signed out, and the account itself (tester, the project's own sign-in): no copy buttons anywhere.
+  test('copy-hidden', { tag: ['@coffees'] }, async ({ page, browser }, info) => {
+    const none = async (p: Page) => {
+      await gotoReady(p, u(`/coffees/${seed().slugs.long}`));
+      await expect(p.getByRole('button', { name: 'Copy to my account' })).toHaveCount(0);
+      await gotoReady(p, u('/recipes'));
+      await expect(p.getByRole('button', { name: 'Copy to my account' })).toHaveCount(0);
+      await gotoReady(p, u('/pick'));
+      await openPickRules(p);
+      await expect(p.getByRole('button', { name: 'Copy to my account' })).toHaveCount(0);
+    };
+    await none(page);
+    const { viewport, deviceScaleFactor, hasTouch, baseURL } = info.project.use;
+    const ctx = await browser.newContext({ viewport, deviceScaleFactor, hasTouch, baseURL, storageState: '.ui-test/admin.json' });
+    await none(await ctx.newPage());
+    await ctx.close();
+  });
+
+  test('copy-coffee-flow', { tag: ['@coffees', '@two'] }, async ({ page }, info) => {
+    await signInAsVisitor(page, 'coffee', info);
+    await gotoReady(page, u(`/coffees/${seed().slugs.long}`));
+    const add = page.getByRole('button', { name: 'Copy to my account' });
+    await add.click();
+    await expect(popup(page)).toContainText('Copied to your backlog');
+    await expect(popup(page).getByRole('button', { name: 'Close' })).toBeVisible();
+    await expect(popup(page).getByRole('button', { name: 'Undo' })).toHaveCount(0);
+    await checkLayout(page);
+    await add.click();
+    const dlg = page.locator('dialog.copy-dialog');
+    await expect(dlg).toContainText('You already have this coffee: in your backlog');
+    await expectDialogFits(page);
+    await checkLayout(page);
+    await dlg.getByRole('button', { name: 'Copy anyway' }).click();
+    await expect(dlg).toHaveCount(0);
+    await expect(popup(page)).toContainText('Copied to your backlog');
+    await popup(page).getByRole('link', { name: 'Open' }).click();
+    await page.waitForURL(/\/users\/cp-coffee-[a-z0-9]+\/coffees\/[a-z0-9-]+$/);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  });
+  test('copy-recipe-flow', { tag: ['@recipes', '@two'] }, async ({ page }, info) => {
+    await signInAsVisitor(page, 'recipe', info);
+    await gotoReady(page, u('/recipes'));
+    const copy = page.getByRole('button', { name: 'Copy to my account' }).first();
+    await copy.click();
+    await expect(popup(page)).toContainText('Copied to your recipes');
+    await expect(popup(page).getByRole('link', { name: 'Open' })).toHaveAttribute('href', /^\/users\/cp-recipe-[a-z0-9]+\/recipes\/[a-z0-9-]+$/);
+    await copy.click();
+    const dlg = page.locator('dialog.copy-dialog');
+    await expect(dlg).toContainText('You already have a recipe named');
+    const name = dlg.getByLabel('Copy it as');
+    await expect(name, 'opening does not focus the name field').not.toBeFocused();
+    await expect(name).toHaveValue(/\(from tester\)$/);
+    await expectDialogFits(page);
+    await checkLayout(page);
+    await page.keyboard.press('Escape'); // closes without saving: no new toast
+    await expect(dlg).toHaveCount(0);
+    await expect(popup(page)).toHaveCount(1);
+    await copy.click();
+    await expect(name).toBeVisible();
+    await name.fill('My own copy');
+    await dlg.getByRole('button', { name: 'Copy', exact: true }).click();
+    await expect(dlg).toHaveCount(0);
+    await expect(popup(page)).toContainText('Copied to your recipes');
+    const open = popup(page).getByRole('link', { name: 'Open' });
+    const href = (await open.getAttribute('href'))!;
+    await open.click(); // client-side from tester's recipes to the visitor's: the new recipe's heading is in view, with fresh data
+    await page.waitForURL('**' + href);
+    const heading = page.locator('h3').filter({ hasText: 'My own copy' });
+    await expect(heading).toBeInViewport();
+  });
+  test('copy-pick-flow', { tag: ['@pick', '@two'] }, async ({ page }, info) => {
+    await signInAsVisitor(page, 'pick', info);
+    await gotoReady(page, u('/pick'));
+    await openPickRules(page);
+    await page.getByRole('button', { name: 'Copy to my account' }).click();
+    const dlg = page.locator('dialog.copy-dialog');
+    await expect(dlg.getByLabel('Profile name')).toHaveValue('Pick for me (tester)');
+    await expect(dlg.getByLabel('Profile name'), 'opening does not focus the name field').not.toBeFocused();
+    await expectDialogFits(page);
+    await checkLayout(page);
+    await dlg.getByRole('button', { name: 'Copy', exact: true }).click();
+    await expect(popup(page)).toContainText('Copied to your Pick for me');
+    await popup(page).getByRole('link', { name: 'Open' }).click();
+    await page.waitForURL(/\/users\/cp-pick-[a-z0-9]+\/pick/);
+    await expect(page.getByRole('dialog', { name: 'Rules' })).toBeVisible();
+    await expect(page.getByRole('combobox', { name: 'Profile' })).toHaveValue('Pick for me (tester)');
+    await expect(page).not.toHaveURL(/select=/);
+  });
+});

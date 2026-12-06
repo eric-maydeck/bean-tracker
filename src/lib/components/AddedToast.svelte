@@ -6,7 +6,8 @@
   // then a 400ms fade, then gone. Pointer or focus inside pauses the countdown
   // (and cancels a fade); leaving resumes it with at least 2s left.
   // `undo` (a clone/add's reverse: delete it) adds an Undo button; it runs, then the prompt closes.
-  let { slug = $bindable(null), undo }: { slug?: string | null; undo?: () => Promise<unknown> | unknown } = $props();
+  // `message` and `href` serve other popups (a copy to my account): the text, and where Open goes (default: the coffee).
+  let { slug = $bindable(null), undo, message = 'Coffee added!', href }: { slug?: string | null; undo?: () => Promise<unknown> | unknown; message?: string; href?: string } = $props();
 
   let fading = $state(false);
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -49,8 +50,8 @@
 {#if slug}
   {#key slug}
     <div class="added-toast" class:fading role="status" onmouseenter={pause} onmouseleave={resume} onfocusin={pause} onfocusout={resume}>
-      Coffee added!
-      <a class="button button-ghost" href="{home}/coffees/{slug}" onclick={() => (slug = null)}>Open</a>
+      {message}
+      <a class="button button-ghost" href={href ?? `${home}/coffees/${slug}`} onclick={() => (slug = null)}>Open</a>
       {#if undo}<button class="button button-ghost" type="button" onclick={async () => { slug = null; await undo(); }}>Undo</button>{/if}
       <button class="button button-ghost" type="button" onclick={() => (slug = null)}>Close</button>
     </div>
@@ -63,7 +64,7 @@
     position: fixed;
     top: calc(var(--space-5) + env(safe-area-inset-top, 0px));
     left: 50%;
-    z-index: 90;
+    z-index: 110; /* above the Pick Rules modal (101), which a copy popup opens over */
     transform: translateX(-50%);
     display: inline-flex;
     align-items: center;

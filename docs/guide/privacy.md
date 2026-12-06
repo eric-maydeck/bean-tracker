@@ -30,6 +30,7 @@ Your browser keeps a few preferences on your device: the theme, the view, sort a
 ## Who can see it
 
 - **Public page:** your page is private until you switch on **Public page** in [Privacy](/account/privacy), and then visitors see only the sections you tick.
+- **Copies:** a signed-in visitor can copy a coffee, recipe or Pick for me rules from a public section into their own account. It is a one-time copy of what they can already see; your dates, ratings, notes and brews stay with you, and the cost only goes along when you show it.
 - **Admins:** an admin can open your account only while your **Let an admin help** switch is on. The site owner can always help, and you see a note on the page when they do. Every time someone opens your account this way, it is logged.
 
 ## Clearing and deleting your data
