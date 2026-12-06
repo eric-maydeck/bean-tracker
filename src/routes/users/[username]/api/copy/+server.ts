@@ -43,7 +43,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
       const out = savePickRules(getDb(), b.rules, b.name as string, b.replace === true);
       if ('error' in out) return bad(out.error);
       if ('conflict' in out) return done(out);
-      return Response.json({ href: `/users/${viewer.username}/pick?profile=${encodeURIComponent(out.name)}` });
+      return Response.json({ href: `/users/${viewer.username}/pick?select=${encodeURIComponent(out.name)}` });
     }
   } catch (e) {
     if (e instanceof OverLimitError || e instanceof RecipeError) return bad(e.message); // ponytail: RecipeError as 400, not a recipe conflict; the pre-check already covers name clashes

@@ -34,6 +34,11 @@ export function parseProfile(p: URLSearchParams): string | undefined {
   const v = p.get('profile')?.trim();
   return v && v.length <= MAX_PROFILE_PARAM ? v : undefined;
 }
+/** `select`: a saved profile's name to load and show in the Rules panel on arrival (where a copy to my account lands), trimmed; empty or over 60 characters is ignored. Dropped from the URL once used. */
+export const parseSelect = (p: URLSearchParams): string | undefined => {
+  const v = p.get('select')?.trim();
+  return v && v.length <= MAX_PROFILE_PARAM ? v : undefined;
+};
 /** `rules=default`: play the default rules (a share of no profile). A separate param so a profile named "default" cannot collide. */
 export const parseDefaultRules = (p: URLSearchParams): boolean => p.get('rules')?.toLowerCase() === 'default';
 
@@ -70,10 +75,11 @@ export function decodeRulesLink(code: string): { name: string; rules: PickRules 
   }
 }
 
-export function pickParams(s: { game?: Game; coffees?: 'custom'; profile?: string; rulesCode?: string; defaultRules?: boolean; roll?: number; c?: number; name?: string; crit?: 'success' | 'fail' }): URLSearchParams {
+export function pickParams(s: { game?: Game; coffees?: 'custom'; profile?: string; select?: string; rulesCode?: string; defaultRules?: boolean; roll?: number; c?: number; name?: string; crit?: 'success' | 'fail' }): URLSearchParams {
   const p = new URLSearchParams();
   if (s.game) p.set('game', s.game);
   if (s.coffees) p.set('coffees', s.coffees);
+  if (s.select) p.set('select', s.select);
   if (s.profile) p.set('profile', s.profile);
   else if (s.rulesCode) p.set('rules', s.rulesCode);
   else if (s.defaultRules) p.set('rules', 'default'); // a profile wins, then a code

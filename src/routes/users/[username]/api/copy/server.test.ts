@@ -59,7 +59,7 @@ describe('POST /api/copy', () => {
     const body = { kind: 'pick', rules: { ...DEFAULT_RULES, excluded: [1] }, name: 'Mine (x)' };
     const ok = await post(body);
     expect(ok.status).toBe(200);
-    expect((await ok.json()).href).toBe('/users/cp-viewer/pick?profile=Mine%20(x)');
+    expect((await ok.json()).href).toBe('/users/cp-viewer/pick?select=Mine%20(x)');
     const clash = await post(body);
     expect(clash.status).toBe(409);
     expect((await clash.json()).conflict).toEqual({ kind: 'pick', name: 'Mine (x)' });

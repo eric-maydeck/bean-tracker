@@ -15,7 +15,7 @@
   import PreviewMeta from '#lib/components/PreviewMeta.svelte';
   import { pickPreview } from '#lib/linkPreview.ts';
   import PickForMe from './PickForMe.svelte';
-  import { pickHref, pickParams, parseCoffees, parseDefaultRules, parseGame, parseProfile, parseRoll, parseCoffeeParam, parseCrit, parseName, parseRulesCode } from './pickUrl';
+  import { pickHref, pickParams, parseCoffees, parseDefaultRules, parseGame, parseProfile, parseRoll, parseCoffeeParam, parseCrit, parseName, parseRulesCode, parseSelect } from './pickUrl';
   const home = $derived(page.data.home);
 
   let { data } = $props();
@@ -24,6 +24,7 @@
   let explicitGame = $state<Game | undefined>(parseGame(currentParams(page.url)));
   // A shared link's rules: `profile=<name>` or `rules=default` (only while that is what is being played; Use my rules drops it).
   let explicitProfile = $state<string | undefined>(parseProfile(currentParams(page.url)));
+  let explicitSelect = $state<string | undefined>(parseSelect(currentParams(page.url))); // a copy's landing: load this profile into the Rules panel, then drop it
   let explicitDefaults = $state(parseDefaultRules(currentParams(page.url)));
   let explicitCode = $state<string | undefined>(parseRulesCode(currentParams(page.url)));
   // Pick for me with the visitor's own list: `coffees=custom` in the URL, else the choice remembered 12h ('site' remembers an explicit switch back). A share link with rules shows the site's coffees.
@@ -72,6 +73,7 @@
     if (from?.url.pathname === page.url.pathname) explicitGame = parseGame(currentParams(page.url));
     explicitProfile = parseProfile(currentParams(page.url));
     explicitDefaults = parseDefaultRules(currentParams(page.url));
+    explicitSelect = parseSelect(currentParams(page.url));
     explicitCode = parseRulesCode(currentParams(page.url));
     if (type !== 'enter') explicitLink = parseLink(currentParams(page.url)); // not on the first load: the view may already have dropped an unusable link
     loaded = true;
@@ -79,7 +81,7 @@
 
   $effect(() => {
     if (!loaded) return;
-    writeUrlParams(pickParams({ game: explicitGame, profile: explicitProfile, rulesCode: explicitCode, defaultRules: explicitDefaults, coffees: custom ? 'custom' : undefined, ...explicitLink }));
+    writeUrlParams(pickParams({ game: explicitGame, select: explicitSelect, profile: explicitProfile, rulesCode: explicitCode, defaultRules: explicitDefaults, coffees: custom ? 'custom' : undefined, ...explicitLink }));
     try {
       if (coffeesChoice) localStorage.setItem(COFFEES_KEY, serializeChoice(coffeesChoice, Date.now()));
     } catch {
@@ -100,8 +102,9 @@
 
 <section class="detail-section">
   {#if loaded || !holdFirst}
-  {#key custom}
-  <PickForMe pick={data.pick} admin={page.data.canEdit} {custom} oncustom={setCustom} enter={enterList} shared={!custom && (explicitProfile || explicitCode || explicitDefaults) ? data.pick.shared : null} onunshare={() => { explicitProfile = undefined; explicitCode = undefined; explicitDefaults = false; }} bind:shareRules link={explicitLink} onleaveroll={leaveRoll} pathFor={resultPath} game={explicitGame} ongame={(g) => (explicitGame = g)} />
+  {#key `${custom}:${page.params.username}`}
+  <!-- keyed on the account: another account's /pick is the same route, and the old one's rules and profiles must not carry over -->
+  <PickForMe select={explicitSelect} onselected={() => (explicitSelect = undefined)} pick={data.pick} admin={page.data.canEdit} {custom} oncustom={setCustom} enter={enterList} shared={!custom && (explicitProfile || explicitCode || explicitDefaults) ? data.pick.shared : null} onunshare={() => { explicitProfile = undefined; explicitCode = undefined; explicitDefaults = false; }} bind:shareRules link={explicitLink} onleaveroll={leaveRoll} pathFor={resultPath} game={explicitGame} ongame={(g) => (explicitGame = g)} />
   {/key}
   {/if}
 </section>
