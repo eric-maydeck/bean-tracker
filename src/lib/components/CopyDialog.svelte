@@ -6,6 +6,7 @@
   import { coffeeConflictText, copyToAccount, type CopyConflict } from '#lib/copyToAccount.ts';
   import { formatDate } from '#lib/formatDate.ts';
   import AddedToast from './AddedToast.svelte';
+  import { showToast } from '#lib/toast.svelte.ts';
 
   let { body, label, done, name, class: cls = 'button button-secondary' }: {
     body: () => Record<string, unknown> & { kind: 'coffee' | 'recipe' | 'pick' };
@@ -45,7 +46,7 @@
       if (r.conflict.kind === 'recipe') value = r.conflict.suggested;
       open = true;
     } else if (open) error = r.error;
-    else { error = r.error; open = true; }
+    else showToast(r.error); // no dialog to show it in: a dialog here would offer Save for a copy that can't happen
   }
 
   function click() {
