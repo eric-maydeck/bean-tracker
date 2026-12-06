@@ -1,3 +1,56 @@
+# [3.7.0](https://github.com/eric-maydeck/bean-tracker/compare/v3.6.0...v3.7.0) (2026-12-06)
+
+
+### Bug Fixes
+
+* a copy that fails without a dialog shows a toast again ([#231](https://github.com/eric-maydeck/bean-tracker/issues/231)) ([e7633a3](https://github.com/eric-maydeck/bean-tracker/commit/e7633a30a68819ed5f755edde1ce6d52e5680fb3))
+* a failed form action while viewing as someone is not logged as a change ([#157](https://github.com/eric-maydeck/bean-tracker/issues/157)) ([d609dac](https://github.com/eric-maydeck/bean-tracker/commit/d609dac607c5fed91ce7bf771da1f34cc00b8897))
+* a password change ends trusted devices ([#157](https://github.com/eric-maydeck/bean-tracker/issues/157)) ([88834d5](https://github.com/eric-maydeck/bean-tracker/commit/88834d5c1b577c886ae463265cff4a809dc80456))
+* an admin cannot turn off their own two-step sign-in from /admin ([#157](https://github.com/eric-maydeck/bean-tracker/issues/157)) ([56cc360](https://github.com/eric-maydeck/bean-tracker/commit/56cc360fce3f773625062d3fafb6e12ba437067e))
+* brew temperatures of 150-212 read as fahrenheit, other values above 100 dropped ([#188](https://github.com/eric-maydeck/bean-tracker/issues/188)) ([1533ca1](https://github.com/eric-maydeck/bean-tracker/commit/1533ca1c11b754fcbf0cf1cc9124a41d28ee42e0))
+* brewing chart head group switch matches its peers in height and baseline ([#188](https://github.com/eric-maydeck/bean-tracker/issues/188)) ([53e51f4](https://github.com/eric-maydeck/bean-tracker/commit/53e51f41bc11281312653de8f0d38f2e0875c5cf))
+* cache failed /go link checks for the same 10 minutes ([#157](https://github.com/eric-maydeck/bean-tracker/issues/157)) ([f6a54b4](https://github.com/eric-maydeck/bean-tracker/commit/f6a54b431f2b64aabb6260c590fe05879932de5a))
+* copy dialog does not focus the name field on open ([13a72fe](https://github.com/eric-maydeck/bean-tracker/commit/13a72fedfd2250430f7e57fedd3c237fc2d3906c))
+* copy dialog without finish date, owner photo test, name trim ([3d7fe26](https://github.com/eric-maydeck/bean-tracker/commit/3d7fe26d7f2a9fc476b0a020c3a35112c68ba283))
+* copy only well-formed stored image names ([#231](https://github.com/eric-maydeck/bean-tracker/issues/231)) ([d181df9](https://github.com/eric-maydeck/bean-tracker/commit/d181df9e2e9ecfcb867dcd77a9586a90f5344e97))
+* copy to my account lands on the profile, keyed pick page per account ([#231](https://github.com/eric-maydeck/bean-tracker/issues/231)) ([f3344e6](https://github.com/eric-maydeck/bean-tracker/commit/f3344e6f7c11383bd3b0cdb6c9144a762a0db3b2))
+* copy to my account uses copy wording on every page ([#231](https://github.com/eric-maydeck/bean-tracker/issues/231)) ([7e07f57](https://github.com/eric-maydeck/bean-tracker/commit/7e07f575430a66d64f5f0859e602326b96fb619f))
+* count bytes while inflating a Bean Conqueror zip ([#157](https://github.com/eric-maydeck/bean-tracker/issues/157)) ([0ef9e6d](https://github.com/eric-maydeck/bean-tracker/commit/0ef9e6de70690fc352da64a5c7ea6b16e780f3e0))
+* labelled group switch, group-aware sweet spots, dose picks its group, group= links ([#188](https://github.com/eric-maydeck/bean-tracker/issues/188)) ([329f816](https://github.com/eric-maydeck/bean-tracker/commit/329f81615a8bb67b0c70ec0f9658f4e5ea3a0ea0))
+* log writes made while viewing as someone ([#157](https://github.com/eric-maydeck/bean-tracker/issues/157)) ([e14840b](https://github.com/eric-maydeck/bean-tracker/commit/e14840b82b90a2de6820b9969bb850cd98649d86))
+* lone espresso or soup group uses tertile bands; one-degree band labelled as that degree ([#188](https://github.com/eric-maydeck/bean-tracker/issues/188)) ([0a86124](https://github.com/eric-maydeck/bean-tracker/commit/0a861246d36e1fefa6e1c6928815a428d792bcad))
+* overview group line size measures the shown text ([#188](https://github.com/eric-maydeck/bean-tracker/issues/188)) ([24f87dc](https://github.com/eric-maydeck/bean-tracker/commit/24f87dc88ef3e9aa80516bd6681d9da6fa2ad32a))
+* overview group lines fit and skip groups with no value ([#188](https://github.com/eric-maydeck/bean-tracker/issues/188)) ([9df09bb](https://github.com/eric-maydeck/bean-tracker/commit/9df09bb817ee92579219bf40c8425fa57e656eb3))
+* overview group lines sized to the longest line, one size across the averages ([#188](https://github.com/eric-maydeck/bean-tracker/issues/188)) ([b13c848](https://github.com/eric-maydeck/bean-tracker/commit/b13c848817b8cc61235498b37177d49923dcdd6d))
+* overview group lines stay inside the tile ([#188](https://github.com/eric-maydeck/bean-tracker/issues/188)) ([777d1a4](https://github.com/eric-maydeck/bean-tracker/commit/777d1a4d03bcfffa6cf23c85666b8be9e769a3c9))
+* per-group extremes name their group in share titles and notes; guide wording ([#188](https://github.com/eric-maydeck/bean-tracker/issues/188)) ([50dca19](https://github.com/eric-maydeck/bean-tracker/commit/50dca193c3fd41ccaddbe8191533a702ed11eb25))
+* records read brew groups from the period; rename splitDef ([#188](https://github.com/eric-maydeck/bean-tracker/issues/188)) ([dc89314](https://github.com/eric-maydeck/bean-tracker/commit/dc89314b9ae95368c731c9eb13d823db5c51d9c9))
+* setup rename is off-limits while viewing as someone ([#157](https://github.com/eric-maydeck/bean-tracker/issues/157)) ([b54c768](https://github.com/eric-maydeck/bean-tracker/commit/b54c768823babcf7bf3d8ed27133bd3a500a7bdb))
+* sweet spots brew group switch in the panel head, cards back to their height ([#188](https://github.com/eric-maydeck/bean-tracker/issues/188)) ([ddc02b9](https://github.com/eric-maydeck/bean-tracker/commit/ddc02b9023a97cb5ffe2c83cf18bc4d79c269f0a))
+* sweet spots card with too few brews shows no badge; stale group pick falls back ([#188](https://github.com/eric-maydeck/bean-tracker/issues/188)) ([fb6ba96](https://github.com/eric-maydeck/bean-tracker/commit/fb6ba967a22c3ce792f793d5340bd5324411d30e))
+* sweet spots group captions stay level; group-line deltas skip the delta check ([#188](https://github.com/eric-maydeck/bean-tracker/issues/188)) ([95c1c35](https://github.com/eric-maydeck/bean-tracker/commit/95c1c35dcc0c51f8950f7cc0c80084f7e2b89737))
+* sweet spots skip one-band groups; single-group layout unchanged ([#188](https://github.com/eric-maydeck/bean-tracker/issues/188)) ([c538363](https://github.com/eric-maydeck/bean-tracker/commit/c538363bc7e6d9d116b8cc670790149fa87020fa))
+* type errors in the zip byte count and isolation tests ([#157](https://github.com/eric-maydeck/bean-tracker/issues/157)) ([085f59d](https://github.com/eric-maydeck/bean-tracker/commit/085f59d34149d95f9f6ed064cb4754e954f09048))
+* view as start and stop issue a new session token ([#157](https://github.com/eric-maydeck/bean-tracker/issues/157)) ([ce05f5f](https://github.com/eric-maydeck/bean-tracker/commit/ce05f5f95a52c17de53b6cdfa24b8e8ac6b76717))
+
+
+### Features
+
+* brewing variables per brew group, tertile bands for espresso and soup ([#188](https://github.com/eric-maydeck/bean-tracker/issues/188)) ([b4bfde7](https://github.com/eric-maydeck/bean-tracker/commit/b4bfde76e30f6e502fac7a2b5cf78cde4eb61b69))
+* copy a coffee into your backlog ([#231](https://github.com/eric-maydeck/bean-tracker/issues/231)) ([2afc022](https://github.com/eric-maydeck/bean-tracker/commit/2afc0222f0f3226f46cf4c2275a76e7dfc97cc2d))
+* copy a recipe into your recipes ([#231](https://github.com/eric-maydeck/bean-tracker/issues/231)) ([7c3dc28](https://github.com/eric-maydeck/bean-tracker/commit/7c3dc2852753343dec17f2bead0ca0cac6f8ac6d))
+* copy confirmations use the added popup with Open and Close ([#231](https://github.com/eric-maydeck/bean-tracker/issues/231)) ([fccab72](https://github.com/eric-maydeck/bean-tracker/commit/fccab7240d2b5b8cc6eec33cb9db0d64d4f2a649))
+* copy endpoint and saving pick for me rules ([#231](https://github.com/eric-maydeck/bean-tracker/issues/231)) ([b6db1d4](https://github.com/eric-maydeck/bean-tracker/commit/b6db1d4df15a8cc7c6dca07778e35b6a52769a92))
+* copy source lookup and the one cross-account read ([#231](https://github.com/eric-maydeck/bean-tracker/issues/231)) ([0176d22](https://github.com/eric-maydeck/bean-tracker/commit/0176d225358d1b6ef2d564c729d5e21f86acbcb2))
+* copy to my account buttons and guide ([#231](https://github.com/eric-maydeck/bean-tracker/issues/231)) ([8197f11](https://github.com/eric-maydeck/bean-tracker/commit/8197f11f6dc89dba1a6e0d29912d502689781c27))
+* one page-wide brew group switch (group=) replaces the per-group charts ([#188](https://github.com/eric-maydeck/bean-tracker/issues/188)) ([b6cddfb](https://github.com/eric-maydeck/bean-tracker/commit/b6cddfb0a54bed2b803ca8790af11c899a6320a0))
+* overview averages per brew group ([#188](https://github.com/eric-maydeck/bean-tracker/issues/188)) ([80d6974](https://github.com/eric-maydeck/bean-tracker/commit/80d69747543c7c31f0234e9eb8153f3740d7c159))
+* overview group lines as an aligned table with fixed decimals ([#188](https://github.com/eric-maydeck/bean-tracker/issues/188)) ([97705d3](https://github.com/eric-maydeck/bean-tracker/commit/97705d3a2bd0ad780cc980bec3189b5c1f924b53))
+* per-group plumbing and tertile bands for espresso and soup ([#188](https://github.com/eric-maydeck/bean-tracker/issues/188)) ([74e17ac](https://github.com/eric-maydeck/bean-tracker/commit/74e17ac3b0136df92a898b4c267bc6da3d0f01bc))
+* records brew extremes per brew group ([#188](https://github.com/eric-maydeck/bean-tracker/issues/188)) ([f98b853](https://github.com/eric-maydeck/bean-tracker/commit/f98b853ad441be4974c0ce4484fd31a7b65953f6))
+* sweet spots toggle between brew groups ([#188](https://github.com/eric-maydeck/bean-tracker/issues/188)) ([865b897](https://github.com/eric-maydeck/bean-tracker/commit/865b897f40df4bfd5417712759500c303fcc6342))
+* variables finding per brew group; stats guide on brew groups ([#188](https://github.com/eric-maydeck/bean-tracker/issues/188)) ([bb4b47f](https://github.com/eric-maydeck/bean-tracker/commit/bb4b47f0f270032e8836417dee60272af980bf3b))
+
 # [3.6.0](https://github.com/eric-maydeck/bean-tracker/compare/v3.5.0...v3.6.0) (2026-12-06)
 
 
