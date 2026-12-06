@@ -393,7 +393,8 @@ export function tagTwins<T extends Dated>(rows: T[]): (Omit<T, 'roastedOn' | 'op
   });
 }
 
-export function sweetSpotsTab(brews: readonly BrewFact[], bags: readonly BagFact[], c: { period: Period; ratings: Ratings; grinder: string | null; filters: LabFilters; all: readonly BrewFact[] }): SweetSpotsTab {
+export function sweetSpotsTab(brews: readonly BrewFact[], bags: readonly BagFact[], c: { period: Period; ratings: Ratings; grinder: string | null; filters: LabFilters; all: readonly BrewFact[]; group?: BrewGroup }): SweetSpotsTab {
+  // `group`: set when the page holds 2+ brew groups: the split cards then exist even if the rated brews are all in one group.
   // `brews` is already Coffees-filtered; the ladder widens past the filter, so it reads `all`.
   const slice = ratedIn(brews, c.period, c.ratings);
   const perBag = groupBy(slice, (b) => b.coffeeId);
@@ -406,7 +407,7 @@ export function sweetSpotsTab(brews: readonly BrewFact[], bags: readonly BagFact
     return spot;
   };
   // Brew groups: each one's own ladder (its brews and coffees, tertile bands for espresso and soup).
-  const perGroup = groupsOf(slice).length >= 2
+  const perGroup = groupsOf(slice).length >= 2 || (c.group && slice.length)
     ? byGroup(slice, (rows, group) => ({ rows, edges: groupEdges(rows, group), coffees: groupsFor(ratedIn(c.all.filter((b) => b.group === group), c.period, c.ratings), c.filters) }))
     : null;
   const cards = (Object.keys(SPOT_VARS) as SpotVar[]).flatMap((key): SweetSpotsTab['cards'] => {

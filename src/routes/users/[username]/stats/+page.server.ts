@@ -101,7 +101,9 @@ export const load: PageServerLoad = ({ url, locals, params }) => {
   // The Brew group switch: the groups in the period under the other brew filters (the Dose filter belongs to one group). The
   // pick, else the group with most brews. A Dose band of another group is dropped.
   const groups = groupsOf(whole.filter(matchesBrew({ ...bf, brewDose: undefined })).filter((b) => inPeriod(b.localDate, period)));
-  const group = groups.includes(s.group!) ? s.group! : groups[0] ?? 'filter';
+  // A Dose band with no group= belongs to the one present group that has it (a link made before the switch).
+  const owners = !s.group && bf.brewDose ? groups.filter((g) => opts.dosesBy[g]?.includes(bf.brewDose!)) : [];
+  const group = groups.includes(s.group!) ? s.group! : owners.length === 1 ? owners[0] : groups[0] ?? 'filter';
   if (bf.brewDose && !opts.dosesBy[group]?.includes(bf.brewDose)) { delete bf.brewDose; delete s.brewDose; delete explicit.brewDose; }
   const brews = whole.filter(matchesBrew(bf));
   const bags = everyBag.filter((b) => (caffeine !== 'decaf' || b.decaf) && matches(b));
@@ -266,7 +268,7 @@ export const load: PageServerLoad = ({ url, locals, params }) => {
     coffeeOptions: { roasts: opts.roasts, processes: opts.processes, origins: opts.origins, roasters: opts.roasters },
     grinder,
     sweetSpots: s.tab === 'sweetspots'
-      ? sweetSpotsTab(scored, bags, { ...labCtx, grinder, filters: coffees, all: (s.dial === 'all' ? pool : onceDialed(pool, dialIn)).filter(matchesBrew(bf)) })
+      ? sweetSpotsTab(scored, bags, { ...labCtx, group: groups.length >= 2 ? group : undefined, grinder, filters: coffees, all: (s.dial === 'all' ? pool : onceDialed(pool, dialIn)).filter(matchesBrew(bf)) })
       : null,
     brewing: s.tab === 'brewing'
       ? brewingTab(scored, { ...labCtx, group, all: brews, whole, bags, brewFilters: bf, grinder, exact: Object.fromEntries(Object.entries(EXACT_PARAM).map(([v, k]) => [v, s[k] === 'exact'])),

@@ -22,7 +22,7 @@
   import Icon from '#lib/components/Icon.svelte';
   import TipBody from '#lib/components/TipBody.svelte';
   import CoffeeName from '#lib/components/CoffeeName.svelte';
-  import { DIAL_HELP, GROUP_LABEL, RATINGS_LABEL, type BrewFilterKey, type InsightsUrlState, type Ratings, type Dial, type Top } from '#lib/insightsUrl.ts';
+  import { DIAL_HELP, GROUP_LABEL, RATINGS_LABEL, type BrewFilterKey, type BrewGroup, type InsightsUrlState, type Ratings, type Dial, type Top } from '#lib/insightsUrl.ts';
   import type { Fmt, Holder, RecordPick } from '#lib/server/insights/records.ts';
   import { rowVars } from './rows';
   import { holderDate, isDateHolder, holderName, recordAnchor, recordParts, recordValue } from './chartLink';
@@ -213,6 +213,9 @@
     {#if !s.tiles.length}
       <p class="hl-empty">{emptyLine('No brews in this period.')}</p>
     {:else}
+      {#if s.key === 'extremes' && page.data.groups.length >= 2 && !s.tiles.some((r) => r.group)}
+        <p class="hl-empty">{GROUP_LABEL[page.data.group as BrewGroup]}: no brew extremes in this period.</p>
+      {/if}
       {@const vars = rowVars(s.tiles.length)}
       <div class="hl-grid record-grid">
         {#each s.tiles as r, i (r.key)}{@render tile(r, `${s.key}-${i}`, vars[i])}{/each}

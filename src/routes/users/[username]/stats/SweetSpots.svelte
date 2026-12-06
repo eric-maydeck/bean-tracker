@@ -357,10 +357,10 @@
   }
   /* A card with a Brew group toggle (a 44px tap row) needs the room: every card in the grid grows by it, so the rows stay level. */
   .spot-grid.grouped {
-    --grow: 4.25rem;
+    --grow: 5.5rem;
   }
   .group-slot {
-    height: 2.75rem;
+    height: 4rem;
     display: flex;
     align-items: center;
     justify-content: center;

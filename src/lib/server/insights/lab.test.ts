@@ -396,6 +396,10 @@ describe('sweetSpotsTab', () => {
     const rest = (t: typeof a) => ({ ...t, cards: t.cards.filter((c) => c.key !== 'grind') });
     expect(rest(a)).toEqual(rest(z));
   });
+  it('with a page group set, split cards exist even when the rated brews are all in one group', () => {
+    const f = sweetSpotsTab(rows, bags, { period: P, ratings: 'all', grinder: null, filters: {}, all: rows, group: 'espresso' });
+    expect(f.cards.find((k) => k.key === 'temp')!.groups!.map((g) => g.group)).toEqual(['filter']);
+  });
   it('brew groups: split cards carry one spot per group when there are 2+; one group, or other cards, none', () => {
     expect(tab().cards.every((c) => c.groups === null)).toBe(true);
     const shots = [11, 12, 13].flatMap((id) => [...many(5, id, 92, 8, { group: 'espresso', ratio: 2 }), ...many(5, id, 94, 7, { group: 'espresso', ratio: 2.4 })]);

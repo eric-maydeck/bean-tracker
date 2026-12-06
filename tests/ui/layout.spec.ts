@@ -9293,6 +9293,7 @@ export const STATES: State[] = [
       await expect(page).toHaveURL(new RegExp(`[?&]group=${names[1].toLowerCase()}(&|$)`));
       await expect(toggle.getByRole('button', { name: names[1] })).toHaveAttribute('aria-pressed', 'true');
       expect((await idsOf()).some((i) => i.includes('@')), 'no group in an anchor').toBe(false);
+      if (!(await page.locator('#record-doseHeavy').count())) await expect(extremes.locator('p.hl-empty'), 'a group without extremes says so').toHaveText(`${names[1]}: no brew extremes in this period.`);
       await expect(page.locator('#record-waterMost'), 'pooled tiles stay').toBeVisible();
       await expectGridRowsFull(page, '.record-grid');
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), 'no horizontal overflow').toBe(true);
@@ -10205,6 +10206,12 @@ export const STATES: State[] = [
       expect(names[0]).toBe('Filter');
       expect(await page.locator('.brewing-vars h3.heading-anchor').allInnerTexts().then((ts) => ts.filter((t) => ['Filter', 'Espresso', 'Soup'].includes(t.trim())).length), 'no per-group headings').toBe(0);
       await expect(page.locator('[data-section="brewing-drift"] [role="group"][aria-label="Brew group"]'), 'grind drift has no switch').toHaveCount(0);
+      // The switch is labelled like its siblings and sits on their baseline.
+      const head = page.locator('[data-section="brewing-temp"] .var-ctls');
+      await expect(head.locator('.group-field > span', { hasText: 'Brew group' })).toBeVisible();
+      const bottoms = await head.locator('.tab-group, select').evaluateAll((es) => es.map((e) => Math.round(e.getBoundingClientRect().bottom)));
+      expect(new Set(bottoms).size, 'controls share a baseline (wrapped rows aside)').toBeLessThanOrEqual(2);
+      expect(await head.locator('.group-field > span').evaluateAll((es) => es.map((e) => Math.round(e.getBoundingClientRect().height) > 0))).not.toContain(false);
       const boxes = () => vars.evaluateAll((ps) => ps.map((p) => {
         const r = p.getBoundingClientRect(), b = p.querySelector('.fit-body')!.getBoundingClientRect();
         return [(p as HTMLElement).dataset.section, Math.round(r.width), Math.round(r.height), Math.round(b.top - r.top)];

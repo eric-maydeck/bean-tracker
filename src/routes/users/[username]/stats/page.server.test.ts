@@ -936,6 +936,21 @@ describe('brew filters', () => {
       expect(run('?range=all&type=espresso').brewFilters).toEqual({ type: 'espresso' });
       expect(run().brewOptions.types).toEqual(['pourover', 'espresso']);
     });
+    it('a Dose band with no group= picks the one group that has it; with group= of another group it is dropped', () => {
+      seed([['2020-05-01', 15], ['2020-05-02', 16], ['2020-05-03', 18], ['2020-05-04', 20]]);
+      const db = getDb();
+      db.exec("DELETE FROM beanconqueror_methods WHERE id LIKE 'bw%'");
+      const m = db.prepare(`INSERT INTO beanconqueror_methods (id, name, preparation_style, imported_at) VALUES (?, ?, ?, ?)`);
+      m.run('bw1', 'V60 - Cafec', 'POUR OVER', today);
+      m.run('bw2', 'Harbor Twin - Basket', 'ESPRESSO', today);
+      db.prepare(`UPDATE beanconqueror_brews SET preparation_id = 'bw1'`).run();
+      db.prepare(`UPDATE beanconqueror_brews SET preparation_id = 'bw2' WHERE bc_created_at NOT LIKE '%01T%'`).run();
+      const at = (q: string) => run(`?range=all&dial=all&ratings=all${q}`);
+      expect(at('').group).toBe('espresso'); // most brews
+      expect(at('&brewDose=15').group).toBe('filter');
+      expect(at('&brewDose=15').brewFilters).toEqual({ brewDose: '15' });
+      expect(at('&brewDose=15&group=espresso').brewFilters).toEqual({});
+    });
     it('group: the picked one when present, else the one with most brews; type= leaves one, so no switch', () => {
       seedTypes();
       const at = (q = '') => run(`?tab=brewing&range=all&dial=all&ratings=all${q}`);

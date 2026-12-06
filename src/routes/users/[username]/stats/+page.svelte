@@ -131,6 +131,8 @@
   let barHeight = $state(0);
 
   // The server computes every tile from the URL, so a toggle is a navigation.
+  // The charts and tiles that read the Brew group: their share links carry it.
+  const GROUP_CHART = /^(brewing-(temp|ratio|dose|time|bloom|grind)|spot-(temp|ratio|dose|grind)|records-extremes|record-((dose|ratio|bloom|brewTime)(Heavy|Light|Long|Short)|grind(Fine|Coarse)-.*))$/;
   function choose(change: InsightsUrlState) {
     // Keep the scroll position through the swap: the content can collapse while the new data loads.
     const y = scrollY;
@@ -153,7 +155,7 @@
     const menu = change.range ? data.compareMenus[change.range] : undefined;
     if (change.range) next.compare = keepCompare(next.compare, menu ? menu.flatMap((g) => g.options.map((o) => o.value)) : ['1', 'before']);
     // A shared chart keeps the group it shows (a link without it would open on the default).
-    if (change.chart && data.groups.length >= 2 && ['brewing', 'sweetspots', 'records'].includes(s.tab)) next.group ??= data.group;
+    if (change.chart && data.groups.length >= 2 && GROUP_CHART.test(change.chart)) next.group ??= data.group;
     // A Dose band belongs to one brew group: a new group drops one it doesn't have.
     if (change.group && next.brewDose && !data.brewOptions.dosesBy[change.group]?.includes(next.brewDose)) next.brewDose = undefined;
     // A by the new range doesn't offer is dropped, like the compare.
