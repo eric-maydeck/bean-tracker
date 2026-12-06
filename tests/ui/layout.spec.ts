@@ -9816,6 +9816,12 @@ export const STATES: State[] = [
       expect(after.height, 'the card keeps its height across a toggle').toBeCloseTo(before.height, 0);
       expect(after.width).toBeCloseTo(before.width, 0);
       expect(page.url(), 'the pick is not in the URL').not.toContain('group');
+      // Every card on its last group: one with too few brews shows neither a badge nor the hidden full text.
+      for (const t of await page.locator('.spot-card [role="group"][aria-label="Brew group"]').all()) await t.getByRole('button').last().click();
+      for (const c of await page.locator('.spot-card', { hasText: 'too few rated brews' }).all()) {
+        await expect(c.locator('.hl-badge')).toHaveCount(0);
+        await expect(c.locator('[id$="-full"]')).toHaveCount(0);
+      }
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), 'no horizontal overflow').toBe(true);
     } },
   { name: 'insights-sweetspots-bag', path: (s) => u(`/stats?tab=sweetspots&bag=${s.slugs.linked}&roast=Light&process=Washed`),

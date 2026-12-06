@@ -99,7 +99,7 @@
   let sized = $derived(sizedGrid(t.cards, () => false));
   // A card split by brew group opens on its first group; the pick is this card's own, never in the URL.
   let picked = $state<Partial<Record<string, BrewGroup>>>({});
-  const groupOf = (c: SweetSpotsTab['cards'][number]) => picked[c.key] ?? c.groups?.[0].group;
+  const groupOf = (c: SweetSpotsTab['cards'][number]) => c.groups?.find((g) => g.group === picked[c.key])?.group ?? c.groups?.[0].group;
   const spotOf = (c: SweetSpotsTab['cards'][number]) => (c.groups ? c.groups.find((g) => g.group === groupOf(c))?.spot ?? null : c.spot);
 
   // The card's mini chart: every band of the evidence it used, zero-centred. Tier 1 bars are same-bag
@@ -241,7 +241,7 @@
         {@const id = `spot-${c.key}`}
         {@const v = value(p)}
         {@const say = `${leaning(p) ? 'Leaning ' : ''}${v}`}<!-- "Leaning 20+g": one phrase, one size (gate P4) -->
-        {@const b = badge(p)}
+        {@const b = none ? null : badge(p)}
         {@const r = result(p)}
         {@const full = v === 'Not enough data' ? whyNot(p, c.key) : { title: `${c.name}: ${leaning(p) ? 'Leaning ' : ''}${v}`, lines: [evidence(p), thin(p), usually(p)].filter((x): x is string => !!x) }}
         <div class="hl-card spot-card" {id} {style}>
@@ -292,7 +292,7 @@
           {#if usually(p)}<span class="hl-line usually">{usually(p)}</span>{/if}
           {/if}
           <TileCaption href="#{id}" label={c.key === 'grind' && grinderName ? `${c.name} · ${grinderName}` : c.name} />
-          <span id="{id}-full" hidden>{tipText(full)}</span>
+          {#if !none}<span id="{id}-full" hidden>{tipText(full)}</span>{/if}
         </div>
       {/each}
     </div>
