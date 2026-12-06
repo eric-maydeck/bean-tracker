@@ -368,7 +368,7 @@
   // A group line's value always has its decimal (20.0g, 92.0°C), so the values line up on the point.
   const lineText = (t: Tile, v: number) => (t.key === 'avgTempC' ? `${v.toFixed(1)}°C` : valueText(t, v));
   const groupLen = $derived(Math.max(10, ...AVERAGES.flatMap((t) => (groupLines(t) ?? []).map((r) =>
-    `${GROUP_LABEL[r.group]} ${valueText(t, r.v)}`.length + (r.d && deltaText(r.d, t) !== 'No change' ? 2 + paced(t)(Math.abs(r.d.abs)).length * 0.85 : 0)))));
+    `${GROUP_LABEL[r.group]} ${lineText(t, r.v)}`.length + (r.d && deltaText(r.d, t) !== 'No change' ? 2 + paced(t)(Math.abs(r.d.abs)).length * 0.85 : 0)))));
   const CONSUMPTION: Tile[] = [
     { key: 'perDay', label: 'Per day', fmt: formatGrams, split: true },
     { key: 'perWeek', label: 'Per week', fmt: formatGrams, split: true },
