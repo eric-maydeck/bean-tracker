@@ -201,7 +201,7 @@
 {/if}
 {#each sections as s (s.key)}
   <section class="chart-panel">
-    {#if s.tiles.some((r) => r.group)}
+    {#if s.key === 'extremes'}
       <!-- The brew extremes read one brew group: the page-wide switch (2+ groups). -->
       <div class="chart-panel-header">
         <HeadingAnchor id="records-{s.key}">{s.title}</HeadingAnchor>

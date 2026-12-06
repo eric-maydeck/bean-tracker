@@ -9275,16 +9275,31 @@ export const STATES: State[] = [
     } },
   { name: 'insights-records-groups', viewports: 'all', path: () => u('/stats?tab=records&range=all&ratings=all&dial=all'),
     act: async (page) => {
-      // The seed brews several groups: Brew extremes keeps the pooled tiles, then a heading and tiles per group (the seed's filter brews lead).
-      const heads = (await page.locator('section:has(#records-extremes) h3.heading-anchor').allInnerTexts()).map((t) => t.trim()).filter((t) => ['Filter', 'Espresso', 'Soup'].includes(t));
-      expect(heads.length, 'two or more brew groups').toBeGreaterThanOrEqual(2);
-      expect(heads[0]).toBe('Filter');
-      expect(new Set(heads).size).toBe(heads.length);
-      const ids = await page.locator('.record-grid .hl-card').evaluateAll((cs) => cs.map((c) => c.id));
-      expect(new Set(ids).size, 'every tile anchor is unique').toBe(ids.length);
-      expect(ids.every((i) => /^[A-Za-z][\w-]*$/.test(i)), 'anchors are plain ids').toBe(true);
+      // The seed brews several groups: Brew extremes carries one Brew group switch (no per-group headings or grids) and shows the picked group's tiles.
+      const extremes = page.locator('section:has(#records-extremes)');
+      const toggle = extremes.getByRole('group', { name: 'Brew group' });
+      await expect(toggle).toHaveCount(1);
+      const names = await toggle.getByRole('button').allInnerTexts();
+      expect(names.length, 'two or more brew groups').toBeGreaterThanOrEqual(2);
+      expect(names[0]).toBe('Filter'); // the seed's filter brews lead
+      await expect(toggle.getByRole('button', { name: 'Filter' })).toHaveAttribute('aria-pressed', 'true');
+      expect(await extremes.locator('h3.heading-anchor').count(), 'no per-group headings').toBe(0);
+      const idsOf = () => page.locator('.record-grid .hl-card').evaluateAll((cs) => cs.map((c) => c.id));
+      const first = await idsOf();
+      expect(new Set(first).size, 'every tile anchor is unique').toBe(first.length);
+      expect(first.every((i) => /^record-[A-Za-z0-9-]+$/.test(i) || /^[A-Za-z][\w-]*$/.test(i)), 'anchors are plain ids').toBe(true);
+      await expect(page.locator('#record-doseHeavy')).toBeVisible();
+      await toggle.getByRole('button', { name: names[1] }).click();
+      await expect(page).toHaveURL(new RegExp(`[?&]group=${names[1].toLowerCase()}(&|$)`));
+      await expect(toggle.getByRole('button', { name: names[1] })).toHaveAttribute('aria-pressed', 'true');
+      expect((await idsOf()).some((i) => i.includes('@')), 'no group in an anchor').toBe(false);
+      await expect(page.locator('#record-waterMost'), 'pooled tiles stay').toBeVisible();
       await expectGridRowsFull(page, '.record-grid');
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), 'no horizontal overflow').toBe(true);
+      // One group left: no switch.
+      await page.goto(u('/stats?tab=records&range=all&ratings=all&dial=all&type=soup'));
+      await expect(page.locator('#records-extremes')).toBeVisible();
+      await expect(page.getByRole('group', { name: 'Brew group' })).toHaveCount(0);
     } },
   { name: 'insights-records-origin', path: () => u('/stats?tab=records&range=all'),
     act: async (page) => {
@@ -9821,7 +9836,7 @@ export const STATES: State[] = [
     } },
   { name: 'insights-sweetspots-groups', viewports: 'all', path: () => u('/stats?tab=sweetspots&range=all&ratings=all&dial=all'),
     act: async (page) => {
-      // The seed has filter, espresso and soup brews: the temp card toggles between the groups it holds, at one size.
+      // The seed has filter, espresso and soup brews: the temp, ratio, dose and grind cards share the page's Brew group switch, at one size.
       const card = page.locator('#spot-temp');
       const toggle = card.getByRole('group', { name: 'Brew group' });
       await expect(toggle).toBeVisible();
@@ -9829,20 +9844,27 @@ export const STATES: State[] = [
       expect(names.length).toBeGreaterThanOrEqual(2);
       expect(names[0]).toBe('Filter');
       await expect(toggle.getByRole('button', { name: 'Filter' })).toHaveAttribute('aria-pressed', 'true');
-      const before = (await card.boundingBox())!;
+      const all = page.locator('.spot-card [role="group"][aria-label="Brew group"]');
+      expect(await all.count(), 'the split cards each carry the switch').toBeGreaterThanOrEqual(2);
+      const boxes = () => page.locator('.spot-card').evaluateAll((cs) => cs.map((c) => { const r = c.getBoundingClientRect(), v = c.querySelector('.spot-chart')?.getBoundingClientRect(); return [c.id, r.width, r.height, v ? v.top - r.top : null]; }));
+      const before = await boxes();
       await toggle.getByRole('button', { name: names[1] }).click();
-      await expect(toggle.getByRole('button', { name: names[1] })).toHaveAttribute('aria-pressed', 'true');
-      const after = (await card.boundingBox())!;
-      expect(after.height, 'the card keeps its height across a toggle').toBeCloseTo(before.height, 0);
-      expect(after.width).toBeCloseTo(before.width, 0);
-      expect(page.url(), 'the pick is not in the URL').not.toContain('group');
-      // Every card on its last group: one with too few brews shows neither a badge nor the hidden full text.
-      for (const t of await page.locator('.spot-card [role="group"][aria-label="Brew group"]').all()) await t.getByRole('button').last().click();
+      await expect(page).toHaveURL(new RegExp(`[?&]group=${names[1].toLowerCase()}(&|$)`));
+      for (const t of await all.all()) await expect(t.getByRole('button', { name: names[1] })).toHaveAttribute('aria-pressed', 'true'); // every switched card follows
+      const after = await boxes();
+      expect(after.map((b) => b.slice(0, 3)), 'cards keep their size across groups').toEqual(before.map((b) => b.slice(0, 3)));
+      for (const [i, b] of before.entries()) if (b[3] !== null && after[i][3] !== null) expect(Math.abs((after[i][3] as number) - (b[3] as number)), `${b[0]}: the plot stays level`).toBeLessThanOrEqual(1);
+      // Every card on the last group: one with too few brews shows neither a badge nor the hidden full text.
+      await toggle.getByRole('button').last().click();
       for (const c of await page.locator('.spot-card', { hasText: 'too few rated brews' }).all()) {
         await expect(c.locator('.hl-badge')).toHaveCount(0);
         await expect(c.locator('[id$="-full"]')).toHaveCount(0);
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), 'no horizontal overflow').toBe(true);
+      // One group left: no switch.
+      await page.goto(u('/stats?tab=sweetspots&range=all&ratings=all&dial=all&type=soup'));
+      await expect(page.locator('.spot-grid')).toBeVisible();
+      await expect(page.getByRole('group', { name: 'Brew group' })).toHaveCount(0);
     } },
   { name: 'insights-sweetspots-bag', path: (s) => u(`/stats?tab=sweetspots&bag=${s.slugs.linked}&roast=Light&process=Washed`),
     act: async (page) => {
@@ -10175,14 +10197,38 @@ export const STATES: State[] = [
     } },
   { name: 'insights-brewing-groups', viewports: 'all', path: () => u('/stats?tab=brewing&range=all&ratings=all&dial=all'),
     act: async (page) => {
-      // The seed brews filter, espresso and soup: the variables are drawn once per group, most brews first (the seed's filter brews lead).
-      const names = await page.locator('.brewing-vars h3.heading-anchor').allInnerTexts();
-      const groups = names.map((n) => n.trim()).filter((n) => ['Filter', 'Espresso', 'Soup'].includes(n));
-      expect(groups.length, 'two or more brew groups').toBeGreaterThanOrEqual(2);
-      expect(groups[0]).toBe('Filter');
-      expect(new Set(groups).size, 'each group once').toBe(groups.length);
-      await expect(page.locator('.brewing-vars p.hl-empty', { hasText: 'too few paired brews' }).first(), 'a thin group says so').toBeVisible();
+      // The seed brews filter, espresso and soup: each variable chart carries the page's Brew group switch and shows one group (the seed's filter brews lead).
+      const vars = page.locator('.brewing-vars [data-section^="brewing-"]:not([data-section="brewing-vars"]):not([data-section="brewing-drift"])');
+      const toggle = page.locator('[data-section="brewing-temp"]').getByRole('group', { name: 'Brew group' });
+      const names = await toggle.getByRole('button').allInnerTexts();
+      expect(names.length, 'two or more brew groups').toBeGreaterThanOrEqual(2);
+      expect(names[0]).toBe('Filter');
+      expect(await page.locator('.brewing-vars h3.heading-anchor').allInnerTexts().then((ts) => ts.filter((t) => ['Filter', 'Espresso', 'Soup'].includes(t.trim())).length), 'no per-group headings').toBe(0);
+      await expect(page.locator('[data-section="brewing-drift"] [role="group"][aria-label="Brew group"]'), 'grind drift has no switch').toHaveCount(0);
+      const boxes = () => vars.evaluateAll((ps) => ps.map((p) => {
+        const r = p.getBoundingClientRect(), b = p.querySelector('.fit-body')!.getBoundingClientRect();
+        return [(p as HTMLElement).dataset.section, Math.round(r.width), Math.round(r.height), Math.round(b.top - r.top)];
+      }));
+      const sections = (await boxes()).map((b) => b[0]);
+      expect(sections.length).toBeGreaterThanOrEqual(2);
+      let thin = 0;
+      const first = await boxes();
+      for (const [i, n] of names.entries()) {
+        if (i) await toggle.getByRole('button', { name: n }).click();
+        await expect(page).toHaveURL(i ? new RegExp(`[?&]group=${n.toLowerCase()}(&|$)`) : /tab=brewing/);
+        for (const t of await vars.getByRole('group', { name: 'Brew group' }).all()) await expect(t.getByRole('button', { name: n })).toHaveAttribute('aria-pressed', 'true'); // every chart follows
+        const now = await boxes();
+        expect(now.map((b) => b[0]), 'the same charts, ids unprefixed').toEqual(sections);
+        expect(now.map((b) => b.slice(0, 2)), `${n}: a chart keeps its width and height`).toEqual(first.map((b) => b.slice(0, 2)));
+        expect(now.map((b) => b[3]), `${n}: the plot starts at the same place`).toEqual(first.map((b) => b[3]));
+        thin += await page.locator('.brewing-vars p.hl-empty', { hasText: 'too few paired brews' }).count();
+      }
+      expect(thin, 'a thin group says so in place of its chart').toBeGreaterThan(0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), 'no horizontal overflow').toBe(true);
+      // One group left: no switch.
+      await page.goto(u('/stats?tab=brewing&range=all&ratings=all&dial=all&type=soup'));
+      await expect(page.locator('.chart-panel').first()).toBeVisible();
+      await expect(page.getByRole('group', { name: 'Brew group' })).toHaveCount(0);
     } },
   { name: 'insights-brewing', path: () => u('/stats?tab=brewing'),
     act: async (page) => {
@@ -10288,9 +10334,9 @@ export const STATES: State[] = [
         await expectTipInView(page, page.locator('.cell-tip:popover-open'));
       }
       await page.locator('h1').click();
-      // Each chart's header (title + toggles) is one row from 768 px.
+      // Each full-width chart's header (title + toggles) is one row from 768 px; a half-width chart's controls wrap under its title (the Brew group switch makes them too wide for one row).
       if ((page.viewportSize()?.width ?? 0) >= 768) {
-        const rows = await page.locator('.var-head').evaluateAll((hs) => hs.filter((h) => {
+        const rows = await page.locator('.var-head').evaluateAll((hs) => hs.filter((h) => h.closest('.lab-chart.span')).filter((h) => {
           const rs = [...h.children].map((c) => c.getBoundingClientRect());
           return Math.max(...rs.map((r) => r.top)) >= Math.min(...rs.map((r) => r.bottom)); // a second line starts below the first
         }).length);
