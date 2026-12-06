@@ -55,7 +55,7 @@ describe('guide pages', () => {
 describe('helpGroups', () => {
   it('lists every page once, under its group, the index first', () => {
     const groups = helpGroups(guides);
-    expect(groups.map((g) => g.label)).toEqual(['Start here', 'How to', 'Pages']);
+    expect(groups.map((g) => g.label)).toEqual(['Start here', 'How to', 'Pages', 'About']);
     expect(groups[0].pages[0].slug).toBe('index');
     expect(groups.flatMap((g) => g.pages).length).toBe(guides.length);
   });
