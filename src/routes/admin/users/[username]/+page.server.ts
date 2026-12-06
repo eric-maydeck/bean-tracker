@@ -58,6 +58,7 @@ export const actions: Actions = {
     if (act !== null && !LIFECYCLE.includes(act)) return fail(400, { error: 'Could not save that change' });
     if (act !== null && mode !== 'full') error(404);
     const mfaOff = f.get('mfaOff') !== null;
+    if (mfaOff && mode !== 'full') error(404); // your own two-step sign-in is changed on Sign in and security, not here
     const unlink = f.get('discordUnlink') !== null;
     const file = f.get('file');
     const upload = file instanceof File && file.size > 0 ? file : null;

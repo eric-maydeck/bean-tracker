@@ -177,7 +177,7 @@
         <SettingRow label="Discord" help={data.hasDiscord ? 'Linked.' : 'Not linked.'} />
       {:else}
         <SettingRow label="Authenticator" help={mfa ? 'Will be removed when you save.' : data.hasAuthenticator ? 'Two-step sign-in is on.' : 'Not set up.'}>
-          <button class="button button-secondary" type="button" disabled={!data.hasAuthenticator} onclick={() => (mfa = !mfa)}>{mfa ? 'Undo' : 'Remove'}</button>
+          {#if full}<button class="button button-secondary" type="button" disabled={!data.hasAuthenticator} onclick={() => (mfa = !mfa)}>{mfa ? 'Undo' : 'Remove'}</button>{/if}
         </SettingRow>
         <SettingRow label="Discord" help={unlink ? 'Will be unlinked when you save.' : data.hasDiscord ? 'The person relinks it from their security settings.' : 'Not linked.'}>
           <button class="button button-secondary" type="button" disabled={!data.hasDiscord} onclick={() => (unlink = !unlink)}>{unlink ? 'Undo' : 'Unlink'}</button>
