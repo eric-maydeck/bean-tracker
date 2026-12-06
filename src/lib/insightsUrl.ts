@@ -55,6 +55,7 @@ export const brewerListLabel = (types: Iterable<BrewerType>): BrewerNoun => {
 export const brewerPlural = (n: BrewerNoun): string => `${n}s`;
 // What a brew is compared with: filter coffee, espresso shots or soup.
 export type BrewGroup = 'filter' | 'espresso' | 'soup';
+export const GROUP_LABEL: Record<BrewGroup, string> = { filter: 'Filter', espresso: 'Espresso', soup: 'Soup' };
 // The brew types the Pours tab reads (flow readings and recipes exist for these).
 export const pourType = (t: BrewerType): boolean => t === 'pourover' || t === 'immersion';
 export const brewGroup = (t: BrewerType): BrewGroup => (t === 'espresso' ? 'espresso' : t === 'soup' ? 'soup' : 'filter');
@@ -257,6 +258,7 @@ export interface InsightsUrlState {
   range?: string; // a RANGES value, a calendar year ("2026") or a custom 'YYYY-MM-DD..YYYY-MM-DD'
   compare?: number | string; // n periods back (0 = off), a longer window ('3m', 'before') or a custom 'YYYY-MM-DD..YYYY-MM-DD'
   ratings?: Ratings;
+  group?: BrewGroup; // the Brew group switch (Brewing, Sweet spots, Records, Dose filter); absent = the group with most brews
   avg?: Avg;
   people?: People;
   tab?: Tab;
@@ -324,11 +326,11 @@ export interface InsightsUrlState {
 }
 
 // avg: absent = each board's default (boardAvg), so there is no one default to fill in.
-type Optional = 'avg' | 'trend' | 'gearBy' | 'gearView' | 'waterView' | 'speedBy' | 'open' | 'low' | 'views' | 'by' | 'agg' | 'dial' | 'kinds' | 'caffeine' | 'top' | 'topc' | 'recent' | 'recentc' | 'theme' | 'drinkers' | 'gpp' | 'inflow' | 'bpd' | 'dose'
+type Optional = 'avg' | 'trend' | 'gearBy' | 'gearView' | 'waterView' | 'speedBy' | 'open' | 'low' | 'views' | 'by' | 'agg' | 'dial' | 'kinds' | 'caffeine' | 'top' | 'topc' | 'recent' | 'recentc' | 'theme' | 'drinkers' | 'gpp' | 'inflow' | 'bpd' | 'dose' | 'group'
   | 'bag' | 'roast' | 'process' | 'origin' | 'roaster' | 'grinder' | BrewFilterKey | ByParam | ExactParam | 'pairs' | 'chart' | 'spendView' | 'spendSeries' | 'rcSort' | 'rcDir' | 'rcTop' | 'waitBy' | 'recipeBy' | 'pourThin' | 'recipeVs';
 export type InsightsView = Required<Omit<InsightsUrlState, Optional>> & {
   avg?: Avg; trend?: Trend; gearBy?: 'grinder'; gearView?: 'lines'; waterView?: 'lines'; speedBy?: 'process' | 'origin'; open?: Board[]; low?: Board[]; views?: BoardViews; by?: By; agg: Agg; dial: Dial; type?: BrewerType; kinds?: Kind[]; caffeine?: Caffeine; top?: Top; topc?: Top; recent?: Top; recentc?: Top;
-  theme?: Theme; drinkers?: number; gpp?: number; inflow?: number; bpd?: number; dose?: number;
+  theme?: Theme; drinkers?: number; gpp?: number; inflow?: number; bpd?: number; dose?: number; group?: BrewGroup;
   bag?: string; roast?: string; process?: string; origin?: string; roaster?: string; grinder?: string;
   tempBy?: Slice; ratioBy?: Slice; doseBy?: Slice; timeBy?: Slice; bloomBy?: Slice; grindBy?: Slice; pairs?: string[]; chart?: string; spendView?: 'ppg'; spendSeries?: SpendSeries; rcSort?: RcCol; rcDir?: 'asc' | 'desc'; rcTop?: Top; waitBy?: WaitBy; recipeBy?: 'process' | 'roaster'; pourThin?: 'open'; recipeVs?: (typeof RECIPE_VS)[number];
 } & Partial<Record<ExactParam, 'exact'>> & BrewFilters;
@@ -436,6 +438,7 @@ export function parseInsightsUrl(
     // `settled` was the old name for `current`; old links keep working.
     ratings: p.get('ratings')?.toLowerCase() === 'settled' ? 'current' : pickOne(p, 'ratings', RATINGS),
     dial: pickOne(p, 'dial', DIALS) === 'all' ? 'all' : undefined,
+    group: pickOne(p, 'group', ['filter', 'espresso', 'soup'] as const),
     // The retired best-half scores (dial-k2 / dial-k5) parse to their nearest remaining ones.
     avg: pickOne(p, 'avg', AVGS) ?? RETIRED_AVGS.get(p.get('avg')?.toLowerCase() ?? ''),
     people: parsePeople(p, householdSize),
@@ -529,6 +532,7 @@ export function insightsParams(s: InsightsUrlState): URLSearchParams {
   if (s.compare !== undefined) p.set('compare', String(s.compare));
   if (s.ratings) p.set('ratings', s.ratings);
   if (s.dial === 'all') p.set('dial', 'all');
+  if (s.group) p.set('group', s.group);
   if (s.avg) p.set('avg', s.avg);
   if (s.people) p.set('people', s.people);
   if (s.tab) p.set('tab', s.tab);
@@ -571,7 +575,7 @@ export function insightsParams(s: InsightsUrlState): URLSearchParams {
 // A finding's in-page link keeps the page-wide view it was computed on (Period, Compare, People, Ratings,
 // Brews, Caffeine, Coffees filter), so the board shows the same figure and the remembered view survives the click.
 // The link's own params win; links off /stats are left alone.
-const PAGE_WIDE = ['range', 'compare', 'people', 'ratings', 'dial', 'caffeine', 'roast', 'process', 'origin', 'roaster', ...BREW_FILTER_KEYS] as const;
+const PAGE_WIDE = ['range', 'compare', 'people', 'ratings', 'dial', 'group', 'caffeine', 'roast', 'process', 'origin', 'roaster', ...BREW_FILTER_KEYS] as const;
 // A /coffees list link instead takes the page's Coffees filter (`coffees`, as /coffees filters); its own column wins.
 export function withPageWide(href: string, s: InsightsUrlState, coffees: Filter[] = []): string {
   const u = new URL(href, 'http://x');
@@ -695,6 +699,7 @@ export function withDefaults(s: InsightsUrlState): InsightsView {
     waterView: s.waterView,
     speedBy: s.speedBy,
     dial: s.dial ?? DEFAULTS.dial,
+    group: s.group,
     kinds: s.kinds,
     caffeine: s.caffeine,
     top: s.top,

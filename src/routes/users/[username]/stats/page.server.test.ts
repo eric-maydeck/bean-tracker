@@ -98,6 +98,20 @@ describe('/stats load', () => {
     expect(d.deltas.grams.abs).toBe(15 - 20);
   });
 
+  it('groupAvgs: per brew group when the period holds several; groupAvgsPrev with compare', () => {
+    seed([[today, 15], [today, 18], [prev1.end, 10], [prev1.end, 16]]);
+    const db = getDb();
+    db.prepare(`INSERT INTO beanconqueror_methods (id, name, preparation_style, imported_at) VALUES ('em', 'Espresso M', 'ESPRESSO', ?)`).run(today);
+    db.exec(`UPDATE beanconqueror_brews SET preparation_id = 'em' WHERE ground_coffee_g IN (18, 16)`);
+    type Row = { group: string; avgDose: number };
+    const d = run('?range=12m&compare=1');
+    expect(d.groupAvgs.map((r: Row) => [r.group, r.avgDose]).sort()).toEqual([['espresso', 18], ['filter', 15]]);
+    expect(d.groupAvgsPrev.map((r: Row) => [r.group, r.avgDose]).sort()).toEqual([['espresso', 16], ['filter', 10]]);
+    expect(run('?range=12m').groupAvgsPrev).toBeNull();
+    db.exec(`UPDATE beanconqueror_brews SET preparation_id = NULL`);
+    expect(run('?range=12m&compare=1').groupAvgs).toBeNull(); // one group: the tiles say it
+  });
+
   it('compare=2 reaches two periods back', () => {
     seed([[today, 15], [prev1.end, 10], [prev2.end, 20], [prev2.start!, 20]]);
     const d = run('?range=12m&compare=2');
@@ -921,6 +935,31 @@ describe('brew filters', () => {
       expect(run('?range=all&type=espresso').tiles.brews).toBe(1);
       expect(run('?range=all&type=espresso').brewFilters).toEqual({ type: 'espresso' });
       expect(run().brewOptions.types).toEqual(['pourover', 'espresso']);
+    });
+    it('a Dose band with no group= picks the one group that has it; with group= of another group it is dropped', () => {
+      seed([['2020-05-01', 15], ['2020-05-02', 16], ['2020-05-03', 18], ['2020-05-04', 20]]);
+      const db = getDb();
+      db.exec("DELETE FROM beanconqueror_methods WHERE id LIKE 'bw%'");
+      const m = db.prepare(`INSERT INTO beanconqueror_methods (id, name, preparation_style, imported_at) VALUES (?, ?, ?, ?)`);
+      m.run('bw1', 'V60 - Cafec', 'POUR OVER', today);
+      m.run('bw2', 'Harbor Twin - Basket', 'ESPRESSO', today);
+      db.prepare(`UPDATE beanconqueror_brews SET preparation_id = 'bw1'`).run();
+      db.prepare(`UPDATE beanconqueror_brews SET preparation_id = 'bw2' WHERE bc_created_at NOT LIKE '%01T%'`).run();
+      const at = (q: string) => run(`?range=all&dial=all&ratings=all${q}`);
+      expect(at('').group).toBe('espresso'); // most brews
+      expect(at('&brewDose=15').group).toBe('filter');
+      expect(at('&brewDose=15').brewFilters).toEqual({ brewDose: '15' });
+      expect(at('&brewDose=15&group=espresso').brewFilters).toEqual({});
+    });
+    it('group: the picked one when present, else the one with most brews; type= leaves one, so no switch', () => {
+      seedTypes();
+      const at = (q = '') => run(`?tab=brewing&range=all&dial=all&ratings=all${q}`);
+      expect([...at().groups].sort()).toEqual(['espresso', 'filter']);
+      expect(at('&group=espresso').group).toBe('espresso');
+      expect(at('&group=soup').group).toBe(at().group);
+      expect(at('&type=espresso').groups).toEqual(['espresso']);
+      expect(at('&type=espresso&group=filter').group).toBe('espresso');
+      expect(at('&group=filter').brewing.thin).toBeDefined();
     });
   });
 });

@@ -21,7 +21,7 @@
   import { plural } from '#lib/linkPreview.ts';
   import { formatDays, hour12 } from '#lib/hours.ts';
   import {
-    PEOPLE, RANGES, RANGE_LABELS, withPageWide, customRange, peopleHelp, insightsParams, isCustom, keepCompare, resetInsights, withDefaults, TAB_LABEL, statsTabHref, LAB_TABS, WEEKDAYS, periodLabel as periodName, compareLabel as compareName, windowLabel, type Tab, type InsightsUrlState, DIAL_HELP, DIAL_LABEL, RATINGS_LABEL, coffeeNote, ratingsMenuOn, hiddenNote, phoneWords, type Caffeine, BREW_FILTER_KEYS, BREW_FILTERS_ON, brewFilterLabel, brewFilterText, type BrewFilterKey
+    PEOPLE, RANGES, RANGE_LABELS, withPageWide, customRange, peopleHelp, insightsParams, isCustom, keepCompare, resetInsights, withDefaults, TAB_LABEL, statsTabHref, LAB_TABS, WEEKDAYS, periodLabel as periodName, compareLabel as compareName, windowLabel, type Tab, type InsightsUrlState, DIAL_HELP, DIAL_LABEL, RATINGS_LABEL, coffeeNote, ratingsMenuOn, hiddenNote, phoneWords, type Caffeine, BREW_FILTER_KEYS, BREW_FILTERS_ON, brewFilterLabel, brewFilterText, type BrewFilterKey, GROUP_LABEL
   } from '#lib/insightsUrl.ts';
   import { provideCoffeeNote } from './coffeeNote';
   import { provideChartLink, insightsPreview } from './chartLink';
@@ -131,6 +131,8 @@
   let barHeight = $state(0);
 
   // The server computes every tile from the URL, so a toggle is a navigation.
+  // The charts and tiles that read the Brew group: their share links carry it.
+  const GROUP_CHART = /^(brewing-(temp|ratio|dose|time|bloom|grind)|spot-(temp|ratio|dose|grind)|records-extremes|record-((dose|ratio|bloom|brewTime)(Heavy|Light|Long|Short)|grind(Fine|Coarse)-.*))$/;
   function choose(change: InsightsUrlState) {
     // Keep the scroll position through the swap: the content can collapse while the new data loads.
     const y = scrollY;
@@ -152,6 +154,10 @@
     // A new custom Period has no menu yet: keep what could apply and let the parser drop what doesn't fit.
     const menu = change.range ? data.compareMenus[change.range] : undefined;
     if (change.range) next.compare = keepCompare(next.compare, menu ? menu.flatMap((g) => g.options.map((o) => o.value)) : ['1', 'before']);
+    // A shared chart keeps the group it shows (a link without it would open on the default).
+    if (change.chart && data.groups.length >= 2 && GROUP_CHART.test(change.chart)) next.group ??= data.group;
+    // A Dose band belongs to one brew group: a new group drops one it doesn't have.
+    if (change.group && next.brewDose && !data.brewOptions.dosesBy[change.group]?.includes(next.brewDose)) next.brewDose = undefined;
     // A by the new range doesn't offer is dropped, like the compare.
     if (menu && next.by && !data.byMenus[change.range!].includes(next.by)) next.by = undefined;
     const qs = insightsParams(next).toString();
@@ -347,6 +353,22 @@
     { key: 'avgBagSize', label: 'Avg bag size', fmt: formatGrams },
     { key: 'avgTempC', label: 'Avg brew temp', fmt: (n) => `${Number(n.toFixed(1))}°C` }
   ];
+  // Avg dose, brew time and temperature: one line per brew group when the period has several, each with its own change.
+  const groupLines = (t: Tile) => {
+    const k = t.key as 'avgDose' | 'avgBrewTime' | 'avgTempC';
+    if (!data.groupAvgs || !['avgDose', 'avgBrewTime', 'avgTempC'].includes(k)) return null;
+    // A group with no value for this average (soup has no brew times) has no line; none left = the tile's own empty value.
+    const lines = data.groupAvgs.flatMap((r) => {
+      const v: number | null = r[k], b: number | null = data.groupAvgsPrev?.find((x) => x.group === r.group)?.[k] ?? null;
+      return v === null ? [] : [{ group: r.group, v, d: b === null || b <= 0 ? null : { abs: v - b, pct: ((v - b) / b) * 100, base: b } as NonNullable<D> }];
+    });
+    return lines.length ? lines : null;
+  };
+  // The three average tiles share one line size: the longest line (label, value, change) among them sets it.
+  // A group line's value always has its decimal (20.0g, 92.0°C), so the values line up on the point.
+  const lineText = (t: Tile, v: number) => (t.key === 'avgTempC' ? `${v.toFixed(1)}°C` : valueText(t, v));
+  const groupLen = $derived(Math.max(10, ...AVERAGES.flatMap((t) => (groupLines(t) ?? []).map((r) =>
+    `${GROUP_LABEL[r.group]} ${lineText(t, r.v)}`.length + (r.d && deltaText(r.d, t) !== 'No change' ? 2 + paced(t)(Math.abs(r.d.abs)).length * 0.85 : 0)))));
   const CONSUMPTION: Tile[] = [
     { key: 'perDay', label: 'Per day', fmt: formatGrams, split: true },
     { key: 'perWeek', label: 'Per week', fmt: formatGrams, split: true },
@@ -829,7 +851,15 @@
         {@const d = (deltas as Record<string, D> | null)?.[t.key]}
         {@const pp = t.split && perPersonOn}
         {@const unit = t.suffix && v !== null ? ` ${unitText(t, v, valueText(t, v))}` : ''}
+        {@const gl = groupLines(t)}
         <div class="stat-item" id={tileId(t.key)} class:stack={t.stack?.() && t.sub?.()}>
+          {#if gl}
+            <span class="group-lines" style:--len={groupLen}>
+              {#each gl as r (r.group)}
+                <span class="group-line"><span class="gl-label">{GROUP_LABEL[r.group]}:</span><span class="gl-value">{lineText(t, r.v)}</span><span class="gl-delta">{#if r.d && deltaText(r.d, t) !== 'No change'}<span class="insights-delta {trend(r.d, t)}" use:labelTip={deltaTitle(r.d, t)}><span aria-hidden="true">{r.d.abs > 0 ? '▲' : '▼'} {paced(t)(Math.abs(r.d.abs))}</span><span class="sr-only">{deltaTitle(r.d, t)}</span></span>{/if}</span></span>
+              {/each}
+            </span>
+          {:else}
           <!-- The unit (0.4em) counts toward the shrink-to-fit length, so "1,234 days" stays in its tile. -->
           <span class="stat-value" style:--len={valueText(t, v).length + Math.ceil(unit.length * 0.4)}
             >{#if t.fmt === usd && v !== null}<Usd n={v} />{:else}{valueText(t, v)}{/if}{#if unit}<small>{unit}</small>{/if}</span
@@ -842,6 +872,7 @@
             {#if paceText(d, t)}<span class="insights-pace">{paceText(d, t)}</span>{/if}
           {:else if t.was?.()}
             <span class="stat-unit insights-delta">{t.was()}</span>
+          {/if}
           {/if}
           {#if !d && t.stack?.()}
             {@const st = t.stack()!}
@@ -1498,6 +1529,45 @@
      shared size (app.css). */
   .stat-item .stat-value {
     font-size: min(25.81cqw, calc(160cqw / var(--len, 1))); /* same top as its row (the value-offset check) */
+  }
+  /* The averages' per-group lines fill the value's slot (24cqw down to the caption at 74cqw). */
+  .stat-item .group-lines {
+    position: absolute;
+    top: 14cqw;
+    height: 56cqw;
+    left: var(--space-2);
+    right: var(--space-2);
+    display: grid;
+    grid-template-columns: auto auto auto; /* label: | value | change; every line shares them, so labels and values line up */
+    align-content: center;
+    justify-content: center;
+    row-gap: 1cqw;
+    font-size: max(0.55rem, min(13cqw, calc(165cqw / var(--len, 14)))); /* as large as the longest line fits the tile's width, three lines tall at most */
+    font-weight: 600;
+    line-height: 1.15;
+  }
+  .group-line {
+    display: grid;
+    grid-template-columns: subgrid;
+    grid-column: 1 / -1;
+    column-gap: 0.35em;
+    align-items: baseline;
+  }
+  .gl-label,
+  .gl-value {
+    text-align: right;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .gl-delta {
+    text-align: left;
+    white-space: nowrap;
+  }
+  .group-line .insights-delta {
+    display: inline-block;
+    white-space: nowrap;
+    font-size: 0.85em;
+    text-transform: none;
   }
   .stat-value small {
     font-size: 0.4em;

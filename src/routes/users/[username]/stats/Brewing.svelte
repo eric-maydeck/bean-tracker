@@ -1,12 +1,14 @@
 <script lang="ts" module>
-  import type { BrewingTab, BrewVar } from '#lib/server/insights/lab.ts';
+  import type { BrewingTab, BrewVar, VarChart } from '#lib/server/insights/lab.ts';
   import type { JumpLink } from './JumpNav.svelte';
   // Brews until dialed in, by roast level and by process (gate P4): a pair under Dial-in; a lone one spans the row.
   const SETTLE = [['roast', 'roast level'], ['process', 'process'], ['dripper', ''], ['water', 'water']] as const;
   // time is full width; Grind drift sits beside Grind. A slot with no data leaves its partner the full row.
   const SLOTS: (BrewVar | 'drift')[][] = [['temp', 'ratio'], ['dose', 'bloom'], ['time'], ['grind', 'drift']];
+  const slotsOf = (vars: VarChart[], drift: BrewingTab['drift'], thin: BrewVar[]) =>
+    SLOTS.map((row) => row.filter((k) => (k === 'drift' ? drift.length : vars.some((v) => v.key === k) || thin.includes(k)))).filter((r) => r.length);
   export function jumpLinks(t: BrewingTab, brewer: string): JumpLink[] {
-    const vars = SLOTS.some((row) => row.some((k) => (k === 'drift' ? t.drift.length : t.vars.some((v) => v.key === k))));
+    const vars = slotsOf(t.vars, t.drift, t.thin).length > 0;
     return [
       t.rest && ['brewing-rest', 'Rest curve'],
       t.wait && ['brewing-rating-by-wait', 'Rating by wait'],
@@ -22,7 +24,7 @@
 <script lang="ts">
   import { useEmptyLine } from './coffeeNote';
   import Chart from '#lib/components/Chart.svelte';
-  import { EXACT_PARAM, type InsightsUrlState, type InsightsView, type Slice } from '#lib/insightsUrl.ts';
+  import { EXACT_PARAM, GROUP_LABEL, type BrewGroup, type InsightsUrlState, type InsightsView, type Slice } from '#lib/insightsUrl.ts';
   import type { LabOptions } from '#lib/server/insights/lab.ts';
   import { SAMPLE_HELP, sampleField } from '#lib/sample.ts';
   import DeltaBars, { bandRows, SAME_BAG_HELP } from './DeltaBars.svelte';
@@ -30,6 +32,7 @@
   import { page as route } from '$app/state';
   import HeadingAnchor from '#lib/components/HeadingAnchor.svelte';
   import LabHead from './LabHead.svelte';
+  import GroupSwitch from './GroupSwitch.svelte';
   import LabHeatmap from './LabHeatmap.svelte';
   import WaitWindow from './WaitWindow.svelte';
   import { fitPairs } from './fitPairs';
@@ -48,11 +51,10 @@
   let grinderName = $derived((lab.grinders.find((g) => g.slug === s.grinder) ?? lab.grinders[0])?.name ?? '');
   // Brews until dialed in, by roast level and by process (gate P4): a pair under Dial-in; a lone one spans the row.
   const PARTNER = { roast: 'process', process: 'roast', dripper: 'water', water: 'dripper' } as const;
-  let empty = $derived(!t.rest && !t.wait && !t.dialIn.length && !t.bestAt.length && !SETTLE.some(([k]) => t.settle[k].length) && !t.drift.length && !t.vars.length);
+  let empty = $derived(!t.rest && !t.wait && !t.dialIn.length && !t.bestAt.length && !SETTLE.some(([k]) => t.settle[k].length) && !t.drift.length && !t.vars.length && !t.thin.length);
   // Fixed slots (G9/B5): a toggle or Break down by never moves a chart. Pairs share a row (one height); Brew
   // time is full width; Grind drift sits beside Grind. A slot with no data leaves its partner the full row.
-  let slots = $derived(SLOTS.map((row) => row.filter((k) => (k === 'drift' ? t.drift.length : t.vars.some((v) => v.key === k)))).filter((r) => r.length));
-  const chartOf = (k: BrewVar) => t.vars.find((v) => v.key === k)!;
+  let slots = $derived(slotsOf(t.vars, t.drift, t.thin));
   // Brews until dialed's window (lab.ts BEST_WINDOW, server-only): one bar per brew number in it.
   let win = $derived(t.bestAt.length);
 
@@ -81,63 +83,63 @@
   {#if t.wait}<WaitWindow w={t.wait} {placeTip} />{/if}
 
   {#if t.dialIn.length || t.bestAt.length || SETTLE.some(([k]) => t.settle[k].length)}
-    <div class="lab-grid" use:fitPairs={t}>
-      {#if t.dialIn.length}
-        <section class="chart-panel lab-chart" class:span={!t.bestAt.length} data-section="brewing-dialin">
-          <LabHead id="brewing-dialin" title="Dial-in" help={SAME_BAG_HELP} {placeTip} />
-          <div class="fit-body"><DeltaBars rows={bandRows(t.dialIn, undefined, 'brew number')} ariaLabel="Dial-in: same-bag delta by brew number in the bag" /></div>
-          {#if s.dial === 'dialed'}<p class="chart-note"><span class="setting-name">Always all brews</span></p>{/if}
-        </section>
-      {/if}
-      {#if t.bestAt.length}
-        <section class="chart-panel lab-chart best-chart" class:span={!t.dialIn.length} data-section="brewing-best">
-          <LabHead id="brewing-best" title="Brews until dialed" help={[`Each bag with 5+ rated brews among its first ${win} this period: the brew number of its best-rated brew.`, `Only the first ${win} count, so a bag brewed longer gets no extra chances at a late best.`, 'A tie: the earliest.']} {placeTip}
-            cut={{ lead: `Only the first ${win} brews are shown.`, tip: t.bestLater.length
-              ? { title: `Best brew after #${win}`, rows: t.bestLater.map((x) => [x.label, `${x.bags} bag${x.bags === 1 ? '' : 's'}`]), note: `Bags whose best brew came later, beating their first ${win}.` }
-              : { title: `Best brew after #${win}`, note: `No bag's best brew came after its first ${win}.` } }} />
-          <div class="fit-body">
-            <Chart type="bar" vertical labels={t.bestAt.map((b) => b.label)} values={t.bestAt.map((b) => b.bags)} datasetLabel="Bags"
-              integer format={(v) => `${v} bag${v === 1 ? '' : 's'}`} height={240} />
-          </div>
-          <p class="chart-note">Brew number of each bag's best brew, within its first {win} (bags with 5+ rated there){#if s.dial === 'dialed'} · <span class="setting-name">Always all brews</span>{/if}</p>
-        </section>
-      {/if}
-      {#each settle as [k, by] (k)}
-        {@const rows = t.settle[k]}
-        {#if rows.length}
-          {@const max = Math.max(...rows.map((g) => g.value))}
-          <section class="chart-panel lab-chart" class:span={!t.settle[PARTNER[k]].length} data-section="brewing-settle-{k}">
-            <LabHead id="brewing-settle-{k}" title="Brews until dialed in, by {by}" {placeTip}
-              help={["Each bag's settle brew: within its first 6 rated brews, the first within 0.5 of their best half's average.", `Per ${by}: the middle bag's, in whole brews.`,
-                'Bags with 6+ rated brews that started this period.', SAMPLE_HELP]} />
-            <div class="fit-body">
-              <div class="settle">
-                <div class="settle-cols" role="group" aria-label="Brews until dialed in by {by}">
-                  {#each rows as g (g.label)}<button type="button" class="col" aria-label={tipText(settleTip(g))}
-                    onpointerenter={(e) => e.pointerType === 'mouse' && (settleOpen = { el: e.currentTarget.firstElementChild as HTMLElement, g, hover: true })}
-                    onpointerleave={(e) => e.pointerType === 'mouse' && settleOpen?.hover && (settleOpen = null)}
-                    onfocus={(e) => e.currentTarget.matches(':focus-visible') && (settleOpen = { el: e.currentTarget.firstElementChild as HTMLElement, g, hover: false })}
-                    onblur={() => (settleOpen = null)}
-                    onclick={(e) => (settleOpen = { el: e.currentTarget.firstElementChild as HTMLElement, g, hover: false })}
-                    ><span class="bar" class:small-sample-mark={g.sample.small} style:height="{(g.value / max) * 100}%"></span></button>{/each}
-                </div>
-                <BarLabels series={rows} full />
+        <div class="lab-grid" use:fitPairs={t}>
+          {#if t.dialIn.length}
+            <section class="chart-panel lab-chart" class:span={!t.bestAt.length} data-section="brewing-dialin">
+              <LabHead id="brewing-dialin" title="Dial-in" help={SAME_BAG_HELP} {placeTip} />
+              <div class="fit-body"><DeltaBars rows={bandRows(t.dialIn, undefined, 'brew number')} ariaLabel="Dial-in: same-bag delta by brew number in the bag" /></div>
+              {#if s.dial === 'dialed'}<p class="chart-note"><span class="setting-name">Always all brews</span></p>{/if}
+            </section>
+          {/if}
+          {#if t.bestAt.length}
+            <section class="chart-panel lab-chart best-chart" class:span={!t.dialIn.length} data-section="brewing-best">
+              <LabHead id="brewing-best" title="Brews until dialed" help={[`Each bag with 5+ rated brews among its first ${win} this period: the brew number of its best-rated brew.`, `Only the first ${win} count, so a bag brewed longer gets no extra chances at a late best.`, 'A tie: the earliest.']} {placeTip}
+                cut={{ lead: `Only the first ${win} brews are shown.`, tip: t.bestLater.length
+                  ? { title: `Best brew after #${win}`, rows: t.bestLater.map((x) => [x.label, `${x.bags} bag${x.bags === 1 ? '' : 's'}`]), note: `Bags whose best brew came later, beating their first ${win}.` }
+                  : { title: `Best brew after #${win}`, note: `No bag's best brew came after its first ${win}.` } }} />
+              <div class="fit-body">
+                <Chart type="bar" vertical labels={t.bestAt.map((b) => b.label)} values={t.bestAt.map((b) => b.bags)} datasetLabel="Bags"
+                  integer format={(v) => `${v} bag${v === 1 ? '' : 's'}`} height={240} />
               </div>
-            </div>
-            <p class="chart-note">Median settle brew per {by}{#if (k === 'dripper' || k === 'water') && s[k === 'dripper' ? 'brewer' : k]}{@const word = k === 'dripper' ? route.data.brewer.filterLabel : by}{' · '}{word[0].toUpperCase() + word.slice(1)} filter not applied{/if}{#if s.dial === 'dialed'}{' · '}<span class="setting-name">Always all brews</span>{/if}</p>
-          </section>
-        {/if}
-      {/each}
-      {#if settleOpen}<FloatTip follow anchor={settleOpen.el} onclose={() => (settleOpen = null)}><TipBody tip={settleTip(settleOpen.g)} /></FloatTip>{/if}
-    </div>
-  {/if}
+              <p class="chart-note">Brew number of each bag's best brew, within its first {win} (bags with 5+ rated there){#if s.dial === 'dialed'} · <span class="setting-name">Always all brews</span>{/if}</p>
+            </section>
+          {/if}
+          {#each settle as [k, by] (k)}
+            {@const rows = t.settle[k]}
+            {#if rows.length}
+              {@const max = Math.max(...rows.map((g) => g.value))}
+              <section class="chart-panel lab-chart" class:span={!t.settle[PARTNER[k]].length} data-section="brewing-settle-{k}">
+                <LabHead id="brewing-settle-{k}" title="Brews until dialed in, by {by}" {placeTip}
+                  help={["Each bag's settle brew: within its first 6 rated brews, the first within 0.5 of their best half's average.", `Per ${by}: the middle bag's, in whole brews.`,
+                    'Bags with 6+ rated brews that started this period.', SAMPLE_HELP]} />
+                <div class="fit-body">
+                  <div class="settle">
+                    <div class="settle-cols" role="group" aria-label="Brews until dialed in by {by}">
+                      {#each rows as g (g.label)}<button type="button" class="col" aria-label={tipText(settleTip(g))}
+                        onpointerenter={(e) => e.pointerType === 'mouse' && (settleOpen = { el: e.currentTarget.firstElementChild as HTMLElement, g, hover: true })}
+                        onpointerleave={(e) => e.pointerType === 'mouse' && settleOpen?.hover && (settleOpen = null)}
+                        onfocus={(e) => e.currentTarget.matches(':focus-visible') && (settleOpen = { el: e.currentTarget.firstElementChild as HTMLElement, g, hover: false })}
+                        onblur={() => (settleOpen = null)}
+                        onclick={(e) => (settleOpen = { el: e.currentTarget.firstElementChild as HTMLElement, g, hover: false })}
+                        ><span class="bar" class:small-sample-mark={g.sample.small} style:height="{(g.value / max) * 100}%"></span></button>{/each}
+                    </div>
+                    <BarLabels series={rows} full />
+                  </div>
+                </div>
+                <p class="chart-note">Median settle brew per {by}{#if (k === 'dripper' || k === 'water') && s[k === 'dripper' ? 'brewer' : k]}{@const word = k === 'dripper' ? route.data.brewer.filterLabel : by}{' · '}{word[0].toUpperCase() + word.slice(1)} filter not applied{/if}{#if s.dial === 'dialed'}{' · '}<span class="setting-name">Always all brews</span>{/if}</p>
+              </section>
+            {/if}
+          {/each}
+          {#if settleOpen}<FloatTip follow anchor={settleOpen.el} onclose={() => (settleOpen = null)}><TipBody tip={settleTip(settleOpen.g)} /></FloatTip>{/if}
+        </div>
+      {/if}
 
-  {#if slots.length}
-    <section class="brewing-vars" data-section="brewing-vars">
-      <LabHead id="brewing-vars" title="Variables vs rating" {placeTip}
-        help={[...SAME_BAG_HELP, 'Bands · Exact: group a setting into bands, or list each value (rounded).',
-          'Break down by: the same delta per roast level, process, origin or roaster (rows with 3+ bags).', 'Blank: no match.']} />
-      <div class="lab-grid" use:fitPairs={[t, s]}>
+      {#if slots.length}
+        <section class="brewing-vars" data-section="brewing-vars">
+          <LabHead id="brewing-vars" title="Variables vs rating" {placeTip}
+            help={[...SAME_BAG_HELP, 'Bands · Exact: group a setting into bands, or list each value (rounded).',
+              'Break down by: the same delta per roast level, process, origin or roaster (rows with 3+ bags).', 'Blank: no match.']} />
+      <div class="lab-grid" use:fitPairs={[t.vars, t.drift, s]}>
         {#each slots as row (row.join())}
           {#each row as k (k)}
             {#if k === 'drift'}
@@ -152,23 +154,24 @@
                 <p class="chart-note">Negative = finer. {grinderName}{#if s.dial === 'dialed'} · <span class="setting-name">Always all brews</span>{/if}</p>
               </section>
             {:else}
-              {@const v = chartOf(k)}
-              {@const by = s[`${v.key}By`]}
-              {@const ek = EXACT_PARAM[v.key]}
-              <section class="chart-panel lab-chart" class:span={row.length === 1} data-section="brewing-{v.key}">
+              {@const v = t.vars.find((x) => x.key === k)}
+              {@const by = s[`${k}By`]}
+              {@const ek = EXACT_PARAM[k]}
+              <section class="chart-panel lab-chart" class:span={row.length === 1} data-section="brewing-{k}">
                 <div class="var-head">
-                  <HeadingAnchor id="brewing-{v.key}" level={3}>{TITLE[v.key]}</HeadingAnchor>
+                  <HeadingAnchor id="brewing-{k}" level={3}>{TITLE[k]}</HeadingAnchor>
                   <div class="var-ctls">
                     <label class="form-field group-field">
                       <span>Break down by</span>
                       <select class="ctl-select" aria-label="Break down by" value={by ?? ''}
-                        onchange={(e) => choose({ [`${v.key}By`]: (e.currentTarget.value as Slice) || undefined } as InsightsUrlState)}>
+                        onchange={(e) => choose({ [`${k}By`]: (e.currentTarget.value as Slice) || undefined } as InsightsUrlState)}>
                         {#each BY as [val, name] (val)}<option value={val}>{name}</option>{/each}
                       </select>
                     </label>
+                    <GroupSwitch {choose} />
                     <div class="form-field group-field">
                       <span>Show</span>
-                      <div class="tab-group tab-group-compact" role="group" aria-label="{TITLE[v.key]} bands">
+                      <div class="tab-group tab-group-compact" role="group" aria-label="{TITLE[k]} bands">
                         <button aria-pressed={s[ek] !== 'exact'} onclick={() => choose({ [ek]: undefined })}>Bands</button>
                         <button aria-pressed={s[ek] === 'exact'} onclick={() => choose({ [ek]: 'exact' })}>Exact</button>
                       </div>
@@ -176,15 +179,17 @@
                   </div>
                 </div>
                 <div class="fit-body">
-                  {#if v.by}
-                    <LabHeatmap by={v.by} ariaLabel="{TITLE[v.key]} by {BY.find(([k]) => k === by)?.[1]}" />
+                  {#if !v}
+                    <p class="hl-empty">{GROUP_LABEL[route.data.group as BrewGroup]}: too few paired brews to chart {TITLE[k].toLowerCase()}.</p>
+                  {:else if v.by}
+                    <LabHeatmap by={v.by} ariaLabel="{TITLE[k]} by {BY.find(([k]) => k === by)?.[1]}" />
                   {:else if by}
                     <p class="hl-empty">No {BY.find(([k]) => k === by)?.[1].toLowerCase()} has 3+ bags with paired brews here.</p>
                   {:else}
-                    <DeltaBars rows={bandRows(v.bands, (l) => v.key === 'temp' && s.temp === 'exact' && NOTABLE.includes(l))} ariaLabel="{TITLE[v.key]} vs rating" />
+                    <DeltaBars rows={bandRows(v.bands, (l) => k === 'temp' && s.temp === 'exact' && NOTABLE.includes(l))} ariaLabel="{TITLE[k]} vs rating" />
                   {/if}
                 </div>
-                {#if v.key === 'grind'}<p class="chart-note">{grinderName}</p>{/if}
+                {#if k === 'grind'}<p class="chart-note">{grinderName}</p>{/if}
               </section>
             {/if}
           {/each}
@@ -297,18 +302,18 @@
     align-items: end;
     gap: var(--space-2) var(--space-3);
   }
-  .var-ctls .form-field {
+  .var-ctls :global(.form-field) {
     margin-bottom: 0;
   }
-  .var-ctls .tab-group {
+  .var-ctls :global(.tab-group) {
     flex-wrap: nowrap;
   }
   /* The select's height, so the two controls share a baseline (ui-rules 32): 44px where .ctl-select is. */
-  .var-ctls .tab-group button {
+  .var-ctls :global(.tab-group button) {
     min-height: 2.25rem;
   }
   @media (max-width: 640px) {
-    .var-ctls .tab-group button {
+    .var-ctls :global(.tab-group button) {
       min-height: 44px;
     }
   }

@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  import type { RecordsTab } from '#lib/server/insights/records.ts';
+  import type { RecordsTab, RecordTile } from '#lib/server/insights/records.ts';
   import type { JumpLink } from './JumpNav.svelte';
   import { RECORD_TITLE } from './chartLink';
 
@@ -22,12 +22,13 @@
   import Icon from '#lib/components/Icon.svelte';
   import TipBody from '#lib/components/TipBody.svelte';
   import CoffeeName from '#lib/components/CoffeeName.svelte';
-  import { DIAL_HELP, RATINGS_LABEL, type BrewFilterKey, type InsightsUrlState, type Ratings, type Dial, type Top } from '#lib/insightsUrl.ts';
-  import type { Fmt, Holder, RecordPick, RecordTile } from '#lib/server/insights/records.ts';
+  import { DIAL_HELP, GROUP_LABEL, RATINGS_LABEL, type BrewFilterKey, type BrewGroup, type InsightsUrlState, type Ratings, type Dial, type Top } from '#lib/insightsUrl.ts';
+  import type { Fmt, Holder, RecordPick } from '#lib/server/insights/records.ts';
   import { rowVars } from './rows';
   import { holderDate, isDateHolder, holderName, recordAnchor, recordParts, recordValue } from './chartLink';
   import HeadingAnchor from '#lib/components/HeadingAnchor.svelte';
   import LikeLine from './LikeLine.svelte';
+  import GroupSwitch from './GroupSwitch.svelte';
   import ShowMore from './ShowMore.svelte';
   import TileCaption from './TileCaption.svelte';
   import CapItem from '#lib/components/CapItem.svelte';
@@ -199,18 +200,29 @@
   <section class="chart-panel"><p class="hl-empty">{emptyLine('No brews in this period.')}</p></section>
 {/if}
 {#each sections as s (s.key)}
-  {@const vars = rowVars(s.tiles.length)}
   <section class="chart-panel">
-    <HeadingAnchor id="records-{s.key}">{s.title}</HeadingAnchor>
+    {#if s.key === 'extremes'}
+      <!-- The brew extremes read one brew group: the page-wide switch (2+ groups). -->
+      <div class="chart-panel-header">
+        <HeadingAnchor id="records-{s.key}">{s.title}</HeadingAnchor>
+        <GroupSwitch {choose} />
+      </div>
+    {:else}
+      <HeadingAnchor id="records-{s.key}">{s.title}</HeadingAnchor>
+    {/if}
     {#if !s.tiles.length}
       <p class="hl-empty">{emptyLine('No brews in this period.')}</p>
     {:else}
+      {#if s.key === 'extremes' && page.data.groups.length >= 2 && !s.tiles.some((r) => r.group)}
+        <p class="hl-empty">{GROUP_LABEL[page.data.group as BrewGroup]}: no brew extremes in this period.</p>
+      {/if}
+      {@const vars = rowVars(s.tiles.length)}
       <div class="hl-grid record-grid">
         {#each s.tiles as r, i (r.key)}{@render tile(r, `${s.key}-${i}`, vars[i])}{/each}
       </div>
       <!-- One note per section, naming its whole-bag cards (the rest of the section follows the filters). -->
       {#if wholeKeys.length && s.tiles.some((r) => r.whole)}
-        <WholeNote keys={wholeKeys} items={s.tiles.filter((r) => r.whole).map((r) => r.label)} />
+        <WholeNote keys={wholeKeys} items={s.tiles.filter((r) => r.whole).map((r) => (r.group ? `${r.label} · ${GROUP_LABEL[r.group]}` : r.label))} />
       {/if}
     {/if}
     {#if s.key === 'taste'}

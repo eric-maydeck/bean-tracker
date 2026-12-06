@@ -161,6 +161,7 @@ export interface BrewFact {
   brewTimeSeconds: number | null;
   bloomSeconds: number | null; // null for espresso and soup (see preinfusionSeconds)
   hasNote: boolean; // notes non-blank
+  doseBand?: string | null; // the Dose filter's band slug for this brew's group (withDoseBands); unset = the fixed bands
   tempC: number | null; // brew_temperature, °C; null when not entered
   brewIndex: number; // 1-based position within its bag, by time; 0 when no bag
   bqBean?: { name: string; roaster: string | null } | null; // the BQ bean, only when it isn't linked to a coffee (Recent shows it)
@@ -300,7 +301,7 @@ export function loadFacts(db: DatabaseSync, noCost = false): { brews: BrewFact[]
       brewTimeSeconds: seconds(r.brew_time),
       bloomSeconds: shot ? null : seconds(r.bloom_time),
       hasNote: !!r.notes?.trim(),
-      tempC: r.brew_temperature && r.brew_temperature > 0 ? r.brew_temperature : null,
+      tempC: tempC(r.brew_temperature),
       bqBean: r.coffee_id === null && r.bean_name ? { name: r.bean_name, roaster: r.bean_roaster?.trim() || null } : null,
       brewIndex: 0
     };
@@ -351,9 +352,24 @@ export function loadFacts(db: DatabaseSync, noCost = false): { brews: BrewFact[]
   return { brews, bags };
 }
 
+// A stored brew temperature in °C. 150-212 is read as °F (one decimal); anything else above 100, or ≤ 0, is null.
+// ponytail: interim rule until #270 adds an account unit setting.
+export function tempC(t: number | null): number | null {
+  if (!t || t <= 0) return null;
+  if (t >= 150 && t <= 212) return Math.round(((t - 32) * 5 / 9) * 10) / 10;
+  return t > 100 ? null : t;
+}
+
 // Groups with at least one brew, most brews first; ties in filter, espresso, soup order.
 export function groupsOf(brews: readonly Pick<BrewFact, 'group'>[]): BrewGroup[] {
   const n: Record<BrewGroup, number> = { filter: 0, espresso: 0, soup: 0 };
   for (const b of brews) n[b.group]++;
   return (Object.keys(n) as BrewGroup[]).filter((g) => n[g] > 0).sort((a, b) => n[b] - n[a]);
+}
+
+// Runs `run` once per group present (groupsOf order) on that group's brews.
+export function byGroup<T>(brews: readonly BrewFact[], run: (brews: BrewFact[], group: BrewGroup) => T): { group: BrewGroup; result: T }[] {
+  const parts: Record<BrewGroup, BrewFact[]> = { filter: [], espresso: [], soup: [] };
+  for (const b of brews) parts[b.group].push(b);
+  return groupsOf(brews).map((group) => ({ group, result: run(parts[group], group) }));
 }

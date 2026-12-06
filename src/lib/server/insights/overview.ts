@@ -1,5 +1,5 @@
 import type { Ratings } from '#lib/insightsUrl.ts';
-import type { BrewFact, BagFact } from './facts';
+import { byGroup, type BrewFact, type BagFact } from './facts';
 import { inPeriod, trackedDays, addDays, daysBetween, type Period } from './time';
 import { countsForRating } from './ratings';
 import { brewTip, bagTip, type RecentCtx, type Tip } from './recentTips';
@@ -86,6 +86,16 @@ export function overviewTiles(
       g.purchaseDate && inPeriod(g.purchaseDate, p) && g.amountG !== null && g.amountG > 0 ? [g.amountG] : [])),
     avgTempC: mean(present(inP.map((b) => b.tempC)))
   };
+}
+
+// The dose, brew time and temperature averages per brew group (Averages tiles). Null when the period's brews
+// hold fewer than `min` groups: with one, the tiles' own averages already are the group's.
+export function groupAverages(brews: readonly BrewFact[], p: Period, min = 2) {
+  const rows = byGroup(brews.filter((b) => inPeriod(b.localDate, p)), (bs, group) => {
+    const t = overviewTiles(bs, [], p, 'all');
+    return { group, avgDose: t.avgDose, avgBrewTime: t.avgBrewTime, avgTempC: t.avgTempC };
+  }).map((r) => r.result);
+  return rows.length >= min ? rows : null;
 }
 
 // `paced`: base is the other window's pace over this window's days, not its own value.

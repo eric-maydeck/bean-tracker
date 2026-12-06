@@ -1,3 +1,7 @@
 # Fixed test-only TOTP keys from #151, later replaced by runtime-built keys (not real secrets).
 6b6d80980005b0146ddfdfa8ed12c78372e6473d:scripts/preview.sh:generic-api-key:59
 6b6d80980005b0146ddfdfa8ed12c78372e6473d:playwright.config.ts:generic-api-key:22
+# Fake shot UUIDs in the #157 isolation upload tests (not secrets).
+8439dfbea7fecab6c6e83fcd9df6ccd422974487:src/routes/isolationHandlers.test.ts:generic-api-key:106
+8439dfbea7fecab6c6e83fcd9df6ccd422974487:src/routes/isolationHandlers.test.ts:generic-api-key:107
+8439dfbea7fecab6c6e83fcd9df6ccd422974487:src/routes/isolationHandlers.test.ts:generic-api-key:111

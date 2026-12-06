@@ -3,7 +3,7 @@
   import { at, linkable } from '#lib/paths.ts';
   import LikeLine from './LikeLine.svelte';
   import { useEmptyLine } from './coffeeNote';
-  import type { InsightsUrlState, InsightsView } from '#lib/insightsUrl.ts';
+  import { GROUP_LABEL, type BrewGroup, type InsightsUrlState, type InsightsView } from '#lib/insightsUrl.ts';
   import type { LabOptions, Spot, SweetSpotsTab } from '#lib/server/insights/lab.ts';
   import { STRENGTH, STRENGTH_TIP } from './Insights.svelte';
   import { sizedGrid } from './rows';
@@ -12,6 +12,7 @@
   import SampleNote from '#lib/components/SampleNote.svelte';
   import { sampleField } from '#lib/sample.ts';
   import LabHead from './LabHead.svelte';
+  import GroupSwitch from './GroupSwitch.svelte';
   import TileCaption from './TileCaption.svelte';
   import FloatTip from '#lib/components/FloatTip.svelte';
   import { labDelta } from '#lib/components/deltaColor.ts';
@@ -96,6 +97,8 @@
   const badge = (p: Spot) => (p.verdict === 'early' || (p.tie && !p.tie.proven) ? 'early' : p.best?.strength === 'solid' || p.best?.strength === 'hint' ? p.best.strength : null);
 
   let sized = $derived(sizedGrid(t.cards, () => false));
+  // A card split by brew group shows the page's Brew group (group=); one with no rated brews there has no spot.
+  const spotOf = (c: SweetSpotsTab['cards'][number]) => (c.groups ? c.groups.find((g) => g.group === page.data.group)?.spot ?? null : c.spot);
 
   // The card's mini chart: every band of the evidence it used, zero-centred. Tier 1 bars are same-bag
   // deltas; tier 2/3 bars are bag means less their bag-weighted average, so above/below reads the same
@@ -228,14 +231,17 @@
     <LabHead id="spots-cards" title="Sweet spots" {placeTip}
       help={['For each setting, the band your ratings favor for coffees like this.', 'First choice: the same bag brewed both ways.',
         "+0.4: beat the same bag's other brews by 0.4.", "Too few of those: bag averages across similar coffees, widening the group until there's enough.", STRENGTH_LINE,
-        'Early: ahead or looking tied, but too few bags to call.']} />
+        'Early: ahead or looking tied, but too few bags to call.']}>
+      {#if t.cards.some((c) => c.groups)}<GroupSwitch {choose} />{/if}
+    </LabHead>
     <div class="hl-grid finding-grid spot-grid" use:tighten={sized}>
       {#each sized as { item: c, style } (c.key)}
-        {@const p = c.spot}
+        {@const none = !spotOf(c)}
+        {@const p = spotOf(c) ?? c.spot}
         {@const id = `spot-${c.key}`}
         {@const v = value(p)}
         {@const say = `${leaning(p) ? 'Leaning ' : ''}${v}`}<!-- "Leaning 20+g": one phrase, one size (gate P4) -->
-        {@const b = badge(p)}
+        {@const b = none ? null : badge(p)}
         {@const r = result(p)}
         {@const full = v === 'Not enough data' ? whyNot(p, c.key) : { title: `${c.name}: ${leaning(p) ? 'Leaning ' : ''}${v}`, lines: [evidence(p), thin(p), usually(p)].filter((x): x is string => !!x) }}
         <div class="hl-card spot-card" {id} {style}>
@@ -247,6 +253,9 @@
               <div class="mode-tip" id="{id}-badge" popover onbeforetoggle={placeTip}><TipBody tip={STRENGTH_TIP[b]} /></div>
             {/if}
           </div>
+          {#if none}
+            <span class="hl-line">{GROUP_LABEL[page.data.group as BrewGroup]}: too few rated brews to find a sweet spot.</span>
+          {:else}
           <span class="hl-value" class:long={say.length > 9}>{#if tight[id] || v === 'Not enough data'}<TextTip value label={say} tip={full} />{:else}{say}{/if}</span>
           {#if p.bands.length > 1}
             {@const ch = chart(p)}
@@ -278,8 +287,9 @@
           {#if r || evidence(p)}<span class="hl-line evidence" class:result={!!r?.result}>{#if r}{#if r.delta}<TextTip value label="{r.delta} {r.label}" tip={r.tip}>{#snippet children()}<span class={inkOf(r.delta!)}>{r.delta}</span>{' '}{r.label}{/snippet}</TextTip>{:else}<TextTip value label={r.label} tip={r.tip} />{/if}{:else}{evidence(p)}{/if}</span>{/if}
           {#if thin(p)}<span class="hl-line thin">{thin(p)}</span>{/if}
           {#if usually(p)}<span class="hl-line usually">{usually(p)}</span>{/if}
-          <TileCaption href="#{id}" label={c.key === 'grind' && grinderName ? `${c.name} · ${grinderName}` : c.name} />
-          <span id="{id}-full" hidden>{tipText(full)}</span>
+          {/if}
+          <TileCaption href="#{id}" label={[c.name, c.key === 'grind' && grinderName, c.groups && GROUP_LABEL[page.data.group as BrewGroup]].filter(Boolean).join(' · ')} />
+          {#if !none}<span id="{id}-full" hidden>{tipText(full)}</span>{/if}
         </div>
       {/each}
     </div>
@@ -346,6 +356,15 @@
   }
   .spot-card > * {
     flex-shrink: 0;
+  }
+  /* A caption naming its group (and grinder) takes a second line, on the narrowest phones a third: every caption keeps them, so first lines start level in a row (ui-rules 44). */
+  .spot-card :global(.hl-caption .stat-label) {
+    min-height: 2lh;
+  }
+  @media (max-width: 400px) {
+    .spot-card :global(.hl-caption .stat-label) {
+      min-height: 3lh;
+    }
   }
   .hl-top {
     align-self: stretch;
