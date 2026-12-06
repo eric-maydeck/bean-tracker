@@ -355,7 +355,7 @@ async function expectStickyBar(page: Page, bar: Locator) {
 // has its own row: it only keeps the Show all footer's space when it has the button (no blank footer, I2).
 async function expectEqualBoardHeights(page: Page) {
   const bands = await page.locator('.board-band').evaluateAll((bands) =>
-    bands.map((band) => [...band.querySelectorAll(':scope > .board:not(.open):not(:has(.board-note))')].map((b) => [Math.round(b.getBoundingClientRect().top), b.getBoundingClientRect().height]))
+    bands.map((band) => [...band.querySelectorAll(':scope > .board:not(.open):not(:is([data-board=machine], [data-board=soupbrewer], [data-board=basket]):has(.board-note))')].map((b) => [Math.round(b.getBoundingClientRect().top), b.getBoundingClientRect().height]))
   );
   expect(bands).toHaveLength(4); // so the loop below can't pass vacuously
   for (const band of bands) for (const [top, h] of band) for (const [t2, h2] of band) if (Math.abs(top - t2) <= 1) expect(Math.abs(h - h2)).toBeLessThanOrEqual(1);

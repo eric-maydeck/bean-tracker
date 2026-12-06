@@ -471,17 +471,23 @@
     .band-10 {
       --cols: 3;
     }
-    /* Ten boards (the gear boards all present) leave a lone last card when 3-up. */
-    .band-10 > .board:last-child {
+    /* 3-up (the 6-to-10-board band only): a last card alone in its row spans all three, one of two spans two (3n+1 / 3n+2). */
+    :is(.band-6, .band-7, .band-8, .band-9, .band-10) > .board:last-child:nth-child(odd):not(.wide) {
+      grid-column: auto;
+    }
+    :is(.band-6, .band-7, .band-8, .band-9, .band-10) > .board:last-child:nth-child(3n + 1):not(.wide) {
       grid-column: 1 / -1;
+    }
+    :is(.band-6, .band-7, .band-8, .band-9, .band-10) > .board:last-child:nth-child(3n + 2):not(.wide) {
+      grid-column: span 2;
     }
   }
   .board {
     margin: 0;
   }
-  /* Seven boards leave a lone last card at 2 or 3 columns: it takes the whole row. */
+  /* 2-up: a lone last card (odd count) takes the whole row. The 3-up rules in the container query above override it. */
   @media (min-width: 641px) {
-    .band-7 > .board:last-child {
+    .board-band > .board:last-child:nth-child(odd) {
       grid-column: 1 / -1;
     }
   }
