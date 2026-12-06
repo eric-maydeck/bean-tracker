@@ -940,6 +940,11 @@ describe('matchesBrew', () => {
     expect(matchesBrew({ basket: 'B' })(shot)).toBe(true);
     expect(matchesBrew({ basket: 'C' })(shot)).toBe(false);
     expect(matchesBrew({ basket: 'B' })(brew({}))).toBe(false);
+    // one name under two types: each filter keeps only its own side
+    const asSoup = brew({ dripper: 'Harbor Twin', brewerType: 'soup' });
+    expect(matchesBrew({ machine: 'Harbor Twin' })(asSoup)).toBe(false);
+    expect(matchesBrew({ soupbrewer: 'Harbor Twin' })(asSoup)).toBe(true);
+    expect(matchesBrew({ soupbrewer: 'Harbor Twin' })(shot)).toBe(false);
   });
   it('matchesBrew: type and brewer', () => {
     const v60 = brew({ dripper: 'V60' }), shot = brew({ dripper: 'Harbor Twin', brewerType: 'espresso', group: 'espresso' });

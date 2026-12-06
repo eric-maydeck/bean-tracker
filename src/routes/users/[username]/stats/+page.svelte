@@ -96,7 +96,8 @@
   // Brew filters: one select each, on the tabs that use them (BREW_FILTERS_ON); a chip for every one set, any tab.
   const BREW_OPTIONS = $derived({
     type: data.brewOptions.types, brewer: data.brewOptions.drippers, filter: data.brewOptions.filters, water: data.brewOptions.waters,
-    machine: data.brewOptions.machines.map((g) => g.slug), soupbrewer: data.brewOptions.soupbrewers.map((g) => g.slug), basket: data.brewOptions.baskets.map((g) => g.slug),
+    machine: data.brewOptions.machines.length > 1 ? data.brewOptions.machines.map((g) => g.slug) : [], soupbrewer: data.brewOptions.soupbrewers.length > 1 ? data.brewOptions.soupbrewers.map((g) => g.slug) : [],
+    basket: data.brewOptions.baskets.length > 1 ? data.brewOptions.baskets.map((g) => g.slug) : [],
     brewDose: data.brewOptions.doses, brewTemp: data.brewOptions.temps,
     grinder: data.brewOptions.grinders.length > 1 ? data.brewOptions.grinders.map((g) => g.slug) : [] // one grinder: nothing to pick
   });

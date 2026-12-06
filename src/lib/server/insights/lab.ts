@@ -337,7 +337,7 @@ export function labOptions(brews: readonly BrewFact[], bags: readonly BagFact[])
 // The brew filters: each set key must match; a missing value never does.
 export const matchesBrew = (f: BrewFilters) => (b: BrewFact): boolean =>
   (!f.type || b.brewerType === f.type) && (!f.brewer || b.dripper === f.brewer) && (!f.filter || b.filter === f.filter) &&
-  (!f.grinder || b.grinder === f.grinder) && (!f.machine || b.dripper === f.machine) && (!f.soupbrewer || b.dripper === f.soupbrewer) && (!f.basket || !!b.tools?.basket?.includes(f.basket)) && (!f.water || b.water === f.water) && (!f.brewDose || doseSlug(b) === f.brewDose) &&
+  (!f.grinder || b.grinder === f.grinder) && (!f.machine || (isMachine(b.brewerType) && b.dripper === f.machine)) && (!f.soupbrewer || (isSoupBrewer(b.brewerType) && b.dripper === f.soupbrewer)) && (!f.basket || !!b.tools?.basket?.includes(f.basket)) && (!f.water || b.water === f.water) && (!f.brewDose || doseSlug(b) === f.brewDose) &&
   (!f.brewTemp || (b.tempC !== null && b.tempC === Number(f.brewTemp)));
 // A control's own filter doesn't narrow its own options.
 export const exceptOwn = (f: BrewFilters, k: BrewFilterKey | string): BrewFilters => {
