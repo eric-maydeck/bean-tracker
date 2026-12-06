@@ -1,8 +1,8 @@
 import { R } from '#lib/paths.ts';
 import { usd } from '#lib/money.ts';
-import { brewerListLabel, type Avg, type Board, type BrewerType, type Ratings } from '#lib/insightsUrl.ts';
+import { brewerListLabel, type Avg, type Board, type BrewerType, type BrewGroup, type Ratings } from '#lib/insightsUrl.ts';
 import { shotSummary } from '#lib/shotSummary.ts';
-import { grindValue, restDays, type BrewFact, type BagFact } from './facts';
+import { grindValue, groupsOf, restDays, type BrewFact, type BagFact } from './facts';
 import { BREW_KEY, boardBrews, leaderboard } from './leaderboards';
 import { labFn, speedTab } from './lab';
 import { likeGaps, twinKeys, type Like } from './likeGroup';
@@ -27,6 +27,7 @@ export interface RecordDef {
   scope?: 'alltime' | 'now'; // ignores Period (badge "All-time" / "Now")
   dialIn?: true; // about dial-in: reads the unscored brews (Once dialed exempts it)
   bought?: true; // bag-level money: only bags purchased in the window
+  group?: BrewGroup; // a per-brew-group variant (recordsTab): its brews only, its tile keyed `<key>@<group>`
   run: (c: RecCtx) => Candidate[];
 }
 export interface RecCtx {
@@ -39,6 +40,7 @@ export interface RecCtx {
 export interface RecordTile extends RecordPick {
   key: string; section: Section; label: string; fmt: Fmt; rating: boolean; dialIn: boolean; perDay: boolean;
   scope?: 'alltime' | 'now';
+  group?: BrewGroup; // set on the per-group copies of the brew extremes (key `<key>@<group>`)
   whole: boolean;
   allTime: RecordPick | null; // null = the period holder IS the all-time record (show the badge)
   was: RecordPick | null; // compare window's holder (null without Compare or when it had none)
@@ -453,6 +455,7 @@ export interface RecordsCtx {
   wholeUnscored?: readonly BrewFact[]; // unscored, before the brew filters: dial-in records' true brew positions; defaults to `unscored`
 }
 
+const SPLIT = /^(dose|ratio|bloom|brewTime)(Heavy|Light|Long|Short)$/; // the extremes that split by brew group
 const SECTIONS: Section[] = ['taste', 'volume', 'freshness', 'money', 'extremes', 'gentle'];
 const bagsIn = (bags: readonly BagFact[], w: Period | null) => (w ? bags.filter((b) => b.purchaseDate && inPeriod(b.purchaseDate, w)) : []);
 
@@ -482,7 +485,12 @@ export function recordsTab(allBrews: readonly BrewFact[], allBags: readonly BagF
   const tiles: RecordTile[] = [];
   // Brew extremes end with these three, after the per-grinder grind tiles.
   const LAST = ['waterMost', 'earlyBird', 'nightOwl'];
-  for (const def of [...RECORDS.filter((d) => !LAST.includes(d.key)), ...grindDefs(brews), ...LAST.map((k) => RECORDS.find((d) => d.key === k)!)]) {
+  // With 2+ brew groups the dose, ratio, bloom, brew time and grind extremes run once per group (a 1:2 shot is not the longest ratio of a
+  // 1:16 pour-over); the ever and compare picks read the same group's brews.
+  const groups = groupsOf(brews);
+  const byGroup = (d: RecordDef): RecordDef[] => groups.length < 2 || !(SPLIT.test(d.key) || /^grind(Fine|Coarse):/.test(d.key))
+    ? [d] : groups.map((group) => ({ ...d, group, run: (x: RecCtx) => d.run({ ...x, brews: x.brews.filter((b) => b.group === group) }) }));
+  for (const def of [...RECORDS.filter((d) => !LAST.includes(d.key)), ...grindDefs(brews), ...LAST.map((k) => RECORDS.find((d) => d.key === k)!)].flatMap(byGroup)) {
     const p = (w: Period | null) => {
       if (!w) return null;
       const x = ctx(w, def);
@@ -496,7 +504,7 @@ export function recordsTab(allBrews: readonly BrewFact[], allBags: readonly BagF
     const split = (x: RecordPick | null) => (x && def.perDay && c.size > 1 ? { ...x, value: x.value / c.size } : x);
     const same = ever && Math.abs(ever.value - cur.value) < 1e-9 && ever.holder.label === cur.holder.label && ever.holder.date === cur.holder.date;
     tiles.push({
-      key: def.key, section: def.section, label: def.label, fmt: def.fmt, rating: !!def.rating, dialIn: !!def.dialIn, perDay: !!def.perDay,
+      key: def.group ? `${def.key}@${def.group}` : def.key, ...(def.group ? { group: def.group } : {}), section: def.section, label: def.label, fmt: def.fmt, rating: !!def.rating, dialIn: !!def.dialIn, perDay: !!def.perDay,
       ...(def.scope ? { scope: def.scope } : {}), whole: WHOLE_RECORDS.has(def.key), ...split(cur)!, allTime: same ? null : split(ever), was: split(was)
     });
   }

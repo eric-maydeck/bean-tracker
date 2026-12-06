@@ -378,6 +378,19 @@ describe('recordsTab', () => {
     expect(tileOf(t, 'marathon')!.value).toBe(MARATHON / 2);
     expect(tileOf(t, 'mostBrewedBag')!.value).toBe(MOST_BREWED);
   });
+  it('brew extremes split per brew group with 2+; one group keeps today\'s keys; pooled ones stay pooled', () => {
+    const one = [brew({ coffeeId: 1, dose: 15, localTime: '2026-09-15T08:00' })];
+    expect(recordsTab(one, BAGS, CTX).sections.flatMap((x) => x.tiles).filter((x) => x.key.startsWith('dose')).map((x) => [x.key, x.group])).toEqual([['doseHeavy', undefined], ['doseLight', undefined]]);
+    const shot = (o: Partial<BrewFact>) => brew({ coffeeId: 2, brewerType: 'espresso', localTime: '2026-09-15T09:00', ...o });
+    const mixed = [...one, shot({ dose: 18, volumeG: 40, grinder: 'A4Z', grind: '1.2.0' }), shot({ dose: 19, grinder: 'A4Z', grind: '1.1.0' })];
+    const keys = recordsTab(mixed, BAGS, CTX).sections.flatMap((x) => x.tiles).map((x) => x.key);
+    expect(keys).toEqual(expect.arrayContaining(['doseHeavy@filter', 'doseHeavy@espresso', 'doseLight@espresso', 'waterMost', 'grindFine:A4Z@espresso']));
+    expect(keys).not.toContain('doseHeavy');
+    expect(keys.filter((k) => k.startsWith('grind')).every((k) => k.endsWith('@espresso'))).toBe(true); // filter has no grind values: no empty tile
+    const t = recordsTab(mixed, BAGS, CTX).sections.flatMap((x) => x.tiles);
+    expect(t.find((x) => x.key === 'doseHeavy@espresso')).toMatchObject({ value: 19, group: 'espresso' });
+    expect(t.find((x) => x.key === 'doseHeavy@filter')).toMatchObject({ value: 15, group: 'filter' });
+  });
   it('topBrews <= 50 best first; perfectTens = bags with a 10, with counts', () => {
     const r = [10, 9.5, 9, 10, 9, 9.5, 9, 9, 10, 9, 9, 9.5, ...Array(48).fill(8)];
     const t = recordsTab(r.map((rating, i) => brew({ coffeeId: 1, rating, localDate: `2026-05-${String(i + 1).padStart(2, '0')}` })), BAGS, CTX);

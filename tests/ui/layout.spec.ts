@@ -9260,6 +9260,19 @@ export const STATES: State[] = [
       }));
       expect(off).toEqual([]);
     } },
+  { name: 'insights-records-groups', viewports: 'all', path: () => u('/stats?tab=records&range=all&ratings=all&dial=all'),
+    act: async (page) => {
+      // The seed brews several groups: Brew extremes keeps the pooled tiles, then a heading and tiles per group (the seed's filter brews lead).
+      const heads = (await page.locator('section:has(#records-extremes) h3.heading-anchor').allInnerTexts()).map((t) => t.trim()).filter((t) => ['Filter', 'Espresso', 'Soup'].includes(t));
+      expect(heads.length, 'two or more brew groups').toBeGreaterThanOrEqual(2);
+      expect(heads[0]).toBe('Filter');
+      expect(new Set(heads).size).toBe(heads.length);
+      const ids = await page.locator('.record-grid .hl-card').evaluateAll((cs) => cs.map((c) => c.id));
+      expect(new Set(ids).size, 'every tile anchor is unique').toBe(ids.length);
+      expect(ids.every((i) => /^[A-Za-z][\w-]*$/.test(i)), 'anchors are plain ids').toBe(true);
+      await expectGridRowsFull(page, '.record-grid');
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), 'no horizontal overflow').toBe(true);
+    } },
   { name: 'insights-records-origin', path: () => u('/stats?tab=records&range=all'),
     act: async (page) => {
       for (const k of ['favoriteVariety', 'favoriteProducer', 'mostVariety', 'mostProducer', 'leastVariety', 'leastProducer', 'leastBrewedVariety', 'leastBrewedProducer'])
