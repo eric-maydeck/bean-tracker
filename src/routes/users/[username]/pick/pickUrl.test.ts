@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { DEFAULT_RULES } from '#lib/pick/rules.ts';
-import { decodeRulesLink, encodeRulesLink, MAX_RULES_CODE, pickHref, pickParams, parseDefaultRules, parseRulesCode, parseGame, parseProfile, parseCoffees, parseRoll, parseCoffeeParam, parseCrit, parseName } from './pickUrl';
+import { decodeRulesLink, encodeRulesLink, MAX_RULES_CODE, pickHref, pickParams, parseDefaultRules, parseRulesCode, parseGame, parseProfile, parseSelect, parseCoffees, parseRoll, parseCoffeeParam, parseCrit, parseName } from './pickUrl';
 
 const p = (q: string) => new URLSearchParams(q);
 
@@ -29,6 +29,12 @@ describe('pick params', () => {
     expect(parseProfile(p(''))).toBeUndefined();
     expect(pickParams({ game: 'd20', profile: 'Dark & Co' }).toString()).toBe('game=d20&profile=Dark+%26+Co');
     expect(pickParams({ profile: 'A' }).toString()).toBe('profile=A');
+  });
+  it('select: trimmed, empty or too long ignored, written by pickParams', () => {
+    expect(parseSelect(p('select=Mine+(x)'))).toBe('Mine (x)');
+    expect(parseSelect(p('select=%20'))).toBeUndefined();
+    expect(parseSelect(p('select=' + 'a'.repeat(61)))).toBeUndefined();
+    expect(pickParams({ select: 'A B' }).toString()).toBe('select=A+B');
   });
   it('rules=default: only that value, a profile wins', () => {
     expect(parseDefaultRules(p('rules=default'))).toBe(true);

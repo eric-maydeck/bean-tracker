@@ -17,6 +17,8 @@
   import CopyLinkButton from '#lib/components/CopyLinkButton.svelte';
   import HeadingAnchor from '#lib/components/HeadingAnchor.svelte';
   import RecipeEditor from './RecipeEditor.svelte';
+  import CopyDialog from '#lib/components/CopyDialog.svelte';
+  import { showCopyButton } from '#lib/copyToAccount.ts';
   import { fmtRange } from '#lib/recipes.ts';
   import { stepsText } from '#lib/recipeSteps.ts';
   import { formatGrams } from '#lib/grams.ts';
@@ -257,6 +259,9 @@
             <div class="row-actions" data-button-row>
               <a class="button" class:button-secondary={!isOpen({ recipe: r.recipe.id })} href={brewsHref({ recipe: r.recipe.id })} aria-expanded={isOpen({ recipe: r.recipe.id })} data-sveltekit-reset="false">{isOpen({ recipe: r.recipe.id }) ? 'Hide brews' : 'See brews'}</a>
               {#if linkable(page.data.visible, R.coffees)}<a class="button button-secondary" href={brewNowHref(r.slug)} data-sveltekit-replacestate data-sveltekit-reset="false">Brew now</a>{/if}
+              {#if showCopyButton(page.data)}
+                <CopyDialog label="Copy to my account" done="Copied to your recipes" body={() => ({ kind: 'recipe', from: page.params.username, slug: r.slug })} />
+              {/if}
               {#if canEdit}
                 <button class="button button-secondary" type="button" onclick={() => (editing = 'r' + r.recipe.id)}>Edit</button>
                 <button class="button button-danger button-ghost" type="button" onclick={() => (deleting = r.recipe.id)}>Delete</button>
@@ -568,14 +573,14 @@
     margin-top: var(--space-2);
   }
   .order .button,
-  .row-actions .button,
+  .row-actions :global(.button),
   .panel .button {
     margin: 0;
   }
   /* Phones: a button row's buttons share its width (ui-rules 17); desktop keeps them their own size. */
   @media (max-width: 640px) {
     .order .button,
-    .row-actions .button,
+    .row-actions :global(.button),
     .panel .button {
       flex: 1 1 auto;
       text-align: center;

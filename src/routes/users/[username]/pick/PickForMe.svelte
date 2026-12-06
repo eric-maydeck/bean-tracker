@@ -32,7 +32,8 @@
   // `enter`: the switch was just turned on (open the Enter coffees pop-up when there is no list yet).
   // `link`: a share link's result, replayed once as a view-only result; `onleaveroll` drops it from the URL;
   // `pathFor` builds the link that replays a result (the page knows the rest of the view's params).
-  let { pick, admin, custom, oncustom, enter, game: urlGame, ongame, shared, onunshare, shareRules = $bindable(), link, onleaveroll, pathFor }: {
+  let { select, onselected, pick, admin, custom, oncustom, enter, game: urlGame, ongame, shared, onunshare, shareRules = $bindable(), link, onleaveroll, pathFor }: {
+    select?: string; onselected: () => void; // `select`: a profile to load and show in the Rules panel on arrival
     link?: SharedLink; onleaveroll: () => void; pathFor: (game: Game, link: SharedLink) => string | undefined;
     pick: { coffees: PickCoffee[]; today: string; rulesLast: unknown; profiles: unknown; savedRules: unknown; todayState: unknown; selectedProfile: unknown };
     admin: boolean; custom: boolean; oncustom: (on: boolean) => void; enter: boolean; game: Game | undefined; ongame: (g: Game) => void; shared: Shared; onunshare: () => void; shareRules?: { profile?: string; rulesCode?: string; defaultRules?: boolean };
@@ -122,6 +123,15 @@
     addEventListener('pagehide', hide);
     document.addEventListener('visibilitychange', vis);
     return () => { clearTimeout(showTimer); removeEventListener('pagehide', hide); document.removeEventListener('visibilitychange', vis); };
+  });
+
+  // Arriving with `select=<profile>` (a copy's Open): the Rules panel opens on that profile, then the param is dropped.
+  $effect(() => {
+    if (!select || !ready || custom) return;
+    untrack(() => {
+      if (profiles[select]) { panelOpen = true; pickProfile(select); }
+      onselected();
+    });
   });
 
   // Coming back: the URL's game wins; with none, today's last game returns. After that the URL drives `today.game`.
@@ -454,7 +464,7 @@
       </div>
     </div>
     {#key rev}
-    <PickRulesPanel {custom} {rules} {coffees} {eligible} names={Object.keys(profiles).sort((a, b) => a.localeCompare(b))} {selected} {canSave} open={panelOpen} locked={busy}
+    <PickRulesPanel {custom} {rules} {coffees} {eligible} names={Object.keys(profiles).sort((a, b) => a.localeCompare(b))} {selected} sourceName={shared && 'rules' in shared ? shared.name : selected} {canSave} open={panelOpen} locked={busy}
       ontoggle={(o) => (panelOpen = o)} onchange={edit} onpick={pickProfile} onsave={saveProfile} onsaveas={saveProfileAs} ondelete={deleteProfile} onreset={resetRules} onrevert={revertProfile} />
     {/key}
     {#if custom}

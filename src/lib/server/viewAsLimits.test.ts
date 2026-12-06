@@ -17,7 +17,7 @@ describe('offLimits', () => {
     ['/login/discord', 'GET', '?intent=link'], ['/login/discord/callback', 'GET', '?code=x'], ['/signup', 'GET', ''], ['/signup', 'POST', ''],
     ['/login', 'POST', '?/login'], ['/login/mfa', 'POST', ''], ['/reset/abc', 'POST', ''], ['/invite/abc', 'POST', ''], ['/api/me', 'POST', ''],
     ['/users/sam/account/profile', 'POST', '?/rename'], ['/users/sam/account/profile', 'POST', '?x&/rename'], ['/users/sam/account/profile', 'POST', ''],
-    ['/users/sam/api/alerts/dismiss', 'POST', ''], ['/users/sam/api/alerts/mark-read', 'POST', ''], ['/users/sam/api/alerts/mark-read', 'GET', '']
+    ['/users/sam/api/copy', 'POST', ''], ['/users/sam/api/alerts/dismiss', 'POST', ''], ['/users/sam/api/alerts/mark-read', 'POST', ''], ['/users/sam/api/alerts/mark-read', 'GET', '']
   ])('blocks %s %s %s', (p, m, s) => expect(offLimits(p, m, s)).toBe(true));
 
   it.each([
