@@ -485,12 +485,12 @@ export function recordsTab(allBrews: readonly BrewFact[], allBags: readonly BagF
   const tiles: RecordTile[] = [];
   // Brew extremes end with these three, after the per-grinder grind tiles.
   const LAST = ['waterMost', 'earlyBird', 'nightOwl'];
-  // With 2+ brew groups the dose, ratio, bloom, brew time and grind extremes run once per group (a 1:2 shot is not the longest ratio of a
+  // With 2+ brew groups in the period the dose, ratio, bloom, brew time and grind extremes run once per group (a 1:2 shot is not the longest ratio of a
   // 1:16 pour-over); the ever and compare picks read the same group's brews.
-  const groups = groupsOf(brews);
-  const byGroup = (d: RecordDef): RecordDef[] => groups.length < 2 || !(SPLIT.test(d.key) || /^grind(Fine|Coarse):/.test(d.key))
+  const groups = groupsOf(brews.filter((b) => inPeriod(b.localDate, c.period))); // the brews in view: one group there, one pooled set
+  const splitDef = (d: RecordDef): RecordDef[] => groups.length < 2 || !(SPLIT.test(d.key) || /^grind(Fine|Coarse):/.test(d.key))
     ? [d] : groups.map((group) => ({ ...d, group, run: (x: RecCtx) => d.run({ ...x, brews: x.brews.filter((b) => b.group === group) }) }));
-  for (const def of [...RECORDS.filter((d) => !LAST.includes(d.key)), ...grindDefs(brews), ...LAST.map((k) => RECORDS.find((d) => d.key === k)!)].flatMap(byGroup)) {
+  for (const def of [...RECORDS.filter((d) => !LAST.includes(d.key)), ...grindDefs(brews), ...LAST.map((k) => RECORDS.find((d) => d.key === k)!)].flatMap(splitDef)) {
     const p = (w: Period | null) => {
       if (!w) return null;
       const x = ctx(w, def);

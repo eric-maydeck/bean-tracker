@@ -391,6 +391,14 @@ describe('recordsTab', () => {
     expect(t.find((x) => x.key === 'doseHeavy@espresso')).toMatchObject({ value: 19, group: 'espresso' });
     expect(t.find((x) => x.key === 'doseHeavy@filter')).toMatchObject({ value: 15, group: 'filter' });
   });
+  it('brew groups are read from the period: a group only outside it leaves the extremes pooled', () => {
+    const march = { start: '2026-03-01', end: '2026-03-31' };
+    const mixed = [brew({ coffeeId: 1, dose: 15, localDate: '2026-03-05', localTime: '2026-03-05T08:00' }),
+      brew({ coffeeId: 2, brewerType: 'espresso', dose: 18, localDate: '2026-01-05', localTime: '2026-01-05T08:00' })];
+    const keys = recordsTab(mixed, BAGS, { ...CTX, period: march }).sections.flatMap((x) => x.tiles).map((x) => x.key);
+    expect(keys).toContain('doseHeavy');
+    expect(keys.some((k) => k.includes('@'))).toBe(false);
+  });
   it('topBrews <= 50 best first; perfectTens = bags with a 10, with counts', () => {
     const r = [10, 9.5, 9, 10, 9, 9.5, 9, 9, 10, 9, 9, 9.5, ...Array(48).fill(8)];
     const t = recordsTab(r.map((rating, i) => brew({ coffeeId: 1, rating, localDate: `2026-05-${String(i + 1).padStart(2, '0')}` })), BAGS, CTX);
