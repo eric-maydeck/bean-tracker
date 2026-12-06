@@ -25,7 +25,10 @@
 
   const close = () => { open = false; conflict = null; error = ''; };
   $effect(() => {
-    if (open && dlg && !dlg.open) dlg.showModal();
+    if (open && dlg && !dlg.open) {
+      dlg.showModal();
+      dlg.querySelector<HTMLElement>('h2')?.focus(); // not the name field: a phone keyboard must not pop up on open
+    }
   });
 
   async function send(extra: Record<string, unknown> = {}) {
@@ -66,7 +69,7 @@
 
 {#if open}
   <dialog class="copy-dialog" aria-labelledby="copy-title" bind:this={dlg} onclose={close} onpointerdown={(e) => (pressedBackdrop = e.target === dlg)} onclick={(e) => e.target === dlg && pressedBackdrop && dlg?.close()}>
-    <h2 id="copy-title">
+    <h2 id="copy-title" tabindex="-1">
       {#if conflict?.kind === 'coffee'}You already have this coffee: {coffeeText(conflict)}
       {:else if conflict?.kind === 'recipe'}You already have a recipe named {conflict.name}.
       {:else if conflict?.kind === 'pick'}Replace your profile {conflict.name}?
@@ -89,6 +92,7 @@
 <style>
   .copy-dialog { width: min(28rem, 100% - 2rem); border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-surface); color: inherit; padding: var(--space-4); }
   .copy-dialog::backdrop { background: rgb(0 0 0 / 0.45); }
+  .copy-dialog h2:focus { outline: none; }
   .copy-dialog h2 { padding: 0; border: 0; margin: 0 0 var(--space-3); font-size: 1.1rem; overflow-wrap: anywhere; }
   .dlg-buttons { display: flex; flex-wrap: wrap; gap: var(--space-2); }
   .dlg-buttons .button { flex: 1 1 0; margin: 0; min-height: 44px; }

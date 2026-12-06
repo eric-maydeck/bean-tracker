@@ -15255,13 +15255,20 @@ test.describe('copy to my account', () => {
     const copy = page.getByRole('button', { name: 'Copy to my recipes' }).first();
     await copy.click();
     await expect(page.getByRole('status')).toContainText('Copied to your recipes');
+    await expect(toastLink(page)).toHaveAttribute('href', /^\/users\/cp-recipe-[a-z0-9]+\/recipes\/[a-z0-9-]+$/);
     await copy.click();
     const dlg = page.locator('dialog.copy-dialog');
     await expect(dlg).toContainText('You already have a recipe named');
     const name = dlg.getByLabel('Save it as');
+    await expect(name, 'opening does not focus the name field').not.toBeFocused();
     await expect(name).toHaveValue(/\(from tester\)$/);
     await expectDialogFits(page);
     await checkLayout(page);
+    await page.keyboard.press('Escape'); // closes without saving: no new toast
+    await expect(dlg).toHaveCount(0);
+    await expect(page.getByRole('status').filter({ hasText: 'Copied to your recipes' })).toHaveCount(1);
+    await copy.click();
+    await expect(name).toBeVisible();
     await name.fill('My own copy');
     await dlg.getByRole('button', { name: 'Save' }).click();
     await expect(dlg).toHaveCount(0);
@@ -15274,6 +15281,7 @@ test.describe('copy to my account', () => {
     await page.getByRole('button', { name: 'Save these rules' }).click();
     const dlg = page.locator('dialog.copy-dialog');
     await expect(dlg.getByLabel('Profile name')).toHaveValue('Pick for me (tester)');
+    await expect(dlg.getByLabel('Profile name'), 'opening does not focus the name field').not.toBeFocused();
     await expectDialogFits(page);
     await checkLayout(page);
     await dlg.getByRole('button', { name: 'Save' }).click();
