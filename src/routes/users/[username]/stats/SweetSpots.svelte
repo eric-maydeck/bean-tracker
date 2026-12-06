@@ -3,7 +3,7 @@
   import { at, linkable } from '#lib/paths.ts';
   import LikeLine from './LikeLine.svelte';
   import { useEmptyLine } from './coffeeNote';
-  import type { InsightsUrlState, InsightsView } from '#lib/insightsUrl.ts';
+  import { GROUP_LABEL, type BrewGroup, type InsightsUrlState, type InsightsView } from '#lib/insightsUrl.ts';
   import type { LabOptions, Spot, SweetSpotsTab } from '#lib/server/insights/lab.ts';
   import { STRENGTH, STRENGTH_TIP } from './Insights.svelte';
   import { sizedGrid } from './rows';
@@ -12,6 +12,7 @@
   import SampleNote from '#lib/components/SampleNote.svelte';
   import { sampleField } from '#lib/sample.ts';
   import LabHead from './LabHead.svelte';
+  import ChartToggle from './ChartToggle.svelte';
   import TileCaption from './TileCaption.svelte';
   import FloatTip from '#lib/components/FloatTip.svelte';
   import { labDelta } from '#lib/components/deltaColor.ts';
@@ -96,6 +97,10 @@
   const badge = (p: Spot) => (p.verdict === 'early' || (p.tie && !p.tie.proven) ? 'early' : p.best?.strength === 'solid' || p.best?.strength === 'hint' ? p.best.strength : null);
 
   let sized = $derived(sizedGrid(t.cards, () => false));
+  // A card split by brew group opens on its first group; the pick is this card's own, never in the URL.
+  let picked = $state<Partial<Record<string, BrewGroup>>>({});
+  const groupOf = (c: SweetSpotsTab['cards'][number]) => picked[c.key] ?? c.groups?.[0].group;
+  const spotOf = (c: SweetSpotsTab['cards'][number]) => (c.groups ? c.groups.find((g) => g.group === groupOf(c))?.spot ?? null : c.spot);
 
   // The card's mini chart: every band of the evidence it used, zero-centred. Tier 1 bars are same-bag
   // deltas; tier 2/3 bars are bag means less their bag-weighted average, so above/below reads the same
@@ -229,9 +234,10 @@
       help={['For each setting, the band your ratings favor for coffees like this.', 'First choice: the same bag brewed both ways.',
         "+0.4: beat the same bag's other brews by 0.4.", "Too few of those: bag averages across similar coffees, widening the group until there's enough.", STRENGTH_LINE,
         'Early: ahead or looking tied, but too few bags to call.']} />
-    <div class="hl-grid finding-grid spot-grid" use:tighten={sized}>
+    <div class="hl-grid finding-grid spot-grid" class:grouped={t.cards.some((c) => c.groups)} use:tighten={sized}>
       {#each sized as { item: c, style } (c.key)}
-        {@const p = c.spot}
+        {@const none = !spotOf(c)}
+        {@const p = spotOf(c) ?? c.spot}
         {@const id = `spot-${c.key}`}
         {@const v = value(p)}
         {@const say = `${leaning(p) ? 'Leaning ' : ''}${v}`}<!-- "Leaning 20+g": one phrase, one size (gate P4) -->
@@ -247,6 +253,12 @@
               <div class="mode-tip" id="{id}-badge" popover onbeforetoggle={placeTip}><TipBody tip={STRENGTH_TIP[b]} /></div>
             {/if}
           </div>
+          {#if t.cards.some((x) => x.groups)}<!-- every card keeps the slot, so the values stay level -->
+            <div class="group-slot">{#if c.groups}<ChartToggle label="Brew group" options={c.groups.map((g) => [g.group, GROUP_LABEL[g.group]] as const)} value={groupOf(c)!} pick={(g) => (picked[c.key] = g)} />{/if}</div>
+          {/if}
+          {#if none}
+            <span class="hl-line">{GROUP_LABEL[groupOf(c)!]}: too few rated brews to find a sweet spot.</span>
+          {:else}
           <span class="hl-value" class:long={say.length > 9}>{#if tight[id] || v === 'Not enough data'}<TextTip value label={say} tip={full} />{:else}{say}{/if}</span>
           {#if p.bands.length > 1}
             {@const ch = chart(p)}
@@ -278,6 +290,7 @@
           {#if r || evidence(p)}<span class="hl-line evidence" class:result={!!r?.result}>{#if r}{#if r.delta}<TextTip value label="{r.delta} {r.label}" tip={r.tip}>{#snippet children()}<span class={inkOf(r.delta!)}>{r.delta}</span>{' '}{r.label}{/snippet}</TextTip>{:else}<TextTip value label={r.label} tip={r.tip} />{/if}{:else}{evidence(p)}{/if}</span>{/if}
           {#if thin(p)}<span class="hl-line thin">{thin(p)}</span>{/if}
           {#if usually(p)}<span class="hl-line usually">{usually(p)}</span>{/if}
+          {/if}
           <TileCaption href="#{id}" label={c.key === 'grind' && grinderName ? `${c.name} · ${grinderName}` : c.name} />
           <span id="{id}-full" hidden>{tipText(full)}</span>
         </div>
@@ -342,7 +355,18 @@
 
   /* Findings card language (Insights.svelte): its row's height token, badge band, value, muted lines, caption. */
   .spot-card {
-    height: var(--h);
+    height: calc(var(--h) + var(--grow, 0px));
+  }
+  /* A card with a Brew group toggle (a 44px tap row) needs the room: every card in the grid grows by it, so the rows stay level. */
+  .spot-grid.grouped {
+    --grow: 4.25rem;
+  }
+  .group-slot {
+    height: 2.75rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: calc(-1 * var(--space-1));
   }
   .spot-card > * {
     flex-shrink: 0;
@@ -366,7 +390,9 @@
   }
   /* A short setting ("V60") in a tightened card is a text tip: pad its tap target out to 44px wide (rule 4). */
   .spot-card > .hl-value :global(.text-tip) {
+    display: inline-block;
     padding-inline: 4px;
+    min-width: 44px;
   }
   /* Floors keep the setting the largest text in a narrow phone card (a row of 3 at 360px). */
   .spot-card > .hl-value {

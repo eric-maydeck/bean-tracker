@@ -352,7 +352,9 @@ const SPOT_NAMES: Record<SpotVar, string> = { temp: 'Temp', water: 'Water', drip
 const SPOT_VARS: Record<SpotVar, LabVar[]> = { temp: ['tempExact', 'temp'], water: ['water'], dripper: ['dripper'], filter: ['filter'], ratio: ['ratio'], dose: ['dose'], grind: ['grind'], bloom: ['bloom'], rest: ['rest'] };
 export interface SweetSpotsTab {
   matching: { bags: number; brews: number };
-  cards: { key: SpotVar; name: string; spot: Spot }[];
+  // `groups`: with 2+ brew groups among the rated brews, the temp, ratio, dose and grind cards' spot per group (null: the group has no
+  // brew with it); `spot` is then the first group's with one. Other cards, and every card under one group, have null.
+  cards: { key: SpotVar; name: string; spot: Spot; groups: { group: BrewGroup; spot: Spot | null }[] | null }[];
   // `tag`: what tells apart listed bags sharing a name ("roasted May 5" / "opened Jul 30"), else null.
   topBags: { label: string; tag: string | null; sub: string; href: string | null; score: number; brews: number; sd: number | null; usual: string; sample: Sample; like?: { gap: number; label: string } }[];
 }
@@ -383,10 +385,23 @@ export function sweetSpotsTab(brews: readonly BrewFact[], bags: readonly BagFact
   const sizes = bagSizes(brews.filter((b) => inPeriod(b.localDate, c.period)), c.ratings); // one-bag rule: dial-in brews count
   const groups = groupsFor(ratedIn(c.all, c.period, c.ratings), c.filters);
   const brewerWord = brewerListLabel(c.all.filter((b) => b.dripper).map((b) => b.brewerType)); // the account's word for the dripper card
-  const cards = (Object.keys(SPOT_VARS) as SpotVar[]).flatMap((key) => {
-    const spot = ladder(slice, groups, SPOT_VARS[key].map((v) => labFn(v, c.grinder)), key === 'grind');
+  const spotOf = (rows: BrewFact[], coffees: ReturnType<typeof groupsFor>, key: SpotVar, edges: GroupEdges = {}) => {
+    const spot = ladder(rows, coffees, SPOT_VARS[key].map((v) => labFn(v, c.grinder, edges)), key === 'grind');
     if (spot && key === 'grind') spot.bands = fillGrind(spot.bands, emptySpot);
-    return spot ? [{ key, name: key === 'dripper' ? brewerWord : SPOT_NAMES[key], spot }] : [];
+    return spot;
+  };
+  // Brew groups: each one's own ladder (its brews and coffees, tertile bands for espresso and soup).
+  const perGroup = groupsOf(slice).length >= 2
+    ? byGroup(slice, (rows, group) => ({ rows, edges: groupEdges(rows, group), coffees: groupsFor(ratedIn(c.all.filter((b) => b.group === group), c.period, c.ratings), c.filters) }))
+    : null;
+  const cards = (Object.keys(SPOT_VARS) as SpotVar[]).flatMap((key): SweetSpotsTab['cards'] => {
+    if (perGroup && ['temp', 'ratio', 'dose', 'grind'].includes(key)) {
+      const gs = perGroup.map(({ group, result: r }) => ({ group, spot: spotOf(r.rows, r.coffees, key, r.edges) }));
+      const first = gs.find((g) => g.spot);
+      return first ? [{ key, name: SPOT_NAMES[key], spot: gs[0].spot ?? first.spot!, groups: gs }] : [];
+    }
+    const spot = spotOf(slice, groups, key);
+    return spot ? [{ key, name: key === 'dripper' ? brewerWord : SPOT_NAMES[key], spot, groups: null }] : [];
   });
   const overall = mean(slice.map((b) => b.rating!));
   const byId = new Map(bags.map((b) => [b.id, b]));

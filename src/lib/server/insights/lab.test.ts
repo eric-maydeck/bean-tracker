@@ -396,6 +396,17 @@ describe('sweetSpotsTab', () => {
     const rest = (t: typeof a) => ({ ...t, cards: t.cards.filter((c) => c.key !== 'grind') });
     expect(rest(a)).toEqual(rest(z));
   });
+  it('brew groups: split cards carry one spot per group when there are 2+; one group, or other cards, none', () => {
+    expect(tab().cards.every((c) => c.groups === null)).toBe(true);
+    const shots = [11, 12, 13].flatMap((id) => [...many(5, id, 92, 8, { group: 'espresso', ratio: 2 }), ...many(5, id, 94, 7, { group: 'espresso', ratio: 2.4 })]);
+    const all = [...rows, ...shots];
+    const t = sweetSpotsTab(all, bags, { period: P, ratings: 'all', grinder: null, filters: {}, all });
+    const card = (k: string) => t.cards.find((c) => c.key === k)!;
+    expect(card('temp').groups!.map((g) => g.group)).toEqual(['filter', 'espresso']);
+    expect(card('ratio').groups!.map((g) => [g.group, g.spot !== null])).toEqual([['filter', false], ['espresso', true]]); // filter brews have no ratio
+    expect(card('ratio').spot).toBe(card('ratio').groups![1].spot); // none for the first group: the first with one
+    expect(card('water').groups).toBeNull();
+  });
   it('matching line counts the slice', () => expect(tab().matching).toEqual({ bags: 3, brews: 60 }));
   it('cards: only variables with data, in spec order', () =>
     expect(tab().cards.map((c) => c.key)).toEqual(['temp', 'water', 'dripper']));

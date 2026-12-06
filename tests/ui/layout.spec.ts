@@ -9786,6 +9786,25 @@ export const STATES: State[] = [
       expect(spotBands).toEqual(titles);
       await gotoReady(page, u('/stats?tab=sweetspots'));
     } },
+  { name: 'insights-sweetspots-groups', viewports: 'all', path: () => u('/stats?tab=sweetspots&range=all&ratings=all&dial=all'),
+    act: async (page) => {
+      // The seed has filter, espresso and soup brews: the temp card toggles between the groups it holds, at one size.
+      const card = page.locator('#spot-temp');
+      const toggle = card.getByRole('group', { name: 'Brew group' });
+      await expect(toggle).toBeVisible();
+      const names = await toggle.getByRole('button').allInnerTexts();
+      expect(names.length).toBeGreaterThanOrEqual(2);
+      expect(names[0]).toBe('Filter');
+      await expect(toggle.getByRole('button', { name: 'Filter' })).toHaveAttribute('aria-pressed', 'true');
+      const before = (await card.boundingBox())!;
+      await toggle.getByRole('button', { name: names[1] }).click();
+      await expect(toggle.getByRole('button', { name: names[1] })).toHaveAttribute('aria-pressed', 'true');
+      const after = (await card.boundingBox())!;
+      expect(after.height, 'the card keeps its height across a toggle').toBeCloseTo(before.height, 0);
+      expect(after.width).toBeCloseTo(before.width, 0);
+      expect(page.url(), 'the pick is not in the URL').not.toContain('group');
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), 'no horizontal overflow').toBe(true);
+    } },
   { name: 'insights-sweetspots-bag', path: (s) => u(`/stats?tab=sweetspots&bag=${s.slugs.linked}&roast=Light&process=Washed`),
     act: async (page) => {
       // The bag's Roast level and Process are page-wide filters now: chips under the bar.
