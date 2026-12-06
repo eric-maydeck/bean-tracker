@@ -21,6 +21,10 @@ The [Coffees page](/coffees) holds every bag you track, in three stages: Backlog
 
 Back, the stage buttons, **Import into Bean Conqueror**, **Brew now**, **+ Add Coffee**, **Clone**, **Edit** and **Share**. It also lists the BQ bean it is linked to, and your brews of it.
 
+## Copy to my account
+
+On someone else's coffee page, signed in, **Add to my backlog** copies the coffee into your own backlog: roaster, name, link, photo, bag size and bean facts, and the cost when they show it. Their dates, ratings, notes and brews stay behind. If you already have the coffee, you are asked first, and can add it anyway. The copy is yours: change it as you like.
+
 ## How to
 
 - [Add a coffee](how-add-coffee.md) and [fill it from a page](how-fill-from-url.md)

@@ -2,16 +2,24 @@
   import { tick } from 'svelte';
   import { fly } from 'svelte/transition';
   import type { Category, CritMode, Fill, Iteration, PickCoffee, PickRules, SortGroup, SortRule } from '#lib/pick/types.ts';
-  import { cleanName } from '#lib/pick/profiles.ts';
+  import { cleanName, MAX_NAME } from '#lib/pick/profiles.ts';
   import CritPicker from './CritPicker.svelte';
+  import CopyDialog from '#lib/components/CopyDialog.svelte';
+  import { showCopyButton } from '#lib/copyToAccount.ts';
+  import { page } from '$app/state';
 
-  let { custom = false, rules, coffees, eligible, names, selected, open, ontoggle, onchange, onpick, onsave, onsaveas, ondelete, onreset, onrevert, canSave, locked }: {
+  let { custom = false, rules, coffees, eligible, names, selected, open, ontoggle, onchange, onpick, onsave, onsaveas, ondelete, onreset, onrevert, canSave, locked, sourceName = '' }: {
     rules: PickRules; coffees: PickCoffee[]; eligible: PickCoffee[]; names: string[]; selected: string; canSave: boolean; open: boolean;
     ontoggle: (open: boolean) => void; onchange: (next: PickRules) => void;
     onpick: (name: string) => void; onsave: () => void; onsaveas: (name: string) => Promise<boolean>; ondelete: () => Promise<boolean>; onreset: () => void; onrevert: () => void;
-    locked: boolean; custom?: boolean; // custom: the visitor's own list, no categories, decaf or profiles
+    locked: boolean; sourceName?: string; custom?: boolean; // custom: the visitor's own list, no categories, decaf or profiles
   } = $props();
 
+  // The visitor's copy of these rules is named for where they came from: the loaded profile, else "Pick for me", plus the owner.
+  const copyName = () => {
+    const tail = ` (${page.params.username})`;
+    return `${(sourceName || 'Pick for me').slice(0, Math.max(1, MAX_NAME - tail.length))}${tail}`.slice(0, MAX_NAME);
+  };
   // Inline profile prompts (no window.prompt): naming a new profile, confirming an overwrite or a delete.
   let step = $state<'idle' | 'naming' | 'overwrite' | 'delete'>('idle');
   let nameInput = $state('');
@@ -213,6 +221,9 @@
             <button type="button" class="button button-success" onclick={() => (step = 'naming')}>Save as…</button>
             <button type="button" class="button button-danger" disabled={!selected} onclick={() => (step = 'delete')}>Delete</button>
             <button type="button" class="button button-ghost wide" onclick={onreset}>Reset to defaults</button>
+            {#if showCopyButton(page.data)}
+              <CopyDialog class="button wide" label="Save these rules" done="Saved to your Pick for me" body={() => ({ kind: 'pick', rules: $state.snapshot(rules) })} name={copyName} />
+            {/if}
           </div>
           {#if step === 'naming'}
             <div class="actions">
@@ -268,7 +279,7 @@
   .actions { display: grid; grid-template-columns: repeat(2, 1fr); gap: var(--space-2); align-items: center; }
   .actions :global(.button) { margin: 0; justify-content: center; }
   .name { margin: 0; min-width: 0; grid-column: 1 / -1; }
-  .actions .wide { grid-column: 1 / -1; }
+  .actions :global(.wide) { grid-column: 1 / -1; }
   .actions > span { grid-column: 1 / -1; }
   @media (max-width: 640px) { .name { min-height: 44px; font-size: 16px; } label { min-height: 44px; } .rules-panel :global(.ctl-select) { width: 100%; } .actions :global(.button), .bar :global(.button), .order :global(.button) { min-height: 44px; } }
 </style>

@@ -19,3 +19,7 @@ Discarded coffees show under **Out for today**, and cannot come up again until y
 ## Change the rules
 
 Press **Rules** to choose which stages are in the pool (Open and Backlog by default, plus Frozen if you like), include decaf, sort the coffees, and set the crit coffees and the D20 numbering. Rules can be saved as named profiles. **Use custom coffees** lets you type your own list instead.
+
+## Copy to my account
+
+On someone else's Pick for me, signed in, open **Rules** and press **Save these rules** to keep them as one of your own profiles. You choose the name. The rules are saved as you have them on the page, but their excluded coffees and specific crit coffees are left out, because those are their coffees. If a profile with that name exists, you can replace it or cancel.

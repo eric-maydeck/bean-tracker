@@ -40,6 +40,8 @@
   import { formatBag } from '#lib/grams.ts';
   import SampleNote from '#lib/components/SampleNote.svelte';
   import { deltaInk, likeGap } from '#lib/components/deltaColor.ts';
+  import CopyDialog from '#lib/components/CopyDialog.svelte';
+  import { showCopyButton } from '#lib/copyToAccount.ts';
   import FavoriteGrind from './FavoriteGrind.svelte';
   import LeavingLink from './LeavingLink.svelte';
   import TextTip from '#lib/components/TextTip.svelte';
@@ -349,6 +351,9 @@
       Import into Bean Conqueror
     </button>
     <a class="button button-secondary detail-brew" href="{home}/coffees/{data.coffee.slug}/brew">Brew now</a>
+    {#if showCopyButton(page.data)}
+      <CopyDialog class="button button-secondary detail-copy" label="Add to my backlog" done="Added to your backlog" body={() => ({ kind: 'coffee', from: page.params.username, slug: data.coffee.slug })} />
+    {/if}
     {#if data.canEdit}
       <button class="button button-secondary detail-add" type="button" onclick={() => openModal({}, true)}>+ Add Coffee</button>
       <button class="button button-secondary detail-clone" type="button" onclick={() => openModal(clonePrefill(formCoffee))}>

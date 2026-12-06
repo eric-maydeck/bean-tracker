@@ -454,7 +454,7 @@
       </div>
     </div>
     {#key rev}
-    <PickRulesPanel {custom} {rules} {coffees} {eligible} names={Object.keys(profiles).sort((a, b) => a.localeCompare(b))} {selected} {canSave} open={panelOpen} locked={busy}
+    <PickRulesPanel {custom} {rules} {coffees} {eligible} names={Object.keys(profiles).sort((a, b) => a.localeCompare(b))} {selected} sourceName={shared && 'rules' in shared ? shared.name : selected} {canSave} open={panelOpen} locked={busy}
       ontoggle={(o) => (panelOpen = o)} onchange={edit} onpick={pickProfile} onsave={saveProfile} onsaveas={saveProfileAs} ondelete={deleteProfile} onreset={resetRules} onrevert={revertProfile} />
     {/key}
     {#if custom}

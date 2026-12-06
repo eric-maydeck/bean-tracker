@@ -30,6 +30,10 @@ Every brew is matched again whenever you save or delete a recipe.
 - **By how it was brewed:** otherwise a brew counts when it passes all of these checks: its dripper fits the recipe (a recipe tied to a dripper never matches another); its number of pours is in the recipe's range; its fast and slow pattern is the same (unless the recipe says pour speed does not matter); each pour holds about the share of water the recipe asks for, within 6 percentage points; and the ratio is within the recipe's tolerance of a target ratio.
 - **Closest wins:** if several recipes pass, the closest is used. A brew that passes but strays, for example more than 2 degrees off the recipe's temperature, is shown as modified rather than a match.
 
+## Copy to my account
+
+On someone else's recipe, signed in, **Copy to my recipes** adds it to your own: its name, steps, drippers and tags. Their brews and dripper locks stay behind. Your brews are matched to it from then on, like any recipe you save. If you already have a recipe with that name, you pick a new name first. Your own recipe is never replaced.
+
 ## Use a recipe
 
 Press **Brew now** on a recipe: see [Brew now](how-brew-now.md). **Latest** and **Top rated** change the order of your recipes.
