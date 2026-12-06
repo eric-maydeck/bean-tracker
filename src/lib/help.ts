@@ -3,8 +3,8 @@ import { parse } from 'yaml';
 import { at } from './paths.ts';
 
 // The user guide (docs/guide/*.md): parsing and rendering. Pure, so tests and scripts can use it; the files are loaded in src/routes/help/guides.ts.
-export const GROUPS = ['start', 'how-to', 'pages'] as const;
-export const GROUP_LABEL: Record<(typeof GROUPS)[number], string> = { start: 'Start here', 'how-to': 'How to', pages: 'Pages' };
+export const GROUPS = ['start', 'how-to', 'pages', 'about'] as const;
+export const GROUP_LABEL: Record<(typeof GROUPS)[number], string> = { start: 'Start here', 'how-to': 'How to', pages: 'Pages', about: 'About' };
 export type Guide = { slug: string; title: string; group: (typeof GROUPS)[number]; covers: string[]; body: string; toc?: boolean };
 
 export function parseGuide(slug: string, src: string): Guide {
