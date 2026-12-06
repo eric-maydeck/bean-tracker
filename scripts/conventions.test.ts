@@ -19,7 +19,17 @@ function uiTestHits(re: RegExp): string[] {
       re.test(l) && !l.trim().startsWith('//') ? [`${f}:${i + 1}`] : []));
 }
 
+// let a, b | const x[: type] = new Map/Set/WeakMap/WeakSet(...) (seeded or not, type args may hold parens) | {} | []
+const decl = /^(?:export )?(?:let ([\w$]+(?:\s*,\s*[\w$]+)*)|const (\w+)\b(?![^=\n]*readonly)(?:[^=\n]|=>)*= (?:new (?:Map|Set|WeakMap|WeakSet)\b|\{\}|\[\]|Object\.create\(null\)))/i;
+
 describe('conventions', () => {
+  it('the module-level state matcher catches a new unmarked Map, Set, let and literal (#157)', () => {
+    for (const l of ['const cache = new Map<string, number>();', 'export const seen = new Set();', 'let last: number | null = null;', 'let a, b;', 'const m: Map<string, () => void> = new Map();', 'const bag = {};', 'const rows = [];'])
+      expect(decl.test(l), l).toBe(true);
+    for (const l of ['const RE = /x/;', 'const names: readonly string[] = [];', '  let inner = 1;', 'const f = () => new Map();'])
+      expect(decl.test(l), l).toBe(false);
+  });
+
   it('every top-level route is a reserved username', () => {
     // Route groups are transparent; names failing the username rule (robots.txt, s) can never be usernames.
     const top = (dir: string): string[] =>
@@ -139,8 +149,6 @@ describe('conventions', () => {
       'loginRateLimit.ts:globalWindowStart': 'login rate limit, site-wide',
       'loginRateLimit.ts:inFlight': 'login rate limit, site-wide'
     };
-    // let a, b | const x[: type] = new Map/Set/WeakMap/WeakSet(...) (seeded or not, type args may hold parens) | {} | []
-    const decl = /^(?:export )?(?:let ([\w$]+(?:\s*,\s*[\w$]+)*)|const (\w+)\b(?![^=\n]*readonly)(?:[^=\n]|=>)*= (?:new (?:Map|Set|WeakMap|WeakSet)\b|\{\}|\[\]|Object\.create\(null\)))/i;
     const hits = walk('src/lib/server', (f) => f.endsWith('.ts') && !f.endsWith('.test.ts')).flatMap((f) => {
       const lines = readFileSync(f, 'utf8').split('\n');
       return lines.flatMap((l, i) => {
