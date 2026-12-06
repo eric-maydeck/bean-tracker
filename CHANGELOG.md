@@ -1,3 +1,10 @@
+# [3.6.0](https://github.com/eric-maydeck/bean-tracker/compare/v3.5.0...v3.6.0) (2026-12-06)
+
+
+### Features
+
+* privacy page under a new help about section, linked from the footer ([#31](https://github.com/eric-maydeck/bean-tracker/issues/31)) ([bc44e5a](https://github.com/eric-maydeck/bean-tracker/commit/bc44e5a30eef73a0c466169e7ce209cba7ae900d))
+
 # [3.5.0](https://github.com/eric-maydeck/bean-tracker/compare/v3.4.0...v3.5.0) (2026-12-02)
 
 

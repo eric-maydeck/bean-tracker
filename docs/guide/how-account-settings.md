@@ -31,7 +31,7 @@ A new account gets a six-step setup: **Sign in** (link Discord or set a password
 
 ## Privacy
 
-[Privacy](/account/privacy) controls who can open your page, who sees costs and who can help you.
+[Privacy](/account/privacy) controls who can open your page, who sees costs and who can help you. What the site stores about you, and how to clear it, is on the [Privacy page](privacy.md).
 
 - **Public page:** switch on to let visitors open the sections you switch on below it (Coffees and backlog, Stats, Recaps, Recipes, Water, Gear, Pick for me). Off hides all of them. Signed in as you, you always see everything, and account settings are always private. Coffee names from hidden sections still show elsewhere, without links.
 - **Hide cost data:** hides prices from everyone viewing, you included. Switch it on first, then pick which of the two switches under it you want:

@@ -86,10 +86,10 @@ describe('root layout load: canSeePrivate without canEdit', () => {
 });
 
 describe('AiNote footer', () => {
-  it('the separator before Contact lives inside the {#if email} block', () => {
+  it('Contact and the dot after it live inside the {#if email} block; Privacy always shows (#31)', () => {
     const src = readFileSync('src/lib/components/AiNote.svelte', 'utf8');
-    expect(src).toMatch(/\{#if email\}<span class="d keep"[^>]*>[^<]*<\/span>\{\/if\}/);
-    expect(src).toMatch(/\{#if email\}<span class="fi lk"><a href="mailto:/);
+    expect(src).toMatch(/\{#if email\}<span class="fi lk"><a href="mailto:[^"]*">Contact<\/a><span class="d keep"[^>]*>[^<]*<\/span><\/span>\{\/if\}/);
+    expect(src).toMatch(/\{\/if\}\n<span class="fi lk"><a href="\/help\/privacy">Privacy<\/a><\/span>/);
   });
 });
 
