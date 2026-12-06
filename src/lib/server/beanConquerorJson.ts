@@ -216,9 +216,9 @@ const declaredSize = (f: JSZip.JSZipObject) =>
 function inflate(f: JSZip.JSZipObject, budget: { left: number }): Promise<Uint8Array> {
   return new Promise((resolve, reject) => {
     const chunks: Uint8Array[] = [];
-    const stream = f.internalStream('uint8array');
+    const stream = f.nodeStream('nodebuffer');
     stream
-      .on('data', (c) => {
+      .on('data', (c: Buffer) => {
         budget.left -= c.length;
         if (budget.left < 0) {
           stream.pause();

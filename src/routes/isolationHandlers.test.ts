@@ -46,8 +46,8 @@ async function call(path: string, o: { method?: string; jar?: { get: (k: string)
   const method = o.method ?? 'GET';
   const request = new Request(url, method === 'GET' ? { headers: o.headers } : { method, body: o.body ?? new FormData(), headers: { origin: 'http://localhost', ...o.headers } });
   const event = { request, url, cookies: o.jar ?? none, locals: {} as Record<string, unknown>, getClientAddress: () => '1.1.1.1', params: o.params ?? {} };
-  const mod = await routeFor(path);
-  const res = await handle({ event, resolve: async (e: unknown) => { try { return await (mod[method] as (e: unknown) => Promise<Response>)(e); } catch (err) { const s = err as { status?: number; location?: string }; if (s.status === undefined) throw err; return new Response(s.location ?? 'err', { status: s.status, headers: s.location ? { location: s.location } : {} }); } } } as never);
+  const mod = (await routeFor(path)) as Record<string, (e: unknown) => Promise<Response>>;
+  const res = await handle({ event, resolve: async (e: unknown) => { try { return await mod[method](e); } catch (err) { const s = err as { status?: number; location?: string }; if (s.status === undefined) throw err; return new Response(s.location ?? 'err', { status: s.status, headers: s.location ? { location: s.location } : {} }); } } } as never);
   return { res, locals: event.locals };
 }
 const routeFor = async (path: string) => {
@@ -150,7 +150,7 @@ describe('/go, shots and recap cards', () => {
 });
 
 describe('copy to my account', () => {
-  const copy = (as: string, body: unknown, jar = jarFor(as), at = as) => call(`/users/${at}/api/copy`, { method: 'POST', jar, body: JSON.stringify(body), headers: { 'content-type': 'application/json' } });
+  const copy = (as: string, body: unknown, jar: { get: (k: string) => string | undefined } = jarFor(as), at = as) => call(`/users/${at}/api/copy`, { method: 'POST', jar, body: JSON.stringify(body), headers: { 'content-type': 'application/json' } });
   const slugOf = (name: string) => withAccount(ids[name], () => (getDb().prepare(`SELECT slug FROM coffees`).get() as { slug: string }).slug);
 
   it('a signed-in user copies into their own account and leaves the source and everyone else untouched', async () => {
