@@ -28,7 +28,7 @@ export type Account = {
 // Every top-level route folder (scripts/conventions.test.ts enforces it) plus the fixed names.
 export const RESERVED_USERNAMES: readonly string[] = [
   'account', 'admin', 'administrator', 'api', 'coffees', 'csp-report', 'gear', 'help', 'img', 'insights', 'invite',
-  'login', 'logout', 'on-deck', 'owner', 'pick', 'recaps', 'recipes', 'reset', 'root', 'shots', 'signup', 'stats',
+  'login', 'logout', 'on-deck', 'owner', 'pick', 'privacy', 'recaps', 'recipes', 'reset', 'root', 'shots', 'signup', 'stats',
   'subscriptions', 'support', 'users', 'view-as', 'water'
 ];
 

@@ -25,6 +25,10 @@ It is a number from -100 (still resting) to 100 (use it soon), worked out from t
 
 Only to change things. Anyone can browse the coffees, stats and guide; signing in unlocks adding, editing, importing from BQ and the alerts bell. See [Guide](index.md).
 
+## Does the site track me?
+
+No. There are no analytics, ads or third-party cookies, only the cookies that keep you signed in. See [Privacy](privacy.md).
+
 ## How do I send a coffee to BQ?
 
 Open the coffee and press **Import into Bean Conqueror**, then scan the QR code or press **Open in Bean Conqueror**. See [Send a coffee to BQ](how-export-to-bq.md).

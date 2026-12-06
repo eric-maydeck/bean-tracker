@@ -50,4 +50,8 @@ Accounts start Private: only you can see yours. You choose which sections to sha
 - [Water](water.md): the Lotus drop calculator.
 - [Gear](gear.md): your brewers, grinders and other gear.
 
+## About
+
+- [Privacy](privacy.md): what the site stores, and how to clear it.
+
 More pages sit in the menu: [On Deck](/on-deck) (what is open and what is next), [Pick for me](/pick) (let chance choose) and [Subscriptions](/subscriptions) (your coffee plans).

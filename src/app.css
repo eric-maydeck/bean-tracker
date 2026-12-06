@@ -1412,7 +1412,7 @@ table.data-table.coffees-list td.row-form-cell {
 .site-footer .fi {
   white-space: nowrap;
 }
-/* Phones: one item per line, no separators; the two links stay together on one line. */
+/* Phones: one item per line, no separators; the links stay together on one line. */
 @media (max-width: 640px) {
   .site-footer > div > span {
     display: block;
@@ -1427,7 +1427,7 @@ table.data-table.coffees-list td.row-form-cell {
   .site-footer .d.keep {
     display: inline;
   }
-  /* ~44px tap area for the two links without changing the stacked layout. */
+  /* ~44px tap area for the links without changing the stacked layout. */
   .site-footer .lk a {
     position: relative;
   }

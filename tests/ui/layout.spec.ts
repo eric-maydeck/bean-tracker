@@ -2364,6 +2364,18 @@ export const STATES: State[] = [
     }
   },
   {
+    // /privacy is the short address for the guide's privacy page (#31), listed under its own About heading on the front page.
+    name: 'help-privacy',
+    path: () => '/privacy',
+    act: async (page) => {
+      await expect(page).toHaveURL(/\/help\/privacy$/);
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Privacy');
+      await page.goto('/help');
+      await expect(page.getByRole('heading', { level: 2, name: 'About' })).toBeVisible();
+      await expect(page.getByRole('main').getByRole('link', { name: 'Privacy' }).first()).toHaveAttribute('href', '/help/privacy');
+    }
+  },
+  {
     // The FAQ opens with a generated contents list; its links land on the heading, a direct load of /help/faq#slug does too, and Back to top shows after scrolling.
     name: 'help-faq',
     path: () => '/help/faq',
@@ -5012,6 +5024,7 @@ export const STATES: State[] = [
       const foot = page.locator('.site-footer');
       await expect(foot).toContainText('Built with help from Claude Code, an AI coding assistant');
       await expect(foot.getByRole('link', { name: 'Contact' })).toHaveAttribute('href', 'mailto:hello@example.test');
+      await expect(foot.getByRole('link', { name: 'Privacy' })).toHaveAttribute('href', '/help/privacy');
       // One run of items: left-aligned, fixed order, joined by " · ".
       expect(await foot.evaluate((el) => getComputedStyle(el).textAlign)).not.toBe('center');
       const lines = (await foot.locator(':scope > div').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim());
@@ -5020,7 +5033,7 @@ export const STATES: State[] = [
       // The data credit has its own line above the AI note (user, 2026-11-16).
       expect(lines[0]).toBe(stacked ? 'Coffee data from Loffee Labs Bean Base Brews logged with Beanconqueror' : 'Coffee data from Loffee Labs Bean Base · Brews logged with Beanconqueror');
       // Phones stack one item per line with no separators (the links share a line, joined by one dot); wider screens run the items together.
-      expect(lines[1]).toBe(stacked ? 'Built with help from Claude Code, an AI coding assistant How AI was used · Contact' : 'Built with help from Claude Code, an AI coding assistant · How AI was used · Contact');
+      expect(lines[1]).toBe(stacked ? 'Built with help from Claude Code, an AI coding assistant How AI was used · Contact · Privacy' : 'Built with help from Claude Code, an AI coding assistant · How AI was used · Contact · Privacy');
       expect(lines[2]).toMatch(stacked ? /^v[\d.]+ Last updated: [^·]+ Last deployed: [^·]+$/ : /^v[\d.]+ · Last updated: .+ · Last deployed: [^·]+$/);
       const spans = foot.locator(':scope > div > span');
       const sizes = await foot.locator(':scope > div').evaluateAll((ds) => ds.map((d) => getComputedStyle(d).fontSize + getComputedStyle(d).color));
@@ -5042,11 +5055,11 @@ export const STATES: State[] = [
       for (const c of lineStarts) expect(c, 'a line never starts with a separator').not.toBe('·');
       if (page.viewportSize()!.width >= 1200) expect(lineStarts.length, 'one line each on a wide screen').toBe(3);
       if (stacked) {
-        expect(lineStarts, 'two credits, sentence, links, version, updated, deployed').toHaveLength(7);
+        expect(lineStarts, 'two credits, sentence, links (one line), version, updated, deployed').toHaveLength(7);
         const shown = await foot.locator('.d').evaluateAll((ds) => ds.filter((d) => getComputedStyle(d).display !== 'none').length);
-        expect(shown, 'only the dot between the two links shows').toBe(1);
+        expect(shown, 'only the dots between the three links show').toBe(2);
         const xs = await spans.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().x)));
-        expect(new Set(xs).size, 'one left edge (the links share a line)').toBeLessThanOrEqual(2);
+        expect(new Set(xs).size, 'one left edge (the three links share a line)').toBeLessThanOrEqual(3);
         expect(xs[0], 'at the content edge').toBe(Math.round(fb.x));
       }
     }
@@ -15010,7 +15023,7 @@ navTest('nav-help-drill', async ({ page }) => {
   expect(page.url(), 'drilling does not navigate').toBe(url);
   await expect(help).toBeVisible();
   await expect.poll(async () => Math.abs((await rect(help)).x - (await rect(side)).x)).toBeLessThan(1);
-  expect((await help.locator('.group').allTextContents()).map((t) => t.trim())).toEqual(['Start here', 'How to', 'Pages']);
+  expect((await help.locator('.group').allTextContents()).map((t) => t.trim())).toEqual(['Start here', 'How to', 'Pages', 'About']);
   await help.getByRole('link', { name: 'Recipes', exact: true }).click();
   await expect(page).toHaveURL(/\/help\/recipes$/);
   await expect(help).toBeVisible();
