@@ -43,6 +43,15 @@ const slugOf = (name: string) => asSource(() => {
 const names = () => asViewer(() => listRecipes(getDb()).map((r) => r.name));
 
 describe('copyRecipe', () => {
+  it('trims a long name so the suggestion fits 40 characters', () => {
+    const long = 'L'.repeat(38);
+    asSource(() => saveRecipe(getDb(), { name: long, tags: [], def: defOf() }));
+    copy(slugOf(long));
+    const out = copy(slugOf(long)) as { conflict: { suggested: string } };
+    expect(out.conflict.suggested).toBe(`${'L'.repeat(40 - ' (from cr-src)'.length)} (from cr-src)`);
+    expect(out.conflict.suggested.length).toBe(40);
+  });
+
   it('copies name, steps, drippers and aliases, not locks', () => {
     const def = { ...defOf(), drippers: ['V60'] };
     asSource(() => saveRecipe(getDb(), { name: 'Hoff', tags: ['hoff'], def, locks: { V60: true } }));

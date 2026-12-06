@@ -3,7 +3,7 @@
   // Pick for me rules. The button sends the copy; a 409 opens the dialog (coffee: already have it; recipe: name taken; pick:
   // profile exists), and Pick always asks for the profile name first. The result is a toast with an "Open it" link.
   import { page } from '$app/state';
-  import { copyToAccount, type CopyConflict } from '#lib/copyToAccount.ts';
+  import { coffeeConflictText, copyToAccount, type CopyConflict } from '#lib/copyToAccount.ts';
   import { formatDate } from '#lib/formatDate.ts';
   import { showToast } from '#lib/toast.svelte.ts';
 
@@ -57,8 +57,7 @@
     else send(conflict?.kind === 'pick' ? { name: conflict.name, replace: true } : { name: value });
   }
 
-  const coffeeText = (c: Extract<CopyConflict, { kind: 'coffee' }>) =>
-    c.status === 'backlog' ? 'in your backlog' : c.status === 'open' ? 'open now' : `you had it, finished ${formatDate(c.movedDate)}`;
+  const coffeeText = (c: Extract<CopyConflict, { kind: 'coffee' }>) => coffeeConflictText(c, formatDate);
   // Pick: the name field shows until the name clashes; then the question replaces it.
   const askName = $derived(!!name && !conflict || conflict?.kind === 'recipe');
   const confirmLabel = $derived(conflict?.kind === 'coffee' ? 'Add anyway' : conflict?.kind === 'pick' ? 'Replace' : 'Save');

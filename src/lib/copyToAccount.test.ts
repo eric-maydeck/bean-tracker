@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { copyToAccount, showCopyButton } from './copyToAccount.ts';
+import { coffeeConflictText, copyToAccount, showCopyButton } from './copyToAccount.ts';
 
 afterEach(() => vi.unstubAllGlobals());
 const reply = (status: number, body: unknown) => vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(body), { status })));
@@ -27,10 +27,18 @@ describe('copyToAccount', () => {
   });
   it('maps 404 and other failures to an error text', async () => {
     reply(404, { error: 'Not found' });
-    expect(await copyToAccount('/users/me', {})).toEqual({ error: 'Not found' });
+    expect(await copyToAccount('/users/me', {})).toEqual({ error: "That isn't available to copy any more." });
     reply(413, {});
     expect(await copyToAccount('/users/me', {})).toEqual({ error: 'Could not copy that.' });
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline'); }));
     expect(await copyToAccount('/users/me', {})).toEqual({ error: 'Could not copy that.' });
+  });
+});
+
+describe('coffeeConflictText', () => {
+  it('an archived coffee with no finish date does not format null', () => {
+    const c = { kind: 'coffee', slug: 's', status: 'archive', movedDate: null } as const;
+    expect(coffeeConflictText(c, () => { throw new Error('no date'); })).toBe('you had it');
+    expect(coffeeConflictText({ ...c, movedDate: '2026-01-02' }, (d) => d)).toBe('you had it, finished 2026-01-02');
   });
 });

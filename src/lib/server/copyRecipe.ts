@@ -4,6 +4,7 @@ import { recipeIdBySlug, recipeSlugs } from '#lib/recipeSlug.ts';
 import { readFromAccount, type CopyTarget } from './copySource';
 import type { CopyOutcome } from './copyCoffee';
 
+const MAX_RECIPE_NAME = 40;
 export type RecipeConflict = { kind: 'recipe'; name: string; suggested: string };
 
 /** Copy a recipe (name, steps, drippers, aliases; no locks) into the viewer's recipes (#231). Call inside the viewer's account. */
@@ -19,9 +20,10 @@ export function copyRecipe(viewer: CopyTarget, source: CopyTarget, slug: string,
   const taken = new Set(listRecipes(dst).map((x) => x.name.toLowerCase())); // the table's NOCASE
   const wanted = name?.trim() || r.name;
   if (taken.has(wanted.toLowerCase())) {
-    const from = `${wanted} (from ${source.username})`;
-    let suggested = from;
-    for (let n = 2; taken.has(suggested.toLowerCase()); n++) suggested = `${from} ${n}`;
+    // the name part gives way so the whole suggestion fits the 40-character limit
+    const fit = (tail: string) => `${wanted.slice(0, MAX_RECIPE_NAME - tail.length).trimEnd()}${tail}`;
+    let suggested = fit(` (from ${source.username})`);
+    for (let n = 2; taken.has(suggested.toLowerCase()); n++) suggested = fit(` (from ${source.username}) ${n}`);
     return { conflict: { kind: 'recipe', name: wanted, suggested } };
   }
   const id = saveRecipe(dst, { name: wanted, tags: r.tags, def: r.def });

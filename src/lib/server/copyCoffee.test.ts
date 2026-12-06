@@ -6,7 +6,7 @@ import { getSharedDb } from './sharedDb';
 import { createAccount, updateAccount } from './accounts';
 import { createCoffee, getCoffeeBySlug, type NewCoffeeInput } from './coffees';
 import { setCostHiding } from './costHiding';
-import { accountImagesRoot, copyPath } from './imageCopies';
+import { accountImagesRoot, copyPath, sharedImagesRoot } from './imageCopies';
 import { OverLimitError } from './accountSize';
 import { copyCoffee } from './copyCoffee';
 
@@ -93,6 +93,33 @@ describe('copyCoffee', () => {
     const out = copy(slug) as { href: string };
     expect(existsSync(copyPath(accountImagesRoot(V.id), 'coffees', FILE))).toBe(true);
     expect(asViewer(() => getCoffeeBySlug(getDb(), out.href.split('/').pop()!))!.image_copy).toBe(`/users/cc-viewer/img/coffees/${FILE}`);
+  });
+
+  it('owner as the visitor: the photo lands in the shared folder and shared curation db', () => {
+    const O = { id: createAccount(getSharedDb(), { username: 'cc-owner', role: 'owner' }).id, username: 'cc-owner' };
+    const url = 'https://img.example/p-owner.jpg';
+    const file = 'c'.repeat(64) + '.webp';
+    const slug = asSource(() => {
+      const { slug } = createCoffee(getDb(), base({ coffee_name: 'ForOwner', image_url: url }));
+      curationDb().prepare(`INSERT INTO main.image_copies (url, kind, file) VALUES (?, 'coffees', ?)`).run(url, file);
+      return slug;
+    });
+    const p = copyPath(accountImagesRoot(S.id), 'coffees', file);
+    mkdirSync(dirname(p), { recursive: true });
+    writeFileSync(p, 'webp');
+    const out = withAccount(O.id, () => {
+      const r = copyCoffee(O, S, slug, false) as { href: string };
+      return {
+        r,
+        coffee: getCoffeeBySlug(getDb(), r.href.split('/').pop()!),
+        row: getSharedDb().prepare(`SELECT file FROM image_copies WHERE url = ? AND kind = 'coffees'`).get(url)
+      };
+    });
+    expect(existsSync(copyPath(sharedImagesRoot(), 'coffees', file))).toBe(true);
+    expect(out.row).toEqual({ file });
+    expect(out.coffee).toMatchObject({ coffee_name: 'ForOwner', status: 'backlog' });
+    expect(existsSync(p)).toBe(true);
+    expect(asSource(() => getDb().prepare('SELECT COUNT(*) n FROM coffees WHERE coffee_name = ?').get('ForOwner'))).toEqual({ n: 1 });
   });
 
   it('missing photo file', () => {

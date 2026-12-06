@@ -7,7 +7,7 @@ import { hiddenCosts } from './costHiding';
 import { nameKey, normalizeLink } from './beanBase';
 import { normalizeRoaster } from './productFill';
 import { accountImagesRoot, copyPath, sharedImagesRoot, COPY_FILE_RE } from './imageCopies';
-import { assertUnderLimit, forgetSize } from './accountSize';
+import { assertUnderLimit, checkSizeAlert, forgetSize } from './accountSize';
 import { readFromAccount, type CopyTarget } from './copySource';
 
 export type CoffeeConflict = { kind: 'coffee'; slug: string; status: 'backlog' | 'open' | 'archive'; movedDate: string | null };
@@ -79,5 +79,6 @@ export function copyCoffee(viewer: CopyTarget, source: CopyTarget, slug: string,
     insertPhoto();
   }
   forgetSize(viewer.id);
+  if (photo && viewerRoot !== sharedImagesRoot()) checkSizeAlert(dst, viewer.id);
   return { ok: true, href: `/users/${viewer.username}/coffees/${created.slug}` };
 }
