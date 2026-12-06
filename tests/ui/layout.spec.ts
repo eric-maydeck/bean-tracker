@@ -10108,6 +10108,16 @@ export const STATES: State[] = [
       await page.keyboard.press('Escape');
       await expect(tip).toBeHidden();
     } },
+  { name: 'insights-brewing-groups', viewports: 'all', path: () => u('/stats?tab=brewing&range=all&ratings=all&dial=all'),
+    act: async (page) => {
+      // The seed brews filter, espresso and soup: the variables are drawn once per group, most brews first (the seed's filter brews lead).
+      const names = await page.locator('.brewing-vars h3.heading-anchor').allInnerTexts();
+      const groups = names.map((n) => n.trim()).filter((n) => ['Filter', 'Espresso', 'Soup'].includes(n));
+      expect(groups.length, 'two or more brew groups').toBeGreaterThanOrEqual(2);
+      expect(groups[0]).toBe('Filter');
+      expect(new Set(groups).size, 'each group once').toBe(groups.length);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), 'no horizontal overflow').toBe(true);
+    } },
   { name: 'insights-brewing', path: () => u('/stats?tab=brewing'),
     act: async (page) => {
       for (const h of ['Rest curve', 'Dial-in', 'Brews until dialed', 'Grind drift', 'Variables vs rating'])
@@ -10244,7 +10254,7 @@ export const STATES: State[] = [
       await expect(tip).toHaveCount(0);
       await page.locator('[data-section="brewing-temp"] .bar-row').nth(1).blur();
       // A toggle never moves a chart (G9): Exact on Temp keeps every chart in its slot.
-      const slots = () => page.locator('.brewing-vars .lab-chart').evaluateAll((ps) => ps.map((p) => {
+      const slots = () => page.locator('.brewing-vars .lab-chart:not([data-section^="brewing-espresso-"], [data-section^="brewing-soup-"])').evaluateAll((ps) => ps.map((p) => {
         const r = p.getBoundingClientRect();
         return `${(p as HTMLElement).dataset.section}@${Math.round(r.left)},${Math.round(r.width)}`;
       }));
@@ -10288,7 +10298,7 @@ export const STATES: State[] = [
   { name: 'insights-brewing-exact', viewports: 'two', path: () => u('/stats?tab=brewing&temp=exact'),
     act: async (page) => {
       // Each chart's toggle is its own: temp=exact leaves Grind on bands.
-      await expect(page.getByRole('group', { name: 'Temp bands' }).getByRole('button', { name: 'Exact' })).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.getByRole('group', { name: 'Temp bands' }).getByRole('button', { name: 'Exact' }).first()).toHaveAttribute('aria-pressed', 'true');
       await expect(page.getByRole('group', { name: 'Grind bands' }).getByRole('button', { name: 'Exact' })).toHaveAttribute('aria-pressed', 'false');
       const bold = page.locator('[data-section="brewing-temp"] .bar-label.bold');
       await expect(bold).toHaveText(['88°C', '91°C', '92°C', '94°C']);

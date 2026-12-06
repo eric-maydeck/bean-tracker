@@ -469,6 +469,22 @@ describe('brewingTab', () => {
       grinder: 'A4Z', grind: `1.${6 - k}.0`, ratio: i % 2 ? 16 : 17, dose: i % 2 ? 15 : 17, brewTimeSeconds: i % 2 ? 100 : 200, bloomSeconds: i % 2 ? 30 : 45 }))));
   const tab = (o: Partial<Parameters<typeof brewingTab>[1]> = {}) =>
     brewingTab(rows, { all: rows, period: P, ratings: 'all', grinder: 'A4Z', by: {}, exact: {}, ...o });
+  it('variables per brew group: null with one group; with 2+ the groups carry their own vars, espresso on tertile bands', () => {
+    expect(tab().groups).toBeNull();
+    expect(tab().vars.map((v) => v.key)).toContain('ratio');
+    const shots = [11, 12, 13].flatMap((id) => Array.from({ length: 10 }, (_, i) =>
+      brew({ coffeeId: id, group: 'espresso', brewerType: 'espresso', ratio: i % 2 ? 2 : 2.4, rating: 7 + (i % 2) * 0.5, brewIndex: i + 1 })));
+    const mixed = brewingTab([...rows, ...shots], { all: [...rows, ...shots], period: P, ratings: 'all', grinder: 'A4Z', by: {}, exact: {} });
+    expect(mixed.vars).toEqual([]);
+    expect(mixed.drift).toEqual([]);
+    expect(mixed.groups!.map((g) => g.group)).toEqual(['filter', 'espresso']); // most brews first
+    const ratio = (g: string) => mixed.groups!.find((x) => x.group === g)!.vars.find((v) => v.key === 'ratio')!.bands.map((b) => b.label);
+    expect(ratio('filter')).toEqual(['1:15.5–16.5', '1:16.5–17.5']); // today's bands
+    expect(ratio('espresso').every((l) => /^(< )?1:2(\.\d)?/.test(l))).toBe(true);
+    // An espresso group with no same-bag pairs is still there, with nothing to chart.
+    const lone = [21, 22, 23].map((id) => brew({ coffeeId: id, group: 'espresso', brewerType: 'espresso', ratio: 2, rating: 8 }));
+    expect(brewingTab([...rows, ...lone], { all: [...rows, ...lone], period: P, ratings: 'all', grinder: 'A4Z', by: {}, exact: {} }).groups!.find((g) => g.group === 'espresso')!.vars).toEqual([]);
+  });
   it('rest heatmap: a row per roast level, cells = bag-mean per band less the roast level\'s mean', () => {
     const r = tab().rest!;
     expect(r.cols).toEqual(['0–21 d', '22–30 d', '31–45 d']); // trimmed to the bands with data
@@ -560,7 +576,7 @@ describe('brewingTab', () => {
   });
   it('empty period: nothing, no NaN', () => {
     const e = brewingTab(rows, { all: rows, period: { start: '2000-01-01', end: '2000-01-31' }, ratings: 'all', grinder: 'A4Z', by: {}, exact: {} });
-    expect(e).toEqual({ wait: null, rest: null, dialIn: [], bestAt: [], bestLater: [], drift: [], settle: { roast: [], process: [], dripper: [], water: [] }, vars: [] });
+    expect(e).toEqual({ wait: null, rest: null, dialIn: [], bestAt: [], bestLater: [], drift: [], settle: { roast: [], process: [], dripper: [], water: [] }, vars: [], groups: null });
   });
   const bag1 = (ratings: number[], ids = [1]) => ids.flatMap((coffeeId) => ratings.map((rating, i) => brew({ coffeeId, rating, brewIndex: i + 1, grinder: 'A4Z', grind: `1.${6 - i}.0` })));
   const c1 = { period: P, ratings: 'all' as const, grinder: 'A4Z', by: {}, exact: {} };

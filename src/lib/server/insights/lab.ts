@@ -1,10 +1,10 @@
 import { R } from '#lib/paths.ts';
 import { pooled, single, type Sample } from '#lib/sample.ts';
-import { BREWER_TYPES, DOSE_BANDS, MON, BREW_FILTER_KEYS, brewerListLabel, type BrewerType, type BrewFilterKey, type BrewFilters, type Ratings, type Slice } from '#lib/insightsUrl.ts';
+import { BREWER_TYPES, type BrewGroup, DOSE_BANDS, MON, BREW_FILTER_KEYS, brewerListLabel, type BrewerType, type BrewFilterKey, type BrewFilters, type Ratings, type Slice } from '#lib/insightsUrl.ts';
 import { slugify, gearSlugs } from '#lib/slugify.ts';
-import { grindKey, groupsOf, type BagFact, type BrewFact } from './facts';
+import { byGroup, grindKey, groupsOf, type BagFact, type BrewFact } from './facts';
 import { monthlyMulti, settleGroups, type Multi } from './insightGenerators';
-import { BREW_NO_LABELS, MINERALS, REST_LABELS, bandOf, doseBand, grindSteps, mineralOf, type Band, type GroupEdges, type LabVar, type Mineral } from './labBands';
+import { BREW_NO_LABELS, MINERALS, REST_LABELS, bandOf, doseBand, groupEdges, grindSteps, mineralOf, type Band, type GroupEdges, type LabVar, type Mineral } from './labBands';
 import { bagSizes, countsForRating, ratedGroups } from './ratings';
 import { likeGaps, twinKeys } from './likeGroup';
 import { groupBy } from './records';
@@ -421,6 +421,9 @@ export interface BrewingTab {
   // findings' measure), fastest first; empty under 2 groups.
   settle: Record<'roast' | 'process' | 'dripper' | 'water', { label: string; value: number; bags: number; brews: number; sample: Sample }[]>;
   vars: VarChart[];
+  // vars and drift once per brew group when the tab's rated brews hold 2+ groups (both above are then empty; espresso and
+  // soup bands are tertiles of the group's own values); null with one.
+  groups: { group: BrewGroup; vars: VarChart[]; drift: BrewingTab['drift'] }[] | null;
   // Rating by wait and Rest window (freshness.ts), beside the rest curve; null with no bags passed or nothing to show.
   wait: WaitWindow | null;
 }
@@ -463,32 +466,20 @@ export function brewingTab(brews: readonly BrewFact[], c: {
   // What the window hides (ui-rules 47): those bags whose best brew came after #7, by that brew's number.
   const after = groupBy(every.filter((b) => b.brewIndex > BEST_WINDOW), (b) => b.coffeeId);
   const later = windows.flatMap((g) => { const l = after.get(g[0].coffeeId!); return l && top(l).rating! > top(g).rating! ? [bandOf('brewNo', top(l))!.label] : []; });
-  // Baseline = the bag's first in-period brew on the chosen grinder. Ignores the ratings switch: drift is
-  // about settings, not ratings (controller ruling).
-  const first = new Map<number, number>();
-  for (const b of c.all) if (b.coffeeId !== null && inPeriod(b.localDate, c.period) && b.grinder === c.grinder && !first.has(b.coffeeId) && dial(b.grind) !== null) first.set(b.coffeeId, dial(b.grind)!);
-  const drifted = c.all.filter((b) => inPeriod(b.localDate, c.period) && b.grinder === c.grinder && first.has(b.coffeeId!) && dial(b.grind) !== null && b.brewIndex > 0);
-  const drift = [...groupBy(drifted, (b) => bandOf('brewNo', b)!.label)].map(([label, g]) => {
-    const bags = new Set(g.map((b) => b.coffeeId)).size;
-    return { label, value: round2(mean(g.map((b) => dial(b.grind)! - first.get(b.coffeeId!)!))), bags, sample: pooled(bags, g.length) };
-  }).sort((a, b) => BREW_NO_LABELS.indexOf(a.label) - BREW_NO_LABELS.indexOf(b.label));
-  const VARS: BrewVar[] = ['temp', 'ratio', 'dose', 'time', 'bloom', 'grind'];
-  const ww = c.bags ? waitWindow(brews, c.whole ?? c.all, c.bags, c) : null;
-  return {
-    wait: ww && (ww.byWait.some((w) => w.rating !== null) || ww.window.some((w) => w.brews > 0) ? ww : null),
-    rest: restMap && { ...restMap, best: restMap.cells.map(bestOf) },
-    dialIn: pairedDeltas(every, labFn('brewNo'), 1),
-    bestAt: best.length ? BREW_NO_LABELS.slice(0, BEST_WINDOW).map((label) => ({ label, bags: best.filter((l) => l === label).length })) : [],
-    bestLater: BREW_NO_LABELS.slice(BEST_WINDOW).flatMap((label) => { const bags = later.filter((l) => l === label).length; return bags ? [{ label, bags }] : []; }),
-    drift: drift.length >= 2 ? drift : [],
-    settle: Object.fromEntries((['roast', 'process', 'dripper', 'water'] as const).map((k) => {
-      const g = settleGroups({ brews: (c.whole ?? c.all).filter((b) => inPeriod(b.localDate, c.period)), ratings: c.ratings }, SETTLE_DIM[k], matchesBrew(exceptOwn(c.brewFilters ?? {}, k))) // a chart ignores its own filter
-        .sort((a, b) => a.value - b.value || b.bags - a.bags || a.label.localeCompare(b.label))
-        .map(({ label, value, bags, brews, sample }) => ({ label, value, bags, brews, sample }));
-      return [k, g.length >= 2 ? g : []];
-    })) as BrewingTab['settle'],
-    vars: VARS.flatMap((key) => {
-      const f = labFn(c.exact[key] ? `${key}Exact` : key, c.grinder); // each chart's own Band/Exact toggle (G10)
+  // Grind drift and the variable charts over `rows` (rated, in period) and `all` (every rating): once, or once per brew group.
+  const varsAndDrift = (rows: BrewFact[], all: readonly BrewFact[], edges: GroupEdges) => {
+    // Baseline = the bag's first in-period brew on the chosen grinder. Ignores the ratings switch: drift is
+    // about settings, not ratings (controller ruling).
+    const first = new Map<number, number>();
+    for (const b of all) if (b.coffeeId !== null && inPeriod(b.localDate, c.period) && b.grinder === c.grinder && !first.has(b.coffeeId) && dial(b.grind) !== null) first.set(b.coffeeId, dial(b.grind)!);
+    const drifted = all.filter((b) => inPeriod(b.localDate, c.period) && b.grinder === c.grinder && first.has(b.coffeeId!) && dial(b.grind) !== null && b.brewIndex > 0);
+    const drift = [...groupBy(drifted, (b) => bandOf('brewNo', b)!.label)].map(([label, g]) => {
+      const bags = new Set(g.map((b) => b.coffeeId)).size;
+      return { label, value: round2(mean(g.map((b) => dial(b.grind)! - first.get(b.coffeeId!)!))), bags, sample: pooled(bags, g.length) };
+    }).sort((a, b) => BREW_NO_LABELS.indexOf(a.label) - BREW_NO_LABELS.indexOf(b.label));
+    const VARS: BrewVar[] = ['temp', 'ratio', 'dose', 'time', 'bloom', 'grind'];
+    const vars = VARS.flatMap((key) => {
+      const f = labFn(c.exact[key] ? `${key}Exact` : key, c.grinder, edges); // each chart's own Band/Exact toggle (G10)
       // A band with no paired brews carries no delta: dropped, except exact temps (every whole °C used is listed, user)
       // and grind (round 2: a setting with brews but no same-bag pair shows as "no match", as Recipes do).
       const paired = pairedDeltas(rows, f).filter((b) => b.delta !== null || key === 'grind' || (key === 'temp' && c.exact.temp));
@@ -496,7 +487,26 @@ export function brewingTab(brews: readonly BrewFact[], c: {
       const bands = key === 'grind' && !c.exact.grind ? fillGrind(paired, emptyStat) : paired;
       const by = c.by[key];
       return bands.length ? [{ key, bands, by: by ? breakdown(rows, f, SLICE_OF[by], bands.map((b) => b.label), 2, key === 'grind') : null }] : [];
-    })
+    });
+    return { vars, drift: drift.length >= 2 ? drift : [] };
+  };
+  const groups = groupsOf(rows).length >= 2
+    ? byGroup(rows, (bs, group) => varsAndDrift(bs, c.all.filter((b) => b.group === group), groupEdges(bs, group))).map((r) => ({ group: r.group, ...r.result }))
+    : null;
+  const ww = c.bags ? waitWindow(brews, c.whole ?? c.all, c.bags, c) : null;
+  return {
+    wait: ww && (ww.byWait.some((w) => w.rating !== null) || ww.window.some((w) => w.brews > 0) ? ww : null),
+    rest: restMap && { ...restMap, best: restMap.cells.map(bestOf) },
+    dialIn: pairedDeltas(every, labFn('brewNo'), 1),
+    bestAt: best.length ? BREW_NO_LABELS.slice(0, BEST_WINDOW).map((label) => ({ label, bags: best.filter((l) => l === label).length })) : [],
+    bestLater: BREW_NO_LABELS.slice(BEST_WINDOW).flatMap((label) => { const bags = later.filter((l) => l === label).length; return bags ? [{ label, bags }] : []; }),
+    settle: Object.fromEntries((['roast', 'process', 'dripper', 'water'] as const).map((k) => {
+      const g = settleGroups({ brews: (c.whole ?? c.all).filter((b) => inPeriod(b.localDate, c.period)), ratings: c.ratings }, SETTLE_DIM[k], matchesBrew(exceptOwn(c.brewFilters ?? {}, k))) // a chart ignores its own filter
+        .sort((a, b) => a.value - b.value || b.bags - a.bags || a.label.localeCompare(b.label))
+        .map(({ label, value, bags, brews, sample }) => ({ label, value, bags, brews, sample }));
+      return [k, g.length >= 2 ? g : []];
+    })) as BrewingTab['settle'],
+    ...(groups ? { vars: [], drift: [], groups } : { ...varsAndDrift(rows, c.all, {}), groups: null })
   };
 }
 

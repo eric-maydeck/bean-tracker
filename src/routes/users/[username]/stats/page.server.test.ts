@@ -936,6 +936,11 @@ describe('brew filters', () => {
       expect(run('?range=all&type=espresso').brewFilters).toEqual({ type: 'espresso' });
       expect(run().brewOptions.types).toEqual(['pourover', 'espresso']);
     });
+    it('Brewing variables run per brew group; type= leaves one group, so none', () => {
+      seedTypes();
+      expect(run('?tab=brewing&range=all&dial=all&ratings=all').brewing.groups.map((g: { group: string }) => g.group).sort()).toEqual(['espresso', 'filter']);
+      expect(run('?tab=brewing&range=all&dial=all&ratings=all&type=espresso').brewing.groups).toBeNull();
+    });
   });
 });
 

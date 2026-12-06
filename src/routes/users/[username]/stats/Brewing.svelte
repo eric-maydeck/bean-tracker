@@ -1,12 +1,14 @@
 <script lang="ts" module>
-  import type { BrewingTab, BrewVar } from '#lib/server/insights/lab.ts';
+  import type { BrewingTab, BrewVar, VarChart } from '#lib/server/insights/lab.ts';
   import type { JumpLink } from './JumpNav.svelte';
   // Brews until dialed in, by roast level and by process (gate P4): a pair under Dial-in; a lone one spans the row.
   const SETTLE = [['roast', 'roast level'], ['process', 'process'], ['dripper', ''], ['water', 'water']] as const;
   // time is full width; Grind drift sits beside Grind. A slot with no data leaves its partner the full row.
   const SLOTS: (BrewVar | 'drift')[][] = [['temp', 'ratio'], ['dose', 'bloom'], ['time'], ['grind', 'drift']];
+  const slotsOf = (vars: VarChart[], drift: BrewingTab['drift']) =>
+    SLOTS.map((row) => row.filter((k) => (k === 'drift' ? drift.length : vars.some((v) => v.key === k)))).filter((r) => r.length);
   export function jumpLinks(t: BrewingTab, brewer: string): JumpLink[] {
-    const vars = SLOTS.some((row) => row.some((k) => (k === 'drift' ? t.drift.length : t.vars.some((v) => v.key === k))));
+    const vars = slotsOf(t.vars, t.drift).length > 0 || !!t.groups?.some((g) => slotsOf(g.vars, g.drift).length);
     return [
       t.rest && ['brewing-rest', 'Rest curve'],
       t.wait && ['brewing-rating-by-wait', 'Rating by wait'],
@@ -22,7 +24,7 @@
 <script lang="ts">
   import { useEmptyLine } from './coffeeNote';
   import Chart from '#lib/components/Chart.svelte';
-  import { EXACT_PARAM, type InsightsUrlState, type InsightsView, type Slice } from '#lib/insightsUrl.ts';
+  import { EXACT_PARAM, GROUP_LABEL, type InsightsUrlState, type InsightsView, type Slice } from '#lib/insightsUrl.ts';
   import type { LabOptions } from '#lib/server/insights/lab.ts';
   import { SAMPLE_HELP, sampleField } from '#lib/sample.ts';
   import DeltaBars, { bandRows, SAME_BAG_HELP } from './DeltaBars.svelte';
@@ -30,6 +32,7 @@
   import { page as route } from '$app/state';
   import HeadingAnchor from '#lib/components/HeadingAnchor.svelte';
   import LabHead from './LabHead.svelte';
+  import GroupHead from './GroupHead.svelte';
   import LabHeatmap from './LabHeatmap.svelte';
   import WaitWindow from './WaitWindow.svelte';
   import { fitPairs } from './fitPairs';
@@ -48,11 +51,14 @@
   let grinderName = $derived((lab.grinders.find((g) => g.slug === s.grinder) ?? lab.grinders[0])?.name ?? '');
   // Brews until dialed in, by roast level and by process (gate P4): a pair under Dial-in; a lone one spans the row.
   const PARTNER = { roast: 'process', process: 'roast', dripper: 'water', water: 'dripper' } as const;
-  let empty = $derived(!t.rest && !t.wait && !t.dialIn.length && !t.bestAt.length && !SETTLE.some(([k]) => t.settle[k].length) && !t.drift.length && !t.vars.length);
+  let empty = $derived(!t.rest && !t.wait && !t.dialIn.length && !t.bestAt.length && !SETTLE.some(([k]) => t.settle[k].length) && !t.drift.length && !t.vars.length && !t.groups);
   // Fixed slots (G9/B5): a toggle or Break down by never moves a chart. Pairs share a row (one height); Brew
   // time is full width; Grind drift sits beside Grind. A slot with no data leaves its partner the full row.
-  let slots = $derived(SLOTS.map((row) => row.filter((k) => (k === 'drift' ? t.drift.length : t.vars.some((v) => v.key === k)))).filter((r) => r.length));
-  const chartOf = (k: BrewVar) => t.vars.find((v) => v.key === k)!;
+  let slots = $derived(slotsOf(t.vars, t.drift));
+  // Brew groups: filter keeps the chart ids a single group has always had (links to #brewing-temp still land); the others are prefixed.
+  // A variable some group charts and this one can't gets a thin line instead of a chart.
+  const missing = (g: NonNullable<BrewingTab['groups']>[number]) =>
+    (['temp', 'ratio', 'dose', 'time', 'bloom', 'grind'] as const).filter((k) => !g.vars.some((v) => v.key === k) && t.groups!.some((o) => o.vars.some((v) => v.key === k)));
   // Brews until dialed's window (lab.ts BEST_WINDOW, server-only): one bar per brew number in it.
   let win = $derived(t.bestAt.length);
 
@@ -63,6 +69,62 @@
   type SettleRow = BrewingTab['settle']['roast'][number];
   let settleOpen = $state<{ el: HTMLElement; g: SettleRow; hover: boolean } | null>(null);
 </script>
+
+{#snippet grid(vars: VarChart[], drift: BrewingTab['drift'], rows: ReturnType<typeof slotsOf>, pre: string)}
+  <div class="lab-grid" use:fitPairs={[vars, drift, s]}>
+    {#each rows as row (row.join())}
+      {#each row as k (k)}
+        {#if k === 'drift'}
+          <section class="chart-panel lab-chart" class:span={row.length === 1} data-section="{pre}-drift">
+            <LabHead id="{pre}-drift" title="Grind drift" level={3} {placeTip}
+              help={["Mean change in grind setting vs each bag's first brew this period, on this grinder.", 'One row per brew number in the bag.', SAMPLE_HELP]} />
+            <div class="fit-body">
+              <DeltaBars colors="direction" ariaLabel="Grind drift by brew number"
+                rows={drift.map((d) => ({ label: d.label, value: d.value, text: signed(d.value), small: d.sample.small,
+                  tip: { title: d.label, rows: d.sample.small ? [] : [['Bags', `${d.bags}`]], ...sampleField(d.sample) } }))} />
+            </div>
+            <p class="chart-note">Negative = finer. {grinderName}{#if s.dial === 'dialed'} · <span class="setting-name">Always all brews</span>{/if}</p>
+          </section>
+        {:else}
+          {@const v = vars.find((x) => x.key === k)!}
+          {@const by = s[`${v.key}By`]}
+          {@const ek = EXACT_PARAM[v.key]}
+          <section class="chart-panel lab-chart" class:span={row.length === 1} data-section="{pre}-{v.key}">
+            <div class="var-head">
+              <HeadingAnchor id="{pre}-{v.key}" level={3}>{TITLE[v.key]}</HeadingAnchor>
+              <div class="var-ctls">
+                <label class="form-field group-field">
+                  <span>Break down by</span>
+                  <select class="ctl-select" aria-label="Break down by" value={by ?? ''}
+                    onchange={(e) => choose({ [`${v.key}By`]: (e.currentTarget.value as Slice) || undefined } as InsightsUrlState)}>
+                    {#each BY as [val, name] (val)}<option value={val}>{name}</option>{/each}
+                  </select>
+                </label>
+                <div class="form-field group-field">
+                  <span>Show</span>
+                  <div class="tab-group tab-group-compact" role="group" aria-label="{TITLE[v.key]} bands">
+                    <button aria-pressed={s[ek] !== 'exact'} onclick={() => choose({ [ek]: undefined })}>Bands</button>
+                    <button aria-pressed={s[ek] === 'exact'} onclick={() => choose({ [ek]: 'exact' })}>Exact</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="fit-body">
+              {#if v.by}
+                <LabHeatmap by={v.by} ariaLabel="{TITLE[v.key]} by {BY.find(([k]) => k === by)?.[1]}" />
+              {:else if by}
+                <p class="hl-empty">No {BY.find(([k]) => k === by)?.[1].toLowerCase()} has 3+ bags with paired brews here.</p>
+              {:else}
+                <DeltaBars rows={bandRows(v.bands, (l) => v.key === 'temp' && s.temp === 'exact' && NOTABLE.includes(l))} ariaLabel="{TITLE[v.key]} vs rating" />
+              {/if}
+            </div>
+            {#if v.key === 'grind'}<p class="chart-note">{grinderName}</p>{/if}
+          </section>
+        {/if}
+      {/each}
+    {/each}
+  </div>
+{/snippet}
 
 {#if empty}
   <section class="chart-panel"><p class="hl-empty">{emptyLine('No rated brews in this period.')}</p></section>
@@ -132,64 +194,24 @@
     </div>
   {/if}
 
-  {#if slots.length}
+  {#if slots.length || t.groups}
     <section class="brewing-vars" data-section="brewing-vars">
       <LabHead id="brewing-vars" title="Variables vs rating" {placeTip}
         help={[...SAME_BAG_HELP, 'Bands · Exact: group a setting into bands, or list each value (rounded).',
           'Break down by: the same delta per roast level, process, origin or roaster (rows with 3+ bags).', 'Blank: no match.']} />
-      <div class="lab-grid" use:fitPairs={[t, s]}>
-        {#each slots as row (row.join())}
-          {#each row as k (k)}
-            {#if k === 'drift'}
-              <section class="chart-panel lab-chart" class:span={row.length === 1} data-section="brewing-drift">
-                <LabHead id="brewing-drift" title="Grind drift" level={3} {placeTip}
-                  help={["Mean change in grind setting vs each bag's first brew this period, on this grinder.", 'One row per brew number in the bag.', SAMPLE_HELP]} />
-                <div class="fit-body">
-                  <DeltaBars colors="direction" ariaLabel="Grind drift by brew number"
-                    rows={t.drift.map((d) => ({ label: d.label, value: d.value, text: signed(d.value), small: d.sample.small,
-                      tip: { title: d.label, rows: d.sample.small ? [] : [['Bags', `${d.bags}`]], ...sampleField(d.sample) } }))} />
-                </div>
-                <p class="chart-note">Negative = finer. {grinderName}{#if s.dial === 'dialed'} · <span class="setting-name">Always all brews</span>{/if}</p>
-              </section>
-            {:else}
-              {@const v = chartOf(k)}
-              {@const by = s[`${v.key}By`]}
-              {@const ek = EXACT_PARAM[v.key]}
-              <section class="chart-panel lab-chart" class:span={row.length === 1} data-section="brewing-{v.key}">
-                <div class="var-head">
-                  <HeadingAnchor id="brewing-{v.key}" level={3}>{TITLE[v.key]}</HeadingAnchor>
-                  <div class="var-ctls">
-                    <label class="form-field group-field">
-                      <span>Break down by</span>
-                      <select class="ctl-select" aria-label="Break down by" value={by ?? ''}
-                        onchange={(e) => choose({ [`${v.key}By`]: (e.currentTarget.value as Slice) || undefined } as InsightsUrlState)}>
-                        {#each BY as [val, name] (val)}<option value={val}>{name}</option>{/each}
-                      </select>
-                    </label>
-                    <div class="form-field group-field">
-                      <span>Show</span>
-                      <div class="tab-group tab-group-compact" role="group" aria-label="{TITLE[v.key]} bands">
-                        <button aria-pressed={s[ek] !== 'exact'} onclick={() => choose({ [ek]: undefined })}>Bands</button>
-                        <button aria-pressed={s[ek] === 'exact'} onclick={() => choose({ [ek]: 'exact' })}>Exact</button>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-                <div class="fit-body">
-                  {#if v.by}
-                    <LabHeatmap by={v.by} ariaLabel="{TITLE[v.key]} by {BY.find(([k]) => k === by)?.[1]}" />
-                  {:else if by}
-                    <p class="hl-empty">No {BY.find(([k]) => k === by)?.[1].toLowerCase()} has 3+ bags with paired brews here.</p>
-                  {:else}
-                    <DeltaBars rows={bandRows(v.bands, (l) => v.key === 'temp' && s.temp === 'exact' && NOTABLE.includes(l))} ariaLabel="{TITLE[v.key]} vs rating" />
-                  {/if}
-                </div>
-                {#if v.key === 'grind'}<p class="chart-note">{grinderName}</p>{/if}
-              </section>
-            {/if}
-          {/each}
+      {#if t.groups}
+        {#each t.groups as g (g.group)}
+          <GroupHead group={g.group} section="brewing" />
+          {#if g.vars.length || g.drift.length}
+            {@render grid(g.vars, g.drift, slotsOf(g.vars, g.drift), g.group === 'filter' ? 'brewing' : `brewing-${g.group}`)}
+            {#each missing(g) as k (k)}<p class="hl-empty">{GROUP_LABEL[g.group]}: too few paired brews to chart {TITLE[k].toLowerCase()}.</p>{/each}
+          {:else}
+            <p class="hl-empty">{GROUP_LABEL[g.group]}: too few paired brews to chart.</p>
+          {/if}
         {/each}
-      </div>
+      {:else}
+        {@render grid(t.vars, t.drift, slots, 'brewing')}
+      {/if}
     </section>
   {/if}
 {/if}
