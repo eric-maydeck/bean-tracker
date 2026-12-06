@@ -9363,7 +9363,7 @@ export const STATES: State[] = [
       await expect.poll(gap).toBeGreaterThanOrEqual(0);
       expect(await gap()).toBeLessThanOrEqual(16);
     } },
-  { name: 'insights-overview-groups', viewports: 'all', path: () => u('/stats?tab=overview&range=all'),
+  { name: 'insights-overview-groups', viewports: 'all', path: () => u('/stats?tab=overview&range=12m&compare=1'),
     act: async (page) => {
       // The seed brews filter, espresso and soup: the dose, time and temp averages list one line per group, inside their tiles.
       const lines = page.locator('#overview-avg-dose .group-line');
@@ -9374,6 +9374,9 @@ export const STATES: State[] = [
         expect(b.x, 'a group line stays inside its tile').toBeGreaterThanOrEqual(tile.x);
         expect(b.x + b.width).toBeLessThanOrEqual(tile.x + tile.width + 0.5);
       }
+      // Nothing clips: every line and its children fit their own width (a wide line wraps its change instead).
+      const clipped = await page.evaluate(() => [...document.querySelectorAll('.group-line, .group-line .insights-delta')].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent));
+      expect(clipped, 'group lines are not clipped').toEqual([]);
     } },
   { name: 'insights-habits-anchor', path: () => u('/stats?tab=habits#habits-current-streak'),
     act: async (page) => {

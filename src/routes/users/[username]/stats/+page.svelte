@@ -351,10 +351,12 @@
   const groupLines = (t: Tile) => {
     const k = t.key as 'avgDose' | 'avgBrewTime' | 'avgTempC';
     if (!data.groupAvgs || !['avgDose', 'avgBrewTime', 'avgTempC'].includes(k)) return null;
-    return data.groupAvgs.map((r) => {
+    // A group with no value for this average (soup has no brew times) has no line; none left = the tile's own empty value.
+    const lines = data.groupAvgs.flatMap((r) => {
       const v: number | null = r[k], b: number | null = data.groupAvgsPrev?.find((x) => x.group === r.group)?.[k] ?? null;
-      return { group: r.group, v, d: v === null || b === null || b <= 0 ? null : { abs: v - b, pct: ((v - b) / b) * 100, base: b } as NonNullable<D> };
+      return v === null ? [] : [{ group: r.group, v, d: b === null || b <= 0 ? null : { abs: v - b, pct: ((v - b) / b) * 100, base: b } as NonNullable<D> }];
     });
+    return lines.length ? lines : null;
   };
   const CONSUMPTION: Tile[] = [
     { key: 'perDay', label: 'Per day', fmt: formatGrams, split: true },
@@ -1533,12 +1535,10 @@
     font-weight: 600;
     line-height: 1.15;
   }
-  .group-line {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
+  /* A line that is too wide for a phone tile wraps its change under the value, never clipped. */
   .group-line .insights-delta {
+    display: inline-block;
+    white-space: nowrap;
     font-size: 0.85em;
     text-transform: none;
   }
