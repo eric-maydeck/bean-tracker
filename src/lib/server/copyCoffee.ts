@@ -6,7 +6,7 @@ import { createCoffee, getCoffeeBySlug, getDistinctFieldValues, type NewCoffeeIn
 import { hiddenCosts } from './costHiding';
 import { nameKey, normalizeLink } from './beanBase';
 import { normalizeRoaster } from './productFill';
-import { accountImagesRoot, copyPath, sharedImagesRoot } from './imageCopies';
+import { accountImagesRoot, copyPath, sharedImagesRoot, COPY_FILE_RE } from './imageCopies';
 import { assertUnderLimit, forgetSize } from './accountSize';
 import { readFromAccount, type CopyTarget } from './copySource';
 
@@ -24,8 +24,8 @@ export function copyCoffee(viewer: CopyTarget, source: CopyTarget, slug: string,
     return { c, photo, hideCost: hiddenCosts(getDb()).backlog };
   });
   if (!read) return null;
-  const { c, photo, hideCost } = read;
-
+  const { c, hideCost } = read;
+  const photo = read.photo && COPY_FILE_RE.test(read.photo) ? read.photo : null; // a DB value never reaches a path unchecked
   const key = normalizeRoaster(c.roaster);
   const roaster = getDistinctFieldValues(dst, 'roaster').find((r) => normalizeRoaster(r) === key) ?? c.roaster;
 

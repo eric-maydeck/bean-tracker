@@ -115,12 +115,29 @@ describe('copyCoffee', () => {
       curationDb().prepare(`INSERT INTO main.image_copies (url, kind, file) VALUES (?, 'coffees', ?)`).run(url, file);
       return slug;
     });
-    writeFileSync(copyPath(accountImagesRoot(S.id), 'coffees', file), 'webp');
+    const sp = copyPath(accountImagesRoot(S.id), 'coffees', file);
+    mkdirSync(dirname(sp), { recursive: true });
+    writeFileSync(sp, 'webp');
     updateAccount(getSharedDb(), V.id, { sizeLimitMb: 0 });
     const n = viewerCount();
     expect(() => copy(slug)).toThrow(OverLimitError);
     expect(viewerCount()).toBe(n);
     updateAccount(getSharedDb(), V.id, { sizeLimitMb: 250 });
+  });
+
+  it('ignores a row whose file is not a stored copy name', () => {
+    const url = 'https://img.example/evil.jpg';
+    const slug = asSource(() => {
+      const { slug } = createCoffee(getDb(), base({ coffee_name: 'Evil', image_url: url }));
+      curationDb().prepare(`INSERT INTO main.image_copies (url, kind, file) VALUES (?, 'coffees', ?)`).run(url, '../evil.webp');
+      return slug;
+    });
+    const outside = copyPath(accountImagesRoot(S.id), 'coffees', '../evil.webp');
+    mkdirSync(dirname(outside), { recursive: true });
+    writeFileSync(outside, 'x');
+    expect(copy(slug)).toMatchObject({ ok: true });
+    expect(existsSync(copyPath(accountImagesRoot(V.id), 'coffees', '../evil.webp'))).toBe(false);
+    expect(asViewer(() => getDb().prepare(`SELECT 1 FROM image_copies WHERE url = ?`).get(url))).toBeUndefined();
   });
 
   it('unknown slug', () => {

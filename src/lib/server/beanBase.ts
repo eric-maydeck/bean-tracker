@@ -72,7 +72,7 @@ export function mapRoaster(siteRoaster: string, productUrl: string | null, beans
   return (host && beans.find((b) => hostOf(b.link) === host)?.roaster) || null;
 }
 
-export const nameKey =(s: string | null) => (s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+export const nameKey = (s: string | null) => (s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
 // Link hits count under any roaster; the name fallback only looks at the beans passed in
 // (the live lookup passes just the mapped roaster's beans).
