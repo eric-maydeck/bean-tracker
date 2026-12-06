@@ -31,7 +31,7 @@ const eras = { x: ['a', 'b', 'c'], lines: [line('V60', [60, 50, 40]), line('Kali
 
 describe('eras thumbs', () => {
   it('gear default is stacked vbars; gearView=lines is lines; gearBy picks grinder eras', () => {
-    const data = { gear: { eras, grinderEras: { ...eras, lines: [line('Comandante', [100, 100, 100]), line('Timemore', [0, 10, 20])] } } };
+    const data = { brewOptions: { drippers: ['V60'], machines: [] }, gear: { eras, grinderEras: { ...eras, lines: [line('Comandante', [100, 100, 100]), line('Timemore', [0, 10, 20])] } } };
     expect(ERAS_THUMBS['gear-eras'](ctx(data, {}))!.thumb).toMatchObject({ kind: 'vbars', stacked: true });
     expect(ERAS_THUMBS['gear-eras'](ctx(data, { gearView: 'lines' }))!.thumb.kind).toBe('lines');
     const g = ERAS_THUMBS['gear-eras'](ctx(data, { gearBy: 'grinder' }))!;

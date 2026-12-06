@@ -142,6 +142,12 @@ export type Trend = (typeof TRENDS)[number];
 // Gear's "Gear usage over time" subject (absent = Dripper) and the usage charts' Bars | Lines views (absent = Bars): one param per chart.
 export const ERA_BYS = ['dripper', 'grinder', 'machine'] as const;
 export type EraBy = (typeof ERA_BYS)[number];
+// Gear usage over time: what the toggle offers and opens on. `drippers`: the dripper-side brewers (neither machine nor soup brewer),
+// `machines`: the machines, both over all brews. Dripper only with a dripper-side brewer; Machine with 2+ machines, or as the only
+// brewer kind (it is then the default, kept off the URL); Grinder always.
+export const eraOptions = (drippers: number, machines: number): EraBy[] =>
+  [...(drippers > 0 ? ['dripper' as const] : []), ...(machines > 1 || (machines === 1 && !drippers) ? ['machine' as const] : []), 'grinder'];
+export const eraDefault = (drippers: number, machines: number): EraBy => (drippers > 0 ? 'dripper' : machines > 0 ? 'machine' : 'grinder');
 export const ERA_VIEWS = ['bars', 'lines'] as const;
 export type EraView = (typeof ERA_VIEWS)[number];
 // Once dialed: rating views skip each bag's dial-in brews (dialed.ts). Only `all`
@@ -324,7 +330,7 @@ export interface InsightsUrlState {
   pairs?: string[]; // Water's "Same bag, different water": the recipe pairs shown in full (WaterPair slugs, "a--b")
   agg?: Agg; // average is the default and never explicit
   trend?: Trend; // Consumption: Brewed over time's measure (absent = the Unit)
-  gearBy?: 'grinder' | 'machine'; // Gear usage over time: Grinder or Machine (absent = Dripper); Machine needs 2+ machines
+  gearBy?: 'grinder' | 'machine'; // Gear usage over time: Grinder or Machine (absent = eraDefault: Dripper, or Machine without a dripper-side brewer)
   gearView?: 'lines'; // Gear usage over time: Lines (absent = Bars)
   waterView?: 'lines'; // Water usage over time: Lines (absent = Bars); each chart keeps its own
   speedBy?: 'process' | 'origin'; // Gear: Grind speed × coffee group's Group by (absent = Roast)
@@ -461,7 +467,7 @@ export function parseInsightsUrl(
     by: ((b) => (b && byFits(r, b) ? b : undefined))(pickOne(p, 'by', BYS)),
     agg: ((a) => (a === 'brewday' || a === 'total' ? a : undefined))(pickOne(p, 'agg', AGGS)),
     trend: pickOne(p, 'trend', TRENDS),
-    gearBy: pickOne(p, 'gearBy', lab.machines.length > 1 ? (['grinder', 'machine'] as const) : (['grinder'] as const)),
+    gearBy: pickOne(p, 'gearBy', eraOptions(lab.drippers.length, lab.machines.length).filter((e): e is 'grinder' | 'machine' => e !== 'dripper')),
     gearView: pickOne(p, 'gearView', ['lines']),
     waterView: pickOne(p, 'waterView', ['lines']),
     speedBy: pickOne(p, 'speedBy', ['process', 'origin']),

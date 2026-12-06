@@ -3,7 +3,7 @@ import {
   withoutCostView,
   lowFirst,
   parseInsightsUrl, insightsParams, boardAvg, EXACT_PARAM, resetInsights, withDefaults, DEFAULTS, compareOptions, isCustom, keepCompare, customRange,
-  BREW_FILTERS_ON, activeBrewFilters, wholeNote,
+  BREW_FILTERS_ON, eraOptions, eraDefault, activeBrewFilters, wholeNote,
   parsePeople, parseRange, pickNumber, BOARDS, BAG_BOARDS, BYS, windowLabel, periodLabel, compareLabel, coffeeNote, emptyLine, type BrewerType, BREWER_TYPES, NO_LAB, brewFilterLabel, brewFilterText, type LabValues, TABS, TAB_GROUPS, ratingsMenuOn, hiddenNote, phoneWords, withPageWide, parseLikeView, statsTabHref, boardNoun, brewerKindLabel, brewerListLabel, brewerPlural
 } from './insightsUrl';
 import type { Filter } from '#lib/coffeeFilters.ts';
@@ -638,7 +638,22 @@ describe('brewing lab params', () => {
     const two = parseInsightsUrl(new URLSearchParams('tab=gear&gearBy=MACHINE'), [2026], [2026], () => false, 1, () => true, '2026-10-12', { ...LAB, machines: ['a', 'b'] });
     expect(two.gearBy).toBe('machine');
     expect(insightsParams(two).toString()).toBe('tab=gear&gearBy=machine');
-    expect(parse('gearBy=machine').gearBy).toBeUndefined(); // one machine: nothing to switch to
+    expect(parseInsightsUrl(new URLSearchParams('gearBy=machine'), [2026], [2026], () => false, 1, () => true, '2026-10-12', { ...LAB, drippers: ['V60'] }).gearBy).toBeUndefined(); // one machine beside a dripper: nothing to switch to
+    // a machine-only account: Machine is the default and stays a valid explicit value
+    const only = parseInsightsUrl(new URLSearchParams('tab=gear&gearBy=machine'), [2026], [2026], () => false, 1, () => true, '2026-10-12', { ...LAB, drippers: [] });
+    expect(only.gearBy).toBe('machine');
+  });
+  it('gear usage toggle: options and default follow the account\'s brewers', () => {
+    expect(eraOptions(2, 0)).toEqual(['dripper', 'grinder']); // filter-only: as before
+    expect(eraDefault(2, 0)).toBe('dripper');
+    expect(eraOptions(2, 1)).toEqual(['dripper', 'grinder']); // one machine beside drippers: not offered
+    expect(eraOptions(2, 2)).toEqual(['dripper', 'machine', 'grinder']);
+    expect(eraDefault(2, 2)).toBe('dripper');
+    expect(eraOptions(0, 1)).toEqual(['machine', 'grinder']); // machine-only, one machine: the default
+    expect(eraDefault(0, 1)).toBe('machine');
+    expect(eraOptions(0, 2)).toEqual(['machine', 'grinder']);
+    expect(eraDefault(0, 2)).toBe('machine');
+    expect(eraDefault(0, 0)).toBe('grinder');
   });
   it('machine, soupbrewer, basket: slugs from the data, case-insensitive, unknown dropped, page-wide', () => {
     for (const [k, v] of [['machine', 'harbor-twin'], ['soupbrewer', 'ladle'], ['basket', 'vst-18g']] as const) {

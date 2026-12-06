@@ -93,6 +93,11 @@
     ...(s.caffeine ? [['caffeine', CAFFEINE_CHIP[s.caffeine]] as const] : [])
   ]);
 
+  // The Gear usage toggle's dripper option: the shared kind word of the dripper-side brewers (Dripper / Brewer), else Brewing device.
+  const drippersLabel = $derived.by(() => {
+    const words = new Set(data.brewOptions.drippers.map((d) => data.brewer.byName[d]));
+    return words.size === 1 ? [...words][0]! : words.size ? 'Brewing device' : 'Dripper';
+  });
   // Brew filters: one select each, on the tabs that use them (BREW_FILTERS_ON); a chip for every one set, any tab.
   const BREW_OPTIONS = $derived({
     type: data.brewOptions.types, brewer: data.brewOptions.drippers, filter: data.brewOptions.filters, water: data.brewOptions.waters,
@@ -992,7 +997,7 @@
 {:else if s.tab === 'water' && data.water}
   <Water t={data.water} {s} {placeTip} {choose} />
 {:else if s.tab === 'gear' && data.gear}
-  <Gear t={data.gear} panel={data.gearPanel} brewer={data.brewer.label} machines={data.brewOptions.machines.length} {s} {placeTip} {choose} />
+  <Gear t={data.gear} panel={data.gearPanel} brewer={data.brewer.label} drippers={data.brewOptions.drippers.length} drippersLabel={drippersLabel} machines={data.brewOptions.machines.length} {s} {placeTip} {choose} />
 {:else if s.tab === 'onhand' && data.onHand}
   {#snippet runwayChart()}
     <RunwayChart t={data.onHand!} today={data.today} paces={runwayPaces({ range: s.range, periodLabel, runwayDays: data.onHand!.runway.days, allDays: data.onHand!.runwayAll.days })} />

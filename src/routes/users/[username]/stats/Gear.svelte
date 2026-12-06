@@ -17,7 +17,7 @@
 
 <script lang="ts">
   import { useEmptyLine } from './coffeeNote';
-  import type { InsightsUrlState, InsightsView } from '#lib/insightsUrl.ts';
+  import { eraOptions, eraDefault, type InsightsUrlState, type InsightsView } from '#lib/insightsUrl.ts';
   import { SAMPLE_HELP } from '#lib/sample.ts';
   import { SAME_BAG_HELP, STRENGTH_LINE } from './DeltaBars.svelte';
   import GearPanel from './GearPanel.svelte';
@@ -31,16 +31,18 @@
   import UsageChart, { ERA_VIEW_OPTIONS } from './UsageChart.svelte';
   import { fitPairs } from './fitPairs';
 
-  let { t, s, panel, brewer, machines, placeTip, choose }: {
-    t: GearTab; brewer: string; machines: number; s: InsightsView; panel: GearPanelCard[] | null;
+  let { t, s, panel, brewer, drippers, drippersLabel, machines, placeTip, choose }: {
+    t: GearTab; brewer: string; drippers: number; drippersLabel: string; machines: number; s: InsightsView; panel: GearPanelCard[] | null;
     placeTip: (e: ToggleEvent) => void; choose: (c: InsightsUrlState) => void;
   } = $props();
 
   let empty = $derived(!t.drippers.length && !t.filters.length && !t.matrix && !t.byRoast && !t.speeds.length && !t.speedByGroup && !t.eras && !t.grinderEras && !t.machineEras);
   const bl = $derived(brewer.toLowerCase());
-  // Machine is offered with 2+ machines (the parser drops gearBy=machine otherwise).
-  const ERA_BY_OPTIONS = $derived([['dripper', brewer], ['grinder', 'Grinder'], ...(machines > 1 ? [['machine', 'Machine'] as const] : [])] as const);
-  let gearBy = $derived(s.gearBy ?? 'dripper');
+  // The toggle's options and default follow the account's brewers (eraOptions); the dripper option is named for the dripper-side brewers only.
+  const ERA_LABEL = $derived({ dripper: drippersLabel, machine: 'Machine', grinder: 'Grinder' });
+  const ERA_BY_OPTIONS = $derived(eraOptions(drippers, machines).map((k) => [k, ERA_LABEL[k]] as const));
+  const defaultBy = $derived(eraDefault(drippers, machines));
+  let gearBy = $derived(s.gearBy ?? defaultBy);
   let eras = $derived(gearBy === 'grinder' ? t.grinderEras : gearBy === 'machine' ? t.machineEras : t.eras);
   // The matrix fills the shorter board's column when both boards are there (ui-rules 40).
   let stack = $derived(!!t.matrix && t.drippers.length > 0 && t.filters.length > 0);
@@ -132,7 +134,7 @@
     <section class="chart-panel" data-section="gear-eras">
       <LabHead id="gear-eras" title="Gear usage over time" {placeTip}
         help={[`Each ${gearBy}'s share of the month's brews, rated or not.`, 'Shows when you switched.', 'Bars stack to 100%; Lines draw each one on its own.']}>
-        <ChartToggle label="Gear" options={ERA_BY_OPTIONS} value={gearBy} pick={(v) => choose({ gearBy: v === 'grinder' || v === 'machine' ? v : undefined })} />
+        <ChartToggle label="Gear" options={ERA_BY_OPTIONS} value={gearBy} pick={(v) => choose({ gearBy: v === defaultBy || v === 'dripper' ? undefined : v })} />
         <ChartToggle label="Bars or lines" options={ERA_VIEW_OPTIONS} value={s.gearView ?? 'bars'} pick={(v) => choose({ gearView: v === 'lines' ? 'lines' : undefined })} />
       </LabHead>
       {#if eras}

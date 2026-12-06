@@ -1,4 +1,5 @@
 import { chartThumb } from '#lib/chartThumb.ts';
+import { eraDefault } from '#lib/insightsUrl.ts';
 import type { Eras } from '#lib/server/insights/lab.ts';
 import { nameColors, seriesColors } from '../multiLine';
 import type { ThumbCtx, ThumbFn } from '../thumbTypes';
@@ -12,7 +13,8 @@ function erasThumb(m: Eras | null | undefined, lines: boolean, colors: string[])
 
 export const ERAS_THUMBS: Record<string, ThumbFn> = {
   'gear-eras': (c: ThumbCtx) => {
-    const g = c.data.gear, m = g && (c.s.gearBy === 'grinder' ? g.grinderEras : c.s.gearBy === 'machine' ? g.machineEras : g.eras);
+    const g = c.data.gear, by = c.s.gearBy ?? eraDefault(c.data.brewOptions.drippers.length, c.data.brewOptions.machines.length);
+    const m = g && (by === 'grinder' ? g.grinderEras : by === 'machine' ? g.machineEras : g.eras);
     const thumb = erasThumb(m, c.s.gearView === 'lines', seriesColors(m?.lines.map((l) => l.label) ?? []));
     return thumb && { title: 'Gear usage over time', thumb };
   },
