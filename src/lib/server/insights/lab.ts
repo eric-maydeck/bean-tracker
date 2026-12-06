@@ -4,7 +4,7 @@ import { BREWER_TYPES, DOSE_BANDS, MON, BREW_FILTER_KEYS, brewerListLabel, type 
 import { slugify, gearSlugs } from '#lib/slugify.ts';
 import { grindKey, groupsOf, type BagFact, type BrewFact } from './facts';
 import { monthlyMulti, settleGroups, type Multi } from './insightGenerators';
-import { BREW_NO_LABELS, MINERALS, REST_LABELS, bandOf, doseBand, grindSteps, mineralOf, type Band, type LabVar, type Mineral } from './labBands';
+import { BREW_NO_LABELS, MINERALS, REST_LABELS, bandOf, doseBand, grindSteps, mineralOf, type Band, type GroupEdges, type LabVar, type Mineral } from './labBands';
 import { bagSizes, countsForRating, ratedGroups } from './ratings';
 import { likeGaps, twinKeys } from './likeGroup';
 import { groupBy } from './records';
@@ -21,7 +21,7 @@ export const bothCaffeineKinds = (brews: readonly BrewFact[], period: Period, ra
   new Set(ratedIn(brews, period, ratings).map((b) => b.decaf)).size === 2;
 
 export type BandFn = (b: BrewFact) => Band | null;
-export const labFn = (v: LabVar, grinder: string | null = null): BandFn => (b) => bandOf(v, b, grinder);
+export const labFn = (v: LabVar, grinder: string | null = null, edges: GroupEdges = {}): BandFn => (b) => bandOf(v, b, grinder, edges);
 
 export interface BandStat {
   label: string; order: number; range?: string; // range: the band's span when the label is its first value (grind)

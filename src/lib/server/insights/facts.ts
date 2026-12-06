@@ -357,3 +357,10 @@ export function groupsOf(brews: readonly Pick<BrewFact, 'group'>[]): BrewGroup[]
   for (const b of brews) n[b.group]++;
   return (Object.keys(n) as BrewGroup[]).filter((g) => n[g] > 0).sort((a, b) => n[b] - n[a]);
 }
+
+// Runs `run` once per group present (groupsOf order) on that group's brews.
+export function byGroup<T>(brews: readonly BrewFact[], run: (brews: BrewFact[], group: BrewGroup) => T): { group: BrewGroup; result: T }[] {
+  const parts: Record<BrewGroup, BrewFact[]> = { filter: [], espresso: [], soup: [] };
+  for (const b of brews) parts[b.group].push(b);
+  return groupsOf(brews).map((group) => ({ group, result: run(parts[group], group) }));
+}

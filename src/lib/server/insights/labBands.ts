@@ -1,4 +1,4 @@
-import { DOSE_BANDS } from '#lib/insightsUrl.ts';
+import { DOSE_BANDS, type BrewGroup } from '#lib/insightsUrl.ts';
 import { grindKey, grindValue, type BrewFact } from './facts';
 
 // Brewing lab bands (spec "Bands"): a brew's band for one variable, or null when the value isn't
@@ -70,7 +70,43 @@ export function grindSteps(labels: string[]): Band[] | null {
   return null;
 }
 
-export function bandOf(v: LabVar, b: BrewFact, grinder: string | null = null): Band | null {
+// Per-group band edges (espresso, soup): tertiles of the group's own values, so each band holds about a third of its brews.
+// Filter keeps the fixed bands (no edges). An empty list = one band (all values equal or none entered).
+export type GroupEdges = Partial<Record<'temp' | 'ratio' | 'dose' | 'time', number[]>>;
+const EDGE_VALUE = {
+  temp: (b: BrewFact) => b.tempC, ratio: (b: BrewFact) => b.ratio, dose: (b: BrewFact) => (b.dose && b.dose > 0 ? b.dose : null), time: (b: BrewFact) => b.brewTimeSeconds
+};
+const EDGE_STEP = { temp: 1, ratio: 0.1, dose: 0.5, time: 5 };
+const EDGE_LABELS: Record<keyof GroupEdges, [(e: number) => string, (a: number, b: number) => string, (e: number) => string]> = {
+  temp: [(e) => `< ${e}°C`, (a, b) => `${a}–${b - 1}°C`, (e) => `${e}+°C`],
+  ratio: [(e) => `< 1:${e}`, (a, b) => `1:${a}–${b}`, (e) => `1:${e}+`],
+  dose: [(e) => `< ${e}g`, (a, b) => `${a}–${b}g`, (e) => `${e}+g`],
+  time: [(e) => `< ${mmss(e)}`, (a, b) => `${mmss(a)}–${mmss(b - 1)}`, (e) => `${mmss(e)}+`]
+};
+export function groupEdges(brews: readonly BrewFact[], group: BrewGroup): GroupEdges {
+  if (group === 'filter') return {};
+  const rows = brews.filter((b) => b.group === group);
+  const out: GroupEdges = {};
+  for (const k of Object.keys(EDGE_VALUE) as (keyof GroupEdges)[]) {
+    const xs = rows.map(EDGE_VALUE[k]).filter((x): x is number => x !== null && Number.isFinite(x)).sort((a, b) => a - b);
+    const step = EDGE_STEP[k];
+    const at = (q: number) => { // linear-interpolated quantile, rounded to the variable's step
+      const p = (xs.length - 1) * q, i = Math.floor(p);
+      const x = xs[i] + (xs[Math.min(i + 1, xs.length - 1)] - xs[i]) * (p - i);
+      return Number((Math.round(x / step) * step).toFixed(2));
+    };
+    out[k] = xs.length && xs[0] !== xs[xs.length - 1] ? [...new Set([at(1 / 3), at(2 / 3)])] : [];
+  }
+  return out;
+}
+const edgeBand = (k: keyof GroupEdges, b: BrewFact, edges: number[]): Band | null => {
+  const [lo, mid, hi] = EDGE_LABELS[k];
+  const labels = edges.length ? [lo(edges[0]), ...edges.slice(1).map((e, i) => mid(edges[i], e)), hi(edges[edges.length - 1])] : ['All'];
+  return cut(EDGE_VALUE[k](b), edges, labels);
+};
+
+export function bandOf(v: LabVar, b: BrewFact, grinder: string | null = null, edges: GroupEdges = {}): Band | null {
+  if ((v === 'temp' || v === 'ratio' || v === 'dose' || v === 'time') && edges[v]) return edgeBand(v, b, edges[v]);
   switch (v) {
     case 'temp': return cut(b.tempC, [90, 93, 95], ['< 90°C', '90–92°C', '93–94°C', '95+°C']);
     case 'tempExact': return b.tempC === null ? null : { label: `${Math.round(b.tempC)}°C`, order: Math.round(b.tempC) };

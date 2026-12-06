@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { setBrewingZone } from '#lib/localDate.ts';
-import { parseMethod, normalizeRoastLevel, restDays, costPerBrew, seconds, loadFacts, rpmOf, brewerType, accountBrewerWords, accountBrewerFacts, brewerWords, grindKey, grindValue, waitBucket, windowState, groupsOf } from './facts';
+import { parseMethod, normalizeRoastLevel, restDays, costPerBrew, seconds, loadFacts, rpmOf, brewerType, accountBrewerWords, accountBrewerFacts, brewerWords, grindKey, grindValue, waitBucket, windowState, groupsOf, byGroup } from './facts';
+import type { BrewFact } from './facts';
 import type { BrewGroup } from '#lib/insightsUrl.ts';
 import { createDb } from '#lib/server/db.ts';
 import { setBrewerType } from '#lib/server/brewGear.ts';
@@ -382,5 +383,11 @@ describe('groups', () => {
     expect(groupsOf(g('soup', 'filter', 'filter'))).toEqual(['filter', 'soup']);
     expect(groupsOf(g('soup', 'espresso'))).toEqual(['espresso', 'soup']); // tie: fixed order
     expect(groupsOf([])).toEqual([]);
+  });
+  it('byGroup: runs once per group present on its own brews', () => {
+    const b = (group: BrewGroup) => ({ group }) as BrewFact;
+    const r = byGroup([b('filter'), b('espresso'), b('espresso'), b('espresso'), b('filter')], (bs, g) => [g, bs.length]);
+    expect(r).toEqual([{ group: 'espresso', result: ['espresso', 3] }, { group: 'filter', result: ['filter', 2] }]);
+    expect(byGroup([], () => 1)).toEqual([]);
   });
 });

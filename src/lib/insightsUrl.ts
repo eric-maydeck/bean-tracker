@@ -55,6 +55,7 @@ export const brewerListLabel = (types: Iterable<BrewerType>): BrewerNoun => {
 export const brewerPlural = (n: BrewerNoun): string => `${n}s`;
 // What a brew is compared with: filter coffee, espresso shots or soup.
 export type BrewGroup = 'filter' | 'espresso' | 'soup';
+export const GROUP_LABEL: Record<BrewGroup, string> = { filter: 'Filter', espresso: 'Espresso', soup: 'Soup' };
 // The brew types the Pours tab reads (flow readings and recipes exist for these).
 export const pourType = (t: BrewerType): boolean => t === 'pourover' || t === 'immersion';
 export const brewGroup = (t: BrewerType): BrewGroup => (t === 'espresso' ? 'espresso' : t === 'soup' ? 'soup' : 'filter');
