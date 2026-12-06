@@ -907,7 +907,7 @@ describe('brew filters', () => {
     expect(d.brewer.filterLabel).toBe('Brewing device'); // the filter's own word stays the account's while you pick
     expect(d.brewer.label).toBe('Dripper'); // only V60 brews are left
     expect(d.brewer.byName['Harbor Twin']).toBe('Machine');
-    expect(run('?tab=overview&brewer=Harbor%20Twin').brewer.label).toBe('Machine');
+    expect(run('?tab=overview&machine=harbor-twin').brewer.label).toBe('Machine');
     expect(run('?tab=overview').brewer.label).toBe('Brewing device');
     db.exec("UPDATE beanconqueror_brews SET preparation_id = NULL; DELETE FROM beanconqueror_methods WHERE id LIKE 'bw%'");
   });
@@ -929,6 +929,27 @@ describe('brew filters', () => {
       const to = (q: string) => { try { run(q); } catch (e) { return e as { status: number; location: string }; } };
       expect(to('?tab=records&brewer=espresso')).toMatchObject({ status: 307, location: '/users/tester/stats?tab=records&type=espresso' });
       expect(run('?tab=records&brewer=soup').explicit).toMatchObject({ type: undefined, brewer: undefined });
+    });
+    it('a brewer= name that is a machine or soup brewer redirects (307) to machine= / soupbrewer=; machine= leaves one group', () => {
+      seedTypes();
+      const db = getDb();
+      db.prepare(`INSERT INTO beanconqueror_methods (id, name, preparation_style, imported_at) VALUES ('bw3', 'Ladle - Cloth', 'ESPRESSO', ?)`).run(today);
+      setBrewerType(db, 'Ladle', 'soup');
+      db.prepare(`UPDATE beanconqueror_brews SET preparation_id = 'bw3' WHERE preparation_id = 'bw1'`).run();
+      const to = (q: string) => { try { run(q); } catch (e) { return e as { status: number; location: string }; } };
+      expect(to('?brewer=Harbor%20Twin')).toMatchObject({ status: 307, location: '/users/tester/stats?machine=harbor-twin' });
+      expect(to('?brewer=Ladle')).toMatchObject({ status: 307, location: '/users/tester/stats?soupbrewer=ladle' });
+      expect(to('?machine=harbor-twin')).toBeUndefined();
+      const d = run('?tab=brewing&range=all&dial=all&ratings=all&machine=harbor-twin');
+      expect(d.brewFilters).toEqual({ machine: 'Harbor Twin' });
+      expect(d.groups).toEqual(['espresso']);
+      expect(d.brewOptions.drippers).toEqual([]);
+    });
+    it('a machine named like a type: brewer=espresso goes to machine=espresso', () => {
+      seedTypes();
+      getDb().prepare(`UPDATE beanconqueror_methods SET name = 'Espresso - Basket' WHERE id = 'bw2'`).run();
+      const to = (q: string) => { try { run(q); } catch (e) { return e as { status: number; location: string }; } };
+      expect(to('?brewer=Espresso')).toMatchObject({ status: 307, location: '/users/tester/stats?machine=espresso' });
     });
     it('type= narrows the whole tab; options need two types', () => {
       seedTypes();

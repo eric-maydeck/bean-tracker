@@ -378,6 +378,17 @@ describe('labOptions', () => {
     expect(o.grinders).toEqual([{ slug: 'a4z-femobook', name: 'A4Z (Femobook)' }, { slug: 'zp6-1zpresso', name: 'ZP6 (1ZPresso)' }]));
   it('grinders: one with only unrated brews still filters, after the rated ones', () =>
     expect(labOptions([...many(3, 1, 91, 8, { grinder: 'ZP6' }), ...many(2, 2, 91, 8, { grinder: 'Mill', rating: null })], bags).grinders.map((g) => g.name)).toEqual(['ZP6', 'Mill']));
+  it('machines, soup brewers and baskets are split from the drippers, slugged', () => {
+    const x = labOptions([
+      ...many(3, 1, 91, 8, { dripper: 'Harbor Twin', brewerType: 'espresso', tools: { basket: ['VST 18g'] } }),
+      ...many(2, 2, 91, 8, { dripper: 'Big Batch', brewerType: 'batch', tools: { basket: ['VST 18g', 'IMS 20g'] } }),
+      ...many(2, 3, 91, 8, { dripper: 'Ladle', brewerType: 'soup' }),
+      ...many(2, 4, 91, 8, { dripper: 'V60', brewerType: 'pourover' })], bags);
+    expect(x.machines).toEqual([{ slug: 'harbor-twin', name: 'Harbor Twin' }, { slug: 'big-batch', name: 'Big Batch' }]);
+    expect(x.soupbrewers).toEqual([{ slug: 'ladle', name: 'Ladle' }]);
+    expect(x.baskets).toEqual([{ slug: 'vst-18g', name: 'VST 18g' }, { slug: 'ims-20g', name: 'IMS 20g' }]);
+    expect(x.drippers).toEqual(['V60']);
+  });
   it('bags: every slugged bag, on-hand flagged', () =>
     expect(o.bags[0]).toEqual({ slug: 's1', label: 'R1 C', onHand: false, roast: 'Light', process: 'Natural' }));
 });
@@ -920,6 +931,15 @@ describe('matchesBrew', () => {
     expect(matchesBrew({ grinder: 'ZP6' })(brew({ grinder: 'A4Z' }))).toBe(false);
     expect(matchesBrew({ grinder: 'ZP6' })(brew({ grinder: null }))).toBe(false);
     expect(matchesBrew({})(brew({}))).toBe(true);
+  });
+  it('matchesBrew: machine, soup brewer and basket', () => {
+    const shot = brew({ dripper: 'Harbor Twin', brewerType: 'espresso', tools: { basket: ['A', 'B'] } });
+    expect(matchesBrew({ machine: 'Harbor Twin' })(shot)).toBe(true);
+    expect(matchesBrew({ machine: 'Harbor Twin' })(brew({ dripper: 'V60' }))).toBe(false);
+    expect(matchesBrew({ soupbrewer: 'Ladle' })(brew({ dripper: 'Ladle', brewerType: 'soup' }))).toBe(true);
+    expect(matchesBrew({ basket: 'B' })(shot)).toBe(true);
+    expect(matchesBrew({ basket: 'C' })(shot)).toBe(false);
+    expect(matchesBrew({ basket: 'B' })(brew({}))).toBe(false);
   });
   it('matchesBrew: type and brewer', () => {
     const v60 = brew({ dripper: 'V60' }), shot = brew({ dripper: 'Harbor Twin', brewerType: 'espresso', group: 'espresso' });
