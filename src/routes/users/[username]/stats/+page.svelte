@@ -365,6 +365,8 @@
     return lines.length ? lines : null;
   };
   // The three average tiles share one line size: the longest line (label, value, change) among them sets it.
+  // A group line's value always has its decimal (20.0g, 92.0°C), so the values line up on the point.
+  const lineText = (t: Tile, v: number) => (t.key === 'avgTempC' ? `${v.toFixed(1)}°C` : valueText(t, v));
   const groupLen = $derived(Math.max(10, ...AVERAGES.flatMap((t) => (groupLines(t) ?? []).map((r) =>
     `${GROUP_LABEL[r.group]} ${valueText(t, r.v)}`.length + (r.d && deltaText(r.d, t) !== 'No change' ? 2 + paced(t)(Math.abs(r.d.abs)).length * 0.85 : 0)))));
   const CONSUMPTION: Tile[] = [
@@ -854,7 +856,7 @@
           {#if gl}
             <span class="group-lines" style:--len={groupLen}>
               {#each gl as r (r.group)}
-                <span class="group-line">{GROUP_LABEL[r.group]} {valueText(t, r.v)}{#if r.d && deltaText(r.d, t) !== 'No change'}{' '}<span class="insights-delta {trend(r.d, t)}" use:labelTip={deltaTitle(r.d, t)}><span aria-hidden="true">{r.d.abs > 0 ? '▲' : '▼'} {paced(t)(Math.abs(r.d.abs))}</span><span class="sr-only">{deltaTitle(r.d, t)}</span></span>{/if}</span>
+                <span class="group-line"><span class="gl-label">{GROUP_LABEL[r.group]}:</span><span class="gl-value">{lineText(t, r.v)}</span><span class="gl-delta">{#if r.d && deltaText(r.d, t) !== 'No change'}<span class="insights-delta {trend(r.d, t)}" use:labelTip={deltaTitle(r.d, t)}><span aria-hidden="true">{r.d.abs > 0 ? '▲' : '▼'} {paced(t)(Math.abs(r.d.abs))}</span><span class="sr-only">{deltaTitle(r.d, t)}</span></span>{/if}</span></span>
               {/each}
             </span>
           {:else}
@@ -1535,16 +1537,32 @@
     height: 56cqw;
     left: var(--space-2);
     right: var(--space-2);
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template-columns: auto auto auto; /* label: | value | change; every line shares them, so labels and values line up */
+    align-content: center;
     justify-content: center;
-    gap: 1cqw;
-    text-align: center;
+    row-gap: 1cqw;
     font-size: max(0.55rem, min(13cqw, calc(165cqw / var(--len, 14)))); /* as large as the longest line fits the tile's width, three lines tall at most */
     font-weight: 600;
     line-height: 1.15;
   }
-  /* A line that is too wide for a phone tile wraps its change under the value, never clipped. */
+  .group-line {
+    display: grid;
+    grid-template-columns: subgrid;
+    grid-column: 1 / -1;
+    column-gap: 0.35em;
+    align-items: baseline;
+  }
+  .gl-label,
+  .gl-value {
+    text-align: right;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .gl-delta {
+    text-align: left;
+    white-space: nowrap;
+  }
   .group-line .insights-delta {
     display: inline-block;
     white-space: nowrap;

@@ -9437,6 +9437,16 @@ export const STATES: State[] = [
       }));
       expect(sized.filter((x) => x.wrapped).map((x) => x.id), 'no group line wraps').toEqual([]);
       expect(Math.min(...sized.map((x) => x.ratio)), 'group lines read larger than the old 6.5%').toBeGreaterThan(0.075);
+      // An aligned table: in each tile the labels end on one edge (the colon) and the values on another; dose and temp keep their decimal.
+      const edges = await page.evaluate(() => [...document.querySelectorAll('.group-lines')].map((g) => {
+        const right = (sel: string) => [...g.querySelectorAll(sel)].map((e) => Math.round(e.getBoundingClientRect().right));
+        return { id: g.parentElement!.id, labels: new Set(right('.gl-label')).size, values: new Set(right('.gl-value')).size, texts: [...g.querySelectorAll('.gl-value')].map((e) => e.textContent!) };
+      }));
+      for (const e of edges) {
+        expect(e.labels, `${e.id}: labels right-align`).toBe(1);
+        expect(e.values, `${e.id}: values right-align`).toBe(1);
+        if (e.id !== 'overview-avg-brew-time') expect(e.texts.every((t) => /^\d+\.\d(g|°C)$/.test(t)), `${e.id}: ${e.texts}`).toBe(true);
+      }
     } },
   { name: 'insights-habits-anchor', path: () => u('/stats?tab=habits#habits-current-streak'),
     act: async (page) => {
