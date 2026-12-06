@@ -362,6 +362,9 @@
     });
     return lines.length ? lines : null;
   };
+  // The three average tiles share one line size: the longest line (label, value, change) among them sets it.
+  const groupLen = $derived(Math.max(10, ...AVERAGES.flatMap((t) => (groupLines(t) ?? []).map((r) =>
+    `${GROUP_LABEL[r.group]} ${valueText(t, r.v)}`.length + (r.d && deltaText(r.d, t) !== 'No change' ? 2 + paced(t)(Math.abs(r.d.abs)).length * 0.85 : 0)))));
   const CONSUMPTION: Tile[] = [
     { key: 'perDay', label: 'Per day', fmt: formatGrams, split: true },
     { key: 'perWeek', label: 'Per week', fmt: formatGrams, split: true },
@@ -847,7 +850,7 @@
         {@const gl = groupLines(t)}
         <div class="stat-item" id={tileId(t.key)} class:stack={t.stack?.() && t.sub?.()}>
           {#if gl}
-            <span class="group-lines">
+            <span class="group-lines" style:--len={groupLen}>
               {#each gl as r (r.group)}
                 <span class="group-line">{GROUP_LABEL[r.group]} {valueText(t, r.v)}{#if r.d && deltaText(r.d, t) !== 'No change'}{' '}<span class="insights-delta {trend(r.d, t)}" use:labelTip={deltaTitle(r.d, t)}><span aria-hidden="true">{r.d.abs > 0 ? '▲' : '▼'} {paced(t)(Math.abs(r.d.abs))}</span><span class="sr-only">{deltaTitle(r.d, t)}</span></span>{/if}</span>
               {/each}
@@ -1535,7 +1538,7 @@
     justify-content: center;
     gap: 1cqw;
     text-align: center;
-    font-size: max(0.55rem, 6.5cqw); /* three lines that each wrap their change still end above the caption */
+    font-size: max(0.55rem, min(13cqw, calc(165cqw / var(--len, 14)))); /* as large as the longest line fits the tile's width, three lines tall at most */
     font-weight: 600;
     line-height: 1.15;
   }

@@ -9410,6 +9410,13 @@ export const STATES: State[] = [
         return g.scrollHeight > g.clientHeight + 1 || g.lastElementChild!.getBoundingClientRect().bottom > cap;
       }).map((g) => g.parentElement!.id));
       expect(spill, 'group lines stay above the caption').toEqual([]);
+      // As large as the tile allows: no line wraps its change, and the text is at least 8% of the tile's width (the old 6.5cqw was ~6%).
+      const sized = await page.evaluate(() => [...document.querySelectorAll('.group-line')].map((e) => {
+        const cs = getComputedStyle(e), tile = e.closest('.stat-item')!.getBoundingClientRect();
+        return { id: e.closest('.stat-item')!.id, wrapped: e.getBoundingClientRect().height > parseFloat(cs.lineHeight) * 1.5, ratio: parseFloat(cs.fontSize) / tile.width };
+      }));
+      expect(sized.filter((x) => x.wrapped).map((x) => x.id), 'no group line wraps').toEqual([]);
+      expect(Math.min(...sized.map((x) => x.ratio)), 'group lines read larger than the old 6.5%').toBeGreaterThan(0.075);
     } },
   { name: 'insights-habits-anchor', path: () => u('/stats?tab=habits#habits-current-streak'),
     act: async (page) => {
