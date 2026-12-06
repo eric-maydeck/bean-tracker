@@ -321,4 +321,13 @@ describe('readBeanConquerorZip', () => {
       /too large/
     );
   });
+
+  it('stops inflating at the cap when the zip header understates the size (zip bomb)', async () => {
+    const bytes = new Uint8Array(await zipOf({ 'Beanconqueror.json': ' '.repeat(5_000_000) }));
+    const dv = new DataView(bytes.buffer);
+    for (let i = 0; i + 28 < bytes.length; i++) if (dv.getUint32(i, true) === 0x02014b50) dv.setUint32(i + 24, 10, true); // central directory: claim 10 bytes
+    await expect(readBeanConquerorZip(bytes, { maxJsonBytes: 100_000 })).rejects.toThrow(
+      new BeanConquerorZipError('That export is too large to import')
+    );
+  });
 });
