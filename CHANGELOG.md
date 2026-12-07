@@ -1,3 +1,19 @@
+# [3.9.0](https://github.com/eric-maydeck/bean-tracker/compare/v3.8.0...v3.9.0) (2026-12-07)
+
+
+### Bug Fixes
+
+* bq overlay sets its qr in one step, escape closes it from anywhere; test close paths ([#282](https://github.com/eric-maydeck/bean-tracker/issues/282)) ([0332146](https://github.com/eric-maydeck/bean-tracker/commit/0332146d279612c083b6350c5499a849c61a0292))
+* icon share announces link copied to screen readers ([#282](https://github.com/eric-maydeck/bean-tracker/issues/282)) ([6af6d49](https://github.com/eric-maydeck/bean-tracker/commit/6af6d49a3d1a073edbd6a023e3d81dd726227902))
+* share toast for the icon form, tighter share tests, comment placement ([#282](https://github.com/eric-maydeck/bean-tracker/issues/282)) ([3143358](https://github.com/eric-maydeck/bean-tracker/commit/314335897ad366d90674514bbcaa33880296b7c5))
+
+
+### Features
+
+* bq import opens as an overlay with a close button ([#282](https://github.com/eric-maydeck/bean-tracker/issues/282)) ([944a83b](https://github.com/eric-maydeck/bean-tracker/commit/944a83bb3c856b41f8003b3d8480a983f1448465))
+* list and on deck share copy the coffee link ([#282](https://github.com/eric-maydeck/bean-tracker/issues/282)) ([357175e](https://github.com/eric-maydeck/bean-tracker/commit/357175e759d7ae777391f15908bfc69a7d27248b))
+* pick result share sits in the top right of its card ([#282](https://github.com/eric-maydeck/bean-tracker/issues/282)) ([97843b2](https://github.com/eric-maydeck/bean-tracker/commit/97843b2fb92b19db0a53fcc55a72383336f6a2ba))
+
 # [3.8.0](https://github.com/eric-maydeck/bean-tracker/compare/v3.7.0...v3.8.0) (2026-12-07)
 
 
