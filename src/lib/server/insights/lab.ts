@@ -309,7 +309,7 @@ export function labOptions(brews: readonly BrewFact[], bags: readonly BagFact[])
   };
   const byDripper = (keep: (t: BrewerType) => boolean) => named(groupBy(brews.filter((b) => keep(b.brewerType)), (b) => b.dripper));
   const baskets = new Map<string, BrewFact[]>();
-  for (const b of brews) for (const k of b.tools?.basket ?? []) baskets.set(k, [...(baskets.get(k) ?? []), b]);
+  for (const b of brews) for (const k of b.tools?.basket ?? []) { const g = baskets.get(k); if (g) g.push(b); else baskets.set(k, [b]); }
   const brewed = bags.filter((b) => b.firstBrew);
   const values = (f: (b: BagFact) => string | null, min = 1) =>
     [...groupBy(brewed, f)].filter(([, g]) => g.length >= min).map(([k]) => k).sort((a, b) => a.localeCompare(b));

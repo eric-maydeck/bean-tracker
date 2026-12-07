@@ -50,6 +50,7 @@ export const BREW_KEY: Record<Board, (b: BrewFact) => string | null> = {
   grinder: (b) => b.grinder,
   machine: (b) => (isMachine(b.brewerType) ? b.dripper : null),
   soupbrewer: (b) => (isSoupBrewer(b.brewerType) ? b.dripper : null),
+  // A shot uses one basket: the board ranks the first ticked; the basket= filter matches any ticked (a mis-tick still filters).
   basket: (b) => b.tools?.basket?.[0] ?? null,
   varieties: (b) => b.variety?.trim() || null,
   producers: (b) => b.producer?.trim() || null,
