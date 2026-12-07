@@ -97,7 +97,7 @@
 {#if empty}
   <section class="chart-panel"><p class="hl-empty">{emptyLine('No data in this period.')}</p></section>
 {:else}
-  <div class="insights-charts">
+  <div class="insights-charts pair">
     <section class="chart-panel">
       <div class="chart-panel-header">
         <!-- Every measure's title stacked in one cell (only the current one visible): the heading keeps the longest one's
@@ -105,6 +105,7 @@
         <HeadingAnchor id="consumption-chart-brewed"><span class="title-stack"><span>{trend ? TITLE[trend] : 'Brewed over time'}</span>{#each ['Brewed over time', ...Object.values(TITLE)] as other}<span class="title-sizer" aria-hidden="true">{other}</span>{/each}</span></HeadingAnchor>
         <ChartToggle label="Measure" options={measures} value={trend ?? 'unit'} pick={(v) => choose({ trend: v === 'unit' ? undefined : (v as Trend) })} />
       </div>
+      <div class="panel-body">
       {#if trend === 'rating'}
         {#if noRatings}
           <p class="hl-empty">{emptyLine('No rated brews in this period.')}</p>
@@ -119,13 +120,16 @@
         {@render nwNote(`${trend ? NOUN[trend] : g ? 'Grams brewed' : 'Bags finished'} ${unitNote}`, note)}
         {#if !g && !trend}{@render whole()}{/if}
       {/if}
+      </div>
     </section>
     <section class="chart-panel">
-      <div class="chart-panel-header"><HeadingAnchor id="consumption-chart-bought">Bought vs brewed</HeadingAnchor></div>
+      <div class="chart-panel-header plain"><HeadingAnchor id="consumption-chart-bought">Bought vs brewed</HeadingAnchor></div>
+      <div class="panel-body">
       <Chart type="bar" kind="timeline" labels={t.labels} values={ch.bought.values} datasetLabel="Bought"
         series={ch.bought.series} legend integer={!g && !avg} format={fmt(k2)} unit={axis(k2)} height={260} />
       {@render nwNote(`${g ? 'Grams' : 'Bags'} ${unitNote}`, note)}
       {@render whole()}
+      </div>
     </section>
   </div>
   <section class="chart-panel">
@@ -145,9 +149,19 @@
   .chart-panel-header :global(h2) {
     margin: 0;
   }
-  /* The measure toggle makes the first header taller; both reserve it so the paired plots sit level. */
-  .insights-charts .chart-panel-header {
-    min-height: 2.75rem;
+  /* The two panels share header and body tracks (subgrid): both headers are as tall as the toggle's, the plain
+     heading stays at the top, and the spare height falls under it, so the paired plots sit level. */
+  .pair > .chart-panel {
+    display: grid;
+    grid-template-rows: subgrid;
+    grid-row: span 2;
+    gap: 0;
+  }
+  .pair .chart-panel-header.plain {
+    align-items: flex-start;
+  }
+  .panel-body {
+    min-width: 0;
   }
   .title-stack {
     display: inline-grid;
