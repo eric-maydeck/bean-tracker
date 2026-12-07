@@ -3358,6 +3358,16 @@ export const STATES: State[] = [
       await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).last().click(); // the bottom Close
       await expect(page.getByRole('dialog')).toHaveCount(0);
       await expect(page).toHaveURL(/\/coffees\/[^?]+$/); // closing drops ?bq=import
+      // the page's button opens it again; Escape (focus anywhere) and a backdrop click close it too
+      const open = () => page.getByRole('button', { name: 'Import into Bean Conqueror' }).click();
+      await open();
+      await expect(page.getByRole('dialog')).toBeVisible();
+      await page.locator('body').focus();
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await open();
+      await page.locator('.modal-backdrop').click({ position: { x: 5, y: 5 } });
+      await expect(page.getByRole('dialog')).toHaveCount(0);
     }
   },
   {

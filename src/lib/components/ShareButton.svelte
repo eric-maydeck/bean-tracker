@@ -43,7 +43,7 @@
       }
     }
     if ((await copyText(link)) === 'copied') {
-      if (icon) showToast('Link copied'); // the icon form has no label to change
+      if (icon) showToast('Link copied'); // the icon form has no label to change (the toast is also what screen readers hear)
       copied = true;
       clearTimeout(timer);
       timer = setTimeout(() => (copied = false), 2000);
@@ -52,13 +52,13 @@
 </script>
 
 {#if icon}
-  <button type="button" class="button button-secondary button-icon" {disabled} onclick={share} aria-live="polite"
-    use:labelTip={copied ? 'Link copied' : 'Share'}><Icon name="share-network" /><span class="sr-only">{copied ? 'Link copied' : 'Share'}</span></button>
+  <!-- "Link copied" is the toast (role=status), so the icon form keeps one fixed name -->
+  <button type="button" class="button button-secondary button-icon" {disabled} onclick={share} use:labelTip={'Share'} aria-label="Share"><Icon name="share-network" /></button>
 {:else}
   <button type="button" class="button button-ghost share-button" {disabled} onclick={share} aria-live="polite">
-  <Icon name="share-network" />
-  {copied ? 'Link copied' : 'Share'}
-</button>
+    <Icon name="share-network" />
+    {copied ? 'Link copied' : 'Share'}
+  </button>
 {/if}
 
 <style>

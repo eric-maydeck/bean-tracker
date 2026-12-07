@@ -117,10 +117,12 @@
     // qrcode is imported on click so every visitor doesn't download it for a button most never press.
     const { default: QRCode } = await import('qrcode');
     const url = data.bqShareUrl;
-    shareUrl = url;
     const margin = 4;
+    const qr = await QRCode.toDataURL(url, { margin, scale: 6 });
+    // set together after the await, so a close during it never leaves half of them behind
     shareQrSquares = QRCode.create(url).modules.size + 2 * margin;
-    shareQrDataUrl = await QRCode.toDataURL(url, { margin, scale: 6 });
+    shareUrl = url;
+    shareQrDataUrl = qr;
   }
 
   // Closing the import overlay also drops ?bq=import from the address bar.
@@ -383,11 +385,12 @@
   </div>
 </div>
 
+<svelte:window onkeydown={(e) => shareUrl && e.key === 'Escape' && !e.defaultPrevented && closeBqImport()} />
 {#if shareUrl && shareQrDataUrl}
-  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (Escape is handled on the dialog) -->
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (Escape is handled on the window) -->
   <div class="modal-backdrop" onclick={(e) => e.target === e.currentTarget && closeBqImport()}>
     <div class="modal bq-import" role="dialog" aria-modal="true" aria-labelledby="bq-import-title" tabindex="-1" bind:this={bqDlg}
-      onkeydown={(e) => e.key === 'Escape' && !e.defaultPrevented && closeBqImport()}>
+>
       <div class="modal-head">
         <h2 id="bq-import-title">Import into Bean Conqueror</h2>
         <button type="button" class="button button-ghost button-icon" aria-label="Close" onclick={closeBqImport}><Icon name="x" /></button>
