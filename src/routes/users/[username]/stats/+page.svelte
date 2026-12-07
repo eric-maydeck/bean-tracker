@@ -1222,13 +1222,20 @@
   .coffees-note.off {
     visibility: hidden;
   }
-  /* Phone landscape (333px tall): the fields in six columns so the panel fits without scrolling. */
+  /* Phones: three columns, like the controls bar, so every filter fits without scrolling. */
+  @media (max-width: 480px) {
+    .coffees-fields {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: var(--space-2);
+    }
+  }
+  /* Phone landscape (333px tall): the fields in eight columns so the panel fits without scrolling. */
   @media (max-height: 450px) {
     .coffees-dialog {
       width: min(56rem, 100% - 2rem);
     }
     .coffees-fields {
-      grid-template-columns: repeat(6, minmax(0, 1fr));
+      grid-template-columns: repeat(8, minmax(0, 1fr));
     }
   }
   .range-dialog::backdrop {

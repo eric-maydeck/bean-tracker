@@ -8350,7 +8350,7 @@ export const STATES: State[] = [
       const sec = page.locator('[data-section="brewing-settle-dripper"]');
       await expect(sec).toBeVisible();
       expect(await sec.locator('.settle-cols .col').count()).toBeGreaterThanOrEqual(2);
-      await expect(sec.locator('.chart-note')).toContainText('Brewing device filter not applied');
+      await expect(sec.locator('.chart-note')).toContainText('Dripper filter not applied');
       await expect(sec.locator('.settle-cols .col').first()).toHaveAttribute('aria-label', /Median settle brew/);
     } },
   { name: 'insights-sample-legend', viewports: 'two', path: () => u('/stats?tab=brewing'),
