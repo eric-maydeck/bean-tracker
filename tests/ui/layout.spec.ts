@@ -3387,9 +3387,10 @@ export const STATES: State[] = [
   {
     name: 'coffees-list-share-icon',
     viewports: 'two',
-    path: () => u('/coffees'),
+    path: () => u('/coffees?view=cards'),
     act: async (page: Page) => {
-      await expect(page.getByRole('button', { name: 'Share', exact: true }).first()).toBeVisible();
+      // a row's own icon Share, not the page's
+      await expect(page.getByRole('button', { name: 'Share', exact: true }).and(page.locator('.button-icon')).first()).toBeVisible();
       await expect(page.getByRole('link', { name: 'Import into Bean Conqueror' })).toHaveCount(0);
       await checkLayout(page);
     }
@@ -6919,7 +6920,8 @@ export const STATES: State[] = [
       const [sb, cb1] = [(await share.boundingBox())!, (await page.locator('.result').boundingBox())!];
       expect(sb.x + sb.width, 'Share inside the card, right').toBeLessThanOrEqual(cb1.x + cb1.width);
       expect(sb.y, 'Share inside the card, top').toBeGreaterThanOrEqual(cb1.y);
-      for (const sel of ['.name', '.card-thumb']) {
+      expect(await page.locator('.result .name').count(), 'the card has its name').toBeGreaterThan(0);
+      for (const sel of ['.name', '.card-thumb']) { // a coffee without an image has no thumbnail
         const o = await page.locator('.result').locator(sel).count() ? await page.locator('.result').locator(sel).first().boundingBox() : null;
         if (o) expect(sb.x >= o.x + o.width || sb.x + sb.width <= o.x || sb.y >= o.y + o.height || sb.y + sb.height <= o.y, `Share does not overlap ${sel}`).toBe(true);
       }

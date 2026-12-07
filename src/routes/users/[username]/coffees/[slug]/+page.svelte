@@ -138,13 +138,13 @@
     bqDlg.focus();
     return () => { if (opener?.isConnected) opener.focus(); };
   });
-  // A shared ?bq=import link opens the overlay on load.
   // Edit opens the overlay (the article stays visible behind it).
   let editMode = $state(false);
-  // On Deck's tile menu links here with ?edit=1: open the edit overlay once, then drop the param (after the router is up).
+  // A shared ?bq=import link opens the import overlay on load.
   onMount(() => {
     if (bqImportRequested(page.url.searchParams)) void shareToBeanConqueror();
   });
+  // On Deck's tile menu links here with ?edit=1: open the edit overlay once, then drop the param (after the router is up).
   afterNavigate(({ shallow, type }) => {
     if (shallow && type === 'goto') return;
     const q = new URLSearchParams(location.search);

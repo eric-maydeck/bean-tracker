@@ -2,6 +2,7 @@
   import Icon from '#lib/components/Icon.svelte';
   import { labelTip } from '#lib/components/labelTip.ts';
   import { copyText } from '#lib/copyLink.ts';
+  import { showToast } from '#lib/toast.svelte.ts';
 
   // Long, filter-heavy views get a short link (/s/<code>); short ones are
   // shared as-is. Phones get the native share sheet; elsewhere the link is
@@ -42,6 +43,7 @@
       }
     }
     if ((await copyText(link)) === 'copied') {
+      if (icon) showToast('Link copied'); // the icon form has no label to change
       copied = true;
       clearTimeout(timer);
       timer = setTimeout(() => (copied = false), 2000);
