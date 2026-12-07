@@ -122,6 +122,22 @@ describe('concurrent attempts', () => {
     expect(results.filter((r) => !r.ok && r.reason === 'locked').length).toBe(20 - calls);
   });
 
+  it('a flood from many IPs queues instead of refusing: every check runs, at most 4 at once', async () => {
+    let running = 0, peak = 0;
+    const slow = (ok: boolean) => async () => {
+      peak = Math.max(peak, ++running);
+      await new Promise((r) => setTimeout(r, 10));
+      running--;
+      return ok;
+    };
+    const flood = Array.from({ length: 12 }, (_, i) => guardedCheck('password', `10.1.0.${i}`, `user${i}`, slow(false)));
+    const mine = guardedCheck('password', '2.2.2.2', 'me', slow(true));
+    await vi.advanceTimersByTimeAsync(100);
+    expect((await Promise.all(flood)).every((r) => !r.ok && r.reason === 'invalid')).toBe(true);
+    expect(await mine).toEqual({ ok: true });
+    expect(peak).toBe(4);
+  });
+
   it('a success on the 20th IP attempt rolls the reservation (and its lock) back', async () => {
     for (let i = 0; i < 19; i++) await guardedCheck('upload', '8.8.8.8', null, no);
     expect(await guardedCheck('upload', '8.8.8.8', null, yes)).toEqual({ ok: true });

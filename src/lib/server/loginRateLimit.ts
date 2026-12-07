@@ -72,16 +72,35 @@ function rollBack(key: string): void {
 export type LoginAttemptResult = { ok: true } | { ok: false; reason: 'locked' | 'invalid' };
 
 // scrypt runs on the libuv pool; more than this many at once would starve everything else.
-// ponytail: a flood from many IPs can keep this full and refuse real sign-ins as "locked"
-// while it lasts; queue or shed by IP if that ever happens.
+// Checks past that wait their turn in arrival order instead of being refused, and one IP
+// may only have MAX_PENDING_PER_IP checks running or waiting, so it can't fill the line.
+// ponytail: a flood from many IPs still slows sign-in (each waits behind the queue);
+// add a queue timeout if that ever matters.
 const MAX_IN_FLIGHT = 4;
+const MAX_PENDING_PER_IP = 4;
 let inFlight = 0;
+const waiting: (() => void)[] = [];
+const pendingByIp = new Map<string, number>();
+
+async function acquireSlot(): Promise<void> {
+  if (inFlight < MAX_IN_FLIGHT) {
+    inFlight++;
+    return;
+  }
+  await new Promise<void>((resolve) => waiting.push(resolve)); // release() hands its slot over
+}
+
+function releaseSlot(): void {
+  const next = waiting.shift();
+  if (next) next();
+  else inFlight--;
+}
 
 // The one place a password or code check is rate-limited. The attempt is counted as a failure
 // on the IP key (and the account key, when there is one) BEFORE the await, so a parallel burst
 // cannot all pass the lock check. On success the account's failures clear and only this
 // attempt's IP reservation rolls back: the IP's failures against other accounts stay.
-// Checks beyond MAX_IN_FLIGHT are refused as locked without hashing.
+// An IP already at MAX_PENDING_PER_IP is refused as locked without hashing.
 export async function guardedCheck(
   scope: string,
   ip: string,
@@ -90,17 +109,25 @@ export async function guardedCheck(
 ): Promise<LoginAttemptResult> {
   const ipKey = `${scope}:ip:${ip}`;
   const accountKey = account === null ? null : `${scope}:account:${account.trim().toLowerCase()}`;
-  if (isLockedOut(ipKey) || (accountKey && isLockedOut(accountKey)) || inFlight >= MAX_IN_FLIGHT) {
+  const pending = pendingByIp.get(ip) ?? 0;
+  if (isLockedOut(ipKey) || (accountKey && isLockedOut(accountKey)) || pending >= MAX_PENDING_PER_IP) {
     return { ok: false, reason: 'locked' };
   }
   recordFailedAttempt(ipKey, IP_MAX);
   if (accountKey) recordFailedAttempt(accountKey, ACCOUNT_MAX);
-  inFlight++;
+  pendingByIp.set(ip, pending + 1);
   let ok = false;
   try {
-    ok = await check();
+    await acquireSlot();
+    try {
+      ok = await check();
+    } finally {
+      releaseSlot();
+    }
   } finally {
-    inFlight--;
+    const left = pendingByIp.get(ip)! - 1;
+    if (left > 0) pendingByIp.set(ip, left);
+    else pendingByIp.delete(ip);
   }
   if (!ok) return { ok: false, reason: 'invalid' };
   rollBack(ipKey);
@@ -125,4 +152,6 @@ export async function attemptLogin(
 export function _resetForTests(): void {
   attempts.clear();
   inFlight = 0;
+  waiting.length = 0;
+  pendingByIp.clear();
 }
