@@ -139,18 +139,12 @@ export const AGG_LABEL: Record<Agg, string> = { average: 'Avg per day', brewday:
 // Consumption's "Brewed over time" measure beyond the sticky Unit (absent = grams / bags, per Unit).
 export const TRENDS = ['brews', 'water', 'rating'] as const;
 export type Trend = (typeof TRENDS)[number];
-// Gear's "Gear usage over time" subject (absent = Dripper) and the usage charts' Bars | Lines views (absent = Bars): one param per chart.
+// Gear's "Gear usage over time" subject (absent = Brewer) and the usage charts' Bars | Lines views (absent = Bars): one param per chart.
 export const ERA_BYS = ['dripper', 'grinder', 'machine'] as const;
 export type EraBy = (typeof ERA_BYS)[number];
-// Gear usage over time: what the toggle offers and opens on. `drippers`: the dripper-side brewers (neither machine nor soup brewer),
-// `machines`: the machines, both over all brews. Dripper only with a dripper-side brewer; Machine with 2+ machines, or as the only
-// brewer kind (it is then the default, kept off the URL); Grinder always.
-export const eraOptions = (drippers: number, machines: number): EraBy[] =>
-  [...(drippers > 0 ? ['dripper' as const] : []), ...(machines > 1 || (machines === 1 && !drippers) ? ['machine' as const] : []), 'grinder'];
-// `have`: which usage charts have data under the current filters; with a dripper-side brewer but an empty Dripper chart, a machine-side filter
-// (machine=, basket=, type=espresso) opens on Machine instead (when Machine is offered).
-export const eraDefault = (drippers: number, machines: number, have: { dripper: boolean; machine: boolean } = { dripper: true, machine: false }): EraBy =>
-  drippers > 0 ? (!have.dripper && have.machine && machines > 1 ? 'machine' : 'dripper') : machines > 0 ? 'machine' : 'grinder';
+// Gear usage over time: what the toggle offers and opens on. 'dripper' is the default Brewer view (every brewer's eras, drippers, machines
+// and soup brewers alike, no URL param); Machine (machines only) is offered with 2+ machines; Grinder always.
+export const eraOptions = (machines: number): EraBy[] => ['dripper', ...(machines > 1 ? ['machine' as const] : []), 'grinder'];
 export const ERA_VIEWS = ['bars', 'lines'] as const;
 export type EraView = (typeof ERA_VIEWS)[number];
 // Once dialed: rating views skip each bag's dial-in brews (dialed.ts). Only `all`
@@ -333,7 +327,7 @@ export interface InsightsUrlState {
   pairs?: string[]; // Water's "Same bag, different water": the recipe pairs shown in full (WaterPair slugs, "a--b")
   agg?: Agg; // average is the default and never explicit
   trend?: Trend; // Consumption: Brewed over time's measure (absent = the Unit)
-  gearBy?: 'grinder' | 'machine'; // Gear usage over time: Grinder or Machine (absent = eraDefault: Dripper, or Machine without a dripper-side brewer)
+  gearBy?: 'grinder' | 'machine'; // Gear usage over time: Grinder or Machine (absent = Brewer: every brewer)
   gearView?: 'lines'; // Gear usage over time: Lines (absent = Bars)
   waterView?: 'lines'; // Water usage over time: Lines (absent = Bars); each chart keeps its own
   speedBy?: 'process' | 'origin'; // Gear: Grind speed × coffee group's Group by (absent = Roast)
@@ -470,7 +464,7 @@ export function parseInsightsUrl(
     by: ((b) => (b && byFits(r, b) ? b : undefined))(pickOne(p, 'by', BYS)),
     agg: ((a) => (a === 'brewday' || a === 'total' ? a : undefined))(pickOne(p, 'agg', AGGS)),
     trend: pickOne(p, 'trend', TRENDS),
-    gearBy: pickOne(p, 'gearBy', eraOptions(lab.drippers.length, lab.machines.length).filter((e): e is 'grinder' | 'machine' => e !== 'dripper')),
+    gearBy: pickOne(p, 'gearBy', eraOptions(lab.machines.length).filter((e): e is 'grinder' | 'machine' => e !== 'dripper')),
     gearView: pickOne(p, 'gearView', ['lines']),
     waterView: pickOne(p, 'waterView', ['lines']),
     speedBy: pickOne(p, 'speedBy', ['process', 'origin']),

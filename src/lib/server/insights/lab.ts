@@ -735,7 +735,7 @@ export function gearTab(brews: readonly BrewFact[], bags: readonly BagFact[], c:
     }) : null,
     byRoast: breakdown(rows, labFn('dripper'), SLICE_OF.roast, drippers.map((d) => d.label)),
     ...speed,
-    eras: eraOf(c.usage?.('dripper') ?? brews, c.period, (b) => (isMachine(b.brewerType) || isSoupBrewer(b.brewerType) ? null : b.dripper)),
+    eras: eraOf(c.usage?.('dripper') ?? brews, c.period, (b) => b.dripper),
     grinderEras: eraOf(c.usage?.('grinder') ?? brews, c.period, (b) => b.grinder),
     machineEras: eraOf(c.usage?.('machine') ?? brews, c.period, (b) => (isMachine(b.brewerType) ? b.dripper : null))
   };
