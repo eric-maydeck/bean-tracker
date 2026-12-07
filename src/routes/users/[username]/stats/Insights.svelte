@@ -70,6 +70,34 @@
   let sized = $derived(sizedGrid(grid, large));
   let mythVars = $derived(rowVars(t.myths.length));
 
+  // Charts in a row end level: each card reserves the row's tallest block under its chart (body, sample, caption)
+  // as spare space under its text, so the chart (which takes the card's spare height) ends at the same y.
+  function levelBelow(cards: HTMLElement[]) {
+    const below = new Map<HTMLElement, number>();
+    for (const c of cards) {
+      c.dataset.pad ??= String(parseFloat(getComputedStyle(c).paddingBottom)); // the card's own padding, before any reserve
+      const ch = c.querySelector<HTMLElement>(':scope > :is(.bars, .multi, .spark) svg');
+      if (ch) below.set(c, c.getBoundingClientRect().bottom - parseFloat(getComputedStyle(c).paddingBottom) - ch.getBoundingClientRect().bottom);
+    }
+    const rowBelow = new Map<number, number>();
+    for (const [c, b] of below) rowBelow.set(c.offsetTop, Math.max(rowBelow.get(c.offsetTop) ?? 0, b));
+    for (const c of cards) {
+      // Never more than the chart can give up (its 1.5rem floor): a card can't level past what its own head leaves.
+      const give = (c.querySelector<HTMLElement>(':scope > :is(.bars, .multi, .spark) svg')?.getBoundingClientRect().height ?? 0) - 24;
+      const extra = below.has(c) ? Math.min(rowBelow.get(c.offsetTop)! - below.get(c)!, Math.max(0, give)) : 0;
+      c.style.paddingBottom = extra >= 1 ? `${Number(c.dataset.pad) + extra}px` : '';
+    }
+  }
+  // The myth grid has no filler: level it on width changes and once fonts load.
+  function level(el: HTMLElement, _cards: unknown) {
+    const run = () => levelBelow([...el.children] as HTMLElement[]);
+    let w = -1;
+    const ro = new ResizeObserver(([e]) => { if (Math.round(e.contentRect.width) !== w) (w = Math.round(e.contentRect.width)), run(); });
+    ro.observe(el);
+    document.fonts?.ready.then(run);
+    return { update: run, destroy: () => ro.disconnect() };
+  }
+
   // Details are filler only (user rule B7): lay the cards out without them (natural heights, top-aligned;
   // charts at their base height, .fit), then per card reveal groups in order while its content stays within
   // its row's tallest card (a fixed-height findings card: its own height). A group never makes a row
@@ -78,6 +106,11 @@
   function filler(el: HTMLElement, _cards: unknown) {
     let w = -1;
     const run = () => {
+      for (const c of el.children) (c as HTMLElement).style.paddingBottom = ''; // levelled again at the end
+      fit();
+      levelBelow([...el.children] as HTMLElement[]);
+    };
+    const fit = () => {
       const groups = [...el.querySelectorAll<HTMLElement>('.dgroup')];
       for (const g of groups) g.hidden = true;
       for (const d of el.querySelectorAll<HTMLElement>('.details')) d.style.marginTop = '';
@@ -460,7 +493,7 @@
 {#if t.myths.length}
   <section class="chart-panel">
     <HeadingAnchor id="insights-myths">Myth busters</HeadingAnchor>
-    <div class="hl-grid myth-grid">
+    <div class="hl-grid myth-grid" use:level={t.myths}>
       {#each t.myths as f, i (f.key)}
         <div class="hl-card myth" id={anchor(f.key)} style={mythVars[i]}>
           <h3 data-head={head(f)}><CoffeeName text={f.headline} /></h3>
