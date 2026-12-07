@@ -96,10 +96,11 @@
   // Brew filters: one select each, on the tabs that use them (BREW_FILTERS_ON); a chip for every one set, any tab.
   const BREW_OPTIONS = $derived({
     type: data.brewOptions.types, brewer: data.brewOptions.drippers, filter: data.brewOptions.filters, water: data.brewOptions.waters,
-    machine: data.brewOptions.machines.length > 1 ? data.brewOptions.machines.map((g) => g.slug) : [], soupbrewer: data.brewOptions.soupbrewers.length > 1 ? data.brewOptions.soupbrewers.map((g) => g.slug) : [],
-    basket: data.brewOptions.baskets.length > 1 ? data.brewOptions.baskets.map((g) => g.slug) : [],
+    // shown with one option too: filtering to your only soup brewer still narrows the brews (user, 2026-12-07)
+    machine: data.brewOptions.machines.map((g) => g.slug), soupbrewer: data.brewOptions.soupbrewers.map((g) => g.slug),
+    basket: data.brewOptions.baskets.map((g) => g.slug),
     brewDose: data.brewOptions.doses, brewTemp: data.brewOptions.temps,
-    grinder: data.brewOptions.grinders.length > 1 ? data.brewOptions.grinders.map((g) => g.slug) : [] // one grinder: nothing to pick
+    grinder: data.brewOptions.grinders.map((g) => g.slug)
   });
   // The Grinder, Machine, Soup brewer and Basket values are slugs; its label is the name.
   const brewText = (k: BrewFilterKey, v: string) => (k === 'grinder' || k === 'machine' || k === 'soupbrewer' || k === 'basket' ? (data.brewOptions[`${k}s`].find((g) => g.slug === v)?.name ?? v) : brewFilterText(k, v));
