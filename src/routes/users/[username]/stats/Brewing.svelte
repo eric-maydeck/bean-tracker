@@ -98,7 +98,7 @@
                   ? { title: `Best brew after #${win}`, rows: t.bestLater.map((x) => [x.label, `${x.bags} bag${x.bags === 1 ? '' : 's'}`]), note: `Bags whose best brew came later, beating their first ${win}.` }
                   : { title: `Best brew after #${win}`, note: `No bag's best brew came after its first ${win}.` } }} />
               <div class="fit-body">
-                <Chart type="bar" vertical labels={t.bestAt.map((b) => b.label)} values={t.bestAt.map((b) => b.bags)} datasetLabel="Bags"
+                <Chart type="bar" kind="sequence" labels={t.bestAt.map((b) => b.label)} values={t.bestAt.map((b) => b.bags)} datasetLabel="Bags"
                   integer format={(v) => `${v} bag${v === 1 ? '' : 's'}`} height={240} />
               </div>
               <p class="chart-note">Brew number of each bag's best brew, within its first {win} (bags with 5+ rated there){#if s.dial === 'dialed'} · <span class="setting-name">Always all brews</span>{/if}</p>

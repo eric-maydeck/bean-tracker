@@ -99,7 +99,7 @@
       help={['Open and backlog bags by state.', 'Open: opened, not frozen.', 'Unopened: waiting in the backlog, not frozen.', 'Frozen: frozen with no thaw date, whether opened or not.', 'Per person divides grams, not bags.']}>
       <ChartToggle label="Unit" options={[['grams', 'Grams'], ['bags', 'Bags']]} value={unit} pick={(v) => choose({ unit: v })} />
     </LabHead>
-    <Chart type="bar" labels={states.labels} values={states.values} datasetLabel={grams ? 'Grams' : 'Bags'} format={ageFmt}
+    <Chart type="bar" kind="ranking" labels={states.labels} values={states.values} datasetLabel={grams ? 'Grams' : 'Bags'} format={ageFmt}
       tipFormat={(v, i) => `${ageFmt(v)} · ${grams ? `${t.states[STATES[i][0]].bags} bag${t.states[STATES[i][0]].bags === 1 ? '' : 's'}` : formatGrams(t.states[STATES[i][0]].grams)}`}
       label="Bag states" height={STATES.length * 40 + 24} />
     <p class="chart-note">Open, unopened and frozen bags on the shelf</p>
@@ -112,7 +112,7 @@
       help={['Waiting bags by days since roast, minus freezer days.', 'Each bar splits by where that age sits in the roaster\'s rest window.', 'Bags with no roast date are left out.', 'Per person divides grams, not bags.']}>
       <ChartToggle label="Unit" options={[['grams', 'Grams'], ['bags', 'Bags']]} value={unit} pick={(v) => choose({ unit: v })} />
     </LabHead>
-    <Chart type="bar" vertical stacked labels={t.age.labels} values={age.series[0].values} datasetLabel={age.series[0].label} legend format={ageFmt} tickFormat={ageFmt} tipOf={ageTip}
+    <Chart type="bar" kind="sequence" stacked labels={t.age.labels} values={age.series[0].values} datasetLabel={age.series[0].label} legend format={ageFmt} tickFormat={ageFmt} tipOf={ageTip}
       series={age.series.slice(1)} colors={age.series.map((x) => x.color!)} tipLink={ageLink} label="Age profile" height={260} />
     <p class="chart-note">Waiting bags by days since roast, minus freezer days</p>
     <p class="chart-note">On hand over time: <a href={link(`${R.stats}?tab=consumption&chart=consumption-chart-on-hand#consumption-chart-on-hand`)}>Consumption</a></p>
@@ -125,7 +125,7 @@
       help={['Grams in unopened (backlog) bags, grouped.', 'The number in brackets is the bags.', 'Biggest first: the top 10, then Other.', 'Per person divides grams, not bags.']}>
       <ChartToggle label="Group by" options={WAIT_BYS.map((k) => [k, BY_LABEL[k]] as const)} value={by} pick={(v) => choose({ waitBy: v === 'roaster' ? undefined : v })} />
     </LabHead>
-    <Chart type="bar" labels={rows.map((r) => `${r.label} (${r.bags})`)} values={rows.map((r) => r.grams)} datasetLabel="Grams waiting" format={formatGrams}
+    <Chart type="bar" kind="ranking" labels={rows.map((r) => `${r.label} (${r.bags})`)} values={rows.map((r) => r.grams)} datasetLabel="Grams waiting" format={formatGrams}
       tipFormat={(v, i) => `${formatGrams(v)} · ${rows[i].bags} bag${rows[i].bags === 1 ? '' : 's'}`} tipLink={waitLink} label="What's waiting" height={rows.length * 32 + 24} />
     <p class="chart-note">Subscription {formatGrams(t.waiting.sub)} · One-off {formatGrams(t.waiting.oneOff)}</p>
   </section>

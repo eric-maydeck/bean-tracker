@@ -109,12 +109,12 @@
         {#if noRatings}
           <p class="hl-empty">{emptyLine('No rated brews in this period.')}</p>
         {:else}
-          <Chart type="line" labels={ch.brewed.labels} values={ratingValues} datasetLabel={periodLabel} series={ch.brewed.series} legend
+          <Chart type="line" kind="timeline" labels={ch.brewed.labels} values={ratingValues} datasetLabel={periodLabel} series={ch.brewed.series} legend
             dashGaps yMin={ch.brewed.yMin} format={fmtRating} height={260} />
         {/if}
         {@render nwNote(`Mean rating per ${t.by}${from ? ` from ${t.labels[from]}` : ''}`, `${note}${ratingValues.some((v) => v === null) ? ' · Dashed: no rated brews' : ''}`)}
       {:else}
-        <Chart type="bar" vertical labels={t.labels} values={ch.brewed.values} datasetLabel={periodLabel} series={ch.brewed.series} legend integer={(!g || !!trend) && !avg && trend !== 'water'}
+        <Chart type="bar" kind="timeline" labels={t.labels} values={ch.brewed.values} datasetLabel={periodLabel} series={ch.brewed.series} legend integer={(!g || !!trend) && !avg && trend !== 'water'}
           format={trend === 'brews' ? fmtBrews : trend === 'water' ? fmtWater : fmt(k1)} unit={trend === 'water' ? 'L' : trend ? '' : axis(k1)} height={260} />
         {@render nwNote(`${trend ? NOUN[trend] : g ? 'Grams brewed' : 'Bags finished'} ${unitNote}`, note)}
         {#if !g && !trend}{@render whole()}{/if}
@@ -122,7 +122,7 @@
     </section>
     <section class="chart-panel">
       <HeadingAnchor id="consumption-chart-bought">Bought vs brewed</HeadingAnchor>
-      <Chart type="bar" vertical labels={t.labels} values={ch.bought.values} datasetLabel="Bought"
+      <Chart type="bar" kind="timeline" labels={t.labels} values={ch.bought.values} datasetLabel="Bought"
         series={ch.bought.series} legend integer={!g && !avg} format={fmt(k2)} unit={axis(k2)} height={260} />
       {@render nwNote(`${g ? 'Grams' : 'Bags'} ${unitNote}`, note)}
       {@render whole()}
@@ -130,7 +130,7 @@
   </div>
   <section class="chart-panel">
     <HeadingAnchor id="consumption-chart-on-hand">On hand over time</HeadingAnchor>
-    <Chart type="line" labels={t.labels} values={ch.onHand.values} datasetLabel="On hand" integer={!g} format={fmt(k3)} unit={axis(k3)} height={260} />
+    <Chart type="line" kind="timeline" labels={t.labels} values={ch.onHand.values} datasetLabel="On hand" integer={!g} format={fmt(k3)} unit={axis(k3)} height={260} />
     {@render nwNote(`${g ? 'Grams left' : 'Bags'} on hand at the end of each ${t.by}`, note)}
     {@render whole()}
   </section>

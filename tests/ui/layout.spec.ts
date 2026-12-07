@@ -5402,6 +5402,28 @@ export const STATES: State[] = [
       await expectDataTip(page.locator('.cell-tip'));
     }
   },
+  // Chart kinds (#271): an upright chart's plot bottom leaves the 2-line label band (token line height, 2 lines, + 8px tick pad),
+  // and re-measures when the tile crosses a width (no stale layout). Habits' hour chart has no legend, which would shift the bottom.
+  {
+    name: 'chart-kinds-resize', viewports: 'two',
+    path: () => u('/stats?tab=habits'),
+    act: async (page) => {
+      const canvas = page.locator('.insights-charts canvas[data-plot]').first();
+      const band = async () => {
+        await expect.poll(() => canvas.getAttribute('data-plot-bottom')).not.toBeNull();
+        return canvas.evaluate((c: HTMLCanvasElement) => {
+          const lh = parseFloat(getComputedStyle(c.parentElement!.querySelector('.axis-probe')!).lineHeight);
+          return { got: c.clientHeight - Number(c.dataset.plotBottom), want: 2 * lh + 8, width: c.clientWidth };
+        });
+      };
+      const a = await band();
+      expect(Math.abs(a.got - a.want), `label band ${a.got} vs ${a.want}`).toBeLessThanOrEqual(2);
+      const vp = page.viewportSize()!;
+      await page.setViewportSize({ width: vp.width < 520 ? 1280 : 360, height: vp.height });
+      await expect.poll(async () => (await band()).width, { message: 'canvas resized' }).not.toBe(a.width);
+      await expect.poll(async () => { const b = await band(); return Math.abs(b.got - b.want); }, { message: 'band follows the new tile' }).toBeLessThanOrEqual(2);
+    }
+  },
   // Spend: seven tiles; the Spent ? tip says the date rule. Later panels extend insights-spend-empty and add their own states.
   {
     name: 'insights-spend', path: () => u('/stats?tab=spend&range=12m'),
