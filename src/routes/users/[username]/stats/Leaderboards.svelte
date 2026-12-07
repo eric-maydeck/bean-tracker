@@ -614,7 +614,7 @@
   /* The row rules (.board-rows, .board-row, .rank, .who, .val) are :global() in +page.svelte,
      shared with the lab tabs. */
   /* The per-bag note keeps the band's row height; an empty board is one short line (gate 3), its panel
-     top-aligned so the band's taller boards don't stretch it. */
+     stretched to the row like every board. */
   .board-note {
     margin: 0;
     padding: var(--space-4) 0;

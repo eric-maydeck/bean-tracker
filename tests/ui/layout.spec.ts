@@ -7815,7 +7815,7 @@ export const STATES: State[] = [
     }
   },
   {
-    // D3: Gear usage over time: Dripper | Grinder and Bars | Lines in the panel header; Water's has Bars | Lines.
+    // D3: Gear usage over time: Brewer | Machine | Grinder and Bars | Lines in the panel header; Water's has Bars | Lines.
     name: 'insights-usage-toggles',
     path: () => u('/stats?tab=gear&gearBy=grinder&gearView=lines'),
     act: async (page) => {
