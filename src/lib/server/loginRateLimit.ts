@@ -73,7 +73,7 @@ export type LoginAttemptResult = { ok: true } | { ok: false; reason: 'locked' | 
 
 // scrypt runs on the libuv pool; more than this many at once would starve everything else.
 // Checks past that wait their turn in arrival order instead of being refused, and one IP
-// may only have MAX_PENDING_PER_IP checks running or waiting, so it can't fill the line.
+// may only have MAX_PENDING_PER_IP checks running or waiting per scope, so it can't fill the line.
 // A check that waits longer than QUEUE_TIMEOUT_MS gives up (answered as locked, not counted).
 const MAX_IN_FLIGHT = 4;
 const MAX_PENDING_PER_IP = 4;
@@ -94,7 +94,8 @@ function acquireSlot(): Promise<boolean> {
       resolve(true); // releaseSlot() handed its slot over
     };
     const timer = setTimeout(() => {
-      waiting.splice(waiting.indexOf(take), 1);
+      const i = waiting.indexOf(take);
+      if (i >= 0) waiting.splice(i, 1);
       resolve(false);
     }, QUEUE_TIMEOUT_MS);
     waiting.push(take);
@@ -120,13 +121,13 @@ export async function guardedCheck(
 ): Promise<LoginAttemptResult> {
   const ipKey = `${scope}:ip:${ip}`;
   const accountKey = account === null ? null : `${scope}:account:${account.trim().toLowerCase()}`;
-  const pending = pendingByIp.get(ip) ?? 0;
+  const pending = pendingByIp.get(ipKey) ?? 0;
   if (isLockedOut(ipKey) || (accountKey && isLockedOut(accountKey)) || pending >= MAX_PENDING_PER_IP) {
     return { ok: false, reason: 'locked' };
   }
   recordFailedAttempt(ipKey, IP_MAX);
   if (accountKey) recordFailedAttempt(accountKey, ACCOUNT_MAX);
-  pendingByIp.set(ip, pending + 1);
+  pendingByIp.set(ipKey, pending + 1);
   let ok = false;
   try {
     if (!(await acquireSlot())) {
@@ -140,9 +141,9 @@ export async function guardedCheck(
       releaseSlot();
     }
   } finally {
-    const left = pendingByIp.get(ip)! - 1;
-    if (left > 0) pendingByIp.set(ip, left);
-    else pendingByIp.delete(ip);
+    const left = pendingByIp.get(ipKey)! - 1;
+    if (left > 0) pendingByIp.set(ipKey, left);
+    else pendingByIp.delete(ipKey);
   }
   if (!ok) return { ok: false, reason: 'invalid' };
   rollBack(ipKey);

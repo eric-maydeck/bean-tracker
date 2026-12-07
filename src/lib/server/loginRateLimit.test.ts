@@ -138,6 +138,19 @@ describe('concurrent attempts', () => {
     expect(peak).toBe(4);
   });
 
+  it('an upload burst does not use up the same IP\'s sign-in queue slots', async () => {
+    const slow = async () => {
+      await new Promise((r) => setTimeout(r, 50));
+      return true;
+    };
+    const uploads = Array.from({ length: 4 }, () => guardedCheck('upload', '4.4.4.4', null, slow));
+    expect(await guardedCheck('upload', '4.4.4.4', null, yes)).toEqual({ ok: false, reason: 'locked' });
+    const signIn = attemptLogin('password', '4.4.4.4', 'me', yes); // queues behind them, not refused
+    await vi.advanceTimersByTimeAsync(100);
+    expect(await signIn).toEqual({ ok: true });
+    await Promise.all(uploads);
+  });
+
   it('a check queued longer than 10s gives up as locked and is not counted as a failure', async () => {
     const hog = async () => {
       await new Promise((r) => setTimeout(r, 30_000));
