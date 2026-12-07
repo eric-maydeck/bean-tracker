@@ -5,7 +5,7 @@ export type ChartKind = 'categories' | 'sequence' | 'timeline' | 'ranking';
 export const UPRIGHT_MAX = 7;
 export const UPRIGHT_MAX_NARROW = 5;
 /** Tiles narrower than this (px) count as narrow (phone-portrait tile below, 2-column desktop tile above). */
-export const NARROW_TILE_PX = 520;
+export const NARROW_TILE_PX = 440;
 
 /** True when a categories chart has too many labels to stay upright and should render as rows. */
 export function categoriesRows(count: number, tileWidth: number): boolean {

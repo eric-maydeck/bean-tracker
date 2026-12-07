@@ -24,6 +24,7 @@
 <script lang="ts">
   import { useEmptyLine } from './coffeeNote';
   import Chart from '#lib/components/Chart.svelte';
+  import { pairRows } from '#lib/components/chartKinds.ts';
   import { EXACT_PARAM, GROUP_LABEL, type BrewGroup, type InsightsUrlState, type InsightsView, type Slice } from '#lib/insightsUrl.ts';
   import type { LabOptions } from '#lib/server/insights/lab.ts';
   import { SAMPLE_HELP, sampleField } from '#lib/sample.ts';
@@ -36,10 +37,7 @@
   import LabHeatmap from './LabHeatmap.svelte';
   import WaitWindow from './WaitWindow.svelte';
   import { fitPairs } from './fitPairs';
-  import BarLabels from './BarLabels.svelte';
   import { settleTip } from './settleTip';
-  import FloatTip from '#lib/components/FloatTip.svelte';
-  import TipBody, { tipText } from '#lib/components/TipBody.svelte';
 
   let { t, lab, s, placeTip, choose }: {
     t: BrewingTab; lab: LabOptions; s: InsightsView;
@@ -62,8 +60,7 @@
   const TITLE: Record<BrewVar, string> = { temp: 'Temp', ratio: 'Ratio', dose: 'Dose', time: 'Brew time', bloom: 'Bloom', grind: 'Grind' };
   const BY: [Slice | '', string][] = [['', 'None'], ['roast', 'Roast level'], ['process', 'Process'], ['origin', 'Origin'], ['roaster', 'Roaster']];
   const emptyLine = useEmptyLine();
-  type SettleRow = BrewingTab['settle']['roast'][number];
-  let settleOpen = $state<{ el: HTMLElement; g: SettleRow; hover: boolean } | null>(null);
+  let tileWidth = $state(0); // a settle tile's width: the pair flips to rows together (pairRows)
 </script>
 
 {#if empty}
@@ -107,30 +104,19 @@
           {#each settle as [k, by] (k)}
             {@const rows = t.settle[k]}
             {#if rows.length}
-              {@const max = Math.max(...rows.map((g) => g.value))}
-              <section class="chart-panel lab-chart" class:span={!t.settle[PARTNER[k]].length} data-section="brewing-settle-{k}">
+              <section class="chart-panel lab-chart settle-chart" class:span={!t.settle[PARTNER[k]].length} data-section="brewing-settle-{k}">
                 <LabHead id="brewing-settle-{k}" title="Brews until dialed in, by {by}" {placeTip}
                   help={["Each bag's settle brew: within its first 6 rated brews, the first within 0.5 of their best half's average.", `Per ${by}: the middle bag's, in whole brews.`,
                     'Bags with 6+ rated brews that started this period.', SAMPLE_HELP]} />
-                <div class="fit-body">
-                  <div class="settle">
-                    <div class="settle-cols" role="group" aria-label="Brews until dialed in by {by}">
-                      {#each rows as g (g.label)}<button type="button" class="col" aria-label={tipText(settleTip(g))}
-                        onpointerenter={(e) => e.pointerType === 'mouse' && (settleOpen = { el: e.currentTarget.firstElementChild as HTMLElement, g, hover: true })}
-                        onpointerleave={(e) => e.pointerType === 'mouse' && settleOpen?.hover && (settleOpen = null)}
-                        onfocus={(e) => e.currentTarget.matches(':focus-visible') && (settleOpen = { el: e.currentTarget.firstElementChild as HTMLElement, g, hover: false })}
-                        onblur={() => (settleOpen = null)}
-                        onclick={(e) => (settleOpen = { el: e.currentTarget.firstElementChild as HTMLElement, g, hover: false })}
-                        ><span class="bar" class:small-sample-mark={g.sample.small} style:height="{(g.value / max) * 100}%"></span></button>{/each}
-                    </div>
-                    <BarLabels series={rows} full />
-                  </div>
+                <div class="fit-body" bind:clientWidth={tileWidth}>
+                  <Chart type="bar" kind="categories" labels={rows.map((g) => g.label)} values={rows.map((g) => g.value)} datasetLabel="Median settle brew"
+                    integer samples={rows.map((g) => g.sample)} tipOf={(i) => settleTip(rows[i])} label="Brews until dialed in by {by}"
+                    rows={pairRows([rows.length, t.settle[PARTNER[k]].length], tileWidth)} height="fill" />
                 </div>
                 <p class="chart-note">Median settle brew per {by}{#if (k === 'dripper' || k === 'water') && s[k === 'dripper' ? 'brewer' : k]}{@const word = k === 'dripper' ? route.data.brewer.dripperLabel : by}{' · '}{word[0].toUpperCase() + word.slice(1)} filter not applied{/if}{#if s.dial === 'dialed'}{' · '}<span class="setting-name">Always all brews</span>{/if}</p>
               </section>
             {/if}
           {/each}
-          {#if settleOpen}<FloatTip follow anchor={settleOpen.el} onclose={() => (settleOpen = null)}><TipBody tip={settleTip(settleOpen.g)} /></FloatTip>{/if}
         </div>
       {/if}
 
@@ -223,56 +209,16 @@
   }
   /* Brews until dialed fills its tile's height beside Dial-in (B2); 240px is its floor. The canvas is taken
      out of flow, so the card's natural height is the floor, not the last drawn size. */
-  .best-chart :global(.chart-container) {
+  .best-chart :global(.chart-container),
+  .settle-chart :global(.chart-container) {
     height: auto !important; /* over Chart's inline height, which stays the minimum */
     min-height: 240px;
     position: relative;
   }
-  .best-chart :global(.chart-container canvas) {
+  .best-chart :global(.chart-container canvas),
+  .settle-chart :global(.chart-container canvas) {
     position: absolute;
     inset: 0;
-  }
-  /* Brews until dialed in: columns from a zero baseline, filling the card's spare height (fitPairs). */
-  .settle {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
-  }
-  .settle-cols {
-    flex: 1 0 8rem;
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(0, 1fr);
-    align-items: end;
-    gap: var(--space-2);
-    border-bottom: 1px solid var(--color-border);
-  }
-  .settle-cols .col {
-    height: 100%;
-    display: flex;
-    align-items: flex-end;
-    justify-content: center;
-    border: 0;
-    padding: 0;
-    background: none;
-    pointer-events: none; /* only the bar opens the tip, not the column's space above it (ui-rules 50) */
-  }
-  .settle-cols .col:focus-visible {
-    outline: 2px solid var(--color-accent);
-    outline-offset: 1px;
-  }
-  /* One series, no categories: the lone-highlight brown (ui-rules 42). */
-  .settle-cols .bar {
-    pointer-events: auto;
-    width: min(100%, 3rem);
-    border-radius: 3px 3px 0 0;
-    background-color: var(--chart-color-1);
-  }
-  /* A panel has room for whole names: they wrap under their column instead of an ellipsis. */
-  .settle :global(.bar-labels.full span) {
-    font-size: 0.75rem;
-    white-space: normal;
-    overflow-wrap: anywhere;
   }
   /* viewport 900px */
   @container insights (min-width: 868px) {

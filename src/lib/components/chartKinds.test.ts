@@ -9,6 +9,9 @@ describe('categoriesRows', () => {
     expect(categoriesRows(8, 900)).toBe(true);
     expect(categoriesRows(5, 400)).toBe(false);
     expect(categoriesRows(6, 400)).toBe(true);
+    // Brewing: a phone tile's chart box is 414px, a 1280px desktop 2-column tile's 460px.
+    expect(categoriesRows(6, 414)).toBe(true);
+    expect(categoriesRows(7, 460)).toBe(false);
   });
 });
 

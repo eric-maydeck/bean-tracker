@@ -416,8 +416,8 @@
           });
         }
       }] : []),
-        // Upright charts expose their plot bottom (CSS px) so the layout check can compare charts sharing a row; rows charts carry neither.
-        { id: 'plotBottom', afterDraw: (c: ChartJS) => { if (up) (canvasEl.dataset.plot = ''), (canvasEl.dataset.plotBottom = String(c.chartArea.bottom)); else delete canvasEl.dataset.plot, delete canvasEl.dataset.plotBottom; } },
+        // Upright charts expose their plot bottom (CSS px) so the layout check can compare charts sharing a row; rows charts carry neither. Bar charts also count their bars and small samples (test hooks).
+        { id: 'plotBottom', afterDraw: (c: ChartJS) => { if (type === 'bar') (canvasEl.dataset.bars = String(labels.length)), (canvasEl.dataset.smallSamples = String(samples?.filter((x) => x.small).length ?? 0)); if (up) (canvasEl.dataset.plot = ''), (canvasEl.dataset.plotBottom = String(c.chartArea.bottom)); else delete canvasEl.dataset.plot, delete canvasEl.dataset.plotBottom; } },
         // dashGaps: how many dashed segments Chart.js really drew per line (the ui tests read it), after every draw.
         ...(dashGaps ? [{ id: 'dashCount', afterDraw: (c: ChartJS) => { canvasEl.dataset.dashedSegments = c.data.datasets.map((_, i) => (c.getDatasetMeta(i).dataset as unknown as { segments?: { style?: { borderDash?: unknown } }[] } | undefined)?.segments?.filter((s) => s.style?.borderDash).length ?? 0).join(','); } }] : [])],
       options: {

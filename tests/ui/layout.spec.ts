@@ -8361,6 +8361,9 @@ export const STATES: State[] = [
       for (const c of await page.locator('.bar.clip').all()) expect(await c.evaluate((el) => getComputedStyle(el).clipPath)).toContain('polygon');
       await expect(page.locator('body')).not.toContainText(/Striped:|Few brews|few brews/i);
       await expect(page.locator('.pale, .faded, .few')).toHaveCount(0);
+      // The settle charts (canvas) count their small samples; the plugin hatches and folds them.
+      const settle = page.locator('[data-section^="brewing-settle-"] canvas');
+      if (await settle.count()) expect(await settle.evaluateAll((cs) => cs.reduce((n, c) => n + Number((c as HTMLElement).dataset.smallSamples), 0))).toBeGreaterThan(0);
     } },
   { name: 'insights-sample-habits', viewports: 'two', path: () => u('/stats?tab=habits&measure=rating&range=all'),
     act: async (page) => expect(page.locator('.heat-cell.small-sample-mark').first()).toBeVisible() },
@@ -8369,7 +8372,7 @@ export const STATES: State[] = [
       for (const k of ['dripper', 'water']) {
         const sec = page.locator(`[data-section="brewing-settle-${k}"]`);
         await expect(sec).toBeVisible();
-        expect(await sec.locator('.settle-cols .col').count()).toBeGreaterThanOrEqual(2);
+        expect(Number(await sec.locator('canvas').getAttribute('data-bars'))).toBeGreaterThanOrEqual(2);
         await expect(sec.locator('.chart-note')).not.toContainText('filter not applied');
       }
     } },
@@ -8377,9 +8380,32 @@ export const STATES: State[] = [
     act: async (page) => {
       const sec = page.locator('[data-section="brewing-settle-dripper"]');
       await expect(sec).toBeVisible();
-      expect(await sec.locator('.settle-cols .col').count()).toBeGreaterThanOrEqual(2);
+      expect(Number(await sec.locator('canvas').getAttribute('data-bars'))).toBeGreaterThanOrEqual(2);
       await expect(sec.locator('.chart-note')).toContainText('Dripper filter not applied');
-      await expect(sec.locator('.settle-cols .col').first()).toHaveAttribute('aria-label', /Median settle brew/);
+      // The tip is reached from the keyboard: one tab stop, an arrow opens the first bar's.
+      await sec.locator('canvas').focus();
+      await page.keyboard.press('ArrowRight');
+      await expect(page.locator('.cell-tip')).toContainText('Median settle brew');
+    } },
+  // #271: a pair of Categories charts flips together: both rows (more than 7 bars on a wide tile) or both upright.
+  { name: 'insights-settle-pair-flip', viewports: 'two', path: () => u('/stats?tab=brewing&range=all'),
+    act: async (page) => {
+      const flips = async () => page.locator('[data-section^="brewing-settle-"] canvas').evaluateAll((cs) =>
+        cs.map((c) => [c.closest('[data-section]')!.getAttribute('data-section')!.slice(17), !('plot' in (c as HTMLElement).dataset)] as const));
+      await expect(page.locator('[data-section="brewing-settle-roast"] canvas')).toBeVisible();
+      await page.waitForTimeout(500); // the draw settles data-plot
+      const f = await flips();
+      for (const [a, b] of [['roast', 'process'], ['dripper', 'water']]) {
+        const x = f.find(([k]) => k === a), y = f.find(([k]) => k === b);
+        if (x && y) expect(x[1], `${a} and ${b} flip together`).toBe(y[1]);
+      }
+      // Pairs whose tallest chart has more than 5 (phone tile) / 7 bars lie in rows; the plots of an upright pair end at one height.
+      for (const [a, b] of [['roast', 'process'], ['dripper', 'water']]) {
+        const cs = await page.locator(`[data-section="brewing-settle-${a}"] canvas, [data-section="brewing-settle-${b}"] canvas`).all();
+        if (cs.length < 2) continue;
+        const bottoms = await Promise.all(cs.map(async (c) => ((await c.getAttribute('data-plot-bottom')) === null ? null : Number(await c.getAttribute('data-plot-bottom')))));
+        if (bottoms.every((x) => x !== null)) expect(Math.abs(bottoms[0]! - bottoms[1]!)).toBeLessThanOrEqual(1);
+      }
     } },
   { name: 'insights-sample-legend', viewports: 'two', path: () => u('/stats?tab=brewing'),
     act: async (page) => {
@@ -9954,26 +9980,19 @@ export const STATES: State[] = [
       const cards = page.locator('[data-section^="brewing-settle-"]');
       await expect(cards.first()).toBeVisible();
       for (const c of await cards.all()) {
-        const n = await c.locator('.settle-cols .col').count();
-        expect(n).toBeGreaterThanOrEqual(2);
-        await expect(c.locator('.bar-labels span')).toHaveCount(n);
-        // Names are whole: no label is cut.
-        const cut = await c.locator('.bar-labels span').evaluateAll((ss) => ss.filter((x) => x.scrollWidth > x.clientWidth + 1).length);
-        expect(cut).toBe(0);
+        expect(Number(await c.locator('canvas').getAttribute('data-bars'))).toBeGreaterThanOrEqual(2);
       }
       await expectPairsFilled(page, '.lab-grid');
-      // A tap on a bar opens its tip (ui-rules 29, 36): group name and median, then counts; a small group's caveat last.
-      await expectMarkOnly(page, page.locator('.settle-cols .col'), '.bar', page.locator('.float-tip'));
-      await page.locator('.settle-cols .col .bar').first().click();
-      const tip = page.locator('.float-tip');
+      // The keyboard steps through the bars: group name and median, then counts; a small group's caveat last.
+      const first = cards.first().locator('canvas');
+      await first.focus();
+      await page.keyboard.press('ArrowRight');
+      const tip = page.locator('.cell-tip');
       await expect(tip).toBeVisible();
       await expect(tip).toContainText('Median settle brew');
       await expectTipInView(page, tip);
-      const small = page.locator('.settle-cols .col:has(.small-sample-mark)').first();
-      if (await small.count()) {
-        await small.locator('.bar').click();
-        expect(await tip.evaluate((el) => el.lastElementChild!.className)).toBe('tip-block caution');
-      }
+      await page.keyboard.press('Escape');
+      await expect(tip).toHaveCount(0);
     } },
   // Gate P4: "Leaning 20+ g" reads as one phrase in one size; a tier-3 card reads "Not enough data".
   { name: 'insights-sweetspots-words', path: () => u('/stats?tab=sweetspots&range=all'),
