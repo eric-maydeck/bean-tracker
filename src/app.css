@@ -1,6 +1,11 @@
 :root {
   --container-max: 1416px; /* every page's max content width, centred in the space right of the sidebar */
   --color-bg: #faf7f2;
+  /* chart axis labels (see design-system chart rules): cqi falls back to the clamp floor with no container */
+  --axis-font: clamp(0.62rem, 0.5rem + 0.9cqi, 0.75rem);
+  --axis-lh: 1.15;
+  --axis-label-h: calc(2 * var(--axis-lh) * var(--axis-font));
+  --row-label-w: clamp(5.25rem, 22cqi, 8rem);
   --color-surface: #ffffff;
   --color-text: #2b211b;
   --color-text-muted: #6b5c4f;
