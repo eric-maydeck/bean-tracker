@@ -26,7 +26,7 @@
           if (x == null || y == null) return;
           ctx.save();
           ctx.fillStyle = textColor;
-          ctx.font = '12px sans-serif';
+          ctx.font = `${tok.font}px ${AXIS_FAMILY}`;
           ctx.textAlign = rowsBars ? 'left' : 'center';
           ctx.textBaseline = rowsBars ? 'middle' : 'bottom';
           // `format` (the chart's prop, carried on its options) when set: money as usd (ui-rules 46).
@@ -278,7 +278,7 @@
     readTokens();
     // Orientation by kind: sequences, timelines and lines stand upright, rankings lie in rows; Categories follow the page's
     // pair decision (`rows`), else flip to rows when there are too many labels for the tile's width.
-    const up = type === 'line' || (kind !== 'ranking' && (kind !== 'categories' || !(rows ?? categoriesRows(labels.length, box?.clientWidth ?? Infinity))));
+    const up = type === 'line' || (kind !== 'ranking' && (kind !== 'categories' || !(rows ?? categoriesRows(labels.length, box?.clientWidth || Infinity))));
     upright = up;
     const textColor = themeColor('--color-text');
     const gridColor = themeColor('--color-border');
@@ -449,7 +449,7 @@
         layout: { padding: { ...(rowsBars && { right: 48 }), top: padTop + (catUp ? 18 : 0) } },
         onResize: () => {
           readTokens(); // the scriptable axis font and afterFit read tok on the update this resize triggers
-          if (kind === 'categories' && rows === undefined && type === 'bar' && categoriesRows(labels.length, box?.clientWidth ?? Infinity) === up) queueMicrotask(render); // crossed the tile-width flip
+          if (kind === 'categories' && rows === undefined && type === 'bar' && categoriesRows(labels.length, box?.clientWidth || Infinity) === up) queueMicrotask(render); // crossed the tile-width flip
         },
         plugins: {
           legend: { display: legend || !!trendValues || series.length > 0, position: 'bottom', labels: { color: textColor } },
@@ -502,7 +502,7 @@
                 // labels and skip crowded ones (never rotated).
                 ticks: {
                   color: textColor, maxRotation: 0, minRotation: 0, font: axisFont, autoSkip: kind !== 'categories', autoSkipPadding: type === 'line' ? 16 : 8,
-                  ...(kind === 'categories' && { callback(this: { chart: ChartJS }, _v: string | number, i: number) { return fitLines(labels[i] ?? '', this.chart.width / labels.length - 6, measureOf(this.chart)); } })
+                  ...(kind === 'categories' && { callback(this: { chart: ChartJS; width: number }, _v: string | number, i: number) { return fitLines(labels[i] ?? '', this.width / labels.length - 6, measureOf(this.chart)); } })
                 },
                 grid: type === 'line' ? { color: gridColor } : { display: false },
                 afterFit(scale) {

@@ -5413,15 +5413,21 @@ export const STATES: State[] = [
         await expect.poll(() => canvas.getAttribute('data-plot-bottom')).not.toBeNull();
         return canvas.evaluate((c: HTMLCanvasElement) => {
           const lh = parseFloat(getComputedStyle(c.parentElement!.querySelector('.axis-probe')!).lineHeight);
-          return { got: c.clientHeight - Number(c.dataset.plotBottom), want: 2 * lh + 8, width: c.clientWidth };
+          // The label size follows the clamp of the chart's own width (--axis-font), not the viewport's; the canvas fills its container.
+          const box = c.parentElement!, px = parseFloat(getComputedStyle(box.querySelector('.axis-probe')!).fontSize);
+          const tile = Math.min(Math.max(0.62 * 16, 0.5 * 16 + 0.009 * box.clientWidth), 0.75 * 16);
+          return { got: c.clientHeight - Number(c.dataset.plotBottom), want: 2 * lh + 8, width: c.clientWidth, fontOff: Math.abs(px - tile), fills: box.clientWidth - c.clientWidth };
         });
       };
       const a = await band();
       expect(Math.abs(a.got - a.want), `label band ${a.got} vs ${a.want}`).toBeLessThanOrEqual(2);
+      expect(a.fontOff, 'axis font = clamp of the tile width').toBeLessThan(0.2);
+      expect(a.fills, 'canvas fills its container').toBe(0);
       const vp = page.viewportSize()!;
       await page.setViewportSize({ width: vp.width < 520 ? 1280 : 360, height: vp.height });
       await expect.poll(async () => (await band()).width, { message: 'canvas resized' }).not.toBe(a.width);
       await expect.poll(async () => { const b = await band(); return Math.abs(b.got - b.want); }, { message: 'band follows the new tile' }).toBeLessThanOrEqual(2);
+      await expect.poll(async () => (await band()).fontOff, { message: 'font follows the new tile' }).toBeLessThan(0.2);
     }
   },
   // Spend: seven tiles; the Spent ? tip says the date rule. Later panels extend insights-spend-empty and add their own states.
