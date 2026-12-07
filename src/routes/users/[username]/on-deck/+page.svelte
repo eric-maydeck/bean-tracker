@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { at } from '#lib/paths.ts';
+  import { at, R } from '#lib/paths.ts';
   import { formatDate } from '#lib/formatDate.ts';
   import { showToast } from '#lib/toast.svelte.ts';
   import Icon from '#lib/components/Icon.svelte';
-  import { bqImportHref, cloneHref, editHref } from '#lib/bqImportUrl.ts';
+  import { cloneHref, editHref } from '#lib/bqImportUrl.ts';
   import { labelTip } from '#lib/components/labelTip.ts';
   import { coffeeToast, commitChanges, restoreStates } from '#lib/coffeeToast.ts';
   import type { CoffeeRow } from '#lib/types.ts';
@@ -121,14 +121,14 @@
 </div>
 
 {#snippet tileActions(coffee: CoffeeRow)}
-  <!-- The same icon buttons, order and 2×2 places as /coffees' non-edit rows (Brew now / Open, Import, Edit, Clone). -->
+  <!-- The same icon buttons, order and 2×2 places as /coffees' non-edit rows (Brew now / Open, Share, Edit, Clone). -->
   <div class="card-actions icons">
     {#if coffee.status === 'open'}
       <a class="button button-secondary button-icon" href={`${home}/coffees/${coffee.slug}/brew`} use:labelTip={'Brew now'} aria-label="Brew now"><Icon name="coffee" /></a>
     {:else if page.data.canEdit}
       <button class="button button-icon" type="button" onclick={() => tileAction(coffee, 'open')} use:labelTip={'Open'} aria-label="Open"><Icon name="open" /></button>
     {/if}
-    <a class="button button-secondary button-icon" href={at(home, bqImportHref(coffee.slug))} use:labelTip={'Import into Bean Conqueror'} aria-label="Import into Bean Conqueror"><Icon name="share-network" /></a>
+    <ShareButton icon path={at(home, `${R.coffees}/${coffee.slug}`)} />
     {#if page.data.canEdit}
       <a class="button button-secondary button-icon" href={at(home, editHref(coffee.slug))} use:labelTip={'Edit'} aria-label="Edit"><Icon name="edit" /></a>
       <a class="button button-secondary button-icon" href={at(home, cloneHref(coffee.slug))} use:labelTip={'Clone'} aria-label="Clone"><Icon name="clone" /></a>

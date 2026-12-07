@@ -1,8 +1,7 @@
 <script lang="ts">
-  import { at } from '#lib/paths.ts';
+  import { at, R } from '#lib/paths.ts';
   import { formatDate } from '#lib/formatDate.ts';
   import { labelTip } from '#lib/components/labelTip.ts';
-  import { bqImportHref } from '#lib/bqImportUrl.ts';
   import { coffeeToast, commitChanges, restoreStates, undoable, type States } from '#lib/coffeeToast.ts';
   import { showToast } from '#lib/toast.svelte.ts';
   import Usd from '#lib/components/Usd.svelte';
@@ -550,10 +549,8 @@
     <a class="button button-secondary button-icon" href={`${home}/coffees/${coffee.slug}/brew`} use:labelTip={'Brew now'} aria-label="Brew now"><Icon name="coffee" /></a>
   {/if}
 {/snippet}
-{#snippet importButton(coffee: CoffeeRow)}
-  {#if coffee.status !== 'archive'}
-    <a class="button button-secondary button-icon" href={at(home, bqImportHref(coffee.slug))} use:labelTip={'Import into Bean Conqueror'} aria-label="Import into Bean Conqueror"><Icon name="share-network" /></a>
-  {/if}
+{#snippet shareButton(coffee: CoffeeRow)}
+  <ShareButton icon path={at(home, `${R.coffees}/${coffee.slug}`)} />
 {/snippet}
 {#snippet cloneButton(coffee: CoffeeRow, icons = false)}
   <button class="button button-secondary" class:button-icon={icons} type="button" disabled={saving} onclick={() => openClone(clonePrefill(formCoffeeFor(coffee)))}
@@ -823,7 +820,7 @@
                 {@render adminActions(coffee)}
               {:else}
                 {@render brewButton(coffee)}
-                {@render importButton(coffee)}
+                {@render shareButton(coffee)}
                 {@render editButton(coffee, true)}
                 {@render cloneButton(coffee, true)}
               {/if}
@@ -960,7 +957,7 @@
             <div class="action-buttons">
               <a class="button button-secondary button-icon" href={`${home}/coffees/${coffee.slug}`} use:labelTip={'Open coffee page'} aria-label="Open coffee page"><Icon name="page" /></a>
               {@render brewButton(coffee)}
-              {@render importButton(coffee)}
+              {@render shareButton(coffee)}
               {#if data.canEdit}
                 {@render editButton(coffee, true)}
                 {@render cloneButton(coffee, true)}
@@ -1145,7 +1142,7 @@
                     {/if}
                   {:else}
                     {@render brewButton(coffee)}
-                    {@render importButton(coffee)}
+                    {@render shareButton(coffee)}
                     {@render editButton(coffee, true)}
                     {@render cloneButton(coffee, true)}
                   {/if}

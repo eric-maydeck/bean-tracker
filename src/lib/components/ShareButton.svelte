@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from '#lib/components/Icon.svelte';
+  import { labelTip } from '#lib/components/labelTip.ts';
   import { copyText } from '#lib/copyLink.ts';
 
   // Long, filter-heavy views get a short link (/s/<code>); short ones are
@@ -10,7 +11,8 @@
   const SHORTEN_OVER = 60;
   // `path`: share this path (+ query) instead of the current one (a recap slide's own link).
   // `disabled`: nothing to share right now, the button holding its place (the pick card's result once it is out for today).
-  let { path: given, disabled = false }: { path?: string; disabled?: boolean } = $props();
+  // `icon`: icon-only button (list rows, tiles) with the label as tooltip and aria-label.
+  let { path: given, disabled = false, icon = false }: { path?: string; disabled?: boolean; icon?: boolean } = $props();
   let copied = $state(false);
   let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -47,10 +49,15 @@
   }
 </script>
 
-<button type="button" class="button button-ghost share-button" {disabled} onclick={share} aria-live="polite">
+{#if icon}
+  <button type="button" class="button button-secondary button-icon" {disabled} onclick={share} aria-live="polite"
+    use:labelTip={copied ? 'Link copied' : 'Share'} aria-label={copied ? 'Link copied' : 'Share'}><Icon name="share-network" /></button>
+{:else}
+  <button type="button" class="button button-ghost share-button" {disabled} onclick={share} aria-live="polite">
   <Icon name="share-network" />
   {copied ? 'Link copied' : 'Share'}
 </button>
+{/if}
 
 <style>
   .share-button {
