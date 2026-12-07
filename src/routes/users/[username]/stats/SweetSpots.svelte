@@ -179,26 +179,38 @@
   // name every band), 4 = the evidence line goes (phone rows: the chart still shows its shape). A tightened card's
   // value opens its full text as a text tip (`tight`), so a cut or hidden line is never lost (user, 2026-10-18: no
   // card-level popover).
-  // A row takes its deepest level. Re-runs on a width change only, so tightening can't loop.
+  // Plots in a row stay level (#271): the text lines under each chart reserve the row's tallest block (measured), and a
+  // row's end labels go together (any card at level 3+). A card that still doesn't fit steps in alone, so one tight card
+  // never hides lines in a neighbor that fits. Re-runs on a width change only, so tightening can't loop.
   let tight = $state<Record<string, number>>({});
   function tighten(el: HTMLElement, _cards: unknown) {
     let w = -1;
     const run = () => {
-      const next: Record<string, number> = {};
-      for (const c of el.children as HTMLCollectionOf<HTMLElement>) {
-        delete c.dataset.tight;
-        for (let t = 1; t <= 4 && c.scrollHeight > c.clientHeight + 1; t++) c.dataset.tight = `${t}`;
-      }
-      // A row tightens as one (its deepest level), so its cards reserve the same line block and their plots stay level (#271).
-      const rows = new Map<number, HTMLElement[]>();
-      for (const c of el.children as HTMLCollectionOf<HTMLElement>) rows.set(c.offsetTop, [...(rows.get(c.offsetTop) ?? []), c]);
-      for (const cs of rows.values()) {
-        const t = Math.max(...cs.map((c) => +(c.dataset.tight ?? 0)));
-        for (const c of cs) {
-          if (t) (c.dataset.tight = `${t}`), (next[c.id] = t);
+      const cards = [...el.children] as HTMLElement[];
+      const rows = Map.groupBy(cards, (c) => c.offsetTop);
+      const lv = new Map(cards.map((c) => [c, 0]));
+      for (const c of cards) delete c.dataset.tight;
+      for (let pass = 0; pass < 16; pass++) {
+        for (const cs of rows.values()) {
+          const noends = cs.some((c) => lv.get(c)! >= 3);
+          const lines = cs.map((c) => c.querySelector<HTMLElement>('.spot-lines.reserve'));
+          for (const c of cs) c.toggleAttribute('data-noends', noends);
+          for (const l of lines) l?.parentElement!.style.removeProperty('--lines-h'); // natural heights first
+          const h = Math.max(0, ...lines.map((l) => l?.getBoundingClientRect().height ?? 0));
+          for (const l of lines) if (l && h) l.parentElement!.style.setProperty('--lines-h', `${h}px`);
         }
+        let stepped = false;
+        for (const cs of rows.values()) {
+          for (const c of cs) {
+            if (c.scrollHeight <= c.clientHeight + 1) continue;
+            // Out of levels with the row's reserve on it: the whole row goes to 4, which reserves nothing (levels the plots).
+            const row4 = lv.get(c) === 4;
+            for (const d of row4 ? cs.filter((x) => lv.get(x)! < 4) : [c]) (lv.set(d, row4 ? 4 : lv.get(d)! + 1), (d.dataset.tight = `${lv.get(d)}`), (stepped = true));
+          }
+        }
+        if (!stepped) break;
       }
-      tight = next;
+      tight = Object.fromEntries(cards.filter((c) => lv.get(c)).map((c) => [c.id, lv.get(c)!]));
     };
     const ro = new ResizeObserver(([e]) => {
       if (Math.round(e.contentRect.width) === w) return;
@@ -430,14 +442,10 @@
   .usually,
   .thin {
     font-size: 0.75rem;
-    line-height: 1.3;
   }
-  /* The lines under the chart reserve their most lines at the card's tight level, so a card with fewer lines
-     doesn't hand its chart the spare height and the plots in a row stay level (#271). Heights: evidence 0.8rem,
-     thin/usually 0.75rem, all at 1.3 line height, 0.2rem between. */
+  /* The lines under the chart reserve the row's tallest block (--lines-h, set by tighten()), so a card with fewer lines
+     doesn't hand its chart the spare height and the plots in a row stay level (#271). */
   .spot-lines {
-    --e: calc(1.3 * 0.8rem);
-    --t: calc(1.3 * 0.75rem);
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -445,19 +453,7 @@
     max-width: 100%;
   }
   .spot-lines.reserve {
-    min-height: calc(2 * var(--e) + 2 * var(--t) + 0.4rem);
-  }
-  .spot-card:global([data-tight='1']) .spot-lines.reserve {
-    min-height: calc(var(--e) + 2 * var(--t) + 0.4rem);
-  }
-  .spot-card:global([data-tight='2']) .spot-lines.reserve {
-    min-height: calc(var(--e) + var(--t) + 0.2rem);
-  }
-  .spot-card:global([data-tight='3']) .spot-lines.reserve {
-    min-height: var(--e);
-  }
-  .spot-card:global([data-tight='4']) .spot-lines.reserve {
-    min-height: 0;
+    min-height: var(--lines-h, 0px);
   }
   .thin {
     white-space: nowrap;
@@ -593,7 +589,7 @@
     outline-offset: 2px;
     border-radius: var(--radius);
   }
-  .spot-card:global(:is([data-tight='3'], [data-tight='4'])) .ends,
+  .spot-card:global(:is([data-tight='3'], [data-tight='4'], [data-noends])) .ends,
   .spot-card:global([data-tight='4']) .evidence {
     display: none;
   }

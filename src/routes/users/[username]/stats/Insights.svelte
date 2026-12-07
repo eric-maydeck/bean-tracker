@@ -308,7 +308,7 @@
   {#if f.multi && f.multi.x.length > 1 && f.multi.lines.length}
     {@const ls = lines(f.multi)}
     <div class="multi" role="img" aria-label="{f.multi.lines.map((l) => l.label).join(', ')} from {f.multi.x[0]} to {f.multi.x.at(-1)}">
-      <svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true" data-plot>
+      <svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
         {#each ls as l (l.label)}{#each l.runs as r, j (j)}<path d={r} style:stroke={l.color} />{/each}{/each}
       </svg>
       <div class="spark-ends" aria-hidden="true"><span>{f.multi.x[0]}</span><span>{f.multi.x.at(-1)}{f.multi.unit ? ` · ${f.multi.unit}` : ''}</span></div>
@@ -324,7 +324,7 @@
     {@const lo = Math.min(0, ...f.series.map((p) => p.value))}
     {@const span = hi - lo || 1}
     <div class="bars" class:many={f.series.length > 5} class:crowded={f.series.length > 7} role="img" aria-label={seriesText(f)}>
-      <svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
+      <svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true" data-plot>
         {#each f.series as p, i (i)}
           <rect x={i * w + w * 0.15} width={w * 0.7} y={2 + (hi - Math.max(0, p.value)) * k} height={Math.abs(p.value) * k}
             class:weekend={!f.diverging && /^(Sat|Sun)/.test(p.label)} class:up={f.diverging && p.value >= 0} class:down={f.diverging && p.value < 0} />

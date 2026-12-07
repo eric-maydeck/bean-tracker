@@ -10020,8 +10020,8 @@ export const STATES: State[] = [
       }));
       expect(results.length).toBeGreaterThan(0);
       for (const r of results) expect(r, r.text!).toMatchObject({ ink: true, lines: 1 });
-      // The seed has one at every width; a row tightens as one (#271), so on a phone its line may be hidden (data-tight 4)
-      // and the card's value tip carries the same text.
+      // The seed has one at every width. A phone row whose neighbor can't fit even its reserve goes to data-tight 4 together
+      // (plots level, #271), hiding the line; the card's value tip then carries the same text.
       const card = page.locator('.spot-card').filter({ has: page.locator('.evidence .text-tip', { hasText: /vs same bag/ }) }).first();
       const best = (await card.evaluate((c) => (c as HTMLElement).dataset.tight === '4')) ? card.locator('.hl-value .text-tip') : card.locator('.evidence .text-tip');
       await best.click();
@@ -10062,14 +10062,16 @@ export const STATES: State[] = [
     } },
   { name: 'gear-usage-toggle-axis', viewports: 'two', path: () => u('/stats?tab=gear&gearView=lines'),
     act: async (page) => {
-      // Usage over time: the x-axis label band ends at the same y whether it is lines or stacked bars (#271).
+      // Usage over time: the plot's bottom (the x-axis line) sits at the same y in lines and in stacked bars (#271).
       const panel = page.locator('[data-section="gear-eras"]');
+      const lines = () => panel.locator('canvas').evaluate((c) => c.getBoundingClientRect().top + Number((c as HTMLElement).dataset.plotBottom) - c.closest('[data-section]')!.getBoundingClientRect().top);
       await expect(panel.locator('canvas')).toBeVisible();
-      const bottom = (sel: string) => panel.locator(sel).evaluate((e) => e.getBoundingClientRect().bottom + scrollY);
-      const lines = await bottom('canvas');
       await panel.getByRole('button', { name: 'Bars' }).click();
-      const bars = await bottom('.stacked .x-labels');
-      expect(Math.abs(bars - lines), 'axis band bottom, bars vs lines').toBeLessThanOrEqual(1);
+      await expect(panel.locator('.stacked')).toBeVisible();
+      const bars = await panel.locator('.stacked [data-plot]').evaluate((e) => e.getBoundingClientRect().bottom - e.closest('[data-section]')!.getBoundingClientRect().top);
+      await panel.getByRole('button', { name: 'Lines' }).click();
+      // The line chart tunes its height to the bars' plot (a frame or two), so poll.
+      await expect.poll(async () => Math.abs((await lines()) - bars), { message: `lines plot bottom vs bars ${bars}` }).toBeLessThanOrEqual(1);
     } },
   { name: 'cursor-rules', viewports: 'two', path: () => u('/stats?tab=habits'),
     act: async (page) => {
