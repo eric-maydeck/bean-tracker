@@ -28,6 +28,7 @@ import { insightsTab } from '#lib/server/insights/insightGenerators.ts';
 import { getRoastLevels } from '#lib/server/roastLevels.ts';
 import { loadPourFacts, poursTab } from '#lib/server/insights/pours.ts';
 import { setupIncomplete } from '#lib/server/setup.ts';
+import { enoughRated } from '#lib/sample.ts';
 import { labOptions, withDoseBands, matchesBrew, exceptOwn, matchesCoffee, ratedIn, bothCaffeineKinds, sweetSpotsTab, brewingTab, waterTab, gearTab } from '#lib/server/insights/lab.ts';
 import { RANGES, BYS, LAB_TABS, EXACT_PARAM, VIEW_BOARDS, boardAvg, parseInsightsUrl, pourType, withoutCostView, withDefaults, compareOptions, isCustom, ratingsMenuOn, activeBrewFilters } from '#lib/insightsUrl.ts';
 
@@ -181,6 +182,10 @@ export const load: PageServerLoad = ({ url, locals, params }) => {
       poursData = null;
     }
   }
+  // Habits' Rating measure and Consumption's Rating trend need 10 counted rated brews; below that the view isn't offered
+  // and a link to it shows the Brews / Unit view.
+  const ratingOn = enoughRated(ratedIn(scored, period, s.ratings).length);
+  if (!ratingOn) { if (s.measure === 'rating') s.measure = 'brews'; if (s.trend === 'rating') delete s.trend; }
   const onHandData = s.tab === 'onhand' ? onHandTab(whole, bags, { period, size, dataStart, today, filters: pageFilters({ ...coffees, caffeine }, everyBag) }) : null;
   if (onHandData && hideCosts) for (const k of ['tiedUp', 'avgBagCost']) delete (onHandData.tiles as Record<string, unknown>)[k];
   return {
@@ -189,6 +194,7 @@ export const load: PageServerLoad = ({ url, locals, params }) => {
     lastImportedAt: lastImportedAt(db),
     hideCosts,
     explicit,
+    ratingOn,
     defaultCaffeine,
     // What applied on this tab, and the pickers' values (from the unfiltered data, every tab).
     brewFilters: bf,

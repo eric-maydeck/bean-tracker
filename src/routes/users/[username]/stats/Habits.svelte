@@ -22,10 +22,10 @@
   import { AGG_LABEL, AGGS, MEASURES, WEEKDAYS, type Agg, type InsightsUrlState, type Measure } from '#lib/insightsUrl.ts';
 
   let {
-    h, measure, agg, comparing, periodLabel, compareLabel, choose, tiles, part
+    h, ratingOn, measure, agg, comparing, periodLabel, compareLabel, choose, tiles, part
   }: {
     part?: 'bar'; // 'bar': only the controls (rendered inside the sticky bar), else the tab
-    h: Habits; measure: Measure; agg: Agg; comparing: boolean; periodLabel: string; compareLabel: string;
+    h: Habits; ratingOn: boolean; measure: Measure; agg: Agg; comparing: boolean; periodLabel: string; compareLabel: string;
     choose: (c: InsightsUrlState) => void; tiles: Snippet;
   } = $props();
 
@@ -60,7 +60,7 @@
   <div class="form-field group-field">
     <span>Measure</span>
     <div class="tab-group" role="group" aria-label="Measure">
-      {#each MEASURES as m (m)}<button aria-pressed={measure === m} onclick={() => choose({ measure: m })}>{LABEL[m]}</button>{/each}
+      {#each MEASURES.filter((m) => ratingOn || m !== 'rating') as m (m)}<button aria-pressed={measure === m} onclick={() => choose({ measure: m })}>{LABEL[m]}</button>{/each}
     </div>
   </div>
   <!-- On Rating, Show stays (greyed, its tip says when it applies) so the bar keeps its size (user, 2026-10-23). -->

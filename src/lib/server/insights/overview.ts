@@ -1,3 +1,4 @@
+import { enoughRated } from '#lib/sample.ts';
 import type { Ratings } from '#lib/insightsUrl.ts';
 import { byGroup, type BrewFact, type BagFact } from './facts';
 import { inPeriod, trackedDays, addDays, daysBetween, type Period } from './time';
@@ -73,7 +74,7 @@ export function overviewTiles(
     roasters: new Set(inP.flatMap((b) => (b.roaster ? [b.roaster] : []))).size,
     grams: inP.reduce((s, b) => s + (b.dose ?? 0), 0),
     spend: bags.reduce((s, g) => s + (g.purchaseDate && inPeriod(g.purchaseDate, p) ? (g.cost ?? 0) : 0), 0),
-    avgRating: mean(rated),
+    avgRating: enoughRated(rated.length) ? mean(rated) : null,
     rated: rated.length,
     bagsFinished: bags.filter((g) => isFinished(g) && inPeriod(g.lastBrew!, p)).length,
     costPerBrew: mean(present(inP.map((b) => b.costPerBrew))),

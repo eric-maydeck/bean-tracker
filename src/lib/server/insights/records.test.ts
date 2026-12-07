@@ -406,6 +406,11 @@ describe('recordsTab', () => {
     expect(t.topBrews.map((x) => x.rating)).toEqual([10, 10, 10, 9.5, 9.5, 9.5, 9, 9, 9, 9, 9, 9, ...Array(38).fill(8)]);
     expect(t.perfectTens).toMatchObject([{ holder: { label: 'Bag 1' }, count: 3 }]);
   });
+  it('topBrews needs 10 counted rated brews', () => {
+    const top = (n: number) => recordsTab(Array.from({ length: n }, (_, i) => brew({ coffeeId: 1, rating: 8, localDate: `2026-05-${String(i + 1).padStart(2, '0')}` })), BAGS, CTX).topBrews;
+    expect(top(9)).toEqual([]);
+    expect(top(10)).toHaveLength(10);
+  });
   describe('taste ties', () => {
     const TB = [bag({ id: 1, name: 'Zeta', roaster: 'Hi' }), bag({ id: 2, name: 'Alpha', roaster: 'Lo' }),
                 bag({ id: 3, name: 'beta', roaster: 'Lo' })];

@@ -1,3 +1,4 @@
+import { enoughRated } from '#lib/sample.ts';
 import { R } from '#lib/paths.ts';
 import { BREWER_LABEL, brewerKindLabel, type Kind, type Ratings } from '#lib/insightsUrl.ts';
 import type { BrewFact, BagFact } from './facts';
@@ -107,6 +108,8 @@ function walk(key: string, steps: Step[], ts: (upTo: number) => number[], title:
 
 // Brews rated 9+ follow Current/All, like the rating Bests.
 const nine = (b: BrewFact, ratings: Ratings) => (b.rating ?? 0) >= 9 && countsForRating(b, ratings);
+// Rating milestones wait for 10 counted rated brews in the history.
+const ratedEnough = (brews: readonly BrewFact[], ratings: Ratings) => enoughRated(brews.filter((b) => countsForRating(b, ratings)).length);
 // Count milestones over all-time history: thresholds are the real totals, the caller filters by period.
 export function countEvents(brews: readonly BrewFact[], bags: readonly BagFact[], ratings: Ratings): MilestoneEvent[] {
   const sorted = byTime(brews);
@@ -125,7 +128,7 @@ export function countEvents(brews: readonly BrewFact[], bags: readonly BagFact[]
     ...walk('kgBought', bought.map((b) => ({ date: b.purchaseDate!, v: b.amountG ?? 0, ...bagLink(b) })), L('kgBought'), (t) => `${t}kg bought`, 1000),
     ...walk('bagsFinished', bags.filter(isFinished).map((b) => ({ date: b.lastBrew!, v: 1, ...bagLink(b) })), L('bagsFinished'), (t) => `${t} bags finished`),
     ...walk('coffees', firstOfCoffee.map((b) => brewStep(b, 1)), L('coffees'), (t) => `${t} different coffee${t === 1 ? '' : 's'}`),
-    ...walk('nines', sorted.filter((b) => nine(b, ratings)).map((b) => brewStep(b, 1)), L('nines'), (t) => `${ordinal(t)} brew rated 9+`)
+    ...walk('nines', sorted.filter((b) => ratedEnough(brews, ratings) && nine(b, ratings)).map((b) => brewStep(b, 1)), L('nines'), (t) => `${ordinal(t)} brew rated 9+`)
       .map((e) => ({ ...e, rating: true as const })),
     ...walk('brewDays', [...days].map(([date, l]) => ({ date, v: 1, ...l })), brewDayThresholds, brewDayTitle)
   ];
@@ -196,10 +199,11 @@ export function bestEvents(brews: readonly BrewFact[], bags: readonly BagFact[],
   const perBag = new Map<number, number[]>();
   let bestBrew = -Infinity, bestBag = -Infinity, busiest = 0, dayCount = 0;
   const sorted = byTime(brews);
+  const enoughBrews = ratedEnough(brews, ratings);
   sorted.forEach((b, i) => {
     if (b.coffeeId !== null && countsForRating(b, ratings)) {
       const r = b.rating!;
-      if (r > bestBrew) { bestBrew = r; out.push({ date: b.localDate, kind: 'bests', key: `best:brew:${r}`, title: `New best brew: ${r}`, rating: true, ...link(b) }); }
+      if (r > bestBrew && enoughBrews) { bestBrew = r; out.push({ date: b.localDate, kind: 'bests', key: `best:brew:${r}`, title: `New best brew: ${r}`, rating: true, ...link(b) }); }
       const xs = perBag.get(b.coffeeId) ?? perBag.set(b.coffeeId, []).get(b.coffeeId)!;
       xs.push(r);
       const m = xs.reduce((s, x) => s + x, 0) / xs.length;
@@ -298,7 +302,7 @@ export function milestonesTab(brews: readonly BrewFact[], bags: readonly BagFact
     { key: 'kgBought', label: 'Coffee bought', value: kg(sum(bought, (b) => b.amountG)), unit: 'kg' },
     { key: 'bagsFinished', label: 'Bags finished', value: bags.filter(isFinished).length },
     { key: 'coffees', label: 'Different coffees', value: coffees },
-    { key: 'nines', label: 'Brews rated 9+', value: sorted.filter((b) => nine(b, c.ratings)).length },
+    ...(ratedEnough(brews, c.ratings) ? [{ key: 'nines', label: 'Brews rated 9+', value: sorted.filter((b) => nine(b, c.ratings)).length }] : []),
     { key: 'brewDays', label: 'Brew days', value: days.length }
   ];
   const L = (key: string, label: string, ladder: Ladder, value: number) => ({ key, label, value, target: nextThreshold(ladder, value) });
@@ -321,6 +325,6 @@ export function milestonesTab(brews: readonly BrewFact[], bags: readonly BagFact
     summaryPrev: c.prev ? summarize(within(c.prev)) : null,
     nextUp,
     totals,
-    onThisDay: top ? { holder: bagHolder(bags, top.coffeeId, top.localDate), rating: top.rating, brewer: top.brewer } : null
+    onThisDay: top ? { holder: bagHolder(bags, top.coffeeId, top.localDate), rating: ratedEnough(brews, c.ratings) ? top.rating : null, brewer: top.brewer } : null
   };
 }

@@ -65,7 +65,11 @@
   const LOCAL_KEYS = ['open', 'low', 'views', 'chart', 'spendView', 'spendSeries', 'rcSort', 'rcDir', 'rcTop', 'waitBy', 'recipeBy', 'pourThin', 'recipeVs'] as const;
   let local = $state<Pick<InsightsUrlState, (typeof LOCAL_KEYS)[number]> | null>(null);
   const explicit = $derived(local ? { ...data.explicit, ...local } : data.explicit);
-  let s = $derived(withDefaults(explicit));
+  // Habits' Rating measure and Consumption's Rating trend are not offered under 10 counted rated brews: a link to one shows Brews / the Unit.
+  let s = $derived.by(() => {
+    const v = withDefaults(explicit);
+    return data.ratingOn ? v : { ...v, measure: v.measure === 'rating' ? 'brews' : v.measure, trend: v.trend === 'rating' ? undefined : v.trend };
+  });
   provideCoffeeNote(() => coffeeNote({ ...s, caffeine: s.caffeine ?? data.defaultCaffeine }));
   provideChartLink({
     href: (id) => `?${insightsParams({ ...explicit, chart: id })}#${id}`,
@@ -337,7 +341,8 @@
     Date.parse(d) - Date.parse(data.today) < 365 * 86_400_000 ? shortDay(d)
       : new Date(`${d}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
   const outDate = (n: number) => aheadDay(new Date(Date.parse(`${data.today}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10));
-  const lean = (ts: Tile[]) => (data.hideCosts ? ts.filter((t) => !t.money) : ts);
+  // Rating tiles are left out (the row refills) until the period has something to show: any rated brew for Rated, 10 for Avg rating.
+  const lean = (ts: Tile[]) => ts.filter((t) => !(data.hideCosts && t.money) && !(t.key === 'avgRating' && data.tiles.avgRating === null) && !(t.key === 'rated' && !data.tiles.rated));
   const TOTALS: Tile[] = [
     { key: 'brews', split: true, label: 'Brews', fmt: count, up: 'good' },
     { key: 'roasters', label: 'Roasters', fmt: count },
@@ -941,11 +946,11 @@
     {link}
   />
 {:else if s.tab === 'habits' && data.habits}
-  <Habits {part} h={data.habits} measure={s.measure} agg={s.agg} comparing={!!data.previousPeriod} {periodLabel} {compareLabel} {choose}>
+  <Habits {part} h={data.habits} ratingOn={data.ratingOn} measure={s.measure} agg={s.agg} comparing={!!data.previousPeriod} {periodLabel} {compareLabel} {choose}>
     {#snippet tiles()}{@render panel('Habits', HABITS, data.habits!.tiles, data.habits!.deltas)}{/snippet}
   </Habits>
 {:else if s.tab === 'consumption' && data.consumptionTab}
-  <Consumption {part} {wholeKeys} t={data.consumptionTab} {periodLabel} {compareLabel} {compareDates} unit={s.unit} trend={s.trend} agg={s.agg} offered={data.byMenus[s.range]} {choose} {placeTip}>
+  <Consumption {part} {wholeKeys} t={data.consumptionTab} {periodLabel} {compareLabel} {compareDates} unit={s.unit} trend={s.trend} ratingOn={data.ratingOn} agg={s.agg} offered={data.byMenus[s.range]} {choose} {placeTip}>
     {#snippet tiles()}{@render panel('Consumption', FLOW, consumptionValues, data.consumptionTab!.deltas, ['Bought', 'Net', 'On hand', 'Days to clear', ...(s.unit === 'bags' ? ['Bags finished'] : [])])}{/snippet}
   </Consumption>
 {:else if s.tab === 'sweetspots' && data.sweetSpots && data.lab}
