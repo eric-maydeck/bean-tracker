@@ -308,7 +308,7 @@
   {#if f.multi && f.multi.x.length > 1 && f.multi.lines.length}
     {@const ls = lines(f.multi)}
     <div class="multi" role="img" aria-label="{f.multi.lines.map((l) => l.label).join(', ')} from {f.multi.x[0]} to {f.multi.x.at(-1)}">
-      <svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
+      <svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true" data-plot>
         {#each ls as l (l.label)}{#each l.runs as r, j (j)}<path d={r} style:stroke={l.color} />{/each}{/each}
       </svg>
       <div class="spark-ends" aria-hidden="true"><span>{f.multi.x[0]}</span><span>{f.multi.x.at(-1)}{f.multi.unit ? ` · ${f.multi.unit}` : ''}</span></div>
@@ -744,6 +744,7 @@
   .bars {
     width: 100%;
     max-width: 14rem;
+    container-type: inline-size; /* the axis tokens' cqi reads this chart's width */
   }
   .bars:has(:global(.bar-labels.full)) {
     max-width: none;

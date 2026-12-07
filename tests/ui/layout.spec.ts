@@ -10001,7 +10001,10 @@ export const STATES: State[] = [
       }));
       expect(results.length).toBeGreaterThan(0);
       for (const r of results) expect(r, r.text!).toMatchObject({ ink: true, lines: 1 });
-      const best = page.locator('.spot-card .evidence .text-tip', { hasText: /vs same bag/ }).first(); // the seed has one at every width
+      // The seed has one at every width; a row tightens as one (#271), so on a phone its line may be hidden (data-tight 4)
+      // and the card's value tip carries the same text.
+      const card = page.locator('.spot-card').filter({ has: page.locator('.evidence .text-tip', { hasText: /vs same bag/ }) }).first();
+      const best = (await card.evaluate((c) => (c as HTMLElement).dataset.tight === '4')) ? card.locator('.hl-value .text-tip') : card.locator('.evidence .text-tip');
       await best.click();
       const tip = page.locator('.float-tip');
       await expect(tip).toContainText('vs same bag');
@@ -10024,6 +10027,31 @@ export const STATES: State[] = [
       expect(bad, 'tightened cards without a full-text tip on the value').toEqual([]);
     }
   },
+  { name: 'sweetspots-plots-level', path: () => u('/stats?tab=sweetspots'),
+    act: async (page) => {
+      // Cards sharing a row show their plots (and end labels) at the same height whatever text sits under them (#271).
+      await expect(page.locator('.spot-card .cols').first()).toBeVisible();
+      const rows = await page.locator('.spot-card:has(.cols)').evaluateAll((cs) => {
+        const by = new Map<number, number[]>();
+        for (const c of cs) {
+          const r = c.getBoundingClientRect(), b = c.querySelector('.cols')!.getBoundingClientRect().bottom;
+          by.set(Math.round(r.top), [...(by.get(Math.round(r.top)) ?? []), b]);
+        }
+        return [...by.values()];
+      });
+      for (const bottoms of rows) expect(Math.max(...bottoms) - Math.min(...bottoms), `plot bottoms in a row: ${bottoms}`).toBeLessThanOrEqual(1);
+    } },
+  { name: 'gear-usage-toggle-axis', viewports: 'two', path: () => u('/stats?tab=gear&gearView=lines'),
+    act: async (page) => {
+      // Usage over time: the x-axis label band ends at the same y whether it is lines or stacked bars (#271).
+      const panel = page.locator('[data-section="gear-eras"]');
+      await expect(panel.locator('canvas')).toBeVisible();
+      const bottom = (sel: string) => panel.locator(sel).evaluate((e) => e.getBoundingClientRect().bottom + scrollY);
+      const lines = await bottom('canvas');
+      await panel.getByRole('button', { name: 'Bars' }).click();
+      const bars = await bottom('.stacked .x-labels');
+      expect(Math.abs(bars - lines), 'axis band bottom, bars vs lines').toBeLessThanOrEqual(1);
+    } },
   { name: 'cursor-rules', viewports: 'two', path: () => u('/stats?tab=habits'),
     act: async (page) => {
       // ui-rules 50: text shows the arrow yet stays selectable; a tip trigger shows help, never the hand; a link the hand.

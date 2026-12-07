@@ -179,7 +179,7 @@
   // name every band), 4 = the evidence line goes (phone rows: the chart still shows its shape). A tightened card's
   // value opens its full text as a text tip (`tight`), so a cut or hidden line is never lost (user, 2026-10-18: no
   // card-level popover).
-  // Re-runs on a width change only, so tightening can't loop.
+  // A row takes its deepest level. Re-runs on a width change only, so tightening can't loop.
   let tight = $state<Record<string, number>>({});
   function tighten(el: HTMLElement, _cards: unknown) {
     let w = -1;
@@ -188,7 +188,15 @@
       for (const c of el.children as HTMLCollectionOf<HTMLElement>) {
         delete c.dataset.tight;
         for (let t = 1; t <= 4 && c.scrollHeight > c.clientHeight + 1; t++) c.dataset.tight = `${t}`;
-        if (c.dataset.tight) next[c.id] = +c.dataset.tight;
+      }
+      // A row tightens as one (its deepest level), so its cards reserve the same line block and their plots stay level (#271).
+      const rows = new Map<number, HTMLElement[]>();
+      for (const c of el.children as HTMLCollectionOf<HTMLElement>) rows.set(c.offsetTop, [...(rows.get(c.offsetTop) ?? []), c]);
+      for (const cs of rows.values()) {
+        const t = Math.max(...cs.map((c) => +(c.dataset.tight ?? 0)));
+        for (const c of cs) {
+          if (t) (c.dataset.tight = `${t}`), (next[c.id] = t);
+        }
       }
       tight = next;
     };
@@ -267,7 +275,7 @@
               onpointermove={(e) => e.pointerType === 'mouse' && tipFrom(e, c.key, ch.bars.length, true)}
               onpointerleave={(e) => e.pointerType === 'mouse' && (tip = null)}
               onclick={(e) => tipFrom(e, c.key, ch.bars.length, false)}>
-              <div class="cols" style:--zero="{ch.zero}%">
+              <div class="cols" data-plot style:--zero="{ch.zero}%">
                 {#each ch.bars as b (b.label)}
                   <span class="col"
                     ><span class="bar" class:up={b.up} class:pick={b.pick} class:lean={b.pick && p.verdict !== 'win'} class:small-sample-mark={b.sample.small} class:clip={b.clip} class:none={b.none} class:empty={b.empty}
@@ -284,9 +292,11 @@
           {/if}
           <!-- The result line, one line at any width: a short phrase, its numbers in a tip on it (user, 2026-10-17), so it never wraps and squeezes the chart above. A result (a same-bag delta, a group's
                highest) is in the standout ink; a same-bag delta number keeps its green or red (T4). -->
+          <div class="spot-lines" class:reserve={p.bands.length > 1}>
           {#if r || evidence(p)}<span class="hl-line evidence" class:result={!!r?.result}>{#if r}{#if r.delta}<TextTip value label="{r.delta} {r.label}" tip={r.tip}>{#snippet children()}<span class={inkOf(r.delta!)}>{r.delta}</span>{' '}{r.label}{/snippet}</TextTip>{:else}<TextTip value label={r.label} tip={r.tip} />{/if}{:else}{evidence(p)}{/if}</span>{/if}
           {#if thin(p)}<span class="hl-line thin">{thin(p)}</span>{/if}
           {#if usually(p)}<span class="hl-line usually">{usually(p)}</span>{/if}
+          </div>
           {/if}
           <TileCaption href="#{id}" label={[c.name, c.key === 'grind' && grinderName, c.groups && GROUP_LABEL[page.data.group as BrewGroup]].filter(Boolean).join(' · ')} />
           {#if !none}<span id="{id}-full" hidden>{tipText(full)}</span>{/if}
@@ -420,6 +430,34 @@
   .usually,
   .thin {
     font-size: 0.75rem;
+    line-height: 1.3;
+  }
+  /* The lines under the chart reserve their most lines at the card's tight level, so a card with fewer lines
+     doesn't hand its chart the spare height and the plots in a row stay level (#271). Heights: evidence 0.8rem,
+     thin/usually 0.75rem, all at 1.3 line height, 0.2rem between. */
+  .spot-lines {
+    --e: calc(1.3 * 0.8rem);
+    --t: calc(1.3 * 0.75rem);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.2rem;
+    max-width: 100%;
+  }
+  .spot-lines.reserve {
+    min-height: calc(2 * var(--e) + 2 * var(--t) + 0.4rem);
+  }
+  .spot-card:global([data-tight='1']) .spot-lines.reserve {
+    min-height: calc(var(--e) + 2 * var(--t) + 0.4rem);
+  }
+  .spot-card:global([data-tight='2']) .spot-lines.reserve {
+    min-height: calc(var(--e) + var(--t) + 0.2rem);
+  }
+  .spot-card:global([data-tight='3']) .spot-lines.reserve {
+    min-height: var(--e);
+  }
+  .spot-card:global([data-tight='4']) .spot-lines.reserve {
+    min-height: 0;
   }
   .thin {
     white-space: nowrap;
@@ -446,6 +484,7 @@
     flex: 1 1 0;
     width: 100%;
     max-width: 16rem;
+    container-type: inline-size; /* the axis tokens' cqi reads this chart's width, not the grid's */
     display: flex;
     flex-direction: column;
     margin-top: var(--space-1);
@@ -539,8 +578,8 @@
     justify-content: space-between;
     gap: var(--space-2);
     margin-top: 6px;
-    font-size: 0.65rem;
-    line-height: 1.1;
+    font-size: var(--axis-font);
+    line-height: var(--axis-lh);
     color: var(--color-text-muted);
   }
   .ends span {

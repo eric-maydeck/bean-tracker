@@ -91,7 +91,7 @@
     <div class="y-labels" aria-hidden="true">
       {#each [100, 75, 50, 25, 0] as v (v)}<span style:top="{100 - v}%">{v}%</span>{/each}
     </div>
-    <div class="plot">
+    <div class="plot" data-plot>
       {#each m.x as _, i (i)}
         <div class="col"><div class="stack">
           {#each m.lines as l, k (k)}
@@ -203,7 +203,11 @@
   .x-labels {
     grid-column: 2;
     display: flex;
+    align-items: flex-start;
     margin-top: 0.3rem;
+    font-size: var(--axis-font);
+    line-height: var(--axis-lh);
+    min-height: var(--axis-label-h); /* the 2-line band every chart reserves; month labels stay one line */
   }
   .x-labels span {
     flex: 1 1 0;
