@@ -9974,7 +9974,7 @@ export const STATES: State[] = [
       await expect(page.locator('.spot-picker').getByLabel('Process')).toHaveCount(0);
       await expect(page.getByRole('button', { name: 'Reset picker' })).toHaveCount(0);
     } },
-  // Gate P4: Brews until dialed in by roast level and by process, beside each other from 900px; whole group names.
+  // Gate P4: Brews until dialed in by roast level and by process, beside each other from 900px; long group names end in "…", the full name in the tip.
   { name: 'insights-brewing-settle', path: () => u('/stats?tab=brewing&range=all#brewing-settle-roast'),
     act: async (page) => {
       const cards = page.locator('[data-section^="brewing-settle-"]');
@@ -9991,6 +9991,20 @@ export const STATES: State[] = [
       await expect(tip).toBeVisible();
       await expect(tip).toContainText('Median settle brew');
       await expectTipInView(page, tip);
+      // A small group's tip ends in the shared caution block: step the bars of the first card that has one.
+      const withSmall = page.locator('[data-section^="brewing-settle-"]:has(canvas[data-small-samples]:not([data-small-samples="0"]))').first();
+      if (await withSmall.count()) {
+        const cv = withSmall.locator('canvas');
+        const bars = Number(await cv.getAttribute('data-bars'));
+        await page.keyboard.press('Escape');
+        await cv.focus();
+        let caution = false;
+        for (let i = 0; i < bars && !caution; i++) {
+          await page.keyboard.press('ArrowRight');
+          caution = await tip.evaluate((el) => !!el.querySelector('.tip-block.caution'));
+        }
+        expect(caution, 'a small-sample bar shows the caution in its tip').toBe(true);
+      }
       await page.keyboard.press('Escape');
       await expect(tip).toHaveCount(0);
     } },
