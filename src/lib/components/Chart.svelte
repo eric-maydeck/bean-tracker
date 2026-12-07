@@ -275,7 +275,8 @@
     const soft = (c: string) => `${c}b3`;
     const lineColor = themeColor(tokAt(0)); // brown up to 3 series, else the palette's first slot
     const lineInk = themeColor(`${tokAt(0)}-ink`); // strokes and outlines: pastel fills fail 3:1 alone
-    const bgColors = paletteColors(labels.length);
+    // Categories are one series (the settle bars): the lone-highlight brown, not a palette color per bar (ui-rules 42).
+    const bgColors = kind === 'categories' ? labels.map(() => themeColor('--chart-color-1')) : paletteColors(labels.length);
     const vbar = type === 'bar' && up && kind !== 'categories'; // upright bars in one hue (a distribution); Categories and rows take the palette
     const catUp = type === 'bar' && up && kind === 'categories'; // upright Categories: value above each bar, no value axis
     const rowsBars = type === 'bar' && !up;
