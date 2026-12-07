@@ -144,10 +144,10 @@ describe('conventions', () => {
       'insightGenerators.ts:bagMaps': 'WeakMap keyed by the facts array',
       'testFixtures.ts:id': 'fixture counter',
       'passwordRules.ts:factory': 'lazy-loaded password dictionaries',
-      'loginRateLimit.ts:attempts': 'login rate limit, per IP and username',
-      'loginRateLimit.ts:globalFailures': 'login rate limit, site-wide',
-      'loginRateLimit.ts:globalWindowStart': 'login rate limit, site-wide',
-      'loginRateLimit.ts:inFlight': 'login rate limit, site-wide'
+      'loginRateLimit.ts:attempts': 'login rate limit, per IP and account',
+      'loginRateLimit.ts:inFlight': 'password-check slots, site-wide',
+      'loginRateLimit.ts:waiting': 'password-check queue, site-wide',
+      'loginRateLimit.ts:pendingByIp': 'password checks running or queued, per IP'
     };
     const hits = walk('src/lib/server', (f) => f.endsWith('.ts') && !f.endsWith('.test.ts')).flatMap((f) => {
       const lines = readFileSync(f, 'utf8').split('\n');
