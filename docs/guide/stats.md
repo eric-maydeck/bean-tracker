@@ -44,11 +44,15 @@ When you brew two or more types (pour-over, espresso, soup and so on), **Filters
 
 ## Brew groups
 
-**Rating figures** on the Leaderboards need 10 rated brews before a group counts. On the coffee-level boards (Coffees, Roasters, Origins, Process, Roast, Varieties, Producers, Caffeine), a coffee you rated as a whole in Bean Conqueror but never per brew still counts: it scores once at that rating, as one bag and one rated brew, and the board says "Includes coffees rated as a whole, not per brew." A coffee with any rated brew is scored by its brews only, and gear boards never use the whole-coffee rating.
-
 **Filters** also splits your brewers by what they are: **Machine** (espresso and batch brewers), **Soup brewer** and **Basket** (the baskets you tick on espresso shots), each with a matching Leaderboards board. A board or filter shows only when you have brews for it, and a machine or soup brewer no longer counts on the Dripper board. A link to a machine, soup brewer or basket from a Gear card opens Stats filtered to it, and Gear usage over time shows every brewer by default (**Brewer**) and can switch to **Machine** once you have two or more machines.
 
 When your brews include more than one of filter, espresso and soup, the figures about the recipe (dose, ratio, brew time, temperature, grind) are shown for one group at a time, so a 1:2 shot isn't compared with a 1:16 pour-over. Pick the group with the **Brew group** switch; it sits on each Brewing variable chart, on the temperature, ratio, dose and grind cards on Sweet spots, and on Records' brew extremes, and one click changes all of them (the choice is `group=` in the address bar). With no choice it opens on the group you brew most. Espresso and soup ranges follow your own shots rather than fixed steps, and the **Dose** filter offers the chosen group's ranges. Overview lists each group's average dose, brew time and temperature on its own line. Grind drift stays pooled across groups.
+
+## Few rated brews
+
+Some rating figures need **10 rated brews** in the view (under your Ratings setting) and are left out below that: the Avg rating tile, Records' top brews, the rating milestones, and the Rating view on Habits and Consumption. The Rated tile stays while you have any rated brew under **All ratings**, and Habits and Consumption keep their Ratings menu when All ratings has enough. Leaderboard boards keep their own minimums.
+
+On the coffee-level boards (Coffees, Roasters, Origins, Process, Roast, Varieties, Producers, Caffeine), a coffee you rated as a whole in Bean Conqueror but never per brew still counts: it scores once at that rating, as one bag and one rated brew, and the board says "Includes coffees rated as a whole, not per brew." A coffee with any rated brew, on any date, is scored by its brews only, and gear boards never use the whole-coffee rating.
 
 ## Recaps
 

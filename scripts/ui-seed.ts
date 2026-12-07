@@ -211,6 +211,13 @@ for (let k = 0; k < 6; k++) {
   db.prepare(`UPDATE beanconqueror_beans SET coffee_id = ? WHERE id = ?`).run(c.id, 'bean-rw');
   for (const d of [70, 69]) timed.run(atLocal(d, 8, 20), 'bean-rw', 'm1', 7.5, null, now);
 }
+// Rated only before the 2026-06-01 Current-ratings cutoff (insights-overview-rated-before-calibration): Calibrated counts none of them, All of them (enough for Habits' Rating).
+{
+  const c = coffee({ roaster: 'Early Co', coffee_name: 'Early Rated Peru', origin: 'Peru', status: 'archive', roast_date: '2026-04-25' });
+  bean.run('bean-early', 'Early Rated Peru', 'Early Co', '2026-04-25', 250, 20, 0, '2026-05-01T00:00:00.000Z', now);
+  db.prepare(`UPDATE beanconqueror_beans SET coffee_id = ? WHERE id = ?`).run(c.id, 'bean-early');
+  for (let d = 10; d < 30; d++) timed.run(`2026-05-${d}T08:00:00.000Z`, 'bean-early', 'm1', 7, null, now);
+}
 // Brewing lab: 8 archived bags × 32 rated brews, one a day from 132 − 10k days ago (all after the
 // 2026-06-01 Current-ratings cutoff, spread over 3+ months for the eras charts), every lab variable
 // varied so each chart has solid bands (≥ 3 paired bags, ≥ 30 brews) and pale ones (95+ °C, ZP6, brew #1–9).

@@ -8013,6 +8013,28 @@ export const STATES: State[] = [
       await page.goto(u(`/stats?tab=habits&range=${DAY(-1)}..${DAY(0)}&measure=rating`));
       await expect(page.getByRole('group', { name: 'Measure' }).getByRole('button', { name: 'Brews' })).toBeVisible();
       await expect(page.getByRole('group', { name: 'Measure' }).getByRole('button', { name: 'Rating' })).toHaveCount(0);
+      // No rated brew under All either: no rating control at all (no greyed shell).
+      await expect(page.getByRole('button', { name: /^Ratings and brews/ })).toHaveCount(0);
+      await expect(page.getByText('Applies when the Measure is Rating')).toHaveCount(0);
+    }
+  },
+  {
+    // Rated brews exist only before the calibration date (#188): Overview keeps the Rated tile and the switch, Avg rating stays gated;
+    // Habits has no Rating yet (under Calibrated) but its ratings menu is live, and All brings it back.
+    name: 'insights-overview-rated-before-calibration', viewports: 'two',
+    path: () => u('/stats?range=2026-05-01..2026-05-31'),
+    act: async (page) => {
+      await expect(page.locator('#overview-rated')).toBeVisible();
+      await expect(page.locator('#overview-avg-rating')).toHaveCount(0);
+      await expect(page.getByRole('group', { name: 'Ratings' })).toBeVisible();
+      await expectStatRowsFull(page);
+      await page.goto(u('/stats?tab=habits&range=2026-05-01..2026-05-31'));
+      const measure = page.getByRole('group', { name: 'Measure' });
+      await expect(measure.getByRole('button', { name: 'Rating' })).toHaveCount(0);
+      const menu = page.getByRole('button', { name: /^Ratings and brews/ });
+      await expect(menu).not.toHaveAttribute('aria-disabled', 'true');
+      await page.goto(u('/stats?tab=habits&range=2026-05-01..2026-05-31&ratings=all'));
+      await expect(measure.getByRole('button', { name: 'Rating' })).toBeVisible();
     }
   },
   {
@@ -8293,7 +8315,7 @@ export const STATES: State[] = [
       await expect(coffees).toContainText('Whole Rated Ethiopia Guji');
       await expectSampleChips(page); // the long-roaster row's sub line ellipsizes, its chip stays whole
       await expect(coffees.getByText('Includes coffees rated as a whole, not per brew.')).toBeVisible();
-      await expect(page.locator('[data-board="dripper"]').getByText('rated as a whole')).toHaveCount(0);
+      await expect(page.locator('[data-board="dripper"] .bean-note:not(.ghost), [data-board="dripper"] .who-line:has-text("rated as a whole")')).toHaveCount(0);
     } },
   { name: 'insights-sample-note', path: () => u('/stats?tab=leaderboards&avg=raw'),
     act: async (page) => {
@@ -9053,7 +9075,7 @@ export const STATES: State[] = [
       await card.getByRole('button', { name: /^Show all/ }).click();
       await expect(page).toHaveURL(/open=dripper/);
       await expect.poll(lines).toBe('6'); // the machines left the Dripper board for their own
-      await expect(card.locator('.chart-note:not(.small-note)')).toContainText('all 6');
+      await expect(card.locator('.chart-note:not(.small-note):not(.bean-note)')).toContainText('all 6');
       expect(await heights()).toEqual(list);
       // Every line with a gap is dashed across it, the last two included (Chart.js's own segment styles, per line).
       const dashed = ((await card.locator('canvas').getAttribute('data-dashed-segments')) ?? '').split(',').map(Number);

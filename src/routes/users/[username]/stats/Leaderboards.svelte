@@ -86,10 +86,11 @@
   // `whole`: the board's money format (ui-rules 46: one per list).
   const fmt = (v: number, whole?: boolean) => boardValue(v, rank, perPerson, whole);
   type Row = Rows[Board][number];
-  const detail = (r: Row, costWhole?: boolean) =>
+  const detail = (r: Row, costWhole?: boolean, b?: Board) =>
     [
       r.sub,
-      ...(avg?.startsWith('best') && rank === 'rating' && r.atBest
+      ...(b === 'coffees' && r.beanRated ? ['rated as a whole'] // one bean rating, no brews to count
+        : avg?.startsWith('best') && rank === 'rating' && r.atBest
         ? [`${plural(r.atBest, 'brew')} at ${r.best?.toFixed(1)}`, plural(r.bags, 'bag')]
         : rank === 'ppg' && r.cost !== undefined
           ? [plural(r.bags, 'bag'), usd(r.cost, costWhole), formatGrams(r.grams!)]
@@ -189,6 +190,7 @@
     const band = BANDS.find((x) => x.includes(b))!;
     return band.map(smallText).reduce((a, t) => (t.length > a.length ? t : a), '');
   };
+  const bandBean = (b: Board) => BANDS.find((x) => x.includes(b))!.some((x) => boards[x].some((r) => r.beanRated));
   const emptyLine = useEmptyLine();
 </script>
 
@@ -272,6 +274,7 @@
   {@const whole = (rank === 'spend' || rank === 'ppg') && wholeUsd(rows.map((r) => r.value))}
   {@const costWhole = rank === 'ppg' && wholeUsd(rows.map((r) => r.cost))}
   {@const fixed = b === 'caffeine'}
+  {@const ownBean = rows.some((r) => r.beanRated)}
   {@const isLow = low.includes(b) && !fixed}
   {@const bv = boardView(rows, series?.[b], { board: b, low, open, views, rank })}
   {@const ordered = bv.ordered}
@@ -347,7 +350,7 @@
                 {#snippet who()}{#if b === 'coffees'}<CoffeeName name={r.label} />{:else}{r.label}{/if}{/snippet}
                 {#if r.href && linkable(page.data.visible, r.href)}<a href={link(r.href)}>{@render who()}</a>{:else}<span class="name">{@render who()}</span>{/if}
 
-                <span class="who-line"><small use:truncTip>{detail(r, costWhole)}</small>{#if r.sample?.small}<SampleNote s={r.sample} />{/if}</span>
+                <span class="who-line"><small use:truncTip>{detail(r, costWhole, b)}</small>{#if r.sample?.small}<SampleNote s={r.sample} />{/if}</span>
                 <!-- Under rank=like the value already is this gap. -->
                 {#if r.like && rank !== 'like'}<LikeLine like={r.like} />{/if}
               </span>
@@ -368,7 +371,8 @@
       <p class="chart-note small-note"><span class="twin" aria-hidden="true">{bandNote(b)}</span>
         {#if small[b]}<span class="real">{smallLine(b).lead}<button class="link-like" onclick={() => choose({ avg: showingAll(b) ? undefined : rank === 'like' ? 'raw' : SHOW_ALL_AVG })}>{smallLine(b).show}</button></span>{/if}</p>
     {/if}
-    {#if rows.some((r) => r.beanRated)}<p class="chart-note">Includes coffees rated as a whole, not per brew.</p>{/if}
+    <!-- Cards beside one that shows the note reserve its line (hidden; none when the band stacks; not on Caffeinated vs. decaf, which has its own row), so none has an empty strip. -->
+    {#if ownBean || (bandBean(b) && !fixed)}<p class="chart-note bean-note" class:ghost={!ownBean} aria-hidden={!ownBean || undefined}>Includes coffees rated as a whole, not per brew.</p>{/if}
     <!-- The footer exists only for a Show all button. A band with one reserves that space in its other cards (.has-foot,
          CSS), so cards are level by their own content, not by stretching: a card that opens can't resize the others. -->
     {#if ordered.length > size && !unranked(b)}
@@ -705,6 +709,14 @@
   }
   .small-note > * {
     grid-area: 1 / 1;
+  }
+  .bean-note.ghost {
+    visibility: hidden;
+  }
+  @media (max-width: 640px) {
+    .bean-note.ghost {
+      display: none;
+    }
   }
   .small-note .twin {
     visibility: hidden;

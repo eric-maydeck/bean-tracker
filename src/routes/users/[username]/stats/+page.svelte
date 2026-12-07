@@ -342,7 +342,7 @@
       : new Date(`${d}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
   const outDate = (n: number) => aheadDay(new Date(Date.parse(`${data.today}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10));
   // Rating tiles are left out (the row refills) until the period has something to show: any rated brew for Rated, 10 for Avg rating.
-  const lean = (ts: Tile[]) => ts.filter((t) => !(data.hideCosts && t.money) && !(t.key === 'avgRating' && data.tiles.avgRating === null) && !(t.key === 'rated' && !data.tiles.rated));
+  const lean = (ts: Tile[]) => ts.filter((t) => !(data.hideCosts && t.money) && !(t.key === 'avgRating' && data.tiles.avgRating === null) && !(t.key === 'rated' && !data.tiles.rated && !data.ratedAll));
   const TOTALS: Tile[] = [
     { key: 'brews', split: true, label: 'Brews', fmt: count, up: 'good' },
     { key: 'roasters', label: 'Roasters', fmt: count },
@@ -524,7 +524,11 @@
     consumption: 'Applies when the Measure is Rating', habits: 'Applies when the Measure is Rating',
     leaderboards: 'Applies when ranking by Rating or vs like coffees'
   };
-  let menuOff = $derived(ratingsMenu ? undefined : MENU_OFF[s.tab]);
+  // Habits and Consumption: no Rating view here, but enough rated brews under All: the menu is live (All brings Rating back);
+  // none under All either: no rating control at all.
+  const ratingView = $derived(s.tab === 'habits' || s.tab === 'consumption');
+  let menuLive = $derived(ratingsMenu || (ratingView && !data.ratingOn && data.ratingAll));
+  let menuOff = $derived(menuLive ? undefined : ratingView && !data.ratingOn ? undefined : MENU_OFF[s.tab]);
   // The tab's own controls row: Leaderboards, Habits, Consumption, Milestones and Sweet spots.
   let tabBarOn = $derived(
     !!(data.boards || (s.tab === 'habits' && data.habits) || (s.tab === 'consumption' && data.consumptionTab) || (s.tab === 'milestones' && data.milestones) ||
@@ -542,7 +546,7 @@
   const barCells = (cols: 2 | 3) => packSpans([
     ['period', 1], ...(isCustom(s.range) ? [['range-dates', 4 - cols]] : []),
     ...(noCompare ? [] : [['compare', 1], ...(isCustom(s.compare) ? [['compare-dates', 4 - cols]] : [])]),
-    ...(ratingsMenu || menuOff ? [['menu', cols - 1]] : []), ['filters', 1], ...(peopleOn ? [['people', 2]] : [])
+    ...(menuLive || menuOff ? [['menu', cols - 1]] : []), ['filters', 1], ...(peopleOn ? [['people', 2]] : [])
   ] as [string, number][], cols);
   let span2 = $derived(barCells(2));
   let span3 = $derived(barCells(3));
@@ -682,7 +686,7 @@
   {/if}
   {/if}
   <!-- Ratings and Brews, one menu for the tabs where they change most of the page (ui-rules 26/30), in the modes where they apply. -->
-  {#if ratingsMenu || menuOff}
+  {#if menuLive || menuOff}
     <div style={cell('menu')}><RatingsSwitch menu off={menuOff} ratings={s.ratings} dial={s.dial} ratingsHelp={RATINGS_HELP} {choose} /></div>
   {/if}
   <div class="form-field group-field filters-field" style={cell('filters')}>

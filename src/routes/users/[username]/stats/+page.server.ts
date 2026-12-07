@@ -185,6 +185,9 @@ export const load: PageServerLoad = ({ url, locals, params }) => {
   // Habits' Rating measure and Consumption's Rating trend need 10 counted rated brews; below that the view isn't offered
   // and a link to it shows the Brews / Unit view.
   const ratingOn = enoughRated(ratedIn(scored, period, s.ratings).length);
+  // Under All there are enough: the Ratings menu stays (switching to All brings Rating back). Overview keeps its Rated tile (and the switch) while any exist.
+  const ratingAll = enoughRated(rated(scored, 'all'));
+  const ratedAll = rated(scored, 'all');
   if (!ratingOn) { if (s.measure === 'rating') s.measure = 'brews'; if (s.trend === 'rating') delete s.trend; }
   const onHandData = s.tab === 'onhand' ? onHandTab(whole, bags, { period, size, dataStart, today, filters: pageFilters({ ...coffees, caffeine }, everyBag) }) : null;
   if (onHandData && hideCosts) for (const k of ['tiedUp', 'avgBagCost']) delete (onHandData.tiles as Record<string, unknown>)[k];
@@ -195,6 +198,8 @@ export const load: PageServerLoad = ({ url, locals, params }) => {
     hideCosts,
     explicit,
     ratingOn,
+    ratingAll,
+    ratedAll,
     defaultCaffeine,
     // What applied on this tab, and the pickers' values (from the unfiltered data, every tab).
     brewFilters: bf,
