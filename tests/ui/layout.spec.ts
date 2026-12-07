@@ -256,7 +256,7 @@ async function expectNoEllipsis(page: Page) {
 
 // T4 (ui-rules 29): a signed vs-usual delta shown as text is green from +0.05, red from −0.05, ink between
 // (thin rows too; neutral is never green or red). Checks every board delta, polarity bar value and tagged delta (.delta-text) on the page.
-// Small-sample chips: one line, inside their row and the viewport, and the sub line they sit beside is never cut off.
+// Small-sample chips: one line, inside their row and the viewport, and the sub line they sit beside ellipsizes rather than being cut off.
 async function expectSampleChips(page: Page) {
   const bad = await page.evaluate(() => {
     const out: string[] = [];
@@ -265,7 +265,7 @@ async function expectSampleChips(page: Page) {
       if (c.height > 1.8 * parseFloat(getComputedStyle(chip).fontSize)) out.push('chip wraps');
       if (c.right > row.right + 1 || c.right > innerWidth) out.push('chip overflows its row');
       const sub = chip.closest('.who-line')?.querySelector('small');
-      if (sub && sub.scrollWidth > sub.clientWidth + 1) out.push(`sub line cut off: ${sub.textContent}`);
+      if (sub && sub.scrollWidth > sub.clientWidth + 1 && getComputedStyle(sub).textOverflow !== 'ellipsis') out.push(`sub line cut off: ${sub.textContent}`); // ellipsis + tip (truncTip) is the design
     }
     return out;
   });
@@ -8289,7 +8289,9 @@ export const STATES: State[] = [
   { name: 'insights-board-bean-rated', path: () => u('/stats?tab=leaderboards&range=all&avg=raw'),
     act: async (page) => {
       const coffees = page.locator('[data-board="coffees"]');
+      await coffees.getByRole('button', { name: /^Show all/ }).click();
       await expect(coffees).toContainText('Whole Rated Ethiopia Guji');
+      await expectSampleChips(page); // the long-roaster row's sub line ellipsizes, its chip stays whole
       await expect(coffees.getByText('Includes coffees rated as a whole, not per brew.')).toBeVisible();
       await expect(page.locator('[data-board="dripper"]').getByText('rated as a whole')).toHaveCount(0);
     } },

@@ -1466,6 +1466,15 @@
     gap: 0.4em;
     min-width: 0;
   }
+  :global(.board-row .who .who-line small) {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  :global(.board-row .who .who-line > :not(small)) {
+    flex: none;
+  }
   :global(.board-row .val) {
     font-weight: 600;
     font-variant-numeric: tabular-nums;

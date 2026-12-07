@@ -1,4 +1,5 @@
 <script lang="ts" module>
+  import { truncTip } from '#lib/components/labelTip.ts';
   import { sortDirLabel, sortDirTip } from '#lib/sortDirLabels.ts';
   import { LIKE_BOARDS, type Board, type Rank } from '#lib/insightsUrl.ts';
   import type { PageData } from './$types';
@@ -308,7 +309,6 @@
       {@const c = coverage[b]}
       <p class="like-note">{#if b === 'varieties'}{rank === 'spend' || rank === 'ppg' ? 'A bag counts' : 'A brew counts'} toward each of its coffee's varieties.{' '}{/if}{c.with} of {c.of} bags{rank === 'spend' || rank === 'ppg' ? ' bought' : ''} have a {b === 'varieties' ? 'variety' : 'producer'}.</p>
     {/if}
-    {#if rows.some((r) => r.beanRated)}<p class="like-note">Includes coffees rated as a whole, not per brew.</p>{/if}
     <div class="board-body" class:time={view === 'time'}>
       {#if b === 'origins' && rows.length}<div class="board-map"><WorldMap rows={rows.map((r) => ({ ...r, href: r.href && linkable(page.data.visible, r.href) ? link(r.href) : undefined }))} {rank} valueText={(v) => fmt(v, whole)} valueLabel={RANK_LABEL[rank]} /></div>{/if}
       {#if unranked(b)}
@@ -347,7 +347,7 @@
                 {#snippet who()}{#if b === 'coffees'}<CoffeeName name={r.label} />{:else}{r.label}{/if}{/snippet}
                 {#if r.href && linkable(page.data.visible, r.href)}<a href={link(r.href)}>{@render who()}</a>{:else}<span class="name">{@render who()}</span>{/if}
 
-                <span class="who-line"><small>{detail(r, costWhole)}</small>{#if r.sample?.small}<SampleNote s={r.sample} />{/if}</span>
+                <span class="who-line"><small use:truncTip>{detail(r, costWhole)}</small>{#if r.sample?.small}<SampleNote s={r.sample} />{/if}</span>
                 <!-- Under rank=like the value already is this gap. -->
                 {#if r.like && rank !== 'like'}<LikeLine like={r.like} />{/if}
               </span>
@@ -368,6 +368,7 @@
       <p class="chart-note small-note"><span class="twin" aria-hidden="true">{bandNote(b)}</span>
         {#if small[b]}<span class="real">{smallLine(b).lead}<button class="link-like" onclick={() => choose({ avg: showingAll(b) ? undefined : rank === 'like' ? 'raw' : SHOW_ALL_AVG })}>{smallLine(b).show}</button></span>{/if}</p>
     {/if}
+    {#if rows.some((r) => r.beanRated)}<p class="chart-note">Includes coffees rated as a whole, not per brew.</p>{/if}
     <!-- The footer exists only for a Show all button. A band with one reserves that space in its other cards (.has-foot,
          CSS), so cards are level by their own content, not by stretching: a card that opens can't resize the others. -->
     {#if ordered.length > size && !unranked(b)}

@@ -165,9 +165,9 @@ bean.run('bean-decaf-linked', 'Swiss Water Decaf Colombia Huila', 'Onyx', daysAg
 db.prepare(`UPDATE beanconqueror_beans SET coffee_id = ? WHERE id = 'bean-decaf-linked'`).run(decaf.id);
 brew.run(isoDaysAgo(3), 'bean-decaf-linked', 8, 2, now);
 // Invented bags rated as a whole (a bean rating, no rated brew): the boards' "rated as a whole" fallback.
-for (const [i, [name, rating]] of [['Whole Rated Ethiopia Guji', 8.5], ['Whole Rated Kenya Nyeri', 7]].entries()) {
-  const c = coffee({ roaster: 'Whole Co', coffee_name: name as string, origin: i ? 'Kenya' : 'Ethiopia', status: 'open', roast_date: daysAgo(9) });
-  bean.run(`bean-whole-${i}`, name, 'Whole Co', daysAgo(9), 250, 20, 0, isoDaysAgo(8), now);
+for (const [i, [name, rating, roaster]] of [['Whole Rated Ethiopia Guji', 5.5, 'Whole Co'], ['Whole Rated Kenya Nyeri', 5, 'The Whole Bean Roasting Collective Co.']].entries()) {
+  const c = coffee({ roaster: roaster as string, coffee_name: name as string, origin: i ? 'Kenya' : 'Ethiopia', status: 'open', roast_date: daysAgo(9) });
+  bean.run(`bean-whole-${i}`, name, roaster, daysAgo(9), 250, 20, 0, isoDaysAgo(8), now);
   db.prepare(`UPDATE beanconqueror_beans SET coffee_id = ?, rating = ? WHERE id = ?`).run(c.id, rating, `bean-whole-${i}`);
   brew.run(isoDaysAgo(2 + i), `bean-whole-${i}`, null, 7, now);
 }
