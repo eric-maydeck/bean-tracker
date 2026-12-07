@@ -10058,6 +10058,8 @@ export const STATES: State[] = [
         }
         return [...by.values()];
       });
+      // Levelling steps only the card holding the row's tallest lines, so desktop cards that fit keep all their lines.
+      if (page.viewportSize()!.width >= 1280) await expect(page.locator('.spot-card[data-tight="4"]')).toHaveCount(0);
       for (const bottoms of rows) expect(Math.max(...bottoms) - Math.min(...bottoms), `plot bottoms in a row: ${bottoms}`).toBeLessThanOrEqual(1);
     } },
   { name: 'gear-usage-toggle-axis', viewports: 'two', path: () => u('/stats?tab=gear&gearView=lines'),

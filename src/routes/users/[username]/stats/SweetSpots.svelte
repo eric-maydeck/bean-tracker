@@ -190,23 +190,26 @@
       const rows = Map.groupBy(cards, (c) => c.offsetTop);
       const lv = new Map(cards.map((c) => [c, 0]));
       for (const c of cards) delete c.dataset.tight;
+      const nat = new Map<HTMLElement, number>(); // each card's own line block height at its current level
       for (let pass = 0; pass < 16; pass++) {
         for (const cs of rows.values()) {
           const noends = cs.some((c) => lv.get(c)! >= 3);
           const lines = cs.map((c) => c.querySelector<HTMLElement>('.spot-lines.reserve'));
           for (const c of cs) c.toggleAttribute('data-noends', noends);
           for (const l of lines) l?.parentElement!.style.removeProperty('--lines-h'); // natural heights first
-          const h = Math.max(0, ...lines.map((l) => l?.getBoundingClientRect().height ?? 0));
+          cs.forEach((c, k) => nat.set(c, lines[k]?.getBoundingClientRect().height ?? 0));
+          const h = Math.max(...cs.map((c) => nat.get(c)!));
           for (const l of lines) if (l && h) l.parentElement!.style.setProperty('--lines-h', `${h}px`);
         }
         let stepped = false;
         for (const cs of rows.values()) {
-          for (const c of cs) {
-            if (c.scrollHeight <= c.clientHeight + 1) continue;
-            // Out of levels with the row's reserve on it: the whole row goes to 4, which reserves nothing (levels the plots).
-            const row4 = lv.get(c) === 4;
-            for (const d of row4 ? cs.filter((x) => lv.get(x)! < 4) : [c]) (lv.set(d, row4 ? 4 : lv.get(d)! + 1), (d.dataset.tight = `${lv.get(d)}`), (stepped = true));
-          }
+          const over = cs.filter((c) => c.scrollHeight > c.clientHeight + 1);
+          if (!over.length) continue;
+          // Out of levels with the row's reserve on it: the whole row goes to 4, which reserves nothing (levels the plots).
+          const row4 = over.some((c) => lv.get(c) === 4);
+          // Else only the overflowing card(s) holding the row's tallest line block step: the rest may fit once it tightens.
+          const top = Math.max(...over.map((c) => nat.get(c)!));
+          for (const d of row4 ? cs.filter((x) => lv.get(x)! < 4) : over.filter((c) => nat.get(c) === top)) (lv.set(d, row4 ? 4 : lv.get(d)! + 1), (d.dataset.tight = `${lv.get(d)}`), (stepped = true));
         }
         if (!stepped) break;
       }
@@ -442,6 +445,7 @@
   .usually,
   .thin {
     font-size: 0.75rem;
+    line-height: 1.3;
   }
   /* The lines under the chart reserve the row's tallest block (--lines-h, set by tighten()), so a card with fewer lines
      doesn't hand its chart the spare height and the plots in a row stay level (#271). */
