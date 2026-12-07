@@ -31,6 +31,7 @@ export interface BoardRow {
   grams?: number;
   move?: number | 'new';
   lowMove?: number | 'new'; // the same under Lowest first (ascending positions, lowFirst's rows)
+  beanRated?: true; // rating ranks: the row includes a coffee scored by its bean rating ("Includes coffees rated as a whole")
   regions?: { label: string; value: number }[]; // origins: the country's top regions (map tip), best first, at most 3
 }
 
@@ -129,6 +130,16 @@ function decorate(r: BoardRow, board: Board, rank: Rank, bags: readonly BagFact[
   return column ? { ...r, href: listHref(column, board === 'roast' ? roastLevelLabels(r.key) : [r.key], statusFor(rank)) } : r;
 }
 
+// Rating ranks on the coffee-level boards (the ones with a BAG_KEY): a bag brewed in the Period with no counted rated
+// brew stands in as one brew at its bean rating (1 bag, 1 rated brew, weight bagWeight(1)). Gear boards never get one.
+// ponytail: a bag whose brews were all dropped before the board (Once dialed) has no brew here, so it doesn't fall back.
+function beanBrews(board: Board, inP: readonly BrewFact[], bags: readonly BagFact[], sizes: ReadonlyMap<number, number>): BrewFact[] {
+  if (!BAG_KEY[board]) return [];
+  const brewed = new Set(inP.map((b) => b.coffeeId));
+  return bags.filter((b) => b.bagRating !== null && brewed.has(b.id) && !sizes.has(b.id))
+    .map((b) => ({ ...b, id: 0, coffeeId: b.id, rating: b.bagRating, localDate: '9999-12-31', bean: true }) as unknown as BrewFact);
+}
+
 export function leaderboard(
   brews: readonly BrewFact[], bags: readonly BagFact[], p: Period, board: Board, rank: Rank, ratings: Ratings, avg: Avg,
   like = true, // false: callers that only count rows or read keys skip the like lines
@@ -171,8 +182,8 @@ export function leaderboard(
     } else if (rank === 'rating') {
       // Every bag counts, weighted by its brews (ratedGroups); Coffees rows are single bags, shrunk by brews.
       const coffees = board === 'coffees';
-      rows = ratedGroups(fanned, key, ratings, avg, coffees).map((r) => ({
-        key: r.label, label: r.label, bags: r.bags, brews: r.brews,
+      rows = ratedGroups([...fanned, ...boardBrews(board, beanBrews(board, inP, bags, sizes))], key, ratings, avg, coffees).map((r) => ({
+        key: r.label, label: r.label, bags: r.bags, brews: r.brews, ...(r.beanRated ? { beanRated: true as const } : {}),
         ...(avg.startsWith('best') ? { value: r.value, best: r.best, atBest: r.atBest, mean: r.mean, sample: r.sample }
           : { value: r.value, sample: r.sample, ...(coffees ? (ADJUSTED_K[avg] > 0 ? { mean: r.mean } : {}) : r.se !== undefined && !ADJUSTED_K[avg] ? { se: r.se } : {}) })
       }));

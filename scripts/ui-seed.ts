@@ -164,6 +164,13 @@ for (const { id } of db.prepare(`SELECT id FROM beanconqueror_brews WHERE prepar
 bean.run('bean-decaf-linked', 'Swiss Water Decaf Colombia Huila', 'Onyx', daysAgo(5), 250, 22, 1, isoDaysAgo(4), now);
 db.prepare(`UPDATE beanconqueror_beans SET coffee_id = ? WHERE id = 'bean-decaf-linked'`).run(decaf.id);
 brew.run(isoDaysAgo(3), 'bean-decaf-linked', 8, 2, now);
+// Invented bags rated as a whole (a bean rating, no rated brew): the boards' "rated as a whole" fallback.
+for (const [i, [name, rating]] of [['Whole Rated Ethiopia Guji', 8.5], ['Whole Rated Kenya Nyeri', 7]].entries()) {
+  const c = coffee({ roaster: 'Whole Co', coffee_name: name as string, origin: i ? 'Kenya' : 'Ethiopia', status: 'open', roast_date: daysAgo(9) });
+  bean.run(`bean-whole-${i}`, name, 'Whole Co', daysAgo(9), 250, 20, 0, isoDaysAgo(8), now);
+  db.prepare(`UPDATE beanconqueror_beans SET coffee_id = ?, rating = ? WHERE id = ?`).run(c.id, rating, `bean-whole-${i}`);
+  brew.run(isoDaysAgo(2 + i), `bean-whole-${i}`, null, 7, now);
+}
 // Insights tab: 3 coffees bought twice (6 archived bags), 6 days each, two cups a day, 25-60 days ago
 // (72 brews), with planted effects: second cup +0.5, noted brews −0.15 (too early to tell), second bag of a pair higher,
 // Origami days swing ±1.5 (the wildcard, solid over the 2 drippers compared). First cups before 9 am.

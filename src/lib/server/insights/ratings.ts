@@ -8,7 +8,8 @@ export const RATINGS_SETTLED_FROM = '2026-06-01';
 // Shrinkage strength for adjusted means, in bags, per Avg mode (0 = none; the best-k* modes shrink in brews).
 export const ADJUSTED_K: Record<Avg, number> = { raw: 0, min3: 0, k2: 2, adjusted: 5, best: 0, 'best-k2': 2, 'best-k5': 5 };
 
-export type Rated = { coffeeId: number | null; rating: number | null; localDate: string; dialRating?: number | null };
+// bean: a stand-in brew for a coffee rated as a whole (leaderboards.ts beanBrews), scored once at the bean rating.
+export type Rated = { coffeeId: number | null; rating: number | null; localDate: string; dialRating?: number | null; bean?: boolean };
 
 export const countsForRating = (b: Rated, ratings: Ratings): boolean =>
   b.rating !== null && (ratings === 'all' || b.localDate >= RATINGS_SETTLED_FROM);
@@ -38,6 +39,7 @@ export interface RatedGroup {
   adjusted: number; // shrunk by the avg mode's K (= mean for the unshrunk modes)
   value: number; // what the mode ranks by
   bags: number;
+  beanRated: number; // bags in the group scored by their bean rating (no counted rated brew)
   brews: number; // the scored brews behind `mean` (after the dial-in skip); `sample.brews` counts before it
   eff: number; // effective bags (Kish: (Σw)² / Σw²): the bag count a weighted mean's spread is read against
   se?: number; // 1 SE of `mean`: the board's pooled within-group spread of bag means ÷ √Σw (none without 2+ bags in a group)
@@ -65,7 +67,7 @@ export function ratedGroups<T extends Rated>(
   let sumAll = 0; // every counted brew rating: the overall mean best-k* shrinks toward
   let nAll = 0;
   const peak = new Map<string, { best: number; atBest: number }>();
-  const perBag = new Map<string, { label: string; sum: number; n: number }>();
+  const perBag = new Map<string, { label: string; sum: number; n: number; bean: boolean }>();
   // The group's rated brews before the dial-in skip (as bagSizes): the 10-brew rule counts them (coordinator ruling
   // 2026-10-17, following the user's item A), so the skip never knocks a group under it.
   const size = new Map<string, number>();
@@ -76,7 +78,7 @@ export function ratedGroups<T extends Rated>(
     if (r !== null && r > 0 && countsForRating({ ...b, rating: r }, ratings)) size.set(label, (size.get(label) ?? 0) + 1);
     if (!countsForRating(b, ratings)) continue;
     const k = `${label}\u0000${b.coffeeId}`;
-    const p = perBag.get(k) ?? { label, sum: 0, n: 0 };
+    const p = perBag.get(k) ?? { label, sum: 0, n: 0, bean: !!b.bean };
     p.sum += b.rating!;
     p.n += 1;
     perBag.set(k, p);
@@ -89,9 +91,10 @@ export function ratedGroups<T extends Rated>(
   const points = [...perBag.values()].map((p) => ({ ...p, m: p.sum / p.n, w: bagWeight(p.n) }));
   if (!points.length) return [];
   const overall = points.reduce((s, p) => s + p.w * p.m, 0) / points.reduce((s, p) => s + p.w, 0);
-  const groups = new Map<string, { wm: number; w: number; w2: number; bags: number; brews: number; sum: number; pts: typeof points }>();
+  const groups = new Map<string, { wm: number; w: number; w2: number; bags: number; brews: number; sum: number; bean: number; pts: typeof points }>();
   for (const p of points) {
-    const g = groups.get(p.label) ?? { wm: 0, w: 0, w2: 0, bags: 0, brews: 0, sum: 0, pts: [] };
+    const g = groups.get(p.label) ?? { wm: 0, w: 0, w2: 0, bags: 0, brews: 0, sum: 0, bean: 0, pts: [] };
+    g.bean += p.bean ? 1 : 0;
     g.wm += p.w * p.m;
     g.w += p.w;
     g.w2 += p.w * p.w;
@@ -118,7 +121,7 @@ export function ratedGroups<T extends Rated>(
         : avg.startsWith('best') ? (t.atBest * t.best + K * brewMean) / (t.atBest + K)
         : adjusted;
       return {
-        label, mean, adjusted, value, bags: g.bags, brews: g.brews, eff: (g.w * g.w) / g.w2,
+        label, mean, adjusted, value, bags: g.bags, brews: g.brews, beanRated: g.bean, eff: (g.w * g.w) / g.w2,
         ...(within !== null ? { se: within / Math.sqrt(g.w) } : {}), sample: pooled(g.bags, size.get(label)!, g.brews), ...t
       };
     })

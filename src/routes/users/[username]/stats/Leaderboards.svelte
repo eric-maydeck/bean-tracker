@@ -308,6 +308,7 @@
       {@const c = coverage[b]}
       <p class="like-note">{#if b === 'varieties'}{rank === 'spend' || rank === 'ppg' ? 'A bag counts' : 'A brew counts'} toward each of its coffee's varieties.{' '}{/if}{c.with} of {c.of} bags{rank === 'spend' || rank === 'ppg' ? ' bought' : ''} have a {b === 'varieties' ? 'variety' : 'producer'}.</p>
     {/if}
+    {#if rows.some((r) => r.beanRated)}<p class="like-note">Includes coffees rated as a whole, not per brew.</p>{/if}
     <div class="board-body" class:time={view === 'time'}>
       {#if b === 'origins' && rows.length}<div class="board-map"><WorldMap rows={rows.map((r) => ({ ...r, href: r.href && linkable(page.data.visible, r.href) ? link(r.href) : undefined }))} {rank} valueText={(v) => fmt(v, whole)} valueLabel={RANK_LABEL[rank]} /></div>{/if}
       {#if unranked(b)}

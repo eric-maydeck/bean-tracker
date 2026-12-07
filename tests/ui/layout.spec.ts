@@ -8285,6 +8285,14 @@ export const STATES: State[] = [
       await expect(page.locator('[data-board="machine"]')).toContainText('Corvid Duo');
       await expect(page.locator('[data-board="basket"]')).toContainText('VST 20g');
     } },
+  // Coffees rated as a whole (a bean rating, no rated brew) rank on the coffee-level boards, with the small print; gear boards never show it.
+  { name: 'insights-board-bean-rated', path: () => u('/stats?tab=leaderboards&range=all&avg=raw'),
+    act: async (page) => {
+      const coffees = page.locator('[data-board="coffees"]');
+      await expect(coffees).toContainText('Whole Rated Ethiopia Guji');
+      await expect(coffees.getByText('Includes coffees rated as a whole, not per brew.')).toBeVisible();
+      await expect(page.locator('[data-board="dripper"]').getByText('rated as a whole')).toHaveCount(0);
+    } },
   { name: 'insights-sample-note', path: () => u('/stats?tab=leaderboards&avg=raw'),
     act: async (page) => {
       const note = page.locator('.sample-note').first();
