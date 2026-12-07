@@ -11003,7 +11003,7 @@ export const STATES: State[] = [
     act: async (page) => {
       if (page.viewportSize()!.width > 640) return;
       for (const tab of ['overview', 'leaderboards', 'records', 'habits', 'consumption', 'milestones', 'sweetspots', 'brewing', 'water', 'insights']) {
-        await page.goto(u(`/stats?tab=${tab}&range=12m&roast=Light&process=Washed`));
+        await gotoReady(page, u(`/stats?tab=${tab}&range=12m&roast=Light&process=Washed`)); // hydrated: the row levelling runs on mount
         await expect(page.locator('.insights-controls')).toBeVisible();
         const gaps: number[] = await page.evaluate(`(${BAR_GAPS})()`);
         expect(gaps.length, tab).toBeGreaterThanOrEqual(2);
