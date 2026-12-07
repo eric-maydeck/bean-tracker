@@ -1,3 +1,10 @@
+<script module lang="ts">
+  // Legend charts side by side (a legend wraps to its own line count; the note under a chart too, which moves the chart's
+  // bottom): each pulls its plot bottom up to the row's highest (bottom layout padding), so the plots end level. Keyed by
+  // canvas; a row = the same top edge. `at` is the plot bottom with no padding.
+  const legendRows = new Map<HTMLElement, { at: number; fit: () => void }>();
+</script>
+
 <script lang="ts">
   import { Chart as ChartJS, registerables, type Plugin } from 'chart.js';
   import { seriesToken } from './chartColor';
@@ -415,6 +422,22 @@
       }] : []),
         // Upright charts expose their plot bottom (CSS px) so the layout check can compare charts sharing a row; rows charts carry neither. Bar charts also count their bars and small samples (test hooks).
         { id: 'plotBottom', afterDraw: (c: ChartJS) => { if (type === 'bar') (canvasEl.dataset.bars = String(labels.length)), (canvasEl.dataset.smallSamples = String(samples?.filter((x) => x.small).length ?? 0)); if (up) (canvasEl.dataset.plot = ''), (canvasEl.dataset.plotBottom = String(c.chartArea.bottom)); else delete canvasEl.dataset.plot, delete canvasEl.dataset.plotBottom; } },
+        ...(legend || trendValues || series.length > 0 ? [<Plugin>{
+          id: 'legendBand',
+          afterDraw(c) {
+            const now = () => (c.options.layout?.padding as { bottom?: number } | undefined)?.bottom ?? 0;
+            const at = c.chartArea.bottom + now();
+            const top = Math.round(canvasEl.getBoundingClientRect().top);
+            const fit = () => {
+              let min = at;
+              for (const [el, e] of legendRows) if (el.isConnected && Math.round(el.getBoundingClientRect().top) === top) min = Math.min(min, e.at);
+              const pad = Math.round(at - min);
+              if (pad !== now()) queueMicrotask(() => c.canvas?.isConnected && ((c.options.layout = { padding: { bottom: pad } }), c.update('none')));
+            };
+            legendRows.set(canvasEl, { at, fit });
+            for (const [el, e] of legendRows) { if (!el.isConnected) legendRows.delete(el); else if (Math.round(el.getBoundingClientRect().top) === top) e.fit(); }
+          }
+        }] : []),
         // dashGaps: how many dashed segments Chart.js really drew per line (the ui tests read it), after every draw.
         ...(dashGaps ? [{ id: 'dashCount', afterDraw: (c: ChartJS) => { canvasEl.dataset.dashedSegments = c.data.datasets.map((_, i) => (c.getDatasetMeta(i).dataset as unknown as { segments?: { style?: { borderDash?: unknown } }[] } | undefined)?.segments?.filter((s) => s.style?.borderDash).length ?? 0).join(','); } }] : [])],
       options: {
@@ -542,6 +565,7 @@
       observer.disconnect();
       chart?.destroy();
       chart = undefined;
+      legendRows.delete(canvasEl);
       tipAt = null;
     };
   });
