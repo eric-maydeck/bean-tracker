@@ -215,6 +215,23 @@ export async function checkLayout(page: Page): Promise<void> {
         if (spill) { out.push(`tile text spills past its tile: "${n.textContent.trim().slice(0, 30)}" in ${describe(tile)}`); break; }
       }
     }
+    // 11. (ui-rules 57) Charts side by side have their plot bottoms (the x-axis) at one y, +-1px. A plot is
+    // any visible [data-plot]; its axis is the canvas top + data-plot-bottom, else its bottom edge. Mates are
+    // plots in different children of the nearest grid/flex ancestor, whose card tops agree (+-1px).
+    const plots = all('[data-plot]').filter((e) => !e.closest('[popover], .cell-tip'));
+    const axisY = (e: HTMLElement) => e.getBoundingClientRect().top + (e.dataset.plotBottom ? Number(e.dataset.plotBottom) : e.getBoundingClientRect().height);
+    const section = (e: Element) => e.closest<HTMLElement>('[data-section]')?.dataset.section ?? e.closest('.hl-card')?.id ?? describe(e);
+    for (const p of plots) {
+      for (let a = p.parentElement, c: Element = p; a; c = a, a = a.parentElement) {
+        const d = getComputedStyle(a).display;
+        if (d !== 'grid' && d !== 'flex' && d !== 'inline-flex' && d !== 'inline-grid') continue;
+        const top = c.getBoundingClientRect().top;
+        const mates = plots.filter((q) => q !== p && !c.contains(q) && a.contains(q) && Math.abs([...a.children].find((k) => k.contains(q))!.getBoundingClientRect().top - top) <= 1);
+        if (!mates.length) continue;
+        for (const q of mates) if (Math.abs(axisY(p) - axisY(q)) > 1 && p.compareDocumentPosition(q) & Node.DOCUMENT_POSITION_FOLLOWING) out.push(`plots not level: ${section(p)} ${Math.round(axisY(p))} vs ${section(q)} ${Math.round(axisY(q))}`);
+        break;
+      }
+    }
     return out;
   });
   expect(problems, `layout problems on ${page.url()}:\n${problems.join('\n')}`).toEqual([]);

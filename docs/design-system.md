@@ -53,6 +53,22 @@ cited file, not by copying it elsewhere.
 - Breakpoints: phone is `max-width: 640px` (narrow layout, 44px targets); `max-width: 419px` for the narrowest; `max-height: 450px` is phone landscape (one short row, captions hidden but kept as `aria-label`). `src/app.css`.
 - Test viewports: 360, 390, 480, 768, 1280 wide, phone portrait 480x909, phone landscape 1003x333 (`tests/ui/viewports.ts`).
 
+## Chart types
+
+Every `Chart.svelte` chart picks a `kind` (`src/lib/components/chartKinds.ts`); the kind sets orientation and label rules, so a new chart picks one and gets them for free.
+
+| Kind | For | Orientation | Labels |
+|---|---|---|---|
+| `categories` | Named, unordered things (device, water, process, roast) | Upright up to 7 bars (5 when the tile is under 440px wide); rows above that | Upright: 2 lines, then "…". Rows: fixed label width, "…". Full name in the tooltip. |
+| `ranking` | Top-N lists (On hand) | Always rows | Fixed label width, "…" |
+| `sequence` | Ordered steps (hours, weekdays, brew #, age buckets) | Always upright | 2 lines reserved; crowded labels are skipped, never rotated |
+| `timeline` | Dates (line charts, bars by month) | Always upright | As `sequence`, flat date labels |
+
+- Outside the kinds: `DeltaBars` (above/below-average rows, follow-up #281) and Recaps' SVG charts (`RecapViz.svelte`, single-line labels). The hand-built `StackedBars`, Insights findings bars and Sweet spots minis use the same label tokens (`--axis-font`, `--axis-lh`, `--axis-label-h`, `--row-label-w` in `app.css`, sized by the chart's container).
+- Every category axis reserves two label lines (a short label leaves the second blank); longer ones end in "…" and the tooltip has the full text. Row labels have a fixed width, never sized from the data.
+- Two Categories charts in one row flip to rows together.
+- Plot bottoms of charts side by side are level (within 1px) at every viewport; `checkLayout` enforces it (ui-rules 57).
+
 ## Rules
 
 Summarises the numbered rules in `docs/ui-rules.md`.

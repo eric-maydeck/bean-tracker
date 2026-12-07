@@ -125,7 +125,7 @@
   --space-4: 1rem;
   --space-5: 1.5rem;
   --space-6: 2rem;
-  /* chart axis labels (see design-system chart rules). Unregistered custom properties, so cqi resolves at the consuming element; with no container ancestor it falls back to the small-viewport inline size (svi) */
+  /* chart axis labels (see design-system chart rules). Unregistered custom properties, so cqi resolves at the consuming element; they resolve against the chart's container (.chart-container, .spot-chart, Insights .bars and .stacked) and fall back to the viewport only outside one */
   --axis-font: clamp(0.62rem, 0.5rem + 0.9cqi, 0.75rem);
   --axis-lh: 1.15;
   --axis-label-h: calc(2 * var(--axis-lh) * var(--axis-font));
