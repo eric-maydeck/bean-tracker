@@ -65,6 +65,7 @@ Every `Chart.svelte` chart picks a `kind` (`src/lib/components/chartKinds.ts`); 
 | `timeline` | Dates (line charts, bars by month) | Always upright | As `sequence`, flat date labels |
 
 - Outside the kinds: `DeltaBars` (above/below-average rows, follow-up #281) and Recaps' SVG charts (`RecapViz.svelte`, single-line labels). The hand-built `StackedBars`, Insights findings bars and Sweet spots minis use the same label tokens (`--axis-font`, `--axis-lh`, `--axis-label-h`, `--row-label-w` in `app.css`, sized by the chart's container).
+- Paired `categories` charts flip together (upright or rows), even when stacked on a phone: never mixed orientations in a pair.
 - Every category axis reserves two label lines (a short label leaves the second blank); longer ones end in "…" and the tooltip has the full text. Row labels have a fixed width, never sized from the data.
 - Two Categories charts in one row flip to rows together.
 - Plot bottoms of charts side by side are level (within 1px) at every viewport; `checkLayout` enforces it (ui-rules 57).
