@@ -7,36 +7,6 @@
   import FloatTip from './FloatTip.svelte';
   import TipBody, { tipText, type Tip } from './TipBody.svelte';
 
-  // Chart.js has no built-in "show the value at each bar's end" option: rows get it right of the bar, upright Categories bars
-  // above it. Off (opts.on false) for the other kinds.
-  const valueLabelsPlugin: Plugin = {
-    id: 'valueLabels',
-    afterDatasetsDraw(chart, _args, opts: { format?: (v: number) => string; on?: boolean }) {
-      if (!opts?.on) return;
-      const rowsBars = chart.options.indexAxis === 'y';
-      const { ctx } = chart;
-      const textColor = getComputedStyle(document.documentElement).getPropertyValue('--color-text').trim();
-      chart.data.datasets.forEach((dataset, datasetIndex) => {
-        const meta = chart.getDatasetMeta(datasetIndex);
-        if (meta.hidden) return;
-        meta.data.forEach((element, index) => {
-          const value = dataset.data[index];
-          if (value == null) return;
-          const { x, y } = element.tooltipPosition(true);
-          if (x == null || y == null) return;
-          ctx.save();
-          ctx.fillStyle = textColor;
-          ctx.font = `${tok.font}px ${AXIS_FAMILY}`;
-          ctx.textAlign = rowsBars ? 'left' : 'center';
-          ctx.textBaseline = rowsBars ? 'middle' : 'bottom';
-          // `format` (the chart's prop, carried on its options) when set: money as usd (ui-rules 46).
-          ctx.fillText(opts.format ? opts.format(Number(value)) : Number(value).toLocaleString('en-US'), rowsBars ? x + 6 : x, rowsBars ? y : y - 4);
-          ctx.restore();
-        });
-      });
-    }
-  };
-
   // A keyboard-stepped bar gets an outline in the text color (Chart.js's own hover tint is too faint on the pastel bars).
   const keyMarkPlugin: Plugin = {
     id: 'keyMark',
@@ -55,7 +25,7 @@
     }
   };
 
-  ChartJS.register(...registerables, valueLabelsPlugin, keyMarkPlugin);
+  ChartJS.register(...registerables, keyMarkPlugin);
 
   let {
     type,
@@ -389,7 +359,33 @@
       },
       // The amber corner fold of a small-sample bar (top left, 9px like the HTML .small-sample-mark; ui-rules 29): the
       // bar's top edge, its base for a bar below 0.
-      plugins: [...(band && type === 'line' ? [{
+      plugins: [...(rowsBars || catUp ? [<Plugin>{
+        // End-of-bar value labels (Chart.js has none): rows right of the bar, upright Categories above it. Per chart, not
+        // registered globally: a global plugin would keep the first instance's tok font for every later chart.
+        id: 'valueLabels',
+        afterDatasetsDraw(chart) {
+          const { ctx } = chart;
+          const textColor = getComputedStyle(document.documentElement).getPropertyValue('--color-text').trim();
+          chart.data.datasets.forEach((dataset, datasetIndex) => {
+            const meta = chart.getDatasetMeta(datasetIndex);
+            if (meta.hidden) return;
+            meta.data.forEach((element, index) => {
+              const value = dataset.data[index];
+              if (value == null) return;
+              const { x, y } = element.tooltipPosition(true);
+              if (x == null || y == null) return;
+              ctx.save();
+              ctx.fillStyle = textColor;
+              ctx.font = `${tok.font}px ${AXIS_FAMILY}`;
+              ctx.textAlign = rowsBars ? 'left' : 'center';
+              ctx.textBaseline = rowsBars ? 'middle' : 'bottom';
+              // `format` when set: money as usd (ui-rules 46).
+              ctx.fillText(format ? format(Number(value)) : Number(value).toLocaleString('en-US'), rowsBars ? x + 6 : x, rowsBars ? y : y - 4);
+              ctx.restore();
+            });
+          });
+        }
+      }] : []), ...(band && type === 'line' ? [{
         id: 'band',
         beforeDatasetsDraw(c) {
           const { ctx, chartArea: a, scales: { x } } = c;
@@ -453,7 +449,6 @@
         },
         plugins: {
           legend: { display: legend || !!trendValues || series.length > 0, position: 'bottom', labels: { color: textColor } },
-          ...({ valueLabels: { format, on: rowsBars || catUp } } as object), // the end-of-bar value labels (valueLabelsPlugin)
           // Trend charts: raw values are whole counts/grams, the average gets
           // one decimal — never a 15-digit float in the tooltip.
           tooltip: { enabled: false, external, ...((format || tipFormat) && !trendValues
