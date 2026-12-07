@@ -8,6 +8,7 @@ import { loadFacts } from '#lib/server/insights/facts.ts';
 import { trophyCase, gearArchive } from '#lib/server/insights/trophies.ts';
 import { setCostHiding } from '#lib/server/costHiding.ts';
 import { saveGearDetails } from '#lib/server/gearDetails.ts';
+import { setBrewerType } from '#lib/server/brewGear.ts';
 import { load } from './+page.server';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -44,6 +45,20 @@ describe('/gear load', () => {
     expect(d.statsLinks[key('Unrated Dripper')]).toBe('/stats?brewer=Unrated+Dripper');
     expect(d.statsLinks[key('Rated Mill')]).toBe('/stats?grinder=rated-mill');
     expect(d.statsLinks[key('Unrated Mill')]).toBe('/stats?grinder=unrated-mill');
+  });
+
+  it('a machine card links to machine=<slug>, a soup brewer to soupbrewer=<slug>', () => {
+    const db = getDb();
+    const today = localToday();
+    db.exec(`INSERT OR REPLACE INTO beanconqueror_methods (id, name, preparation_style, imported_at) VALUES ('m40', 'Harbor Twin', 'ESPRESSO', '${today}'), ('m41', 'Ladle', 'ESPRESSO', '${today}')`);
+    setBrewerType(db, 'Ladle', 'soup');
+    const ins = db.prepare(`INSERT INTO beanconqueror_brews (bc_created_at, ground_coffee_g, preparation_id, imported_at) VALUES (?, 18, ?, ?)`);
+    ins.run(`${today}T17:00:00.000Z`, 'm40', today);
+    ins.run(`${today}T17:00:01.000Z`, 'm41', today);
+    const d = run();
+    const key = (n: string) => d.trophies.find((x: { name: string }) => x.name === n).key;
+    expect(d.statsLinks[key('Harbor Twin')]).toBe('/stats?machine=harbor-twin');
+    expect(d.statsLinks[key('Ladle')]).toBe('/stats?soupbrewer=ladle');
   });
 
   it('doubleFilter counts brews with two filters ticked and links the first one\'s filter card; null when none', () => {

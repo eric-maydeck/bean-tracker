@@ -6,7 +6,7 @@ import type { BoardRow } from '#lib/server/insights/leaderboards.ts';
 
 const rows = (vals: [string, number][]) => vals.map(([label, value]) => ({ key: label, label, value }) as unknown as BoardRow);
 const ORIGINS = rows([['Ethiopia', 8.42], ['Kenya', 8.1], ['Colombia', 7.94], ['Rwanda', 7.5], ['Burundi', 7.0], ['Peru', 6.9]]);
-const none = { roasters: [], coffees: [], origins: ORIGINS, varieties: [], producers: [], process: [], roast: [], water: rows([['Lab Water B', 12]]), dripper: [], filter: [], grinder: [], caffeine: [] };
+const none = { roasters: [], coffees: [], origins: ORIGINS, varieties: [], producers: [], process: [], roast: [], water: rows([['Lab Water B', 12]]), dripper: [], filter: [], grinder: [], machine: [], soupbrewer: [], basket: [], caffeine: [] };
 const base = {
   tab: 'leaderboards' as const, owner: 'Tester', tabLabel: 'Leaderboards', period: 'All time', brews: 412, avgRating: 7.94, filters: ['Kenya', 'Washed'],
   rank: 'rating' as const, perPerson: false, boards: none, records: null
@@ -152,7 +152,7 @@ describe('insightsPreview chart thumbnails', () => {
     ['onhand-age', { onHand: { age: { labels: ['a', 'b', 'c'], bags: { before: [1, 0, 2], inside: [0, 1, 1], past: [1, 1, 1], noWindow: [0, 0, 0] }, grams: { before: [1, 0, 2], inside: [0, 1, 1], past: [1, 1, 1], noWindow: [0, 0, 0] } } } }, 'Age profile', 'vbars'],
     ['spend-chart', { spend: { tiles: { bags: 3 }, series: { by: 'month', labels: ['a', 'b', 'c'], sub: [1, 2, 3], oneOff: [3, 2, 1], ppg: { all: [0.1, 0.2, 0.3], sub: [0.1, 0.2, 0.3], oneOff: [0.1, 0.2, 0.3] }, compare: null, compareAverage: null, comparePpg: null, compareSplit: null, comparePpgSplit: null, compareAverageSplit: null } } }, 'Spend over time', 'vbars'],
     ['brewing-best', { brewing: { bestAt: [{ label: '#1', bags: 2 }, { label: '#2', bags: 1 }, { label: '#3', bags: 1 }] } }, 'Brews until dialed', 'vbars'],
-    ['gear-eras', { gear: { eras: { x: ['a', 'b', 'c'], lines: [{ label: 'V60', values: [60, 50, 40] }, { label: 'Kalita', values: [40, 50, 60] }], other: [] } } }, 'Gear usage over time', 'vbars']
+    ['gear-eras', { brewOptions: { drippers: ['V60'], machines: [] }, gear: { eras: { x: ['a', 'b', 'c'], lines: [{ label: 'V60', values: [60, 50, 40] }, { label: 'Kalita', values: [40, 50, 60] }], other: [] } } }, 'Gear usage over time', 'vbars']
   ])('%s link adds its card', (chart, data, big, kind) => {
     const pg = { ...page, tab: chart.split('-')[0] as never };
     const r = insightsPreview({ ...pg, chart, ctx: ctx(data) });

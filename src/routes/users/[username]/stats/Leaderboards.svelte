@@ -6,11 +6,13 @@
   import { boardTitle } from './chartLink';
 
   type Rows = NonNullable<PageData['boards']>;
-  const BANDS: Board[][] = [['roasters', 'coffees'], ['origins'], ['varieties', 'producers'], ['process', 'roast', 'water', 'dripper', 'filter', 'grinder', 'caffeine']];
-  export function jumpLinks(boards: Rows, cut: Board[], rank: Rank, brewer: string): JumpLink[] {
+  const BANDS: Board[][] = [['roasters', 'coffees'], ['origins'], ['varieties', 'producers'], ['process', 'roast', 'water', 'dripper', 'filter', 'grinder', 'machine', 'soupbrewer', 'basket', 'caffeine']];
+  // Dripper, Machine, Soup brewer and Basket show only for a person who has brewers of that side (data.gearBoards).
+  const shown = (b: Board, gearBoards: Board[]) => !(['dripper', 'machine', 'soupbrewer', 'basket'] as Board[]).includes(b) || gearBoards.includes(b);
+  export function jumpLinks(boards: Rows, cut: Board[], rank: Rank, brewer: string, gearBoards: Board[]): JumpLink[] {
     // A whole tab with nothing to rank is one empty panel: no chips.
     if (!cut.length && BANDS.flat().every((b) => !boards[b].length)) return [];
-    return BANDS.flat().filter((b) => (rank !== 'like' || LIKE_BOARDS.includes(b)) && (b !== 'caffeine' || boards.caffeine.length)).map((b) => [`leaderboard-${b}`, boardTitle(b, brewer)] as const);
+    return BANDS.flat().filter((b) => (rank !== 'like' || LIKE_BOARDS.includes(b)) && shown(b, gearBoards) && (b !== 'caffeine' || boards.caffeine.length)).map((b) => [`leaderboard-${b}`, boardTitle(b, brewer)] as const);
   }
 </script>
 
@@ -44,11 +46,11 @@
   import { deltaColor, deltaInk, likeGap } from '#lib/components/deltaColor.ts';
 
   let {
-    boards, coverage, wholeKeys, cut, small, rank, avg, open, low, views, series, comparing, perPerson, placeTip, choose, link, part
+    boards, gearBoards, coverage, wholeKeys, cut, small, rank, avg, open, low, views, series, comparing, perPerson, placeTip, choose, link, part
   }: {
     part?: 'bar'; // 'bar': only the Rank by / Score controls (rendered inside the sticky bar), else the boards
     // avg: the URL's Score; undefined = each board's default (boardAvg).
-    boards: Rows; coverage: PageData['boardCoverage'] & {}; wholeKeys: BrewFilterKey[]; cut: Board[]; small: Partial<Record<Board, number>>; rank: Rank; avg: Avg | undefined; open: Board[]; low: Board[]; comparing: boolean; perPerson: boolean;
+    boards: Rows; gearBoards: Board[]; coverage: PageData['boardCoverage'] & {}; wholeKeys: BrewFilterKey[]; cut: Board[]; small: Partial<Record<Board, number>>; rank: Rank; avg: Avg | undefined; open: Board[]; low: Board[]; comparing: boolean; perPerson: boolean;
     placeTip: (e: ToggleEvent) => void; choose: (c: InsightsUrlState) => void;
     // views: the small boards' Over time pick, `wide` when expanded (URL; absent = List); series: Over time's lines (server,
     // only boards on it).
@@ -157,7 +159,7 @@
   // Rating boards whose rows differ by less than their noise (withinNoise), named in one line under the boards.
   const noisy = $derived(rank === 'rating' ? BANDS.flat().filter((b) => b !== 'caffeine' && withinNoise(boards[b])) : []);
   const names = (bs: Board[]) => {
-    const xs = bs.map((b) => boardNoun(b, page.data.brewer.label));
+    const xs = bs.map((b) => boardNoun(b, page.data.brewer.dripperLabel));
     const s = xs.length < 2 ? xs[0] : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`;
     return s[0].toUpperCase() + s.slice(1);
   };
@@ -173,14 +175,14 @@
   const roomy = new MediaQuery('min-width: 641px');
   const need = (b: Board) => `${b === 'coffees' ? `${BAG_MIN_BREWS}+ rated brews` : `${POOLED_MIN_BAGS}+ bags and ${POOLED_MIN_BREWS}+ rated brews`}`;
   const boardEmpty = (b: Board) =>
-    cut.includes(b) ? `No ${boardNoun(b, page.data.brewer.label)} with ${need(b)} in this period.` : emptyText();
+    cut.includes(b) ? `No ${boardNoun(b, page.data.brewer.dripperLabel)} with ${need(b)} in this period.` : emptyText();
   // A board the confident cutoff trimmed (some rows left): one line under the rows saying what it ranks and how many are hidden,
   // with the way to show them (a Score that keeps every group, each with its Low confidence chip). Every card of a band
   // reserves the band's longest such line, so the cards stay level.
   const SHOW_ALL_AVG: Avg = 'adjusted';
   // Under the board's default Score the line offers the hidden groups; under another one it says all are shown and offers the way back.
   const showingAll = (b: Board) => boardAvg(b, avg) !== boardAvg(b, undefined);
-  const smallLine = (b: Board) => showingAll(b) ? allShownLine(boardNoun(b, page.data.brewer.label), need(b), boards[b].length) : hiddenLine(boardNoun(b, page.data.brewer.label), need(b), small[b] ?? 0);
+  const smallLine = (b: Board) => showingAll(b) ? allShownLine(boardNoun(b, page.data.brewer.dripperLabel), need(b), boards[b].length) : hiddenLine(boardNoun(b, page.data.brewer.dripperLabel), need(b), small[b] ?? 0);
   const smallText = (b: Board) => (small[b] ? smallLine(b).lead + smallLine(b).show : '');
   const bandNote = (b: Board) => {
     const band = BANDS.find((x) => x.includes(b))!;
@@ -284,7 +286,7 @@
   <section class="chart-panel board" class:fill={unranked(b)} class:open={isOpen} class:timeview={view === 'time'} class:fixed class:wide data-board={b} style:--rows={size}
     data-lines={view === 'time' ? (isOpen ? pool.length : Math.min(size, pool.length)) : undefined}>
     <div class="board-head">
-      <HeadingAnchor id="leaderboard-{b}">{boardTitle(b, page.data.brewer?.label)}</HeadingAnchor>
+      <HeadingAnchor id="leaderboard-{b}">{boardTitle(b, page.data.brewer?.dripperLabel)}</HeadingAnchor>
       <div class="board-tools">
         <!-- First in the tools, one box pressed or not; gone (the head keeps its height) where there is nothing to order. -->
         {#if rows.length && !unranked(b) && !fixed}
@@ -294,7 +296,7 @@
         {#if switchable}
           <div class="form-field group-field">
             <span class="sr-only">Shown as</span>
-            <div class="tab-group tab-group-compact" role="group" aria-label="{boardTitle(b, page.data.brewer?.label)} shown as">
+            <div class="tab-group tab-group-compact" role="group" aria-label="{boardTitle(b, page.data.brewer?.dripperLabel)} shown as">
               {#each VIEWS as [v, label] (v)}<button aria-pressed={view === v} onclick={() => setView(b, v === 'list' ? undefined : (pick ?? 'time'))}>{label}</button>{/each}
             </div>
           </div>
@@ -327,7 +329,7 @@
             <Chart type="line" padTop={roomy.current && !fixed ? 36 : 0} labels={sr.labels} values={lines[0].values} datasetLabel={lines[0].label}
               series={lines.slice(1)} legend dashGaps integer={rank === 'brews'} format={(v) => fmt(v)} height={fixed ? 200 : 'fill'} />
           </div>
-          <p class="chart-note">{RANK_LABEL[rank]} per {sr.by}, {lines.length === pool.length ? (lines.length > 1 ? `all ${lines.length} ` : '') : `${isLow ? 'lowest' : 'top'} ${lines.length} `}{boardNoun(b, page.data.brewer.label)}{#if lines.some((l) => gappy(l.values))}{' · '}Dashed: {sr.by}s with no data{/if}{#if fixed && ordered.some((r) => r.sample?.small)}{' · '}Few brews: {ordered.filter((r) => r.sample?.small).map((r) => r.label).join(', ')}{/if}</p>
+          <p class="chart-note">{RANK_LABEL[rank]} per {sr.by}, {lines.length === pool.length ? (lines.length > 1 ? `all ${lines.length} ` : '') : `${isLow ? 'lowest' : 'top'} ${lines.length} `}{boardNoun(b, page.data.brewer.dripperLabel)}{#if lines.some((l) => gappy(l.values))}{' · '}Dashed: {sr.by}s with no data{/if}{#if fixed && ordered.some((r) => r.sample?.small)}{' · '}Few brews: {ordered.filter((r) => r.sample?.small).map((r) => r.label).join(', ')}{/if}</p>
         {:else}<p class="board-note">{emptyLine('No data in this period.')}</p>{/if}
       {:else}
         <ol class="board-rows" class:diverge={rank === 'like'}>
@@ -384,7 +386,7 @@
 {:else}
   <!-- Under like only coffees and roasters rank; the rest are left out, with one line saying so (no empty cards). -->
   {#each BANDS as full, i (i)}
-    {@const band = full.filter((b) => (rank !== 'like' || LIKE_BOARDS.includes(b)) && (b !== 'caffeine' || boards.caffeine.length))}
+    {@const band = full.filter((b) => (rank !== 'like' || LIKE_BOARDS.includes(b)) && shown(b, gearBoards) && (b !== 'caffeine' || boards.caffeine.length))}
     {#if band.length}
       <div class="board-band band-{band.length}" class:has-like={rank !== 'like' && band.some((b) => boards[b].some((r) => r.like))} class:has-foot={footed(band)}>
         {#each band as b (b)}{@render board(b)}{/each}
@@ -451,7 +453,10 @@
   @media (min-width: 641px) {
     .band-2,
     .band-6,
-    .band-7 {
+    .band-7,
+    .band-8,
+    .band-9,
+    .band-10 {
       --cols: 2;
     }
   }
@@ -460,16 +465,29 @@
      or 1-up can't fit either (see the stacking rules at .board-head). */
   @container insights (min-width: 996px) {
     .band-6,
-    .band-7 {
+    .band-7,
+    .band-8,
+    .band-9,
+    .band-10 {
       --cols: 3;
+    }
+    /* 3-up (the 6-to-10-board band only): a last card alone in its row spans all three, one of two spans two (3n+1 / 3n+2). */
+    :is(.band-6, .band-7, .band-8, .band-9, .band-10) > .board:last-child:nth-child(odd):not(.wide) {
+      grid-column: auto;
+    }
+    :is(.band-6, .band-7, .band-8, .band-9, .band-10) > .board:last-child:nth-child(3n + 1):not(.wide) {
+      grid-column: 1 / -1;
+    }
+    :is(.band-6, .band-7, .band-8, .band-9, .band-10) > .board:last-child:nth-child(3n + 2):not(.wide) {
+      grid-column: span 2;
     }
   }
   .board {
     margin: 0;
   }
-  /* Seven boards leave a lone last card at 2 or 3 columns: it takes the whole row. */
+  /* 2-up: a lone last card (odd count) takes the whole row. The 3-up rules in the container query above override it. */
   @media (min-width: 641px) {
-    .band-7 > .board:last-child {
+    .board-band > .board:last-child:nth-child(odd) {
       grid-column: 1 / -1;
     }
   }
@@ -596,7 +614,7 @@
   /* The row rules (.board-rows, .board-row, .rank, .who, .val) are :global() in +page.svelte,
      shared with the lab tabs. */
   /* The per-bag note keeps the band's row height; an empty board is one short line (gate 3), its panel
-     top-aligned so the band's taller boards don't stretch it. */
+     stretched to the row like every board. */
   .board-note {
     margin: 0;
     padding: var(--space-4) 0;
@@ -607,15 +625,8 @@
     text-align: center;
     color: var(--color-text-muted);
   }
-  /* Under spend/ppg the gear and water boards are empty cards as tall as a populated board. */
-  .board.fill:has(.board-note) {
-    align-self: stretch;
-  }
   .board-note.fill {
     min-height: calc(var(--rows) * var(--row-h));
-  }
-  .board:has(.board-note) {
-    align-self: start;
   }
   .board-note {
     display: grid;

@@ -1,5 +1,6 @@
 import { R } from '#lib/paths.ts';
 import { GEAR_KINDS, GEAR_SECTIONS, type GearKind, type GearSection } from '#lib/gear.ts';
+import type { BrewerType } from '#lib/insightsUrl.ts';
 
 // /gear view state: the sections whose retired shelf is open, the open trophy card. Explicit choices only.
 export interface GearUrlState { retired?: GearSection[]; card?: string }
@@ -41,7 +42,10 @@ export function gearRedirect(url: URL): string | null {
   return q ? `${R.gear}?${q}` : R.gear;
 }
 
-// A gear card's link to its stats: the Overview filtered to it (brewer and filter by name, grinder by slug: the key minus "grinder-").
-export function statsLink(t: { kind: GearKind; key: string; name: string }): string {
-  return `${R.stats}?${new URLSearchParams({ [t.kind === 'dripper' ? 'brewer' : t.kind]: t.kind === 'grinder' ? t.key.replace(/^grinder-/, '') : t.name })}`;
+// A gear card's link to its stats: the Overview filtered to it (brewer and filter by name; grinder, machine, soup brewer and basket by
+// the lab's slug, `slug`; a grinder falls back to its key minus "grinder-"). `brewType` tells a machine and a soup brewer from a dripper.
+export function statsLink(t: { kind: GearKind; key: string; name: string; brewType?: BrewerType | null }, slug?: string): string {
+  const param = t.kind === 'dripper' ? (t.brewType === 'espresso' || t.brewType === 'batch' ? 'machine' : t.brewType === 'soup' ? 'soupbrewer' : 'brewer') : t.kind;
+  const value = param === 'brewer' || param === 'filter' ? t.name : (slug ?? t.key.replace(/^grinder-/, ''));
+  return `${R.stats}?${new URLSearchParams({ [param]: value })}`;
 }

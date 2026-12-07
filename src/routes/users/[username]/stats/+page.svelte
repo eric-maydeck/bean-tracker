@@ -96,11 +96,14 @@
   // Brew filters: one select each, on the tabs that use them (BREW_FILTERS_ON); a chip for every one set, any tab.
   const BREW_OPTIONS = $derived({
     type: data.brewOptions.types, brewer: data.brewOptions.drippers, filter: data.brewOptions.filters, water: data.brewOptions.waters,
+    // shown with one option too: filtering to your only soup brewer still narrows the brews (user, 2026-12-07)
+    machine: data.brewOptions.machines.map((g) => g.slug), soupbrewer: data.brewOptions.soupbrewers.map((g) => g.slug),
+    basket: data.brewOptions.baskets.map((g) => g.slug),
     brewDose: data.brewOptions.doses, brewTemp: data.brewOptions.temps,
-    grinder: data.brewOptions.grinders.length > 1 ? data.brewOptions.grinders.map((g) => g.slug) : [] // one grinder: nothing to pick
+    grinder: data.brewOptions.grinders.map((g) => g.slug)
   });
-  // The Grinder's value is a slug; its label is the name.
-  const brewText = (k: BrewFilterKey, v: string) => (k === 'grinder' ? (data.brewOptions.grinders.find((g) => g.slug === v)?.name ?? v) : brewFilterText(k, v));
+  // The Grinder, Machine, Soup brewer and Basket values are slugs; its label is the name.
+  const brewText = (k: BrewFilterKey, v: string) => (k === 'grinder' || k === 'machine' || k === 'soupbrewer' || k === 'basket' ? (data.brewOptions[`${k}s`].find((g) => g.slug === v)?.name ?? v) : brewFilterText(k, v));
   const brewSelects = $derived(BREW_FILTERS_ON[s.tab].filter((k) => BREW_OPTIONS[k].length));
   const brewChips = $derived(BREW_FILTER_KEYS.filter((k) => s[k]));
   const badgeCount = $derived(coffeeChips.length + brewChips.filter((k) => BREW_FILTERS_ON[s.tab].includes(k)).length);
@@ -588,7 +591,7 @@
   );
   // The Jump to chips: each tab's own jumpLinks, in the tab's own branch order (the overview is the fallthrough).
   const jump = $derived.by((): JumpLink[] => {
-    if (data.boards) return boardsLinks(data.boards, data.boardsCut, s.rank, data.brewer.label);
+    if (data.boards) return boardsLinks(data.boards, data.boardsCut, s.rank, data.brewer.dripperLabel, data.gearBoards);
     if (s.tab === 'habits' && data.habits) return habitsLinks(data.habits);
     if (s.tab === 'consumption' && data.consumptionTab) return consumptionLinks(data.consumptionTab, s.trend);
     if (s.tab === 'sweetspots' && data.sweetSpots && data.lab) return [];
@@ -788,8 +791,8 @@
       </label>
       {#each brewSelects as key (key)}
         <label class="form-field">
-          <span>{brewFilterLabel(key, data.brewer.filterLabel)}</span>
-          <select class="ctl-select" aria-label={brewFilterLabel(key, data.brewer.filterLabel)} value={fdraft[key] ?? ''}
+          <span>{brewFilterLabel(key, data.brewer.dripperLabel)}</span>
+          <select class="ctl-select" aria-label={brewFilterLabel(key, data.brewer.dripperLabel)} value={fdraft[key] ?? ''}
             onchange={(e) => (fdraft[key] = e.currentTarget.value)}>
             <option value="">Any</option>
             {#each BREW_OPTIONS[key] as v (v)}<option value={v}>{brewText(key, v)}</option>{/each}
@@ -814,8 +817,8 @@
     {#if s.avg === 'raw' && s.ratings === 'all' && s.dial === 'all'}
       <p class="chart-note see-all">Showing everything<span class="wide-only">, including low-confidence rows</span>.
         <button type="button" class="filter-clear-all" onclick={() => choose({ avg: undefined, ratings: undefined, dial: undefined })}>Back to defaults</button></p>
-    {:else if hiddenNote(data.hidden, data.brewer.label)}
-      {@const note = hiddenNote(data.hidden, data.brewer.label)!}
+    {:else if hiddenNote(data.hidden, data.brewer.dripperLabel)}
+      {@const note = hiddenNote(data.hidden, data.brewer.dripperLabel)!}
       <p class="chart-note see-all"><span class="wide-only">{note.lead}</span><span class="phone-only">{note.short}</span> <TextTip label="hidden by your settings" tip={note.tip}>hidden<span class="wide-only">{' '}by your settings</span></TextTip>.
         <button type="button" class="filter-clear-all" onclick={() => choose({ avg: 'raw', ratings: 'all', dial: 'all' })}>See all</button></p>
     {/if}
@@ -920,6 +923,7 @@
   <Leaderboards
     {part}
     boards={data.boards}
+    gearBoards={data.gearBoards}
     coverage={data.boardCoverage!}
     cut={data.boardsCut}
     small={data.boardsSmall}
@@ -989,7 +993,7 @@
 {:else if s.tab === 'water' && data.water}
   <Water t={data.water} {s} {placeTip} {choose} />
 {:else if s.tab === 'gear' && data.gear}
-  <Gear t={data.gear} panel={data.gearPanel} brewer={data.brewer.label} {s} {placeTip} {choose} />
+  <Gear t={data.gear} panel={data.gearPanel} brewer={data.brewer.label} machines={data.brewOptions.machines.length} {s} {placeTip} {choose} />
 {:else if s.tab === 'onhand' && data.onHand}
   {#snippet runwayChart()}
     <RunwayChart t={data.onHand!} today={data.today} paces={runwayPaces({ range: s.range, periodLabel, runwayDays: data.onHand!.runway.days, allDays: data.onHand!.runwayAll.days })} />
@@ -1218,13 +1222,20 @@
   .coffees-note.off {
     visibility: hidden;
   }
-  /* Phone landscape (333px tall): the fields in six columns so the panel fits without scrolling. */
+  /* Phones: three columns, like the controls bar, so every filter fits without scrolling. */
+  @media (max-width: 480px) {
+    .coffees-fields {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: var(--space-2);
+    }
+  }
+  /* Phone landscape (333px tall): the fields in eight columns so the panel fits without scrolling. */
   @media (max-height: 450px) {
     .coffees-dialog {
       width: min(56rem, 100% - 2rem);
     }
     .coffees-fields {
-      grid-template-columns: repeat(6, minmax(0, 1fr));
+      grid-template-columns: repeat(8, minmax(0, 1fr));
     }
   }
   .range-dialog::backdrop {

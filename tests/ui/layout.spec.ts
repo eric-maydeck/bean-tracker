@@ -351,7 +351,7 @@ async function expectStickyBar(page: Page, bar: Locator) {
   expect((await target.boundingBox())!.y).toBeGreaterThanOrEqual(b.y + b.height - 1);
 }
 
-// Leaderboard cards on one grid row (same top) are the same height (an expanded one is exempt). A stacked card
+// Leaderboard cards on one grid row (same top) are the same height (an expanded one is exempt; an empty one stretches like the rest). A stacked card
 // has its own row: it only keeps the Show all footer's space when it has the button (no blank footer, I2).
 async function expectEqualBoardHeights(page: Page) {
   const bands = await page.locator('.board-band').evaluateAll((bands) =>
@@ -801,6 +801,9 @@ const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString
 async function expectShortEmpty(page: Page) {
   const tall = await page.locator('section.chart-panel:has(> .hl-empty), .board:has(.board-note:not(.fill))').evaluateAll((ps) =>
     ps.filter((p) => {
+      // An empty board stretches to a populated neighbor's row; it is short only when its whole band is empty.
+      const band = p.closest('.board-band');
+      if (band && [...band.querySelectorAll(':scope > .board')].some((b) => !b.querySelector('.board-note'))) return false;
       const note = p.querySelector('.hl-empty, .board-note')!;
       const lines = note.getBoundingClientRect().height / parseFloat(getComputedStyle(note).lineHeight);
       // Nothing blank below the note: the panel ends within its padding of the note's bottom (M4).
@@ -7812,7 +7815,7 @@ export const STATES: State[] = [
     }
   },
   {
-    // D3: Gear usage over time: Dripper | Grinder and Bars | Lines in the panel header; Water's has Bars | Lines.
+    // D3: Gear usage over time: Brewer | Machine | Grinder and Bars | Lines in the panel header; Water's has Bars | Lines.
     name: 'insights-usage-toggles',
     path: () => u('/stats?tab=gear&gearBy=grinder&gearView=lines'),
     act: async (page) => {
@@ -7831,9 +7834,9 @@ export const STATES: State[] = [
       await expect(page).toHaveURL(/gearBy=grinder/);
       await expect(page).not.toHaveURL(/gearView=/);
       await expect(panel.locator('.stacked')).toBeVisible();
-      await panel.getByRole('button', { name: 'Brewing device', exact: true }).click();
+      await panel.getByRole('button', { name: 'Brewer', exact: true }).click();
       await expect(page).not.toHaveURL(/gearBy=/);
-      await expect(panel.getByRole('button', { name: 'Brewing device', exact: true })).toHaveAttribute('aria-pressed', 'true');
+      await expect(panel.getByRole('button', { name: 'Brewer', exact: true })).toHaveAttribute('aria-pressed', 'true');
     }
   },
   {
@@ -8250,12 +8253,23 @@ export const STATES: State[] = [
     name: 'insights-leaderboards',
     path: () => u('/stats?tab=leaderboards'),
     act: async (page) => {
-      await expect(page.locator('.board')).toHaveCount(12);
+      await expect(page.locator('.board')).toHaveCount(15); // the seed's espresso brews add Machine, Soup brewer and Basket
       await expectEqualBoardHeights(page);
       await expectBarHover(page);
       await expectSampleChips(page);
     }
   },
+  // The espresso gear boards rank the seed's machines and baskets; the Jump to chips list them.
+  { name: 'leaderboards-espresso', path: () => u('/stats?tab=leaderboards&range=all&rank=brews'),
+    act: async (page) => {
+      for (const b of ['machine', 'basket']) {
+        await expect(page.locator(`[data-board="${b}"]`)).toBeVisible();
+        expect(await page.locator(`[data-board="${b}"] li.board-row:not(.placeholder)`).count()).toBeGreaterThan(0);
+      }
+      await expect(page.locator('[data-board="machine"]')).toContainText('Harbor Twin');
+      await expect(page.locator('[data-board="machine"]')).toContainText('Corvid Duo');
+      await expect(page.locator('[data-board="basket"]')).toContainText('VST 20g');
+    } },
   { name: 'insights-sample-note', path: () => u('/stats?tab=leaderboards&avg=raw'),
     act: async (page) => {
       const note = page.locator('.sample-note').first();
@@ -8336,7 +8350,7 @@ export const STATES: State[] = [
       const sec = page.locator('[data-section="brewing-settle-dripper"]');
       await expect(sec).toBeVisible();
       expect(await sec.locator('.settle-cols .col').count()).toBeGreaterThanOrEqual(2);
-      await expect(sec.locator('.chart-note')).toContainText('Brewing device filter not applied');
+      await expect(sec.locator('.chart-note')).toContainText('Dripper filter not applied');
       await expect(sec.locator('.settle-cols .col').first()).toHaveAttribute('aria-label', /Median settle brew/);
     } },
   { name: 'insights-sample-legend', viewports: 'two', path: () => u('/stats?tab=brewing'),
@@ -8659,7 +8673,7 @@ export const STATES: State[] = [
     act: async (page) => {
       // One jump link per board; a click lands the card's top just under the sticky bar.
       const links = page.locator('.board-jump a');
-      await expect(links).toHaveCount(12);
+      await expect(links).toHaveCount(15);
       await expectChipsInBar(page, links);
       await links.filter({ hasText: 'Origins' }).click();
       await expect(page).toHaveURL(/#leaderboard-origins$/);
@@ -8754,7 +8768,7 @@ export const STATES: State[] = [
     name: `insights-board-head-one-row-${low ? 'low' : 'high'}-${time ? 'time' : 'list'}`,
     path: () => u(`/stats?tab=leaderboards&range=all${time ? '&views=process-time,roast-time,water-time,dripper-time,filter-time,grinder-time' : ''}${low ? '&low=roasters,coffees,origins,varieties,producers,process,roast,water,dripper,filter,grinder,caffeine' : ''}`),
     act: async (page: Page) => {
-      await expect(page.locator('.board-head')).toHaveCount(12);
+      await expect(page.locator('.board-head')).toHaveCount(15);
       // One row: the title and every tool are centred on the same line (they're align-items: center, so tops differ by height).
       const mids = await page.locator('.board-head').evaluateAll((heads) => heads.map((h) => {
         const m = [...h.querySelectorAll(':scope > *, .board-tools > *')].filter((c) => c.getBoundingClientRect().width > 0).map((c) => { const r = c.getBoundingClientRect(); return [c.className || c.tagName, Math.round(r.x), Math.round(r.width), r.top + r.height / 2] as const; });
@@ -8769,7 +8783,7 @@ export const STATES: State[] = [
       if (page.viewportSize()!.width >= 1280) expect(wrapped.some(Boolean), `one row at 1280: ${JSON.stringify(mids)}`).toBe(false);
       const stacked = wrapped.filter(Boolean).length;
       // Stacking comes only after the 3 -> 2 column drop: while the last band runs 3 across, no head stacks.
-      const cols = await page.locator('.band-7').evaluate((e) => getComputedStyle(e).gridTemplateColumns.split(' ').length);
+      const cols = await page.locator('.board-band:has([data-board=grinder])').evaluate((e) => getComputedStyle(e).gridTemplateColumns.split(' ').length);
       if (cols === 3) expect(stacked, 'no stacked heads while the boards are 3-up').toBe(0);
       // The Lowest first switch and the List / Over time group keep their x and width when the view flips.
       const rects = () => page.locator('.board').evaluateAll((cards) => Object.fromEntries(cards.flatMap((c) => {
@@ -9013,15 +9027,15 @@ export const STATES: State[] = [
       expect(await lines()).toBe('5');
       await card.getByRole('button', { name: /^Show all/ }).click();
       await expect(page).toHaveURL(/open=dripper/);
-      await expect.poll(lines).toBe('7');
-      await expect(card.locator('.chart-note:not(.small-note)')).toContainText('all 7');
+      await expect.poll(lines).toBe('6'); // the machines left the Dripper board for their own
+      await expect(card.locator('.chart-note:not(.small-note)')).toContainText('all 6');
       expect(await heights()).toEqual(list);
-      // Every line with a gap is dashed across it, the 6th and 7th included (Chart.js's own segment styles, per line).
+      // Every line with a gap is dashed across it, the last two included (Chart.js's own segment styles, per line).
       const dashed = ((await card.locator('canvas').getAttribute('data-dashed-segments')) ?? '').split(',').map(Number);
-      expect(dashed).toHaveLength(7);
+      expect(dashed).toHaveLength(6);
       expect(dashed.slice(-2).every((n) => n >= 1)).toBe(true);
       expect(dashed.filter((n) => n >= 1).length).toBeGreaterThanOrEqual(4);
-      // The plot keeps a readable height under the 7-name legend, and nothing spills out of the card.
+      // The plot keeps a readable height under the 6-name legend, and nothing spills out of the card.
       const fit = await card.evaluate((c) => {
         const b = c.getBoundingClientRect(), p = c.querySelector('.time-chart')!.getBoundingClientRect();
         return { plot: p.height, inside: p.bottom <= b.bottom && p.right <= b.right + 0.5 && c.scrollWidth <= c.clientWidth + 1 };
@@ -10643,9 +10657,9 @@ export const STATES: State[] = [
       await page.getByRole('button', { name: /^Filters/ }).click();
       const dlg = page.getByRole('dialog', { name: 'Filters' });
       await expect(dlg).toBeVisible();
-      for (const l of ['Brewing device', 'Filter', 'Grinder', 'Water', 'Dose', 'Temp']) await expect(dlg.getByLabel(l, { exact: true })).toBeVisible();
+      for (const l of ['Dripper', 'Filter', 'Grinder', 'Water', 'Dose', 'Temp']) await expect(dlg.getByLabel(l, { exact: true })).toBeVisible();
       expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe('SELECT');
-      await dlg.getByLabel('Brewing device', { exact: true }).selectOption('V60');
+      await dlg.getByLabel('Dripper', { exact: true }).selectOption('V60');
       await dlg.getByLabel('Dose', { exact: true }).selectOption({ label: '15g' });
       const box = (await dlg.boundingBox())!;
       expect(box.y).toBeGreaterThanOrEqual(0);
@@ -10660,18 +10674,18 @@ export const STATES: State[] = [
       await page.locator('.filters-button').click();
       const dlg = page.getByRole('dialog', { name: 'Filters' });
       await expect(dlg).toBeVisible();
-      for (const l of ['Brewing device', 'Filter', 'Grinder', 'Water', 'Dose', 'Temp']) await expect(dlg.getByLabel(l, { exact: true })).toBeVisible();
+      for (const l of ['Dripper', 'Filter', 'Grinder', 'Water', 'Dose', 'Temp']) await expect(dlg.getByLabel(l, { exact: true })).toBeVisible();
     } },
   { name: 'insights-brew-pick-any', viewports: 'two', path: () => u('/stats'),
     act: async (page) => {
       await page.locator('.filters-button').click();
       const dlg = page.getByRole('dialog', { name: 'Filters' });
-      await dlg.getByLabel('Brewing device', { exact: true }).selectOption('V60');
+      await dlg.getByLabel('Dripper', { exact: true }).selectOption('V60');
       await dlg.getByRole('button', { name: 'Apply' }).click();
       await expect(page).toHaveURL(/brewer=V60/);
       await expect(page.locator('.coffee-chips .filter-chip')).toHaveCount(1);
       await page.locator('.filters-button').click();
-      await dlg.getByLabel('Brewing device', { exact: true }).selectOption('');
+      await dlg.getByLabel('Dripper', { exact: true }).selectOption('');
       await dlg.getByRole('button', { name: 'Apply' }).click();
       await expect(page).not.toHaveURL(/brewer=/);
       await expect(page.locator('.coffee-chips .filter-chip')).toHaveCount(0);
@@ -10710,16 +10724,16 @@ export const STATES: State[] = [
   { name: 'insights-brew-overview', path: () => u('/stats?brewer=V60'),
     act: async (page) => {
       const note = (t: RegExp) => page.locator('.chart-panel', { has: page.getByRole('heading', { name: t }) }).locator('.chart-note');
-      await expect(note(/^Totals$/)).toHaveText("Spend and Bags finished count whole bags: the brewing device filter doesn't apply.");
-      await expect(note(/^Consumption$/)).toHaveText("Time to clear counts whole bags: the brewing device filter doesn't apply.");
-      await expect(note(/^Right now$/)).toHaveText("Whole bags: the brewing device filter doesn't apply.");
+      await expect(note(/^Totals$/)).toHaveText("Spend and Bags finished count whole bags: the dripper filter doesn't apply.");
+      await expect(note(/^Consumption$/)).toHaveText("Time to clear counts whole bags: the dripper filter doesn't apply.");
+      await expect(note(/^Right now$/)).toHaveText("Whole bags: the dripper filter doesn't apply.");
       await expect(note(/^Totals$/).locator('strong')).toHaveText('Spend and Bags finished count whole bags:');
       await expect(note(/^Averages$/)).toHaveCount(0);
-      await expect(page.locator('.chart-panel.recent .chart-note')).toHaveText("Whole bags: the brewing device filter doesn't apply.");
+      await expect(page.locator('.chart-panel.recent .chart-note')).toHaveText("Whole bags: the dripper filter doesn't apply.");
     } },
   { name: 'insights-brew-leaderboards-spend', path: () => u('/stats?tab=leaderboards&rank=spend&brewer=V60'),
     act: async (page) => {
-      await expect(page.locator('.chart-note', { hasText: "Whole bags: the brewing device filter doesn't apply." })).toHaveCount(1);
+      await expect(page.locator('.chart-note', { hasText: "Whole bags: the dripper filter doesn't apply." })).toHaveCount(1);
       await expectEmptyGearCards(page);
     } },
   { name: 'insights-brew-leaderboards', viewports: 'two', path: () => u('/stats?tab=leaderboards&brewer=V60'),
@@ -10734,10 +10748,10 @@ export const STATES: State[] = [
     act: async (page) => { await expect(page.locator('.chart-note', { hasText: 'whole bags' })).toHaveCount(0); } },
   { name: 'insights-brew-consumption', path: () => u('/stats?tab=consumption&brewer=V60'),
     act: async (page) => {
-      const notes = page.locator('.chart-note', { hasText: "the brewing device filter doesn't apply" });
+      const notes = page.locator('.chart-note', { hasText: "the dripper filter doesn't apply" });
       await expect(notes.first()).toBeVisible();
       await expect(page.locator('.chart-panel', { has: page.getByRole('heading', { name: 'Consumption', exact: true }) }).locator('.chart-note'))
-        .toHaveText("Bought, Net, On hand and Days to clear count whole bags: the brewing device filter doesn't apply.");
+        .toHaveText("Bought, Net, On hand and Days to clear count whole bags: the dripper filter doesn't apply.");
       // Bought vs brewed, On hand over time and Time to open; Brewed over time (grams) follows the filter.
       await expect(page.locator('.chart-panel', { has: page.getByRole('heading', { name: 'Brewed over time' }) }).locator('.chart-note')).toHaveCount(1);
       await expect(notes).toHaveCount(4);
@@ -10750,7 +10764,7 @@ export const STATES: State[] = [
     } },
   { name: 'insights-brew-insights', path: () => u('/stats?tab=insights&brewer=V60'),
     act: async (page) => {
-      const notes = page.locator('.chart-note', { hasText: "whole bags: the brewing device filter doesn't apply." });
+      const notes = page.locator('.chart-note', { hasText: "whole bags: the dripper filter doesn't apply." });
       expect(await notes.count()).toBeGreaterThan(0);
     } },
   { name: 'insights-brew-brewing', viewports: 'two', path: () => u('/stats?tab=brewing&water=Lab%20Water%20A'),
@@ -10844,7 +10858,8 @@ export const STATES: State[] = [
     act: async (page) => {
       await expect(page.locator('[data-board="roasters"] .board-note'))
         .toHaveText('No roasters with 3+ bags and 10+ rated brews matching Washed · Light in this period.');
-      await expect(page.locator('.board-note', { hasText: /^No brews/ })).toHaveCount(0);
+      // The gear boards (Machine, Soup brewer, Basket: the seed's espresso brews) are truly empty under Washed · Light.
+      await expect(page.locator('[data-board]:not([data-board=machine]):not([data-board=soupbrewer]):not([data-board=basket]) .board-note', { hasText: /^No brews/ })).toHaveCount(0);
       await expectShortEmpty(page);
     } },
   // Phones (≤480) read "Last 12 mo." in the closed Period select (unclipped); wider widths keep "Last 12 months".

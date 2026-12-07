@@ -33,6 +33,22 @@ const BAGS = [
   bag({ id: 5, roaster: 'Moonwake', amountG: null }),            // no amount
   bag({ id: 6, roaster: 'Sey', purchaseDate: '2026-08-01', cost: 99 }) // bought before SEPT
 ];
+describe('machine, soup brewer and basket boards', () => {
+  const GEAR = [
+    brew({ rating: 8, dripper: 'V60' }),
+    brew({ rating: 8, dripper: 'Harbor Twin', brewerType: 'espresso', group: 'espresso', tools: { basket: ['VST 18g', 'IMS 20g'] } }),
+    brew({ rating: 8, dripper: 'Harbor Twin', brewerType: 'espresso', group: 'espresso', tools: { basket: ['VST 18g'] } }),
+    brew({ rating: 8, dripper: 'Ladle', brewerType: 'soup', group: 'soup' })
+  ];
+  const rows = (board: Parameters<typeof leaderboard>[3]) => leaderboard(GEAR, BAGS, SEPT, board, 'brews', 'all', 'raw').map((r) => [r.label, r.value]);
+  it('machine ranks machines only; soup brewer ranks soup brewers only', () => {
+    expect(rows('machine')).toEqual([['Harbor Twin', 2]]);
+    expect(rows('soupbrewer')).toEqual([['Ladle', 1]]);
+  });
+  it('the dripper board drops machines and soup brewers', () => expect(rows('dripper')).toEqual([['V60', 1]]));
+  it('basket counts a multi-basket brew once, under its first basket', () => expect(rows('basket')).toEqual([['VST 18g', 2]]));
+});
+
 const vals = (rows: BoardRow[]) => rows.map((r) => [r.label, r.value]);
 // Rated: Sey's bag 1 (8, 9, 8, 9) and Moonwake's bag 2 (7 ×4), weight 4/6 each; Sey's 1-brew bag 3 (2), weight 1/3.
 const RATED = [
@@ -230,7 +246,7 @@ describe('coffees under k2 / adjusted: shrunk by brews', () => {
 describe('leaderboards', () => {
   it('every board, movement only with a compare window', () => {
     const all = leaderboards(BREWS, BAGS, SEPT, null, 'brews', 'all', 'raw');
-    expect(Object.keys(all)).toHaveLength(12);
+    expect(Object.keys(all)).toHaveLength(15);
     expect(all.roasters[0].move).toBeUndefined();
     const cmp = leaderboards(BREWS, BAGS, SEPT, AUG, 'brews', 'all', 'raw');
     // Aug: Moonwake #1 only. Sept: Sey #1 (new), Moonwake #2 (fell one).

@@ -441,6 +441,17 @@ shotIds.slice(0, 3).forEach((id, j) => {
 db.prepare(`INSERT INTO beanconqueror_brews (bc_created_at, bean_id, preparation_id, mill_id, grind_setting, ground_coffee_g, water_amount_g, rating, imported_at)
   VALUES (?, 'bean-decaf', 'm2', 'g4', '3.0', 18, 120, NULL, ?)`).run(atLocal(5, 16, 40), now);
 
+// A second espresso machine (PR 3 of #188: the Machine and Basket boards need more than one row): three shots on the same grinder and decaf bag,
+// the first two ticking a second basket.
+db.prepare(`INSERT INTO beanconqueror_methods (id, preparation_method, name, preparation_style, imported_at) VALUES ('m31', 'PORTAFILTER', 'Corvid Duo', 'ESPRESSO', ?)`).run(now);
+db.prepare(`INSERT INTO beanconqueror_method_tools (uuid, method_id, name) VALUES ('tool-vst', 'm31', 'VST 20g')`).run();
+[[3.1, 20, 54], [3.3, 20, 52], [3.2, 19.5, 50]].forEach(([grind, dose, out], j) => {
+  const uuid = `brew-duo-${j}`;
+  db.prepare(`INSERT INTO beanconqueror_brews (bc_created_at, bean_id, preparation_id, mill_id, grind_setting, ground_coffee_g, beverage_quantity, bc_uuid, imported_at)
+    VALUES (?, 'bean-decaf', 'm31', 'g4', ?, ?, ?, ?, ?)`).run(atLocal(5 + j * 2, 8, 15), String(grind), dose, out, uuid, now);
+  if (j < 2) tick.run(uuid, 'tool-vst');
+});
+
 // Every open recap year counts as seen and alerted, so the admin "recap is ready" banner and inbox alert stay out of the layout states
 // (save.spec.ts deletes the keys to test them).
 for (const { y } of db.prepare(`SELECT DISTINCT substr(bc_created_at, 1, 4) AS y FROM beanconqueror_brews WHERE bc_created_at IS NOT NULL`).all() as { y: string }[])

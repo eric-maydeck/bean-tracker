@@ -1,5 +1,5 @@
 import { R } from '#lib/paths.ts';
-import { BOARDS, LIKE_BOARDS, boardAvg, lowFirst, type Avg, type Board, type By, type Caffeine, type Rank, type Ratings, type RowWhy } from '#lib/insightsUrl.ts';
+import { BOARDS, isMachine, isSoupBrewer, LIKE_BOARDS, boardAvg, lowFirst, type Avg, type Board, type By, type Caffeine, type Rank, type Ratings, type RowWhy } from '#lib/insightsUrl.ts';
 import { toParams } from '#lib/coffeeViewState.ts';
 import type { ColumnKey, Filter } from '#lib/coffeeFilters.ts';
 import type { LabFilters } from './lab';
@@ -45,9 +45,13 @@ export const BREW_KEY: Record<Board, (b: BrewFact) => string | null> = {
   process: (b) => b.processGroup,
   roast: (b) => b.roastLevel,
   water: (b) => b.water,
-  dripper: (b) => b.dripper,
+  dripper: (b) => (isMachine(b.brewerType) || isSoupBrewer(b.brewerType) ? null : b.dripper),
   filter: (b) => b.filter,
   grinder: (b) => b.grinder,
+  machine: (b) => (isMachine(b.brewerType) ? b.dripper : null),
+  soupbrewer: (b) => (isSoupBrewer(b.brewerType) ? b.dripper : null),
+  // A shot uses one basket: the board ranks the first ticked; the basket= filter matches any ticked (a mis-tick still filters).
+  basket: (b) => b.tools?.basket?.[0] ?? null,
   varieties: (b) => b.variety?.trim() || null,
   producers: (b) => b.producer?.trim() || null,
   caffeine: (b) => (b.decaf ? 'Decaf' : 'Caffeinated')

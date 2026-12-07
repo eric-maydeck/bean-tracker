@@ -178,10 +178,14 @@ export function gearPanel(trophies: readonly Trophy[]): GearPanelCard[] | null {
 }
 
 // The Stats link of every card, keyed by trophy key. A card exists only for gear with brews, and Stats' pickers list every brewed
-// dripper, filter and grinder; a grinder's slug is the lab's own (the card's key slug if the lab lacks it).
+// dripper, filter and grinder, plus its machines, soup brewers and baskets. A grinder, machine, soup brewer or basket
+// links by the lab's own slug, found by NAME (the card key's slug can differ: machines are slugged with the drippers here, apart there);
+// one the lab lacks gets no link (a grinder keeps its key slug). Portafilters, tampers and puck screens have none.
 export function statsLinks(trophies: readonly Trophy[], lab: LabOptions): Record<string, string> {
-  return Object.fromEntries(trophies.filter((t) => !isEspressoTool(t.kind)).map((t) => {
-    const slug = t.kind === 'grinder' && lab.grinders.find((x) => x.name === t.name)?.slug;
-    return [t.key, statsLink(slug ? { kind: 'grinder', key: `grinder-${slug}`, name: t.name } : t)];
+  const list = (t: Trophy) => t.kind === 'grinder' ? lab.grinders : t.kind === 'basket' ? lab.baskets
+    : t.kind !== 'dripper' ? null : t.brewType === 'espresso' || t.brewType === 'batch' ? lab.machines : t.brewType === 'soup' ? lab.soupbrewers : null;
+  return Object.fromEntries(trophies.filter((t) => !isEspressoTool(t.kind) || t.kind === 'basket').flatMap((t) => {
+    const l = list(t), slug = l?.find((x) => x.name === t.name)?.slug;
+    return l && !slug && t.kind !== 'grinder' ? [] : [[t.key, statsLink(t, slug)] as const];
   }));
 }
