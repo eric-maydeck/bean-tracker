@@ -3131,15 +3131,15 @@ export const STATES: State[] = [
     }
   })),
   {
-    // Next up tiles carry /coffees' icon set for a backlog coffee, in one row: Open, Import, Edit, Clone (no ⋯ menu, no text button).
+    // Next up tiles carry /coffees' icon set for a backlog coffee, in one row: Open, Share, Edit, Clone (no ⋯ menu, no text button).
     name: 'on-deck-next-up-icons',
     viewports: 'two',
     path: () => u('/on-deck?view=next'),
     act: async (page: Page) => {
       const card = page.locator('.card-wrap').first();
-      const names = ['Open', 'Import into Bean Conqueror', 'Edit', 'Clone'];
+      const names = ['Open', 'Share', 'Edit', 'Clone'];
       const boxes = [];
-      for (const n of names) boxes.push((await card.getByRole(n === 'Open' || false ? 'button' : 'link', { name: n, exact: true }).boundingBox())!);
+      for (const n of names) boxes.push((await card.getByRole(n === 'Open' || n === 'Share' ? 'button' : 'link', { name: n, exact: true }).boundingBox())!);
       for (const b of boxes) expect(Math.abs(b.y - boxes[0].y)).toBeLessThan(2); // one row, in order
       for (let i = 1; i < boxes.length; i++) expect(boxes[i].x).toBeGreaterThan(boxes[i - 1].x);
       const cb = (await card.boundingBox())!;
@@ -3354,6 +3354,20 @@ export const STATES: State[] = [
     path: (s: Seed) => u(`/coffees/${s.slugs.brew}?bq=import`),
     act: async (page: Page) => {
       await expect(page.getByAltText('QR code to import this coffee into Bean Conqueror')).toBeVisible();
+      await expect(page.getByRole('dialog', { name: 'Import into Bean Conqueror' })).toBeVisible();
+      await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).last().click(); // the bottom Close
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect(page).toHaveURL(/\/coffees\/[^?]+$/); // closing drops ?bq=import
+      // the page's button opens it again; Escape (focus anywhere) and a backdrop click close it too
+      const open = () => page.getByRole('button', { name: 'Import into Bean Conqueror' }).click();
+      await open();
+      await expect(page.getByRole('dialog')).toBeVisible();
+      await page.locator('body').focus();
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await open();
+      await page.locator('.modal-backdrop').click({ position: { x: 5, y: 5 } });
+      await expect(page.getByRole('dialog')).toHaveCount(0);
     }
   },
   {
@@ -3367,7 +3381,7 @@ export const STATES: State[] = [
       await expect(qr).toBeVisible();
       const m = await qr.evaluate((img: HTMLImageElement) => {
         const r = img.getBoundingClientRect();
-        const panel = img.closest('.chart-panel')!.getBoundingClientRect();
+        const panel = img.closest('.modal')!.getBoundingClientRect();
         return { w: r.width, h: r.height, left: r.left, right: r.right, panelLeft: panel.left, panelRight: panel.right,
           squares: Number(img.dataset.squares), scrollOk: document.documentElement.scrollWidth <= innerWidth };
       });
@@ -3378,6 +3392,17 @@ export const STATES: State[] = [
       expect(m.squares).toBeGreaterThan(60);
       const need = m.squares * 3;
       expect(m.w, '3px per square unless the panel is narrower').toBeGreaterThanOrEqual(Math.min(need, m.panelRight - m.panelLeft - 40) - 1);
+    }
+  },
+  {
+    name: 'coffees-list-share-icon',
+    viewports: 'two',
+    path: () => u('/coffees?view=cards'),
+    act: async (page: Page) => {
+      // a row's own icon Share, not the page's
+      await expect(page.getByRole('button', { name: 'Share', exact: true }).and(page.locator('.button-icon')).first()).toBeVisible();
+      await expect(page.getByRole('link', { name: 'Import into Bean Conqueror' })).toHaveCount(0);
+      await checkLayout(page);
     }
   },
   {
@@ -6900,6 +6925,16 @@ export const STATES: State[] = [
       await expect(page.locator('.side .last h3'), 'the inline card has its heading and the rolled number').toHaveText('Your last roll · 7');
       const [hb, cb0, gr] = [(await page.locator('.side .last h3').boundingBox())!, (await page.locator('.result').boundingBox())!, (await page.locator('.game-row').boundingBox())!];
       expect(hb.y + hb.height - 1, 'heading above the card').toBeLessThanOrEqual(cb0.y);
+      // Share sits in the card's top right, clear of the name and the thumbnail
+      const share = page.locator('.result').getByRole('button', { name: 'Share' });
+      const [sb, cb1] = [(await share.boundingBox())!, (await page.locator('.result').boundingBox())!];
+      expect(sb.x + sb.width, 'Share inside the card, right').toBeLessThanOrEqual(cb1.x + cb1.width);
+      expect(sb.y, 'Share inside the card, top').toBeGreaterThanOrEqual(cb1.y);
+      expect(await page.locator('.result .name').count(), 'the card has its name').toBeGreaterThan(0);
+      for (const sel of ['.name', '.card-thumb']) { // a coffee without an image has no thumbnail
+        const o = await page.locator('.result').locator(sel).count() ? await page.locator('.result').locator(sel).first().boundingBox() : null;
+        if (o) expect(sb.x >= o.x + o.width || sb.x + sb.width <= o.x || sb.y >= o.y + o.height || sb.y + sb.height <= o.y, `Share does not overlap ${sel}`).toBe(true);
+      }
       if (await besideGame(page)) {
         expect(hb.y, 'beside the game: the heading sits in the Game row band, not off the page').toBeGreaterThanOrEqual(gr.y - 2);
         const rb = (await page.getByRole('button', { name: 'Rules', exact: true }).boundingBox())!;

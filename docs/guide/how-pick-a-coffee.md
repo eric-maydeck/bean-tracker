@@ -12,7 +12,7 @@ Cannot decide what to brew? Let chance choose.
 1. Open [Pick for me](/pick). It is in the menu, and on the bottom bar on a phone.
 2. Choose a game with the **Game** buttons: **D20** or **Wheel**. It opens on the D20, or on the game you last chose today.
 3. D20: press **Roll** (the 3D die needs WebGL; if it cannot run, use the wheel, or type a number someone else rolled under "Someone rolled for me"). Wheel: press **SPIN**.
-4. A result card appears. Press **Brew** to go to its Brew now page, **Open coffee** to read about it, or **Discard** to put it out for today.
+4. A result card appears. Press **Brew** to go to its Brew now page, **Open coffee** to read about it, or **Discard** to put it out for today. **Share** (top right of the card) sends the link that replays this result.
 
 Discarded coffees show under **Out for today**, and cannot come up again until you press **Reset today**. On the D20 a 1 is a critical fail and a 20 a critical success, with a board showing which coffee sits on each number.
 

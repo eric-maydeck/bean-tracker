@@ -15,7 +15,7 @@ The [Coffees page](/coffees) holds every bag you track, in three stages: Backlog
 - **Show** and **View** buttons, a search box, **+ Filter**, **Sort by**, **Refresh** and **Reset**: see [Search and filters](search.md).
 - Per coffee: urgency, rest window, roast date, frozen dates and badges for the stage, Decaf and Frozen.
 - Signed in: **+ Add Coffee**, **Edit** and the stage buttons.
-- Per coffee icons: Open coffee page, **Brew now** (open coffees), Import into Bean Conqueror (BQ), Clone and Edit.
+- Per coffee icons: Open coffee page, **Brew now** (open coffees), **Share** (copies the coffee's link, or opens your phone's share sheet), Clone and Edit.
 
 ## On a coffee's own page
 
