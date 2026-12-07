@@ -36,7 +36,7 @@ Dig into what drives your ratings: [Sweet spots](/stats?tab=sweetspots), [Brewin
 
 ## Brewing devices
 
-Stats names your brewers by their brew type: **Dripper**, **Machine** or **Brewer**. When the brews in view mix types, boards and charts say **Brewing device**; filter to one type (or one brewer) and the name follows. The brewer filter itself keeps your account-wide name.
+Stats names your brewers by their brew type: **Dripper**, **Machine** or **Brewer**. When the brews in view mix types, boards and charts say **Brewing device**; filter to one type (or one brewer) and the name follows. The Dripper filter and board are named for your drippers alone (machines and soup brewers have their own), so their name does not change as you filter.
 
 ## Brew type
 

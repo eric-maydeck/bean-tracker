@@ -31,7 +31,7 @@ export function brewerWords(brews: readonly BrewerFact[], shown: readonly Brewer
   return {
     label: word(shown),
     filterLabel: word(brews),
-    dripperLabel: word(brews.filter((b) => !isMachine(b.brewerType) && !isSoupBrewer(b.brewerType))), // the Dripper board, its filter and the Gear usage toggle: dripper-side brewers only
+    dripperLabel: word(brews.filter((b) => !isMachine(b.brewerType) && !isSoupBrewer(b.brewerType))), // the Dripper board and its filter: dripper-side brewers only
     byName: Object.fromEntries(withBrewer.map((b) => [b.dripper!, brewerKindLabel(b.brewerType)])),
     typeLabelByName: Object.fromEntries(withBrewer.map((b) => [b.dripper!, BREWER_LABEL[b.brewerType]]))
   };
