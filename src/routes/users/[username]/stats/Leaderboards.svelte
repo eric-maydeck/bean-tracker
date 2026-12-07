@@ -625,15 +625,8 @@
     text-align: center;
     color: var(--color-text-muted);
   }
-  /* Under spend/ppg the gear and water boards are empty cards as tall as a populated board. */
-  .board.fill:has(.board-note) {
-    align-self: stretch;
-  }
   .board-note.fill {
     min-height: calc(var(--rows) * var(--row-h));
-  }
-  .board:has(.board-note) {
-    align-self: start;
   }
   .board-note {
     display: grid;

@@ -351,11 +351,11 @@ async function expectStickyBar(page: Page, bar: Locator) {
   expect((await target.boundingBox())!.y).toBeGreaterThanOrEqual(b.y + b.height - 1);
 }
 
-// Leaderboard cards on one grid row (same top) are the same height (an expanded one is exempt, and so is an empty one: it sizes to its note, as the Machine, Soup brewer and Basket boards do on a seed period without them). A stacked card
+// Leaderboard cards on one grid row (same top) are the same height (an expanded one is exempt; an empty one stretches like the rest). A stacked card
 // has its own row: it only keeps the Show all footer's space when it has the button (no blank footer, I2).
 async function expectEqualBoardHeights(page: Page) {
   const bands = await page.locator('.board-band').evaluateAll((bands) =>
-    bands.map((band) => [...band.querySelectorAll(':scope > .board:not(.open):not(:is([data-board=machine], [data-board=soupbrewer], [data-board=basket]):has(.board-note))')].map((b) => [Math.round(b.getBoundingClientRect().top), b.getBoundingClientRect().height]))
+    bands.map((band) => [...band.querySelectorAll(':scope > .board:not(.open)')].map((b) => [Math.round(b.getBoundingClientRect().top), b.getBoundingClientRect().height]))
   );
   expect(bands).toHaveLength(4); // so the loop below can't pass vacuously
   for (const band of bands) for (const [top, h] of band) for (const [t2, h2] of band) if (Math.abs(top - t2) <= 1) expect(Math.abs(h - h2)).toBeLessThanOrEqual(1);
@@ -801,6 +801,9 @@ const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString
 async function expectShortEmpty(page: Page) {
   const tall = await page.locator('section.chart-panel:has(> .hl-empty), .board:has(.board-note:not(.fill))').evaluateAll((ps) =>
     ps.filter((p) => {
+      // An empty board stretches to a populated neighbor's row; it is short only when its whole band is empty.
+      const band = p.closest('.board-band');
+      if (band && [...band.querySelectorAll(':scope > .board')].some((b) => !b.querySelector('.board-note'))) return false;
       const note = p.querySelector('.hl-empty, .board-note')!;
       const lines = note.getBoundingClientRect().height / parseFloat(getComputedStyle(note).lineHeight);
       // Nothing blank below the note: the panel ends within its padding of the note's bottom (M4).
