@@ -138,6 +138,23 @@ describe('concurrent attempts', () => {
     expect(peak).toBe(4);
   });
 
+  it('a check queued longer than 10s gives up as locked and is not counted as a failure', async () => {
+    const hog = async () => {
+      await new Promise((r) => setTimeout(r, 30_000));
+      return false;
+    };
+    const hogs = Array.from({ length: 4 }, (_, i) => guardedCheck('password', `10.2.0.${i}`, `h${i}`, hog));
+    let ran = false;
+    const queued = guardedCheck('password', '3.3.3.3', 'me', async () => (ran = true));
+    await vi.advanceTimersByTimeAsync(10_001);
+    expect(await queued).toEqual({ ok: false, reason: 'locked' });
+    expect(ran).toBe(false);
+    await vi.advanceTimersByTimeAsync(30_000);
+    await Promise.all(hogs);
+    for (let i = 0; i < 4; i++) await guardedCheck('password', '3.3.3.3', 'me', no);
+    expect(isLockedOut('password:account:me')).toBe(false); // 4, not 5: the timed-out one was rolled back
+  });
+
   it('a success on the 20th IP attempt rolls the reservation (and its lock) back', async () => {
     for (let i = 0; i < 19; i++) await guardedCheck('upload', '8.8.8.8', null, no);
     expect(await guardedCheck('upload', '8.8.8.8', null, yes)).toEqual({ ok: true });

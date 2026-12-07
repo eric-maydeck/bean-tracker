@@ -74,20 +74,31 @@ export type LoginAttemptResult = { ok: true } | { ok: false; reason: 'locked' | 
 // scrypt runs on the libuv pool; more than this many at once would starve everything else.
 // Checks past that wait their turn in arrival order instead of being refused, and one IP
 // may only have MAX_PENDING_PER_IP checks running or waiting, so it can't fill the line.
-// ponytail: a flood from many IPs still slows sign-in (each waits behind the queue);
-// add a queue timeout if that ever matters.
+// A check that waits longer than QUEUE_TIMEOUT_MS gives up (answered as locked, not counted).
 const MAX_IN_FLIGHT = 4;
 const MAX_PENDING_PER_IP = 4;
+const QUEUE_TIMEOUT_MS = 10_000;
 let inFlight = 0;
 const waiting: (() => void)[] = [];
 const pendingByIp = new Map<string, number>();
 
-async function acquireSlot(): Promise<void> {
+/** True once a slot is held; false if the wait timed out. */
+function acquireSlot(): Promise<boolean> {
   if (inFlight < MAX_IN_FLIGHT) {
     inFlight++;
-    return;
+    return Promise.resolve(true);
   }
-  await new Promise<void>((resolve) => waiting.push(resolve)); // release() hands its slot over
+  return new Promise((resolve) => {
+    const take = () => {
+      clearTimeout(timer);
+      resolve(true); // releaseSlot() handed its slot over
+    };
+    const timer = setTimeout(() => {
+      waiting.splice(waiting.indexOf(take), 1);
+      resolve(false);
+    }, QUEUE_TIMEOUT_MS);
+    waiting.push(take);
+  });
 }
 
 function releaseSlot(): void {
@@ -118,7 +129,11 @@ export async function guardedCheck(
   pendingByIp.set(ip, pending + 1);
   let ok = false;
   try {
-    await acquireSlot();
+    if (!(await acquireSlot())) {
+      rollBack(ipKey);
+      if (accountKey) rollBack(accountKey);
+      return { ok: false, reason: 'locked' };
+    }
     try {
       ok = await check();
     } finally {
