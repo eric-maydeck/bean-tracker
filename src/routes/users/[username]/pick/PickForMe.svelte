@@ -492,10 +492,11 @@
 
     <div class="side">
       {#if inlineCard}
-        <!-- Share (top right, as in the pop-up): the link that replays this result; disabled with none (a wheel result put out for today) -->
-        {#if result && resultCoffee}<div class="last"><h3>{game === 'd20' ? 'Your last roll' : 'Your last spin'}{#if game === 'd20' && result.n}{' · '}<b class="n">{result.n}</b>{/if}{#if result.via !== 'normal'}{' '}<span class="crit-tag {result.via}">{result.via === 'success' ? 'Crit success' : 'Crit fail'}</span>{/if}</h3><ShareButton path={sharePath} disabled={!sharePath} /></div>{/if}
+        <!-- Share (top right of the card, as in the pop-up): the link that replays this result; disabled with none (a wheel result put out for today) -->
+        {#if result && resultCoffee}<div class="last"><h3>{game === 'd20' ? 'Your last roll' : 'Your last spin'}{#if game === 'd20' && result.n}{' · '}<b class="n">{result.n}</b>{/if}{#if result.via !== 'normal'}{' '}<span class="crit-tag {result.via}">{result.via === 'success' ? 'Crit success' : 'Crit fail'}</span>{/if}</h3></div>{/if}
         <div class="result card" class:empty={!(result && resultCoffee)}>
         {#if result && resultCoffee}
+          <span class="card-share"><ShareButton path={sharePath} disabled={!sharePath} /></span>
           <PickCard custom={listPlace} {customStats} wide coffee={resultCoffee} {result} out={out.has(resultCoffee.id)} brewed={today.brewed.includes(resultCoffee.id)} {busy}
             onbrew={brew} ondiscard={doDiscard} onopen={openPage} onback={viewing ? leaveRoll : undefined} />
         {:else}
@@ -559,7 +560,11 @@
   .side { position: relative; display: flex; flex-direction: column; min-width: 0; }
   .last { display: flex; align-items: last baseline; justify-content: space-between; gap: var(--space-2); margin: 0 0 var(--space-1); } /* stacked: in the flow above the card; the heading sits at the row's foot, close to the card */
   .last h3 { margin: 0; font-size: 1rem; line-height: 1.25; }
-  .last :global(.share-button) { margin-block: -0.25rem; } /* its padding never sets the row's height: the heading stays close to the card */
+  .result { position: relative; }
+  .card-share { position: absolute; top: var(--space-2); right: var(--space-2); z-index: 1; }
+  /* the vertical card (its thumbnail on top): a strip above it holds Share; the horizontal one keeps the head clear of it */
+  @container card (max-width: 539px) { .result :global(.pick-card) { margin-top: 2.25rem; } }
+  @container card (min-width: 540px) { .result :global(.head) { padding-right: 6.5rem; } }
   .last .n { font-size: 1.25rem; color: var(--color-accent); }
   .crit-tag { font-size: 0.8rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
   .crit-tag.success { color: var(--color-warm); }

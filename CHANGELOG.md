@@ -1,3 +1,35 @@
+# [3.8.0](https://github.com/eric-maydeck/bean-tracker/compare/v3.7.0...v3.8.0) (2026-12-07)
+
+
+### Bug Fixes
+
+* caffeinated vs decaf takes its own row below 3-up ([#188](https://github.com/eric-maydeck/bean-tracker/issues/188)) ([e894207](https://github.com/eric-maydeck/bean-tracker/commit/e8942075365c0ec32f7791c4a0a26ad24887cc0f))
+* dripper board and word follow dripper-side brewers; gear usage opens on data ([#188](https://github.com/eric-maydeck/bean-tracker/issues/188)) ([30628e2](https://github.com/eric-maydeck/bean-tracker/commit/30628e2413c9fd289400afe5fcc24e484d1f754c))
+* empty leaderboard boards stretch to their row height ([#188](https://github.com/eric-maydeck/bean-tracker/issues/188)) ([b45057d](https://github.com/eric-maydeck/bean-tracker/commit/b45057d9608c0b182212a2e3305ab5d4059cb817))
+* filters dialog fits phones with every brew filter shown ([#188](https://github.com/eric-maydeck/bean-tracker/issues/188)) ([1ed47c0](https://github.com/eric-maydeck/bean-tracker/commit/1ed47c0fc746be512a7cdcfcc18da2cacbc680da))
+* gear usage opens on every brewer again, machine is the extra view ([#188](https://github.com/eric-maydeck/bean-tracker/issues/188)) ([7e1a2e4](https://github.com/eric-maydeck/bean-tracker/commit/7e1a2e4f67e525169e53c20d7443bd5a27cc5b68))
+* gear usage toggle for machine-only accounts ([#188](https://github.com/eric-maydeck/bean-tracker/issues/188)) ([89608d1](https://github.com/eric-maydeck/bean-tracker/commit/89608d12ec375422770cadd7a89afec97d756851))
+* leaderboard last row fills for any board count ([#188](https://github.com/eric-maydeck/bean-tracker/issues/188)) ([23279fb](https://github.com/eric-maydeck/bean-tracker/commit/23279fb6813e0df368209ded31fa2f3cd2823b11))
+* lock sign-in failures per account and per ip, not globally ([#275](https://github.com/eric-maydeck/bean-tracker/issues/275)) ([ef1c5d7](https://github.com/eric-maydeck/bean-tracker/commit/ef1c5d7bac68aa51af49504605ca76742095bf3e))
+* machine, soup brewer and basket selects need two options ([#188](https://github.com/eric-maydeck/bean-tracker/issues/188)) ([a0ce3ab](https://github.com/eric-maydeck/bean-tracker/commit/a0ce3aba81336af55a7084e8c2a0f26d4b56d8a0))
+* machine, soup brewer, basket and grinder filters show with one option ([#188](https://github.com/eric-maydeck/bean-tracker/issues/188)) ([10965b7](https://github.com/eric-maydeck/bean-tracker/commit/10965b774a530bc3310eee6b7326514715999ffd))
+* per-ip queue cap is per scope, and a timed-out waiter only removes itself ([#275](https://github.com/eric-maydeck/bean-tracker/issues/275)) ([d50ceec](https://github.com/eric-maydeck/bean-tracker/commit/d50ceec1fd7907eb4eb1ac37148377a86c4f3a63))
+* queue password checks past the 4-at-once cap instead of refusing them ([#275](https://github.com/eric-maydeck/bean-tracker/issues/275)) ([f3a86b4](https://github.com/eric-maydeck/bean-tracker/commit/f3a86b44e1cd04e03fadbd65588567a36f80b72d))
+* queued password checks give up after 10s instead of waiting forever ([#275](https://github.com/eric-maydeck/bean-tracker/issues/275)) ([6c016d3](https://github.com/eric-maydeck/bean-tracker/commit/6c016d316ab9ad2ed823fbfc1c0f99e87dbe3b98))
+* settle chart note names the dripper filter by its filter word ([#188](https://github.com/eric-maydeck/bean-tracker/issues/188)) ([f0c5e51](https://github.com/eric-maydeck/bean-tracker/commit/f0c5e511cdedc40c4a832a043d67c53fe81b7b56))
+
+
+### Features
+
+* machine eras and gear-card links for machines, soup brewers and baskets ([#188](https://github.com/eric-maydeck/bean-tracker/issues/188)) ([87f9101](https://github.com/eric-maydeck/bean-tracker/commit/87f910116a1c17b4b939114ac5a7704583409f2e))
+* machine, soup brewer and basket brew filters ([#188](https://github.com/eric-maydeck/bean-tracker/issues/188)) ([2fc06ab](https://github.com/eric-maydeck/bean-tracker/commit/2fc06abb1797cb3537594d39891f3dfefc903894))
+* machine, soup brewer and basket leaderboards ([#188](https://github.com/eric-maydeck/bean-tracker/issues/188)) ([62bdf95](https://github.com/eric-maydeck/bean-tracker/commit/62bdf95e47d4a74c742478b83d5dfb647dcd4553))
+
+
+### Performance Improvements
+
+* build basket options without copying per brew; note the basket board rule ([#188](https://github.com/eric-maydeck/bean-tracker/issues/188)) ([f7e59f6](https://github.com/eric-maydeck/bean-tracker/commit/f7e59f664c57be96d44329c3bc80cff65942e5bf))
+
 # [3.7.0](https://github.com/eric-maydeck/bean-tracker/compare/v3.6.0...v3.7.0) (2026-12-06)
 
 

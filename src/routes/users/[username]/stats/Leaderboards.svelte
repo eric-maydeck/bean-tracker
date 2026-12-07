@@ -491,6 +491,14 @@
       grid-column: 1 / -1;
     }
   }
+  /* Below 3-up, Caffeinated vs. decaf (a fixed-height chart that never stretches) takes its own row, so it never sits beside a
+     taller list; the card before it then follows the lone-last-card rule. */
+  @container insights (max-width: 995.98px) {
+    .board-band > .board.fixed,
+    .board-band > .board:nth-child(odd):has(+ .board.fixed:last-child) {
+      grid-column: 1 / -1;
+    }
+  }
   /* An expanded Over time card spans the band's row; dense flow lets the cards after it fill the gap it leaves, at their
      normal width. */
   .board.wide {
