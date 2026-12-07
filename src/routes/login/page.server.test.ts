@@ -62,7 +62,7 @@ describe('login action', () => {
     expect((await login({ username: 'nobody', password: 'Quiet-Heron-Pours-7' })).result).toMatchObject({ status: 400, data: { error: 'Incorrect username or password' } });
   });
 
-  it('the 6th attempt from one IP is a 429', async () => {
+  it('the 6th attempt at one account is a 429', async () => {
     for (let i = 0; i < 5; i++) await login({ username: 'sam', password: 'bad' });
     expect((await login({ username: 'sam', password: 'Quiet-Heron-Pours-7' })).result).toMatchObject({ status: 429 });
   });

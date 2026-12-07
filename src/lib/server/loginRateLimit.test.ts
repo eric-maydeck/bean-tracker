@@ -1,16 +1,10 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { hashPassword, verifyPassword } from './auth';
-import {
-  isLockedOut,
-  recordFailedAttempt,
-  recordSuccessfulAttempt,
-  attemptLogin,
-  guardedCheck,
-  resolveClientIp,
-  _resetForTests
-} from './loginRateLimit';
+import { isLockedOut, recordFailedAttempt, attemptLogin, guardedCheck, resolveClientIp, _resetForTests } from './loginRateLimit';
 
 const pw = (guess: string, hash: string | undefined) => async () => !!hash && verifyPassword(guess, hash);
+const no = async () => false;
+const yes = async () => true;
 
 beforeEach(() => {
   _resetForTests();
@@ -21,118 +15,97 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe('isLockedOut / recordFailedAttempt / recordSuccessfulAttempt', () => {
-  it('is not locked out with no prior attempts', async () => {
-    expect(isLockedOut('1.2.3.4')).toBe(false);
+describe('isLockedOut / recordFailedAttempt', () => {
+  it('is not locked out with no prior attempts', () => {
+    expect(isLockedOut('k')).toBe(false);
   });
 
-  it('locks out after 5 failed attempts', async () => {
-    for (let i = 0; i < 5; i++) recordFailedAttempt('1.2.3.4');
-    expect(isLockedOut('1.2.3.4')).toBe(true);
+  it('locks after the given number of failures, not before', () => {
+    for (let i = 0; i < 4; i++) recordFailedAttempt('k');
+    expect(isLockedOut('k')).toBe(false);
+    recordFailedAttempt('k');
+    expect(isLockedOut('k')).toBe(true);
+    for (let i = 0; i < 19; i++) recordFailedAttempt('ip', 20);
+    expect(isLockedOut('ip')).toBe(false);
+    recordFailedAttempt('ip', 20);
+    expect(isLockedOut('ip')).toBe(true);
   });
 
-  it('does not lock out after only 4 failed attempts', async () => {
-    for (let i = 0; i < 4; i++) recordFailedAttempt('1.2.3.4');
-    expect(isLockedOut('1.2.3.4')).toBe(false);
+  it('tracks keys independently', () => {
+    for (let i = 0; i < 5; i++) recordFailedAttempt('a');
+    expect(isLockedOut('b')).toBe(false);
   });
 
-  it('tracks IPs independently', async () => {
-    for (let i = 0; i < 5; i++) recordFailedAttempt('1.2.3.4');
-    expect(isLockedOut('5.6.7.8')).toBe(false);
-  });
-
-  it('a successful attempt resets the failure count', async () => {
-    for (let i = 0; i < 4; i++) recordFailedAttempt('1.2.3.4');
-    recordSuccessfulAttempt('1.2.3.4');
-    recordFailedAttempt('1.2.3.4');
-    expect(isLockedOut('1.2.3.4')).toBe(false);
-  });
-
-  it('lifts the lockout once the 15-minute backoff window elapses', async () => {
-    for (let i = 0; i < 5; i++) recordFailedAttempt('1.2.3.4');
-    expect(isLockedOut('1.2.3.4')).toBe(true);
+  it('lifts the lockout once the 15-minute backoff window elapses', () => {
+    for (let i = 0; i < 5; i++) recordFailedAttempt('k');
     vi.advanceTimersByTime(15 * 60 * 1000 + 1);
-    expect(isLockedOut('1.2.3.4')).toBe(false);
+    expect(isLockedOut('k')).toBe(false);
   });
 
-  it('restarts the failure count once the failure window elapses without reaching lockout', async () => {
-    for (let i = 0; i < 3; i++) recordFailedAttempt('1.2.3.4');
+  it('restarts the failure count once the failure window elapses without reaching lockout', () => {
+    for (let i = 0; i < 3; i++) recordFailedAttempt('k');
     vi.advanceTimersByTime(15 * 60 * 1000 + 1);
-    recordFailedAttempt('1.2.3.4'); // count restarts at 1, not 4
-    for (let i = 0; i < 3; i++) recordFailedAttempt('1.2.3.4'); // 4 total since restart
-    expect(isLockedOut('1.2.3.4')).toBe(false);
-    recordFailedAttempt('1.2.3.4'); // 5th since restart
-    expect(isLockedOut('1.2.3.4')).toBe(true);
+    for (let i = 0; i < 4; i++) recordFailedAttempt('k'); // count restarted: 4, not 7
+    expect(isLockedOut('k')).toBe(false);
+    recordFailedAttempt('k');
+    expect(isLockedOut('k')).toBe(true);
   });
 
   it('does not immediately re-lock on one failure after an expired lockout, without a prior isLockedOut check', () => {
-    for (let i = 0; i < 5; i++) recordFailedAttempt('1.2.3.4');
+    for (let i = 0; i < 5; i++) recordFailedAttempt('k');
     vi.advanceTimersByTime(15 * 60 * 1000 + 1);
-    recordFailedAttempt('1.2.3.4');
-    expect(isLockedOut('1.2.3.4')).toBe(false);
+    recordFailedAttempt('k');
+    expect(isLockedOut('k')).toBe(false);
   });
 });
 
 describe('attemptLogin', () => {
   const hash = hashPassword('correct-password');
+  const login = (ip: string, user: string, guess: string) => attemptLogin('password', ip, user, pw(guess, hash));
 
-  it('succeeds with the correct password', async () => {
-    expect(await attemptLogin('9.9.9.9', pw('correct-password', hash))).toEqual({ ok: true });
+  it('succeeds with the right password, "bad" with a wrong one or a missing hash', async () => {
+    expect(await login('9.9.9.9', 'sam', 'correct-password')).toEqual({ ok: true });
+    expect(await login('9.9.9.9', 'sam', 'wrong')).toEqual({ ok: false, reason: 'bad' });
+    expect(await attemptLogin('password', '9.9.9.9', 'sam', pw('x', undefined))).toEqual({ ok: false, reason: 'bad' });
   });
 
-  it('fails with reason "bad" on an incorrect password, and records a failure', async () => {
-    expect(await attemptLogin('9.9.9.9', pw('wrong-password', hash))).toEqual({
-      ok: false,
-      reason: 'bad'
-    });
-    expect(await attemptLogin('9.9.9.9', pw('wrong-password', hash))).toEqual({
-      ok: false,
-      reason: 'bad'
-    });
-    for (let i = 0; i < 3; i++) await attemptLogin('9.9.9.9', pw('wrong-password', hash));
-    expect(isLockedOut('9.9.9.9')).toBe(true);
+  it('5 failures lock that account (any IP, any case) but not other accounts', async () => {
+    for (let i = 0; i < 5; i++) await login(`10.0.0.${i}`, 'sam', 'wrong');
+    expect(await login('1.1.1.1', 'Sam', 'correct-password')).toEqual({ ok: false, reason: 'locked' });
+    expect(await login('10.0.0.1', 'alex', 'correct-password')).toEqual({ ok: true });
   });
 
-  it('fails with reason "locked" once locked out, without needing a correct password check', async () => {
-    for (let i = 0; i < 5; i++) recordFailedAttempt('9.9.9.9');
-    expect(await attemptLogin('9.9.9.9', pw('correct-password', hash))).toEqual({
-      ok: false,
-      reason: 'locked'
-    });
+  it('a success clears that account\'s failures', async () => {
+    for (let i = 0; i < 4; i++) await login('9.9.9.9', 'sam', 'wrong');
+    expect(await login('9.9.9.9', 'sam', 'correct-password')).toEqual({ ok: true });
+    for (let i = 0; i < 4; i++) await login('9.9.9.9', 'sam', 'wrong');
+    expect(await login('9.9.9.9', 'sam', 'correct-password')).toEqual({ ok: true });
   });
 
-  it('treats a missing stored hash as invalid rather than throwing', async () => {
-    expect(await attemptLogin('9.9.9.9', pw('anything', undefined))).toEqual({
-      ok: false,
-      reason: 'bad'
-    });
+  it('20 failures from one IP across accounts lock that IP for every account', async () => {
+    for (let i = 0; i < 20; i++) await login('6.6.6.6', `user${i}`, 'wrong');
+    expect(await login('6.6.6.6', 'sam', 'correct-password')).toEqual({ ok: false, reason: 'locked' });
+    expect(await login('7.7.7.7', 'sam', 'correct-password')).toEqual({ ok: true });
   });
 
-  it('a successful attempt resets the failure count for that IP', async () => {
-    for (let i = 0; i < 4; i++) await attemptLogin('9.9.9.9', pw('wrong-password', hash));
-    expect(await attemptLogin('9.9.9.9', pw('correct-password', hash))).toEqual({ ok: true });
-    expect(isLockedOut('9.9.9.9')).toBe(false);
+  it('alternating with successful sign-ins to your own account still trips the IP limit', async () => {
+    for (let i = 0; i < 20; i++) {
+      await login('6.6.6.6', `victim${i % 4}`, 'wrong');
+      if (i < 19) expect(await login('6.6.6.6', 'me', 'correct-password')).toEqual({ ok: true });
+    }
+    expect(await login('6.6.6.6', 'me', 'correct-password')).toEqual({ ok: false, reason: 'locked' });
   });
-});
 
-describe('global failure cap', () => {
-  const hash = hashPassword('correct-password');
-  const fail = (n: number) => Array.from({ length: n }, (_, i) => recordFailedAttempt(`ip-${i}`));
-
-  it('refuses every IP after 50 failures across IPs, then recovers when the window rolls', async () => {
-    fail(49);
-    expect(isLockedOut('fresh-ip')).toBe(false);
-    fail(1);
-    expect(isLockedOut('fresh-ip')).toBe(true);
-    expect(await attemptLogin('fresh-ip', pw('correct-password', hash))).toEqual({ ok: false, reason: 'locked' });
-    vi.advanceTimersByTime(15 * 60 * 1000 + 1);
-    expect(isLockedOut('fresh-ip')).toBe(false);
-    expect(await attemptLogin('fresh-ip', pw('correct-password', hash))).toEqual({ ok: true });
+  it('password and code scopes do not lock each other', async () => {
+    for (let i = 0; i < 20; i++) await attemptLogin('code', '6.6.6.6', `${i}`, no);
+    expect(await attemptLogin('code', '6.6.6.6', '99', yes)).toEqual({ ok: false, reason: 'locked' });
+    expect(await login('6.6.6.6', 'sam', 'correct-password')).toEqual({ ok: true });
+    expect(await guardedCheck('upload', '6.6.6.6', null, yes)).toEqual({ ok: true });
   });
 });
 
 describe('concurrent attempts', () => {
-  it('20 parallel wrong attempts from one IP: at most 4 reach scrypt at once, at most 5 in total', async () => {
+  it('20 parallel wrong attempts at one account: at most 4 reach scrypt, the rest are locked', async () => {
     let running = 0, peak = 0, calls = 0;
     const slow = async () => {
       calls++;
@@ -141,7 +114,7 @@ describe('concurrent attempts', () => {
       running--;
       return false;
     };
-    const p = Array.from({ length: 20 }, () => guardedCheck('7.7.7.7', slow));
+    const p = Array.from({ length: 20 }, () => guardedCheck('password', '7.7.7.7', 'sam', slow));
     await vi.advanceTimersByTimeAsync(50);
     const results = await Promise.all(p);
     expect(peak).toBeLessThanOrEqual(4);
@@ -149,38 +122,25 @@ describe('concurrent attempts', () => {
     expect(results.filter((r) => !r.ok && r.reason === 'locked').length).toBe(20 - calls);
   });
 
-  it('a success rolls the reservation back', async () => {
-    for (let i = 0; i < 4; i++) await guardedCheck('8.8.8.8', async () => false);
-    expect(await guardedCheck('8.8.8.8', async () => true)).toEqual({ ok: true });
-    for (let i = 0; i < 4; i++) await guardedCheck('8.8.8.8', async () => false);
-    expect(isLockedOut('8.8.8.8')).toBe(false);
+  it('a success on the 20th IP attempt rolls the reservation (and its lock) back', async () => {
+    for (let i = 0; i < 19; i++) await guardedCheck('upload', '8.8.8.8', null, no);
+    expect(await guardedCheck('upload', '8.8.8.8', null, yes)).toEqual({ ok: true });
+    expect(isLockedOut('upload:ip:8.8.8.8')).toBe(false);
   });
 });
 
 describe('resolveClientIp', () => {
   const getClientAddress = () => '10.0.0.1';
 
-  it('uses the cf-connecting-ip header when present', async () => {
-    const request = new Request('http://localhost/login', {
-      headers: { 'cf-connecting-ip': '1.2.3.4' }
-    });
+  it('uses the cf-connecting-ip header when present', () => {
+    const request = new Request('http://localhost/login', { headers: { 'cf-connecting-ip': '1.2.3.4' } });
     expect(resolveClientIp(request, getClientAddress)).toBe('1.2.3.4');
   });
 
-  it('falls back to getClientAddress() when the header is absent', async () => {
-    const request = new Request('http://localhost/login');
-    expect(resolveClientIp(request, getClientAddress)).toBe('10.0.0.1');
-  });
-
-  it('falls back to getClientAddress() when the header is empty or whitespace-only', async () => {
-    const emptyHeaderRequest = new Request('http://localhost/login', {
-      headers: { 'cf-connecting-ip': '' }
-    });
-    expect(resolveClientIp(emptyHeaderRequest, getClientAddress)).toBe('10.0.0.1');
-
-    const whitespaceHeaderRequest = new Request('http://localhost/login', {
-      headers: { 'cf-connecting-ip': '   ' }
-    });
-    expect(resolveClientIp(whitespaceHeaderRequest, getClientAddress)).toBe('10.0.0.1');
+  it('falls back to getClientAddress() when the header is absent, empty or whitespace-only', () => {
+    expect(resolveClientIp(new Request('http://localhost/login'), getClientAddress)).toBe('10.0.0.1');
+    for (const v of ['', '   ']) {
+      expect(resolveClientIp(new Request('http://localhost/login', { headers: { 'cf-connecting-ip': v } }), getClientAddress)).toBe('10.0.0.1');
+    }
   });
 });

@@ -8,7 +8,11 @@ export function resolveClientIp(request: Request, getClientAddress: () => string
   return getClientAddress();
 }
 
-const MAX_ATTEMPTS = 5;
+// Failures lock the attempted account after ACCOUNT_MAX and the source IP after IP_MAX
+// (the IP cap catches one source spraying many accounts). Each scope (password, code,
+// upload) has its own keys, so a burst on one never locks another.
+const ACCOUNT_MAX = 5;
+const IP_MAX = 20;
 const LOCKOUT_MS = 15 * 60 * 1000;
 // A burst of failures only counts toward a lockout if they land within this
 // window of the first one; an isolated failure long after a prior burst
@@ -17,86 +21,78 @@ const FAILURE_WINDOW_MS = 15 * 60 * 1000;
 
 interface AttemptRecord {
   failures: number;
+  max: number;
   lockedUntil: number | null;
   firstFailureAt: number;
 }
 
 const attempts = new Map<string, AttemptRecord>();
 
-// All password checks (login, /api/me, upload) share this cap on top of the per-IP
-// lockouts, so rotating IPs cannot grind scrypt forever. Fixed window.
-// ponytail: an attacker can trip it to lock the admin out for the window; fine for one admin.
-const GLOBAL_MAX_FAILURES = 50;
-const GLOBAL_WINDOW_MS = 15 * 60 * 1000;
-let globalFailures = 0;
-let globalWindowStart = 0;
-
-function globallyLocked(now: number): boolean {
-  if (now - globalWindowStart >= GLOBAL_WINDOW_MS) {
-    globalFailures = 0;
-    return false;
-  }
-  return globalFailures >= GLOBAL_MAX_FAILURES;
-}
-
-export function isLockedOut(ip: string): boolean {
-  if (globallyLocked(Date.now())) return true;
-  const record = attempts.get(ip);
+export function isLockedOut(key: string): boolean {
+  const record = attempts.get(key);
   if (!record?.lockedUntil) return false;
   if (Date.now() >= record.lockedUntil) {
-    attempts.delete(ip);
+    attempts.delete(key);
     return false;
   }
   return true;
 }
 
-// ponytail: O(n) sweep over every tracked IP on each failed attempt. Fine
-// at this app's scale (a single admin login endpoint); switch to a
-// scheduled sweep or an LRU cap if this map's cardinality ever grows large.
+// ponytail: O(n) sweep over every tracked key on each failed attempt. Fine
+// at this app's scale; switch to a scheduled sweep or an LRU cap if this
+// map's cardinality ever grows large.
 function pruneExpired(now: number): void {
-  for (const [ip, record] of attempts) {
+  for (const [key, record] of attempts) {
     const lockoutExpired = record.lockedUntil !== null && now >= record.lockedUntil;
     const windowElapsed = record.lockedUntil === null && now - record.firstFailureAt > FAILURE_WINDOW_MS;
-    if (lockoutExpired || windowElapsed) attempts.delete(ip);
+    if (lockoutExpired || windowElapsed) attempts.delete(key);
   }
 }
 
-export function recordFailedAttempt(ip: string): void {
+export function recordFailedAttempt(key: string, max = ACCOUNT_MAX): void {
   const now = Date.now();
-  if (globalFailures === 0 || now - globalWindowStart >= GLOBAL_WINDOW_MS) {
-    globalFailures = 0;
-    globalWindowStart = now;
-  }
-  globalFailures += 1;
   pruneExpired(now);
-  const record = attempts.get(ip);
-  if (record) {
-    record.failures += 1;
-    if (record.failures >= MAX_ATTEMPTS) {
-      record.lockedUntil = now + LOCKOUT_MS;
-    }
-    attempts.set(ip, record);
-  } else {
-    attempts.set(ip, { failures: 1, lockedUntil: null, firstFailureAt: now });
-  }
+  const record = attempts.get(key) ?? { failures: 0, max, lockedUntil: null, firstFailureAt: now };
+  record.failures += 1;
+  if (record.failures >= record.max) record.lockedUntil = now + LOCKOUT_MS;
+  attempts.set(key, record);
 }
 
-export function recordSuccessfulAttempt(ip: string): void {
-  attempts.delete(ip);
+// Undo one pre-counted failure (the attempt succeeded); the key's other failures stay.
+function rollBack(key: string): void {
+  const record = attempts.get(key);
+  if (!record) return;
+  record.failures -= 1;
+  if (record.failures < record.max) record.lockedUntil = null;
+  if (record.failures <= 0) attempts.delete(key);
 }
 
 export type LoginAttemptResult = { ok: true } | { ok: false; reason: 'locked' | 'invalid' };
 
 // scrypt runs on the libuv pool; more than this many at once would starve everything else.
+// ponytail: a flood from many IPs can keep this full and refuse real sign-ins as "locked"
+// while it lasts; queue or shed by IP if that ever happens.
 const MAX_IN_FLIGHT = 4;
 let inFlight = 0;
 
-// The one place a password check is rate-limited. The attempt is counted as a failure
-// BEFORE the await (so a parallel burst cannot all pass the lock check) and rolled back on
-// success; checks beyond MAX_IN_FLIGHT are refused as locked without hashing.
-export async function guardedCheck(key: string, check: () => Promise<boolean>): Promise<LoginAttemptResult> {
-  if (isLockedOut(key) || inFlight >= MAX_IN_FLIGHT) return { ok: false, reason: 'locked' };
-  recordFailedAttempt(key);
+// The one place a password or code check is rate-limited. The attempt is counted as a failure
+// on the IP key (and the account key, when there is one) BEFORE the await, so a parallel burst
+// cannot all pass the lock check. On success the account's failures clear and only this
+// attempt's IP reservation rolls back: the IP's failures against other accounts stay.
+// Checks beyond MAX_IN_FLIGHT are refused as locked without hashing.
+export async function guardedCheck(
+  scope: string,
+  ip: string,
+  account: string | null,
+  check: () => Promise<boolean>
+): Promise<LoginAttemptResult> {
+  const ipKey = `${scope}:ip:${ip}`;
+  const accountKey = account === null ? null : `${scope}:account:${account.trim().toLowerCase()}`;
+  if (isLockedOut(ipKey) || (accountKey && isLockedOut(accountKey)) || inFlight >= MAX_IN_FLIGHT) {
+    return { ok: false, reason: 'locked' };
+  }
+  recordFailedAttempt(ipKey, IP_MAX);
+  if (accountKey) recordFailedAttempt(accountKey, ACCOUNT_MAX);
   inFlight++;
   let ok = false;
   try {
@@ -105,17 +101,20 @@ export async function guardedCheck(key: string, check: () => Promise<boolean>): 
     inFlight--;
   }
   if (!ok) return { ok: false, reason: 'invalid' };
-  recordSuccessfulAttempt(key);
-  globalFailures = Math.max(0, globalFailures - 1);
+  rollBack(ipKey);
+  if (accountKey) attempts.delete(accountKey);
   return { ok: true };
 }
 
-// Any sign-in check (password, MFA code) runs under the same per-IP and global limits.
+// A sign-in style check: 'password' for anything checking an account's password (keyed by
+// username), 'code' for two-step codes (keyed by account id).
 export async function attemptLogin(
+  scope: 'password' | 'code',
   ip: string,
+  account: string,
   check: () => Promise<boolean>
 ): Promise<{ ok: true } | { ok: false; reason: 'locked' | 'bad' }> {
-  const r = await guardedCheck(ip, check);
+  const r = await guardedCheck(scope, ip, account, check);
   return r.ok ? r : { ok: false, reason: r.reason === 'locked' ? 'locked' : 'bad' };
 }
 
@@ -123,7 +122,5 @@ export async function attemptLogin(
 // don't bleed into each other via this shared module-level Map.
 export function _resetForTests(): void {
   attempts.clear();
-  globalFailures = 0;
-  globalWindowStart = 0;
   inFlight = 0;
 }
