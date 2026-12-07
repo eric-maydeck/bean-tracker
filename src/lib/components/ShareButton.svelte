@@ -51,7 +51,7 @@
 
 {#if icon}
   <button type="button" class="button button-secondary button-icon" {disabled} onclick={share} aria-live="polite"
-    use:labelTip={copied ? 'Link copied' : 'Share'} aria-label={copied ? 'Link copied' : 'Share'}><Icon name="share-network" /></button>
+    use:labelTip={copied ? 'Link copied' : 'Share'}><Icon name="share-network" /><span class="sr-only">{copied ? 'Link copied' : 'Share'}</span></button>
 {:else}
   <button type="button" class="button button-ghost share-button" {disabled} onclick={share} aria-live="polite">
   <Icon name="share-network" />
