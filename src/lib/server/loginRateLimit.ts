@@ -11,6 +11,8 @@ export function resolveClientIp(request: Request, getClientAddress: () => string
 // Failures lock the attempted account after ACCOUNT_MAX and the source IP after IP_MAX
 // (the IP cap catches one source spraying many accounts). Each scope (password, code,
 // upload) has its own keys, so a burst on one never locks another.
+// ponytail: anyone can lock a known username out for 15 min with 5 wrong tries, and repeat it.
+// Upgrade: let the account lock skip IPs with a recent success for that account.
 const ACCOUNT_MAX = 5;
 const IP_MAX = 20;
 const LOCKOUT_MS = 15 * 60 * 1000;
