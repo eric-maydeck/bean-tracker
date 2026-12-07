@@ -19,11 +19,12 @@ export function pairRows(counts: number[], tileWidth: number): boolean {
 
 /** Wrap a label into at most `lines` lines (greedy by word, long words broken by character); the last line gets "…" when text remains. */
 export function fitLines(label: string, maxWidth: number, measure: (s: string) => number, lines = 2): string[] {
-  if (measure(label) <= maxWidth) return [label];
+  let rest = label.trim();
+  if (measure(rest) <= maxWidth) return [rest];
   const out: string[] = [];
-  let rest = label;
   while (rest) {
     if (out.length === lines - 1) {
+      if (measure(rest) <= maxWidth) { out.push(rest); break; }
       let cut = rest;
       while (cut && measure(cut + '…') > maxWidth) cut = cut.slice(0, -1);
       out.push(cut.trimEnd() + '…');

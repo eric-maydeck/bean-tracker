@@ -31,6 +31,10 @@ describe('fitLines', () => {
     r.forEach((l) => expect(l.length).toBeLessThanOrEqual(8));
     expect(r[1].endsWith('…')).toBe(true);
   });
+  it('keeps a final line that fits exactly', () => {
+    expect(fitLines('aaa bbbbbbbbbb', 10, m)).toEqual(['aaa', 'bbbbbbbbbb']);
+  });
+  it('trims leading whitespace', () => expect(fitLines('  Washed', 10, m)).toEqual(['Washed']));
   it('honours lines = 1', () => {
     const r = fitLines('Anaerobic Natural', 9, m, 1);
     expect(r).toHaveLength(1);
