@@ -79,12 +79,13 @@
       const ch = c.querySelector<HTMLElement>(':scope > :is(.bars, .multi, .spark) svg');
       if (ch) below.set(c, c.getBoundingClientRect().bottom - parseFloat(getComputedStyle(c).paddingBottom) - ch.getBoundingClientRect().bottom);
     }
+    const row = new Map(cards.map((c) => [c, Math.round(c.getBoundingClientRect().top)])); // read once: padding moves layout
     const rowBelow = new Map<number, number>();
-    for (const [c, b] of below) rowBelow.set(c.offsetTop, Math.max(rowBelow.get(c.offsetTop) ?? 0, b));
+    for (const [c, b] of below) rowBelow.set(row.get(c)!, Math.max(rowBelow.get(row.get(c)!) ?? 0, b));
     for (const c of cards) {
       // Never more than the chart can give up (its 1.5rem floor): a card can't level past what its own head leaves.
       const give = (c.querySelector<HTMLElement>(':scope > :is(.bars, .multi, .spark) svg')?.getBoundingClientRect().height ?? 0) - 24;
-      const extra = below.has(c) ? Math.min(rowBelow.get(c.offsetTop)! - below.get(c)!, Math.max(0, give)) : 0;
+      const extra = below.has(c) ? Math.min(rowBelow.get(row.get(c)!)! - below.get(c)!, Math.max(0, give)) : 0;
       c.style.paddingBottom = extra >= 1 ? `${Number(c.dataset.pad) + extra}px` : '';
     }
   }
