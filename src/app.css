@@ -52,7 +52,7 @@
   --chip-ink: #2b211b;
   --chip-text: #a06500; /* the chip's amber as text on the light tip (4.8:1) */
   --color-possible: #2f6b78; /* the Possible badge and its tip block: slate teal, 6.0:1 on white */
-  --slice-line: #2b211b; /* doughnut separators: the light theme's text brown, in both themes */
+  --slice-line: #2b211b; /* the dark bar/swatch outline: the light theme's text brown, in both themes */
   --map-empty: #6b6b6b;
   /* Insights line charts and the lab's recipe/gear colors: categorical slots in fixed order: 7 hues x 2 tones = 14
      slots; slot n = hue n mod 7, tier floor(n/7), the same hue in both themes. The deeper tone is the same hue as
