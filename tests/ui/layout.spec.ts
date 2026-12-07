@@ -3131,15 +3131,15 @@ export const STATES: State[] = [
     }
   })),
   {
-    // Next up tiles carry /coffees' icon set for a backlog coffee, in one row: Open, Import, Edit, Clone (no ⋯ menu, no text button).
+    // Next up tiles carry /coffees' icon set for a backlog coffee, in one row: Open, Share, Edit, Clone (no ⋯ menu, no text button).
     name: 'on-deck-next-up-icons',
     viewports: 'two',
     path: () => u('/on-deck?view=next'),
     act: async (page: Page) => {
       const card = page.locator('.card-wrap').first();
-      const names = ['Open', 'Import into Bean Conqueror', 'Edit', 'Clone'];
+      const names = ['Open', 'Share', 'Edit', 'Clone'];
       const boxes = [];
-      for (const n of names) boxes.push((await card.getByRole(n === 'Open' || false ? 'button' : 'link', { name: n, exact: true }).boundingBox())!);
+      for (const n of names) boxes.push((await card.getByRole(n === 'Open' || n === 'Share' ? 'button' : 'link', { name: n, exact: true }).boundingBox())!);
       for (const b of boxes) expect(Math.abs(b.y - boxes[0].y)).toBeLessThan(2); // one row, in order
       for (let i = 1; i < boxes.length; i++) expect(boxes[i].x).toBeGreaterThan(boxes[i - 1].x);
       const cb = (await card.boundingBox())!;
