@@ -128,8 +128,14 @@
   /* chart axis labels (see design-system chart rules). Unregistered custom properties, so cqi resolves at the consuming element; they resolve against the chart's container (.chart-container, .spot-chart, Insights .bars and .stacked) and fall back to the viewport only outside one */
   --axis-font: clamp(0.62rem, 0.5rem + 0.9cqi, 0.75rem);
   --axis-lh: 1.15;
+  --plot-h: 12rem; /* the Usage stacked bars' plot height (UsageChart reads it too) */
   --axis-label-h: calc(2 * var(--axis-lh) * var(--axis-font));
   --row-label-w: clamp(5.25rem, 22cqi, 8rem);
+}
+@media (max-width: 480px) {
+  :root {
+    --plot-h: 10rem;
+  }
 }
 
 @media (prefers-color-scheme: dark) {

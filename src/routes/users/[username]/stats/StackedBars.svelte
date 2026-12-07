@@ -154,14 +154,9 @@
   /* Recessive 25% gridlines behind the bars. */
   .plot {
     display: flex;
-    height: var(--plot-h, 12rem); /* UsageChart sets --plot-h so the Bars | Lines toggle keeps the plot put */
+    height: var(--plot-h); /* app.css --plot-h, also read by UsageChart so the Bars | Lines toggle keeps the plot put */
     background: repeating-linear-gradient(to bottom, var(--color-border) 0 1px, transparent 1px 25%);
     border-bottom: 1px solid var(--color-border);
-  }
-  @media (max-width: 480px) {
-    .plot {
-      height: var(--plot-h, 10rem);
-    }
   }
   /* The first line at the bottom. A 2px surface line tops each segment but the last, inside its own share
      (border-box), so the stack stays true to the 25% gridlines. */

@@ -17,7 +17,7 @@
   // The Bars | Lines toggle never moves the plot: the stacked plot is `--plot-h` tall from the top; the line chart's height
   // is tuned until its own plot bottom (canvas data-plot-bottom, set by Chart after each draw) lands on the same y, since
   // its bottom legend wraps with the tile width. ponytail: converges in a frame or two; give Chart a fixed legend band if it flickers.
-  // --plot-h is a rem value set in CSS below (so SSR paints the right size and the user's font size counts); read it in px here.
+  // --plot-h is a rem token in app.css (10rem under 480px) (so SSR paints the right size and the user's font size counts); read it in px here.
   const plotH = () => parseFloat(getComputedStyle(wrap!).getPropertyValue('--plot-h')) * parseFloat(getComputedStyle(document.documentElement).fontSize);
   let h = $state(250);
   let wrap = $state<HTMLElement>();
@@ -50,14 +50,3 @@
   <StackedBars {m} {colors} {ariaLabel} />
 {/if}
 </div>
-
-<style>
-  .usage {
-    --plot-h: 12rem; /* StackedBars' plot height */
-  }
-  @media (max-width: 480px) {
-    .usage {
-      --plot-h: 10rem;
-    }
-  }
-</style>
