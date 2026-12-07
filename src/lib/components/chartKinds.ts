@@ -12,6 +12,11 @@ export function categoriesRows(count: number, tileWidth: number): boolean {
   return count > (tileWidth < NARROW_TILE_PX ? UPRIGHT_MAX_NARROW : UPRIGHT_MAX);
 }
 
+/** The width a pair decides by: the narrowest measured tile; Infinity (wide) while none is measured yet. */
+export function pairWidth(widths: (number | undefined)[]): number {
+  return Math.min(Infinity, ...widths.filter((w): w is number => !!w));
+}
+
 /** Rows decision for charts sharing a row: the largest category count decides for all. */
 export function pairRows(counts: number[], tileWidth: number): boolean {
   return categoriesRows(Math.max(0, ...counts), tileWidth);

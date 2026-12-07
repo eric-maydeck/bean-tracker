@@ -24,7 +24,7 @@
 <script lang="ts">
   import { useEmptyLine } from './coffeeNote';
   import Chart from '#lib/components/Chart.svelte';
-  import { pairRows } from '#lib/components/chartKinds.ts';
+  import { pairRows, pairWidth } from '#lib/components/chartKinds.ts';
   import { EXACT_PARAM, GROUP_LABEL, type BrewGroup, type InsightsUrlState, type InsightsView, type Slice } from '#lib/insightsUrl.ts';
   import type { LabOptions } from '#lib/server/insights/lab.ts';
   import { SAMPLE_HELP, sampleField } from '#lib/sample.ts';
@@ -60,7 +60,7 @@
   const TITLE: Record<BrewVar, string> = { temp: 'Temp', ratio: 'Ratio', dose: 'Dose', time: 'Brew time', bloom: 'Bloom', grind: 'Grind' };
   const BY: [Slice | '', string][] = [['', 'None'], ['roast', 'Roast level'], ['process', 'Process'], ['origin', 'Origin'], ['roaster', 'Roaster']];
   const emptyLine = useEmptyLine();
-  let tileWidth = $state(0); // a settle tile's width: the pair flips to rows together (pairRows)
+  let tileWidths = $state<Record<string, number>>({}); // each settle tile's width: a pair flips to rows by its narrowest (pairWidth)
 </script>
 
 {#if empty}
@@ -108,10 +108,10 @@
                 <LabHead id="brewing-settle-{k}" title="Brews until dialed in, by {by}" {placeTip}
                   help={["Each bag's settle brew: within its first 6 rated brews, the first within 0.5 of their best half's average.", `Per ${by}: the middle bag's, in whole brews.`,
                     'Bags with 6+ rated brews that started this period.', SAMPLE_HELP]} />
-                <div class="fit-body" bind:clientWidth={tileWidth}>
+                <div class="fit-body" bind:clientWidth={tileWidths[k]}>
                   <Chart type="bar" kind="categories" labels={rows.map((g) => g.label)} values={rows.map((g) => g.value)} datasetLabel="Median settle brew"
                     integer samples={rows.map((g) => g.sample)} tipOf={(i) => settleTip(rows[i])} label="Brews until dialed in by {by}"
-                    rows={pairRows([rows.length, t.settle[PARTNER[k]].length], tileWidth)} height="fill" />
+                    rows={pairRows([rows.length, t.settle[PARTNER[k]].length], pairWidth([tileWidths[k], t.settle[PARTNER[k]].length ? tileWidths[PARTNER[k]] : undefined]))} height="fill" />
                 </div>
                 <p class="chart-note">Median settle brew per {by}{#if (k === 'dripper' || k === 'water') && s[k === 'dripper' ? 'brewer' : k]}{@const word = k === 'dripper' ? route.data.brewer.dripperLabel : by}{' · '}{word[0].toUpperCase() + word.slice(1)} filter not applied{/if}{#if s.dial === 'dialed'}{' · '}<span class="setting-name">Always all brews</span>{/if}</p>
               </section>

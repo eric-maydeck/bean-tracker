@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { categoriesRows, fitLines, pairRows } from './chartKinds';
+import { categoriesRows, fitLines, pairRows, pairWidth } from './chartKinds';
 
 const m = (s: string) => s.length;
 
@@ -12,6 +12,14 @@ describe('categoriesRows', () => {
     // Brewing: a phone tile's chart box is 414px, a 1280px desktop 2-column tile's 460px.
     expect(categoriesRows(6, 414)).toBe(true);
     expect(categoriesRows(7, 460)).toBe(false);
+  });
+});
+
+describe('pairWidth', () => {
+  it('takes the narrowest measured tile, wide until measured', () => {
+    expect(pairWidth([430, 900])).toBe(430);
+    expect(pairWidth([0, undefined])).toBe(Infinity);
+    expect(pairRows([7, 3], pairWidth([430, 900]))).toBe(true);
   });
 });
 
