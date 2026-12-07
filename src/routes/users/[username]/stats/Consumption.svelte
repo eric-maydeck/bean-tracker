@@ -121,7 +121,7 @@
       {/if}
     </section>
     <section class="chart-panel">
-      <HeadingAnchor id="consumption-chart-bought">Bought vs brewed</HeadingAnchor>
+      <div class="chart-panel-header"><HeadingAnchor id="consumption-chart-bought">Bought vs brewed</HeadingAnchor></div>
       <Chart type="bar" kind="timeline" labels={t.labels} values={ch.bought.values} datasetLabel="Bought"
         series={ch.bought.series} legend integer={!g && !avg} format={fmt(k2)} unit={axis(k2)} height={260} />
       {@render nwNote(`${g ? 'Grams' : 'Bags'} ${unitNote}`, note)}
@@ -144,6 +144,10 @@
 <style>
   .chart-panel-header :global(h2) {
     margin: 0;
+  }
+  /* The measure toggle makes the first header taller; both reserve it so the paired plots sit level. */
+  .insights-charts .chart-panel-header {
+    min-height: 2.75rem;
   }
   .title-stack {
     display: inline-grid;
