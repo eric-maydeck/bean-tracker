@@ -75,6 +75,8 @@ export type LoginAttemptResult = { ok: true } | { ok: false; reason: 'locked' | 
 // Checks past that wait their turn in arrival order instead of being refused, and one IP
 // may only have MAX_PENDING_PER_IP checks running or waiting per scope, so it can't fill the line.
 // A check that waits longer than QUEUE_TIMEOUT_MS gives up (answered as locked, not counted).
+// ponytail: no cap on the queue's total length; a many-IP flood makes real users wait up to
+// the timeout. Add a global MAX_WAITING (refuse at once) if that shows up.
 const MAX_IN_FLIGHT = 4;
 const MAX_PENDING_PER_IP = 4;
 const QUEUE_TIMEOUT_MS = 10_000;
