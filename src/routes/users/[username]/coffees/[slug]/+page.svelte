@@ -35,6 +35,7 @@
   } from '#lib/pendingChanges.ts';
   import { SvelteMap } from 'svelte/reactivity';
   import ShareButton from '#lib/components/ShareButton.svelte';
+  import Icon from '#lib/components/Icon.svelte';
   import AddedToast from '#lib/components/AddedToast.svelte';
   import type { CoffeeRow } from '#lib/types.ts';
   import { formatBag } from '#lib/grams.ts';
@@ -122,7 +123,22 @@
     shareQrDataUrl = await QRCode.toDataURL(url, { margin, scale: 6 });
   }
 
-  // A /coffees row's import icon links here with ?bq=import.
+  // Closing the import overlay also drops ?bq=import from the address bar.
+  let bqDlg = $state<HTMLDivElement>();
+  function closeBqImport() {
+    shareUrl = null;
+    shareQrDataUrl = null;
+    const q = new URLSearchParams(location.search);
+    if (q.has('bq')) { q.delete('bq'); writeUrlParams(q); }
+  }
+  // Focus moves into the overlay (not a field) and goes back to the opener on close.
+  $effect(() => {
+    if (!bqDlg) return;
+    const opener = document.activeElement as HTMLElement | null;
+    bqDlg.focus();
+    return () => { if (opener?.isConnected) opener.focus(); };
+  });
+  // A shared ?bq=import link opens the overlay on load.
   // Edit opens the overlay (the article stays visible behind it).
   let editMode = $state(false);
   // On Deck's tile menu links here with ?edit=1: open the edit overlay once, then drop the param (after the router is up).
@@ -368,27 +384,36 @@
 </div>
 
 {#if shareUrl && shareQrDataUrl}
-  <div class="chart-panel">
-    <div class="share-panel">
-      <img
-        class="share-qr"
-        src={shareQrDataUrl}
-        alt="QR code to import this coffee into Bean Conqueror"
-        data-squares={shareQrSquares}
-        style:width="min(100%, {shareQrBox}px)"
-      />
-      <div class="share-panel-text-and-button">
-        <p class="text-muted share-panel-hint">Scan the QR code or click the button.</p>
-        <a class="button button-secondary" href={shareUrl} target="_blank" rel="noopener noreferrer">Open in Bean Conqueror</a>
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (Escape is handled on the dialog) -->
+  <div class="modal-backdrop" onclick={(e) => e.target === e.currentTarget && closeBqImport()}>
+    <div class="modal bq-import" role="dialog" aria-modal="true" aria-labelledby="bq-import-title" tabindex="-1" bind:this={bqDlg}
+      onkeydown={(e) => e.key === 'Escape' && !e.defaultPrevented && closeBqImport()}>
+      <div class="modal-head">
+        <h2 id="bq-import-title">Import into Bean Conqueror</h2>
+        <button type="button" class="button button-ghost button-icon" aria-label="Close" onclick={closeBqImport}><Icon name="x" /></button>
       </div>
-    </div>
-    <div class="share-panel-callout">
-      <strong>Double-check these after importing</strong> — Bean Conqueror's share format can't carry exact
-      half-step roast degrees or cents, so it may show something slightly off:
-      <ul>
-        <li>Roast level should be <strong>{shareRoastDegrees ?? '—'} beans</strong> ({data.coffee.roast_level ?? 'not set'})</li>
-        {#if !data.hideCosts}<li>Cost should be <strong>{#if data.coffee.cost != null}<Usd n={data.coffee.cost} />{:else}—{/if}</strong></li>{/if}
-      </ul>
+      <div class="share-panel">
+        <img
+          class="share-qr"
+          src={shareQrDataUrl}
+          alt="QR code to import this coffee into Bean Conqueror"
+          data-squares={shareQrSquares}
+          style:width="min(100%, {shareQrBox}px)"
+        />
+        <div class="share-panel-text-and-button">
+          <p class="text-muted share-panel-hint">Scan the QR code or click the button.</p>
+          <a class="button button-secondary" href={shareUrl} target="_blank" rel="noopener noreferrer">Open in Bean Conqueror</a>
+        </div>
+      </div>
+      <div class="share-panel-callout">
+        <strong>Double-check these after importing</strong> — Bean Conqueror's share format can't carry exact
+        half-step roast degrees or cents, so it may show something slightly off:
+        <ul>
+          <li>Roast level should be <strong>{shareRoastDegrees ?? '—'} beans</strong> ({data.coffee.roast_level ?? 'not set'})</li>
+          {#if !data.hideCosts}<li>Cost should be <strong>{#if data.coffee.cost != null}<Usd n={data.coffee.cost} />{:else}—{/if}</strong></li>{/if}
+        </ul>
+      </div>
+      <button type="button" class="button button-secondary bq-close" onclick={closeBqImport}>Close</button>
     </div>
   </div>
 {/if}
@@ -647,6 +672,12 @@
 <AddedToast bind:slug={addedSlug} undo={undoAdded} />
 
 <style>
+  .bq-import { display: grid; gap: var(--space-3); }
+  .modal-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+  .modal-head h2 { margin: 0; }
+  .modal-head .button { margin: 0; min-width: 44px; }
+  .bq-import .share-panel-callout { margin-top: 0; }
+  .bq-close { margin: 0; justify-self: stretch; }
   /* Directly below the header, which already ends in its own margin. */
   .first-section {
     margin-top: 0;
