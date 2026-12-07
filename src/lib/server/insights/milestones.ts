@@ -119,6 +119,7 @@ export function countEvents(brews: readonly BrewFact[], bags: readonly BagFact[]
   const seen = new Set<number>();
   const firstOfCoffee = sorted.filter((b) => b.coffeeId !== null && !seen.has(b.coffeeId) && seen.add(b.coffeeId));
   const days = dayLinks(sorted, bags);
+  const enoughNines = ratedEnough(brews, ratings);
   const bought = bags.filter((b) => b.purchaseDate);
   return [
     ...walk('brews', sorted.map((b) => brewStep(b, 1)), L('brews'), (t) => `${ordinal(t)} brew`),
@@ -128,7 +129,7 @@ export function countEvents(brews: readonly BrewFact[], bags: readonly BagFact[]
     ...walk('kgBought', bought.map((b) => ({ date: b.purchaseDate!, v: b.amountG ?? 0, ...bagLink(b) })), L('kgBought'), (t) => `${t}kg bought`, 1000),
     ...walk('bagsFinished', bags.filter(isFinished).map((b) => ({ date: b.lastBrew!, v: 1, ...bagLink(b) })), L('bagsFinished'), (t) => `${t} bags finished`),
     ...walk('coffees', firstOfCoffee.map((b) => brewStep(b, 1)), L('coffees'), (t) => `${t} different coffee${t === 1 ? '' : 's'}`),
-    ...walk('nines', sorted.filter((b) => ratedEnough(brews, ratings) && nine(b, ratings)).map((b) => brewStep(b, 1)), L('nines'), (t) => `${ordinal(t)} brew rated 9+`)
+    ...walk('nines', sorted.filter((b) => enoughNines && nine(b, ratings)).map((b) => brewStep(b, 1)), L('nines'), (t) => `${ordinal(t)} brew rated 9+`)
       .map((e) => ({ ...e, rating: true as const })),
     ...walk('brewDays', [...days].map(([date, l]) => ({ date, v: 1, ...l })), brewDayThresholds, brewDayTitle)
   ];

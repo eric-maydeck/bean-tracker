@@ -16,6 +16,9 @@ import { expectAtTop, expectHeadingLinks } from './headingLinks';
 import { glue } from '../../src/lib/unitGap';
 import { fieldsFor } from '../../src/lib/gear';
 import { checkLayout, expectGridRowsFull, expectInnerScroll, expectPairsFilled, expectStatRowsFull, expectTipInView, expectTipsFormatted, expectNoTitleTips, expectColumnsFilled, expectDataTip, expectLabelsOutsidePlot } from './checkLayout';
+
+// A date n days from today (UTC), for a short custom Period.
+const DAY = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
 // The whole Out for today row, on screen without scrolling (the wheel shrinks to leave room; the D20's entry row is kept tight).
 // The worst-case horizontal card: a long name, all 10 stats with long values and long tasting notes, written into the rendered card (layout is CSS, so this
 // is the densest coffee without seeding one). Every row must end inside the body with a little margin; the grid is put back afterwards.
@@ -7998,6 +8001,18 @@ export const STATES: State[] = [
         expect(Math.abs(shift)).toBeLessThanOrEqual(5);
         await page.keyboard.press('Escape');
       }
+    }
+  },
+  {
+    // Under 10 counted rated brews (#188): Overview has no Avg rating tile and its rows still fill their width; Habits does not offer Rating.
+    name: 'insights-sparse-ratings', viewports: 'two',
+    path: () => u(`/stats?range=${DAY(-1)}..${DAY(0)}`),
+    act: async (page) => {
+      await expect(page.locator('#overview-avg-rating')).toHaveCount(0);
+      await expectStatRowsFull(page); // no hole in a row
+      await page.goto(u(`/stats?tab=habits&range=${DAY(-1)}..${DAY(0)}&measure=rating`));
+      await expect(page.getByRole('group', { name: 'Measure' }).getByRole('button', { name: 'Brews' })).toBeVisible();
+      await expect(page.getByRole('group', { name: 'Measure' }).getByRole('button', { name: 'Rating' })).toHaveCount(0);
     }
   },
   {
