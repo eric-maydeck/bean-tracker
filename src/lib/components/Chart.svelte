@@ -462,7 +462,19 @@
           if (!els.length) (pinned = false), (tipAt = null); // a click on empty plot closes it; on a mark without a link it leaves the tip alone
           else if (tipAt?.link) pinned = !pinned;
         },
-        onHover: (e) => { if (e.x != null) (pointerX = e.x), (kbd = reveal = false), delete canvasEl.dataset.kbd; },
+        onHover: (e, _els, c) => {
+          if (e.x != null) (pointerX = e.x), (kbd = reveal = false), delete canvasEl.dataset.kbd;
+          // A tick label cut to "…" names itself in the native title while the pointer is over it (any kind; touch has no hover, so none there).
+          const s = up ? c.scales.x : c.scales.y;
+          let full = '';
+          if (s && e.x != null && e.y != null && e.x >= s.left && e.x <= s.right && e.y >= s.top && e.y <= s.bottom) {
+            const pos = up ? e.x : e.y;
+            const near = s.ticks.reduce((b, t, k) => (Math.abs(s.getPixelForTick(k) - pos) < Math.abs(s.getPixelForTick(b) - pos) ? k : b), 0);
+            const shown = s.ticks[near]?.label;
+            if ((Array.isArray(shown) ? shown.join(' ') : String(shown ?? '')).includes('…')) full = labels[s.ticks[near].value] ?? '';
+          }
+          if (full) canvasEl.title = full; else canvasEl.removeAttribute('title');
+        },
         // The arrow everywhere on a chart: the help cursor is for help text and icons (user, 2026-10-26).
         // Leaves room on the right so the value-label plugin's text doesn't
         // get clipped when a bar's own value already reaches the chart edge.
