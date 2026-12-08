@@ -216,7 +216,9 @@ for (let k = 0; k < 6; k++) {
   const c = coffee({ roaster: 'Early Co', coffee_name: 'Early Rated Peru', origin: 'Peru', status: 'archive', roast_date: '2026-04-25' });
   bean.run('bean-early', 'Early Rated Peru', 'Early Co', '2026-04-25', 250, 20, 0, '2026-05-01T00:00:00.000Z', now);
   db.prepare(`UPDATE beanconqueror_beans SET coffee_id = ? WHERE id = ?`).run(c.id, 'bean-early');
-  for (let d = 10; d < 30; d++) timed.run(`2026-05-${d}T08:00:00.000Z`, 'bean-early', 'm1', 7, null, now);
+  // No dose, water, temperature or grinder: the lab tabs have nothing to read from these, only the rating counts.
+  const early = db.prepare(`INSERT INTO beanconqueror_brews (bc_created_at, bean_id, preparation_id, rating, imported_at) VALUES (?, 'bean-early', 'm1', 7, ?)`);
+  for (let d = 10; d < 30; d++) early.run(`2026-05-${d}T08:00:00.000Z`, now);
 }
 // Brewing lab: 8 archived bags × 32 rated brews, one a day from 132 − 10k days ago (all after the
 // 2026-06-01 Current-ratings cutoff, spread over 3+ months for the eras charts), every lab variable

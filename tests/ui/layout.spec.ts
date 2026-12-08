@@ -292,9 +292,9 @@ async function expectDeltaInk(page: Page) {
   expect(bad).toEqual([]);
 }
 
-// The Ratings / Brews menu in the sticky bar: opens its popover (a no-op where the pair is inline, as on Overview).
+// The Brews menu in the sticky bar: opens its popover.
 async function openSwitches(page: Page) {
-  const menu = page.locator('.filter-bar').getByRole('button', { name: /^Ratings and brews/ });
+  const menu = page.locator('.filter-bar').getByRole('button', { name: /^Brews:/ });
   if (await menu.count()) await menu.click();
   return menu;
 }
@@ -7757,7 +7757,7 @@ export const STATES: State[] = [
       // Rating: the Ratings menu appears (the rating filters); the line drops the trend legend entry.
       await group.getByRole('button', { name: 'Rating' }).click();
       await expect(page).toHaveURL(/trend=rating/);
-      await expect(page.locator('.filter-bar').getByText(/calibrated ratings/i).first()).toBeVisible();
+      await expect(page.locator('.filter-bar').getByRole('button', { name: /^Brews:/ })).toBeVisible();
       await expect(panel.locator('canvas')).toHaveCount(1);
       // The first button is the Unit again: back to the sticky Unit, `trend` gone from the URL.
       await group.getByRole('button').first().click();
@@ -7927,23 +7927,22 @@ export const STATES: State[] = [
   },
   { name: 'insights-ratings-all', path: () => u('/stats?ratings=all') },
   {
-    // Overview: Totals and Averages each carry the Ratings and Brews switches in their header (no in-tile pills);
-    // one URL param each keeps them in sync.
+    // Overview: one Ratings switch in the bar and the Brews menu; the tiles' captions follow them (one URL param each).
     name: 'insights-ratings-switch-sync', viewports: 'two',
     path: () => u('/stats'),
     act: async (page) => {
       await expect(page.locator('.stat-item [role="group"]')).toHaveCount(0);
-      const switches = page.getByRole('group', { name: 'Ratings' });
-      await expect(switches).toHaveCount(2);
-      await switches.first().getByRole('button', { name: 'All ratings', exact: true }).click();
+      await expect(page.locator('.chart-panel-header [role="group"]')).toHaveCount(0); // no per-panel copies
+      const ratings = page.getByRole('group', { name: 'Ratings' });
+      await expect(ratings).toHaveCount(1);
+      expect(await ratings.evaluate((e) => !!e.closest('.filter-bar'))).toBe(true);
+      await ratings.getByRole('button', { name: 'All ratings', exact: true }).click();
       await expect(page).toHaveURL(/ratings=all/);
-      for (const g of await switches.all()) await expect(g.getByRole('button', { name: 'All ratings', exact: true })).toHaveAttribute('aria-pressed', 'true');
+      await expect(ratings.getByRole('button', { name: 'All ratings', exact: true })).toHaveAttribute('aria-pressed', 'true');
       await expect(page.locator('.mode-tip-button:not([popovertarget="tip-people"])')).toHaveText(['All ratings', 'All ratings']);
-      const brews = page.getByRole('group', { name: 'Brews' });
-      await expect(brews).toHaveCount(2);
-      await brews.last().getByRole('button', { name: 'All brews', exact: true }).click();
+      await openSwitches(page);
+      await page.getByRole('group', { name: 'Brews' }).getByRole('button', { name: 'All brews', exact: true }).click();
       await expect(page).toHaveURL(/dial=all/);
-      for (const g of await brews.all()) await expect(g.getByRole('button', { name: 'All brews', exact: true })).toHaveAttribute('aria-pressed', 'true');
       await expect(page.locator('.mode-tip-button:not([popovertarget="tip-people"])')).toHaveText(['All ratings', 'All brews', 'All ratings', 'All brews']);
     }
   },
@@ -7971,10 +7970,15 @@ export const STATES: State[] = [
       const on = !/^(milestones|insights)$/.test(t);
       const off = /rank=|^(habits|consumption)$/.test(t);
       const bar = page.locator('.filter-bar');
-      await expect(bar.getByRole('button', { name: /^Ratings and brews/ })).toHaveCount(on ? 1 : 0);
-      if (off) await expect(bar.getByRole('button', { name: /^Ratings and brews/ })).toHaveAttribute('aria-disabled', 'true');
-      else if (on) await expect(bar.getByRole('button', { name: /^Ratings and brews/ })).not.toHaveAttribute('aria-disabled');
-      await expect(page.getByRole('group', { name: 'Ratings', exact: true })).toHaveCount(0); // closed: not rendered
+      await expect(bar.getByRole('button', { name: /^Brews:/ })).toHaveCount(on ? 1 : 0);
+      if (off) await expect(bar.getByRole('button', { name: /^Brews:/ })).toHaveAttribute('aria-disabled', 'true');
+      else if (on) await expect(bar.getByRole('button', { name: /^Brews:/ })).not.toHaveAttribute('aria-disabled');
+      await expect(page.getByRole('group', { name: 'Brews', exact: true })).toHaveCount(0); // closed: not rendered
+      // The page-wide Ratings switch sits in the bar, enabled, on every tab that reads ratings.
+      const ratings = bar.getByRole('group', { name: 'Ratings', exact: true });
+      await expect(ratings).toBeVisible();
+      await expect(ratings.getByRole('button')).toHaveCount(2);
+      await expect(ratings.locator('[aria-disabled="true"]')).toHaveCount(0);
       const { width, height } = page.viewportSize()!;
       // The tab's own controls row (rendered inside the bar) is measured apart: these limits are for the shared controls.
       const h = (await bar.boundingBox())!.height - (await tabRowHeight(bar));
@@ -7997,19 +8001,19 @@ export const STATES: State[] = [
           return rs;
         }, []).map((r) => Math.max(...r) - Math.min(...r));
         return { labels: rows(tops('.form-field > span')),
-          controls: rows(tops('select, .menu-button, .filters-button, .people-switch button')) };
+          controls: rows(tops('select, .menu-button, .filters-button, .people-switch button, .ratings-switch button')) };
       });
       for (const [k, v] of Object.entries(spreads)) expect(Math.max(...v), `${k} level per row`).toBeLessThanOrEqual(1);
       if (!on || off) return;
       await openSwitches(page);
-      for (const name of ['Ratings', 'Brews']) {
+      for (const name of ['Brews']) {
         const g = page.getByRole('group', { name, exact: true });
         await expect(g).toHaveCount(1);
         await expect(g).toBeVisible();
         expect(await g.evaluate((e) => !!e.closest('.filter-bar'))).toBe(true);
       }
       await page.keyboard.press('Escape');
-      await expect(page.getByRole('group', { name: 'Ratings', exact: true })).toHaveCount(0);
+      await expect(page.getByRole('group', { name: 'Brews', exact: true })).toHaveCount(0);
     } })),
   {
     // The menu's label tracks the state. Toggling keeps the scroll position (and any content shift is not ours):
@@ -8022,10 +8026,10 @@ export const STATES: State[] = [
       const phone = isPhone(page) && (await page.locator('.cbar').count()) > 0;
       if (phone) await expandBar(page);
       const block0 = await outerHeight(page, '.cbar-body'); // 0 on desktop (display: contents)
-      const menu = page.locator(phone ? '.cbar.overlay' : '.filter-bar').getByRole('button', { name: /^Ratings and brews/ });
+      const menu = page.locator(phone ? '.cbar.overlay' : '.filter-bar').getByRole('button', { name: /^Brews:/ });
       await expect(menu).toBeInViewport();
-      for (const [name, button, url, label] of [['Brews', 'All brews', /dial=all/, /Calibrated ratings · All brews/], ['Ratings', 'All ratings', /ratings=all/, /All ratings · All brews/]] as const) {
-        await menu.click();
+      for (const [name, button, url, label] of [['Brews', 'All brews', /dial=all/, /^Brews: All brews/], ['Ratings', 'All ratings', /ratings=all/, /^Brews: All brews/]] as const) {
+        if (name === 'Brews') await menu.click();
         await page.getByRole('group', { name, exact: true }).getByRole('button', { name: button, exact: true }).click();
         await expect(page).toHaveURL(url);
         await expect(menu).toHaveAccessibleName(label);
@@ -8045,17 +8049,22 @@ export const STATES: State[] = [
     act: async (page) => {
       await expect(page.locator('#overview-avg-rating')).toHaveCount(0);
       await expectStatRowsFull(page); // no hole in a row
-      await page.goto(u(`/stats?tab=habits&range=${DAY(-1)}..${DAY(0)}&measure=rating`));
+      await gotoReady(page, u(`/stats?tab=habits&range=${DAY(-1)}..${DAY(0)}&measure=rating`));
       await expect(page.getByRole('group', { name: 'Measure' }).getByRole('button', { name: 'Brews' })).toBeVisible();
-      await expect(page.getByRole('group', { name: 'Measure' }).getByRole('button', { name: 'Rating' })).toHaveCount(0);
-      // No rated brew under All either: no rating control at all (no greyed shell).
-      await expect(page.getByRole('button', { name: /^Ratings and brews/ })).toHaveCount(0);
-      await expect(page.getByText('Applies when the Measure is Rating')).toHaveCount(0);
+      // Rating is never hidden: disabled, its tip says what it needs.
+      const rating = page.getByRole('group', { name: 'Measure' }).getByRole('button', { name: 'Rating' });
+      await expect(rating).toHaveAttribute('aria-disabled', 'true');
+      await rating.click({ force: true });
+      await expect(page.getByRole('group', { name: 'Measure' }).getByRole('button', { name: 'Brews' })).toHaveAttribute('aria-pressed', 'true'); // the click did nothing
+      await rating.hover();
+      await expect(page.locator('[popover]:popover-open').filter({ hasText: /Needs 10 rated brews \(\d+ under Calibrated ratings\)/ })).toBeVisible();
+      await gotoReady(page, u(`/stats?tab=consumption&range=${DAY(-1)}..${DAY(0)}`));
+      await expect(page.getByRole('group', { name: 'Measure' }).getByRole('button', { name: 'Rating' })).toHaveAttribute('aria-disabled', 'true');
     }
   },
   {
     // Rated brews exist only before the calibration date (#188): Overview keeps the Rated tile and the switch, Avg rating stays gated;
-    // Habits has no Rating yet (under Calibrated) but its ratings menu is live, and All brings it back.
+    // Habits shows Rating disabled under Calibrated (the switch is always live); All enables it.
     name: 'insights-overview-rated-before-calibration', viewports: 'two',
     path: () => u('/stats?range=2026-05-01..2026-05-31'),
     act: async (page) => {
@@ -8063,13 +8072,12 @@ export const STATES: State[] = [
       await expect(page.locator('#overview-avg-rating')).toHaveCount(0);
       await expect(page.getByRole('group', { name: 'Ratings' })).toBeVisible();
       await expectStatRowsFull(page);
-      await page.goto(u('/stats?tab=habits&range=2026-05-01..2026-05-31'));
+      await gotoReady(page, u('/stats?tab=habits&range=2026-05-01..2026-05-31'));
       const measure = page.getByRole('group', { name: 'Measure' });
-      await expect(measure.getByRole('button', { name: 'Rating' })).toHaveCount(0);
-      const menu = page.getByRole('button', { name: /^Ratings and brews/ });
-      await expect(menu).not.toHaveAttribute('aria-disabled', 'true');
-      await page.goto(u('/stats?tab=habits&range=2026-05-01..2026-05-31&ratings=all'));
-      await expect(measure.getByRole('button', { name: 'Rating' })).toBeVisible();
+      await expect(measure.getByRole('button', { name: 'Rating' })).toHaveAttribute('aria-disabled', 'true');
+      await page.getByRole('group', { name: 'Ratings', exact: true }).getByRole('button', { name: 'All ratings', exact: true }).click();
+      await expect(page).toHaveURL(/ratings=all/);
+      await expect(measure.getByRole('button', { name: 'Rating' })).not.toHaveAttribute('aria-disabled', 'true');
     }
   },
   {
@@ -8346,11 +8354,34 @@ export const STATES: State[] = [
   { name: 'insights-board-bean-rated', path: () => u('/stats?tab=leaderboards&range=all&avg=raw'),
     act: async (page) => {
       const coffees = page.locator('[data-board="coffees"]');
+      // Note lines start at the same y across the cards of a band row (a card's own note or its hidden copy), and no card has an empty strip.
+      const bad = await page.locator('.board-band').evaluateAll((bands) => bands.flatMap((band) => {
+        const cards = [...band.querySelectorAll<HTMLElement>(':scope > .board')];
+        const rows = new Map<number, HTMLElement[]>();
+        for (const c of cards) { const t = Math.round(c.getBoundingClientRect().top); rows.set(t, [...(rows.get(t) ?? []), c]); }
+        return [...rows.values()].flatMap((row) => {
+          const out: string[] = [];
+          const bodyEnd = (c: HTMLElement) => c.querySelector('.board-body')!.getBoundingClientRect().bottom;
+          const level = Math.max(...row.map(bodyEnd)) - Math.min(...row.map(bodyEnd)) <= 1; // rows end together (some bodies carry an extra line of their own)
+          const tops = row.map((c) => c.querySelector('.notes')?.getBoundingClientRect().top).filter((t) => t !== undefined) as number[];
+          if (level && tops.length > 1 && Math.max(...tops) - Math.min(...tops) > 1.5) out.push(`note tops differ: ${tops.join(',')}`);
+          for (const c of row) {
+            const n = c.querySelector('.notes');
+            if (n && n.getBoundingClientRect().top - bodyEnd(c) > 8) out.push(`${c.dataset.board}: notes not right under the rows`);
+            if (!level || c.classList.contains('timeview') || c.classList.contains('fixed') || (band.classList.contains('has-foot') && !c.querySelector('.board-foot'))) continue;
+            const last = [...c.children].filter((e) => getComputedStyle(e).display !== 'none').at(-1)!;
+            const gap = c.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom - parseFloat(getComputedStyle(c).paddingBottom);
+            if (gap > 6) out.push(`${c.dataset.board}: ${gap.toFixed(0)}px empty strip`);
+          }
+          return out;
+        });
+      }));
+      expect(bad).toEqual([]);
       await coffees.getByRole('button', { name: /^Show all/ }).click();
       await expect(coffees).toContainText('Whole Rated Ethiopia Guji');
       await expectSampleChips(page); // the long-roaster row's sub line ellipsizes, its chip stays whole
-      await expect(coffees.getByText('Includes coffees rated as a whole, not per brew.')).toBeVisible();
-      await expect(page.locator('[data-board="dripper"] .bean-note:not(.ghost), [data-board="dripper"] .who-line:has-text("rated as a whole")')).toHaveCount(0);
+      await expect(coffees.locator('.bean-note')).toHaveText('Includes coffees rated as a whole, not per brew.');
+      await expect(page.locator('[data-board="dripper"] .bean-note, [data-board="dripper"] .who-line:has-text("rated as a whole")')).toHaveCount(0);
     } },
   { name: 'insights-sample-note', path: () => u('/stats?tab=leaderboards&avg=raw'),
     act: async (page) => {
@@ -8827,7 +8858,7 @@ export const STATES: State[] = [
   // the cards of its band stay level, whether or not they carry the line.
   { name: 'insights-board-small-note', path: () => u('/stats?tab=leaderboards&range=all'),
     act: async (page) => {
-      const note = page.locator('.board .small-note .real').first();
+      const note = page.locator('.board .small-note').first();
       await expect(note).toHaveText(/^Ranks .+ with 3\+ bags and 10\+ rated brews; \d+ more are hidden\. Show them$/);
       await expectEqualBoardHeights(page);
       // Show them, then the way back in the same spot: the URL returns to what it was, the line stays put (±2px).
@@ -8837,12 +8868,12 @@ export const STATES: State[] = [
       const url0 = new URL(page.url()), y0 = await top();
       await note.getByRole('button', { name: /^Show (them|it)$/ }).click();
       await expect(page).toHaveURL(/avg=adjusted/);
-      await expect(line.locator('.real')).toHaveText(/^Showing all \d+ .+, small samples marked\. Show only 3\+ bags and 10\+ rated brews again$/);
+      await expect(line).toHaveText(/^Showing all \d+ .+, small samples marked\. Show only 3\+ bags and 10\+ rated brews again$/);
       expect(Math.abs((await top()) - y0)).toBeLessThanOrEqual(2);
       await line.getByRole('button', { name: /^Show only .+ again$/ }).click();
       await expect(page).not.toHaveURL(/avg=/);
       expect([...new URL(page.url()).searchParams].sort()).toEqual([...url0.searchParams].sort());
-      await expect(line.locator('.real')).toHaveText(/more (is|are) hidden\. Show (it|them)$/);
+      await expect(line).toHaveText(/more (is|are) hidden\. Show (it|them)$/);
       expect(Math.abs((await top()) - y0)).toBeLessThanOrEqual(2);
     } },
   // Board heads wrap all or none (one row where they fit): children share a top, in List and Over time, Lowest first on and off, for every board.
@@ -9110,7 +9141,7 @@ export const STATES: State[] = [
       await card.getByRole('button', { name: /^Show all/ }).click();
       await expect(page).toHaveURL(/open=dripper/);
       await expect.poll(lines).toBe('6'); // the machines left the Dripper board for their own
-      await expect(card.locator('.chart-note:not(.small-note):not(.bean-note)')).toContainText('all 6');
+      await expect(card.locator('.chart-note:not(.small-note):not(.bean-note):not(.notes *)')).toContainText('all 6');
       expect(await heights()).toEqual(list);
       // Every line with a gap is dashed across it, the last two included (Chart.js's own segment styles, per line).
       const dashed = ((await card.locator('canvas').getAttribute('data-dashed-segments')) ?? '').split(',').map(Number);
@@ -13988,11 +14019,8 @@ export const STATES: State[] = [
       await gotoReady(page, u('/stats?tab=records&range=3m'));
       await scrollPastBar(page);
       overlay = await expandBar(page);
-      await overlay.getByRole('button', { name: /^Ratings and brews/ }).click();
-      await page.locator('#switch-menu').getByRole('button', { name: 'All ratings' }).click();
+      await overlay.getByRole('group', { name: 'Ratings', exact: true }).getByRole('button', { name: 'All ratings', exact: true }).click();
       await check(/ratings=all/);
-      await page.keyboard.press('Escape');
-      await expect(page.locator('#switch-menu:popover-open')).toHaveCount(0);
       await check(null);
       await combo('Period').selectOption('custom');
       const dates = page.getByRole('dialog', { name: 'Custom range' });
@@ -14113,13 +14141,13 @@ export const STATES: State[] = [
       expect(await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('.cbar-pull'), [pull.x + pull.width / 2, pull.y + pull.height / 2])).toBe(true);
       if (await tapBackToTop(page)) await expectAtTopFolded(page);
     } },
-  // The Ratings and brews popover opens under its button and closes when the overlay scrolls under it.
+  // The Brews popover opens under its button and closes when the overlay scrolls under it.
   { name: 'insights-cbar-ratings-menu', path: () => u('/stats?tab=records&range=all'),
     act: async (page) => {
       if (!isPhone(page)) return;
       await scrollPastBar(page);
       const overlay = await expandBar(page);
-      const button = overlay.getByRole('button', { name: /^Ratings and brews/ });
+      const button = overlay.getByRole('button', { name: /^Brews:/ });
       await button.click();
       const menu = page.locator('#switch-menu:popover-open');
       await expect(menu).toBeVisible();

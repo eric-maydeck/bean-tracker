@@ -23,10 +23,10 @@
   import TimeToOpen from './TimeToOpen.svelte';
 
   let {
-    t, wholeKeys, periodLabel, compareLabel, compareDates, unit, trend, ratingOn, agg, offered, choose, tiles, part, placeTip
+    t, wholeKeys, periodLabel, compareLabel, compareDates, unit, trend, ratingOn, ratingTip, agg, offered, choose, tiles, part, placeTip
   }: {
     part?: 'bar'; // 'bar': only the controls (rendered inside the sticky bar), else the tab
-    t: ConsumptionTab; wholeKeys: BrewFilterKey[]; periodLabel: string; compareLabel: string; compareDates: string; unit: Unit; trend?: Trend; ratingOn: boolean; agg: Agg; offered: By[];
+    t: ConsumptionTab; wholeKeys: BrewFilterKey[]; periodLabel: string; compareLabel: string; compareDates: string; unit: Unit; trend?: Trend; ratingOn: boolean; ratingTip?: string; agg: Agg; offered: By[];
     choose: (c: InsightsUrlState) => void; tiles: Snippet; placeTip: (e: ToggleEvent) => void;
   } = $props();
 
@@ -42,7 +42,7 @@
   const fmtRating = (v: number) => `${v.toFixed(1)} avg rating`;
   // Brewed over time: the Unit's measure (grams / bags), or the toggle's Brews / Water / Rating.
   const TRENDS: [Trend | undefined, string][] = [[undefined, ''], ['brews', 'Brews'], ['water', 'Water'], ['rating', 'Rating']];
-  const measures = $derived(TRENDS.filter(([v]) => ratingOn || v !== 'rating').map(([v, name]) => [v ?? 'unit', v ? name : CAP(unit)] as const));
+  const measures = $derived(TRENDS.map(([v, name]) => [v ?? 'unit', v ? name : CAP(unit)] as const));
   const NOUN: Record<Trend, string> = { brews: 'Brews', water: 'Litres of water poured', rating: 'Mean rating' };
   const from = $derived(trend === 'rating' ? t.ratingFrom : 0);
   const ch = $derived(consumptionCharts(t, { unit, trend, agg, periodLabel, compareLabel, compareDates }));
@@ -103,7 +103,7 @@
         <!-- Every measure's title stacked in one cell (only the current one visible): the heading keeps the longest one's
              width, so switching measures never rewraps the header and moves the page. -->
         <HeadingAnchor id="consumption-chart-brewed"><span class="title-stack"><span>{trend ? TITLE[trend] : 'Brewed over time'}</span>{#each ['Brewed over time', ...Object.values(TITLE)] as other}<span class="title-sizer" aria-hidden="true">{other}</span>{/each}</span></HeadingAnchor>
-        <ChartToggle label="Measure" options={measures} value={trend ?? 'unit'} pick={(v) => choose({ trend: v === 'unit' ? undefined : (v as Trend) })} />
+        <ChartToggle label="Measure" options={measures} off={ratingOn ? {} : { rating: ratingTip }} value={trend ?? 'unit'} pick={(v) => choose({ trend: v === 'unit' ? undefined : (v as Trend) })} />
       </div>
       {#if trend === 'rating'}
         {#if noRatings}
