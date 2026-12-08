@@ -185,12 +185,13 @@
   // Under the board's default Score the line offers the hidden groups; under another one it says all are shown and offers the way back.
   const showingAll = (b: Board) => boardAvg(b, avg) !== boardAvg(b, undefined);
   const smallLine = (b: Board) => showingAll(b) ? allShownLine(boardNoun(b, page.data.brewer.dripperLabel), need(b), boards[b].length) : hiddenLine(boardNoun(b, page.data.brewer.dripperLabel), need(b), small[b] ?? 0);
-  const smallText = (b: Board) => (small[b] ? smallLine(b).lead + smallLine(b).show : '');
-  const bandNote = (b: Board) => {
-    const band = BANDS.find((x) => x.includes(b))!;
-    return band.map(smallText).reduce((a, t) => (t.length > a.length ? t : a), '');
-  };
-  const bandBean = (b: Board) => BANDS.find((x) => x.includes(b))!.some((x) => boards[x].some((r) => r.beanRated));
+  const BEAN_NOTE = 'Includes coffees rated as a whole, not per brew.';
+  const band = (b: Board) => BANDS.find((x) => x.includes(b))!;
+  const hasSmallNote = (b: Board) => !!small[b] && boards[b].length > 0 && !unranked(b) && b !== 'caffeine';
+  const notesOf = (b: Board) => [hasSmallNote(b) ? smallLine(b).lead + smallLine(b).show : '', boards[b].some((r) => r.beanRated) ? BEAN_NOTE : ''].filter(Boolean);
+  // The band's fullest card's note lines (most lines, then most text): hidden under every card of the band to level their heights.
+  const twinNotes = (b: Board) => band(b).filter((x) => x !== 'caffeine').map(notesOf)
+    .reduce((a, n) => (n.length > a.length || (n.length === a.length && n.join('').length > a.join('').length) ? n : a), [] as string[]);
   const emptyLine = useEmptyLine();
 </script>
 
@@ -275,6 +276,7 @@
   {@const costWhole = rank === 'ppg' && wholeUsd(rows.map((r) => r.cost))}
   {@const fixed = b === 'caffeine'}
   {@const ownBean = rows.some((r) => r.beanRated)}
+  {@const ownNotes = [hasSmallNote(b), ownBean].filter(Boolean)}
   {@const isLow = low.includes(b) && !fixed}
   {@const bv = boardView(rows, series?.[b], { board: b, low, open, views, rank })}
   {@const ordered = bv.ordered}
@@ -366,13 +368,18 @@
       {/if}
       {#if isLow && !unranked(b) && ordered.length < rows.length}<p class="chart-note">Groups with one bag are left out.</p>{/if}
     </div>
-    {#if bandNote(b) && rows.length && !unranked(b) && !fixed}
-      <!-- The hidden twin holds the band's longest line, so a card without the note (or with a shorter one) is as tall. -->
-      <p class="chart-note small-note"><span class="twin" aria-hidden="true">{bandNote(b)}</span>
-        {#if small[b]}<span class="real">{smallLine(b).lead}<button class="link-like" onclick={() => choose({ avg: showingAll(b) ? undefined : rank === 'like' ? 'raw' : SHOW_ALL_AVG })}>{smallLine(b).show}</button></span>{/if}</p>
+    <!-- Notes sit right under the rows, so a band's note lines start at the same y (rows are level). Each card takes its own height;
+         the hidden twin is the band's fullest set of note lines as they are now (nothing for an expanded state that isn't showing),
+         so no card has an empty strip. A stacked band needs none (CSS). -->
+    {#if ownNotes.length || (!fixed && twinNotes(b).length)}
+      <div class="notes">
+        <div class="notes-real">
+          {#if hasSmallNote(b)}<p class="chart-note small-note">{smallLine(b).lead}<button class="link-like" onclick={() => choose({ avg: showingAll(b) ? undefined : rank === 'like' ? 'raw' : SHOW_ALL_AVG })}>{smallLine(b).show}</button></p>{/if}
+          {#if ownBean}<p class="chart-note bean-note">{BEAN_NOTE}</p>{/if}
+        </div>
+        {#if !fixed}<div class="notes-twin" aria-hidden="true">{#each twinNotes(b) as t, i (i)}<p class="chart-note">{t}</p>{/each}</div>{/if}
+      </div>
     {/if}
-    <!-- Cards beside one that shows the note reserve its line (hidden; none when the band stacks; not on Caffeinated vs. decaf, which has its own row), so none has an empty strip. -->
-    {#if ownBean || (bandBean(b) && !fixed)}<p class="chart-note bean-note" class:ghost={!ownBean} aria-hidden={!ownBean || undefined}>Includes coffees rated as a whole, not per brew.</p>{/if}
     <!-- The footer exists only for a Show all button. A band with one reserves that space in its other cards (.has-foot,
          CSS), so cards are level by their own content, not by stretching: a card that opens can't resize the others. -->
     {#if ordered.length > size && !unranked(b)}
@@ -704,22 +711,20 @@
     position: absolute;
     inset: 0;
   }
-  .small-note {
+  /* The real lines and the band's hidden twin share a cell: the card is as tall as the fullest set. */
+  .notes {
     display: grid;
   }
-  .small-note > * {
+  .notes > * {
     grid-area: 1 / 1;
   }
-  .bean-note.ghost {
+  .notes-twin {
     visibility: hidden;
   }
   @media (max-width: 640px) {
-    .bean-note.ghost {
+    .notes-twin {
       display: none;
     }
-  }
-  .small-note .twin {
-    visibility: hidden;
   }
   .link-like {
     all: unset;
