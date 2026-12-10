@@ -748,15 +748,12 @@
     padding-top: 0;
   }
   /* Row levelling: the spare height the row's tallest under-chart block needs goes above the caption, not under it. */
-  :global(.hl-card > :has(+ .hl-caption)) {
+  :global(.hl-card[style*='--reserve'] > :has(+ .hl-caption)) {
     margin-bottom: var(--reserve, 0);
   }
   /* A headline with a tip (its points) is a tip trigger: help, except its link keeps the hand. */
   :global([data-head]:not([data-head='[]'])) {
     cursor: help;
-  }
-  .finding[data-plot-free] > .hl-value {
-    font-size: min(2.6rem, 19cqw / var(--q, 2));
   }
   .finding > .hl-value {
     max-width: 100%;
