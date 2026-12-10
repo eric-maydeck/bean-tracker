@@ -447,6 +447,11 @@
             const fit = l.fit.bind(l);
             l.fit = () => ((l.maxHeight = c.height), fit());
           },
+          // A shorter legend sits centered in the band the row's tallest legend sets: the spare height (the levelling pad) splits above and below it.
+          afterLayout(c) {
+            const l = c.legend, g = ((c.options.layout?.padding as { bottom?: number } | undefined)?.bottom ?? 0) / 2;
+            if (l && g > 0) (l.top += g), (l.bottom += g);
+          },
           afterDraw(c) {
             const now = () => (c.options.layout?.padding as { bottom?: number } | undefined)?.bottom ?? 0;
             const top = Math.round(canvasEl.getBoundingClientRect().top);
