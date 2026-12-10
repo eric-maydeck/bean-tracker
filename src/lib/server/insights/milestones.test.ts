@@ -18,6 +18,25 @@ const day = (i: number) => new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slic
 const daily = (n: number, o: Partial<BrewFact> = {}, start = 0): BrewFact[] =>
   Array.from({ length: n }, (_, i) => brew({ id: start + i, localDate: day(start + i), localTime: `${day(start + i)}T08:00`, ...o }));
 
+describe('machine and basket titles (#188)', () => {
+  const t = (b: BrewFact[]) => firstEvents(b, []).map((e) => [e.key, e.title]);
+  it('shot on machine, brew with machine, pour-over unchanged', () => {
+    const ev = t([at('2026-02-01', { brewerType: 'espresso', dripper: 'Linea' }), at('2026-02-02', { brewerType: 'batch', dripper: 'Moccamaster' }), at('2026-02-03', { dripper: 'V60' })]);
+    expect(ev).toContainEqual(['first:dripper:Linea', 'First shot on machine: Linea']);
+    expect(ev).toContainEqual(['first:dripper:Moccamaster', 'First brew with machine: Moccamaster']);
+    expect(ev).toContainEqual(['first:dripper:V60', 'First brew with dripper: V60']);
+  });
+  it('first basket once', () => {
+    const ev = t([at('2026-02-01', { tools: { basket: ['IMS 18g', 'VST 20g'] } } as Partial<BrewFact>), at('2026-02-02', { tools: { basket: ['IMS 18g'] } } as Partial<BrewFact>)]);
+    expect(ev.filter(([k]) => k.startsWith('first:basket'))).toEqual([['first:basket:IMS 18g', 'First brew with basket: IMS 18g']]);
+  });
+  it('mileage reads shots on a machine, brews on a dripper', () => {
+    const ev = gearEvents([...daily(100, { brewerType: 'espresso', dripper: 'Linea' }), ...daily(100, { dripper: 'V60' }, 100)]);
+    expect(ev.find((e) => e.key === 'mileage:dripper:Linea:100')!.title).toBe('100th shot on Linea');
+    expect(ev.find((e) => e.key === 'mileage:dripper:V60:100')!.title).toBe('100th brew on V60');
+  });
+});
+
 describe('ladders', () => {
   it('brews: early values, every 500 to 10,000, then every 1,000', () => {
     expect(thresholds(LADDERS.brews, 2000)).toEqual([1, 10, 50, 100, 250, 500, 1000, 1500, 2000]);
@@ -111,7 +130,7 @@ describe('firsts', () => {
     expect(keys(ev)).toEqual(expect.arrayContaining(['first:roaster:H&S', 'first:origin:Kenya', 'first:process:Washed', 'first:roast:Light', 'first:decaf',
       'first:dripper:V60', 'first:filter:Abaca', 'first:grinder:Q2', 'first:water:RO', 'first:type:pourover', 'first:type:soup']));
     expect(ev.find((e) => e.key === 'first:dripper:V60')!.title).toBe('First brew with dripper: V60'); // the brewer's own type
-    expect(firstEvents([at('2026-02-09', { dripper: 'Harbor Twin', brewerType: 'espresso' })], BAGS).find((e) => e.key === 'first:dripper:Harbor Twin')!.title).toBe('First brew with machine: Harbor Twin');
+    expect(firstEvents([at('2026-02-09', { dripper: 'Harbor Twin', brewerType: 'espresso' })], BAGS).find((e) => e.key === 'first:dripper:Harbor Twin')!.title).toBe('First shot on machine: Harbor Twin');
     expect(ev.filter((e) => e.key === 'first:roaster:H&S')).toHaveLength(1);
     expect(ev.find((e) => e.key === 'first:type:soup')).toMatchObject({ date: '2026-03-01', title: 'First soup brew', kind: 'firsts' });
     expect(firstEvents([at('2026-02-09', { brewerType: 'batch' })], BAGS).find((e) => e.key === 'first:type:batch')!.title).toBe('First batch brew');

@@ -157,9 +157,10 @@ const FIRSTS: [dim: string, title: (v: string, b: BrewFact) => string, key: (b: 
   ['origin', (v) => `First brew from origin: ${v}`, BREW_KEY.origins],
   ['process', (v) => `First ${v} coffee`, (b) => (b.processGroup === 'Other / Unknown' ? null : b.processGroup)],
   ['roast', (v) => `First ${v}${/roast/i.test(v) ? '' : ' roast'}`, BREW_KEY.roast],
-  ['dripper', (v, b) => `First brew with ${brewerKindLabel(b.brewerType).toLowerCase()}: ${v}`, (b) => b.dripper],
+  ['dripper', (v, b) => b.brewerType === 'espresso' ? `First shot on machine: ${v}` : `First brew with ${brewerKindLabel(b.brewerType).toLowerCase()}: ${v}`, (b) => b.dripper],
   ['filter', (v) => `First brew with filter: ${v}`, BREW_KEY.filter],
   ['grinder', (v) => `First brew with grinder: ${v}`, BREW_KEY.grinder],
+  ['basket', (v) => `First brew with basket: ${v}`, BREW_KEY.basket],
   ['water', (v) => `First brew with water: ${v}`, BREW_KEY.water]
 ];
 export function firstEvents(brews: readonly BrewFact[], bags: readonly BagFact[]): MilestoneEvent[] {
@@ -232,7 +233,7 @@ const GEAR: [dim: string, key: (b: BrewFact) => string | null, verb: string][] =
 export function gearEvents(brews: readonly BrewFact[], bags: readonly BagFact[] = []): MilestoneEvent[] {
   const sorted = byTime(brews), link = brewLinker(bags);
   return GEAR.flatMap(([dim, key, verb]) => [...groupBy(sorted, key)].flatMap(([k, g]) =>
-    asKind('gear', walk(`mileage:${dim}:${k}`, g.map((b) => ({ date: b.localDate, v: 1, ...link(b) })), (n) => thresholds(LADDERS.mileage, n), (t) => `${ordinal(t)} brew ${verb} ${k}`))));
+    asKind('gear', walk(`mileage:${dim}:${k}`, g.map((b) => ({ date: b.localDate, v: 1, ...link(b) })), (n) => thresholds(LADDERS.mileage, n), (t) => `${ordinal(t)} ${dim === 'dripper' && g.some((b) => b.brewerType === 'espresso') ? 'shot' : 'brew'} ${verb} ${k}`))));
 }
 
 const span = (m: number) => { const n = m % 12 ? m : m / 12, u = m % 12 ? 'month' : 'year'; return `${n} ${u}${n > 1 ? 's' : ''}`; };

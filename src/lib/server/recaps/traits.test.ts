@@ -19,6 +19,14 @@ const year = (o: { evening?: boolean; ratio?: number | null; roast?: boolean } =
 };
 const pairs = (y: ReturnType<typeof year>) => personality(y)!.traits!.map((t) => [t.value, t.label]);
 
+describe('gear trait counts every brewer type', () => {
+  it('2 drippers, a machine and a soup brewer are 4 brewers', () => {
+    const mk = (d: string, brewerType: string, group: string) => Array.from({ length: 60 }, (_, i) => brew({ at: `2026-06-${String(1 + i % 28).padStart(2, '0')}T09:15`, dripper: d, brewerType, group } as any));
+    const bs = [...mk('V60', 'pourover', 'filter'), ...mk('Kalita', 'pourover', 'filter'), ...mk('Linea', 'espresso', 'espresso'), ...mk('Pot', 'soup', 'soup')];
+    expect(pairs(ctx(bs, { pours: { facts: new Map(), recipes: [] } } as any) as any)).toContainEqual(['4', 'brewers']);
+  });
+});
+
 describe('personality', () => {
   it('fills 6 tiles from the pool, skipping unsupported traits', () => {
     const s = personality(year({ evening: false, ratio: 0.5, roast: true }))!;
