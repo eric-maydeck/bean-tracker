@@ -1,43 +1,19 @@
+<script module lang="ts">
+  // Legend charts side by side (a legend wraps to its own line count; the note under a chart too, which moves the chart's
+  // bottom): each pulls its plot bottom up to the row's highest (bottom layout padding), so the plots end level. Keyed by
+  // canvas; a row = the same top edge. `at` is the plot bottom with no padding.
+  const MIN_PLOT = 40; // px: the shortest plot a wrapped legend may leave
+  const legendRows = new Map<HTMLElement, { at: number; fit: () => void }>();
+</script>
+
 <script lang="ts">
   import { Chart as ChartJS, registerables, type Plugin } from 'chart.js';
-  import ChartDataLabels from 'chartjs-plugin-datalabels';
   import { seriesToken } from './chartColor';
   import { sampleField, type Sample } from '#lib/sample.ts';
   import { anchorOf, type Hit } from './chartAnchor';
+  import { categoriesRows, fitLines, type ChartKind } from './chartKinds';
   import FloatTip from './FloatTip.svelte';
   import TipBody, { tipText, type Tip } from './TipBody.svelte';
-
-  // Only draws for horizontal bar charts (this app's composition breakdown) —
-  // Chart.js has no built-in "show the value next to each bar" option, and
-  // chartjs-plugin-datalabels (used below for the doughnut in-slice labels)
-  // doesn't anchor cleanly past the end of a horizontal bar the way this
-  // does, so both live here for their own chart type.
-  const valueLabelsPlugin: Plugin = {
-    id: 'valueLabels',
-    afterDatasetsDraw(chart, _args, opts: { format?: (v: number) => string }) {
-      if ((chart.config as { type?: string }).type !== 'bar' || chart.options.indexAxis !== 'y') return;
-      const { ctx } = chart;
-      const textColor = getComputedStyle(document.documentElement).getPropertyValue('--color-text').trim();
-      chart.data.datasets.forEach((dataset, datasetIndex) => {
-        const meta = chart.getDatasetMeta(datasetIndex);
-        if (meta.hidden) return;
-        meta.data.forEach((element, index) => {
-          const value = dataset.data[index];
-          if (value == null) return;
-          const { x, y } = element.tooltipPosition(true);
-          if (x == null || y == null) return;
-          ctx.save();
-          ctx.fillStyle = textColor;
-          ctx.font = '12px sans-serif';
-          ctx.textAlign = 'left';
-          ctx.textBaseline = 'middle';
-          // `format` (the chart's prop, carried on its options) when set: money as usd (ui-rules 46).
-          ctx.fillText(opts?.format ? opts.format(Number(value)) : Number(value).toLocaleString('en-US'), x + 6, y);
-          ctx.restore();
-        });
-      });
-    }
-  };
 
   // A keyboard-stepped bar gets an outline in the text color (Chart.js's own hover tint is too faint on the pastel bars).
   const keyMarkPlugin: Plugin = {
@@ -57,7 +33,7 @@
     }
   };
 
-  ChartJS.register(...registerables, valueLabelsPlugin, keyMarkPlugin, ChartDataLabels);
+  ChartJS.register(...registerables, keyMarkPlugin);
 
   let {
     type,
@@ -70,7 +46,8 @@
     trendValues,
     trendLabel = '',
     unit = '',
-    vertical = false,
+    kind,
+    rows,
     series = [],
     yMin,
     samples,
@@ -89,7 +66,11 @@
     stacked = false,
     band
   }: {
-    type: 'bar' | 'doughnut' | 'line';
+    type: 'bar' | 'line';
+    // What the chart shows; the kind sets orientation and axis-label rules (chartKinds.ts, design-system "Chart kinds").
+    kind: ChartKind;
+    // Categories only: the page's pair decision (charts sharing a row flip together); unset = by bar count and tile width.
+    rows?: boolean;
     labels: string[];
     values: (number | null)[];
     datasetLabel?: string;
@@ -107,45 +88,43 @@
     trendLabel?: string;
     // Trend charts only: suffix for y-axis ticks and tooltip values (e.g. 'g').
     unit?: string;
-    // Bar charts only: upright bars in one hue (a distribution, not ranked categories).
-    vertical?: boolean;
     // Extra series after `values`: faded = the compare window in the same hue; dashed = a
     // line overlay; trend = a bold solid rolling-average line over bars; otherwise a paired series in the next palette color.
     // `hue` ("var(--series-brown-2)"): a faded or dashed series in that series' color, not the first one's.
     // `names`: per-bar dates for the tooltip when a series' bar covers other days than the axis label says.
     series?: { label: string; values: (number | null)[]; faded?: boolean; dashed?: boolean; trend?: boolean; names?: (string | null)[]; hue?: string }[];
-    // Vertical bars and plain lines: a fitted value axis floor (a 1–10 rating scale), instead of zero.
+    // Upright bars and plain lines: a fitted value axis floor (a 1–10 rating scale), instead of zero.
     yMin?: number;
-    // The tooltip's value text, and horizontal bars' value labels.
+    // The tooltip's value text, and rows' value labels.
     format?: (v: number) => string;
-    // The value axis's tick text of a vertical bar or a line chart (money: "$1,200", ui-rules 46); `unit` applies when unset.
+    // The value axis's tick text of an upright bar or a line chart (money: "$1,200", ui-rules 46); `unit` applies when unset.
     tickFormat?: (v: number) => string;
     // The tip's whole content for a hovered index, in place of the one built from the datasets' lines (a tip grouped by period).
     tipOf?: (i: number) => Tip;
     // A sticky tooltip (ui-rules 54): a link under the hovered mark's tip (series, bucket). The tip then stays open while the
     // pointer moves onto it, and a click or tap on the mark pins it until a click outside, Escape or the link.
     tipLink?: (series: number, i: number) => { href: string; label: string } | null;
-    // The chart's accessible name; with `tipLink` the canvas is also one tab stop that arrow keys step through the marks of.
+    // The chart's accessible name; with it (or `tipLink`) the canvas is also one tab stop that arrow keys step through the marks of.
     label?: string;
     // The tooltip's value text when it differs from the label's (money: the label rounds, the tip has the cents; a
     // second unit in parentheses, "1,750 g (14 bags)", from the bar's index `i`). A tip value carries its unit
     // (ui-rules 36).
     tipFormat?: (v: number, i: number) => string;
-    // Vertical bars: tooltip titles, when the axis labels are abbreviated.
+    // Upright bars: tooltip titles, when the axis labels are abbreviated.
     titles?: string[];
     // Plain lines: a null (no data) is bridged by a dashed segment in the line's color; isolated points join their neighbors.
     dashGaps?: boolean;
     // Value axis: whole-number ticks (counts), never 0.1 steps.
     integer?: boolean;
-    // Vertical bars: per-bar samples (sample.ts); a small one is striped over its color, its tip adds a Sample row.
+    // Bars: per-bar samples (sample.ts); a small one is striped over its color (a corner fold marks it), its tip adds a Sample row.
     samples?: Sample[];
-    // Vertical bars: a series token (`--series-brown-3`) per bar to colour it differently (null = the series colour), e.g. Habits' weekend bars.
+    // Upright bars: a series token (`--series-brown-3`) per bar to colour it differently (null = the series colour), e.g. Habits' weekend bars.
     barTokens?: (string | null)[];
     // Always show the legend, so paired charts' plot areas line up.
     legend?: boolean;
     // Lines: one color token per line (`var(--series-3)`, the page's per-name colors), in line order; else by position.
     colors?: string[];
-    // Vertical bars: the plain series stack in one column; a `faded` series stands in its own column beside it.
+    // Upright bars: the plain series stack in one column; a `faded` series stands in its own column beside it.
     stacked?: boolean;
     // Lines: shade the plot behind these category indexes (first, last), e.g. the selected Period within all history.
     band?: [number, number];
@@ -153,6 +132,20 @@
 
   let canvasEl: HTMLCanvasElement;
   let chart: ChartJS | undefined;
+  let probe: HTMLDivElement | undefined; // carries the --axis-* tokens, so their container-relative units resolve here
+  let upright = true; // this chart's orientation, decided at render (a Categories chart flips with its tile)
+  let tok = { font: 12, lh: 14, rowW: 120 }; // the tokens in px, re-read on resize
+  const AXIS_PAD = 8; // px under the label lines (tick length + gap)
+  const AXIS_FAMILY = ChartJS.defaults.font.family;
+  function readTokens() {
+    if (!probe) return;
+    const cs = getComputedStyle(probe);
+    const font = parseFloat(cs.fontSize) || 12;
+    tok = { font, lh: parseFloat(cs.lineHeight) || font * 1.15, rowW: probe.getBoundingClientRect().width || 120 };
+  }
+  const axisFont = () => ({ size: tok.font, lineHeight: tok.lh / tok.font });
+  const measureOf = (c: ChartJS) => (t: string) => { c.ctx.save(); c.ctx.font = `${tok.font}px ${AXIS_FAMILY}`; const w = c.ctx.measureText(t).width; c.ctx.restore(); return w; };
+  const keyboard = $derived(!!(tipLink || label)); // one tab stop, arrows step through the marks
 
   function themeColor(name: string): string {
     return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -174,7 +167,7 @@
   let tipAnchor: HTMLSpanElement | undefined = $state();
   let pointerX = 0; // the pointer's x on the canvas (onHover): a sticky tip on a horizontal bar sits at the pointer, not at the bar's end
   const anchor = (tooltip: { caretX: number; caretY: number; dataPoints?: Hit[] }, area: { top: number; bottom: number; left?: number; right?: number }) =>
-    anchorOf({ type, vertical, stacked, sticky: !!tipLink, pointerX }, tooltip, area);
+    anchorOf({ type, upright, stacked, sticky: !!tipLink, pointerX }, tooltip, area);
   // Whatever closes the tip also ends "the pointer is on it": a tip unmounted under the pointer never fires pointerleave.
   $effect(() => { if (!tipAt) overTip = false; });
   const external = ({ chart, tooltip }: { chart: { chartArea: { top: number; bottom: number; left: number; right: number } }; tooltip: { opacity: number; caretX: number; caretY: number; title?: string[]; body?: { lines: string[] }[]; dataPoints?: Hit[] } }) => {
@@ -244,62 +237,6 @@
     return colors;
   }
 
-  function hexToHsl(hex: string): { h: number; s: number; l: number } {
-    const clean = hex.replace('#', '');
-    const r = parseInt(clean.slice(0, 2), 16) / 255;
-    const g = parseInt(clean.slice(2, 4), 16) / 255;
-    const b = parseInt(clean.slice(4, 6), 16) / 255;
-    const max = Math.max(r, g, b);
-    const min = Math.min(r, g, b);
-    const l = (max + min) / 2;
-    const d = max - min;
-    if (d === 0) return { h: 0, s: 0, l };
-    const s = d / (1 - Math.abs(2 * l - 1));
-    let h = 0;
-    switch (max) {
-      case r:
-        h = ((g - b) / d) % 6;
-        break;
-      case g:
-        h = (b - r) / d + 2;
-        break;
-      default:
-        h = (r - g) / d + 4;
-    }
-    h *= 60;
-    if (h < 0) h += 360;
-    return { h, s, l };
-  }
-
-  function hslToHex(h: number, s: number, l: number): string {
-    const c = (1 - Math.abs(2 * l - 1)) * s;
-    const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
-    const m = l - c / 2;
-    let [r, g, b] = [0, 0, 0];
-    if (h < 60) [r, g, b] = [c, x, 0];
-    else if (h < 120) [r, g, b] = [x, c, 0];
-    else if (h < 180) [r, g, b] = [0, c, x];
-    else if (h < 240) [r, g, b] = [0, x, c];
-    else if (h < 300) [r, g, b] = [x, 0, c];
-    else [r, g, b] = [c, 0, x];
-    const toHex = (v: number) =>
-      Math.round((v + m) * 255)
-        .toString(16)
-        .padStart(2, '0');
-    return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
-  }
-
-  // Always a shade of the slice's own hue, never plain white/black: a light
-  // slice gets a dark label in the same hue (dark green on light green), a
-  // dark slice gets a light label in the same hue (light green on dark
-  // green). Keeping the background's own saturation, only pushing lightness
-  // toward one end, is what keeps the label reading as "the same color,
-  // darker/lighter" rather than a generic neutral overlay.
-  function datalabelColorFor(backgroundHex: string): string {
-    const { h, s, l } = hexToHsl(backgroundHex);
-    return hslToHex(h, s, l > 0.5 ? 0.22 : 0.82);
-  }
-
   // The canvas twin of --thin-hatch: surface stripes over the bar's full color (ui-rules 29).
   function hatch(color: string, stripe: string): CanvasPattern | string {
     const t = document.createElement('canvas');
@@ -316,15 +253,20 @@
   }
 
   function render() {
+    readTokens();
+    // Orientation by kind: sequences, timelines and lines stand upright, rankings lie in rows; Categories follow the page's
+    // pair decision (`rows`), else flip to rows when there are too many labels for the tile's width.
+    const up = type === 'line' || (kind !== 'ranking' && (kind !== 'categories' || !(rows ?? categoriesRows(labels.length, box?.clientWidth || Infinity))));
+    upright = up;
     const textColor = themeColor('--color-text');
     const gridColor = themeColor('--color-border');
     const surfaceColor = themeColor('--color-surface');
-    // Every bar's outline, current and compare alike: the dark brown of the doughnut separators (user, 2026-10-26).
+    // Every bar's outline, current and compare alike: the dark brown (user, 2026-10-26).
     const barLine = themeColor('--slice-line');
 
     // A line chart is a single trend over time, not a set of discrete
     // categories — one line color (for the line and its point markers)
-    // reads more naturally than the bar/doughnut per-category palette, and
+    // reads more naturally than the bar per-category palette, and
     // filling the area under the line would visually overstate a rating
     // scale that doesn't start at 0.
     // ui-rules 42: 1-3 colored series are the browns (light, medium, dark), 4+ the slots. A trend or dashed overlay is no
@@ -336,13 +278,16 @@
     const tokAt = (k: number) => (colors?.[k] ? colors[k].slice(4, -1) : seriesToken(k % 14, palette));
     const hueTok = (x: { hue?: string }) => x.hue!.slice(4, -1);
     const hasTrend = series.some((x) => x.trend);
-    const nearX = hasTrend || series.some((x) => x.dashed) || (type === 'bar' && vertical && !tipLink); // upright bars, alone or with a line over them; a sticky-link chart stays on the mark (each segment has its own link)
+    const nearX = hasTrend || series.some((x) => x.dashed) || (type === 'bar' && up && !tipLink); // upright bars, alone or with a line over them; a sticky-link chart stays on the mark (each segment has its own link)
     // Bars are a little see-through with an opaque outline (ui-rules 42), a trend line on top.
     const soft = (c: string) => `${c}b3`;
     const lineColor = themeColor(tokAt(0)); // brown up to 3 series, else the palette's first slot
     const lineInk = themeColor(`${tokAt(0)}-ink`); // strokes and outlines: pastel fills fail 3:1 alone
-    const bgColors = paletteColors(labels.length);
-    const vbar = type === 'bar' && vertical;
+    // Categories are one series (the settle bars): the lone-highlight brown, not a palette color per bar (ui-rules 42).
+    const bgColors = kind === 'categories' ? labels.map(() => themeColor('--chart-color-1')) : paletteColors(labels.length);
+    const vbar = type === 'bar' && up && kind !== 'categories'; // upright bars in one hue (a distribution); Categories and rows take the palette
+    const catUp = type === 'bar' && up && kind === 'categories'; // upright Categories: value above each bar, no value axis
+    const rowsBars = type === 'bar' && !up;
     const gapped = dashGaps ? { spanGaps: true, segment: { borderDash: (c: { p0: { skip?: boolean }; p1: { skip?: boolean } }) => (c.p0.skip || c.p1.skip ? [6, 4] : undefined) } } : {};
     // The site's line style (ui-rules 42): smooth (monotone), 3.5px, no dots at rest (a hover point only); a line with one
     // drawn value keeps a dot, or it would vanish.
@@ -390,10 +335,9 @@
             : {
                 label: datasetLabel,
                 data: values,
-                backgroundColor: type === 'doughnut' ? bgColors : bgColors.map(soft),
-                // Slices: a clear dark separator (--slice-line: a very dark brown, both themes).
-                borderWidth: type === 'doughnut' ? 1.5 : 0.75,
-                borderColor: type === 'doughnut' ? themeColor('--slice-line') : labels.map(() => barLine)
+                backgroundColor: bgColors.map((c, i) => (samples ? (samples[i]?.small ? hatch(c, surfaceColor) : c) : soft(c))),
+                borderWidth: 0.75,
+                borderColor: labels.map(() => barLine)
               },
           ...(type === 'line' && trendValues
             ? [
@@ -424,7 +368,33 @@
       },
       // The amber corner fold of a small-sample bar (top left, 9px like the HTML .small-sample-mark; ui-rules 29): the
       // bar's top edge, its base for a bar below 0.
-      plugins: [...(band && type === 'line' ? [{
+      plugins: [...(rowsBars || catUp ? [<Plugin>{
+        // End-of-bar value labels (Chart.js has none): rows right of the bar, upright Categories above it. Per chart, not
+        // registered globally: a global plugin would keep the first instance's tok font for every later chart.
+        id: 'valueLabels',
+        afterDatasetsDraw(chart) {
+          const { ctx } = chart;
+          const textColor = getComputedStyle(document.documentElement).getPropertyValue('--color-text').trim();
+          chart.data.datasets.forEach((dataset, datasetIndex) => {
+            const meta = chart.getDatasetMeta(datasetIndex);
+            if (meta.hidden) return;
+            meta.data.forEach((element, index) => {
+              const value = dataset.data[index];
+              if (value == null) return;
+              const { x, y } = element.tooltipPosition(true);
+              if (x == null || y == null) return;
+              ctx.save();
+              ctx.fillStyle = textColor;
+              ctx.font = `${tok.font}px ${AXIS_FAMILY}`;
+              ctx.textAlign = rowsBars ? 'left' : 'center';
+              ctx.textBaseline = rowsBars ? 'middle' : 'bottom';
+              // `format` when set: money as usd (ui-rules 46).
+              ctx.fillText(format ? format(Number(value)) : Number(value).toLocaleString('en-US'), rowsBars ? x + 6 : x, rowsBars ? y : y - 4);
+              ctx.restore();
+            });
+          });
+        }
+      }] : []), ...(band && type === 'line' ? [{
         id: 'band',
         beforeDatasetsDraw(c) {
           const { ctx, chartArea: a, scales: { x } } = c;
@@ -435,14 +405,15 @@
           ctx.fillRect(l, a.top, r - l, a.bottom - a.top);
           ctx.restore();
         }
-      } as Plugin] : []), ...(samples && vbar ? [<Plugin>{
+      } as Plugin] : []), ...(samples && type === 'bar' ? [<Plugin>{
         id: 'sampleFold',
         afterDatasetsDraw(c) {
           const ctx = c.ctx, chip = themeColor('--chip');
           c.getDatasetMeta(0).data.forEach((bar, i) => {
-            const { x, y, base, width } = bar.getProps(['x', 'y', 'base', 'width'], true) as { x: number; y: number; base: number; width: number };
-            if (!samples[i]?.small || values[i] == null || !Number.isFinite(y)) return;
-            const w = Math.min(9, width), l = x - width / 2, top = Math.min(y, base);
+            const { x, y, base, width, height } = bar.getProps(['x', 'y', 'base', 'width', 'height'], true) as { x: number; y: number; base: number; width: number; height: number };
+            if (!samples[i]?.small || values[i] == null || !Number.isFinite(y) || !Number.isFinite(x)) return;
+            // Upright: the bar's top-left corner; rows: the same turned 90 degrees, its base-top corner.
+            const w = Math.min(9, up ? width : height), l = up ? x - width / 2 : Math.min(x, base), top = up ? Math.min(y, base) : y - height / 2;
             ctx.save();
             ctx.fillStyle = chip;
             ctx.beginPath(); ctx.moveTo(l, top); ctx.lineTo(l + w, top); ctx.lineTo(l, top + w); ctx.closePath(); ctx.fill();
@@ -450,10 +421,68 @@
           });
         }
       }] : []),
+        // A tick label cut to "…" names itself in the native title while the pointer is over it (any kind; onHover only fires
+        // inside the plot, so this reads afterEvent; touch has no hover, so none there).
+        { id: 'tickTitle', afterEvent(c: ChartJS, { event: e }: { event: { x: number | null; y: number | null } }) {
+          const s = c.scales[up ? 'x' : 'y'];
+          let full = '';
+          if (s && e.x != null && e.y != null && e.x >= s.left && e.x <= s.right && e.y >= s.top && e.y <= s.bottom) {
+            const pos = up ? e.x : e.y;
+            const near = s.ticks.reduce((b, t, k) => (Math.abs(s.getPixelForTick(k) - pos) < Math.abs(s.getPixelForTick(b) - pos) ? k : b), 0);
+            const shown = s.ticks[near]?.label as string | string[] | undefined;
+            if ((Array.isArray(shown) ? shown.join(' ') : (shown ?? '')).includes('…')) full = labels[s.ticks[near].value] ?? '';
+          }
+          if (full !== (canvasEl.getAttribute('title') ?? '')) { if (full) canvasEl.title = full; else canvasEl.removeAttribute('title'); }
+        } },
+        // Upright charts expose their plot bottom (CSS px) so the layout check can compare charts sharing a row; rows charts carry neither. Bar charts also count their bars and small samples (test hooks).
+        { id: 'plotBottom', afterDraw: (c: ChartJS) => { if (type === 'bar') (canvasEl.dataset.bars = String(labels.length)), (canvasEl.dataset.smallSamples = String(samples?.filter((x) => x.small).length ?? 0)); if (up) (canvasEl.dataset.plot = ''), (canvasEl.dataset.plotBottom = String(c.chartArea.bottom)); else delete canvasEl.dataset.plot, delete canvasEl.dataset.plotBottom; } },
+        ...(legend || trendValues || series.length > 0 ? [<Plugin>{
+          id: 'legendBand',
+          // Chart.js caps a legend at half the available height, so a 5-row legend in a short card ran off the canvas (#271): let it
+          // take its full height (the plot gives way; the card grows by --legend-need below). ponytail: wraps Legend.fit, drop on a Chart.js that lets a legend size itself.
+          // Chart.js internals used here: legend.fit/maxHeight/legendHitBoxes/top/bottom. A Chart.js bump that changes them shows up as
+          // checkLayout 11 (plots not level) or 12 (legend clipped) failing in CI's full UI run.
+          // No update loop: `at` comes from the legend's row count and the canvas height, never from the pad; the card height --legend-need sets is a fixed point (need = at + axis + legend), so it settles in a pass or two.
+          beforeLayout(c) {
+            const l = c.legend as (typeof c.legend & { _full?: boolean; maxHeight: number }) | undefined;
+            if (!l || l._full) return;
+            l._full = true;
+            const fit = l.fit.bind(l);
+            l.fit = () => ((l.maxHeight = c.height), fit());
+          },
+          // A shorter legend sits centered in the band the row's tallest legend sets: the spare height (the levelling pad) splits above and below it.
+          afterLayout(c) {
+            const l = c.legend, g = ((c.options.layout?.padding as { bottom?: number } | undefined)?.bottom ?? 0) / 2;
+            if (l && g > 0) (l.top += g), (l.bottom += g);
+          },
+          afterDraw(c) {
+            const now = () => (c.options.layout?.padding as { bottom?: number } | undefined)?.bottom ?? 0;
+            const top = Math.round(canvasEl.getBoundingClientRect().top);
+            const fit = () => {
+              let min = at;
+              for (const [el, e] of legendRows) if (el.isConnected && Math.round(el.getBoundingClientRect().top) === top) min = Math.min(min, e.at);
+              need(min);
+              const pad = Math.round(at - min);
+              if (Math.abs(pad - now()) > 1) queueMicrotask(() => c.canvas?.isConnected && ((c.options.layout = { padding: { ...(c.options.layout?.padding as object), bottom: pad } }), c.update('none')));
+            };
+            // A legend never clips: Chart.js caps it at the height left over (a 5-row legend in a short card ran off the canvas, #271).
+            // The canvas reports any overflow (checkLayout reads it) and asks its parent for the height that holds the row's
+            // levelled plot bottom, the axis and the whole legend (--legend-need; Leaderboards' .time-chart uses it).
+            const l = c.legend as (typeof c.legend & { legendHitBoxes: { top: number; height: number }[] }) | undefined, hb = l?.legendHitBoxes ?? [];
+            const natural = hb.length ? new Set(hb.map((h) => Math.round(h.top))).size * (hb[0].height + (l!.options.labels.padding ?? 10)) + 10 : 0;
+            if (hb.length) canvasEl.dataset.legendOverflow = String(Math.max(0, Math.round(Math.max(...hb.map((h) => h.top + h.height)) - c.height)));
+            // The plot bottom with no padding and the whole legend: from the legend's rows, not the chart area (a padded or capped
+            // legend would read its own squeeze back as the target).
+            const at = hb.length ? c.height - natural - (c.scales.x?.height ?? 0) : c.chartArea.bottom + now();
+            const need = (min: number) => hb.length && box?.parentElement?.style.setProperty('--legend-need', `${Math.floor(Math.max(min, c.chartArea.top + MIN_PLOT) + (c.scales.x?.height ?? 0) + natural)}px`);
+            legendRows.set(canvasEl, { at, fit });
+            for (const [el, e] of legendRows) { if (!el.isConnected) legendRows.delete(el); else if (Math.round(el.getBoundingClientRect().top) === top) e.fit(); }
+          }
+        }] : []),
         // dashGaps: how many dashed segments Chart.js really drew per line (the ui tests read it), after every draw.
         ...(dashGaps ? [{ id: 'dashCount', afterDraw: (c: ChartJS) => { canvasEl.dataset.dashedSegments = c.data.datasets.map((_, i) => (c.getDatasetMeta(i).dataset as unknown as { segments?: { style?: { borderDash?: unknown } }[] } | undefined)?.segments?.filter((s) => s.style?.borderDash).length ?? 0).join(','); } }] : [])],
       options: {
-        indexAxis: type === 'bar' && !vertical ? 'y' : undefined,
+        indexAxis: rowsBars ? 'y' : undefined,
         responsive: true,
         maintainAspectRatio: false,
         animation: {
@@ -478,18 +507,21 @@
         // The arrow everywhere on a chart: the help cursor is for help text and icons (user, 2026-10-26).
         // Leaves room on the right so the value-label plugin's text doesn't
         // get clipped when a bar's own value already reaches the chart edge.
-        layout: type === 'bar' && !vertical ? { padding: { right: 48 } } : padTop ? { padding: { top: padTop } } : undefined,
+        layout: { padding: { ...(rowsBars && { right: 48 }), top: padTop + (catUp ? 18 : 0) } },
+        onResize: () => {
+          readTokens(); // the scriptable axis font and afterFit read tok on the update this resize triggers
+          if (kind === 'categories' && rows === undefined && type === 'bar' && categoriesRows(labels.length, box?.clientWidth || Infinity) === up) queueMicrotask(render); // crossed the tile-width flip
+        },
         plugins: {
-          legend: { display: legend || type === 'doughnut' || !!trendValues || series.length > 0, position: 'bottom', labels: { color: textColor } },
-          ...({ valueLabels: { format } } as object), // the horizontal-bar value labels' text (valueLabelsPlugin)
+          legend: { display: legend || !!trendValues || series.length > 0, position: 'bottom', labels: { color: textColor } },
           // Trend charts: raw values are whole counts/grams, the average gets
           // one decimal — never a 15-digit float in the tooltip.
           tooltip: { enabled: false, external, ...((format || tipFormat) && !trendValues
             ? { callbacks: { ...(titles && { title: (c) => titles[c[0].dataIndex] }), label: (ctx) => {
               const when = series[ctx.datasetIndex - 1]?.names?.[ctx.dataIndex];
-              // Horizontal bars: x is the value; a doughnut's parsed value is the number itself.
+              // Rows: x is the value.
               const p = ctx.parsed as number | { x: number; y: number };
-              const v = (typeof p === 'number' ? p : ctx.chart.options.indexAxis === 'y' ? p.x : p.y) ?? 0;
+              const v = (typeof p === 'number' ? p : rowsBars ? p.x : p.y) ?? 0;
               const line = `${ctx.dataset.label}${when ? ` (${when})` : ''}: ${tipFormat ? tipFormat(v, ctx.dataIndex) : format!(v)}`;
               return line;
             } } }
@@ -500,82 +532,53 @@
                     `${ctx.dataset.label}: ${(ctx.parsed.y ?? 0).toFixed(ctx.datasetIndex === 0 ? 0 : 1)}${unit}`
                 }
               }
-            : {}) },
-          datalabels:
-            type === 'doughnut'
-              ? {
-                  color: (ctx) => datalabelColorFor(bgColors[ctx.dataIndex % bgColors.length]),
-                  font: { weight: 'bold', size: 15 },
-                  // Only label a slice once it's big enough for the text to
-                  // actually fit inside it without looking cramped.
-                  formatter: (value: number, ctx) => {
-                    const data = (ctx.chart.data.datasets[0]?.data ?? []) as number[];
-                    const total = data.reduce((sum, v) => sum + (v ?? 0), 0);
-                    const share = total > 0 ? value / total : 0;
-                    if (share < 0.08) return '';
-                    // Two lines (value, then percentage) reads more cleanly
-                    // inside a narrow slice than one long concatenated string.
-                    return [value.toLocaleString('en-US'), `(${Math.round(share * 100)}%)`];
-                  }
-                }
-              : { display: false }
+            : {}) }
         },
-        scales: vbar
+        scales: type === 'bar' && !up
           ? {
-              x: { stacked, ticks: { color: textColor, maxRotation: 0, autoSkipPadding: 8 }, grid: { display: false } },
+              // Rows: the value axis sits under the bars (Categories shows the value at each bar's end instead).
+              x: { display: kind !== 'categories', suggestedMax: valueAxisMax, ticks: { color: textColor, ...(format && { callback: (v: string | number) => format(Number(v)) }) }, grid: { color: gridColor } }, // money ticks as usd too
               y: {
-                stacked,
-                beginAtZero: yMin === undefined,
-                min: yMin,
-                ticks: { color: textColor, ...(integer && { precision: 0 }), ...(unit && { callback: (v: string | number) => `${v}${unit}` }), ...(tickFormat && { callback: (v: string | number) => tickFormat(Number(v)) }) },
-                grid: { color: gridColor }
+                ticks: {
+                  color: textColor,
+                  font: axisFont,
+                  // Cut by measured width to the row-label token, so the space Chart.js reserves for the labels (and the
+                  // plot's width) is the same on every chart; the tooltip still names the whole label.
+                  callback(_value, index) {
+                    return fitLines(labels[index] ?? '', tok.rowW - AXIS_PAD, measureOf(this.chart), 1)[0];
+                  }
+                },
+                grid: { display: false },
+                afterFit(scale) {
+                  scale.width = tok.rowW;
+                }
               }
             }
-          : type === 'bar'
-            ? {
-                x: { suggestedMax: valueAxisMax, ticks: { color: textColor, ...(format && { callback: (v: string | number) => format(Number(v)) }) }, grid: { color: gridColor } }, // money ticks as usd too
-                y: {
-                  ticks: {
-                    color: textColor,
-                    // Truncate to a fixed max length so the space Chart.js
-                    // reserves for y-axis labels — and therefore the bar
-                    // plot area's effective width — stays constant across
-                    // dimensions/tabs, instead of shrinking whenever a
-                    // dimension happens to have longer label text. The
-                    // tooltip (below) still shows the untruncated label.
-                    callback(_value, index) {
-                      const label = labels[index] ?? '';
-                      const maxLen = 20;
-                      return label.length > maxLen ? `${label.slice(0, maxLen - 1)}…` : label;
-                    }
-                  },
-                  grid: { display: false },
-                  afterFit(scale) {
-                    scale.width = 170;
-                  }
+          : {
+              x: {
+                stacked: up && stacked,
+                // Two label lines are always reserved (afterFit), so every upright chart's plot bottom lines up across a row.
+                // Categories wrap to 2 lines by the bar's width, "…" on the second; sequences and timelines keep their one-line
+                // labels and skip crowded ones (never rotated).
+                ticks: {
+                  color: textColor, maxRotation: 0, minRotation: 0, font: axisFont, autoSkip: kind !== 'categories', autoSkipPadding: type === 'line' ? 16 : 8,
+                  ...(kind === 'categories' && { callback(this: { chart: ChartJS; width: number }, _v: string | number, i: number) { return fitLines(labels[i] ?? '', this.width / labels.length - 6, measureOf(this.chart)); } })
+                },
+                grid: type === 'line' ? { color: gridColor } : { display: false },
+                afterFit(scale) {
+                  scale.height = 2 * tok.lh + AXIS_PAD;
                 }
-              }
-            : type === 'line'
-              ? {
-                  x: {
-                    // Flat labels, auto-skipped: a daily series has hundreds
-                    // of points, and rotated labels crowd a phone-width axis.
-                    ticks: { color: textColor, maxRotation: 0, autoSkipPadding: 16 },
-                    grid: { color: gridColor }
-                  },
-                  y: {
-                    beginAtZero: !!trendValues && yMin === undefined,
+              },
+              y: catUp
+                ? { display: false, beginAtZero: true, suggestedMax: valueAxisMax }
+                : {
+                    stacked: up && stacked,
+                    beginAtZero: type === 'line' ? !!trendValues && yMin === undefined : yMin === undefined,
                     min: yMin,
-                    ticks: {
-                      color: textColor,
-                      ...(integer && { precision: 0 }),
-                      ...(unit && { callback: (value: string | number) => `${value}${unit}` }),
-                      ...(tickFormat && { callback: (value: string | number) => tickFormat(Number(value)) })
-                    },
+                    ticks: { color: textColor, ...(integer && { precision: 0 }), ...(unit && { callback: (v: string | number) => `${v}${unit}` }), ...(tickFormat && { callback: (v: string | number) => tickFormat(Number(v)) }) },
                     grid: { color: gridColor }
                   }
-                }
-              : undefined
+            }
       }
     });
   }
@@ -590,7 +593,7 @@
     void format;
     void tipFormat;
     void tickFormat;
-    const sig = JSON.stringify([type, labels, values, datasetLabel, valueAxisMax, trendValues, trendLabel, unit, vertical, series, yMin, samples, barTokens, integer, dashGaps, legend, colors, stacked, band, !!tipOf]);
+    const sig = JSON.stringify([type, labels, values, datasetLabel, valueAxisMax, trendValues, trendLabel, unit, kind, rows, series, yMin, samples, barTokens, integer, dashGaps, legend, colors, stacked, band, !!tipOf]);
     if (chart && sig === lastSig) return;
     lastSig = sig;
     render();
@@ -603,6 +606,7 @@
       observer.disconnect();
       chart?.destroy();
       chart = undefined;
+      legendRows.delete(canvasEl);
       tipAt = null;
     };
   });
@@ -614,11 +618,12 @@
        Space shows the tip, Tab moves on to its link (the tip follows the canvas in the DOM), Escape closes. -->
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
   <canvas bind:this={canvasEl} data-dash-gaps={dashGaps || undefined}
-    role={tipLink ? 'group' : undefined} tabindex={tipLink ? 0 : undefined}
-    aria-label={tipLink ? `${label || 'Chart'}. Arrow keys step through the bars; Tab reaches the link.` : undefined}
-    onfocus={tipLink ? () => !tipAt && canvasEl.matches(':focus-visible') && step(cur ? 0 : 1) : undefined}
-    onkeydown={tipLink ? keys : undefined}></canvas>
-  {#if tipLink}<span class="sr-only" aria-live="polite">{kbd && tipAt ? `${tipText(tipAt.tip)}${tipAt.link ? `. ${tipAt.link.label}` : ''}` : ''}</span>{/if}
+    role={keyboard ? 'group' : undefined} tabindex={keyboard ? 0 : undefined}
+    aria-label={keyboard ? `${label || 'Chart'}. Arrow keys step through the bars${tipLink ? '; Tab reaches the link' : ''}.` : undefined}
+    onfocus={keyboard ? () => !tipAt && canvasEl.matches(':focus-visible') && step(cur ? 0 : 1) : undefined}
+    onkeydown={keyboard ? keys : undefined}></canvas>
+  <div class="axis-probe" bind:this={probe} aria-hidden="true"></div>
+  {#if keyboard}<span class="sr-only" aria-live="polite">{kbd && tipAt ? `${tipText(tipAt.tip)}${tipAt.link ? `. ${tipAt.link.label}` : ''}` : ''}</span>{/if}
   <span class="tip-anchor" bind:this={tipAnchor} style:left="{tipAt?.x ?? 0}px" style:top="{tipAt?.y ?? 0}px" style:height="{tipAt?.h ?? 1}px" style:width="{tipAt?.w ?? 1}px"></span>
   {#if tipAt && tipAnchor}
     <!-- onclose: a tip that another tip dismisses unmounts, so only one .cell-tip is ever in the page (a hidden one
@@ -650,6 +655,16 @@
     display: block;
     margin-top: 0.35rem;
     color: var(--color-accent);
+  }
+  /* Carries the axis label tokens (app.css :root) where their container-relative units resolve; read by readTokens(). */
+  .axis-probe {
+    position: absolute;
+    visibility: hidden;
+    pointer-events: none;
+    height: 0;
+    width: var(--row-label-w);
+    font-size: var(--axis-font);
+    line-height: var(--axis-lh);
   }
   /* The tooltip's anchor: a 1px-wide strip at the hovered x down the plot (FloatTip places the tip from its rect). */
   .tip-anchor {

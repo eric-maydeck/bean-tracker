@@ -179,18 +179,41 @@
   // name every band), 4 = the evidence line goes (phone rows: the chart still shows its shape). A tightened card's
   // value opens its full text as a text tip (`tight`), so a cut or hidden line is never lost (user, 2026-10-18: no
   // card-level popover).
-  // Re-runs on a width change only, so tightening can't loop.
+  // Plots in a row stay level (#271): the text lines under each chart reserve the row's tallest block (measured), and a
+  // row's end labels go together (any card at level 3+). A card that still doesn't fit steps in alone, so one tight card
+  // never hides lines in a neighbor that fits. Re-runs on a width change only, so tightening can't loop.
   let tight = $state<Record<string, number>>({});
   function tighten(el: HTMLElement, _cards: unknown) {
     let w = -1;
     const run = () => {
-      const next: Record<string, number> = {};
-      for (const c of el.children as HTMLCollectionOf<HTMLElement>) {
-        delete c.dataset.tight;
-        for (let t = 1; t <= 4 && c.scrollHeight > c.clientHeight + 1; t++) c.dataset.tight = `${t}`;
-        if (c.dataset.tight) next[c.id] = +c.dataset.tight;
+      const cards = [...el.children] as HTMLElement[];
+      const rows = Map.groupBy(cards, (c) => c.offsetTop);
+      const lv = new Map(cards.map((c) => [c, 0]));
+      for (const c of cards) delete c.dataset.tight;
+      const nat = new Map<HTMLElement, number>(); // each card's own line block height at its current level
+      for (let pass = 0; pass < 16; pass++) {
+        for (const cs of rows.values()) {
+          const noends = cs.some((c) => lv.get(c)! >= 3);
+          const lines = cs.map((c) => c.querySelector<HTMLElement>('.spot-lines.reserve'));
+          for (const c of cs) c.toggleAttribute('data-noends', noends);
+          for (const l of lines) l?.parentElement!.style.removeProperty('--lines-h'); // natural heights first
+          cs.forEach((c, k) => nat.set(c, lines[k]?.getBoundingClientRect().height ?? 0));
+          const h = Math.max(...cs.map((c) => nat.get(c)!));
+          for (const l of lines) if (l && h) l.parentElement!.style.setProperty('--lines-h', `${h}px`);
+        }
+        let stepped = false;
+        for (const cs of rows.values()) {
+          const over = cs.filter((c) => c.scrollHeight > c.clientHeight + 1);
+          if (!over.length) continue;
+          // Out of levels with the row's reserve on it: the whole row goes to 4, which reserves nothing (levels the plots).
+          const row4 = over.some((c) => lv.get(c) === 4);
+          // Else only the overflowing card(s) holding the row's tallest line block step: the rest may fit once it tightens.
+          const top = Math.max(...over.map((c) => nat.get(c)!));
+          for (const d of row4 ? cs.filter((x) => lv.get(x)! < 4) : over.filter((c) => nat.get(c) === top)) (lv.set(d, row4 ? 4 : lv.get(d)! + 1), (d.dataset.tight = `${lv.get(d)}`), (stepped = true));
+        }
+        if (!stepped) break;
       }
-      tight = next;
+      tight = Object.fromEntries(cards.filter((c) => lv.get(c)).map((c) => [c.id, lv.get(c)!]));
     };
     const ro = new ResizeObserver(([e]) => {
       if (Math.round(e.contentRect.width) === w) return;
@@ -267,7 +290,7 @@
               onpointermove={(e) => e.pointerType === 'mouse' && tipFrom(e, c.key, ch.bars.length, true)}
               onpointerleave={(e) => e.pointerType === 'mouse' && (tip = null)}
               onclick={(e) => tipFrom(e, c.key, ch.bars.length, false)}>
-              <div class="cols" style:--zero="{ch.zero}%">
+              <div class="cols" data-plot style:--zero="{ch.zero}%">
                 {#each ch.bars as b (b.label)}
                   <span class="col"
                     ><span class="bar" class:up={b.up} class:pick={b.pick} class:lean={b.pick && p.verdict !== 'win'} class:small-sample-mark={b.sample.small} class:clip={b.clip} class:none={b.none} class:empty={b.empty}
@@ -284,9 +307,11 @@
           {/if}
           <!-- The result line, one line at any width: a short phrase, its numbers in a tip on it (user, 2026-10-17), so it never wraps and squeezes the chart above. A result (a same-bag delta, a group's
                highest) is in the standout ink; a same-bag delta number keeps its green or red (T4). -->
+          <div class="spot-lines" class:reserve={p.bands.length > 1}>
           {#if r || evidence(p)}<span class="hl-line evidence" class:result={!!r?.result}>{#if r}{#if r.delta}<TextTip value label="{r.delta} {r.label}" tip={r.tip}>{#snippet children()}<span class={inkOf(r.delta!)}>{r.delta}</span>{' '}{r.label}{/snippet}</TextTip>{:else}<TextTip value label={r.label} tip={r.tip} />{/if}{:else}{evidence(p)}{/if}</span>{/if}
           {#if thin(p)}<span class="hl-line thin">{thin(p)}</span>{/if}
           {#if usually(p)}<span class="hl-line usually">{usually(p)}</span>{/if}
+          </div>
           {/if}
           <TileCaption href="#{id}" label={[c.name, c.key === 'grind' && grinderName, c.groups && GROUP_LABEL[page.data.group as BrewGroup]].filter(Boolean).join(' · ')} />
           {#if !none}<span id="{id}-full" hidden>{tipText(full)}</span>{/if}
@@ -420,6 +445,19 @@
   .usually,
   .thin {
     font-size: 0.75rem;
+    line-height: 1.3;
+  }
+  /* The lines under the chart reserve the row's tallest block (--lines-h, set by tighten()), so a card with fewer lines
+     doesn't hand its chart the spare height and the plots in a row stay level (#271). */
+  .spot-lines {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.2rem;
+    max-width: 100%;
+  }
+  .spot-lines.reserve {
+    min-height: var(--lines-h, 0px);
   }
   .thin {
     white-space: nowrap;
@@ -446,6 +484,7 @@
     flex: 1 1 0;
     width: 100%;
     max-width: 16rem;
+    container-type: inline-size; /* the axis tokens' cqi reads this chart's width, not the grid's */
     display: flex;
     flex-direction: column;
     margin-top: var(--space-1);
@@ -539,8 +578,8 @@
     justify-content: space-between;
     gap: var(--space-2);
     margin-top: 6px;
-    font-size: 0.65rem;
-    line-height: 1.1;
+    font-size: var(--axis-font);
+    line-height: var(--axis-lh);
     color: var(--color-text-muted);
   }
   .ends span {
@@ -554,7 +593,7 @@
     outline-offset: 2px;
     border-radius: var(--radius);
   }
-  .spot-card:global(:is([data-tight='3'], [data-tight='4'])) .ends,
+  .spot-card:global(:is([data-tight='3'], [data-tight='4'], [data-noends])) .ends,
   .spot-card:global([data-tight='4']) .evidence {
     display: none;
   }
