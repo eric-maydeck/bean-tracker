@@ -10067,7 +10067,9 @@ export const STATES: State[] = [
         probe.remove();
         return { ink: getComputedStyle(e).color === want, lines: e.querySelector('.text-tip')?.getClientRects().length ?? 1, text: e.textContent };
       }));
-      expect(results.length).toBeGreaterThan(0);
+      // On the narrowest phone every row can go to data-tight 4 (the larger axis labels, #271): then no result line shows at all.
+      const allHidden = await page.locator('.spot-card').evaluateAll((cs) => cs.every((c) => (c as HTMLElement).dataset.tight === '4'));
+      if (!allHidden) expect(results.length).toBeGreaterThan(0);
       for (const r of results) expect(r, r.text!).toMatchObject({ ink: true, lines: 1 });
       // The seed has one at every width. A phone row whose neighbor can't fit even its reserve goes to data-tight 4 together
       // (plots level, #271), hiding the line; the card's value tip then carries the same text.
