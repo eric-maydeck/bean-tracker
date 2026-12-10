@@ -91,7 +91,7 @@
     <div class="y-labels" aria-hidden="true">
       {#each [100, 75, 50, 25, 0] as v (v)}<span style:top="{100 - v}%">{v}%</span>{/each}
     </div>
-    <div class="plot">
+    <div class="plot" data-plot>
       {#each m.x as _, i (i)}
         <div class="col"><div class="stack">
           {#each m.lines as l, k (k)}
@@ -154,14 +154,9 @@
   /* Recessive 25% gridlines behind the bars. */
   .plot {
     display: flex;
-    height: 12rem;
+    height: var(--plot-h); /* app.css --plot-h, also read by UsageChart so the Bars | Lines toggle keeps the plot put */
     background: repeating-linear-gradient(to bottom, var(--color-border) 0 1px, transparent 1px 25%);
     border-bottom: 1px solid var(--color-border);
-  }
-  @media (max-width: 480px) {
-    .plot {
-      height: 10rem;
-    }
   }
   /* The first line at the bottom. A 2px surface line tops each segment but the last, inside its own share
      (border-box), so the stack stays true to the 25% gridlines. */
@@ -203,7 +198,11 @@
   .x-labels {
     grid-column: 2;
     display: flex;
+    align-items: flex-start;
     margin-top: 0.3rem;
+    font-size: var(--axis-font);
+    line-height: var(--axis-lh);
+    min-height: var(--axis-label-h); /* the 2-line band every chart reserves; month labels stay one line */
   }
   .x-labels span {
     flex: 1 1 0;

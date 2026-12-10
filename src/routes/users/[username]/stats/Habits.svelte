@@ -85,14 +85,14 @@
   <div class="insights-charts">
     <section class="chart-panel">
       <HeadingAnchor id="habits-hour">By hour of day</HeadingAnchor>
-      <Chart type="bar" vertical labels={HOURS} titles={HOURS.map((_, i) => hour12(i))} values={ch.hour.values} samples={h.bySampleHour ?? undefined} datasetLabel={periodLabel}
+      <Chart type="bar" kind="sequence" labels={HOURS} titles={HOURS.map((_, i) => hour12(i))} values={ch.hour.values} samples={h.bySampleHour ?? undefined} datasetLabel={periodLabel}
         series={ch.hour.series} yMin={ch.hour.yMin} format={(v) => text(v)} integer={measure === 'brews' && !avg} unit={measure === 'grams' ? 'g' : ''} height={260} />
       <!-- Switched notes: sentence, then the suffix on its own line (blank placeholder when none), so a measure switch never moves the page. -->
       <p class="chart-note" data-switched-note>{measure === 'rating' ? 'Raw mean rating, not within a bag' : `${what} ${avg ? unitWord : 'total'}`}<br>Mountain Time{h.backfilledLeftOut ? ` · ${h.backfilledLeftOut} back-filled brews left out` : ''}</p>
     </section>
     <section class="chart-panel">
       <HeadingAnchor id="habits-weekday">By day of week</HeadingAnchor>
-      <Chart type="bar" vertical labels={WEEKDAYS} values={ch.weekday.values} samples={h.bySampleWeekday ?? undefined} barTokens={WEEKEND_TOKENS} datasetLabel={periodLabel}
+      <Chart type="bar" kind="sequence" labels={WEEKDAYS} values={ch.weekday.values} samples={h.bySampleWeekday ?? undefined} barTokens={WEEKEND_TOKENS} datasetLabel={periodLabel}
         series={ch.weekday.series} yMin={ch.weekday.yMin} format={(v) => text(v)} integer={measure === 'brews' && !avg} unit={measure === 'grams' ? 'g' : ''}
         height={260} />
       <p class="chart-note" data-switched-note>{measure === 'rating' ? 'Raw mean rating, not within a bag' : `${what} ${avg ? (agg === 'brewday' ? 'per brew day, by weekday' : 'per weekday, averaged') : 'total'}`}<br>{'\u00a0'}</p>

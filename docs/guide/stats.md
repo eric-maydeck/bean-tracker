@@ -10,6 +10,8 @@ covers:
 
 The [Stats page](/stats) turns your brews and purchases into charts. Pick a view from the Stats menu (on a phone, open Menu, then Stats). Most views share a period selector, so you can look at the last week, the last year or all time.
 
+Long names on a chart end in "…"; hover or tap a bar to see the full name.
+
 ## Summary
 
 - [Overview](/stats?tab=overview): the headline numbers, and your most recent brews and finished coffees. A recent brew whose BQ bean isn't linked to a coffee yet shows the bean's name and roaster from BQ, with a **Link the coffee** link to [Not yet tracked](how-link-coffees.md).
