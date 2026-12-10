@@ -69,6 +69,9 @@ Every `Chart.svelte` chart picks a `kind` (`src/lib/components/chartKinds.ts`); 
 - Every category axis reserves two label lines (a short label leaves the second blank); longer ones end in "…" and the tooltip has the full text. Row labels have a fixed width, never sized from the data.
 - Two Categories charts in one row flip to rows together.
 - Plot bottoms of charts side by side are level (within 1px) at every viewport; `checkLayout` enforces it (ui-rules 57).
+- Levelling: charts in a row end their plots level by reserving the row's tallest under-chart block. A Findings chart card with no text under its chart (`data-plot-free`, set in `Insights.svelte`) is not levelled: its chart and the value above it grow, capped at 1.5x its row mates' plot, and `checkLayout` skips it. Do not add a caption just to level it.
+- Legends: legend charts in a row stay level; a shorter legend is centred in the band the row's tallest legend sets (spare space above and below it, `legendBand` in `Chart.svelte`). A legend is never clipped: it takes its full height, and a card whose legend needs more than its minimum (Leaderboards' `.time-chart`, 12rem) grows via `--legend-need`; `checkLayout` rule 12 fails a clipped legend (`data-legend-overflow`).
+- A tick label cut to "…" shows its full text as the canvas title on hover (no touch equivalent).
 
 ## Rules
 
