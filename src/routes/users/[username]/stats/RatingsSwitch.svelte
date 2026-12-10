@@ -45,9 +45,6 @@
   .menu-field {
     min-width: 0;
   }
-  .menu-button.off {
-    opacity: 0.5;
-  }
   .menu-button {
     box-sizing: border-box;
     max-width: 100%;

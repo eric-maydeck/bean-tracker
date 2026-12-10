@@ -8060,6 +8060,44 @@ export const STATES: State[] = [
       expect(page.url()).toBe(url);
       await ratings.hover();
       await expect(page.locator('[popover]:popover-open').filter({ hasText: "Recaps don't use ratings" })).toBeVisible();
+      // A disabled control's button looks disabled (user, 2026-12-10): fill and border differ from the enabled look, label 4.5:1+ on its fill.
+      const look = () => page.evaluate(() => {
+        const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+        const lum = (c: string) => { // color-mix() computes to color(srgb ...): a 1px canvas normalises any form to 0-255
+          ctx.clearRect(0, 0, 1, 1);
+          ctx.fillStyle = c;
+          ctx.fillRect(0, 0, 1, 1);
+          const [r, g, b] = [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3).map((v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; });
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        };
+        const bar = document.querySelector('.filter-bar')!;
+        const q = (sel: string) => bar.querySelector(sel) as HTMLElement;
+        const pick = (el: HTMLElement) => {
+          const c = getComputedStyle(el);
+          const [a, b] = [lum(c.color), lum(c.backgroundColor)].sort((x, y) => y - x);
+          return { bg: c.backgroundColor, border: c.borderTopColor, cursor: c.cursor, contrast: (a + 0.05) / (b + 0.05) };
+        };
+        return {
+          ratings: pick(q('[role="group"][aria-label="Ratings"] button:nth-child(2)')), compare: pick(q('select[aria-label="Compare"]')),
+          brews: pick(q('.menu-button')), people: pick(q('[role="group"][aria-label="People"] button:nth-child(2)'))
+        };
+      });
+      for (const scheme of ['light', 'dark'] as const) {
+        await page.emulateMedia({ colorScheme: scheme });
+        await gotoReady(page, u('/stats?tab=recaps'));
+        const off = await look();
+        await gotoReady(page, u('/stats?tab=overview'));
+        const on = await look();
+        for (const k of ['compare', 'brews', 'people'] as const) {
+          expect(off[k].bg !== on[k].bg || off[k].border !== on[k].border, `${scheme}: disabled ${k} fill or border differs (${off[k].bg} ${off[k].border} vs ${on[k].bg} ${on[k].border})`).toBe(true);
+          expect(off[k].contrast, `${scheme}: disabled ${k} label contrast`).toBeGreaterThanOrEqual(4.5);
+          expect(off[k].cursor, `${scheme}: ${k} cursor`).toBe('not-allowed');
+        }
+        // The Ratings option on Overview is enabled, so its disabled look (Recaps) is compared with the pressed/unpressed pair there.
+        expect(off.ratings.bg !== on.ratings.bg || off.ratings.border !== on.ratings.border, `${scheme}: disabled ratings differs`).toBe(true);
+        expect(off.ratings.contrast, `${scheme}: disabled ratings label contrast`).toBeGreaterThanOrEqual(4.5);
+      }
+      await page.emulateMedia({ colorScheme: null });
     }
   },
   {

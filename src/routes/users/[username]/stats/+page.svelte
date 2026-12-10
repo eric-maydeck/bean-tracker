@@ -685,9 +685,10 @@
     <select
       class="ctl-select"
       aria-label="Compare"
-      disabled={noCompare}
+      aria-disabled={noCompare}
+      tabindex={noCompare ? -1 : undefined}
       value={custom('compare') ? 'custom' : String(s.compare)}
-      onchange={(e) => pickCompare(e.currentTarget.value)}
+      onchange={(e) => !noCompare && pickCompare(e.currentTarget.value)}
     >
       <option value="0">Off</option>
       {#each data.compareMenus[s.range] as g (g.label)}
@@ -1108,8 +1109,7 @@
     min-width: 0;
   }
   .form-field.off .ctl-select {
-    pointer-events: none; /* the field's tip gets the hover */
-    opacity: 0.5;
+    pointer-events: none; /* the field's tip gets the hover or tap */
   }
   .people-switch button,
   .ratings-switch button {

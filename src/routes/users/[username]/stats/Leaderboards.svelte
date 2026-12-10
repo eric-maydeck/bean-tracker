@@ -230,7 +230,7 @@
     <div class="form-field" class:off={rank !== 'rating'} use:labelTip={rank === 'rating' ? undefined : 'Applies when ranking by Rating'}>
       <span><button class="mode-tip-button" aria-haspopup="dialog" data-tip="tip-score" onclick={() => help?.showModal()}><span class="tip-text">Score</span><Icon name="question" /></button></span>
       <!-- Default (no avg param): each board's own Score (boardAvg); any other pick applies to every board. -->
-      <select aria-label="Score" disabled={rank !== 'rating'} value={avg ?? ''} onchange={(e) => choose({ avg: (e.currentTarget.value || undefined) as Avg | undefined })}>
+      <select aria-label="Score" aria-disabled={rank !== 'rating'} tabindex={rank === 'rating' ? undefined : -1} value={avg ?? ''} onchange={(e) => rank === 'rating' && choose({ avg: (e.currentTarget.value || undefined) as Avg | undefined })}>
         <option value="" title={DEFAULT_HELP}>Default</option>
         <optgroup label="Average">
           {#each ['raw', 'min3', 'k2', 'adjusted'] as const as a (a)}<option value={a} title={AVG_HELP[a]}>{AVG_LABEL[a]}</option>{/each}
@@ -440,7 +440,6 @@
   }
   /* A control that doesn't apply keeps its place, greyed; the field carries the tip. */
   .rank-bar .form-field.off select {
-    opacity: 0.5;
     pointer-events: none;
   }
   .rank-bar select {
