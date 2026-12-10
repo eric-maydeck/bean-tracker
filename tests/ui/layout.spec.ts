@@ -4830,7 +4830,8 @@ export const STATES: State[] = [
           const unitSel = page.getByLabel('Pour amounts in');
           await expect(unitSel).toBeVisible();
           await expect(unitSel).toBeDisabled();
-          expect(Number(await unitSel.evaluate((e) => getComputedStyle(e).opacity))).toBeLessThan(0.9);
+          // The shared disabled look (app.css): dashed muted border, not-allowed cursor, full opacity so the label stays readable.
+          expect(await unitSel.evaluate((e) => { const s = getComputedStyle(e); return [s.borderTopStyle, s.cursor, s.opacity]; })).toEqual(['dashed', 'not-allowed', '1']);
           await page.getByLabel('Equal shares').uncheck();
           await expect(unitSel).toBeEnabled();
           await expect(pours.getByLabel('Grams')).toHaveCount(4);

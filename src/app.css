@@ -1315,8 +1315,8 @@ table.data-table.coffees-list td.row-form-cell {
 }
 
 /* Disabled control (design-system.md): the surface and border themselves go muted, the label stays readable (4.5:1+), no hover. One rule for
-   `disabled` and `aria-disabled` (the latter stays focusable, so its tip, the reason, is reachable): segmented options, the Brews menu
-   button and selects. */
+   `disabled` and `aria-disabled` (aria-disabled buttons stay focusable, so their tip, the reason, is reachable; an aria-disabled select
+   is taken out of the tab order and shows its tip on hover or tap): segmented options, the Brews menu button and selects, site-wide. */
 :is(.tab-group button, .menu-button, select):is(:disabled, [aria-disabled='true']) {
   --disabled-bg: color-mix(in srgb, var(--color-text) 12%, var(--color-surface));
   background: var(--disabled-bg);
