@@ -186,12 +186,18 @@
   const showingAll = (b: Board) => boardAvg(b, avg) !== boardAvg(b, undefined);
   const smallLine = (b: Board) => showingAll(b) ? allShownLine(boardNoun(b, page.data.brewer.dripperLabel), need(b), boards[b].length) : hiddenLine(boardNoun(b, page.data.brewer.dripperLabel), need(b), small[b] ?? 0);
   const BEAN_NOTE = 'Includes coffees rated as a whole, not per brew.';
-  const band = (b: Board) => BANDS.find((x) => x.includes(b))!;
   const hasSmallNote = (b: Board) => !!small[b] && boards[b].length > 0 && !unranked(b) && b !== 'caffeine';
   const notesOf = (b: Board) => [hasSmallNote(b) ? smallLine(b).lead + smallLine(b).show : '', boards[b].some((r) => r.beanRated) ? BEAN_NOTE : ''].filter(Boolean);
-  // The band's fullest card's note lines (most lines, then most text): hidden under every card of the band to level their heights.
-  const twinNotes = (b: Board) => band(b).filter((x) => x !== 'caffeine').map(notesOf)
-    .reduce((a, n) => (n.length > a.length || (n.length === a.length && n.join('').length > a.join('').length) ? n : a), [] as string[]);
+  // The note lines to reserve under a card, per layout: the fullest set (most lines, then most text) among the cards that
+  // share its visual row when the band has `cols` columns (cards in order, Caffeinated vs. decaf apart). A row where no card
+  // shows a note reserves nothing. Which layout shows is CSS: .twin-2 / .twin-3 (a band of 2 or 6 to 10 cards; 1 column otherwise).
+  const twinNotes = (b: Board, cards: Board[], cols: 2 | 3) => {
+    const flow: Board[] = cards.filter((x) => x !== 'caffeine');
+    const at = flow.indexOf(b);
+    if (at < 0) return [];
+    const row = flow.slice(at - (at % cols), at - (at % cols) + cols).map(notesOf);
+    return row.reduce((a, n) => (n.length > a.length || (n.length === a.length && n.join('').length > a.join('').length) ? n : a), [] as string[]);
+  };
   const emptyLine = useEmptyLine();
 </script>
 
@@ -220,12 +226,11 @@
   <div class="mode-tip" id="tip-rank" popover onbeforetoggle={placeTip}>
     <TipBody tip={{ title: 'Rank by', lines: ranks.map((r) => `${setting(RANK_LABEL[r])}: ${RANK_HELP[r][0].toLowerCase()}${RANK_HELP[r].slice(1)}`) }} />
   </div>
-  {#if rank === 'rating'}
     <div class="mode-tip" id="tip-score" popover onbeforetoggle={placeTip}><TipBody tip={{ title: 'Score', lines: ['How each score is worked out.', 'Click for the full explanation.'] }} /></div>
-    <div class="form-field">
+    <div class="form-field" class:off={rank !== 'rating'} use:labelTip={rank === 'rating' ? undefined : 'Applies when ranking by Rating'}>
       <span><button class="mode-tip-button" aria-haspopup="dialog" data-tip="tip-score" onclick={() => help?.showModal()}><span class="tip-text">Score</span><Icon name="question" /></button></span>
       <!-- Default (no avg param): each board's own Score (boardAvg); any other pick applies to every board. -->
-      <select aria-label="Score" value={avg ?? ''} onchange={(e) => choose({ avg: (e.currentTarget.value || undefined) as Avg | undefined })}>
+      <select aria-label="Score" disabled={rank !== 'rating'} value={avg ?? ''} onchange={(e) => choose({ avg: (e.currentTarget.value || undefined) as Avg | undefined })}>
         <option value="" title={DEFAULT_HELP}>Default</option>
         <optgroup label="Average">
           {#each ['raw', 'min3', 'k2', 'adjusted'] as const as a (a)}<option value={a} title={AVG_HELP[a]}>{AVG_LABEL[a]}</option>{/each}
@@ -235,7 +240,6 @@
         </optgroup>
       </select>
     </div>
-  {/if}
 </div>
 
 <dialog
@@ -267,7 +271,7 @@
 </dialog>
 {/snippet}
 
-{#snippet board(b: Board)}
+{#snippet board(b: Board, cards: Board[])}
   {@const rows = boards[b]}
   {@const size = SIZE(b)}
   {@const isOpen = open.includes(b)}
@@ -371,13 +375,15 @@
     <!-- Notes sit right under the rows, so a band's note lines start at the same y (rows are level). Each card takes its own height;
          the hidden twin is the band's fullest set of note lines as they are now (nothing for an expanded state that isn't showing),
          so no card has an empty strip. A stacked band needs none (CSS). -->
-    {#if ownNotes.length || (!fixed && twinNotes(b).length)}
+    {#if ownNotes.length || (!fixed && (twinNotes(b, cards, 2).length || twinNotes(b, cards, 3).length))}
       <div class="notes">
         <div class="notes-real">
           {#if hasSmallNote(b)}<p class="chart-note small-note">{smallLine(b).lead}<button class="link-like" onclick={() => choose({ avg: showingAll(b) ? undefined : rank === 'like' ? 'raw' : SHOW_ALL_AVG })}>{smallLine(b).show}</button></p>{/if}
           {#if ownBean}<p class="chart-note bean-note">{BEAN_NOTE}</p>{/if}
         </div>
-        {#if !fixed}<div class="notes-twin" aria-hidden="true">{#each twinNotes(b) as t, i (i)}<p class="chart-note">{t}</p>{/each}</div>{/if}
+        {#if !fixed}
+          {#each [2, 3] as const as cols (cols)}<div class="notes-twin twin-{cols}" aria-hidden="true">{#each twinNotes(b, cards, cols) as t, i (i)}<p class="chart-note">{t}</p>{/each}</div>{/each}
+        {/if}
       </div>
     {/if}
     <!-- The footer exists only for a Show all button. A band with one reserves that space in its other cards (.has-foot,
@@ -402,7 +408,7 @@
     {@const band = full.filter((b) => (rank !== 'like' || LIKE_BOARDS.includes(b)) && shown(b, gearBoards) && (b !== 'caffeine' || boards.caffeine.length))}
     {#if band.length}
       <div class="board-band band-{band.length}" class:has-like={rank !== 'like' && band.some((b) => boards[b].some((r) => r.like))} class:has-foot={footed(band)}>
-        {#each band as b (b)}{@render board(b)}{/each}
+        {#each band as b (b)}{@render board(b, band)}{/each}
       </div>
     {/if}
   {/each}
@@ -431,6 +437,11 @@
     min-height: 0;
     font-size: inherit;
     line-height: inherit;
+  }
+  /* A control that doesn't apply keeps its place, greyed; the field carries the tip. */
+  .rank-bar .form-field.off select {
+    opacity: 0.5;
+    pointer-events: none;
   }
   .rank-bar select {
     min-height: 2.25rem;
@@ -711,7 +722,9 @@
     position: absolute;
     inset: 0;
   }
-  /* The real lines and the band's hidden twin share a cell: the card is as tall as the fullest set. */
+  /* The real lines and a hidden twin (the fullest note lines of the cards in this visual row) share a cell: the card is as tall as
+     the row needs. Which twin applies follows the band's columns (see the band-N rules above): 2-up from 641px, 3-up from a
+     996px container for 6 to 10 cards; a single column needs none. */
   .notes {
     display: grid;
   }
@@ -719,11 +732,20 @@
     grid-area: 1 / 1;
   }
   .notes-twin {
+    display: none;
     visibility: hidden;
   }
-  @media (max-width: 640px) {
-    .notes-twin {
+  @media (min-width: 641px) {
+    :is(.band-2, .band-6, .band-7, .band-8, .band-9, .band-10) .twin-2 {
+      display: block;
+    }
+  }
+  @container insights (min-width: 996px) {
+    :is(.band-6, .band-7, .band-8, .band-9, .band-10) .twin-2 {
       display: none;
+    }
+    :is(.band-6, .band-7, .band-8, .band-9, .band-10) .twin-3 {
+      display: block;
     }
   }
   .link-like {
