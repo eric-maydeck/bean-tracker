@@ -680,7 +680,7 @@
   .time-chart {
     position: relative;
     flex: 1 1 0;
-    min-height: 12rem;
+    min-height: max(12rem, var(--legend-need, 0px)); /* Chart.svelte sets --legend-need: a long legend grows the card rather than clip */
   }
   /* Caffeine: the chart's own height, not the List's (it has no List). */
   .fixed .board-body.time {

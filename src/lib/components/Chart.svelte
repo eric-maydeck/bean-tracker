@@ -2,6 +2,7 @@
   // Legend charts side by side (a legend wraps to its own line count; the note under a chart too, which moves the chart's
   // bottom): each pulls its plot bottom up to the row's highest (bottom layout padding), so the plots end level. Keyed by
   // canvas; a row = the same top edge. `at` is the plot bottom with no padding.
+  const MIN_PLOT = 40; // px: the shortest plot a wrapped legend may leave
   const legendRows = new Map<HTMLElement, { at: number; fit: () => void }>();
 </script>
 
@@ -420,20 +421,52 @@
           });
         }
       }] : []),
+        // A tick label cut to "…" names itself in the native title while the pointer is over it (any kind; onHover only fires
+        // inside the plot, so this reads afterEvent; touch has no hover, so none there).
+        { id: 'tickTitle', afterEvent(c: ChartJS, { event: e }: { event: { x: number | null; y: number | null } }) {
+          const s = c.scales[up ? 'x' : 'y'];
+          let full = '';
+          if (s && e.x != null && e.y != null && e.x >= s.left && e.x <= s.right && e.y >= s.top && e.y <= s.bottom) {
+            const pos = up ? e.x : e.y;
+            const near = s.ticks.reduce((b, t, k) => (Math.abs(s.getPixelForTick(k) - pos) < Math.abs(s.getPixelForTick(b) - pos) ? k : b), 0);
+            const shown = s.ticks[near]?.label as string | string[] | undefined;
+            if ((Array.isArray(shown) ? shown.join(' ') : (shown ?? '')).includes('…')) full = labels[s.ticks[near].value] ?? '';
+          }
+          if (full) canvasEl.title = full; else canvasEl.removeAttribute('title');
+        } },
         // Upright charts expose their plot bottom (CSS px) so the layout check can compare charts sharing a row; rows charts carry neither. Bar charts also count their bars and small samples (test hooks).
         { id: 'plotBottom', afterDraw: (c: ChartJS) => { if (type === 'bar') (canvasEl.dataset.bars = String(labels.length)), (canvasEl.dataset.smallSamples = String(samples?.filter((x) => x.small).length ?? 0)); if (up) (canvasEl.dataset.plot = ''), (canvasEl.dataset.plotBottom = String(c.chartArea.bottom)); else delete canvasEl.dataset.plot, delete canvasEl.dataset.plotBottom; } },
         ...(legend || trendValues || series.length > 0 ? [<Plugin>{
           id: 'legendBand',
+          // Chart.js caps a legend at half the available height, so a 5-row legend in a short card ran off the canvas (#271): let it
+          // take its full height (the plot gives way; the card grows by --legend-need below). ponytail: wraps Legend.fit, drop on a Chart.js that lets a legend size itself.
+          beforeLayout(c) {
+            const l = c.legend as (typeof c.legend & { _full?: boolean; maxHeight: number }) | undefined;
+            if (!l || l._full) return;
+            l._full = true;
+            const fit = l.fit.bind(l);
+            l.fit = () => ((l.maxHeight = c.height), fit());
+          },
           afterDraw(c) {
             const now = () => (c.options.layout?.padding as { bottom?: number } | undefined)?.bottom ?? 0;
-            const at = c.chartArea.bottom + now();
             const top = Math.round(canvasEl.getBoundingClientRect().top);
             const fit = () => {
               let min = at;
               for (const [el, e] of legendRows) if (el.isConnected && Math.round(el.getBoundingClientRect().top) === top) min = Math.min(min, e.at);
+              need(min);
               const pad = Math.round(at - min);
-              if (pad !== now()) queueMicrotask(() => c.canvas?.isConnected && ((c.options.layout = { padding: { bottom: pad } }), c.update('none')));
+              if (pad !== now()) queueMicrotask(() => c.canvas?.isConnected && ((c.options.layout = { padding: { ...(c.options.layout?.padding as object), bottom: pad } }), c.update('none')));
             };
+            // A legend never clips: Chart.js caps it at the height left over (a 5-row legend in a short card ran off the canvas, #271).
+            // The canvas reports any overflow (checkLayout reads it) and asks its parent for the height that holds the row's
+            // levelled plot bottom, the axis and the whole legend (--legend-need; Leaderboards' .time-chart uses it).
+            const l = c.legend as (typeof c.legend & { legendHitBoxes: { top: number; height: number }[] }) | undefined, hb = l?.legendHitBoxes ?? [];
+            const natural = hb.length ? new Set(hb.map((h) => Math.round(h.top))).size * (hb[0].height + (l!.options.labels.padding ?? 10)) + 10 : 0;
+            if (hb.length) canvasEl.dataset.legendOverflow = String(Math.max(0, Math.round(Math.max(...hb.map((h) => h.top + h.height)) - c.height)));
+            // The plot bottom with no padding and the whole legend: from the legend's rows, not the chart area (a padded or capped
+            // legend would read its own squeeze back as the target).
+            const at = hb.length ? c.height - natural - (c.scales.x?.height ?? 0) : c.chartArea.bottom + now();
+            const need = (min: number) => hb.length && box?.parentElement?.style.setProperty('--legend-need', `${Math.floor(Math.max(min, c.chartArea.top + MIN_PLOT) + (c.scales.x?.height ?? 0) + natural)}px`);
             legendRows.set(canvasEl, { at, fit });
             for (const [el, e] of legendRows) { if (!el.isConnected) legendRows.delete(el); else if (Math.round(el.getBoundingClientRect().top) === top) e.fit(); }
           }
@@ -462,19 +495,7 @@
           if (!els.length) (pinned = false), (tipAt = null); // a click on empty plot closes it; on a mark without a link it leaves the tip alone
           else if (tipAt?.link) pinned = !pinned;
         },
-        onHover: (e, _els, c) => {
-          if (e.x != null) (pointerX = e.x), (kbd = reveal = false), delete canvasEl.dataset.kbd;
-          // A tick label cut to "…" names itself in the native title while the pointer is over it (any kind; touch has no hover, so none there).
-          const s = up ? c.scales.x : c.scales.y;
-          let full = '';
-          if (s && e.x != null && e.y != null && e.x >= s.left && e.x <= s.right && e.y >= s.top && e.y <= s.bottom) {
-            const pos = up ? e.x : e.y;
-            const near = s.ticks.reduce((b, t, k) => (Math.abs(s.getPixelForTick(k) - pos) < Math.abs(s.getPixelForTick(b) - pos) ? k : b), 0);
-            const shown = s.ticks[near]?.label;
-            if ((Array.isArray(shown) ? shown.join(' ') : String(shown ?? '')).includes('…')) full = labels[s.ticks[near].value] ?? '';
-          }
-          if (full) canvasEl.title = full; else canvasEl.removeAttribute('title');
-        },
+        onHover: (e) => { if (e.x != null) (pointerX = e.x), (kbd = reveal = false), delete canvasEl.dataset.kbd; },
         // The arrow everywhere on a chart: the help cursor is for help text and icons (user, 2026-10-26).
         // Leaves room on the right so the value-label plugin's text doesn't
         // get clipped when a bar's own value already reaches the chart edge.
