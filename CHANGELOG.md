@@ -1,3 +1,37 @@
+# [3.10.0](https://github.com/eric-maydeck/bean-tracker/compare/v3.9.0...v3.10.0) (2026-12-10)
+
+
+### Bug Fixes
+
+* a wrapped legend is never clipped and tick titles work outside the plot ([#271](https://github.com/eric-maydeck/bean-tracker/issues/271)) ([53a7fcb](https://github.com/eric-maydeck/bean-tracker/commit/53a7fcb510d11a9a0a2f261290f7a24228022003))
+* categories bars take the lone-highlight brown instead of a palette color each ([#271](https://github.com/eric-maydeck/bean-tracker/issues/271)) ([ee09016](https://github.com/eric-maydeck/bean-tracker/commit/ee0901652b756e62499530f60ce009c19483453b))
+* chart axis tokens size by the tile, value labels use the token font ([#271](https://github.com/eric-maydeck/bean-tracker/issues/271)) ([4398d2f](https://github.com/eric-maydeck/bean-tracker/commit/4398d2f2666df1cd15ee3e354765799829df1f26))
+* chart value labels are a per-chart plugin so they use their own font ([#271](https://github.com/eric-maydeck/bean-tracker/issues/271)) ([7c737c2](https://github.com/eric-maydeck/bean-tracker/commit/7c737c2ce3923041719848e95f9beacb93b80715))
+* consumption chart panels reserve the measure toggle so plots sit level ([#271](https://github.com/eric-maydeck/bean-tracker/issues/271)) ([58816bd](https://github.com/eric-maydeck/bean-tracker/commit/58816bdd3320ed0ef55c60e2c3993157599bee9c))
+* consumption paired panels share header and body tracks instead of a fixed height ([#271](https://github.com/eric-maydeck/bean-tracker/issues/271)) ([253f419](https://github.com/eric-maydeck/bean-tracker/commit/253f419c98856eb5234191188943d48181ac5fac))
+* **deps:** override unzipper to 0.12.4+ for the zip slip advisory (exceljs) ([9c86617](https://github.com/eric-maydeck/bean-tracker/commit/9c86617e578a069ced29735989c9f7aeefe127ae))
+* findings and myth charts reserve the row's tallest under-chart block ([#271](https://github.com/eric-maydeck/bean-tracker/issues/271)) ([2b8b246](https://github.com/eric-maydeck/bean-tracker/commit/2b8b246a47d57e80489afc1da20463a3aa0806ca))
+* fitLines keeps an exact-fit last line, trims input; tokens at end of root ([#271](https://github.com/eric-maydeck/bean-tracker/issues/271)) ([f96e9aa](https://github.com/eric-maydeck/bean-tracker/commit/f96e9aa85fe7727c86036ec24d840922b20d4eef))
+* legend band skips 1px re-updates; tick title only changes when it differs ([#271](https://github.com/eric-maydeck/bean-tracker/issues/271)) ([a774b2e](https://github.com/eric-maydeck/bean-tracker/commit/a774b2e03acf4aeeb4035c09b114628deac21c88))
+* legend charts in a row pull their plot bottoms to the row's highest ([#271](https://github.com/eric-maydeck/bean-tracker/issues/271)) ([024364b](https://github.com/eric-maydeck/bean-tracker/commit/024364bfa0ec2c9b35dae6094b612aa2ef1e59e2))
+* levelling reserve only touches cards that have one; plot-free value keeps its size ([#271](https://github.com/eric-maydeck/bean-tracker/issues/271)) ([6f7b990](https://github.com/eric-maydeck/bean-tracker/commit/6f7b990dbaaeb0a5754638117a443eab0a0824cd))
+* row levelling clears stale padding on every run and drops its cached padding ([#271](https://github.com/eric-maydeck/bean-tracker/issues/271)) ([0c80b3f](https://github.com/eric-maydeck/bean-tracker/commit/0c80b3f824e0530b1a717b19e3c5c50fe5c208e8))
+* row levelling reads each card's row once, so padding can't move its own key ([#271](https://github.com/eric-maydeck/bean-tracker/issues/271)) ([4190e39](https://github.com/eric-maydeck/bean-tracker/commit/4190e3930c400b180f3696bccbd680ad45db7307))
+* settle pairs decide rows by their own narrowest tile width ([#271](https://github.com/eric-maydeck/bean-tracker/issues/271)) ([d295672](https://github.com/eric-maydeck/bean-tracker/commit/d2956724a831b239e801f672e7e9fb072dff316e))
+* sweet spots step only the tallest-lines card, usage plot height from css ([#271](https://github.com/eric-maydeck/bean-tracker/issues/271)) ([8993720](https://github.com/eric-maydeck/bean-tracker/commit/8993720e1381060da0237d18de66a28bab4b6305))
+* usage toggle keeps its plot; findings bars get data-plot; sweet spots reserve measured ([#271](https://github.com/eric-maydeck/bean-tracker/issues/271)) ([e2f97ac](https://github.com/eric-maydeck/bean-tracker/commit/e2f97ac3e56b95ee99fab2b983e51e0877957560))
+
+
+### Features
+
+* a chart card with no under-chart text grows to fill it ([#271](https://github.com/eric-maydeck/bean-tracker/issues/271)) ([568f895](https://github.com/eric-maydeck/bean-tracker/commit/568f89564c0e52b3ca0a4c66413e05d02a3425c8))
+* a shorter legend centres in its row's legend band ([#271](https://github.com/eric-maydeck/bean-tracker/issues/271)) ([b5e6cec](https://github.com/eric-maydeck/bean-tracker/commit/b5e6cecba92db14b1985e2bb82ad88432ae11814))
+* a truncated axis label names itself in a hover title ([#271](https://github.com/eric-maydeck/bean-tracker/issues/271)) ([c0f2bdd](https://github.com/eric-maydeck/bean-tracker/commit/c0f2bddba8619701549336020f851ea1ddd52185))
+* brews until dialed in on the shared chart, pairs flip together ([#271](https://github.com/eric-maydeck/bean-tracker/issues/271)) ([1337010](https://github.com/eric-maydeck/bean-tracker/commit/1337010d590768c26f9afe39ce6f042e054d3bdd))
+* chart kind helpers and axis label tokens ([#271](https://github.com/eric-maydeck/bean-tracker/issues/271)) ([a89f84c](https://github.com/eric-maydeck/bean-tracker/commit/a89f84c7060f668996f23bf985957beed6a38a5a))
+* chart kinds in the shared chart, reserved axis label height ([#271](https://github.com/eric-maydeck/bean-tracker/issues/271)) ([57b2982](https://github.com/eric-maydeck/bean-tracker/commit/57b2982b122e40367a0f024e8b554b19c8eaf4f1))
+* hand-built charts share the axis label tokens, sweet spots plots level ([#271](https://github.com/eric-maydeck/bean-tracker/issues/271)) ([40e414a](https://github.com/eric-maydeck/bean-tracker/commit/40e414acaa1e2e5bc7884c998f861095dbe6090b))
+
 # [3.9.0](https://github.com/eric-maydeck/bean-tracker/compare/v3.8.0...v3.9.0) (2026-12-07)
 
 
