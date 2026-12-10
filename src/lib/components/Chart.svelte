@@ -432,7 +432,7 @@
             const shown = s.ticks[near]?.label as string | string[] | undefined;
             if ((Array.isArray(shown) ? shown.join(' ') : (shown ?? '')).includes('…')) full = labels[s.ticks[near].value] ?? '';
           }
-          if (full) canvasEl.title = full; else canvasEl.removeAttribute('title');
+          if (full !== (canvasEl.getAttribute('title') ?? '')) { if (full) canvasEl.title = full; else canvasEl.removeAttribute('title'); }
         } },
         // Upright charts expose their plot bottom (CSS px) so the layout check can compare charts sharing a row; rows charts carry neither. Bar charts also count their bars and small samples (test hooks).
         { id: 'plotBottom', afterDraw: (c: ChartJS) => { if (type === 'bar') (canvasEl.dataset.bars = String(labels.length)), (canvasEl.dataset.smallSamples = String(samples?.filter((x) => x.small).length ?? 0)); if (up) (canvasEl.dataset.plot = ''), (canvasEl.dataset.plotBottom = String(c.chartArea.bottom)); else delete canvasEl.dataset.plot, delete canvasEl.dataset.plotBottom; } },
@@ -440,6 +440,9 @@
           id: 'legendBand',
           // Chart.js caps a legend at half the available height, so a 5-row legend in a short card ran off the canvas (#271): let it
           // take its full height (the plot gives way; the card grows by --legend-need below). ponytail: wraps Legend.fit, drop on a Chart.js that lets a legend size itself.
+          // Chart.js internals used here: legend.fit/maxHeight/legendHitBoxes/top/bottom. A Chart.js bump that changes them shows up as
+          // checkLayout 11 (plots not level) or 12 (legend clipped) failing in CI's full UI run.
+          // No update loop: `at` comes from the legend's row count and the canvas height, never from the pad; the card height --legend-need sets is a fixed point (need = at + axis + legend), so it settles in a pass or two.
           beforeLayout(c) {
             const l = c.legend as (typeof c.legend & { _full?: boolean; maxHeight: number }) | undefined;
             if (!l || l._full) return;
@@ -460,7 +463,7 @@
               for (const [el, e] of legendRows) if (el.isConnected && Math.round(el.getBoundingClientRect().top) === top) min = Math.min(min, e.at);
               need(min);
               const pad = Math.round(at - min);
-              if (pad !== now()) queueMicrotask(() => c.canvas?.isConnected && ((c.options.layout = { padding: { ...(c.options.layout?.padding as object), bottom: pad } }), c.update('none')));
+              if (Math.abs(pad - now()) > 1) queueMicrotask(() => c.canvas?.isConnected && ((c.options.layout = { padding: { ...(c.options.layout?.padding as object), bottom: pad } }), c.update('none')));
             };
             // A legend never clips: Chart.js caps it at the height left over (a 5-row legend in a short card ran off the canvas, #271).
             // The canvas reports any overflow (checkLayout reads it) and asks its parent for the height that holds the row's
