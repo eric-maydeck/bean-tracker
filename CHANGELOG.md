@@ -1,3 +1,26 @@
+# [3.11.0](https://github.com/eric-maydeck/bean-tracker/compare/v3.10.0...v3.11.0) (2026-12-10)
+
+
+### Bug Fixes
+
+* bean rating only stands in for a coffee with no rated brew at all ([#188](https://github.com/eric-maydeck/bean-tracker/issues/188)) ([d32935f](https://github.com/eric-maydeck/bean-tracker/commit/d32935fd30e4d5f1f857db7ad5f0e03e9f8598e3))
+* board note reservation per visual row; score stays greyed off rating ([#188](https://github.com/eric-maydeck/bean-tracker/issues/188)) ([b8abac7](https://github.com/eric-maydeck/bean-tracker/commit/b8abac7e5fba504426e5db0ab672352df9ef87db))
+* board notes take their own height and line up across a band ([#188](https://github.com/eric-maydeck/bean-tracker/issues/188)) ([bd300b4](https://github.com/eric-maydeck/bean-tracker/commit/bd300b475457f2ba49b522671b5640761c57d7f3))
+* caffeinated vs decaf takes its own row below 3-up ([#188](https://github.com/eric-maydeck/bean-tracker/issues/188)) ([58f16c5](https://github.com/eric-maydeck/bean-tracker/commit/58f16c5709c505c8e9c8eafd13fbae405cc8868b))
+* disabled bar controls look disabled, one shared rule; compare uses aria-disabled ([#188](https://github.com/eric-maydeck/bean-tracker/issues/188)) ([cba114f](https://github.com/eric-maydeck/bean-tracker/commit/cba114fcd1c370d7e9af07db1b694166bdd0c539))
+* disabled style is site-wide; recipe editor drops its own opacity rule ([#188](https://github.com/eric-maydeck/bean-tracker/issues/188)) ([7646357](https://github.com/eric-maydeck/bean-tracker/commit/764635730f9fa21533f4be1860269731aa91942f))
+* ellipsize board sub lines, move bean-rated note below the band note, seed a long roaster ([#188](https://github.com/eric-maydeck/bean-tracker/issues/188)) ([9439202](https://github.com/eric-maydeck/bean-tracker/commit/9439202cd34f5c6d155fe5951126236eaa52d787))
+* hoist the rating-milestone check out of the nines walk; add a sparse-ratings ui state ([#188](https://github.com/eric-maydeck/bean-tracker/issues/188)) ([b521cad](https://github.com/eric-maydeck/bean-tracker/commit/b521cad8e1cf2094bcc74edb9d4136aa4ef6e9c1))
+* keep rating controls while all ratings has brews; rated-as-a-whole rows ([#188](https://github.com/eric-maydeck/bean-tracker/issues/188)) ([8ce74e4](https://github.com/eric-maydeck/bean-tracker/commit/8ce74e422c27245ee59c9b8d469f991aa7769bed))
+
+
+### Features
+
+* coffee-level boards fall back to the bean rating ([#188](https://github.com/eric-maydeck/bean-tracker/issues/188)) ([5ff593e](https://github.com/eric-maydeck/bean-tracker/commit/5ff593e930d04d33013551d1a978b950a9c456df))
+* every stats bar control on every tab, greyed with a tip where it does not apply ([#188](https://github.com/eric-maydeck/bean-tracker/issues/188)) ([ba98526](https://github.com/eric-maydeck/bean-tracker/commit/ba98526b208056128cad8af648a79a90b7a1b192))
+* one page-wide ratings switch beside period; rating option disabled, not hidden ([#188](https://github.com/eric-maydeck/bean-tracker/issues/188)) ([c5e3338](https://github.com/eric-maydeck/bean-tracker/commit/c5e33384ae3f330d8e6116b3b921b47792c46255))
+* rating figures with no minimum need 10 rated brews ([#188](https://github.com/eric-maydeck/bean-tracker/issues/188)) ([c10a9a5](https://github.com/eric-maydeck/bean-tracker/commit/c10a9a55b9fe9089210b8c276f4d059c8a0d910a))
+
 # [3.10.0](https://github.com/eric-maydeck/bean-tracker/compare/v3.9.0...v3.10.0) (2026-12-10)
 
 
