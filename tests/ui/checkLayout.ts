@@ -218,7 +218,7 @@ export async function checkLayout(page: Page): Promise<void> {
     // 11. (ui-rules 57) Charts side by side have their plot bottoms (the x-axis) at one y, +-1px. A plot is
     // any visible [data-plot]; its axis is the canvas top + data-plot-bottom, else its bottom edge. Mates are
     // plots in different children of the nearest grid/flex ancestor, whose card tops agree (+-1px).
-    const plots = all('[data-plot]').filter((e) => !e.closest('[popover], .cell-tip'));
+    const plots = all('[data-plot]').filter((e) => !e.closest('[popover], .cell-tip, [data-plot-free]')); // data-plot-free: a card with no text under its chart may size its plot differently (#271 variant b)
     const axisY = (e: HTMLElement) => e.getBoundingClientRect().top + (e.dataset.plotBottom ? Number(e.dataset.plotBottom) : e.getBoundingClientRect().height);
     const section = (e: Element) => e.closest<HTMLElement>('[data-section]')?.dataset.section ?? e.closest('.hl-card')?.id ?? describe(e);
     for (const p of plots) {
@@ -232,6 +232,8 @@ export async function checkLayout(page: Page): Promise<void> {
         break;
       }
     }
+    // 12. A chart's legend fits inside its canvas (Chart.svelte reports the overflow; it was clipped under the plot's min height).
+    for (const c of all('canvas[data-legend-overflow]')) if (Number(c.dataset.legendOverflow) > 1) out.push(`legend clipped by ${c.dataset.legendOverflow}px: ${section(c)}`);
     return out;
   });
   expect(problems, `layout problems on ${page.url()}:\n${problems.join('\n')}`).toEqual([]);

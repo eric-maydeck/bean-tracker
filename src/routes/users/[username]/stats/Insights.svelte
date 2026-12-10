@@ -68,19 +68,23 @@
   // A card's hover tip: the headline and, for a two-sided finding, each side (the click popover adds the body).
   const large = (f: Finding) => !!f.details?.length || f.sides?.length === 2 || (f.series?.length ?? 0) > 1 || (!!f.multi && f.multi.x.length > 1 && f.multi.lines.length > 0);
   let sized = $derived(sizedGrid(grid, large));
+  // A chart card with no text under its chart grows instead of being levelled (data-plot-free): its plot may differ from the row's.
+  const hasChart = (f: Finding) => (f.series?.length ?? 0) > 1 || (!!f.multi && f.multi.x.length > 1 && f.multi.lines.length > 0);
+  const plotFree = (f: Finding) => !f.body && hasChart(f);
   let mythVars = $derived(rowVars(t.myths.length));
 
   // Charts in a row end level: each card reserves the row's tallest block under its chart (body, sample, caption)
   // as spare space under its text, so the chart (which takes the card's spare height) ends at the same y.
   function levelBelow(cards: HTMLElement[]) {
     const below = new Map<HTMLElement, number>();
-    for (const c of cards) c.style.paddingBottom = ''; // measure from the card's own padding
+    const box = (c: HTMLElement) => c.querySelector<HTMLElement>(':scope > :is(.bars, .multi, .spark)');
+    for (const c of cards) (c.style.removeProperty('--reserve'), (c.style.paddingBottom = ''), box(c) && (box(c)!.style.maxHeight = '')); // measure from the card's own layout
     const heights = new Map<HTMLElement, number>(); // read before any reserve is applied
-    const pad = new Map(cards.map((c) => [c, parseFloat(getComputedStyle(c).paddingBottom)]));
+    const pad = new Map(cards.map((c) => [c, parseFloat(getComputedStyle(c).paddingBottom)])); // the card's own padding sits under its caption
     for (const c of cards) {
       const ch = c.querySelector<HTMLElement>(':scope > :is(.bars, .multi, .spark) svg');
       if (ch) heights.set(c, ch.getBoundingClientRect().height);
-      if (ch) below.set(c, c.getBoundingClientRect().bottom - pad.get(c)! - ch.getBoundingClientRect().bottom);
+      if (ch && c.dataset.plotFree === undefined) below.set(c, c.getBoundingClientRect().bottom - pad.get(c)! - ch.getBoundingClientRect().bottom);
     }
     const row = new Map(cards.map((c) => [c, Math.round(c.getBoundingClientRect().top)])); // read once: padding moves layout
     const rowBelow = new Map<number, number>();
@@ -89,7 +93,13 @@
       // Never more than the chart can give up (its 1.5rem floor): a card can't level past what its own head leaves.
       const give = (heights.get(c) ?? 0) - 24;
       const extra = below.has(c) ? Math.min(rowBelow.get(row.get(c)!)! - below.get(c)!, Math.max(0, give)) : 0;
-      c.style.paddingBottom = extra >= 1 ? `${pad.get(c)! + extra}px` : '';
+      // A gap above the caption, so the caption stays at the card's bottom; a card with no caption (a myth) reserves under its text.
+      if (extra >= 1) c.querySelector(':scope > .hl-caption') ? c.style.setProperty('--reserve', `${extra}px`) : (c.style.paddingBottom = `${pad.get(c)! + extra}px`);
+      // A plot-free card (no text under its chart, so its plot may differ from the row's) grows, but at most 1.5x its row mates' plot.
+      if (c.dataset.plotFree !== undefined && box(c)) {
+        const mates = cards.filter((m) => m !== c && below.has(m) && row.get(m) === row.get(c)).map((m) => heights.get(m)!);
+        if (mates.length) box(c)!.style.maxHeight = `${1.5 * Math.max(...mates) + box(c)!.getBoundingClientRect().height - heights.get(c)!}px`;
+      }
     }
   }
   // The myth grid has no filler: level it on width changes and once fonts load.
@@ -111,7 +121,7 @@
   function filler(el: HTMLElement, _cards: unknown) {
     let w = -1;
     const run = () => {
-      for (const c of el.children) (c as HTMLElement).style.paddingBottom = ''; // levelled again at the end
+      for (const c of el.children) ((c as HTMLElement).style.removeProperty('--reserve'), ((c as HTMLElement).style.paddingBottom = '')); // levelled again at the end
       fit();
       levelBelow([...el.children] as HTMLElement[]);
     };
@@ -424,7 +434,7 @@
       {#each sized as { item: f, size, style }, i (f.key)}
         {@const id = anchor(f.key)}
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (the clamped text is in the DOM for readers) -->
-        <div class="hl-card finding" {id} {style} data-size={size} data-tip="full-{id}" onpointerover={clampOver} onpointerout={clampOut} onclick={unclamp}>
+        <div class="hl-card finding" {id} {style} data-size={size} data-plot-free={plotFree(f) || undefined} data-tip="full-{id}" onpointerover={clampOver} onpointerout={clampOut} onclick={unclamp}>
           <div class="hl-top">{@render badge(f, `g-${i}`)}</div>
           {@render visual(f)}
           {#if f.body}<span class="hl-line wrap body"><CoffeeName text={f.body} /></span>{/if}
@@ -737,9 +747,16 @@
     margin-top: 0;
     padding-top: 0;
   }
+  /* Row levelling: the spare height the row's tallest under-chart block needs goes above the caption, not under it. */
+  :global(.hl-card > :has(+ .hl-caption)) {
+    margin-bottom: var(--reserve, 0);
+  }
   /* A headline with a tip (its points) is a tip trigger: help, except its link keeps the hand. */
   :global([data-head]:not([data-head='[]'])) {
     cursor: help;
+  }
+  .finding[data-plot-free] > .hl-value {
+    font-size: min(2.6rem, 19cqw / var(--q, 2));
   }
   .finding > .hl-value {
     max-width: 100%;
