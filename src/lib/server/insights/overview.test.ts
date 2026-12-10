@@ -17,6 +17,12 @@ const bag = (o: Partial<BagFact>): BagFact => ({
 const SEPT = { start: '2026-09-01', end: '2026-09-30' };
 
 describe('overviewTiles', () => {
+  it('Avg rating needs 10 rated brews; Rated keeps counting', () => {
+    const rated = (n: number) => Array.from({ length: n }, () => brew({ localDate: '2026-09-02', rating: 8 }));
+    expect(overviewTiles(rated(9), [], SEPT, 'all')).toMatchObject({ avgRating: null, rated: 9 });
+    expect(overviewTiles(rated(10), [], SEPT, 'all')).toMatchObject({ avgRating: 8, rated: 10 });
+  });
+
   const brews = [
     brew({ localDate: '2026-09-01', dose: 15, rating: 8, costPerBrew: 1.5 }),
     brew({ localDate: '2026-09-30', dose: 16 }),
@@ -33,7 +39,7 @@ describe('overviewTiles', () => {
 
   it('aggregates each tile over the period', () =>
     expect(overviewTiles(brews, bags, SEPT, 'all')).toEqual({
-      brews: 2, roasters: 0, grams: 31, spend: 25, avgRating: 8, rated: 1, bagsFinished: 1, costPerBrew: 1.5,
+      brews: 2, roasters: 0, grams: 31, spend: 25, avgRating: null, rated: 1, bagsFinished: 1, costPerBrew: 1.5,
       brewsPerDay: 2 / 30, avgDose: 15.5, avgRestDays: null, avgBrewTime: null, avgBagSize: null, avgTempC: null
     }));
 
@@ -93,7 +99,7 @@ describe('overviewTiles', () => {
     const may = { start: '2026-05-01', end: '2026-05-31' };
     const early = [brew({ localDate: '2026-05-20', dose: 15, rating: 2 })];
     expect(overviewTiles(early, [], may, 'current')).toMatchObject({ brews: 1, grams: 15, avgRating: null, rated: 0 });
-    expect(overviewTiles(early, [], may, 'all')).toMatchObject({ avgRating: 2, rated: 1 });
+    expect(overviewTiles(early, [], may, 'all')).toMatchObject({ avgRating: null, rated: 1 });
   });
 
   it('an empty period is zeros and nulls', () =>

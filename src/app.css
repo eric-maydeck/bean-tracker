@@ -1314,10 +1314,21 @@ table.data-table.coffees-list td.row-form-cell {
   border-color: var(--color-accent);
 }
 
-/* Not actionable but still focusable, so its title (the reason) is reachable. */
-.tab-group button[aria-disabled='true'] {
-  color: var(--color-text-muted);
-  cursor: not-allowed;
+/* Disabled control (design-system.md): the surface and border themselves go muted, the label stays readable (4.5:1+), no hover. One rule for
+   `disabled` and `aria-disabled` (aria-disabled buttons stay focusable, so their tip, the reason, is reachable; an aria-disabled select
+   is taken out of the tab order and shows its tip on hover or tap): segmented options, the Brews menu button and selects, site-wide. */
+:is(.tab-group button, .menu-button, select):is(:disabled, [aria-disabled='true']) {
+  --disabled-bg: color-mix(in srgb, var(--color-text) 12%, var(--color-surface));
+  background: var(--disabled-bg);
+  border-color: color-mix(in srgb, var(--color-text) 26%, var(--color-surface));
+  border-style: dashed;
+  color: color-mix(in srgb, var(--color-text) 72%, var(--disabled-bg));
+  cursor: not-allowed !important; /* beats a label tip's inline help cursor: the tip says why it is off */
+}
+
+/* A disabled option that is the current choice keeps a slightly deeper fill, so the state still reads. */
+.tab-group button[aria-disabled='true'][aria-pressed='true'] {
+  --disabled-bg: color-mix(in srgb, var(--color-text) 22%, var(--color-surface));
 }
 
 @media (hover: hover) {

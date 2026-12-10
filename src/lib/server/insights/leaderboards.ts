@@ -31,6 +31,7 @@ export interface BoardRow {
   grams?: number;
   move?: number | 'new';
   lowMove?: number | 'new'; // the same under Lowest first (ascending positions, lowFirst's rows)
+  beanRated?: true; // rating ranks: the row includes a coffee scored by its bean rating ("Includes coffees rated as a whole")
   regions?: { label: string; value: number }[]; // origins: the country's top regions (map tip), best first, at most 3
 }
 
@@ -110,9 +111,9 @@ export function pageFilters(f: LabFilters & { caffeine?: Caffeine }, bags: reado
 function decorate(r: BoardRow, board: Board, rank: Rank, bags: readonly BagFact[], sizes: ReadonlyMap<number, number>): BoardRow {
   if (board === 'coffees') {
     const bag = bags.find((b) => b.id === Number(r.key));
-    // One bag each: the one-bag rule, on the bag's size (bagSizes: dial-in brews included).
+    // One bag each: the one-bag rule, on the bag's size (bagSizes: dial-in brews included). A bean-rated row has no brews to call few.
     return {
-      ...r, sample: r.sample && single(sizes.get(Number(r.key)) ?? r.brews, r.brews), label: bag?.name ?? r.label, sub: bag?.roaster,
+      ...r, sample: r.beanRated ? undefined : r.sample && single(sizes.get(Number(r.key)) ?? r.brews, r.brews), label: bag?.name ?? r.label, sub: bag?.roaster,
       ...(bag?.slug ? { href: `${R.coffees}/${bag.slug}` } : {})
     };
   }
@@ -127,6 +128,18 @@ function decorate(r: BoardRow, board: Board, rank: Rank, bags: readonly BagFact[
   const column = FILTER_COLUMN[board];
   // Bags stored under an alias label (Light/Med) normalize to this row, so link them too.
   return column ? { ...r, href: listHref(column, board === 'roast' ? roastLevelLabels(r.key) : [r.key], statusFor(rank)) } : r;
+}
+
+// Rating ranks on the coffee-level boards (the ones with a BAG_KEY): a bag brewed in the Period with no rated brew at
+// all (any date, either ratings switch) stands in as one brew at its bean rating (1 bag, 1 rated brew, weight bagWeight(1)). Gear boards never get one.
+// ponytail: a bag whose brews were all dropped before the board (Once dialed) has no brew here, so it doesn't fall back.
+function beanBrews(board: Board, brews: readonly BrewFact[], inP: readonly BrewFact[], bags: readonly BagFact[]): BrewFact[] {
+  if (!BAG_KEY[board]) return [];
+  const brewed = new Set(inP.map((b) => b.coffeeId));
+  // "No rated brew at all": any date, any ratings switch (a pre-calibration rating still means the bag was rated per brew).
+  const rated = new Set(brews.filter((b) => (b.rating ?? b.dialRating ?? null) !== null).map((b) => b.coffeeId));
+  return bags.filter((b) => b.bagRating !== null && brewed.has(b.id) && !rated.has(b.id))
+    .map((b) => ({ ...b, id: 0, coffeeId: b.id, rating: b.bagRating, localDate: '9999-12-31', bean: true }) as unknown as BrewFact);
 }
 
 export function leaderboard(
@@ -171,8 +184,8 @@ export function leaderboard(
     } else if (rank === 'rating') {
       // Every bag counts, weighted by its brews (ratedGroups); Coffees rows are single bags, shrunk by brews.
       const coffees = board === 'coffees';
-      rows = ratedGroups(fanned, key, ratings, avg, coffees).map((r) => ({
-        key: r.label, label: r.label, bags: r.bags, brews: r.brews,
+      rows = ratedGroups([...fanned, ...boardBrews(board, beanBrews(board, brews, inP, bags))], key, ratings, avg, coffees).map((r) => ({
+        key: r.label, label: r.label, bags: r.bags, brews: r.brews, ...(r.beanRated ? { beanRated: true as const } : {}),
         ...(avg.startsWith('best') ? { value: r.value, best: r.best, atBest: r.atBest, mean: r.mean, sample: r.sample }
           : { value: r.value, sample: r.sample, ...(coffees ? (ADJUSTED_K[avg] > 0 ? { mean: r.mean } : {}) : r.se !== undefined && !ADJUSTED_K[avg] ? { se: r.se } : {}) })
       }));

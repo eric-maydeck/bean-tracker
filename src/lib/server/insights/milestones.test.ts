@@ -75,10 +75,12 @@ describe('count and streak events', () => {
     expect(big.date).toBe(day(4999));
   });
   it('nines count rated 9+ brews; bagsFinished counts archived bags with a last brew', () => {
-    const brews = [brew({ rating: 9, localDate: '2026-02-01' }), brew({ rating: 8.5, localDate: '2026-02-02', localTime: '2026-02-02T08:00' })];
+    const brews = [brew({ rating: 9, localDate: '2026-02-01' }), brew({ rating: 8.5, localDate: '2026-02-02', localTime: '2026-02-02T08:00' }), ...pad(8)];
+    expect(countEvents(brews.slice(0, 2), [], 'all').filter((e) => e.key.startsWith('nines'))).toEqual([]); // 2 rated brews: no rating milestone
+    expect(countEvents(brews.slice(0, 9), [], 'all').filter((e) => e.key.startsWith('nines'))).toEqual([]);
     expect(countEvents(brews, [], 'all').filter((e) => e.key.startsWith('nines')).map((e) => [e.key, e.date])).toEqual([['nines:1', '2026-02-01']]);
     // Current/All, like the rating Bests: a 9 before the Current scale doesn't count under Current.
-    const later = [...brews, brew({ rating: 9.5, localDate: '2026-07-01', localTime: '2026-07-01T08:00' })];
+    const later = [...brews, ...pad(2, '2026-07-02'), brew({ rating: 9.5, localDate: '2026-07-01', localTime: '2026-07-01T08:00' })];
     expect(countEvents(later, [], 'current').filter((e) => e.key.startsWith('nines')).map((e) => [e.key, e.date, e.rating]))
       .toEqual([['nines:1', '2026-07-01', true]]);
     const bags = [bag({ id: 1, status: 'archive', lastBrew: '2026-03-01' }), bag({ id: 2, status: 'archive' }), bag({ id: 3, lastBrew: '2026-03-02' })];
@@ -96,6 +98,8 @@ describe('count and streak events', () => {
 
 const BAGS = [bag({ id: 1, roaster: 'H&S', name: 'Ethiopia', slug: 'eth' })];
 const keys = (ev: { key: string }[]) => ev.map((e) => e.key);
+// Filler to reach the 10 counted rated brews every rating milestone waits for: low ratings, dated after the story under test.
+const pad = (n: number, d = '2026-08-01') => Array.from({ length: n }, (_, i) => at(d, { id: 900 + i, rating: 1, localTime: `${d}T08:0${i}` }));
 const at = (d: string, o: Partial<BrewFact> = {}) => brew({ localDate: d, localTime: `${d}T08:00`, ...o });
 const ctx = (o: Partial<Parameters<typeof milestonesTab>[2]> = {}) =>
   ({ period: periodBounds('all', '2026-10-11'), prev: null, ratings: 'all' as const, today: '2026-10-11', ...o });
@@ -138,10 +142,12 @@ describe('firsts', () => {
 
 describe('bests', () => {
   const rated = [at('2026-03-01', { rating: 8 }), at('2026-03-02', { rating: 7 }), at('2026-03-03', { rating: 9 })];
-  it('new personal-best brew follows Current/All', () => {
-    const ev = bestEvents(rated, BAGS, 'all').filter((e) => e.key.startsWith('best:brew'));
+  it('new personal-best brew follows Current/All, and waits for 10 rated brews', () => {
+    expect(bestEvents(rated, BAGS, 'all').filter((e) => e.key.startsWith('best:brew'))).toEqual([]);
+    expect(bestEvents([...rated, ...pad(6)], BAGS, 'all').filter((e) => e.key.startsWith('best:brew'))).toEqual([]);
+    const ev = bestEvents([...rated, ...pad(7)], BAGS, 'all').filter((e) => e.key.startsWith('best:brew'));
     expect(ev.map((e) => [e.key, e.date, e.rating])).toEqual([['best:brew:8', '2026-03-01', true], ['best:brew:9', '2026-03-03', true]]);
-    const cur = [at('2026-05-01', { rating: 9.5 }), at('2026-06-02', { rating: 8 })];
+    const cur = [at('2026-05-01', { rating: 9.5 }), at('2026-06-02', { rating: 8 }), ...pad(9)];
     expect(keys(bestEvents(cur, BAGS, 'current').filter((e) => e.key.startsWith('best:brew')))).toEqual(['best:brew:8']);
   });
   it('best bag needs 3 rated brews and a strictly higher mean', () => {
@@ -239,7 +245,7 @@ describe('milestonesTab', () => {
     expect(tab.months.map((m) => m.month)).toEqual(['2026-03', '2026-02']);
   });
   it('summary and compare summary', () => {
-    const brews = [at('2026-02-09', { roaster: 'A', rating: 8 }), at('2026-03-05', { roaster: 'B', rating: 9 })];
+    const brews = [at('2026-02-09', { roaster: 'A', rating: 8 }), at('2026-03-05', { roaster: 'B', rating: 9 }), ...pad(8, '2026-04-10')];
     const feb = { start: '2026-02-01', end: '2026-02-28' }, mar = { start: '2026-03-01', end: '2026-03-31' };
     // The kind chips don't narrow the summary: counts, streaks, gear and anniversaries count too.
     const tab = milestonesTab(brews, [], ctx({ period: mar, prev: feb, kinds: ['firsts', 'bests'] }));
@@ -263,12 +269,13 @@ describe('milestonesTab', () => {
   });
   it('totals: one all-time tile per count ladder', () => {
     const bags = [bag({ id: 1, purchaseDate: '2026-01-01', amountG: 250 }), bag({ id: 2, purchaseDate: '2026-01-02', amountG: 1000, status: 'archive', lastBrew: day(1) })];
-    const tab = milestonesTab(daily(3, { dose: 20, waterG: 320, volumeG: 320, rating: 9 }), bags, ctx({ period: { start: '2026-09-01', end: '2026-09-30' } }));
+    const tab = milestonesTab(daily(10, { dose: 20, waterG: 320, volumeG: 320, rating: 9 }), bags, ctx({ period: { start: '2026-09-01', end: '2026-09-30' } }));
     expect(Object.fromEntries(tab.totals.map((t) => [t.key, t.value]))).toEqual({
-      brews: 3, kgBrewed: 0.1, waterL: 1, bagsBought: 2, kgBought: 1.3, bagsFinished: 1, coffees: 1, nines: 3, brewDays: 3
+      brews: 10, kgBrewed: 0.2, waterL: 3.2, bagsBought: 2, kgBought: 1.3, bagsFinished: 1, coffees: 1, nines: 10, brewDays: 10
     });
-    // Brews rated 9+ follows Current/All: January's nines predate the Current scale.
-    expect(milestonesTab(daily(3, { rating: 9 }), bags, ctx({ ratings: 'current' })).totals.find((t) => t.key === 'nines')!.value).toBe(0);
+    // Brews rated 9+ follows Current/All and needs 10 counted rated brews: January's nines predate the Current scale, and 9 are too few.
+    expect(milestonesTab(daily(10, { rating: 9 }), bags, ctx({ ratings: 'current' })).totals.find((t) => t.key === 'nines')).toBeUndefined();
+    expect(milestonesTab(daily(9, { rating: 9 }), bags, ctx()).totals.find((t) => t.key === 'nines')).toBeUndefined();
   });
   it('totals: an espresso shot with no water counts its yield in Water poured', () => {
     const tab = milestonesTab(daily(2, { brewerType: 'espresso', waterG: null, yieldG: 40, volumeG: 40 }), [], ctx());
@@ -285,12 +292,13 @@ describe('milestonesTab', () => {
   });
   it('on this day: a year ago today, only with >= a year of data', () => {
     const b = [at('2026-02-09', { rating: 7, brewer: 'V60' }), at('2026-02-09', { rating: 9, brewer: 'Kalita', localTime: '2026-02-09T09:00' })];
-    const hit = milestonesTab(b, BAGS, ctx({ today: '2027-02-09' }));
+    const hit = milestonesTab([...b, ...pad(8)], BAGS, ctx({ today: '2027-02-09' }));
+    expect(milestonesTab(b, BAGS, ctx({ today: '2027-02-09' })).onThisDay).toMatchObject({ rating: null, brewer: 'Kalita' }); // 2 rated brews: the card keeps no rating
     expect(hit.onThisDay).toMatchObject({ rating: 9, brewer: 'Kalita', holder: { label: 'Ethiopia', date: '2026-02-09' } });
     expect(milestonesTab(b, BAGS, ctx({ today: '2026-12-09' })).onThisDay).toBeNull();
     expect(milestonesTab([at('2026-01-01')], BAGS, ctx({ today: '2027-02-09' })).onThisDay).toBeNull(); // nothing brewed that day
     // A brew with no coffee never shows as "Bag null".
-    const loose = [at('2026-02-09', { rating: 10, coffeeId: null, localTime: '2026-02-09T07:00' }), b[0]];
+    const loose = [at('2026-02-09', { rating: 10, coffeeId: null, localTime: '2026-02-09T07:00' }), b[0], ...pad(8)];
     expect(milestonesTab(loose, BAGS, ctx({ today: '2027-02-09' })).onThisDay).toMatchObject({ rating: 7, holder: { label: 'Ethiopia' } });
     expect(milestonesTab([loose[0]], BAGS, ctx({ today: '2027-02-09' })).onThisDay).toBeNull();
   });

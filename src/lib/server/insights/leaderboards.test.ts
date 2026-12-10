@@ -522,3 +522,64 @@ describe('topRegions', () => {
   });
   it('skips Like', () => expect(topRegions(rbrews, rbags, SEPT, 'like', 'all', 'raw').size).toBe(0));
 });
+
+describe('bean-rating fallback (#188)', () => {
+  // Bag 1 rated per brew (8 x4); bag 2 brewed but never rated, bean rating 8; bag 3 the same at 4 (other roaster).
+  const brews = [
+    ...[8, 8, 8, 8].map((rating) => brew({ coffeeId: 1, rating })),
+    brew({ coffeeId: 2, roaster: 'Moonwake' }),
+    brew({ coffeeId: 3, roaster: 'Moonwake' })
+  ];
+  const bags = [bag({ id: 1 }), bag({ id: 2, roaster: 'Moonwake', bagRating: 8 }), bag({ id: 3, roaster: 'Moonwake', bagRating: 4 })];
+  const run = (b: Parameters<typeof leaderboard>[3], br = brews, bg = bags, ratings: 'all' | 'current' = 'all') =>
+    leaderboard(br, bg, SEPT, b, 'rating', ratings, 'raw', false);
+  it('a coffee with no rated brew appears at its bean rating, one bag, one brew', () => {
+    const r = run('coffees').find((x) => x.key === '2')!;
+    expect([r.value, r.bags, r.brews, r.beanRated]).toEqual([8, 1, 1, true]);
+  });
+  it('adds one bag at weight 1/3 to the roaster, origin, process, roast, caffeine rows', () => {
+    const m = run('roasters').find((x) => x.label === 'Moonwake')!;
+    expect([m.bags, m.brews, m.beanRated]).toEqual([2, 2, true]);
+    expect(m.value).toBeCloseTo(6); // (8 + 4) / 2, equal weights
+    expect(run('roasters').find((x) => x.label === 'Sey')!.beanRated).toBeUndefined();
+    for (const b of ['origins', 'process', 'roast', 'caffeine'] as const) expect(run(b).some((x) => x.beanRated)).toBe(true);
+  });
+  it('varieties and producers count it when the bag has them', () => {
+    const bg = bags.map((x) => ({ ...x, variety: 'Gesha', producer: 'Finca A' }));
+    const br = brews.map((x) => ({ ...x, variety: 'Gesha', producer: 'Finca A' }));
+    expect(run('varieties', br, bg)[0].bags).toBe(3);
+    expect(run('producers', br, bg)[0].beanRated).toBe(true);
+  });
+  it('gear boards never use it', () => {
+    for (const b of ['dripper', 'filter', 'grinder', 'water'] as const)
+      expect(run(b).every((x) => x.beanRated === undefined && x.bags === 1)).toBe(true);
+  });
+  it('a bag with a counted rated brew is scored by its brews only', () => {
+    const r = run('coffees', brews, bags.map((x) => (x.id === 1 ? { ...x, bagRating: 2 } : x))).find((x) => x.key === '1')!;
+    expect([r.value, r.brews, r.beanRated]).toEqual([8, 4, undefined]);
+  });
+  it('Calibrated: a bag with only pre-calibration rated brews does not fall back', () => {
+    const old = brews.map((x) => (x.coffeeId === 1 ? { ...x, localDate: '2026-05-01' } : x));
+    const yr = { start: '2026-01-01', end: '2026-12-31' };
+    const r = leaderboard(old, bags.map((x) => (x.id === 1 ? { ...x, bagRating: 6 } : x)), yr, 'coffees', 'rating', 'current', 'raw', false);
+    expect(r.some((x) => x.key === '1')).toBe(false);
+    expect(r.some((x) => x.beanRated)).toBe(true); // bags 2 and 3 never had a rated brew
+  });
+  it('a bean-rated coffees row carries no small-sample marker', () => {
+    expect(run('coffees').find((x) => x.key === '2')!.sample).toBeUndefined();
+  });
+  it('owner-shaped data (every bag rated per brew) is unchanged, under both switches', () => {
+    const full = (o: object) => ({ variety: 'Gesha', producer: 'Finca A', ...o });
+    // some brews before the calibration date, so Calibrated counts only part of each bag
+    const rated = brews.map((x, i) => full({ ...x, rating: x.rating ?? 5, localDate: i % 2 ? '2026-05-01' : x.localDate })) as typeof brews;
+    const bg = bags.map((x) => full(x)) as typeof bags;
+    const yr = { start: '2026-01-01', end: '2026-12-31' };
+    for (const ratings of ['all', 'current'] as const)
+      for (const b of ['coffees', 'roasters', 'origins', 'process', 'roast', 'varieties', 'producers', 'caffeine'] as const)
+        expect(leaderboard(rated, bg, yr, b, 'rating', ratings, 'raw', false))
+          .toEqual(leaderboard(rated, bg.map((x) => ({ ...x, bagRating: null })), yr, b, 'rating', ratings, 'raw', false));
+  });
+  it('a bag with no brew in the Period does not fall back', () => {
+    expect(run('coffees', brews.filter((x) => x.coffeeId !== 3)).some((x) => x.key === '3')).toBe(false);
+  });
+});

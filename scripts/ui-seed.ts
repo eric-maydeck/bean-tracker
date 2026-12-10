@@ -164,6 +164,13 @@ for (const { id } of db.prepare(`SELECT id FROM beanconqueror_brews WHERE prepar
 bean.run('bean-decaf-linked', 'Swiss Water Decaf Colombia Huila', 'Onyx', daysAgo(5), 250, 22, 1, isoDaysAgo(4), now);
 db.prepare(`UPDATE beanconqueror_beans SET coffee_id = ? WHERE id = 'bean-decaf-linked'`).run(decaf.id);
 brew.run(isoDaysAgo(3), 'bean-decaf-linked', 8, 2, now);
+// Invented bags rated as a whole (a bean rating, no rated brew): the boards' "rated as a whole" fallback.
+for (const [i, [name, rating, roaster]] of [['Whole Rated Ethiopia Guji', 5.5, 'Whole Co'], ['Whole Rated Kenya Nyeri', 5, 'The Whole Bean Roasting Collective Co.']].entries()) {
+  const c = coffee({ roaster: roaster as string, coffee_name: name as string, origin: i ? 'Kenya' : 'Ethiopia', status: 'open', roast_date: daysAgo(9) });
+  bean.run(`bean-whole-${i}`, name, roaster, daysAgo(9), 250, 20, 0, isoDaysAgo(8), now);
+  db.prepare(`UPDATE beanconqueror_beans SET coffee_id = ?, rating = ? WHERE id = ?`).run(c.id, rating, `bean-whole-${i}`);
+  brew.run(isoDaysAgo(2 + i), `bean-whole-${i}`, null, 7, now);
+}
 // Insights tab: 3 coffees bought twice (6 archived bags), 6 days each, two cups a day, 25-60 days ago
 // (72 brews), with planted effects: second cup +0.5, noted brews −0.15 (too early to tell), second bag of a pair higher,
 // Origami days swing ±1.5 (the wildcard, solid over the 2 drippers compared). First cups before 9 am.
@@ -203,6 +210,15 @@ for (let k = 0; k < 6; k++) {
   bean.run('bean-rw', 'Rwanda Nyamasheke Washed', 'Flower Child', daysAgo(80), 250, 22, 0, isoDaysAgo(70), now);
   db.prepare(`UPDATE beanconqueror_beans SET coffee_id = ? WHERE id = ?`).run(c.id, 'bean-rw');
   for (const d of [70, 69]) timed.run(atLocal(d, 8, 20), 'bean-rw', 'm1', 7.5, null, now);
+}
+// Rated only before the 2026-06-01 Current-ratings cutoff (insights-overview-rated-before-calibration): Calibrated counts none of them, All of them (enough for Habits' Rating).
+{
+  const c = coffee({ roaster: 'Early Co', coffee_name: 'Early Rated Peru', origin: 'Peru', status: 'archive', roast_date: '2026-04-25' });
+  bean.run('bean-early', 'Early Rated Peru', 'Early Co', '2026-04-25', 250, 20, 0, '2026-05-01T00:00:00.000Z', now);
+  db.prepare(`UPDATE beanconqueror_beans SET coffee_id = ? WHERE id = ?`).run(c.id, 'bean-early');
+  // No dose, water, temperature or grinder: the lab tabs have nothing to read from these, only the rating counts.
+  const early = db.prepare(`INSERT INTO beanconqueror_brews (bc_created_at, bean_id, preparation_id, rating, imported_at) VALUES (?, 'bean-early', 'm1', 7, ?)`);
+  for (let d = 10; d < 30; d++) early.run(`2026-05-${d}T08:00:00.000Z`, now);
 }
 // Brewing lab: 8 archived bags × 32 rated brews, one a day from 132 − 10k days ago (all after the
 // 2026-06-01 Current-ratings cutoff, spread over 3+ months for the eras charts), every lab variable

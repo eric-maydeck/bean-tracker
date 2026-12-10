@@ -72,7 +72,7 @@ describe('/stats load', () => {
     seed([[today, 15]]);
     const d = run('?range=ALL&ratings=all');
     expect(d.explicit).toMatchObject({ range: 'all', ratings: 'all' });
-    expect(d.tiles).toMatchObject({ brews: 1, grams: 15, spend: 25, avgRating: 8, rated: 1, avgDose: 15, brewsPerDay: 1 });
+    expect(d.tiles).toMatchObject({ brews: 1, grams: 15, spend: 25, avgRating: null, rated: 1, avgDose: 15, brewsPerDay: 1 });
     expect(d.period.start).toBeNull();
     expect(d.compareMenus.all).toEqual([]);
   });
@@ -481,21 +481,21 @@ describe('once dialed', () => {
     ids.forEach(({ id }, i) => db.prepare('UPDATE beanconqueror_brews SET rating = ? WHERE id = ?').run(rs[i], id));
   };
   const days = (k: number) => Array.from({ length: k }, (_, i) => [addDays(today, i - k + 1), 15] as [string, number]);
-  // 8 rated brews → skip the first 2.
-  const R = [5, 6, 8, 8, 8, 8, 8, 8];
+  // 12 rated brews → skip the first 2, leaving the 10 the average needs.
+  const R = [5, 6, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8];
   it('default skips the dial-in brews; dial=all keeps them', () => {
-    seed(days(8));
+    seed(days(12));
     rate(R);
     expect(run('?range=all').tiles.avgRating).toBe(8);
-    expect(run('?range=all&dial=all').tiles.avgRating).toBeCloseTo(59 / 8, 1);
-    expect(run('?range=all').tiles.brews).toBe(8); // counts stay whole
+    expect(run('?range=all&dial=all').tiles.avgRating).toBeCloseTo(91 / 12, 1);
+    expect(run('?range=all').tiles.brews).toBe(12); // counts stay whole
   });
   it('position is bag-intrinsic: a period starting mid-bag still skips by whole-history position', () => {
-    seed(days(8));
+    seed(days(12));
     rate(R);
-    const mid = `?range=${addDays(today, -6)}..${today}`; // brews 2–8
+    const mid = `?range=${addDays(today, -10)}..${today}`; // brews 2–12
     expect(run(mid).tiles.avgRating).toBe(8);
-    expect(run(`${mid}&dial=all`).tiles.avgRating).toBeCloseTo(54 / 7, 1);
+    expect(run(`${mid}&dial=all`).tiles.avgRating).toBeCloseTo(86 / 11, 1);
   });
   it('only dial-in brews in the period: no rating, no NaN', () => {
     seed(days(8));
@@ -510,6 +510,20 @@ describe('once dialed', () => {
     const b = run('?tab=brewing&range=all').brewing;
     // Whole-history brews #1 and #2 are dial-in (unrated when scored): the chart still has them.
     expect(b.dialIn.map((x: { label: string }) => x.label)).toEqual(expect.arrayContaining(['#1', '#2']));
+  });
+});
+
+describe('rating views need 10 counted rated brews', () => {
+  const days = (k: number) => Array.from({ length: k }, (_, i) => [addDays(today, i - k + 1), 15] as [string, number]);
+  it('Habits rating measure and Consumption rating trend fall back below 10; both stay at 10', () => {
+    seed(days(9));
+    expect(run('?tab=habits&measure=rating&range=all&ratings=all&dial=all').ratingOn).toBe(false);
+    expect(run('?tab=habits&measure=rating&range=all&ratings=all&dial=all').habits.bySampleHour).toBeNull(); // computed as Brews
+    expect(run('?tab=consumption&trend=rating&range=all&ratings=all&dial=all').consumptionTab.trendLabel).not.toBeNull(); // the Unit line, not a rating one
+    seed(days(10));
+    expect(run('?tab=habits&measure=rating&range=all&ratings=all&dial=all').ratingOn).toBe(true);
+    expect(run('?tab=habits&measure=rating&range=all&ratings=all&dial=all').habits.bySampleHour).not.toBeNull();
+    expect(run('?tab=consumption&trend=rating&range=all&ratings=all&dial=all').consumptionTab.trendLabel).toBeNull();
   });
 });
 
@@ -562,8 +576,8 @@ describe('page-wide coffees filter', () => {
   it('caffeine: default counts decaf but skips its ratings; decaf keeps only it; all rates both', () => {
     seedTwo(true);
     const t = (q: string) => run(`?range=all&ratings=all${q}`).tiles;
-    expect(t('')).toMatchObject({ brews: 5, rated: 2, avgRating: 8 });
-    expect(t('&caffeine=decaf')).toMatchObject({ brews: 3, rated: 3, avgRating: 8 });
+    expect(t('')).toMatchObject({ brews: 5, rated: 2, avgRating: null });
+    expect(t('&caffeine=decaf')).toMatchObject({ brews: 3, rated: 3, avgRating: null });
     expect(t('&caffeine=all')).toMatchObject({ brews: 5, rated: 5 });
     const boards = (q: string) => run(`?range=all&tab=leaderboards&rank=brews${q}`).boards.coffees;
     expect(boards('')).toHaveLength(2); // counts keep the decaf bag
@@ -659,9 +673,9 @@ describe('page-wide coffees filter', () => {
   it('Records with caffeine=decaf sees only the decaf bag', () => {
     seedTwo(true);
     const top = (q: string) => run(`?range=all&ratings=all&dial=all&tab=records${q}`).records.topBrews;
-    expect(top('&caffeine=decaf')).toHaveLength(3);
-    expect(top('&caffeine=decaf').map((b: { holder: { label: string } }) => b.holder.label)).not.toContain('Washed');
-    expect(top('')).toHaveLength(2); // the default skips decaf ratings
+    // Top brews waits for 10 counted rated brews: with 3 (decaf) or 2 (default) the list is left out.
+    expect(top('&caffeine=decaf')).toEqual([]);
+    expect(top('')).toEqual([]);
   });
 });
 

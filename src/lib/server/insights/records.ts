@@ -8,7 +8,7 @@ import { labFn, speedTab } from './lab';
 import { likeGaps, twinKeys, type Like } from './likeGroup';
 import { isFinished } from './overview';
 import { bagSizes, countsForRating, ratedGroups } from './ratings';
-import { BAG_MIN_BREWS, single } from '#lib/sample.ts';
+import { BAG_MIN_BREWS, enoughRated, single } from '#lib/sample.ts';
 import { daysBetween, inPeriod, type Period } from './time';
 
 export interface Holder { label: string; sub?: string; href?: string; date: string }
@@ -519,7 +519,7 @@ export function recordsTab(allBrews: readonly BrewFact[], allBags: readonly BagF
   const row = (b: BrewFact) => ({ holder: brewHolder(inP, b), brewer: b.brewer, roaster: b.roaster ?? null });
   return {
     sections: SECTIONS.map((key) => ({ key, tiles: tiles.filter((t) => t.section === key) })).filter((s) => s.tiles.length),
-    topBrews: top.slice(0, 50).map((b) => ({ rating: b.rating!, ...row(b) })),
+    topBrews: !enoughRated(rated.length) ? [] : top.slice(0, 50).map((b) => ({ rating: b.rating!, ...row(b) })),
     // Bags past the one-bag small-sample rule (Best bag's rule), best mean first.
     topCoffees: [...bagStats(inP.brews, c.ratings).values()].filter((s) => s.rated.length > 0 && !single(s.size).small)
       .map((s) => ({ like: likeLine(likes.get(s.coffeeId)), mean: s.mean!, brews: s.rated.length, holder: bagHolder(inP.bags, s.coffeeId, lastRatedDate(s, c.ratings)) }))

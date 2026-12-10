@@ -4,6 +4,8 @@ import { setting } from './settingName';
 export const POOLED_MIN_BAGS = 3;
 export const POOLED_MIN_BREWS = 10;
 export const BAG_MIN_BREWS = 4;
+// A rating figure with no minimum of its own (an average, a list, a best) needs this many rated brews behind it.
+export const enoughRated = (n: number): boolean => n >= POOLED_MIN_BREWS;
 // `brews`: the rated brews the rule counts, dial-in ones included (user ruling 2026-10-17). `scored`: the brews behind
 // the figure once dialed, only when fewer; a row shows it as its count (coordinator ruling 2026-10-17), and the chip
 // and its tip follow, so they never contradict the row.
