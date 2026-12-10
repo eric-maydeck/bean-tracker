@@ -8,7 +8,7 @@ covers:
 
 # Stats
 
-The [Stats page](/stats) turns your brews and purchases into charts. Pick a view from the Stats menu (on a phone, open Menu, then Stats). Most views share a period selector, so you can look at the last week, the last year or all time. Next to it, a **Ratings** switch picks **Calibrated** (leaves out ratings from before the rating scale settled) or **All** ratings, on every view that uses ratings.
+The [Stats page](/stats) turns your brews and purchases into charts. Pick a view from the Stats menu (on a phone, open Menu, then Stats). Most views share a period selector, so you can look at the last week, the last year or all time. Next to it, a **Ratings** switch picks **Calibrated** (leaves out ratings from before the rating scale settled) or **All** ratings, The Stats controls (Period, Ratings, Compare, Brews, Filters, People) are on every view in the same place; one that doesn't apply to a view is greyed out, and hovering it says why.
 
 ## Summary
 

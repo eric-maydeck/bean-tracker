@@ -5934,7 +5934,7 @@ export const STATES: State[] = [
       await expect(page.locator('.stat-item .stat-label')).toHaveText(
         [...shelf, 'Days left', 'Runs out', 'A day', 'Days left', 'Runs out', 'A day'], { useInnerText: true, ignoreCase: true }
       );
-      await expect(page.getByLabel('Compare', { exact: true })).toHaveCount(0);
+      await expect(page.getByRole('combobox', { name: 'Compare', exact: true })).toBeDisabled(); // greyed, not dropped
       await expect(page.getByLabel('Period', { exact: true })).toBeVisible();
       await expect(page.locator('#onhand-runway-at-your-pace, #onhand-freshness, #onhand-bag-states')).toHaveCount(3);
       await expect(page.locator('[data-section="onhand-bag-states"] canvas')).toHaveCount(1);
@@ -6360,7 +6360,7 @@ export const STATES: State[] = [
       await expect(rows.filter({ hasText: 'Seed low agitation' })).toHaveCount(1);
       await expect(rows.filter({ hasText: 'No recipe' })).toHaveCount(0); // thin: behind the toggle
       await expect(page.getByRole('button', { name: 'Show 2 more with few brews' })).toBeVisible();
-      await expect(page.getByLabel('Compare', { exact: true })).toHaveCount(0);
+      await expect(page.getByRole('combobox', { name: 'Compare', exact: true })).toBeDisabled(); // greyed, not dropped
       // The small-sample marker has its own fixed column: the delta cells line up with and without one, and the icon is named.
       await page.getByRole('button', { name: /^Show \d+ more/ }).click();
       const items = page.locator('[data-section="pours-recipes"] ul.card > li');
@@ -7970,8 +7970,8 @@ export const STATES: State[] = [
       const on = !/^(milestones|insights)$/.test(t);
       const off = /rank=|^(habits|consumption)$/.test(t);
       const bar = page.locator('.filter-bar');
-      await expect(bar.getByRole('button', { name: /^Brews:/ })).toHaveCount(on ? 1 : 0);
-      if (off) await expect(bar.getByRole('button', { name: /^Brews:/ })).toHaveAttribute('aria-disabled', 'true');
+      await expect(bar.getByRole('button', { name: /^Brews:/ })).toHaveCount(1); // always in its cell, disabled where it doesn't apply
+      if (off || !on) await expect(bar.getByRole('button', { name: /^Brews:/ })).toHaveAttribute('aria-disabled', 'true');
       else if (on) await expect(bar.getByRole('button', { name: /^Brews:/ })).not.toHaveAttribute('aria-disabled');
       await expect(page.getByRole('group', { name: 'Brews', exact: true })).toHaveCount(0); // closed: not rendered
       // The page-wide Ratings switch sits in the bar, enabled, on every tab that reads ratings.
@@ -8015,6 +8015,53 @@ export const STATES: State[] = [
       await page.keyboard.press('Escape');
       await expect(page.getByRole('group', { name: 'Brews', exact: true })).toHaveCount(0);
     } })),
+  {
+    // The control bar keeps every shared control in the same box on every tab (user, 2026-12-10): where one doesn't apply it is
+    // disabled with a tip, never dropped, so switching tabs moves nothing. Boxes are relative to the bar.
+    name: 'insights-bar-consistent',
+    path: () => u('/stats'),
+    act: async (page) => {
+      const TABS = ['overview', 'leaderboards', 'habits', 'consumption', 'records', 'milestones', 'insights', 'onhand', 'spend', 'sweetspots', 'brewing', 'pours', 'water', 'gear', 'recaps'];
+      const boxes = () => page.locator('.filter-bar').first().evaluate((bar) => {
+        const b = bar.getBoundingClientRect();
+        const pick = (name: string, el: Element | null) => {
+          if (!el) return [name, null] as const;
+          const r = el.getBoundingClientRect();
+          return [name, [r.left - b.left, r.top - b.top, r.width, r.height].map(Math.round)] as const;
+        };
+        return Object.fromEntries([
+          pick('period', bar.querySelector('select[aria-label="Period"]')), pick('ratings', bar.querySelector('[role="group"][aria-label="Ratings"]')),
+          pick('compare', bar.querySelector('select[aria-label="Compare"]')), pick('brews', bar.querySelector('.menu-button')),
+          pick('filters', bar.querySelector('.filters-button')), pick('people', bar.querySelector('[role="group"][aria-label="People"]'))
+        ]);
+      });
+      let base: Awaited<ReturnType<typeof boxes>> | null = null;
+      for (const t of TABS) {
+        await gotoReady(page, u(`/stats?tab=${t}`));
+        await checkLayout(page); // no wrap or overflow, 44px targets, with the disabled controls in place
+        const now = await boxes();
+        for (const [k, v] of Object.entries(now)) expect(v, `${t}: ${k} is on the bar`).not.toBeNull();
+        if (!base) base = now;
+        else for (const [k, v] of Object.entries(now)) {
+          const was = base[k]!;
+          for (let i = 0; i < 4; i++) expect(Math.abs(v![i] - was[i]), `${t}: ${k} box ${['x', 'y', 'w', 'h'][i]} vs overview (${was} / ${v})`).toBeLessThanOrEqual(1);
+        }
+      }
+      // A disabled control says why and changes nothing.
+      await gotoReady(page, u('/stats?tab=recaps'));
+      const url = page.url();
+      const ratings = page.getByRole('group', { name: 'Ratings', exact: true }).getByRole('button', { name: 'All ratings', exact: true });
+      await expect(ratings).toHaveAttribute('aria-disabled', 'true');
+      await ratings.click({ force: true });
+      await expect(page.getByRole('combobox', { name: 'Compare' })).toBeDisabled();
+      const people = page.getByRole('group', { name: 'People', exact: true }).getByRole('button').nth(1);
+      await expect(people).toHaveAttribute('aria-disabled', 'true');
+      await people.click({ force: true });
+      expect(page.url()).toBe(url);
+      await ratings.hover();
+      await expect(page.locator('[popover]:popover-open').filter({ hasText: "Recaps don't use ratings" })).toBeVisible();
+    }
+  },
   {
     // The menu's label tracks the state. Toggling keeps the scroll position (and any content shift is not ours):
     // checked after the navigation settles, ±5 px.
@@ -9705,7 +9752,7 @@ export const STATES: State[] = [
   { name: 'insights-milestones', path: () => u('/stats?tab=milestones&range=all'),
     act: async (page) => {
       await expect(page.locator('.milestone-feed li').first()).toBeVisible();
-      await expect(page.locator('.people-switch')).toHaveCount(0);
+      await expect(page.locator('.people-switch button[aria-disabled="true"]')).toHaveCount(2); // greyed, not dropped
       await expectGridRowsFull(page, '.milestone-summary');
       await expectGridRowsFull(page, '.next-up');
       await expectGridRowsFull(page, '.milestone-totals');
@@ -9902,7 +9949,7 @@ export const STATES: State[] = [
       await expect(page.locator('.spot-card')).not.toHaveCount(0);
       await expect(page.getByText(/^Matching: \d+ bags, \d+ brews$/)).toBeVisible();
       await expect(page.locator('#spot-temp .hl-value')).not.toHaveText(/NaN|undefined/);
-      await expect(page.getByLabel('Compare')).toHaveCount(0);
+      await expect(page.getByRole('combobox', { name: 'Compare' })).toBeDisabled(); // greyed, not dropped
       // Nothing takes focus on load (the phone keyboard would pop up).
       expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('BODY');
       await expectGridRowsFull(page, '.spot-grid');
@@ -10422,7 +10469,7 @@ export const STATES: State[] = [
       await expect(rest.locator('.cell-tip .tip-title').first()).toContainText(' · ');
       await expect(rest.locator('.cell-tip .tip-rows')).toContainText('vs usual');
       await page.locator('.insights-period, h1').first().click();
-      await expect(page.getByLabel('Compare')).toHaveCount(0);
+      await expect(page.getByRole('combobox', { name: 'Compare' })).toBeDisabled(); // greyed, not dropped
       // Nothing takes focus on load (the phone keyboard would pop up).
       expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('BODY');
       // Full rows: two columns ≥ 900 px, Brew time spans both; Dial-in beside Brews until dialed.
@@ -10623,8 +10670,8 @@ export const STATES: State[] = [
     } })),
   { name: 'insights-lab-no-compare', viewports: 'two', path: () => u('/stats?tab=gear&range=12m&compare=1&people=person&grinder=zp6-special'),
     act: async (page) => {
-      await expect(page.getByLabel('Compare')).toHaveCount(0);
-      await expect(page.getByRole('group', { name: 'People' })).toHaveCount(0);
+      await expect(page.getByRole('combobox', { name: 'Compare' })).toBeDisabled(); // greyed, not dropped
+      await expect(page.getByRole('group', { name: 'People' }).getByRole('button').first()).toHaveAttribute('aria-disabled', 'true');
       await pickTab(page, 'overview'); // sticky: both come back on Overview
       await expect(page.getByLabel('Compare')).toHaveValue('1');
       await expect(page).toHaveURL(/compare=1/);
@@ -10633,7 +10680,7 @@ export const STATES: State[] = [
       await pickTab(page, 'gear'); // a second action on the non-lab tab
       // grinder= already matched on Overview: wait for the Gear tab itself before the layout checks.
       await expect(page).toHaveURL(/tab=gear.*grinder=zp6-special/);
-      await expect(page.getByLabel('Compare')).toHaveCount(0);
+      await expect(page.getByRole('combobox', { name: 'Compare' })).toBeDisabled(); // greyed, not dropped
     } },
   { name: 'insights-lab-reset', viewports: 'two', path: () => u('/stats?tab=brewing&tempBy=roast&temp=exact&grinder=zp6-special'),
     act: async (page) => {
@@ -11097,7 +11144,7 @@ export const STATES: State[] = [
       await expect(page.locator('[data-section="water-recipes"] .lab-rows .board-row')).toHaveCount(3);
       await expect(page.locator('[data-section="water-gh"] .bar-row')).toHaveCount(3); // 26, 74, 124 ppm
       await expect(page.locator('#water-minerals-help')).toContainText('Strongly tied to era and roast level');
-      await expect(page.getByLabel('Compare')).toHaveCount(0);
+      await expect(page.getByRole('combobox', { name: 'Compare' })).toBeDisabled(); // greyed, not dropped
       await expect(page.locator('main')).not.toContainText(/NaN|undefined|±null/);
       await expectInnerScroll(page, '.heatmap.diverging .scroll');
       // Nothing takes focus on load (the phone keyboard would pop up).
@@ -12295,7 +12342,7 @@ export const STATES: State[] = [
         if (all > shown) await expect(tip.locator('.tip-note')).toHaveText(`+${all - shown} more`);
         await page.locator('h1').click();
       }
-      await expect(page.getByLabel('Compare')).toHaveCount(0);
+      await expect(page.getByRole('combobox', { name: 'Compare' })).toBeDisabled(); // greyed, not dropped
       await expect(page.locator('main')).not.toContainText(/NaN|undefined|±null/);
       await expectInnerScroll(page, '.heatmap.diverging .scroll');
       expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('BODY');

@@ -530,7 +530,12 @@
   // One page-wide Calibrated / All switch beside Period, on every tab whose views read ratings (not On hand or Recaps).
   const ratingsOn = $derived(s.tab !== 'onhand' && s.tab !== 'recaps');
   let menuLive = $derived(ratingsMenu || s.tab === 'overview'); // Overview's tiles read Once dialed too
-  let menuOff = $derived(menuLive ? undefined : MENU_OFF[s.tab]);
+  // Every bar control is on every tab, in the same cell; where it doesn't apply it is disabled with a tip saying why (user, 2026-12-10).
+  let menuOff = $derived(menuLive ? undefined : MENU_OFF[s.tab] ?? `${TAB_LABEL[s.tab]} doesn't use Once dialed or All brews`);
+  const plural_ = $derived(s.tab === 'recaps');
+  const NO_RATINGS = $derived(`${TAB_LABEL[s.tab]} ${plural_ ? "don't" : "doesn't"} use ratings`);
+  const NO_COMPARE = $derived(`${TAB_LABEL[s.tab]} ${plural_ ? "don't" : "doesn't"} compare periods`);
+  const NO_PEOPLE = $derived(`${TAB_LABEL[s.tab]} ${plural_ ? 'are' : 'is'} household-level`);
   // The tab's own controls row: Leaderboards, Habits, Consumption, Milestones and Sweet spots.
   let tabBarOn = $derived(
     !!(data.boards || (s.tab === 'habits' && data.habits) || (s.tab === 'consumption' && data.consumptionTab) || (s.tab === 'milestones' && data.milestones) ||
@@ -544,11 +549,12 @@
   // row is full. The menu takes two cells at 3 per row (its label is long); People always two; Dates… a cell, or a row at 2.
   // Compare shows on every tab but the lab and On hand (a snapshot of the shelf has nothing to compare).
   const noCompare = $derived(labTab || s.tab === 'onhand' || s.tab === 'recaps');
-  const peopleOn = $derived(data.householdSize > 1 && s.tab !== 'milestones' && s.tab !== 'recaps' && !labTab);
+  const peopleOn = $derived(data.householdSize > 1); // on every tab; disabled on the household-level ones (peopleApplies)
+  const peopleApplies = $derived(s.tab !== 'milestones' && s.tab !== 'recaps' && !labTab);
   const barCells = (cols: 2 | 3) => packSpans([
-    ['period', 1], ...(isCustom(s.range) ? [['range-dates', 4 - cols]] : []), ...(ratingsOn ? [['ratings', cols - 1]] : []),
-    ...(noCompare ? [] : [['compare', 1], ...(isCustom(s.compare) ? [['compare-dates', 4 - cols]] : [])]),
-    ...(menuLive || menuOff ? [['menu', cols - 1]] : []), ['filters', 1], ...(peopleOn ? [['people', 2]] : [])
+    ['period', 1], ...(isCustom(s.range) ? [['range-dates', 4 - cols]] : []), ['ratings', cols - 1],
+    ['compare', 1], ...(!noCompare && isCustom(s.compare) ? [['compare-dates', 4 - cols]] : []),
+    ['menu', cols - 1], ['filters', 1], ...(peopleOn ? [['people', 2]] : [])
   ] as [string, number][], cols);
   let span2 = $derived(barCells(2));
   let span3 = $derived(barCells(3));
@@ -665,23 +671,21 @@
   {#if isCustom(s.range)}
     <button class="button button-ghost" style={cell('range-dates')} aria-label="Period dates" onclick={() => openDates('range')}>Dates…</button>
   {/if}
-  {#if ratingsOn}
-    <div class="form-field group-field ratings-field" style={cell('ratings')}>
-      <span>Ratings</span>
-      <div class="tab-group ratings-switch" role="group" aria-label="Ratings">
-        {#each ['current', 'all'] as const as m (m)}
-          <button aria-pressed={s.ratings === m} aria-label={RATINGS_LABEL[m]} use:labelTip={{ title: RATINGS_LABEL[m], lines: [RATINGS_HELP[m]] }} aria-describedby="ratings-help-{m}"
-            onclick={() => choose({ ratings: m })}>{m === 'current' ? 'Calibrated' : 'All'}</button>
-        {/each}
-      </div>
+  <div class="form-field group-field ratings-field" style={cell('ratings')}>
+    <span>Ratings</span>
+    <div class="tab-group ratings-switch" role="group" aria-label="Ratings">
+      {#each ['current', 'all'] as const as m (m)}
+        <button aria-pressed={s.ratings === m} aria-label={RATINGS_LABEL[m]} aria-disabled={!ratingsOn} use:labelTip={ratingsOn ? { title: RATINGS_LABEL[m], lines: [RATINGS_HELP[m]] } : NO_RATINGS} aria-describedby="ratings-help-{m}"
+          onclick={() => ratingsOn && choose({ ratings: m })}>{m === 'current' ? 'Calibrated' : 'All'}</button>
+      {/each}
     </div>
-  {/if}
-  {#if !noCompare}
-  <label class="form-field group-field" style={cell('compare')}>
+  </div>
+  <label class="form-field group-field" class:off={noCompare} style={cell('compare')} use:labelTip={noCompare ? NO_COMPARE : undefined}>
     <span>Compare</span>
     <select
       class="ctl-select"
       aria-label="Compare"
+      disabled={noCompare}
       value={custom('compare') ? 'custom' : String(s.compare)}
       onchange={(e) => pickCompare(e.currentTarget.value)}
     >
@@ -694,14 +698,11 @@
       <optgroup label="Custom"><option value="custom">Custom range…</option></optgroup>
     </select>
   </label>
-  {#if isCustom(s.compare)}
+  {#if !noCompare && isCustom(s.compare)}
     <button class="button button-ghost" style={cell('compare-dates')} aria-label="Compare dates" onclick={() => openDates('compare')}>Dates…</button>
   {/if}
-  {/if}
   <!-- Ratings and Brews, one menu for the tabs where they change most of the page (ui-rules 26/30), in the modes where they apply. -->
-  {#if menuLive || menuOff}
-    <div style={cell('menu')}><RatingsSwitch off={menuOff} dial={s.dial} {choose} /></div>
-  {/if}
+  <div style={cell('menu')}><RatingsSwitch off={menuOff} dial={s.dial} {choose} /></div>
   <div class="form-field group-field filters-field" style={cell('filters')}>
     <span>{FILTERS_LABEL}</span>
     <button class="button button-secondary filters-button" type="button" aria-haspopup="dialog"
@@ -717,9 +718,10 @@
         {#each PEOPLE as m (m)}
           <button
             aria-pressed={s.people === m}
-            use:labelTip={{ title: m === 'person' ? 'Per person' : 'Household', lines: [PEOPLE_HELP[m]] }}
+            aria-disabled={!peopleApplies}
+            use:labelTip={peopleApplies ? { title: m === 'person' ? 'Per person' : 'Household', lines: [PEOPLE_HELP[m]] } : NO_PEOPLE}
             aria-describedby="people-help-{m}"
-            onclick={() => choose({ people: m })}>{m === 'person' ? 'Per person' : 'Household'}</button
+            onclick={() => peopleApplies && choose({ people: m })}>{m === 'person' ? 'Per person' : 'Household'}</button
           >
         {/each}
       </div>
@@ -1104,6 +1106,10 @@
   .tab-controls {
     flex: 1 1 100%;
     min-width: 0;
+  }
+  .form-field.off .ctl-select {
+    pointer-events: none; /* the field's tip gets the hover */
+    opacity: 0.5;
   }
   .people-switch button,
   .ratings-switch button {
