@@ -1,3 +1,10 @@
+## [3.11.1](https://github.com/eric-maydeck/bean-tracker/compare/v3.11.0...v3.11.1) (2026-12-14)
+
+
+### Bug Fixes
+
+* choosing a subscription in add and clone coffee fills the amount in grams ([#289](https://github.com/eric-maydeck/bean-tracker/issues/289)) ([e355ff3](https://github.com/eric-maydeck/bean-tracker/commit/e355ff3d1ba8573794a989c3cf2e9613e34b1b55))
+
 # [3.11.0](https://github.com/eric-maydeck/bean-tracker/compare/v3.10.0...v3.11.0) (2026-12-10)
 
 
