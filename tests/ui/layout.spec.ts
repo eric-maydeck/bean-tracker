@@ -1849,8 +1849,11 @@ export const STATES: State[] = [
         await checkLayout(page);
         const cost = modal.locator('#cost');
         const before = await cost.inputValue();
+        const amount = modal.locator('#amount_g');
+        await amount.fill('340');
         await sel.selectOption({ label: 'A Very Long Subscription Service Name That Keeps Going · Explorer Series: Two Rotating Single Origins Every Other Week · 2x250g' });
         await expect(cost).toHaveValue('22.25');
+        await expect(amount).toHaveValue('250'); // the plan's grams per bag (#289)
         await cost.fill('23');
         await sel.selectOption({ label: 'None' });
         await expect(cost).toHaveValue('23'); // edited after the fill: left alone
@@ -1861,6 +1864,7 @@ export const STATES: State[] = [
         await expect(cost).toHaveValue('22.25');
         await sel.selectOption({ label: 'None' });
         await expect(cost).toHaveValue('23'); // Sey -> Explorer -> None: back to the cost from before the first fill (23)
+        await expect(amount).toHaveValue('340'); // untouched since the fill: back to what was typed
         page.once('dialog', (d) => d.accept()); // typed in it: Cancel asks first
         await modal.getByRole('button', { name: 'Cancel' }).click();
         await expect(modal).toHaveCount(0);
