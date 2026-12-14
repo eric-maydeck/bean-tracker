@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { planBagCost, costAfterPlanChange, type CostMemo } from './planBagCost';
+import { planBagCost, costAfterPlanChange, amountAfterPlanChange, type CostMemo } from './planBagCost';
 
 describe('planBagCost', () => {
   it('divides the price by the bags, to cents', () => {
@@ -46,5 +46,21 @@ describe('costAfterPlanChange', () => {
     expect(costAfterPlanChange(null, '20', null).cost).toBeNull();
     const memo: CostMemo = { original: '20', lastFilled: '15' };
     expect(costAfterPlanChange(memo, '15', { price: 5, bag_count: 0 })).toEqual({ cost: null, memo });
+  });
+});
+
+describe('amountAfterPlanChange', () => {
+  it('fills the grams per bag, and None puts back what was typed', () => {
+    const r = amountAfterPlanChange(null, '340', { amount_per_bag_g: 250 });
+    expect(r.amount).toBe('250');
+    expect(amountAfterPlanChange(r.memo, '250', null).amount).toBe('340');
+  });
+  it('a plan without grams per bag leaves the box alone', () => {
+    expect(amountAfterPlanChange(null, '340', { amount_per_bag_g: null })).toEqual({ amount: null, memo: null });
+    expect(amountAfterPlanChange(null, '340', { amount_per_bag_g: 0 }).amount).toBeNull();
+  });
+  it('leaves an amount the user edited after the fill', () => {
+    const r = amountAfterPlanChange(null, '', { amount_per_bag_g: 250 });
+    expect(amountAfterPlanChange(r.memo, '240', null).amount).toBeNull();
   });
 });

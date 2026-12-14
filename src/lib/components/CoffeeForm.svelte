@@ -1,7 +1,7 @@
 <script lang="ts">
   import { page } from '$app/state';
   import { usd } from '#lib/money.ts';
-  import { costAfterPlanChange, type CostMemo, type SubscriptionOption } from '#lib/planBagCost.ts';
+  import { amountAfterPlanChange, costAfterPlanChange, type CostMemo, type SubscriptionOption } from '#lib/planBagCost.ts';
   import { onMount, tick } from 'svelte';
   import ImageSuggest from './ImageSuggest.svelte';
   import BeanBaseSearch, { CREDIT_URL } from './BeanBaseSearch.svelte';
@@ -215,13 +215,18 @@
   }
 
   // Only on a user change of the select, never on load: an existing bag's cost stays put.
-  // None puts back the cost from before the first plan fill (see costAfterPlanChange).
+  // A plan fills the cost (price / bags) and the amount (grams per bag); None puts back what each box held
+  // before the first plan fill (see costAfterPlanChange / amountAfterPlanChange).
   let costMemo: CostMemo | null = null;
-  function fillCostFromPlan(e: Event) {
+  let amountMemo: CostMemo | null = null;
+  function fillFromPlan(e: Event) {
     const plan = subscriptions?.find((p) => String(p.id) === (e.currentTarget as HTMLSelectElement).value) ?? null;
-    const r = costAfterPlanChange(costMemo, fieldValue('cost'), plan);
-    costMemo = r.memo;
-    if (r.cost != null) setField('cost', r.cost);
+    const c = costAfterPlanChange(costMemo, fieldValue('cost'), plan);
+    costMemo = c.memo;
+    if (c.cost != null) setField('cost', c.cost);
+    const a = amountAfterPlanChange(amountMemo, fieldValue('amount_g'), plan);
+    amountMemo = a.memo;
+    if (a.amount != null) setField('amount_g', a.amount);
   }
 
   // Choosing Blend fills a blank Origin with "Blend"; going back removes only that fill. A typed value always stays.
@@ -796,7 +801,7 @@
   {#if subscriptions}
     <div class="form-field field-subscription span-all">
       <label for="subscription_id">Subscription</label>
-      <select id="subscription_id" name="subscription_id" onchange={fillCostFromPlan}>
+      <select id="subscription_id" name="subscription_id" onchange={fillFromPlan}>
         <option value="">None</option>
         {#each subscriptions as sub (sub.id)}
           <option value={sub.id} selected={Number(coffee?.subscription_id) === sub.id}>{sub.label}</option>
