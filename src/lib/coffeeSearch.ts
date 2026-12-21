@@ -70,3 +70,9 @@ export function matchQuery(haystack: string, query: string): 'exact' | 'fuzzy' |
 
 export const matchesQuery = (haystack: string, query: string): boolean =>
 	matchQuery(haystack, query) !== null;
+
+export type SearchRow = SearchableCoffee & {
+	slug: string;
+	status: 'backlog' | 'open' | 'archive';
+	image: { src: string; fill: string } | null;
+};
