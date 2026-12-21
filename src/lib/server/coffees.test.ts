@@ -67,6 +67,11 @@ describe('createCoffee', () => {
     expect(getCoffeeById(db, id)?.slug).toBe(slug);
   });
 
+  it('saves a decimal amount as is', () => {
+    const { id } = createCoffee(db, { ...sampleInput(), amount_g: 62.5 });
+    expect(getCoffeeById(db, id)?.amount_g).toBe(62.5);
+  });
+
   it('creates a coffee directly as open or archive when status is passed', () => {
     const { id } = createCoffee(db, { ...sampleInput(), status: 'archive' });
     expect(getArchivedCoffees(db)).toHaveLength(1);

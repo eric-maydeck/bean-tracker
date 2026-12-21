@@ -156,7 +156,7 @@ export type PatchCoffee = {
   photo: string | null; // local file of the coffee's own image, or null
 };
 
-// Bean defaults from Bean Conqueror v8.7.0, src/classes/bean/bean.ts (Bean constructor).
+// Bean defaults from Bean Conqueror v8.8.2 (unchanged since v8.7.0), src/classes/bean/bean.ts (Bean constructor).
 // Enum values are the stored keys, as in an export ('FILTER', 'SINGLE_ORIGIN', 'BLEND').
 export const NEW_BEAN_TEMPLATE: Record<string, unknown> = {
   name: '', buyDate: '', roastingDate: '', note: '', roaster: '', config: {},
