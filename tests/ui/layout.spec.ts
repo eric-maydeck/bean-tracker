@@ -8054,6 +8054,7 @@ export const STATES: State[] = [
     name: 'insights-bar-consistent',
     path: () => u('/stats'),
     act: async (page) => {
+      test.slow(); // 15 tabs, each with checkLayout: over 30s on a slow runner
       const TABS = ['overview', 'leaderboards', 'habits', 'consumption', 'records', 'milestones', 'insights', 'onhand', 'spend', 'sweetspots', 'brewing', 'pours', 'water', 'gear', 'recaps'];
       const boxes = () => page.locator('.filter-bar').first().evaluate((bar) => {
         const b = bar.getBoundingClientRect();
@@ -10039,7 +10040,11 @@ export const STATES: State[] = [
       await expect(tile.locator('.caption-link')).toHaveAttribute('href', '#milestones-total-brews');
       await below(tile, 40);
     } },
-  { name: 'insights-milestones-firsts', path: () => u('/stats?tab=milestones&range=all&kinds=firsts') },
+  { name: 'insights-milestones-firsts', viewports: 'two', path: () => u('/stats?tab=milestones&range=all&kinds=firsts'),
+    act: async (page) => { // the brewer in a detail line links to its Gear card; titles carry no link (#188)
+      await expect(page.locator('.feed small a[data-gear-link]').first()).toHaveAttribute('href', /\/gear\?card=[a-z]+-/);
+      await expect(page.locator('.ev-title a')).toHaveCount(0);
+    } },
   { name: 'insights-milestones-compare', path: () => u('/stats?tab=milestones&range=1w&compare=1') },
   { name: 'insights-sweetspots', path: () => u('/stats?tab=sweetspots'),
     act: async (page) => {

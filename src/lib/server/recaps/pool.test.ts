@@ -78,6 +78,7 @@ const shelf = (() => {
     Object.assign(bg, { producer: 'Yoiner' });
     brews.forEach((b) => b.coffeeId === bg.id && Object.assign(b, { producer: 'Yoiner' }));
   }
+  brews.forEach((b, i) => Object.assign(b, { dripper: ['V60', 'Kalita', 'Origami'][i % 3] })); // so the trophies' drippers are on brews (top-dripper reads the brews' group)
   return { brews, bags };
 })();
 const RECIPES = [{ id: 1, name: 'Standard' }, { id: 2, name: 'Shoebox QC' }];
@@ -456,6 +457,15 @@ describe('consistent, dial-in, weekend, top-dripper', () => {
     expect((s.viz as any).rows).toHaveLength(3);
     expect(fact('top-dripper').run(full({ trophies: trophies.slice(0, 1) as any }))).toBeNull();
     expect(fact('top-dripper').run(full({ trophies: [...trophies, ...trophies, ...trophies, ...trophies].map((t, i) => ({ ...t, name: `D${i}`, brews: 100 })) as any }))).toBeNull();
+  });
+  it('top-dripper: the top group decides; a mixed year names the go-to machine', () => {
+    const shots = (m: string, n: number) => Array.from({ length: n }, (_, i) => brew({ at: `2026-03-01T08:${String(i % 60).padStart(2, '0')}`, brewerType: 'espresso', group: 'espresso', dripper: m }));
+    const pours = (d: string, n: number) => Array.from({ length: n }, (_, i) => brew({ at: `2026-04-01T08:${String(i % 60).padStart(2, '0')}`, dripper: d }));
+    const bs = [...shots('Linea', 200), ...shots('Bianca', 100), ...pours('V60', 40), ...pours('Kalita', 30), ...pours('Origami', 30)];
+    const t = (name: string, brews: number) => ({ kind: 'dripper', name, brews, rating: 8, sample: { small: false } });
+    const ts = [t('Linea', 200), t('Bianca', 100), t('V60', 40), t('Kalita', 30), t('Origami', 30)];
+    const s = fact('top-dripper').run(ctx(bs, { trophies: ts } as any))!;
+    expect(s).toMatchObject({ lead: 'Your go-to machine was', big: 'Linea', context: '50% of brews, out of 2 machines. It averaged 8.00.' });
   });
   it('pool has 22 facts with unique ids', () => {
     expect(POOL).toHaveLength(22);

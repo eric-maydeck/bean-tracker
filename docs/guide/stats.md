@@ -27,7 +27,7 @@ Long names on a chart end in "…"; hover or tap a bar to see the full name.
 ## Highlights
 
 - [Records](/stats?tab=records): your best brews.
-- [Milestones](/stats?tab=milestones): counts worth celebrating.
+- [Milestones](/stats?tab=milestones): counts worth celebrating. Each names the coffee and brewer behind it; click either to open its page.
 - [Insights](/stats?tab=insights): patterns found in your data.
 
 ## Lab
