@@ -494,7 +494,7 @@ async function expectBagOnOwnLine(page: Page) {
 // Each .form-grid cell's first input/select (a cell's top = its grid row) must
 // The total empty space inside each summary tile (its inner height minus its label, content, bar and note, and the fixed margins between them).
 // Favorites (two groups) is usually the tallest, so Glance and Freshness stretch to it (up to 60px; measured 49 and 57) and Bag (up to 120px beside a two-group Favorites tile, centered) and Favorites may hold up to one bar and
-// a note line of slack when they have neither (measured on the seeded coffees: Bag 24-65px, Favorites tbd, Glance up to 17, Freshness up to 1).
+// a note line of slack when they have neither (measured on the seeded coffees: Glance 49, Freshness 57 and Bag up to 110px beside a two-group Favorites tile).
 async function expectTileSlack(page: Page) {
   const slack = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll<HTMLElement>('.tile')].map((t) => {
     const cs = getComputedStyle(t), kids = [...t.children] as HTMLElement[], px = (e: Element, k: 'marginTop' | 'marginBottom') => parseFloat(getComputedStyle(e)[k]);

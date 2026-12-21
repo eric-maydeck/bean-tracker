@@ -580,7 +580,7 @@
     </section>
 
     <div class="pair" class:solo={!data.like && !data.noLike}>
-        <section class="info-card" data-section="timeline">
+      <section class="info-card" data-section="timeline">
         <HeadingAnchor id="timing">Timeline</HeadingAnchor>
         <div class="stat-grid">
           {@render field('Roasted', data.coffee.roast_date ? formatDate(data.coffee.roast_date) : '—')}
@@ -1093,8 +1093,6 @@
   }
   .glance :global(.icon) {
     grid-row: span 2;
-  }
-  .glance :global(.icon) {
     width: 1.1rem;
     height: 1.1rem;
     color: var(--color-accent);

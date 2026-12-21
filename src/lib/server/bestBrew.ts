@@ -10,7 +10,7 @@ export const pickBest = (brews: readonly BrewFact[]): BrewFact | null =>
   brews.reduce<BrewFact | null>((m, b) => (b.rating! > 0 && (!m || b.rating! > m.rating! || (b.rating === m.rating && b.localTime > m.localTime)) ? b : m), null);
 
 export function bestBrew(db: DatabaseSync, coffeeId: number, name: string, noCost: boolean, day: (iso: string) => string): BestBrew | null {
-  const { brews, bags } = loadFacts(db, noCost);
+  const { brews, bags } = loadFacts(db, noCost, coffeeId);
   const best = pickBest(brews.filter((b) => b.coffeeId === coffeeId));
   if (!best) return null;
   const x = recentExtra(db, [best.id], [coffeeId]);

@@ -41,6 +41,7 @@ export const load: PageServerLoad = ({ params, url, setHeaders, locals }) => {
   const likeView = parseLikeView(url.searchParams);
   const r = coffeeLike(db, coffee.id, likeView);
   const like = r && 'like' in r ? r.like : null;
+  const linked = getLinkedBean(db, coffee.id);
   const roastLevels = getRoastLevels(db);
   const hideCosts = hiddenCosts(db).backlog;
   const computed = withComputedFields(coffee, localTodayDate());
@@ -60,9 +61,9 @@ export const load: PageServerLoad = ({ params, url, setHeaders, locals }) => {
     origins: getDistinctFieldValues(db, 'origin'),
     processingMethods: getDistinctFieldValues(db, 'processing'),
     roasterImages: getRoasterImages(db),
-    beanConqueror: getLinkedBean(db, coffee.id),
+    beanConqueror: linked,
     favoriteGrind: favoriteGrind(db, coffee.id),
-    bestBrew: bestBrew(db, coffee.id, coffee.coffee_name, hideCosts && !locals.canEdit, (d) => formatDay(d, locals.canEdit ? getDateFormat(db) : DEFAULT_DATE_FORMAT)),
+    bestBrew: !linked?.brewCount ? null : bestBrew(db, coffee.id, coffee.coffee_name, hideCosts && !locals.canEdit, (d) => formatDay(d, locals.canEdit ? getDateFormat(db) : DEFAULT_DATE_FORMAT)),
     like: like && { ...like, place: `${ordinal(like.rank)} of ${like.of}` },
     noLike: r && !('like' in r) ? r : null,
     likeView,

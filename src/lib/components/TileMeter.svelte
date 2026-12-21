@@ -38,9 +38,6 @@
   i[data-tone='green'] { --seg: var(--color-urgency-low); }
   i[data-tone='yellow'] { --seg: var(--color-urgency-mid); }
   i[data-tone='red'] { --seg: var(--color-urgency-high); }
-  .disabled i {
-    opacity: 0.55;
-  }
   .marker {
     position: absolute;
     top: -4px;
