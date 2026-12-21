@@ -1,4 +1,4 @@
-import { backdrop } from './imageBackdrop';
+import { backdrop } from './imageBackdrop.ts';
 
 // Client-safe. A coffee's image: its own, else its roaster's default (a live
 // fallback), as our local copy
