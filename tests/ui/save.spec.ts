@@ -70,7 +70,7 @@ test('cards: Save in the edit overlay writes A; Cancel on B writes nothing', { t
 test('coffee page: a status icon applies at once, stays on the page, and Undo restores it', { tag: '@coffees' }, async ({ page }) => {
   const { slug, status } = read(`SELECT slug, status FROM coffees WHERE coffee_name = ?`, A)() as { slug: string; status: string };
   await gotoReady(page, u(`/coffees/${slug}`));
-  const icons = page.locator('.detail-status .button-icon');
+  const icons = page.locator('.detail-status button'); // Open, Freeze, Archive (labeled) and Delete
   // Slots never move: same four boxes before and after, whatever the action did (a toggle swaps in place, a disabled one stays).
   const boxes = () => icons.evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }));
   const before = await boxes();
@@ -224,11 +224,11 @@ test.describe('coffee added popup', { tag: '@coffees' }, () => {
     await expect(toast).toHaveCount(0);
   });
 
-  test('+ Add Coffee on a coffee page stays there; Open goes to the new coffee', async ({ page }) => {
+  test('Add coffee on a coffee page stays there; Open goes to the new coffee', async ({ page }) => {
     const { slug: here } = read(`SELECT slug FROM coffees WHERE coffee_name = ?`, A)() as { slug: string };
     await page.clock.install();
     await gotoReady(page, u(`/coffees/${here}`));
-    await page.getByRole('button', { name: '+ Add Coffee' }).click();
+    await page.getByRole('button', { name: 'Add coffee', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Add Coffee' })).toBeVisible();
     const toast = await add(page);
     await expect(page.locator('.modal')).toHaveCount(0);

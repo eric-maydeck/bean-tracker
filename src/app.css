@@ -1460,105 +1460,6 @@ table.data-table.coffees-list td.row-form-cell {
   }
 }
 
-/* Coffee detail page: Back/Import/Clone/Edit/Share as a flex-wrap row
-   spaced by gap (button margins zeroed), and its stacked blocks (this row,
-   the BQ share panel, the article) all var(--space-4)
-   apart. Desktop puts Back on the left and pushes the rest right, Share
-   last (its DOM position, so tab order matches). */
-.detail-actions {
-  container-type: inline-size;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin-bottom: var(--space-4);
-}
-
-.detail-actions .button {
-  margin: 0;
-}
-
-/* Above phone width the row is Back, the status buttons, then the right-hand buttons as one group that takes the rest of
-   the line. Where they don't all fit (641-1001px) the group wraps inside itself, right-aligned, so Back and the status
-   buttons keep the top left and the others the top right. Phones dissolve the group (display: contents) into the grid below. */
-@media (min-width: 641px) {
-  .detail-actions {
-    flex-wrap: nowrap;
-    align-items: flex-start;
-  }
-  .detail-actions > :not(.detail-right) {
-    flex: none;
-  }
-  .detail-actions > .detail-right {
-    flex: 1 1 0;
-    min-width: 0;
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: var(--space-2);
-  }
-}
-@media (max-width: 640px) {
-  .detail-actions > .detail-right {
-    display: contents;
-  }
-}
-
-.detail-actions ~ .chart-panel {
-  margin-bottom: var(--space-4);
-}
-
-/* The status icons (admin): four equal-width buttons after Back, on the left; the rest of the row stays right-aligned.
-   Icon-sized (44px, a 4px gap) so the whole row still fits one line at phone landscape (1003px: 971px of row vs 969px needed);
-   from a 1093px row, where it fits with Clone-width buttons, 4.5rem. The row's own width decides (a container query), not the
-   window's: the sidebar takes 64 or 248px of it. */
-.detail-status .action-stack {
-  display: grid;
-  grid-template-columns: repeat(4, 44px);
-  gap: 0.25rem;
-}
-@container (min-width: 1093px) {
-  .detail-status .action-stack {
-    grid-template-columns: repeat(4, 4.5rem);
-    gap: var(--space-2);
-  }
-}
-.detail-status .action-row {
-  display: contents;
-}
-.detail-status .button.button-icon {
-  min-width: 0;
-  min-height: 44px;
-  margin: 0;
-}
-
-@media (max-width: 640px) {
-  /* Labels stay on one line and the row wraps instead when they don't fit
-     side by side. */
-  .detail-actions .button {
-    flex: 1 1 auto;
-    white-space: nowrap;
-  }
-  .detail-actions .button {
-    text-align: center;
-  }
-  /* The status buttons: their own full-width row of four equal buttons, last (under Brew now / Add / Clone / Edit). */
-  .detail-actions > .detail-status {
-    order: 1;
-    flex: 1 1 100%;
-  }
-  .detail-status .action-stack {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: var(--space-2);
-  }
-}
-
-/* Phones: Import on its own line, then + Add Coffee | Clone | Edit, flex-wrap so each line's buttons share it. */
-@media (max-width: 640px) {
-  .detail-actions .detail-import {
-    flex-basis: 100%;
-  }
-}
-
 /* The page's top row: Back, the coffee search (~340px on desktop, the rest of the line on a phone), Share at the far right. */
 .detail-top {
   display: flex;
@@ -1612,25 +1513,6 @@ table.data-table.coffees-list td.row-form-cell {
 
 .detail-media {
   min-width: 0;
-}
-
-/* Under the image, left edge aligned with it; a long host wraps rather than widening the column. */
-.image-credit {
-  margin: var(--space-2) 0 0;
-  overflow-wrap: anywhere;
-}
-
-.detail-media-placeholder {
-  width: 100%;
-  aspect-ratio: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 3.5rem;
-  border-radius: var(--radius);
-  border: 1px solid var(--color-border);
-  background: var(--color-surface);
-  box-shadow: var(--shadow);
 }
 
 .detail-header {

@@ -6,13 +6,15 @@
   import { labelTip } from '#lib/components/labelTip.ts';
   import type { CoffeeRow } from '#lib/types.ts';
 
-  let { coffee, pressed, disabled = false, stable = false, onaction, children }: {
+  let { coffee, pressed, disabled = false, stable = false, labels = false, onaction, children }: {
     coffee: CoffeeRow;
     pressed?: string;
     disabled?: boolean;
     // The coffee page and edit overlay: always the same four slots (Delete, Open, Freeze, Archive), a toggle swaps in place and an
     // action that does not apply is disabled, so no press adds, removes or moves a button. The list rows stay compact.
     stable?: boolean;
+    // The coffee page toolbar: each action shows its label beside the icon, and Delete follows the row (the page puts it at the toolbar's far end).
+    labels?: boolean;
     onaction: (action: string) => void;
     children?: Snippet; // leads the first row (the row's Edit/Cancel toggle)
   } = $props();
@@ -23,20 +25,20 @@
 </script>
 
 {#snippet act(action: string, label: string, icon: IconName, cls = 'button-secondary', why = '')}
-  <button class="button {cls} button-icon" type="button" aria-pressed={pressed === action} disabled={disabled || !!why}
-    onclick={() => onaction(action)} use:labelTip={why ? `${label} (${why})` : label} aria-label={label}><Icon name={icon} /></button>
+  <button class="button {cls}" class:button-icon={!labels} type="button" aria-pressed={pressed === action} disabled={disabled || !!why}
+    onclick={() => onaction(action)} use:labelTip={why ? `${label} (${why})` : label} aria-label={label}><Icon name={icon} />{#if labels}<span>{label}</span>{/if}</button>
 {/snippet}
 
 {#snippet del()}
   <button class="button button-danger button-icon" type="button" aria-pressed={pressed === 'delete'} {disabled}
-    onclick={ask} use:labelTip={'Delete'} aria-label="Delete"><Icon name="delete" /></button>
+    onclick={ask} use:labelTip={'Delete'} aria-label="Delete"><Icon name="delete" />{#if labels}<span class="del-label">Delete</span>{/if}</button>
 {/snippet}
 
 {#if stable}
   {@const backlog = coffee.status === 'backlog'}
-  <div class="action-stack">
+  <div class="action-stack" class:labeled={labels}>
     <div class="action-row">
-      {@render del()}
+      {#if !labels}{@render del()}{/if}
       {#if coffee.status === 'open'}
         {@render act('unopen', 'Unopen', 'unopen')}
       {:else}
@@ -53,6 +55,7 @@
         {@render act('archive', 'Archive', 'archive')}
       {/if}
     </div>
+    {#if labels}{@render del()}{/if}
   </div>
 {:else}
 <!-- Two fixed rows so the Actions column never wraps to a third row and squeezes the table. -->

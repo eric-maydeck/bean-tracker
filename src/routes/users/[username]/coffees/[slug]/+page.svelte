@@ -37,6 +37,7 @@
   import ShareButton from '#lib/components/ShareButton.svelte';
   import CoffeeSearch from '#lib/components/CoffeeSearch.svelte';
   import Icon from '#lib/components/Icon.svelte';
+  import { restState } from '#lib/restState.ts';
   import AddedToast from '#lib/components/AddedToast.svelte';
   import type { CoffeeRow } from '#lib/types.ts';
   import { formatBag } from '#lib/grams.ts';
@@ -154,6 +155,13 @@
     setTimeout(() => writeUrlParams(q), 0); // after afterNavigate returns: a shallow goto isn't allowed inside it
   });
   let detailImage = $derived(coffeeImage(data.coffee, `${data.coffee.coffee_name} label`));
+  const notes = $derived((data.coffee.tasting_notes ?? '').split(',').map((n) => n.trim()).filter(Boolean));
+  const rested = $derived(restState(data.coffee, localDate(new Date().toISOString())));
+  // The Rested bar: days since roast against the max rest, capped at full.
+  const restPct = $derived(data.coffee.days_since_roast != null && data.coffee.rest_days_high ? Math.min(100, Math.round((data.coffee.days_since_roast / data.coffee.rest_days_high) * 100)) : null);
+  const hasRest = $derived(data.coffee.rest_days_low != null || data.coffee.rest_days_high != null);
+  // A long value takes two columns of its card's grid (so it is never squeezed to a few letters).
+  const wide = (v: string | null | undefined) => (v?.length ?? 0) > 22;
 
   // Plain `$state(new Map())` does NOT give reactive Map operations in
   // Svelte 5 — $state only deep-proxies plain objects/arrays, not built-in
@@ -358,30 +366,6 @@
   <ShareButton icon />
 </div>
 
-<div class="detail-actions">
-  {#if data.canEdit}
-    <div class="detail-status"><CoffeeStatusActions stable coffee={data.coffee} onaction={quickAction} /></div>
-  {/if}
-  <div class="detail-right">
-    <button class="button button-secondary detail-import" type="button" onclick={shareToBeanConqueror}>
-      Import into Bean Conqueror
-    </button>
-    <a class="button button-secondary detail-brew" href="{home}/coffees/{data.coffee.slug}/brew">Brew now</a>
-    {#if showCopyButton(page.data)}
-      <CopyDialog class="button button-secondary detail-copy" label="Copy to my account" done="Copied to your backlog" body={() => ({ kind: 'coffee', from: page.params.username, slug: data.coffee.slug })} />
-    {/if}
-    {#if data.canEdit}
-      <button class="button button-secondary detail-add" type="button" onclick={() => openModal({}, true)}>+ Add Coffee</button>
-      <button class="button button-secondary detail-clone" type="button" onclick={() => openModal(clonePrefill(formCoffee))}>
-        Clone
-      </button>
-    {/if}
-    {#if data.canEdit}
-      <button class="button button-secondary detail-edit" type="button" onclick={() => (editMode = true)}>Edit</button>
-    {/if}
-  </div>
-</div>
-
 <svelte:window onkeydown={(e) => shareUrl && e.key === 'Escape' && !e.defaultPrevented && closeBqImport()} />
 {#if shareUrl && shareQrDataUrl}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (Escape is handled on the window) -->
@@ -389,7 +373,7 @@
     <div class="modal bq-import" role="dialog" aria-modal="true" aria-labelledby="bq-import-title" tabindex="-1" bind:this={bqDlg}
 >
       <div class="modal-head">
-        <h2 id="bq-import-title">Import into Bean Conqueror</h2>
+        <h2 id="bq-import-title">Import into BQ</h2>
         <button type="button" class="button button-ghost button-icon" aria-label="Close" onclick={closeBqImport}><Icon name="x" /></button>
       </div>
       <div class="share-panel">
@@ -410,222 +394,189 @@
   </div>
 {/if}
 
-  <article class="detail">
-    <div class="detail-media">
+  <article class="coffee-page">
+    <section class="banner" class:no-photo={!detailImage} style:background-color={detailImage?.fill}>
       {#if detailImage}
-        <img src={detailImage.src} alt={detailImage.alt} style:background-color={detailImage.fill} />
-      {:else}
-        <div class="detail-media-placeholder" aria-hidden="true">☕</div>
+        <img class="banner-photo" src={detailImage.src} alt={detailImage.alt} style:background-color={detailImage.fill} />
       {/if}
-      {#if data.credit}
-        <p class="text-muted image-credit">
-          Image: <LeavingLink go="{home}/coffees/{data.coffee.slug}/go?to=credit" which="credit" leave={data.leaving.credit}>{data.credit.label}</LeavingLink>
+      <div class="banner-text">
+        <p class="banner-roaster">
+          {data.coffee.roaster}
+          {#if data.coffee.product_url}
+            · <LeavingLink go="{home}/coffees/{data.coffee.slug}/go?to=product" which="product" leave={data.leaving.product}>Product page ↗</LeavingLink>
+          {/if}
         </p>
+        <h1>
+          <CoffeeName name={data.coffee.coffee_name} />
+          {#if data.coffee.status === 'archive'}
+            <span class="badge badge-fresh">Archive</span>
+          {:else if data.coffee.status === 'open'}
+            <span class="badge badge-warm">Open</span>
+          {:else}
+            <span class="badge badge-neutral">Backlog</span>
+          {/if}
+          {#if data.coffee.decaf}
+            <span class="badge badge-decaf">Decaf</span>
+          {/if}
+          {#if isFrozen(data.coffee)}
+            <span class="badge badge-frozen">Frozen</span>
+          {/if}
+        </h1>
+        {#if notes.length}
+          <ul class="notes" aria-label="Tasting notes">
+            {#each notes as n, i (i)}<li>{n}</li>{/each}
+          </ul>
+        {/if}
+      </div>
+    </section>
+
+    <div class="page-actions">
+      <a class="button tb-brew detail-brew" href="{home}/coffees/{data.coffee.slug}/brew"><Icon name="coffee" />Brew now</a>
+      {#if data.canEdit}
+        <div class="detail-status"><CoffeeStatusActions stable labels coffee={data.coffee} onaction={quickAction} /></div>
+        <div class="tb-group tb-edit">
+          <button class="button button-secondary detail-edit" type="button" onclick={() => (editMode = true)}><Icon name="edit" />Edit</button>
+          <button class="button button-secondary detail-clone" type="button" onclick={() => openModal(clonePrefill(formCoffee))}><Icon name="clone" />Clone</button>
+          <button class="button button-secondary detail-add" type="button" onclick={() => openModal({}, true)}><Icon name="plus" />Add coffee</button>
+        </div>
       {/if}
+      <div class="tb-group tb-import">
+        <button class="button button-secondary detail-import" type="button" onclick={shareToBeanConqueror}>Import into BQ</button>
+        {#if showCopyButton(page.data)}
+          <CopyDialog class="button button-secondary detail-copy" label="Copy to my account" done="Copied to your backlog" body={() => ({ kind: 'coffee', from: page.params.username, slug: data.coffee.slug })} />
+        {/if}
+      </div>
     </div>
 
-    <div class="detail-body">
-      <div class="detail-header">
-        <div>
-          <h1>
-            <CoffeeName name={data.coffee.coffee_name} />
-            {#if data.coffee.status === 'archive'}
-              <span class="badge badge-fresh">Archive</span>
-            {:else if data.coffee.status === 'open'}
-              <span class="badge badge-warm">Open</span>
-            {:else}
-              <span class="badge badge-neutral">Backlog</span>
-            {/if}
-            {#if data.coffee.decaf}
-              <span class="badge badge-decaf">Decaf</span>
-            {/if}
-            {#if isFrozen(data.coffee)}
-              <span class="badge badge-frozen">Frozen</span>
-            {/if}
-          </h1>
-          <p class="detail-roaster">{data.coffee.roaster}</p>
-          {#if data.coffee.product_url}
-            <p class="text-muted">
-              <LeavingLink go="{home}/coffees/{data.coffee.slug}/go?to=product" which="product" leave={data.leaving.product}>Product page ↗</LeavingLink>
-            </p>
-          {/if}
-          <p class="text-muted">
-            <small>Added {formatDate(data.coffee.created_at)} · Updated <Stamp iso={data.coffee.updated_at} minute /></small>
-          </p>
-          {#if data.beanConqueror}
-            <div class="bc-link-line text-muted">
-              <span>
-                {'Bean Conqueror: '}<CoffeeName name={data.beanConqueror.name} />{` · ${data.beanConqueror.brewCount} ${data.beanConqueror.brewCount === 1 ? 'brew' : 'brews'}`}
-              </span>
-              {#if data.canEdit}
-                <form method="POST" action="?/unlinkBeanConqueror" use:enhance={unlinking}>
-                  <button class="button button-ghost" type="submit">Unlink</button>
-                </form>
-              {/if}
-            </div>
-            {#if form && 'unlinkError' in form}
-              <p class="badge badge-urgent">{form.unlinkError}</p>
-            {/if}
-          {/if}
+    <!-- A detail field, hidden when blank. -->
+    {#snippet detail(name: CoffeeOriginField)}
+      {#if data.coffee[name]}
+        <div class="stat" class:wide={wide(data.coffee[name])}>
+          <span class="stat-label">{COFFEE_ORIGIN_LABELS[name]}</span>
+          <span class="stat-value">{data.coffee[name]}</span>
         </div>
+      {/if}
+    {/snippet}
+    {#snippet field(label: string, value: string, wideValue = false)}
+      <div class="stat" class:wide={wideValue || wide(value)}>
+        <span class="stat-label">{label}</span>
+        <span class="stat-value">{value}</span>
       </div>
+    {/snippet}
 
-      <!-- A detail row, hidden when blank (Origin and Processing, with a dash, are written out below). -->
-      {#snippet detail(name: CoffeeOriginField)}
-        {#if data.coffee[name]}
-          <div class="stat">
-            <span class="stat-label">{COFFEE_ORIGIN_LABELS[name]}</span>
-            <span class="stat-value">{data.coffee[name]}</span>
-          </div>
+    <div class="tiles" class:three={!data.like && !data.noLike}>
+      <div class="tile" data-tile="rested">
+        <span class="stat-label">Rested</span>
+        <span class="tile-big">{data.coffee.days_since_roast != null ? `${data.coffee.days_since_roast}d` : '—'}</span>
+        <span class="tile-side">
+          {#if rested}<b>{rested}</b>{/if}
+          {#if hasRest}<span>rest {data.coffee.rest_days_low ?? '—'}–{data.coffee.rest_days_high ?? '—'}d</span>{/if}
+        </span>
+        {#if restPct != null && hasRest}<div class="rest-bar" aria-hidden="true"><i style:width="{restPct}%"></i></div>{/if}
+      </div>
+      <div class="tile" data-tile="bag">
+        <span class="stat-label">Bag</span>
+        <span class="tile-big tile-bag">{data.coffee.amount_g != null ? formatBag(data.coffee.amount_g, data.coffee.grams_left) : '—'}</span>
+        {#if !data.hideCosts && (data.coffee.cost != null || data.coffee.cost_per_gram != null)}
+          <span class="tile-side">
+            {#if data.coffee.cost != null}<b><Usd n={data.coffee.cost} /></b>{/if}
+            {#if data.coffee.cost_per_gram != null}<span><Usd n={data.coffee.cost_per_gram} />/g</span>{/if}
+          </span>
         {/if}
-      {/snippet}
-
-      <section class="detail-section first-section" data-section="origin">
-        <HeadingAnchor id="origin-details">Origin</HeadingAnchor>
-        <div class="stat-grid">
-          <div class="stat">
-            <span class="stat-label">Type</span>
-            <span class="stat-value">{data.coffee.blend ? 'Blend' : 'Single origin'}</span>
-          </div>
-          <div class="stat">
-            <span class="stat-label">Origin</span>
-            <span class="stat-value">{data.coffee.origin ? originWithFlag(data.coffee.origin) : '—'}</span>
-          </div>
-          {#each ['region', 'producer', 'farm', 'variety'] as const as name (name)}
-            {@render detail(name)}
-          {/each}
-          <div class="stat">
-            <span class="stat-label">Processing</span>
-            <span class="stat-value">{data.coffee.processing ?? '—'}</span>
-          </div>
-          {#each ['elevation', 'harvest_time', 'certification', 'tasting_notes'] as const as name (name)}
-            {@render detail(name)}
-          {/each}
-        </div>
-        {#if data.coffee.bean_base_id}
-          <p class="text-muted"><small>From <a href="https://www.loffeelabs.com" target="_blank" rel="noopener noreferrer">Loffee Labs Bean Base</a></small></p>
+      </div>
+      <div class="tile" data-tile="urgency">
+        <span class="stat-label">Urgency</span>
+        <span class="tile-big" style={urgencyColorStyle(data.coffee.urgency_rating)}>{data.coffee.urgency_rating === 'Done' ? 'Done' : Math.round(Number(data.coffee.urgency_rating))}</span>
+        {#if data.coffee.drink_before}
+          <span class="tile-side"><span>drink before</span><b>{formatDate(data.coffee.drink_before)}</b></span>
         {/if}
-      </section>
-
-      <section class="detail-section" data-section="bag">
-        <HeadingAnchor id="bag">Bag</HeadingAnchor>
-        <div class="stat-grid">
-          <div class="stat">
-            <span class="stat-label">Roast level</span>
-            <span class="stat-value">{data.coffee.roast_level ?? '—'}</span>
-          </div>
-          <div class="stat">
-            <span class="stat-label">Amount</span>
-            <span class="stat-value">{data.coffee.amount_g != null ? formatBag(data.coffee.amount_g, data.coffee.grams_left) : '—'}</span>
-          </div>
-          {#if !data.hideCosts}
-          <div class="stat">
-            <span class="stat-label">Cost</span>
-            <span class="stat-value">{#if data.coffee.cost != null}<Usd n={data.coffee.cost} />{:else}—{/if}</span>
-          </div>
-          <div class="stat">
-            <span class="stat-label">Cost/gram</span>
-            <span class="stat-value">
-              {#if data.coffee.cost_per_gram != null}<Usd n={data.coffee.cost_per_gram} />{:else}—{/if}
-            </span>
-          </div>
-          {/if}
-          <div class="stat">
-            <span class="stat-label">Subscription</span>
-            <span class="stat-value">{#if data.subscription}<a href="{home}/subscriptions">{data.subscription}</a>{:else}—{/if}</span>
-          </div>
-          <div class="stat">
-            <span class="stat-label">Urgency</span>
-            <span class="stat-value" style={urgencyColorStyle(data.coffee.urgency_rating)}>
-              {data.coffee.urgency_rating === 'Done' ? 'Done' : Math.round(Number(data.coffee.urgency_rating))}
-            </span>
-          </div>
-        </div>
-      </section>
-
-      <section class="detail-section timing" data-section="timing">
-        <HeadingAnchor id="timing">Timing</HeadingAnchor>
-        <div class="stat-grid timing-grid" class:has-fave={data.favoriteGrind.length}
-          class:has-extra={data.coffee.frozen_start_date || data.coffee.frozen_end_date || data.coffee.opened_date || (data.coffee.status === 'archive' && data.coffee.moved_date)}>
-          <div class="stat">
-            <span class="stat-label">Roast date</span>
-            <span class="stat-value">{formatDate(data.coffee.roast_date ?? '—')}</span>
-          </div>
-          <div class="stat">
-            <span class="stat-label">Days since roast</span>
-            <span class="stat-value">
-              {data.coffee.days_since_roast != null ? `${data.coffee.days_since_roast}d` : '—'}
-            </span>
-          </div>
-          <div class="stat">
-            <span class="stat-label">Drink after</span>
-            <span class="stat-value">{formatDate(data.coffee.drink_after ?? '—')}</span>
-          </div>
-          <div class="stat">
-            <span class="stat-label">Recommended rest</span>
-            <span class="stat-value">
-              {data.coffee.rest_days_low ?? '—'}–{data.coffee.rest_days_high ?? '—'} days
-            </span>
-          </div>
-          <div class="stat">
-            <span class="stat-label">Drink before</span>
-            <span class="stat-value">{formatDate(data.coffee.drink_before ?? '—')}</span>
-          </div>
-          {#if data.coffee.frozen_start_date}
-            <div class="stat">
-              <span class="stat-label">Frozen start</span>
-              <span class="stat-value">{formatDate(data.coffee.frozen_start_date)}</span>
-            </div>
-          {/if}
-          {#if data.coffee.frozen_end_date}
-            <div class="stat">
-              <span class="stat-label">Frozen end</span>
-              <span class="stat-value">{formatDate(data.coffee.frozen_end_date)}</span>
-            </div>
-          {/if}
-          {#if data.coffee.opened_date}
-            <div class="stat">
-              <span class="stat-label">Opened</span>
-              <span class="stat-value">{formatDate(localDate(data.coffee.opened_date))}</span>
-            </div>
-          {/if}
-          {#if data.coffee.status === 'archive' && data.coffee.moved_date}
-            <div class="stat">
-              <span class="stat-label">Archived on</span>
-              <span class="stat-value">{formatDate(localDate(data.coffee.moved_date))}</span>
-            </div>
-          {/if}
-          {#if data.favoriteGrind.length}<FavoriteGrind items={data.favoriteGrind} />{/if}
-        </div>
-      </section>
+      </div>
       {#if data.like}
         {@const l = data.like}
-        <section class="detail-section" data-section="like">
-          <HeadingAnchor id="vs-like-coffees">Vs like coffees</HeadingAnchor>
-          <p class="text-muted">Compared with {data.coffee.decaf ? '' : 'caffeinated '}{l.label}: all time, <span class="setting-name">{lower(DIAL_LABEL[v.dial ?? 'dialed'])}</span>, <span class="setting-name">{lower(RATINGS_LABEL[v.ratings ?? 'current'])}</span>.{#if explicit}{' '}<a href="{home}/coffees/{data.coffee.slug}" data-sveltekit-reset="false">Back to defaults</a>{/if}</p>
-          <div class="stat-grid">
-            <div class="stat">
-              <span class="stat-label">Score</span>
-              <span class="stat-value">{l.score.toFixed(1)}{#if l.sample.small}{' '}<SampleNote s={l.sample} />{/if}</span>
-            </div>
-            <div class="stat"><span class="stat-label">Like coffees</span><span class="stat-value">{l.groupMean.toFixed(1)}</span></div>
-            <div class="stat"><span class="stat-label">Gap</span><span class="stat-value {deltaInk(l.gap)}">{likeGap(l.gap)}</span></div>
-            <div class="stat"><span class="stat-label">Rank</span><span class="stat-value">{l.place}</span></div>
-          </div>
-        </section>
+        <div class="tile" data-tile="like" data-section="like">
+          <HeadingAnchor id="vs-like-coffees" level={3} class="stat-label tile-label">Vs like coffees</HeadingAnchor>
+          <span class="tile-big">{l.score.toFixed(1)}{#if l.sample.small}{' '}<SampleNote s={l.sample} />{/if}</span>
+          <span class="tile-side"><span><b class={deltaInk(l.gap)}>{likeGap(l.gap)}</b> vs {l.groupMean.toFixed(1)}</span><span>{l.place}</span></span>
+        </div>
       {:else if data.noLike}
-        {@const n = data.noLike}
-        <!-- Why there's no panel (gate P4): one line, its counts in the tip, and a link to the nearest view that has one. -->
-        <section class="detail-section" data-section="like">
-          <HeadingAnchor id="vs-like-coffees">Vs like coffees</HeadingAnchor>
-          <p class="text-muted like-none">
-            <TextTip label={n.why} tip={{ title: 'Why no comparison', rows: n.rows }} />
-            {#if n.fix}<a href="?{insightsParams(n.fix)}" data-sveltekit-reset="false">Compare with {fixText(n.fix)}</a>{/if}
-            {#if explicit}<a href="{home}/coffees/{data.coffee.slug}" data-sveltekit-reset="false">Back to defaults</a>{/if}
-          </p>
-        </section>
+        <div class="tile" data-tile="like" data-section="like">
+          <HeadingAnchor id="vs-like-coffees" level={3} class="stat-label tile-label">Vs like coffees</HeadingAnchor>
+          <span class="tile-big">—</span>
+        </div>
       {/if}
     </div>
+    {#if data.like}
+      {@const l = data.like}
+      <p class="text-muted tiles-note">Compared with {data.coffee.decaf ? '' : 'caffeinated '}{l.label}: all time, <span class="setting-name">{lower(DIAL_LABEL[v.dial ?? 'dialed'])}</span>, <span class="setting-name">{lower(RATINGS_LABEL[v.ratings ?? 'current'])}</span>.{#if explicit}{' '}<a href="{home}/coffees/{data.coffee.slug}" data-sveltekit-reset="false">Back to defaults</a>{/if}</p>
+    {:else if data.noLike}
+      {@const n = data.noLike}
+      <!-- Why there's no comparison (gate P4): one line, its counts in the tip, and a link to the nearest view that has one. -->
+      <p class="text-muted tiles-note like-none">
+        <TextTip label={n.why} tip={{ title: 'Why no comparison', rows: n.rows }} />
+        {#if n.fix}<a href="?{insightsParams(n.fix)}" data-sveltekit-reset="false">Compare with {fixText(n.fix)}</a>{/if}
+        {#if explicit}<a href="{home}/coffees/{data.coffee.slug}" data-sveltekit-reset="false">Back to defaults</a>{/if}
+      </p>
+    {/if}
+
+    <section class="info-card" data-section="origin">
+      <HeadingAnchor id="origin-details">Origin</HeadingAnchor>
+      <div class="stat-grid">
+        {@render field('Origin', data.coffee.origin ? originWithFlag(data.coffee.origin) : '—')}
+        {#each ['region', 'producer', 'farm'] as const as name (name)}
+          {@render detail(name)}
+        {/each}
+        {@render field('Type', data.coffee.blend ? 'Blend' : 'Single origin')}
+        {@render detail('variety')}
+        {@render field('Processing', data.coffee.processing ?? '—')}
+        {#each ['elevation', 'harvest_time', 'certification'] as const as name (name)}
+          {@render detail(name)}
+        {/each}
+      </div>
+    </section>
+
+    <section class="info-card" data-section="bag">
+      <span id="timing" class="anchor"></span>
+      <HeadingAnchor id="bag">Bag and timing</HeadingAnchor>
+      <div class="stat-grid">
+        {@render field('Roast level', data.coffee.roast_level ?? '—')}
+        <div class="stat">
+          <span class="stat-label">Subscription</span>
+          <span class="stat-value">{#if data.subscription}<a href="{home}/subscriptions">{data.subscription}</a>{:else}—{/if}</span>
+        </div>
+        {@render field('Roast date', formatDate(data.coffee.roast_date ?? '—'))}
+        {#if data.coffee.opened_date}{@render field('Opened', formatDate(localDate(data.coffee.opened_date)))}{/if}
+        {@render field('Drink after', formatDate(data.coffee.drink_after ?? '—'))}
+        {@render field('Drink before', formatDate(data.coffee.drink_before ?? '—'))}
+        {#if data.coffee.frozen_start_date}{@render field('Frozen start', formatDate(data.coffee.frozen_start_date))}{/if}
+        {#if data.coffee.frozen_end_date}{@render field('Frozen end', formatDate(data.coffee.frozen_end_date))}{/if}
+        {#if data.coffee.status === 'archive' && data.coffee.moved_date}{@render field('Archived on', formatDate(localDate(data.coffee.moved_date)))}{/if}
+        {#if data.favoriteGrind.length}<FavoriteGrind items={data.favoriteGrind} />{/if}
+      </div>
+    </section>
+
+    <div class="text-muted detail-foot">
+      <span>Added {formatDate(data.coffee.created_at)}</span>
+      <span>Updated <Stamp iso={data.coffee.updated_at} minute /></span>
+      {#if data.beanConqueror}
+        <span class="bc-link-line">
+          BQ: <CoffeeName name={data.beanConqueror.name} />{` · ${data.beanConqueror.brewCount} ${data.beanConqueror.brewCount === 1 ? 'brew' : 'brews'}`}
+          {#if data.canEdit}
+            <form method="POST" action="?/unlinkBeanConqueror" use:enhance={unlinking}>
+              <button class="button button-ghost" type="submit">Unlink</button>
+            </form>
+          {/if}
+        </span>
+      {/if}
+      {#if data.coffee.bean_base_id}
+        <span>From <a href="https://www.loffeelabs.com" target="_blank" rel="noopener noreferrer">Loffee Labs Bean Base</a></span>
+      {/if}
+      {#if data.credit}
+        <span class="image-credit">Image: <LeavingLink go="{home}/coffees/{data.coffee.slug}/go?to=credit" which="credit" leave={data.leaving.credit}>{data.credit.label}</LeavingLink></span>
+      {/if}
+    </div>
+    {#if data.beanConqueror && form && 'unlinkError' in form}
+      <p class="badge badge-urgent">{form.unlinkError}</p>
+    {/if}
   </article>
 
 {#if data.canEdit && editMode}
@@ -669,69 +620,387 @@
   .modal-head h2 { margin: 0; }
   .modal-head .button { margin: 0; min-width: 44px; }
   .bq-close { margin: 0; justify-self: stretch; }
-  /* Directly below the header, which already ends in its own margin. */
-  .first-section {
-    margin-top: 0;
-  }
-  /* Timing: children 1-5 are Roast date, Days since roast, Drink after, Recommended rest, Drink before, so two columns
-     read Roast | Days / After | Rest / Before. From 30rem, three columns with Recommended rest under Days since roast and
-     Drink before under Drink after (the cell under Roast date takes the first Frozen/Opened/Archived extra). From 48rem
-     the Favorite grind block takes the 4th column on over both rows. Below that it is last, at full width. */
-  .timing {
-    container-type: inline-size;
-  }
-  .timing-grid > :global(.fave) {
-    grid-column: 1 / -1;
-  }
-  @container (min-width: 30rem) {
-    .timing-grid {
-      grid-template-columns: repeat(3, minmax(7.5rem, 1fr));
-    }
-    .timing-grid > :nth-child(1) { grid-area: 1 / 1; }
-    .timing-grid > :nth-child(2) { grid-area: 1 / 2; }
-    .timing-grid > :nth-child(3) { grid-area: 1 / 3; }
-    .timing-grid > :nth-child(4) { grid-area: 2 / 2; }
-    .timing-grid > :nth-child(5) { grid-area: 2 / 3; }
-  }
-  /* From 48rem the facts grid above has 5+ columns (auto-fill, 140px); Timing uses the same tracks so the columns line
-     up, with the Favorite grind block over both rows from the 4th column to the end. */
-  @container (min-width: 48rem) {
-    .has-fave {
-      grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-    }
-    /* The block may be taller than the dates: the last row absorbs the extra height (an extra stat sits in the third row),
-       so the dates above stay together. */
-    .has-fave {
-      grid-template-rows: auto 1fr;
-    }
-    .has-fave.has-extra {
-      grid-template-rows: auto auto 1fr;
-    }
-    .has-fave > :global(.fave) { grid-area: 1 / 4 / span 2 / -1; }
-    .has-extra > :global(.fave) { grid-area: 1 / 4 / span 3 / -1; }
-  }
-  /* Four stats: auto-fit so a wide screen has no blank fifth track. */
-  .detail-roaster {
-    margin: calc(var(--space-2) - var(--space-4)) 0 var(--space-3);
-    font-family: var(--font-display);
-    font-size: 1.125rem;
-    font-weight: 600;
-    line-height: 1.25;
+
+  .coffee-page {
+    display: grid;
+    gap: var(--space-3);
+    min-width: 0;
   }
 
-  [data-section='like'] .stat-grid {
-    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  /* Banner: the photo's backdrop fill behind the whole photo (contain, never cropped), right-pinned on desktop; a dark fade
+     behind the text (bottom left). Phones: the photo on top, the text in a band whose fade starts at the photo's bottom edge. */
+  .banner {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    min-height: 220px;
+    border-radius: var(--radius);
+    overflow: hidden;
+    color: #fff;
+    text-shadow: 0 1px 2px rgb(0 0 0 / 0.5);
+    background-color: color-mix(in srgb, var(--color-accent) 55%, black);
+    box-shadow: var(--shadow);
   }
-  .like-none {
+  .no-photo::after {
+    display: none;
+  }
+  .banner-photo {
+    position: absolute;
+    top: 0;
+    right: 0;
+    height: 100%;
+    max-width: 55%;
+    object-fit: contain;
+    z-index: -1;
+  }
+  .banner::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    background: linear-gradient(to right, rgb(15 10 6 / 0.82) 0%, rgb(15 10 6 / 0.6) 45%, rgb(15 10 6 / 0) 72%);
+    pointer-events: none;
+  }
+  .banner-text {
+    position: relative;
+    z-index: 1;
+    align-self: flex-end;
+    max-width: 62%;
+    min-width: 0;
+    padding: var(--space-4) var(--space-5);
+  }
+  .banner-roaster {
     margin: 0;
+    font-size: 0.9rem;
+  }
+  .banner-roaster :global(a) {
+    color: inherit;
+    text-decoration: underline;
+  }
+  .banner h1 {
+    margin: var(--space-1) 0 0;
+    font-size: 1.6rem;
+    overflow-wrap: anywhere;
+  }
+  /* White text on a dark pill whatever the status; the status color rides on the border. */
+  .banner h1 .badge {
+    margin-left: var(--space-1);
+    text-shadow: none;
+    color: #fff;
+    background: rgb(15 10 6 / 0.55);
+    border: 1px solid rgb(255 255 255 / 0.55);
+  }
+  .banner h1 .badge-warm { border-color: var(--color-warm); }
+  .banner h1 .badge-fresh { border-color: var(--color-fresh); }
+  .banner h1 .badge-frozen { border-color: var(--color-frozen); }
+  .banner h1 .badge-decaf { border-color: var(--color-decaf); }
+  .notes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    list-style: none;
+    margin: var(--space-2) 0 0;
+    padding: 0;
+  }
+  .notes li {
+    padding: 0.05rem 0.6rem;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    text-shadow: none;
+    background: rgb(255 255 255 / 0.16);
+    border: 1px solid rgb(255 255 255 / 0.3);
+  }
+  @media (max-width: 640px) {
+    .banner {
+      flex-direction: column;
+    }
+    .banner::after {
+      display: none;
+    }
+    .banner-photo {
+      position: relative;
+      width: 100%;
+      max-width: none;
+      height: 220px;
+    }
+    .banner-text {
+      align-self: stretch;
+      max-width: none;
+      margin-top: -40px;
+      padding: 44px var(--space-3) var(--space-3);
+      background: linear-gradient(to bottom, rgb(15 10 6 / 0) 0, rgb(15 10 6 / 0.78) 40px);
+    }
+    .no-photo {
+      min-height: 0;
+    }
+    .no-photo .banner-text {
+      margin-top: 0;
+      padding-top: var(--space-3);
+      background: none;
+    }
+    .banner h1 {
+      font-size: 1.25rem;
+    }
+  }
+
+  /* Action row (the spec's toolbar): one bordered row of clusters (Brew now | status | Edit Clone Add | Import ... Delete at the far end).
+     Phones: a two-column grid (Brew now | Edit; the four status buttons; Clone | Add coffee; Import across), 44px. */
+  .page-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1);
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    background: var(--color-surface);
+  }
+  .page-actions :global(.button) {
+    margin: 0;
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-1);
+    padding: var(--space-2) var(--space-3);
+  }
+  .page-actions :global(.button .icon) {
+    width: 1.05rem;
+    height: 1.05rem;
+    flex: none;
+  }
+  .page-actions :global(.button) {
+    min-height: 2.5rem;
+  }
+  .page-actions :global(.button-icon) {
+    min-width: 2.5rem;
+  }
+  .detail-status {
+    display: contents;
+  }
+  .tb-group,
+  .detail-status :global(.action-row) {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+  .tb-edit,
+  .tb-import,
+  .detail-status :global(.action-row) {
+    border-left: 1px solid var(--color-border);
+    padding-left: var(--space-2);
+    margin-left: var(--space-1);
+  }
+  .detail-status :global(.action-stack) {
+    display: contents;
+  }
+  .detail-status :global(.button-danger) {
+    order: 99;
+    margin-left: auto;
+  }
+  .detail-status :global(.del-label) {
+    display: none;
+  }
+  @media (max-width: 640px) {
+    .page-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: var(--space-2);
+    }
+    .page-actions :global(.button) {
+      min-height: 44px;
+    }
+    .tb-group,
+    .detail-status :global(.action-row) {
+      display: contents;
+    }
+    .tb-edit,
+    .tb-import,
+    .detail-status :global(.action-row) {
+      border: 0;
+      padding: 0;
+      margin: 0;
+    }
+    .tb-brew { order: 1; }
+    .detail-edit { order: 2; }
+    .detail-status { order: 3; }
+    .detail-clone { order: 4; }
+    .detail-add { order: 5; }
+    .detail-import,
+    .detail-copy {
+      grid-column: 1 / -1;
+    }
+    .detail-import { order: 6; }
+    .detail-copy { order: 7; }
+    /* The four status buttons share one row of the grid (each its own column of a nested four-up). */
+    .detail-status {
+      display: block;
+      grid-column: 1 / -1;
+    }
+    .detail-status :global(.action-stack) {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: var(--space-2);
+    }
+    .detail-status :global(.button) {
+      padding: var(--space-2) var(--space-1);
+      font-size: 0.8rem;
+    }
+    .detail-status :global(.button-danger) {
+      order: 0;
+      margin: 0;
+    }
+    .detail-status :global(.del-label) {
+      display: inline;
+    }
+  }
+
+  /* Summary tiles: 4 across (3 with no comparison), 2x2 on phones; the value large, its detail beside it (phones: under). */
+  .tiles {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--space-3);
+  }
+  .tiles.three {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .tile {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    column-gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    background: var(--color-surface);
+    box-shadow: var(--shadow);
+  }
+  .tile > :global(.stat-label),
+  .tile > :global(.heading-anchor) {
+    grid-column: 1 / -1;
+    margin: 0 0 var(--space-1);
+    font-family: var(--font-sans);
+  }
+  .tile > :global(.heading-anchor) {
+    font-weight: 400;
+  }
+  .tile-big {
+    font-family: var(--font-display);
+    font-size: 1.9rem;
+    font-weight: 600;
+    line-height: 1.1;
+  }
+  .tile-bag {
+    font-size: 1.5rem;
+  }
+  .tile-side {
+    display: flex;
+    flex-direction: column;
+    font-size: 0.85rem;
+    line-height: 1.3;
+    color: var(--color-text-muted);
+    min-width: 0;
+  }
+  .tile-side b:not(.ink-better):not(.ink-worse) {
+    color: var(--color-text);
+    font-weight: 600;
+  }
+  .rest-bar {
+    grid-column: 1 / -1;
+    height: 6px;
+    margin-top: var(--space-2);
+    border-radius: 3px;
+    background: var(--color-border);
+    overflow: hidden;
+  }
+  .rest-bar i {
+    display: block;
+    height: 100%;
+    background: var(--color-fresh);
+  }
+  .tiles-note {
+    margin: calc(var(--space-1) * -1) 0 0;
+    font-size: 0.85rem;
   }
   .like-none a {
     margin-left: var(--space-2);
   }
-  .bc-link-line {
+  @media (max-width: 640px) {
+    .tiles,
+    .tiles.three {
+      grid-template-columns: 1fr 1fr;
+      gap: var(--space-2);
+    }
+    .tiles.three > :last-child {
+      grid-column: 1 / -1;
+    }
+    .tile {
+      grid-template-columns: minmax(0, 1fr);
+      padding: var(--space-3);
+    }
+    .tile-big {
+      margin-bottom: var(--space-1);
+      font-size: 1.75rem;
+    }
+    .tile-bag {
+      font-size: 1.25rem;
+    }
+  }
+
+  /* Origin and Bag and timing: cards of a field grid (4 columns, 2 on phones); a wide value takes two. */
+  .info-card {
+    position: relative;
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    background: var(--color-surface);
+    box-shadow: var(--shadow);
+  }
+  .info-card :global(h2) {
+    margin: 0 0 var(--space-3);
+  }
+  .info-card .stat-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--space-3) var(--space-4);
+    align-items: start;
+  }
+  .info-card .stat-grid > :global(.wide),
+  .info-card .stat-grid > :global(.fave) {
+    grid-column: span 2;
+  }
+  .anchor {
+    position: absolute;
+    top: 0;
+    scroll-margin-top: var(--space-2);
+  }
+  @media (max-width: 640px) {
+    .info-card .stat-grid {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+
+  .detail-foot {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
+    gap: var(--space-1) var(--space-3);
+    margin: 0;
+    font-size: 0.8rem;
+  }
+  .detail-foot .image-credit {
+    overflow-wrap: anywhere;
+  }
+  .bc-link-line {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
     gap: var(--space-2);
+  }
+  .bc-link-line form {
+    display: inline;
+  }
+  .bc-link-line .button {
+    margin: 0;
+    min-height: 44px;
   }
 </style>

@@ -19,7 +19,14 @@ The [Coffees page](/coffees) holds every bag you track, in three stages: Backlog
 
 ## On a coffee's own page
 
-Back, the stage buttons, **Import into Bean Conqueror**, **Brew now**, **+ Add Coffee**, **Clone**, **Edit** and **Share**. It also lists the BQ bean it is linked to, and your brews of it.
+Top to bottom:
+
+- **Top row:** Back, a coffee search box, and **Share** at the far right.
+- **Banner:** the photo shown whole on its backdrop color (a plain brown banner when there is no photo), with the roaster, a **Product page** link, the coffee's name, its badges (stage, Decaf, Frozen) and every tasting note as a chip.
+- **Toolbar:** **Brew now**, then the stage buttons with their labels (Open or Unopen, Freeze or Thaw, Archive or Unarchive), then **Edit**, **Clone** and **Add coffee**, then **Import into BQ**, with the red **Delete** at the far end. On someone else's coffee you see **Brew now**, **Import into BQ** and (signed in) **Copy to my account**. On a phone the buttons are laid out in rows so none is dropped.
+- **Tiles:** **Rested** (days since roast, Resting, Ready or Past best, and the rest range), **Bag** (amount, cost and cost per gram), **Urgency** and **Vs like coffees** (score, gap and rank). Under the tiles, one line says what the comparison is against and links **Back to defaults**; when there is no comparison it says why.
+- **Origin card** (origin, region, producer, farm, type, variety, processing, elevation, harvest, certification) and **Bag and timing card** (roast level, subscription, dates, favorite grind setting).
+- **Footer line:** when it was added and updated, the BQ bean it is linked to (with **Unlink**), the Bean Base credit and the image credit.
 
 ## Copy to my account
 

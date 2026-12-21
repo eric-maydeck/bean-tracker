@@ -422,6 +422,9 @@ const bnNew = coffee({ roaster: 'Nobody Brewed Roasters', coffee_name: 'Brew See
 // Origin details on this one bag (others have none); one long value must wrap inside its stat and field.
 db.prepare(`UPDATE coffees SET producer = ?, farm = ?, variety = ?, region = ?, elevation = ?, harvest_time = ?, certification = ?, tasting_notes = ?, bean_base_id = ? WHERE id = ?`).run(
   'Ana Maria Gutierrez', 'Finca La Esperanza de los Altos de Huila, Cooperativa Norte', 'SL28, SL34', 'Nyeri', '1,900 - 2,100 masl', 'Nov 2025', 'Organic', 'Peach, Jasmine, Black Tea, A Long Run Of Tasting Notes That Must Wrap Inside Its Stat', 'bb1', bnNew.id);
+// The long-named coffee also carries 20 tasting notes (the coffee page banner must hold them all, wrapped).
+db.prepare(`UPDATE coffees SET tasting_notes = ? WHERE id = ?`).run(
+  'Peach, Jasmine, Black Tea, Bergamot, Honey, Apricot, Blueberry, Milk Chocolate, Cacao Nib, Caramel, Brown Sugar, Almond, Hazelnut, Orange Zest, Lemongrass, Rose, Cherry, Plum, Vanilla, Cardamom', long.id);
 // A stored roaster recipe (long unbroken title and snippet) for the never-brewed roaster.
 getSharedDb().prepare(`INSERT INTO roaster_recipes (roaster, url, title, snippet, searched_at) VALUES (?, ?, ?, ?, ?)`).run(
   'Nobody Brewed Roasters', 'https://example.com/brew-guide', 'Brew guide: ' + 'Pour-over-recipe-with-a-very-long-title-'.repeat(3),
