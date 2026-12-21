@@ -354,7 +354,7 @@
 
 <div class="detail-top">
   <a class="button button-ghost detail-back" href="{home}/coffees" onclick={back}>&larr; Back</a>
-  <div class="coffee-search-slot"><CoffeeSearch {home} placement="page" /></div>
+  <div class="coffee-search-slot">{#key home}<CoffeeSearch {home} placement="page" />{/key}</div>
   <ShareButton icon />
 </div>
 

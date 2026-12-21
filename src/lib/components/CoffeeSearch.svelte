@@ -86,7 +86,8 @@
       aria-expanded={showList} aria-controls="{id}-list" aria-autocomplete="list" aria-activedescendant={showList && active >= 0 ? `${id}-${active}` : undefined}
       onfocus={focused} onclick={() => (open = true)} oninput={() => { open = true; active = -1; place(); }} onkeydown={onkey} />
   </div>
-  <div class="results" class:flow={!floating} id="{id}-list" role="listbox" aria-label="Coffee results" popover={floating ? 'manual' : undefined} bind:this={pop} hidden={!floating && !showList}>
+  <div class="results" class:flow={!floating} popover={floating ? 'manual' : undefined} bind:this={pop} hidden={!floating && !showList}>
+    <div id="{id}-list" role="listbox" aria-label="Coffee results">
     {#if failed}
       <p class="note" role="status">Search isn't available right now.</p>
     {:else if !res}
@@ -104,8 +105,9 @@
           {#if r.status === 'archive'}<span class="badge badge-fresh">Archive</span>{:else if r.status === 'open'}<span class="badge badge-warm">Open</span>{:else}<span class="badge badge-neutral">Backlog</span>{/if}
         </a>
       {/each}
-      <a class="all" href={seeAll} onclick={close}>See all {res.total} in Coffees &rarr;</a>
     {/if}
+    </div>
+    {#if res?.shown.length}<a class="all" href={seeAll} onclick={close}>See all {res.total} in Coffees &rarr;</a>{/if}
   </div>
 </div>
 

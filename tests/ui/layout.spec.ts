@@ -1399,7 +1399,6 @@ export const STATES: State[] = [
       await expect(page).toHaveURL(/status=archive(&|$)/);
       expect(page.url()).not.toContain('status=all');
     } },
-  // Words in any order match, and one typo is forgiven on a word of 4+ letters; an unrelated coffee stays out.
   // Coffee search (#294): the nav box, the folded rail's panel, the phone drawer, the coffee page's own box.
   { name: 'nav-search-results', viewports: 'two', path: () => u('/coffees'),
     act: async (page) => {
@@ -1469,7 +1468,7 @@ export const STATES: State[] = [
       expect(b.x, 'the box is between Back and Share').toBeGreaterThan(back.x + back.width - 1);
       expect(b.x + b.width).toBeLessThan(share.x + 1);
       expect(share.x + share.width, 'Share at the far right of the row').toBeGreaterThan((await top.boundingBox())!.x + (await top.boundingBox())!.width - 2);
-      if (vp.width > 640) expect(b.width + 40, 'about 340px on desktop').toBeGreaterThan(300);
+      if (vp.width > 640) { const w = (await box.locator('xpath=..').boundingBox())!.width; expect(w, 'desktop: the box is ~340px').toBeGreaterThan(300); expect(w).toBeLessThanOrEqual(341); }
       await searchByTheme(page, async () => {
         await box.fill('guji');
         const opt = opts(page, /Brew Seed Ethiopia Guji/).first();
@@ -1503,6 +1502,25 @@ export const STATES: State[] = [
       await box.fill('guji');
       await expect(page.getByText('No coffees match "guji".')).toBeVisible(); // the owner's coffee is not here
     } },
+  // The page's own box after a client-side hop between accounts (the component is reused): it must search the new account.
+  { name: 'coffee-page-search-account-switch', viewports: 'two', path: (s: Seed) => u(`/coffees/${s.slugs.frozen}`),
+    act: async (page: Page) => {
+      const box = page.locator('.detail-top').getByRole('combobox');
+      await box.focus(); // loads tester's rows first, so stale rows would show if the component kept them
+      await box.fill('guji');
+      await expect(opts(page, /Guji/).first()).toBeVisible();
+      await box.fill('');
+      const slug = (await page.evaluate(async () => (await (await fetch('/users/otheruser/api/coffees/search')).json()).coffees[0].slug)) as string;
+      await page.evaluate((h) => { const a = document.createElement('a'); a.id = 'hop'; a.href = h; a.textContent = 'hop'; document.body.append(a); a.click(); }, `/users/otheruser/coffees/${slug}`);
+      await expect(page).toHaveURL(new RegExp(`/users/otheruser/coffees/${slug}$`));
+      await waitReady(page);
+      const b2 = page.locator('.detail-top').getByRole('combobox');
+      await b2.fill('zanzibar');
+      await expect(opts(page, /Zanzibar Other Account Lot/)).toBeVisible();
+      await b2.fill('guji');
+      await expect(page.getByText('No coffees match "guji".')).toBeVisible();
+    } },
+  // Words in any order match, and one typo is forgiven on a word of 4+ letters; an unrelated coffee stays out.
   { name: 'coffees-list-word-search', viewports: 'two', path: () => u('/coffees?status=all&view=cards&q=natural%20gitega'),
     act: async (page) => {
       const card = (name: string) => page.locator('h2 a[href^="/users/tester/coffees/"]', { hasText: name });
@@ -1863,7 +1881,7 @@ export const STATES: State[] = [
       if (process.env.UI_SHOTS === 'all') await page.screenshot({ path: `.ui-test/screenshots/detail-status-${test.info().project.name}.png` });
       await checkLayout(page);
     } },
-  // Admin: the whole action row (Back, status buttons, Import ... Share) is one line from a 969px row (phone landscape, 1003px
+  // Admin: the whole action row (the status buttons, then Import ... Edit; Back, the search and Share are the row above) is one line from a 969px row (phone landscape, 1003px
   // wide, has all of it; a window's row is narrower by the 64px collapsed or 248px expanded sidebar), with the status buttons
   // icon-sized below a 1093px row and Clone-width from there (where the full row first fits with the normal gap).
   { name: 'coffee-detail-actions-one-line', viewports: 'two', path: (s: Seed) => u(`/coffees/${s.slugs.frozen}`),
@@ -1885,7 +1903,7 @@ export const STATES: State[] = [
         expect(wide ? m.sw >= 70 : Math.abs(m.sw - 44) <= 1, `${width}px: status width ${m.sw}`).toBe(true);
       }
       // Where the row has to wrap (768px), the right-hand buttons stay anchored top right: each line of them ends at the row's
-      // right edge, and Back, the status buttons and the first of them share the first line's top.
+      // right edge, and the status buttons and the first of them share the first line's top.
       await page.setViewportSize({ width: 768, height: 800 });
       await frames(page);
       const w = await page.evaluate(() => {
@@ -15053,6 +15071,16 @@ test.describe('browser in Tokyo', () => {
 // Public cards (signed out) with only a roaster default show it, alt "<roaster> logo".
 test.describe('signed out', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
+  // A visitor's coffee page: the new top row (Back, search, Share) with no edit buttons (the old signed-out grid rules are gone).
+  test('coffee-page-search-visitor', { tag: ['@coffees', '@two'] }, async ({ page }) => {
+    await gotoReady(page, u(`/coffees/${seed().slugs.frozen}`));
+    const top = page.locator('.detail-top');
+    await expect(top.getByRole('combobox')).toBeVisible();
+    await expect(top.getByRole('button', { name: 'Share' })).toBeVisible();
+    await top.getByRole('combobox').fill('guji');
+    await expect(opts(page, /Guji/).first()).toBeVisible();
+    await checkLayout(page);
+  });
   test('recaps-404-public', { tag: ['@recaps', '@two'] }, async ({ page }) => {
     const status = async (path: string) => (await page.goto(path))!.status();
     expect(await status(u(`/recaps/${recapYear()}?preview=1`)), 'preview is admin-only').toBe(404);
