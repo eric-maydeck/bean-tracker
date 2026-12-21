@@ -2390,6 +2390,8 @@ export const STATES: State[] = [
       if (page.viewportSize()!.width > 640) expect(banner.height, 'banner at least 220px on a desktop').toBeGreaterThanOrEqual(219);
       await expect(page.locator('.banner h1')).toBeVisible();
       await expect(page.locator('.tiles > .tile')).toHaveCount(4);
+      const tall = await page.locator('[data-tile="glance"] .glance dd').evaluateAll((els) => els.filter((e) => e.getBoundingClientRect().height > 1.6 * parseFloat(getComputedStyle(e).lineHeight === 'normal' ? getComputedStyle(e).fontSize : getComputedStyle(e).lineHeight)).map((e) => e.textContent));
+      expect(tall, 'At a glance values stay on one line (no mid-word breaks)').toEqual([]);
       const cols = await page.locator('.tiles > .tile').evaluateAll((els) => new Set(els.map((e) => Math.round(e.getBoundingClientRect().left))).size);
       expect(cols, 'tiles: 4 across on a desktop, 2 on a phone').toBe(page.viewportSize()!.width <= 640 ? 2 : 4);
       // Banner text inside the banner; the whole photo shown (contain), never cropped.
@@ -2425,6 +2427,7 @@ export const STATES: State[] = [
         expect(brew!.width, 'phone: Brew now spans the row under Import | Copy').toBeGreaterThan(row!.width - 40);
         const [imp, copy] = await Promise.all([tool.getByRole('button', { name: 'Import into BQ' }).boundingBox(), tool.getByRole('button', { name: 'Copy to my account' }).boundingBox()]);
         expect(Math.abs(imp!.y - copy!.y), 'Import | Copy share a row').toBeLessThanOrEqual(1);
+        expect(imp!.x, 'Import into BQ first, then Copy to my account').toBeLessThan(copy!.x);
         expect(brew!.y, 'Brew now under them').toBeGreaterThan(imp!.y + imp!.height - 1);
       }
       for (const n of ['Edit', 'Clone', 'Add coffee', 'Open', 'Freeze', 'Archive', 'Delete']) await expect(tool.getByRole('button', { name: n, exact: true }), n).toHaveCount(0);
@@ -2452,7 +2455,10 @@ export const STATES: State[] = [
       const tops = await page.locator('.banner .notes li:not([hidden])').evaluateAll((els) => [...new Set(els.map((e) => (e as HTMLElement).offsetTop))]);
       expect(tops.length, 'at most 2 lines of chips').toBeLessThanOrEqual(2);
       expect(await more.evaluate((b) => (b.closest('li') as HTMLElement).offsetTop), '+N more sits on the last line').toBe(tops[tops.length - 1]);
+      await expect(page.locator('.banner .notes'), 'measured').toHaveAttribute('data-fit', '');
       await more.click();
+      await expect(more).toHaveAttribute('aria-controls', 'notes-more');
+      await expect(page.locator('#notes-more')).toHaveClass(/float-tip/);
       const tip = page.locator('.float-tip:popover-open');
       await expect(tip).toContainText('More tasting notes');
       const listed = await tip.evaluate((e) => e.textContent!);
@@ -2498,7 +2504,13 @@ export const STATES: State[] = [
       expect(mk!.x + mk!.width / 2).toBeLessThanOrEqual(fb!.x + fb!.width + 1);
       const colors = await fresh.locator('i').evaluateAll((els) => els.map((e) => getComputedStyle(e).backgroundColor));
       expect(new Set(colors).size, 'each segment has its own color').toBe(colors.length);
-      await expect(page.locator('[data-tile="freshness"]')).toContainText(/drink by .+ · \d+ days? (left|past)|last day/);
+      await expect(page.locator('[data-tile="freshness"]')).toContainText(/drink by .+ · (\d+ days? (left|past best)|last day)/);
+      await expect(page.locator('[data-tile="freshness"] .urgency'), 'the urgency rating stays, in its color').toContainText(/urgency (-?\d+|Done)/);
+      // The marker is in the segment the state word names (no gaps shift the boundaries).
+      const word = (await page.locator('[data-tile="freshness"] .tile-side b').first().textContent())!;
+      const seg = (await fresh.locator(`i[data-state="${word}"]`).boundingBox())!;
+      expect(mk!.x + mk!.width / 2, `the marker sits in the ${word} segment`).toBeGreaterThanOrEqual(seg.x - 1);
+      expect(mk!.x + mk!.width / 2).toBeLessThanOrEqual(seg.x + seg.width + 1);
       // A coffee without a bean link has no bar.
       await page.goto(u(`/coffees/${s.slugs.sey}`));
       await waitReady(page);

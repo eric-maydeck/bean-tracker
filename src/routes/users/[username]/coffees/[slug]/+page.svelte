@@ -37,7 +37,8 @@
   import FloatTip from '#lib/components/FloatTip.svelte';
   import CoffeeSearch from '#lib/components/CoffeeSearch.svelte';
   import Icon from '#lib/components/Icon.svelte';
-  import { daysUntil, freshness, restState } from '#lib/restState.ts';
+  import { daysUntil, freshness, restWord } from '#lib/restState.ts';
+  import { urgencyColorStyle } from '#lib/urgencyColor.ts';
   import AddedToast from '#lib/components/AddedToast.svelte';
   import type { CoffeeRow } from '#lib/types.ts';
   import { formatBag, formatGrams } from '#lib/grams.ts';
@@ -165,6 +166,7 @@
   function fitNotes() {
     if (!notesEl) return;
     const lis = [...notesEl.querySelectorAll<HTMLElement>('li.note')];
+    notesEl.dataset.fit = ''; // measured from here: the first-paint cap (CSS) comes off
     folded = 0;
     flushSync();
     const tops = [...new Set(lis.map((l) => l.offsetTop))];
@@ -193,17 +195,18 @@
   });
 
   const today = localDate(new Date().toISOString());
-  const rested = $derived(restState(data.coffee, today));
+  const rested = $derived(restWord(data.coffee));
   const fresh = $derived(freshness(data.coffee));
   const hasRest = $derived(data.coffee.rest_days_low != null || data.coffee.rest_days_high != null);
-  // Under the Freshness bar: when to drink by and how long is left (the old Urgency tile's "Done" stays "Done").
+  // Under the Freshness bar: when to drink by and how long is left or past (a drank coffee shows its date too; its urgency says Done).
   const drinkNote = $derived.by(() => {
     const by = data.coffee.drink_before;
-    if (data.coffee.urgency_rating === 'Done') return 'Done';
     if (!by) return null;
     const n = daysUntil(by, today), days = (k: number) => `${k} ${k === 1 ? 'day' : 'days'}`;
-    return `drink by ${formatDate(by)} · ${n > 0 ? `${days(n)} left` : n === 0 ? 'last day' : `${days(-n)} past`}`;
+    return `drink by ${formatDate(by)} · ${n > 0 ? `${days(n)} left` : n === 0 ? 'last day' : `${days(-n)} past best`}`;
   });
+  const urgency = $derived(data.coffee.urgency_rating);
+  const showUrgency = $derived(urgency === 'Done' || data.coffee.days_since_roast != null);
   // The Bag bar: grams left out of the bag (only when a linked bean says how many are left).
   const bagPct = $derived(data.coffee.amount_g && data.coffee.grams_left != null ? Math.max(0, Math.min(100, Math.round((data.coffee.grams_left / data.coffee.amount_g) * 100))) : null);
   // A long value takes two columns of its card's grid (so it is never squeezed to a few letters).
@@ -472,7 +475,7 @@
         {#if notes.length}
           <ul class="notes" aria-label="Tasting notes" bind:this={notesEl}>
             {#each notes as n, i (i)}<li class="note" hidden={i >= notes.length - folded}>{n}</li>{/each}
-            {#if folded}<li class="more"><button type="button" bind:this={moreBtn} aria-expanded={moreOpen} onclick={() => (moreOpen = !moreOpen)}>+{folded} more</button></li>{/if}
+            {#if folded}<li class="more"><button type="button" bind:this={moreBtn} aria-expanded={moreOpen} aria-haspopup="true" aria-controls={moreOpen ? 'notes-more' : undefined} aria-describedby={moreOpen ? 'notes-more' : undefined} onclick={() => (moreOpen = !moreOpen)}>+{folded} more</button></li>{/if}
           </ul>
         {/if}
       </div>
@@ -543,6 +546,7 @@
         <span class="tile-side">
           {#if rested}<b>{rested}</b>{/if}
           {#if hasRest}<span>rest {data.coffee.rest_days_low ?? '—'}–{data.coffee.rest_days_high ?? '—'}d</span>{/if}
+          {#if showUrgency}<span class="urgency">urgency <b class="urgency-value" style={urgencyColorStyle(urgency)}>{urgency === 'Done' ? 'Done' : Math.round(Number(urgency))}</b></span>{/if}
         </span>
         {#if fresh}
           <div class="fresh-bar" role="img" aria-label="Freshness: {rested ?? 'no state'}, day {data.coffee.days_since_roast}">
@@ -633,7 +637,7 @@
   </article>
 
 {#if moreOpen && moreBtn && folded}
-  <FloatTip anchor={moreBtn} reveal onclose={() => (moreOpen = false)} tip={{ title: 'More tasting notes', lines: notes.slice(notes.length - folded) }} />
+  <FloatTip id="notes-more" anchor={moreBtn} reveal onclose={() => (moreOpen = false)} tip={{ title: 'More tasting notes', lines: notes.slice(notes.length - folded) }} />
 {/if}
 
 {#if data.canEdit && editMode}
@@ -760,6 +764,11 @@
     margin: var(--space-2) 0 0;
     padding: 0;
   }
+  /* Before the script has measured (server render, no script): at most two lines of chips, so nothing jumps when it runs. */
+  .notes:not([data-fit]) {
+    max-height: calc(2 * (0.8rem * 1.4 + 0.1rem + 2px) + var(--space-1));
+    overflow: hidden;
+  }
   .notes li[hidden] {
     display: none;
   }
@@ -767,6 +776,7 @@
     padding: 0.05rem 0.6rem;
     border-radius: 999px;
     font-size: 0.8rem;
+    line-height: 1.4;
     text-shadow: none;
     background: rgb(255 255 255 / 0.16);
     border: 1px solid rgb(255 255 255 / 0.3);
@@ -926,7 +936,7 @@
       grid-column: span 4;
     }
     .detail-import { order: 3; }
-    .detail-copy { order: 4; }
+    .page-actions :global(.detail-copy) { order: 4; }
     .tb-brew { order: 5; }
     .page-actions.has-copy .tb-brew { grid-column: 1 / -1; }
   }
@@ -1011,19 +1021,18 @@
     display: flex;
     height: 8px;
     margin: var(--space-3) 0 var(--space-1);
-    gap: 2px;
   }
   .fresh-bar i {
     display: block;
     height: 100%;
-    border-radius: 2px;
     background: var(--seg);
   }
-  .fresh-bar i:first-child {
-    border-radius: 4px 2px 2px 4px;
+  /* No gaps: the segments' widths are the bar's percentages, so the marker lines up; a 1px divider inside each edge. */
+  .fresh-bar i {
+    box-sizing: border-box;
   }
-  .fresh-bar i:last-of-type {
-    border-radius: 2px 4px 4px 2px;
+  .fresh-bar i:not(:last-of-type) {
+    border-right: 1px solid var(--color-surface);
   }
   .fresh-bar i[data-state='Resting'] { --seg: color-mix(in srgb, var(--color-text-muted) 45%, var(--color-surface)); }
   .fresh-bar i[data-state='Ready'] { --seg: var(--color-urgency-low); }
@@ -1092,6 +1101,14 @@
     }
     .tile-bag {
       font-size: 1.25rem;
+    }
+    /* Narrow tiles: the label over its value, so a value never breaks mid-word in a sliver of a column. */
+    .glance div {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0;
+    }
+    .glance dt {
+      font-size: 0.75rem;
     }
   }
 

@@ -1,31 +1,32 @@
-// The coffee page's Freshness tile: the state word from the coffee's own Drink after / Drink before dates (ISO strings compare as
-// text), and the segmented bar's geometry from the rest window.
+// The coffee page's Freshness tile. The state comes from the server's `rest_state` (urgency.ts windowState: days since roast against
+// the roaster's rest window, null for an archived coffee or without a window), refined by the urgency rating; the bar's segments
+// use the same window, so the marker and the word always agree.
 export type RestState = 'Resting' | 'Ready' | 'Drink soon' | 'Past best';
 
 // "Drink soon" starts where the urgency color scale passes its midpoint (rating 50, green to amber); urgency.ts defines nothing
 // called "drink soon", and the scale is what the old Urgency tile colored by.
 export const DRINK_SOON_FROM = 50;
 
-export function restState(
-  c: { days_since_roast: number | null; drink_after: string | null; drink_before: string | null; urgency_rating?: number | 'Done' },
-  today: string
-): RestState | null {
-  if (c.days_since_roast == null || (!c.drink_after && !c.drink_before)) return null;
-  if (c.drink_after && today < c.drink_after) return 'Resting';
-  if (c.drink_before && today > c.drink_before) return 'Past best';
-  return typeof c.urgency_rating === 'number' && c.urgency_rating >= DRINK_SOON_FROM ? 'Drink soon' : 'Ready';
+// The server's REST_STATE labels (urgency.ts; a test pins them). Not imported: that file is server-only.
+const BY_SERVER: Record<string, RestState> = { 'Before rest window': 'Resting', 'In rest window': 'Ready', 'Past rest window': 'Past best' };
+
+export function restWord(c: { rest_state?: string | null; urgency_rating?: number | 'Done' }): RestState | null {
+  const w = c.rest_state ? BY_SERVER[c.rest_state] : undefined;
+  if (!w) return null;
+  return w === 'Ready' && typeof c.urgency_rating === 'number' && c.urgency_rating >= DRINK_SOON_FROM ? 'Drink soon' : w;
 }
 
 export type Segment = { state: RestState; pct: number };
 
-// The bar runs over days since roast: Resting to Drink after, Ready, Drink soon (the last half of the urgency ramp, which urgency.ts
-// runs over at most 130 days) up to Drink before (high + 7 days), then a Past best tail of 15% of that (at least a week).
-// marker: today's place on it, capped at the end. Null without a roast date or both rest values.
+// The bar runs over days since roast: Resting to the window's start (rest_days_low), Ready, Drink soon (the last half of the urgency
+// ramp, which urgency.ts runs from the window start over at most 130 days toward high + 7) up to the window's end (rest_days_high),
+// then a Past best tail of 15% of that (at least a week). marker: today's place on it, capped at the end. Null without a roast
+// date or BOTH rest values: with one end the server has no window either (no word), so there is nothing to draw.
 export function freshness(c: { days_since_roast: number | null; rest_days_low: number | null; rest_days_high: number | null }): { segments: Segment[]; marker: number } | null {
   if (c.days_since_roast == null || c.rest_days_low == null || c.rest_days_high == null) return null;
   const a = c.rest_days_low;
-  const b = Math.max(a, c.rest_days_high) + 7;
-  const soon = a + Math.min(b - a, 130) / 2;
+  const b = Math.max(a, c.rest_days_high);
+  const soon = Math.min(b, a + Math.min(b + 7 - a, 130) / 2);
   const end = b + Math.max(7, Math.round(b * 0.15));
   const cuts: [RestState, number, number][] = [['Resting', 0, a], ['Ready', a, soon], ['Drink soon', soon, b], ['Past best', b, end]];
   return {
