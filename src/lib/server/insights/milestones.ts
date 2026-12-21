@@ -77,7 +77,7 @@ const byTime = (brews: readonly BrewFact[]) => [...brews].sort((a, b) => (a.loca
 // Every milestone links the coffee behind it: the brew or bag that crossed it.
 type Link = Pick<MilestoneEvent, 'detail' | 'href' | 'coffee' | 'brewer' | 'dripper'>;
 interface Step extends Link { date: string; v: number }
-const bagLink = (c: BagFact | undefined): Link => (c ? { detail: c.name, ...(c.slug ? { href: `${R.coffees}/${c.slug}` } : {}) } : {});
+const bagLink = (c: BagFact | undefined): Link => (c ? { detail: c.name, coffee: c.name, ...(c.slug ? { href: `${R.coffees}/${c.slug}` } : {}) } : {});
 const brewLinker = (bags: readonly BagFact[]) => {
   const byId = new Map(bags.map((b) => [b.id, b]));
   return (b: BrewFact): Link => {
@@ -276,7 +276,7 @@ export function milestonesTab(brews: readonly BrewFact[], bags: readonly BagFact
     ...countEvents(brews, bags, c.ratings), ...streakEvents(brews.map((b) => b.localDate), dayLinks(brews, bags)), ...firstEvents(brews, bags),
     ...bestEvents(brews, bags, c.ratings), ...gearEvents(brews, bags), ...anniversaryEvents(brews, bags, c.today)
   ].map(({ dripper, ...e }) => { // no card, no link
-    const key = dripper && c.gearKeys?.get(`dripper ${dripper}`);
+    const key = dripper && c.gearKeys?.get(`dripper\0${dripper}`);
     return key ? { ...e, brewerKey: key } : e;
   });
   // The kind chips filter the feed only: the summary counts every kind (user, 2026-10-11), so

@@ -38,6 +38,7 @@ describe('machine and basket titles (#188)', () => {
     for (const k of ['first:dripper:Linea', 'mileage:dripper:Linea:100', 'brews:100', 'streak:30:2026-01-30']) expect(find(k), k).toMatchObject({ brewer: 'Linea', brewerKey: 'dripper-linea' });
     expect(find('first:dripper:Linea').title).toBe('First shot on machine: Linea');
     expect(find('bagsBought:1')).not.toHaveProperty('brewerKey');
+    expect(find('bagsBought:1')).toMatchObject({ coffee: expect.any(String) }); // a bag's coffee renders as its link, not plain text
     expect(evs.every((e) => !('dripper' in e))).toBe(true);
     expect(mk(new Map()).find((e) => e.key === 'brews:100')).not.toHaveProperty('brewerKey'); // no card: plain text
   });
