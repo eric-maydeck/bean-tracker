@@ -492,6 +492,26 @@ async function expectBagOnOwnLine(page: Page) {
 
 // User feedback 2026-10-06: fields that share a row of the coffee form line up.
 // Each .form-grid cell's first input/select (a cell's top = its grid row) must
+// The total empty space inside each summary tile (its inner height minus its label, content, bar and note, and the fixed margins between them).
+// Glance and Freshness carry the most content, so they are tight; Bag and Vs like stretch to their height and may hold up to one bar and
+// a note line of slack when they have neither (measured on the seeded coffees: Bag 24-65px, Vs like 48-67px, Glance up to 17, Freshness up to 1).
+async function expectTileSlack(page: Page) {
+  const slack = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll<HTMLElement>('.tile')].map((t) => {
+    const cs = getComputedStyle(t), kids = [...t.children] as HTMLElement[], px = (e: Element, k: 'marginTop' | 'marginBottom') => parseFloat(getComputedStyle(e)[k]);
+    const inner = t.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    const fixed = px(kids[0], 'marginBottom') + kids.filter((k) => k.matches('.meter')).reduce((n, k) => n + px(k, 'marginTop') + px(k, 'marginBottom'), 0);
+    return [t.dataset.tile, Math.round(inner - kids.reduce((n, k) => n + k.getBoundingClientRect().height, 0) - fixed)];
+  })));
+  // No detail line wraps in a desktop-width row (the columns are weighted so Freshness and Bag keep their lines whole).
+  if (page.viewportSize()!.width >= 1003) {
+    const wraps = await page.locator('.tile-side > *, .tile-note').evaluateAll((els) => els.filter((e) => e.getBoundingClientRect().height > 1.5 * parseFloat(getComputedStyle(e).lineHeight)).map((e) => e.textContent!.trim()));
+    expect(wraps, 'no tile detail line wraps').toEqual([]);
+  }
+  const spill = await page.locator('.tile').evaluateAll((ts) => ts.flatMap((t) => [...t.querySelectorAll('.glance dd, .glance dd *, .tile-side *')].filter((e) => e.getBoundingClientRect().right > t.getBoundingClientRect().right - 8).map((e) => e.textContent!.trim())));
+  expect(spill, 'nothing runs to or past a tile edge').toEqual([]);
+  for (const [tile, px] of Object.entries(slack)) expect(px, `${tile} tile: total empty space inside it`).toBeLessThanOrEqual(tile === 'bag' || tile === 'like' ? 70 : 20);
+}
+
 // have the same top as the others in that row (a longer label pushed one down).
 async function expectFieldRowsAligned(page: Page) {
   const rows = await page.locator('form .form-grid').evaluate((grid) => {
@@ -1945,16 +1965,7 @@ export const STATES: State[] = [
       if (page.viewportSize()!.width > 640) {
         const bottom = async (q: string) => { const b = (await page.locator(q).boundingBox())!; return b.y + b.height; };
         expect(Math.abs((await bottom('[data-tile="bag"] .tile-note')) - (await bottom('[data-tile="freshness"] .tile-note'))), 'tile notes share a baseline').toBeLessThanOrEqual(1);
-        // No tile leaves a gap above its note (the gap from the content above it to the note).
-        for (const t of ['glance', 'bag', 'freshness', 'like']) {
-          if (!(await page.locator(`[data-tile="${t}"]`).count())) continue;
-          const gap = await page.locator(`[data-tile="${t}"]`).evaluate((el) => {
-            const note = el.querySelector('.tile-note');
-            const prev = note ? note.previousElementSibling : el.lastElementChild;
-            return note && prev ? note.getBoundingClientRect().top - prev.getBoundingClientRect().bottom : el.getBoundingClientRect().bottom - parseFloat(getComputedStyle(el).paddingBottom) - el.lastElementChild!.getBoundingClientRect().bottom;
-          });
-          expect(gap, `${t}: empty space above its note or the tile's end`).toBeLessThanOrEqual(32);
-        }
+        await expectTileSlack(page);
       }
       await page.getByRole('button', { name: 'Edit', exact: true }).click();
       const sel = page.getByLabel('Subscription', { exact: true });
@@ -2400,6 +2411,9 @@ export const STATES: State[] = [
         expect((await page.request.get(og)).status()).toBe(200);
       }
     } },
+  // The tile row at every width (1003 and 1100 are between the usual stops): lines whole, little empty space. Lab Bag 8 has a Bag bar, a lab bag none.
+  ...[['labTwo', 'a Bag bar'], ['lab', 'no Bag bar']].map(([k, what]) => ({ name: `coffee-tile-row-${k}`, path: (s: Seed) => u(`/coffees/${(s.slugs as Record<string, string>)[k]}`),
+    act: async (page: Page) => { if (page.viewportSize()!.width > 640) await expectTileSlack(page); void what; } })),
   { name: 'coffee-detail-no-like', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.frozen}`),
     act: async (page) => expect(page.locator('[data-section="like"]')).toHaveCount(0) },
   // The redesigned coffee page (#294): banner, toolbar, tiles, two cards, footer line.
@@ -2433,6 +2447,7 @@ export const STATES: State[] = [
         expect(Math.abs(banner.x + banner.width - (tb.x + tb.width)), 'the page is as wide as the toolbar').toBeLessThanOrEqual(1);
         expect(Math.abs(top.x + top.width - (tb.x + tb.width)), 'the top row spans the same width').toBeLessThanOrEqual(1);
       }
+      if (page.viewportSize()!.width > 640) await expectTileSlack(page); // an archived lab bag: no Bag bar, no note
       for (const id of ['origin', 'timeline']) {
         const rows = await page.locator(`[data-section="${id}"] .stat`).evaluateAll((els) => els.map((e) => [Math.round(e.getBoundingClientRect().top), e.querySelector('.stat-label')!.getBoundingClientRect().top]));
         const byRow = new Map<number, number[]>();

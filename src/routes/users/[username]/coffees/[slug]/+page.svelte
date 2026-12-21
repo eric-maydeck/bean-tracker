@@ -977,11 +977,11 @@
   /* Summary tiles: 4 across (3 with no comparison), one column on phones; the value large, its detail beside it (phones: under). */
   .tiles {
     display: grid;
-    grid-template-columns: minmax(0, 1.3fr) repeat(3, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 0.8fr);
     gap: var(--space-3);
   }
   .tiles.three {
-    grid-template-columns: minmax(0, 1.3fr) repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.25fr);
   }
   .tile {
     display: flex;
@@ -1046,7 +1046,7 @@
   }
   .glance div {
     display: grid;
-    grid-template-columns: 1.1rem 5rem minmax(0, 1fr);
+    grid-template-columns: 1.1rem 4.6rem minmax(0, 1fr);
     align-items: center;
     gap: var(--space-2);
   }
