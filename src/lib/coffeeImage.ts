@@ -6,12 +6,13 @@ import { backdrop } from './imageBackdrop.ts';
 // backdrop shown behind it (object-fit: contain). image_fill is already the
 // displayed image's fill (LIST_SELECT's join).
 export function coffeeImage(
-  c: { image_url: string | null; roaster: string; roaster_image_url?: string | null; image_fill?: string | null; image_copy?: string | null },
+  c: { image_url: string | null; roaster: string; roaster_image_url?: string | null; image_fill?: string | null; image_banner?: string | null; image_copy?: string | null },
   ownAlt: string
-): { src: string; alt: string; fill: string } | null {
+): { src: string; alt: string; fill: string; banner: string | null } | null {
   const fill = backdrop(c.image_fill);
-  if (c.image_url) return { src: c.image_copy ?? c.image_url, alt: ownAlt, fill };
-  if (c.roaster_image_url) return { src: c.image_copy ?? c.roaster_image_url, alt: `${c.roaster} logo`, fill };
+  const banner = c.image_banner && /^#[0-9a-f]{6}$/i.test(c.image_banner) ? c.image_banner : null;
+  if (c.image_url) return { src: c.image_copy ?? c.image_url, alt: ownAlt, fill, banner };
+  if (c.roaster_image_url) return { src: c.image_copy ?? c.roaster_image_url, alt: `${c.roaster} logo`, fill, banner };
   return null;
 }
 

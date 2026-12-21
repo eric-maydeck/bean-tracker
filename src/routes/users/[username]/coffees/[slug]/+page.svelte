@@ -395,7 +395,7 @@
 {/if}
 
   <article class="coffee-page">
-    <section class="banner" class:no-photo={!detailImage} style:background-color={detailImage?.fill}>
+    <section class="banner" class:no-photo={!detailImage} style:background-color={detailImage && (detailImage.banner ?? '#17110d')}>
       {#if detailImage}
         <img class="banner-photo" src={detailImage.src} alt={detailImage.alt} style:background-color={detailImage.fill} />
       {/if}

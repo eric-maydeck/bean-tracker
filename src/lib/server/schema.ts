@@ -395,7 +395,8 @@ CREATE TABLE IF NOT EXISTS search_usage (
 -- Backdrop color behind each displayed image (object-fit: contain), keyed by the exact URL. Written by server/imageFills.ts.
 CREATE TABLE IF NOT EXISTS image_fills (
   url TEXT PRIMARY KEY,
-  fill TEXT NOT NULL
+  fill TEXT NOT NULL,
+  banner TEXT -- the coffee page banner's color ('' = none found, NULL = not computed yet)
 );
 
 CREATE TABLE IF NOT EXISTS roast_levels (

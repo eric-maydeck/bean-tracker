@@ -44,6 +44,8 @@ export interface CoffeeRow extends CoffeeOriginFields {
   roaster_image_url?: string | null;
   // List queries + getCoffeeBySlug: the displayed image's backdrop (image_fills), else null.
   image_fill?: string | null;
+  // Same join: the dark banner color derived from that image ('' when none, null until computed).
+  image_banner?: string | null;
   // List queries + getCoffeeBySlug: the displayed image's local copy (/img/…), else null.
   image_copy?: string | null;
   created_at: string;

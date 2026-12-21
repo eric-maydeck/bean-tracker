@@ -7,12 +7,12 @@ describe('coffeeImage', () => {
 
   it("uses the coffee's own image with the caller's alt", () => {
     expect(coffeeImage({ ...base, image_url: 'https://img.example/bag.png', roaster_image_url: 'https://img.example/logo.png' }, ''))
-      .toEqual({ src: 'https://img.example/bag.png', alt: '', fill: NEUTRAL_BACKDROP });
+      .toEqual({ src: 'https://img.example/bag.png', alt: '', fill: NEUTRAL_BACKDROP, banner: null });
   });
 
   it('falls back to the roaster default with "<roaster> logo" alt', () => {
     expect(coffeeImage({ ...base, roaster_image_url: 'https://img.example/logo.png' }, 'X label'))
-      .toEqual({ src: 'https://img.example/logo.png', alt: 'Norml logo', fill: NEUTRAL_BACKDROP });
+      .toEqual({ src: 'https://img.example/logo.png', alt: 'Norml logo', fill: NEUTRAL_BACKDROP, banner: null });
   });
 
   it('shows our local copy when the row has one', () => {

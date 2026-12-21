@@ -85,7 +85,7 @@ const WIDE = 'data:image/svg+xml,' + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="40"><rect width="160" height="40" fill="#f2c14e"/></svg>');
 const wide = coffee({ roaster: 'Flower Child', coffee_name: 'Rwanda Gitega Natural', roast_date: daysAgo(9), image_url: WIDE,
   image_source_url: 'https://www.shop.flowerchildcoffee.com/products/rwanda-gitega-natural' });
-getSharedDb().prepare(`INSERT INTO image_fills (url, fill) VALUES (?, ?)`).run(WIDE, '#f2c14e');
+getSharedDb().prepare(`INSERT INTO image_fills (url, fill, banner) VALUES (?, ?, '#3b2a1a')`).run(WIDE, '#f2c14e');
 // Open + linked, so "grams left" shows: "2kg (2kg left)", "999g (999g left)", "1.5kg (1.2kg left)".
 const GRAMS_NAMES = {
   big: 'Ethiopia Guji Hambela Natural Bulk Bag',
@@ -312,7 +312,7 @@ const priorYear = Number(daysAgo(0).slice(0, 4)) - 1;
 // with a 2-line name and no rated brew (one unrated brew on the unlinked decaf bean, so no coffee page's brew count moves).
 const GEAR_IMG = 'data:image/svg+xml,' + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="40"><rect width="160" height="40" fill="#7fb7a4"/></svg>');
-getSharedDb().prepare(`INSERT INTO image_fills (url, fill) VALUES (?, ?)`).run(GEAR_IMG, '#7fb7a4');
+getSharedDb().prepare(`INSERT INTO image_fills (url, fill, banner) VALUES (?, ?, '')`).run(GEAR_IMG, '#7fb7a4');
 // Owner curation (roaster images, gear details) lives in shared.db, where the app's owner writes go (curationDb).
 const gearRow = getSharedDb().prepare(`INSERT INTO main.gear_details (kind, name, fields, image_url, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`);
 gearRow.run('dripper', 'V60', JSON.stringify({ brand: 'Hario', model: 'V60-02', cost: 24, website: 'https://www.hario.com/v60', shape: 'Conical',

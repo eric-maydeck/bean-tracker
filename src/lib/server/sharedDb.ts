@@ -157,6 +157,9 @@ export function getSharedDb(): DatabaseSync {
   for (const [col, ddl] of [['deleted_at', 'INTEGER'], ['purged_at', 'INTEGER'], ['size_limit_mb', 'INTEGER NOT NULL DEFAULT 250']])
     if (!db.prepare(`SELECT 1 FROM pragma_table_info('accounts') WHERE name = ?`).get(col))
       db.exec(`ALTER TABLE accounts ADD COLUMN ${col} ${ddl}`);
+  // Coffee page banner color (computeBanner); NULL rows are refilled by the next fill run.
+  if (!db.prepare(`SELECT 1 FROM pragma_table_info('image_fills') WHERE name = 'banner'`).get())
+    db.exec(`ALTER TABLE image_fills ADD COLUMN banner TEXT`);
   bootstrapOwner(db);
   publishOwnerOnce(db);
   seedTrustedHostsOnce(db);

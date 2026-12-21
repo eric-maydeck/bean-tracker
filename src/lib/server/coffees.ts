@@ -47,7 +47,7 @@ const ORDER_BY_NAME = `ORDER BY c.roaster COLLATE NOCASE, c.coffee_name COLLATE 
 // image_copy: that same image's local copy (image_copies), else NULL; a coffee's
 // own image never borrows the roaster's copy.
 // The image prefix is inlined: usernames match [a-z0-9_-] (never a quote), so it is not injectable.
-const listSelect = () => `SELECT c.*, ri.image_url AS roaster_image_url, f.fill AS image_fill,
+const listSelect = () => `SELECT c.*, ri.image_url AS roaster_image_url, f.fill AS image_fill, f.banner AS image_banner,
   CASE WHEN NULLIF(c.image_url, '') IS NOT NULL
     THEN (SELECT '${imgBase()}/coffees/' || ic.file FROM image_copies ic WHERE ic.url = c.image_url AND ic.kind = 'coffees')
     ELSE (SELECT '${imgBase()}/roasters/' || ic.file FROM image_copies ic WHERE ic.url = ri.image_url AND ic.kind = 'roasters')
