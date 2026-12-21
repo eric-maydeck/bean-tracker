@@ -32,7 +32,8 @@ export function parseGrams(text: string): number | null {
   const n = Number(m[1].replace(/,(?=\d{3}$)/, '').replace(',', '.'));
   const unit = m[2].toLowerCase();
   const grams = unit.startsWith('k') ? n * 1000 : unit.startsWith('o') ? n * 28.3495 : unit.startsWith('l') ? n * 453.592 : n;
-  return grams > 0 ? Math.round(grams) : null;
+  if (!(grams > 0)) return null;
+  return /^(g|gr|grams?)$/.test(unit) ? grams : Math.round(grams); // "62.5 g" stays 62.5; oz/lb/kg conversions are whole grams
 }
 
 // Drops a trailing " - Site Name" / " | Site Name" / " – Site Name" suffix

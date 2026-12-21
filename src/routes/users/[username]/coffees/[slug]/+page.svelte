@@ -104,14 +104,6 @@
   let shareQrSquares = $state(0);
   let shareQrBox = $derived(Math.max(280, shareQrSquares * 3));
 
-  // Bean Conqueror's share/QR format can't carry a half-step roast degree
-  // or fractional cents (both are whole-number-only in their wire format —
-  // see beanConquerorShare.ts) — surfaced here so the exact values this
-  // coffee should actually have are obvious and easy to correct by hand
-  // after importing, rather than silently trusting whatever number Bean
-  // Conqueror displays.
-  let shareRoastDegrees = $derived(data.roastLevels.find((r) => r.roast_level === data.coffee.roast_level)?.degrees_of_roast ?? null);
-
   async function shareToBeanConqueror() {
     // The share URL comes from the server load (protobufjs needs eval, blocked by the CSP).
     // qrcode is imported on click so every visitor doesn't download it for a button most never press.
@@ -408,14 +400,6 @@
           <a class="button button-secondary" href={shareUrl} target="_blank" rel="noopener noreferrer">Open in Bean Conqueror</a>
         </div>
       </div>
-      <div class="share-panel-callout">
-        <strong>Double-check these after importing</strong> — Bean Conqueror's share format can't carry exact
-        half-step roast degrees or cents, so it may show something slightly off:
-        <ul>
-          <li>Roast level should be <strong>{shareRoastDegrees ?? '—'} beans</strong> ({data.coffee.roast_level ?? 'not set'})</li>
-          {#if !data.hideCosts}<li>Cost should be <strong>{#if data.coffee.cost != null}<Usd n={data.coffee.cost} />{:else}—{/if}</strong></li>{/if}
-        </ul>
-      </div>
       <button type="button" class="button button-secondary bq-close" onclick={closeBqImport}>Close</button>
     </div>
   </div>
@@ -679,7 +663,6 @@
   .modal-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
   .modal-head h2 { margin: 0; }
   .modal-head .button { margin: 0; min-width: 44px; }
-  .bq-import .share-panel-callout { margin-top: 0; }
   .bq-close { margin: 0; justify-self: stretch; }
   /* Directly below the header, which already ends in its own margin. */
   .first-section {

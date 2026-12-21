@@ -1,3 +1,12 @@
+# [3.12.0](https://github.com/eric-maydeck/bean-tracker/compare/v3.11.1...v3.12.0) (2026-12-21)
+
+
+### Features
+
+* allow decimal bag weights ([a2dfa42](https://github.com/eric-maydeck/bean-tracker/commit/a2dfa42c06dd1b031fe1726e2ded18ea40317dd3))
+* drop the bq share double-check note ([7d1a752](https://github.com/eric-maydeck/bean-tracker/commit/7d1a75292baac41b5855606b08baca94028d9adb))
+* sync the bq share proto to v8.8.2 so weight, cost and roast go as doubles ([6c940b3](https://github.com/eric-maydeck/bean-tracker/commit/6c940b31e216070db12d5ef0900fbbb82c4c0e8e))
+
 ## [3.11.1](https://github.com/eric-maydeck/bean-tracker/compare/v3.11.0...v3.11.1) (2026-12-14)
 
 
