@@ -16,7 +16,6 @@
   import type { SubmitFunction } from '$app/forms';
   import { goto, beforeNavigate, afterNavigate } from '$app/navigation';
   import { browser } from '$app/env';
-  import { urgencyColorStyle } from '#lib/urgencyColor.ts';
   import { coffeeImage } from '#lib/coffeeImage.ts';
   import { isFrozen } from '#lib/coffeeFilters.ts';
   import CoffeeEditModal from '#lib/components/CoffeeEditModal.svelte';
@@ -37,10 +36,10 @@
   import ShareButton from '#lib/components/ShareButton.svelte';
   import CoffeeSearch from '#lib/components/CoffeeSearch.svelte';
   import Icon from '#lib/components/Icon.svelte';
-  import { restState } from '#lib/restState.ts';
+  import { daysUntil, freshness, restState } from '#lib/restState.ts';
   import AddedToast from '#lib/components/AddedToast.svelte';
   import type { CoffeeRow } from '#lib/types.ts';
-  import { formatBag } from '#lib/grams.ts';
+  import { formatBag, formatGrams } from '#lib/grams.ts';
   import SampleNote from '#lib/components/SampleNote.svelte';
   import { deltaInk, likeGap } from '#lib/components/deltaColor.ts';
   import CopyDialog from '#lib/components/CopyDialog.svelte';
@@ -156,10 +155,20 @@
   });
   let detailImage = $derived(coffeeImage(data.coffee, `${data.coffee.coffee_name} label`));
   const notes = $derived((data.coffee.tasting_notes ?? '').split(',').map((n) => n.trim()).filter(Boolean));
-  const rested = $derived(restState(data.coffee, localDate(new Date().toISOString())));
-  // The Rested bar: days since roast against the max rest, capped at full.
-  const restPct = $derived(data.coffee.days_since_roast != null && data.coffee.rest_days_high ? Math.min(100, Math.round((data.coffee.days_since_roast / data.coffee.rest_days_high) * 100)) : null);
+  const today = localDate(new Date().toISOString());
+  const rested = $derived(restState(data.coffee, today));
+  const fresh = $derived(freshness(data.coffee));
   const hasRest = $derived(data.coffee.rest_days_low != null || data.coffee.rest_days_high != null);
+  // Under the Freshness bar: when to drink by and how long is left (the old Urgency tile's "Done" stays "Done").
+  const drinkNote = $derived.by(() => {
+    const by = data.coffee.drink_before;
+    if (data.coffee.urgency_rating === 'Done') return 'Done';
+    if (!by) return null;
+    const n = daysUntil(by, today), days = (k: number) => `${k} ${k === 1 ? 'day' : 'days'}`;
+    return `drink by ${formatDate(by)} · ${n > 0 ? `${days(n)} left` : n === 0 ? 'last day' : `${days(-n)} past`}`;
+  });
+  // The Bag bar: grams left out of the bag (only when a linked bean says how many are left).
+  const bagPct = $derived(data.coffee.amount_g && data.coffee.grams_left != null ? Math.max(0, Math.min(100, Math.round((data.coffee.grams_left / data.coffee.amount_g) * 100))) : null);
   // A long value takes two columns of its card's grid (so it is never squeezed to a few letters).
   const wide = (v: string | null | undefined) => (v?.length ?? 0) > 22;
 
@@ -465,31 +474,44 @@
     {/snippet}
 
     <div class="tiles" class:three={!data.like && !data.noLike}>
-      <div class="tile" data-tile="rested">
-        <span class="stat-label">Rested</span>
-        <span class="tile-big">{data.coffee.days_since_roast != null ? `${data.coffee.days_since_roast}d` : '—'}</span>
-        <span class="tile-side">
-          {#if rested}<b>{rested}</b>{/if}
-          {#if hasRest}<span>rest {data.coffee.rest_days_low ?? '—'}–{data.coffee.rest_days_high ?? '—'}d</span>{/if}
-        </span>
-        {#if restPct != null && hasRest}<div class="rest-bar" aria-hidden="true"><i style:width="{restPct}%"></i></div>{/if}
+      <div class="tile tile-glance" data-tile="glance">
+        <span class="stat-label">At a glance</span>
+        <dl class="glance">
+          <div><dt>Processing</dt><dd>{data.coffee.processing ?? '—'}</dd></div>
+          <div><dt>Roast level</dt><dd>{data.coffee.roast_level ?? '—'}</dd></div>
+          <div><dt>Roast date</dt><dd>{data.coffee.roast_date ? formatDate(data.coffee.roast_date) : '—'}</dd></div>
+        </dl>
+        {#if data.favoriteGrind.length}<FavoriteGrind items={data.favoriteGrind} />{/if}
       </div>
       <div class="tile" data-tile="bag">
-        <span class="stat-label">Bag</span>
-        <span class="tile-big tile-bag">{data.coffee.amount_g != null ? formatBag(data.coffee.amount_g, data.coffee.grams_left) : '—'}</span>
+        <HeadingAnchor id="bag" level={2} class="stat-label">Bag</HeadingAnchor>
+        <span class="tile-big tile-bag">{data.coffee.amount_g != null ? formatBag(data.coffee.amount_g, null) : '—'}</span>
         {#if !data.hideCosts && (data.coffee.cost != null || data.coffee.cost_per_gram != null)}
           <span class="tile-side">
             {#if data.coffee.cost != null}<b><Usd n={data.coffee.cost} /></b>{/if}
             {#if data.coffee.cost_per_gram != null}<span><Usd n={data.coffee.cost_per_gram} />/g</span>{/if}
           </span>
         {/if}
-      </div>
-      <div class="tile" data-tile="urgency">
-        <span class="stat-label">Urgency</span>
-        <span class="tile-big" style={urgencyColorStyle(data.coffee.urgency_rating)}>{data.coffee.urgency_rating === 'Done' ? 'Done' : Math.round(Number(data.coffee.urgency_rating))}</span>
-        {#if data.coffee.drink_before}
-          <span class="tile-side"><span>drink before</span><b>{formatDate(data.coffee.drink_before)}</b></span>
+        {#if bagPct != null && data.coffee.amount_g != null && data.coffee.grams_left != null}
+          <div class="bar bag-bar" role="img" aria-label="{formatGrams(data.coffee.grams_left)} left of {formatGrams(data.coffee.amount_g)}"><i style:width="{bagPct}%"></i></div>
+          <span class="tile-note bag-left">{formatGrams(data.coffee.grams_left)} left of {formatBag(data.coffee.amount_g, null)}</span>
         {/if}
+        {#if data.subscription}<span class="tile-note">Subscription: <a href="{home}/subscriptions">{data.subscription}</a></span>{/if}
+      </div>
+      <div class="tile" data-tile="freshness">
+        <span class="stat-label">Freshness</span>
+        <span class="tile-big">{data.coffee.days_since_roast != null ? `${data.coffee.days_since_roast}d` : '—'}</span>
+        <span class="tile-side">
+          {#if rested}<b>{rested}</b>{/if}
+          {#if hasRest}<span>rest {data.coffee.rest_days_low ?? '—'}–{data.coffee.rest_days_high ?? '—'}d</span>{/if}
+        </span>
+        {#if fresh}
+          <div class="fresh-bar" role="img" aria-label="Freshness: {rested ?? 'no state'}, day {data.coffee.days_since_roast}">
+            {#each fresh.segments as seg (seg.state)}<i data-state={seg.state} style:width="{seg.pct}%"></i>{/each}
+            <b class="marker" style:left="{fresh.marker}%"></b>
+          </div>
+        {/if}
+        {#if drinkNote}<span class="tile-note">{drinkNote}</span>{/if}
       </div>
       {#if data.like}
         {@const l = data.like}
@@ -527,30 +549,22 @@
         {/each}
         {@render field('Type', data.coffee.blend ? 'Blend' : 'Single origin')}
         {@render detail('variety')}
-        {@render field('Processing', data.coffee.processing ?? '—')}
         {#each ['elevation', 'harvest_time', 'certification'] as const as name (name)}
           {@render detail(name)}
         {/each}
       </div>
     </section>
 
-    <section class="info-card" data-section="bag">
-      <span id="timing" class="anchor"></span>
-      <HeadingAnchor id="bag">Bag and timing</HeadingAnchor>
+    <section class="info-card" data-section="timeline">
+      <HeadingAnchor id="timing">Timeline</HeadingAnchor>
       <div class="stat-grid">
-        {@render field('Roast level', data.coffee.roast_level ?? '—')}
-        <div class="stat">
-          <span class="stat-label">Subscription</span>
-          <span class="stat-value">{#if data.subscription}<a href="{home}/subscriptions">{data.subscription}</a>{:else}—{/if}</span>
-        </div>
-        {@render field('Roast date', formatDate(data.coffee.roast_date ?? '—'))}
+        {@render field('Roasted', data.coffee.roast_date ? formatDate(data.coffee.roast_date) : '—')}
+        {#if data.coffee.drink_after || data.coffee.drink_before}
+          {@render field('Rest window', `${data.coffee.drink_after ? formatDate(data.coffee.drink_after) : '—'} → ${data.coffee.drink_before ? formatDate(data.coffee.drink_before) : '—'}`)}
+        {/if}
         {#if data.coffee.opened_date}{@render field('Opened', formatDate(localDate(data.coffee.opened_date)))}{/if}
-        {@render field('Drink after', formatDate(data.coffee.drink_after ?? '—'))}
-        {@render field('Drink before', formatDate(data.coffee.drink_before ?? '—'))}
-        {#if data.coffee.frozen_start_date}{@render field('Frozen start', formatDate(data.coffee.frozen_start_date))}{/if}
-        {#if data.coffee.frozen_end_date}{@render field('Frozen end', formatDate(data.coffee.frozen_end_date))}{/if}
+        {#if data.coffee.frozen_start_date}{@render field('Frozen', `${formatDate(data.coffee.frozen_start_date)} – ${data.coffee.frozen_end_date ? formatDate(data.coffee.frozen_end_date) : 'now'}`)}{/if}
         {#if data.coffee.status === 'archive' && data.coffee.moved_date}{@render field('Archived on', formatDate(localDate(data.coffee.moved_date)))}{/if}
-        {#if data.favoriteGrind.length}<FavoriteGrind items={data.favoriteGrind} />{/if}
       </div>
     </section>
 
@@ -894,7 +908,8 @@
     color: var(--color-text);
     font-weight: 600;
   }
-  .rest-bar {
+  /* Bag bar: grams left out of the bag. */
+  .bar {
     grid-column: 1 / -1;
     height: 6px;
     margin-top: var(--space-2);
@@ -902,10 +917,80 @@
     background: var(--color-border);
     overflow: hidden;
   }
-  .rest-bar i {
+  .bar i {
     display: block;
     height: 100%;
-    background: var(--color-fresh);
+    background: var(--color-accent);
+  }
+  .tile-note {
+    grid-column: 1 / -1;
+    margin-top: var(--space-1);
+    font-size: 0.8rem;
+    line-height: 1.3;
+    color: var(--color-text-muted);
+  }
+  /* Freshness bar: Resting / Ready / Drink soon / Past best, colored from the urgency scale (green, amber, red; Resting muted),
+     with a marker at today. */
+  .fresh-bar {
+    position: relative;
+    grid-column: 1 / -1;
+    display: flex;
+    height: 8px;
+    margin: var(--space-3) 0 var(--space-1);
+    gap: 2px;
+  }
+  .fresh-bar i {
+    display: block;
+    height: 100%;
+    border-radius: 2px;
+    background: var(--seg);
+  }
+  .fresh-bar i:first-child {
+    border-radius: 4px 2px 2px 4px;
+  }
+  .fresh-bar i:last-of-type {
+    border-radius: 2px 4px 4px 2px;
+  }
+  .fresh-bar i[data-state='Resting'] { --seg: color-mix(in srgb, var(--color-text-muted) 45%, var(--color-surface)); }
+  .fresh-bar i[data-state='Ready'] { --seg: var(--color-urgency-low); }
+  .fresh-bar i[data-state='Drink soon'] { --seg: var(--color-urgency-mid); }
+  .fresh-bar i[data-state='Past best'] { --seg: var(--color-urgency-high); }
+  .marker {
+    position: absolute;
+    top: -4px;
+    bottom: -4px;
+    width: 4px;
+    margin-left: -2px;
+    border-radius: 2px;
+    background: var(--color-text);
+    box-shadow: 0 0 0 2px var(--color-surface);
+  }
+  /* At a glance: compact label / value lines. */
+  .glance {
+    grid-column: 1 / -1;
+    display: grid;
+    gap: var(--space-1);
+    margin: 0;
+    font-size: 0.9rem;
+  }
+  .glance div {
+    display: grid;
+    grid-template-columns: 6rem minmax(0, 1fr);
+    gap: var(--space-2);
+  }
+  .glance dt {
+    color: var(--color-text-muted);
+  }
+  .glance dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .tile-glance > :global(.fave) {
+    grid-column: 1 / -1;
+    margin-top: var(--space-2);
+    padding-top: var(--space-2);
+    border-top: 1px solid var(--color-border);
+    font-size: 0.9rem;
   }
   .tiles-note {
     margin: calc(var(--space-1) * -1) 0 0;
@@ -936,7 +1021,7 @@
     }
   }
 
-  /* Origin and Bag and timing: cards of a field grid (4 columns, 2 on phones); a wide value takes two. */
+  /* Origin and Timeline: cards of a field grid (4 columns, 2 on phones); a wide value takes two. */
   .info-card {
     position: relative;
     padding: var(--space-3) var(--space-4);
@@ -956,11 +1041,6 @@
   .info-card .stat-grid > :global(.wide),
   .info-card .stat-grid > :global(.fave) {
     grid-column: span 2;
-  }
-  .anchor {
-    position: absolute;
-    top: 0;
-    scroll-margin-top: var(--space-2);
   }
   @media (max-width: 640px) {
     .info-card .stat-grid {

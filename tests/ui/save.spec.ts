@@ -766,16 +766,16 @@ test('hidden coffees: a visitor gets no links into Coffees, the owner keeps them
   }
 });
 
-test('coffee page: the Rested tile hides its bar and range without rest values', { tag: '@coffees' }, async ({ page }) => {
+test('coffee page: the Freshness tile hides its bar and range without rest values', { tag: '@coffees' }, async ({ page }) => {
   const q = new DatabaseSync(uiDbPath('main'), { timeout: 5000 });
   const { slug, lo, hi } = q.prepare(`SELECT slug, rest_days_low AS lo, rest_days_high AS hi FROM coffees WHERE coffee_name = ?`).get(A) as { slug: string; lo: number | null; hi: number | null };
   q.prepare(`UPDATE coffees SET rest_days_low = NULL, rest_days_high = NULL WHERE coffee_name = ?`).run(A);
   q.close();
   try {
     await gotoReady(page, u(`/coffees/${slug}`));
-    const tile = page.locator('[data-tile="rested"]');
+    const tile = page.locator('[data-tile="freshness"]');
     await expect(tile).toBeVisible();
-    await expect(tile.locator('.rest-bar')).toHaveCount(0);
+    await expect(tile.locator('.fresh-bar')).toHaveCount(0);
     await expect(tile).not.toContainText(/rest \d|rest —/);
   } finally {
     const d = new DatabaseSync(uiDbPath('main'), { timeout: 5000 });
