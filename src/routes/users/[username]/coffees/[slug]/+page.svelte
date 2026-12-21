@@ -525,7 +525,6 @@
             <span class="roast-meter" role="img" aria-label="Roast step {roastSteps} of 5">{#each [1, 2, 3, 4, 5] as k (k)}<i class:on={k <= roastSteps} style:--roast="color-mix(in srgb, #d9b98a {100 - (k - 1) * 25}%, #3b2417)"></i>{/each}</span>{/if}</dd></div>
           <div><Icon name="calendar-blank" /><dt>Roast date</dt><dd>{data.coffee.roast_date ? formatDate(data.coffee.roast_date) : '—'}</dd></div>
         </dl>
-        {#if data.favoriteGrind.length}<FavoriteGrind items={data.favoriteGrind} />{/if}
       </div>
       <div class="tile" data-tile="bag">
         <HeadingAnchor id="bag" level={2} class="stat-label">Bag</HeadingAnchor>
@@ -553,7 +552,7 @@
           </span>
         </div>
         {#if fresh}
-          <TileMeter segments={freshSegments} marker={fresh.marker} label="Freshness: {rested ?? 'no state'}, day {data.coffee.days_since_roast}" />
+          <TileMeter segments={freshSegments} marker={fresh.marker} label="Freshness: {rested ? `${rested}, ` : ''}day {data.coffee.days_since_roast}" />
         {/if}
         {#if drinkNoteText}<span class="tile-note">{drinkNoteText}</span>{/if}
       </div>
@@ -584,6 +583,10 @@
         {#if n.fix}<a href="?{insightsParams(n.fix)}" data-sveltekit-reset="false">Compare with {fixText(n.fix)}</a>{/if}
         {#if explicit}<a href="{home}/coffees/{data.coffee.slug}" data-sveltekit-reset="false">Back to defaults</a>{/if}
       </p>
+    {/if}
+
+    {#if data.favoriteGrind.length}
+      <section class="info-card" data-section="grind"><FavoriteGrind items={data.favoriteGrind} /></section>
     {/if}
 
     <section class="info-card" data-section="origin">
@@ -725,6 +728,13 @@
   .no-photo::after {
     display: none;
   }
+  /* No photo: the text block sets the height. */
+  .no-photo {
+    min-height: 0;
+  }
+  .no-photo .banner-text {
+    padding-block: var(--space-5);
+  }
   .banner-photo {
     position: absolute;
     top: 0;
@@ -739,7 +749,7 @@
     position: absolute;
     inset: 0;
     z-index: 0;
-    background: linear-gradient(to right, var(--dark) 0, var(--dark) 38%, transparent 78%);
+    background: linear-gradient(to right, var(--dark) 0, var(--dark) 30%, transparent 80%);
     pointer-events: none;
   }
   .banner-text {
@@ -964,14 +974,14 @@
     .page-actions.has-copy .tb-brew { grid-column: 1 / -1; }
   }
 
-  /* Summary tiles: 4 across (3 with no comparison), 2x2 on phones; the value large, its detail beside it (phones: under). */
+  /* Summary tiles: 4 across (3 with no comparison), one column on phones; the value large, its detail beside it (phones: under). */
   .tiles {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1.3fr) repeat(3, minmax(0, 1fr));
     gap: var(--space-3);
   }
   .tiles.three {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1.3fr) repeat(2, minmax(0, 1fr));
   }
   .tile {
     display: flex;
@@ -997,6 +1007,10 @@
     display: flex;
     align-items: center;
     gap: var(--space-3);
+  }
+  /* Without a bar under it, the value row centers in the room between the label and the note. */
+  .tile-main:not(:has(+ :global(.meter))) {
+    margin-block: auto;
   }
   .tile-big {
     font-family: var(--font-display);
@@ -1046,7 +1060,6 @@
   }
   .glance dd {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     gap: var(--space-1);
     margin: 0;
@@ -1055,6 +1068,8 @@
   /* Roast level: five steps, light to dark; the steps up to this roast are filled. */
   .roast-meter {
     display: inline-flex;
+    flex: none;
+    flex-wrap: nowrap;
     gap: 2px;
   }
   .roast-meter i {
@@ -1067,12 +1082,6 @@
   .roast-meter i.on {
     background: var(--roast);
   }
-  .tile-glance > :global(.fave) {
-    margin-top: var(--space-2);
-    padding-top: var(--space-2);
-    border-top: 1px solid var(--color-border);
-    font-size: 0.9rem;
-  }
   .tiles-note {
     margin: calc(var(--space-1) * -1) 0 0;
     font-size: 0.85rem;
@@ -1081,13 +1090,11 @@
     margin-left: var(--space-2);
   }
   @media (max-width: 640px) {
+    /* One column: no tile stretches beside a taller one. */
     .tiles,
     .tiles.three {
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: minmax(0, 1fr);
       gap: var(--space-2);
-    }
-    .tiles.three > :last-child {
-      grid-column: 1 / -1;
     }
     .tile {
       padding: var(--space-3);

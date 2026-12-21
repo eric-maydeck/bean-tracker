@@ -1945,16 +1945,30 @@ export const STATES: State[] = [
       if (page.viewportSize()!.width > 640) {
         const bottom = async (q: string) => { const b = (await page.locator(q).boundingBox())!; return b.y + b.height; };
         expect(Math.abs((await bottom('[data-tile="bag"] .tile-note')) - (await bottom('[data-tile="freshness"] .tile-note'))), 'tile notes share a baseline').toBeLessThanOrEqual(1);
+        // No tile leaves a gap above its note (the gap from the content above it to the note).
+        for (const t of ['glance', 'bag', 'freshness', 'like']) {
+          if (!(await page.locator(`[data-tile="${t}"]`).count())) continue;
+          const gap = await page.locator(`[data-tile="${t}"]`).evaluate((el) => {
+            const note = el.querySelector('.tile-note');
+            const prev = note ? note.previousElementSibling : el.lastElementChild;
+            return note && prev ? note.getBoundingClientRect().top - prev.getBoundingClientRect().bottom : el.getBoundingClientRect().bottom - parseFloat(getComputedStyle(el).paddingBottom) - el.lastElementChild!.getBoundingClientRect().bottom;
+          });
+          expect(gap, `${t}: empty space above its note or the tile's end`).toBeLessThanOrEqual(32);
+        }
       }
       await page.getByRole('button', { name: 'Edit', exact: true }).click();
       const sel = page.getByLabel('Subscription', { exact: true });
       await expect(sel).toBeVisible();
-      // Right under Cost, as a full-width row.
-      const [c, f] = await Promise.all([page.locator('.field-cost').boundingBox(), page.locator('.field-subscription').boundingBox()]);
-      expect(f!.y).toBeGreaterThan(c!.y);
-      expect(f!.y - (c!.y + c!.height)).toBeLessThan(40);
-      const g = await page.locator('.form-grid').boundingBox();
-      expect(Math.abs(f!.width - g!.width)).toBeLessThan(2); // a full-width row: nothing beside it to leave empty
+      // Beside Roast level (the pair's right half) on a desktop, under it and full width on a phone.
+      const [r, f, g] = await Promise.all([page.locator('.field-roastlevel').boundingBox(), page.locator('.field-subscription').boundingBox(), page.locator('.form-grid').boundingBox()]);
+      if (page.viewportSize()!.width > 640) {
+        expect(Math.abs(f!.y - r!.y), 'Subscription shares Roast level\'s row').toBeLessThanOrEqual(1);
+        expect(f!.x, 'to its right').toBeGreaterThan(r!.x);
+        expect(Math.abs(f!.width / g!.width - 0.5), 'about half width').toBeLessThan(0.05);
+      } else {
+        expect(f!.y, 'under Roast level').toBeGreaterThanOrEqual(r!.y + r!.height - 1);
+        expect(Math.abs(f!.width - g!.width), 'full width').toBeLessThan(2);
+      }
       await checkLayout(page);
       await expect(sel.locator('option')).toHaveText([
         'None', 'A Very Long Subscription Service Name That Keeps Going · Explorer Series: Two Rotating Single Origins Every Other Week · 2x250g', 'Ceto · Paused Monthly · 1x250g (paused)', 'Sey · 1x250g']);
@@ -2127,14 +2141,17 @@ export const STATES: State[] = [
     act: async (page, s) => {
       const block = page.locator('[data-testid="favorite-grind"]');
       await expect(block.locator('li')).toHaveText([/^A4Z \(Femobook\)\s*.+\s·\s\d+(\.\d)?(\s·|$)/, /^ZP6 Special\s*.+\s·\s\d+(\.\d)?(\s·|$)/]);
-      const grid = page.locator('[data-tile="glance"]');
+      const grid = page.locator('[data-section="grind"]'), glance = page.locator('[data-tile="glance"]');
       const [g, b] = [(await grid.boundingBox())!, (await block.boundingBox())!];
       // A broken row breaks only between its segments, never inside one (at w1280 the seed's names).
       const broken = await block.locator('.seg').evaluateAll((segs) => segs.filter((e) => e.getBoundingClientRect().height > 1.5 * parseFloat(getComputedStyle(e).lineHeight === 'normal' ? getComputedStyle(e).fontSize : getComputedStyle(e).lineHeight) + 1).map((e) => e.textContent));
       if (page.viewportSize()!.width >= 1280) expect(broken, 'no segment is broken').toEqual([]);
-      // The tile's full inner width (its padding is at most 24px a side).
-      expect(g.width - b.width, 'Favorite grind spans the tile').toBeLessThan(50);
-      expect(b.x, 'inside the tile').toBeGreaterThanOrEqual(g.x);
+      // Its own full-width card (padding at most 24px a side), under the tiles and above Origin.
+      expect(g.width - b.width, 'Favorite grind spans its card').toBeLessThan(50);
+      expect(b.x, 'inside the card').toBeGreaterThanOrEqual(g.x);
+      expect(g.y, 'below the tiles').toBeGreaterThan((await page.locator('.tiles').boundingBox())!.y + (await page.locator('.tiles').boundingBox())!.height);
+      expect((await page.locator('[data-section="origin"]').boundingBox())!.y, 'above Origin').toBeGreaterThan(g.y);
+      await expect(grid.locator('.stat-label .icon'), 'the label has its icon').toHaveCount(1);
       // The tip anchors have zero layout effect: the gap from the text to its trailing "·" is the same beside a tip as beside plain text.
       const gaps = await block.locator('li').first().evaluate((li) => {
         const rect = (n: Node, i: number, j: number) => { const r = document.createRange(); r.setStart(n, i); r.setEnd(n, j); return r.getBoundingClientRect(); };
@@ -2151,7 +2168,7 @@ export const STATES: State[] = [
       expect(Math.abs(gaps[0] - gaps[2]), `setting gap ${gaps}`).toBeLessThanOrEqual(1);
       expect(Math.abs(gaps[1] - gaps[2]), `rating gap ${gaps}`).toBeLessThanOrEqual(1);
       // The glance lines (Processing, Roast level, Roast date) sit above it, one per row.
-      await expect(grid.locator('.glance dt')).toHaveText(['Processing', 'Roast level', 'Roast date']);
+      await expect(glance.locator('.glance dt')).toHaveText(['Processing', 'Roast level', 'Roast date']);
       // The setting and the rating each explain themselves in a help tip (the help cursor); one tip open at a time.
       const tips = block.locator('li').first().locator('.text-tip'), open = page.locator('.cell-tip:popover-open');
       await expect(tips).toHaveCount(2);
@@ -2180,7 +2197,7 @@ export const STATES: State[] = [
         li.remove();
         return out;
       });
-      if (page.viewportSize()!.width >= 1280) expect(oneLine[0], 'the grinder header is one line (the data line wraps inside the tile)').toBe(true);
+      if (page.viewportSize()!.width >= 1280) expect(oneLine[0], 'the grinder header is one line (the data line wraps inside the card)').toBe(true);
       // Any grinder count and name length: six grinders, one with a very long name and dripper, wrap without overflow.
       await block.locator('ul').evaluate((ul) => {
         const li = ul.querySelector('li')!;
@@ -2392,7 +2409,8 @@ export const STATES: State[] = [
       const [banner, tool, tiles, origin, bag, foot] = [await bx('.banner'), await bx('.page-actions'), await bx('.tiles'), await bx('[data-section="origin"]'), await bx('[data-section="timeline"]'), await bx('.detail-foot')];
       const order = [banner, tool, tiles, origin, bag, foot];
       order.forEach((r, i) => i && expect(r.y, `block ${i} under block ${i - 1}`).toBeGreaterThanOrEqual(order[i - 1].y + order[i - 1].height - 1));
-      if (page.viewportSize()!.width > 640) expect(banner.height, 'banner at least 220px on a desktop').toBeGreaterThanOrEqual(219);
+      if (page.viewportSize()!.width > 640 && await page.locator('.banner-photo').count()) expect(banner.height, 'banner at least 220px on a desktop with a photo').toBeGreaterThanOrEqual(219);
+      if (page.viewportSize()!.width > 640 && !await page.locator('.banner-photo').count()) expect(banner.height, 'no photo: the text sets the height').toBeLessThan(200);
       await expect(page.locator('.banner h1')).toBeVisible();
       await expect(page.locator('.tiles > .tile')).toHaveCount(4);
       // No mid-word breaks in At a glance: no forced breaking, and each value's longest word fits its box (values may wrap by words).
@@ -2408,7 +2426,7 @@ export const STATES: State[] = [
       }).map((e) => e.textContent));
       expect(broken, 'At a glance values never break mid-word').toEqual([]);
       const cols = await page.locator('.tiles > .tile').evaluateAll((els) => new Set(els.map((e) => Math.round(e.getBoundingClientRect().left))).size);
-      expect(cols, 'tiles: 4 across on a desktop, 2 on a phone').toBe(page.viewportSize()!.width <= 640 ? 2 : 4);
+      expect(cols, 'tiles: 4 across on a desktop, one column on a phone').toBe(page.viewportSize()!.width <= 640 ? 1 : 4);
       // Banner text inside the banner; the whole photo shown (contain), never cropped.
       if (page.viewportSize()!.width >= 1280) {
         const [tb, top] = [await bx('.page-actions'), await bx('.detail-top')];
@@ -2416,12 +2434,10 @@ export const STATES: State[] = [
         expect(Math.abs(top.x + top.width - (tb.x + tb.width)), 'the top row spans the same width').toBeLessThanOrEqual(1);
       }
       for (const id of ['origin', 'timeline']) {
-        const rows = await page.locator(`[data-section="${id}"] .stat`).evaluateAll((els) => els.map((e) => { const r = e.querySelector('.stat-label')!.getBoundingClientRect(); return [Math.round(e.getBoundingClientRect().top), r.top, e.getBoundingClientRect().width]; }));
-        for (const [top, labelTop] of rows) expect(Math.abs(labelTop - top), `${id}: a label sits at its cell's top`).toBeLessThanOrEqual(1);
+        const rows = await page.locator(`[data-section="${id}"] .stat`).evaluateAll((els) => els.map((e) => [Math.round(e.getBoundingClientRect().top), e.querySelector('.stat-label')!.getBoundingClientRect().top]));
         const byRow = new Map<number, number[]>();
         for (const [top, labelTop] of rows) byRow.set(top, [...(byRow.get(top) ?? []), labelTop]);
         for (const tops of byRow.values()) expect(Math.max(...tops) - Math.min(...tops), `${id}: labels in a row share a top`).toBeLessThanOrEqual(1);
-        expect(new Set(rows.map((r) => Math.round(r[2]))).size, `${id}: one cell width`).toBe(1);
       }
       const t = await bx('.banner-text');
       expect(t.x).toBeGreaterThanOrEqual(banner.x - 1);

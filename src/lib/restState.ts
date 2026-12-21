@@ -49,5 +49,6 @@ export function drinkNote(c: { days_since_roast: number | null; rest_days_low: n
   return `${days(d - hi)} past peak window`;
 }
 
-// Roast level to one of five light-to-dark steps from its degrees_of_roast (0 Green .. 5 Dark; schema.ts): 1..5, null when unknown.
-export const roastStep = (degrees: number | null | undefined): number | null => (degrees == null ? null : Math.max(1, Math.min(5, Math.round(degrees))));
+// Roast level to one of five light-to-dark steps from its degrees_of_roast (0 Green .. 5 Dark in halves; schema.ts): the whole degree,
+// so Nordic and Light are 2, Light/Medium and Medium/Light 3, Medium and Medium/Dark 4, Dark 5; 1..5, null when unknown.
+export const roastStep = (degrees: number | null | undefined): number | null => (degrees == null ? null : Math.max(1, Math.min(5, Math.floor(degrees))));

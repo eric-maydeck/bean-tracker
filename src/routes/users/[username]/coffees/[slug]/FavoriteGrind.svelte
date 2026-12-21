@@ -6,6 +6,7 @@
   import FloatTip from '#lib/components/FloatTip.svelte';
   import TipBody from '#lib/components/TipBody.svelte';
   import TextTip from '#lib/components/TextTip.svelte';
+  import Icon from '#lib/components/Icon.svelte';
   const home = $derived(page.data.home);
 
   // The Timing section's "Favorite grind": per grinder used on this bag, the setting of its highest-rated brew
@@ -46,7 +47,7 @@
 {/snippet}
 
 <div class="stat fave" data-testid="favorite-grind">
-  <span class="stat-label">Favorite grind setting</span>
+  <span class="stat-label label-icon"><Icon name="gear" />Favorite grind setting</span>
   <ul class="stat-value fave-list">
     {#each items as g (g.grinder)}
       <li>
@@ -79,8 +80,18 @@
     padding: 0;
     list-style: none;
     display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
+    flex-wrap: wrap;
+    gap: 0.75rem 2.5rem;
+  }
+  .label-icon {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+  .label-icon :global(.icon) {
+    width: 1.1rem;
+    height: 1.1rem;
+    color: var(--color-accent);
   }
   /* Each grinder is a group: its name as a bold sub-header, then its data line (and the other-bag link) flush under it. */
   .fave-list li {

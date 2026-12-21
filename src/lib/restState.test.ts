@@ -89,9 +89,9 @@ describe('drinkNote (peak window 14 to 60 days)', () => {
 });
 
 describe('roastStep', () => {
-  it('maps degrees_of_roast (0..5) to five steps', () => {
-    expect([0.5, 2, 2.5, 4, 5].map(roastStep)).toEqual([1, 2, 3, 4, 5]);
-    expect(roastStep(0)).toBe(1);
+  it('maps the 11 site levels (schema.ts degrees 0..5) onto five steps: Light is 2, Dark is 5', () => {
+    // Green, Hyperlight, Ultralight, Nordic Light, Nordic, Light, Light/Medium, Medium/Light, Medium, Medium/Dark, Dark
+    expect([0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5].map(roastStep)).toEqual([1, 1, 1, 1, 2, 2, 3, 3, 4, 4, 5]);
     expect(roastStep(null)).toBeNull();
   });
 });
