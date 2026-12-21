@@ -8054,6 +8054,7 @@ export const STATES: State[] = [
     name: 'insights-bar-consistent',
     path: () => u('/stats'),
     act: async (page) => {
+      test.slow(); // 15 tabs, each with checkLayout: over 30s on a slow runner
       const TABS = ['overview', 'leaderboards', 'habits', 'consumption', 'records', 'milestones', 'insights', 'onhand', 'spend', 'sweetspots', 'brewing', 'pours', 'water', 'gear', 'recaps'];
       const boxes = () => page.locator('.filter-bar').first().evaluate((bar) => {
         const b = bar.getBoundingClientRect();
