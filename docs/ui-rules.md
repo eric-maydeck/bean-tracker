@@ -12,7 +12,7 @@ when it can be automated.
 | 3 | No clipped or overflowing text in buttons, badges, chips or table cells. | Yes |
 | 4 | Tap targets are at least 44×44 px on phones (≤480 px wide; CSS applies it ≤640). Exempt: column sort headers (`.sort-button` directly in a `th`): list view is dense by design, and compact is the phone view. Also exempt: the Share of spend legend buttons, 1.5x line spacing instead (user, 2026-10-26). Also exempt: the Recaps story-progress segments (`.recap-progress` buttons: a 4px bar in a 24px hit area; the slides also advance by tap, swipe and keys) (user, 2026-11-02). | Yes (≤480; sort headers and the Recaps progress segments exempt) |
 | 5 | Buttons sharing a row line up: same top, same height. | Yes |
-| 6 | One place per action. An action lives in one spot, not duplicated across the page. | No (review) |
+| 6 | One place per action. An action lives in one spot, not duplicated across the page. Exception: the coffee page's search box duplicates the nav search on desktop (user, 2026-12-20, #294). | No (review) |
 | 7 | Consistent wording: "Sign in" / "Sign out", the same verb for the same action everywhere. | No (review) |
 | 8 | One icon set: Phosphor regular paths in `Icon.svelte` (fill only for the current tab); no emoji in navigation. | No (review) |
 | 9 | Compact-view edit icons stay on one row; list-view edit actions are two fixed rows (save/cancel/delete over status actions). | Partly (rules 2 and 5) |
@@ -20,7 +20,7 @@ when it can be automated.
 | 11 | A viewport-conditional CSS override goes right after its base rule (equal specificity → source order wins). | No (review) |
 | 12 | Every page/view state is in the URL (defaults omitted, case-insensitive, bad values ignored); inline edit state never is. | No (unit tests per parser) |
 | 13 | Real-phone check (Firefox/Android, portrait and landscape) over the LAN dev server before pushing UI changes; `test:ui` passes first. | No (process) |
-| 14 | Every group of options in a picker/select has a header, including a top/suggested group (user feedback 2026-10-04). | Yes for `role="option"` pickers (checkLayout rule 7); native selects: review |
+| 14 | Every group of options in a picker/select has a header, including a top/suggested group (user feedback 2026-10-04). | Yes for `role="option"` pickers (checkLayout rule 7; exempt: the coffee search's flat result list, `.coffee-search`); native selects: review |
 | 15 | Chips and badges use short forms where a well-known one exists (e.g. BQ for Bean Conqueror); the full name stays in editors/forms (user feedback 2026-10-04). | No (review) |
 | 16 | Bag text ("1.5kg (1.2kg left)") never wraps onto a second line, in any view (user requirement 2026-10-04). | Yes |
 | 17 | A row of buttons on a phone never leaves one button orphaned on its own line at a different width: the buttons share the row evenly (grow to fill each line, no doubled gaps). Mark the row `data-button-row` (user feedback 2026-10-05). | Yes for `[data-button-row]` at ≤640 px (checkLayout rule 8) |

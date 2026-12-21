@@ -1541,14 +1541,6 @@ table.data-table.coffees-list td.row-form-cell {
   .detail-actions .button {
     text-align: center;
   }
-  /* Phone keeps Share second (Back, Share, Import, Clone, Edit); it's last
-     in the DOM for the desktop order. */
-  .detail-actions > :first-child {
-    order: -2;
-  }
-  .detail-actions .share-button {
-    order: -1;
-  }
   /* The status buttons: their own full-width row of four equal buttons, last (under Brew now / Add / Clone / Edit). */
   .detail-actions > .detail-status {
     order: 1;
@@ -1560,27 +1552,39 @@ table.data-table.coffees-list td.row-form-cell {
   }
 }
 
-/* Phones: Back | Share / Import on its own line / + Add Coffee | Clone | Edit,
-   flex-wrap so each line's buttons share it. Signed out (no Clone/Edit), a
-   grid from 420px so Back and Share split row 1 evenly and Import spans row 2. */
+/* Phones: Import on its own line, then + Add Coffee | Clone | Edit, flex-wrap so each line's buttons share it. */
 @media (max-width: 640px) {
   .detail-actions .detail-import {
     flex-basis: 100%;
   }
 }
-@media (min-width: 420px) and (max-width: 640px) {
-  .detail-actions:not(:has(.detail-clone)) {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(max-content, 1fr));
-  }
-  .detail-actions:not(:has(.detail-clone)) .detail-import {
-    grid-column: 1 / -1;
-  }
+
+/* The page's top row: Back, the coffee search (~340px on desktop, the rest of the line on a phone), Share at the far right. */
+.detail-top {
+  display: flex;
+  align-items: stretch;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
 }
-@media (max-width: 419px) {
-  /* Signed out: Back and Share equal while their labels fit. */
-  .detail-actions:not(:has(.detail-clone)) :is(.detail-back, .share-button) {
+.detail-top .button {
+  margin: 0;
+  flex: none;
+}
+.detail-top .coffee-search-slot {
+  display: flex;
+  flex: 0 1 340px;
+  min-width: 0;
+  margin-right: auto;
+}
+@media (max-width: 640px) {
+  .detail-top .coffee-search-slot {
     flex: 1 1 0;
+  }
+  .detail-top .button {
+    min-height: 44px;
+  }
+  .detail-top .button-icon {
+    min-width: 44px;
   }
 }
 

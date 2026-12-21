@@ -4,8 +4,9 @@
 import { rmSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
 import { setBrewerType } from '../src/lib/server/brewGear.ts';
-import { getDb, setBrewingZone, withOwner } from '../src/lib/server/db.ts';
+import { getDb, setBrewingZone, withAccount, withOwner } from '../src/lib/server/db.ts';
 import { getSharedDb } from '../src/lib/server/sharedDb.ts';
+import { createAccount } from '../src/lib/server/accounts.ts';
 import { createCoffee, type NewCoffeeInput } from '../src/lib/server/coffees.ts';
 import { setUserKv } from '../src/lib/server/userKv.ts';
 import { DEFAULT_RULES } from '../src/lib/pick/rules.ts';
@@ -475,6 +476,11 @@ for (const { y } of db.prepare(`SELECT DISTINCT substr(bc_created_at, 1, 4) AS y
 
 // A saved Pick for me rules profile for the shared-link state (a visitor opens ?profile=Shared+Rules): sorted by name, crit fail off.
 setUserKv(db, 'admin', 'pick.profiles', { 'Shared Rules': { ...DEFAULT_RULES, sort: 'name', critFailOn: false }, 'Other Rules': { ...DEFAULT_RULES, sort: 'urgency-asc' } });
+
+// A second account with one coffee of its own: the nav search on its pages must find this, never the owner's coffees.
+const other = createAccount(getSharedDb(), { username: 'otheruser', role: 'user' });
+withAccount(other.id, () => createCoffee(getDb(), { roaster: 'Elsewhere', coffee_name: 'Zanzibar Other Account Lot', origin: 'Tanzania', roast_level: 'Light', processing: 'Washed',
+  amount_g: 250, cost: 20, roast_date: daysAgo(10), frozen_start_date: null, frozen_end_date: null, rest_days_low: 7, rest_days_high: 21, image_url: null, status: 'open' }));
 
 writeFileSync('.ui-test/seed.json', JSON.stringify({
   slugs: { long: long.slug, linked: linked.slug, frozen: frozen.slug, wide: wide.slug, decaf: decaf.slug, lab: labSlugs[0], labTwo: labSlugs[7], sey: sey.slug, brew: bnBags[1].slug, brewNew: bnNew.slug, big: grams.big.slug,

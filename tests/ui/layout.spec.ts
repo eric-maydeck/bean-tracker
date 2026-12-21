@@ -82,6 +82,22 @@ async function openNavMain(page: Page) {
   return main;
 }
 
+/** The visible coffee search box in the nav (the open drawer on a phone, else the sidebar). */
+async function searchBox(page: Page) {
+  const phone = await page.locator('nav.phone-bar').isVisible();
+  if (phone && !(await page.locator('dialog.nav-drawer').isVisible())) await page.locator('button.phone-menu').click();
+  return (phone ? page.locator('dialog.nav-drawer') : page.locator('nav.site-sidebar')).getByRole('combobox');
+}
+/** Runs a search check in light, then dark, each with the shared layout checks while the results are open. */
+async function searchByTheme(page: Page, fn: () => Promise<void>) {
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
+    await fn();
+    await checkLayout(page);
+  }
+}
+
+const opts = (page: Page, name?: RegExp) => page.locator('[role=listbox][aria-label="Coffee results"] [role=option]', name ? { hasText: name } : undefined);
 async function closeNavDrawer(page: Page) {
   if (!(await page.locator('nav.phone-bar').isVisible())) return;
   await page.keyboard.press('Escape');
@@ -1384,6 +1400,109 @@ export const STATES: State[] = [
       expect(page.url()).not.toContain('status=all');
     } },
   // Words in any order match, and one typo is forgiven on a word of 4+ letters; an unrelated coffee stays out.
+  // Coffee search (#294): the nav box, the folded rail's panel, the phone drawer, the coffee page's own box.
+  { name: 'nav-search-results', viewports: 'two', path: () => u('/coffees'),
+    act: async (page) => {
+      const box = await searchBox(page);
+      let n = 0;
+      await searchByTheme(page, async () => {
+        await box.fill('brew guji');
+        await expect(opts(page, /Brew Seed Ethiopia Guji/).first()).toBeVisible();
+        await expect(opts(page).first().locator('mark').first()).toBeVisible();
+        await box.fill('ethiopia');
+        await expect(opts(page)).toHaveCount(8); // the cap
+        n = Number((await page.getByRole('link', { name: /^See all \d+ in Coffees/ }).textContent())!.match(/See all (\d+)/)![1]);
+        expect(n, 'more matches than the cap, so the cap state is real').toBeGreaterThan(8);
+      });
+      await page.getByRole('link', { name: /^See all \d+ in Coffees/ }).click();
+      await expect(page).toHaveURL(/\/coffees\?status=all&q=ethiopia/);
+      await waitReady(page);
+      // The page's own count line ("38 coffees · ..."; the other one, under Sort by, is hidden on the other layout).
+      const counts = await page.locator('.container').getByText(/^\d+ coffees? ·/).evaluateAll((els) => els.filter((e) => (e as HTMLElement).offsetParent).map((e) => Number(e.textContent!.match(/^\d+/)![0])));
+      expect(counts[0], 'See all N equals the list count for the same q').toBe(n);
+    } },
+  { name: 'nav-search-folded-rail', viewports: 'two', path: () => u('/coffees'),
+    act: async (page) => {
+      if (await page.locator('nav.phone-bar').isVisible()) return; // phones have no rail
+      await page.context().addCookies([{ name: 'nav', value: 'collapsed', url: page.url() }]);
+      await reloadReady(page);
+      await searchByTheme(page, async () => {
+        await page.locator('.nav-rail-search').click();
+        const box = page.locator('.rail-pop').getByRole('combobox');
+        await expect(box).toBeFocused(); // desktop rail: the icon click is the request to search
+        await box.fill('brew guji');
+        await expect(page.locator('.rail-pop [role=option]', { hasText: /Brew Seed Ethiopia Guji/ }).first()).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(page.locator('.rail-pop [role=listbox]')).toBeHidden();
+        await page.keyboard.press('Escape'); // second Escape clears the text
+        await expect(box).toHaveValue('');
+        await page.keyboard.press('Escape'); // third closes the panel
+        await expect(page.locator('.rail-pop')).toHaveCount(0);
+        await page.mouse.move(700, 500); // off the icon: its hover tip is not part of this check
+      });
+    } },
+  { name: 'nav-search-phone-drawer', viewports: 'two', path: () => u('/coffees'),
+    act: async (page) => {
+      if (!(await page.locator('nav.phone-bar').isVisible())) return;
+      await searchByTheme(page, async () => {
+        await page.locator('button.phone-menu').click();
+        const dlg = page.locator('dialog.nav-drawer');
+        const box = dlg.getByRole('combobox');
+        await expect(box).toBeVisible();
+        await expect(box, 'opening the drawer must not focus the box (no phone keyboard)').not.toBeFocused();
+        expect((await box.locator('xpath=..').boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
+        await box.fill('brew guji');
+        await expect(dlg.locator('[role=option]', { hasText: /Brew Seed Ethiopia Guji/ }).first()).toBeVisible();
+        await expect(dlg.locator('.nav-panel[data-panel="main"]'), 'results replace the menu list').toBeHidden();
+        await box.fill('');
+        await expect(dlg.locator('.nav-panel[data-panel="main"]')).toBeVisible();
+        await closeNavDrawer(page);
+      });
+    } },
+  { name: 'coffee-page-search', viewports: 'two', path: (s: Seed) => u(`/coffees/${s.slugs.frozen}`),
+    act: async (page) => {
+      const top = page.locator('.detail-top');
+      const back = (await top.locator('.detail-back').boundingBox())!, share = (await top.getByRole('button', { name: 'Share' }).boundingBox())!;
+      const box = top.getByRole('combobox');
+      const b = (await box.boundingBox())!;
+      const vp = page.viewportSize()!;
+      expect(b.x, 'the box is between Back and Share').toBeGreaterThan(back.x + back.width - 1);
+      expect(b.x + b.width).toBeLessThan(share.x + 1);
+      expect(share.x + share.width, 'Share at the far right of the row').toBeGreaterThan((await top.boundingBox())!.x + (await top.boundingBox())!.width - 2);
+      if (vp.width > 640) expect(b.width + 40, 'about 340px on desktop').toBeGreaterThan(300);
+      await searchByTheme(page, async () => {
+        await box.fill('guji');
+        const opt = opts(page, /Brew Seed Ethiopia Guji/).first();
+        await expect(opt).toBeVisible();
+        const o = (await opt.boundingBox())!;
+        expect(o.x).toBeGreaterThanOrEqual(0);
+        expect(o.x + o.width).toBeLessThanOrEqual(vp.width);
+        await page.keyboard.press('ArrowDown');
+        await expect(box).toHaveAttribute('aria-activedescendant', /.+/);
+        await page.keyboard.press('Escape');
+        await expect(opt).toBeHidden();
+        await page.keyboard.press('Escape');
+        await expect(box).toHaveValue('');
+      });
+    } },
+  { name: 'nav-search-unavailable', viewports: 'two', path: () => u('/coffees'),
+    act: async (page) => {
+      await page.route('**/api/coffees/search', (route) => route.fulfill({ status: 500, body: 'no' }));
+      const box = await searchBox(page);
+      await box.fill('guji');
+      await expect(page.getByText("Search isn't available right now.")).toBeVisible();
+      await expect(opts(page)).toHaveCount(0);
+    } },
+  { name: 'nav-search-other-account', viewports: 'two', path: () => '/users/otheruser/coffees',
+    act: async (page) => {
+      const box = await searchBox(page);
+      await box.fill('zanzibar');
+      const opt = opts(page, /Zanzibar Other Account Lot/);
+      await expect(opt).toBeVisible();
+      await expect(opt).toHaveAttribute('href', /^\/users\/otheruser\/coffees\/.*zanzibar-other-account-lot$/);
+      await box.fill('guji');
+      await expect(page.getByText('No coffees match "guji".')).toBeVisible(); // the owner's coffee is not here
+    } },
   { name: 'coffees-list-word-search', viewports: 'two', path: () => u('/coffees?status=all&view=cards&q=natural%20gitega'),
     act: async (page) => {
       const card = (name: string) => page.locator('h2 a[href^="/users/tester/coffees/"]', { hasText: name });
@@ -1720,7 +1839,7 @@ export const STATES: State[] = [
       expect((await icons.evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')!.replace(/^Un/, '').replace(/^Thaw$/, 'Freeze')))), 'slots: Delete, Open, Freeze, Archive').toEqual(['Delete', 'Open', 'Freeze', 'Archive']);
       const vp = page.viewportSize()!;
       const bx = async (l: Locator) => (await l.boundingBox())!;
-      const [icon, back, edit] = [await Promise.all((await icons.all()).map(bx)), await bx(page.locator('.detail-back')), await bx(page.locator('.detail-edit'))];
+      const [icon, edit] = [await Promise.all((await icons.all()).map(bx)), await bx(page.locator('.detail-edit'))];
       for (const r of icon) {
         expect(r.x + r.width).toBeLessThanOrEqual(vp.width);
         expect(r.height).toBeGreaterThanOrEqual(43.5);
@@ -1729,7 +1848,7 @@ export const STATES: State[] = [
         expect(Math.abs(r.y - icon[0].y), 'one row').toBeLessThanOrEqual(1);
       }
       // In the top action row, never crowding another button: on a shared line at least the normal gap apart, else on their own line.
-      const others = await Promise.all((await page.locator('.detail-actions .detail-right > *, .detail-actions > .detail-back').all()).map(bx));
+      const others = await Promise.all((await page.locator('.detail-actions .detail-right > *').all()).map(bx));
       for (const o of others) {
         const sameLine = Math.min(o.y + o.height, icon[0].y + icon[0].height) - Math.max(o.y, icon[0].y) > 4;
         if (!sameLine) continue;
@@ -1740,8 +1859,6 @@ export const STATES: State[] = [
       if (vp.width <= 640) {
         expect(icon[0].y, 'phone: directly under Brew / Add / Clone / Edit').toBeGreaterThan(edit.y + edit.height - 1);
         expect(icon[0].y - (edit.y + edit.height), 'phone: one gap under them').toBeLessThanOrEqual(14);
-      } else if (icon[0].y < edit.y + edit.height) {
-        expect(icon[0].x, 'desktop: after Back').toBeGreaterThanOrEqual(back.x + back.width + 7);
       }
       if (process.env.UI_SHOTS === 'all') await page.screenshot({ path: `.ui-test/screenshots/detail-status-${test.info().project.name}.png` });
       await checkLayout(page);
@@ -1759,14 +1876,12 @@ export const STATES: State[] = [
           const kids = [...document.querySelectorAll<HTMLElement>('.detail-actions > :not(.detail-right), .detail-right > *')].map((c) => c.getBoundingClientRect());
           const status = document.querySelector('.detail-status .button-icon')!.getBoundingClientRect();
           const imp = document.querySelector('.detail-import')!.getBoundingClientRect();
-          const back = document.querySelector('.detail-back')!.getBoundingClientRect();
           const last = document.querySelectorAll('.detail-status .button-icon')[3].getBoundingClientRect();
-          return { tops: kids.map((k) => k.top), sw: status.width, gap: imp.left - last.right, backGap: status.left - back.right, over: document.documentElement.scrollWidth > innerWidth };
+          return { tops: kids.map((k) => k.top), sw: status.width, gap: imp.left - last.right, over: document.documentElement.scrollWidth > innerWidth };
         });
         expect(Math.max(...m.tops) - Math.min(...m.tops), `${width}px: the action row is one line`).toBeLessThanOrEqual(1);
         expect(m.over, `${width}px: no sideways scroll`).toBe(false);
         expect(m.gap, `${width}px: gap between the status buttons and Import`).toBeGreaterThanOrEqual(7.5);
-        expect(m.backGap, `${width}px: gap after Back`).toBeGreaterThanOrEqual(7.5);
         expect(wide ? m.sw >= 70 : Math.abs(m.sw - 44) <= 1, `${width}px: status width ${m.sw}`).toBe(true);
       }
       // Where the row has to wrap (768px), the right-hand buttons stay anchored top right: each line of them ends at the row's
@@ -1779,7 +1894,7 @@ export const STATES: State[] = [
         return {
           rowRight: row.right,
           rows: [...document.querySelectorAll('.detail-right > *')].map(box),
-          left: [box(document.querySelector('.detail-back')!), box(document.querySelector('.detail-status .button-icon')!)]
+          left: [box(document.querySelector('.detail-status .button-icon')!)]
         };
       });
       const lines = new Map<number, typeof w.rows>();
@@ -1788,7 +1903,7 @@ export const STATES: State[] = [
       for (const b of w.rows) expect(b.right, '768px: inside the row').toBeLessThanOrEqual(w.rowRight + 1);
       for (const [, l] of lines) expect(Math.abs(Math.max(...l.map((b) => b.right)) - w.rowRight), '768px: each line ends at the row edge').toBeLessThanOrEqual(1);
       const first = Math.min(...w.rows.map((b) => b.top));
-      for (const b of w.left) expect(Math.abs(b.top - first), '768px: Back and the status buttons share the first line').toBeLessThanOrEqual(1);
+      for (const b of w.left) expect(Math.abs(b.top - first), '768px: the status buttons share the first line').toBeLessThanOrEqual(1);
     } },
   {
     name: 'coffee-add-modal',

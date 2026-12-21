@@ -35,6 +35,7 @@
   } from '#lib/pendingChanges.ts';
   import { SvelteMap } from 'svelte/reactivity';
   import ShareButton from '#lib/components/ShareButton.svelte';
+  import CoffeeSearch from '#lib/components/CoffeeSearch.svelte';
   import Icon from '#lib/components/Icon.svelte';
   import AddedToast from '#lib/components/AddedToast.svelte';
   import type { CoffeeRow } from '#lib/types.ts';
@@ -351,8 +352,13 @@
 </svelte:head>
 <PreviewMeta preview={coffeePreview(data.coffee, detailImage)} />
 
-<div class="detail-actions">
+<div class="detail-top">
   <a class="button button-ghost detail-back" href="{home}/coffees" onclick={back}>&larr; Back</a>
+  <div class="coffee-search-slot"><CoffeeSearch {home} placement="page" /></div>
+  <ShareButton icon />
+</div>
+
+<div class="detail-actions">
   {#if data.canEdit}
     <div class="detail-status"><CoffeeStatusActions stable coffee={data.coffee} onaction={quickAction} /></div>
   {/if}
@@ -373,7 +379,6 @@
     {#if data.canEdit}
       <button class="button button-secondary detail-edit" type="button" onclick={() => (editMode = true)}>Edit</button>
     {/if}
-    <ShareButton />
   </div>
 </div>
 
