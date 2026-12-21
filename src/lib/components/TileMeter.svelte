@@ -4,12 +4,17 @@
 </script>
 
 <script lang="ts">
-  let { segments, marker, label }: { segments: MeterSegment[]; marker: number; label: string } = $props();
+  // `disabled`: no data to draw (a bag with no grams-left figure): one grayed-out bar, no marker.
+  let { segments, marker, label, disabled = false }: { segments: MeterSegment[]; marker: number; label: string; disabled?: boolean } = $props();
 </script>
 
-<div class="meter" role="img" aria-label={label}>
-  {#each segments as seg (seg.key)}<i data-state={seg.key} data-tone={seg.tone} style:width="{seg.pct}%"></i>{/each}
-  <b class="marker" style:left="{marker}%"></b>
+<div class="meter" class:disabled role="img" aria-label={label}>
+  {#if disabled}
+    <i data-tone="gray" style:width="100%"></i>
+  {:else}
+    {#each segments as seg (seg.key)}<i data-state={seg.key} data-tone={seg.tone} style:width="{seg.pct}%"></i>{/each}
+    <b class="marker" style:left="{marker}%"></b>
+  {/if}
 </div>
 
 <style>
@@ -33,6 +38,9 @@
   i[data-tone='green'] { --seg: var(--color-urgency-low); }
   i[data-tone='yellow'] { --seg: var(--color-urgency-mid); }
   i[data-tone='red'] { --seg: var(--color-urgency-high); }
+  .disabled i {
+    opacity: 0.55;
+  }
   .marker {
     position: absolute;
     top: -4px;

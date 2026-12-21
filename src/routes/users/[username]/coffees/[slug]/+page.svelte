@@ -49,6 +49,7 @@
   import { showCopyButton } from '#lib/copyToAccount.ts';
   import FavoriteGrind from './FavoriteGrind.svelte';
   import LeavingLink from './LeavingLink.svelte';
+  import { labelTip } from '#lib/components/labelTip.ts';
   import TextTip from '#lib/components/TextTip.svelte';
   import { DIAL_LABEL, RATINGS_LABEL, insightsParams, type LikeView } from '#lib/insightsUrl.ts';
   const home = $derived(page.data.home);
@@ -533,13 +534,11 @@
           <span class="tile-side">
             {#if !data.hideCosts && data.coffee.cost != null}<b><Usd n={data.coffee.cost} /></b>{/if}
             {#if !data.hideCosts && data.coffee.cost_per_gram != null}<span><Usd n={data.coffee.cost_per_gram} />/g</span>{/if}
-            {#if bagPct != null && data.coffee.amount_g != null && data.coffee.grams_left != null}<span class="bag-left">{formatGrams(data.coffee.grams_left)} left of {formatBag(data.coffee.amount_g, null)}</span>{/if}
+            <span class="bag-left">{data.coffee.grams_left != null ? formatGrams(data.coffee.grams_left) : '—'} left of {data.coffee.amount_g != null ? formatBag(data.coffee.amount_g, null) : '—'}</span>
           </span>
         </div>
-        {#if bagPct != null && data.coffee.amount_g != null && data.coffee.grams_left != null}
-          <TileMeter segments={BAG_SEGMENTS} marker={bagPct} label="{formatGrams(data.coffee.grams_left)} left of {formatGrams(data.coffee.amount_g)}" />
-        {/if}
-        {#if data.subscription}<span class="tile-note">Subscription: <a href="{home}/subscriptions">{data.subscription}</a></span>{/if}
+        <TileMeter segments={BAG_SEGMENTS} marker={bagPct ?? 0} disabled={bagPct == null} label="{data.coffee.grams_left != null ? formatGrams(data.coffee.grams_left) : 'Unknown'} left of {data.coffee.amount_g != null ? formatGrams(data.coffee.amount_g) : 'an unknown amount'}" />
+        {#if data.subscription}<span class="tile-note sub-note">Subscription: <a class="sub-link" href="{home}/subscriptions" use:labelTip={data.subscription}>{data.subscription}</a></span>{/if}
       </div>
       <div class="tile" data-tile="freshness">
         <span class="stat-label">Freshness</span>
@@ -1042,6 +1041,18 @@
     font-size: 0.8rem;
     line-height: 1.3;
     color: var(--color-text-muted);
+  }
+  /* The subscription name stays on one line, ending in an ellipsis when long (its full name in the tip); still a link. */
+  .sub-note {
+    display: flex;
+    gap: 0.3em;
+    white-space: nowrap;
+  }
+  .sub-link {
+    min-width: 0;
+    max-width: 24ch;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   /* At a glance: an icon, a label and a value per line. */
   .glance {
