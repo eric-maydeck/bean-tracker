@@ -5,7 +5,7 @@
   import PreviewMeta from '#lib/components/PreviewMeta.svelte';
   import { coffeePreview } from '#lib/linkPreview.ts';
   import CoffeeName from '#lib/components/CoffeeName.svelte';
-  import { untrack, onMount } from 'svelte';
+  import { untrack, onMount, flushSync } from 'svelte';
   import { page } from '$app/state';
   import { bqImportRequested, cloneRequested, editRequested } from '#lib/bqImportUrl.ts';
   import { writeUrlParams, refreshTracked } from '#lib/urlState.ts';
@@ -34,6 +34,7 @@
   } from '#lib/pendingChanges.ts';
   import { SvelteMap } from 'svelte/reactivity';
   import ShareButton from '#lib/components/ShareButton.svelte';
+  import FloatTip from '#lib/components/FloatTip.svelte';
   import CoffeeSearch from '#lib/components/CoffeeSearch.svelte';
   import Icon from '#lib/components/Icon.svelte';
   import { daysUntil, freshness, restState } from '#lib/restState.ts';
@@ -155,6 +156,42 @@
   });
   let detailImage = $derived(coffeeImage(data.coffee, `${data.coffee.coffee_name} label`));
   const notes = $derived((data.coffee.tasting_notes ?? '').split(',').map((n) => n.trim()).filter(Boolean));
+  // Tasting notes show at most 2 lines of chips; what doesn't fit folds into a "+N more" chip that opens the rest in a tip. Measured
+  // from the real layout (and again on resize), so it follows the width, the font and the chips' own lengths.
+  let notesEl = $state<HTMLUListElement>();
+  let moreBtn = $state<HTMLButtonElement>();
+  let folded = $state(0);
+  let moreOpen = $state(false);
+  function fitNotes() {
+    if (!notesEl) return;
+    const lis = [...notesEl.querySelectorAll<HTMLElement>('li.note')];
+    folded = 0;
+    flushSync();
+    const tops = [...new Set(lis.map((l) => l.offsetTop))];
+    if (tops.length <= 2) return;
+    for (let k = lis.findIndex((l) => l.offsetTop > tops[1]); k >= 0; k--) {
+      folded = lis.length - k;
+      flushSync();
+      if (k === 0 || (moreBtn && moreBtn.closest('li')!.offsetTop <= tops[1])) break; // the "+N more" chip sits on line 2
+    }
+  }
+  $effect(() => {
+    void notes;
+    if (!notesEl) return;
+    let w = -1;
+    let raf = 0;
+    const ro = new ResizeObserver(() => {
+      if (notesEl!.clientWidth === w) return;
+      w = notesEl!.clientWidth;
+      moreOpen = false;
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(fitNotes); // not inside the observer's callback: fitting changes the list's height
+    });
+    ro.observe(notesEl);
+    void document.fonts?.ready.then(fitNotes);
+    return () => { cancelAnimationFrame(raf); ro.disconnect(); };
+  });
+
   const today = localDate(new Date().toISOString());
   const rested = $derived(restState(data.coffee, today));
   const fresh = $derived(freshness(data.coffee));
@@ -376,6 +413,7 @@
 </div>
 
 <svelte:window onkeydown={(e) => shareUrl && e.key === 'Escape' && !e.defaultPrevented && closeBqImport()} />
+<svelte:document onkeydown={(e) => e.key === 'Escape' && (moreOpen = false)} onclick={(e) => moreOpen && !(e.target as Element).closest('.more, .float-tip') && (moreOpen = false)} />
 {#if shareUrl && shareQrDataUrl}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (Escape is handled on the window) -->
   <div class="modal-backdrop" onclick={(e) => e.target === e.currentTarget && closeBqImport()}>
@@ -432,8 +470,9 @@
           {/if}
         </h1>
         {#if notes.length}
-          <ul class="notes" aria-label="Tasting notes">
-            {#each notes as n, i (i)}<li>{n}</li>{/each}
+          <ul class="notes" aria-label="Tasting notes" bind:this={notesEl}>
+            {#each notes as n, i (i)}<li class="note" hidden={i >= notes.length - folded}>{n}</li>{/each}
+            {#if folded}<li class="more"><button type="button" bind:this={moreBtn} aria-expanded={moreOpen} onclick={() => (moreOpen = !moreOpen)}>+{folded} more</button></li>{/if}
           </ul>
         {/if}
       </div>
@@ -593,6 +632,10 @@
     {/if}
   </article>
 
+{#if moreOpen && moreBtn && folded}
+  <FloatTip anchor={moreBtn} reveal onclose={() => (moreOpen = false)} tip={{ title: 'More tasting notes', lines: notes.slice(notes.length - folded) }} />
+{/if}
+
 {#if data.canEdit && editMode}
   <CoffeeEditModal
     bind:this={modalRef}
@@ -717,6 +760,9 @@
     margin: var(--space-2) 0 0;
     padding: 0;
   }
+  .notes li[hidden] {
+    display: none;
+  }
   .notes li {
     padding: 0.05rem 0.6rem;
     border-radius: 999px;
@@ -725,7 +771,35 @@
     background: rgb(255 255 255 / 0.16);
     border: 1px solid rgb(255 255 255 / 0.3);
   }
+  .notes li.more {
+    padding: 0;
+    background: rgb(255 255 255 / 0.28);
+  }
+  .notes .more button {
+    position: relative;
+    margin: 0;
+    padding: 0.05rem 0.6rem;
+    border: 0;
+    border-radius: 999px;
+    background: none;
+    font: inherit;
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    cursor: pointer;
+  }
+  .notes li.more,
+  .notes .more button {
+    white-space: nowrap;
+  }
   @media (max-width: 640px) {
+    /* A 44px tap target; the extra height is pulled back so the chip keeps its size. */
+    .notes .more button {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+      margin-block: -12px;
+    }
     .banner {
       flex-direction: column;
     }

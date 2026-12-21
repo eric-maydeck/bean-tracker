@@ -2442,7 +2442,28 @@ export const STATES: State[] = [
     } },
   { name: 'coffee page redesign long name and 20 notes', viewports: 'two', path: (s: Seed) => u(`/coffees/${s.slugs.long}`),
     act: async (page: Page) => {
-      await expect(page.locator('.banner .notes li')).toHaveCount(20);
+      // At most 2 lines of chips; the rest fold into "+N more", whose tip lists exactly those.
+      await expect(page.locator('.banner .notes li.note')).toHaveCount(20);
+      const more = page.locator('.banner .notes .more button');
+      await expect(more).toBeVisible();
+      const shown = page.locator('.banner .notes li.note:not([hidden])');
+      const nHidden = 20 - (await shown.count());
+      await expect(more).toHaveText(`+${nHidden} more`);
+      const tops = await page.locator('.banner .notes li:not([hidden])').evaluateAll((els) => [...new Set(els.map((e) => (e as HTMLElement).offsetTop))]);
+      expect(tops.length, 'at most 2 lines of chips').toBeLessThanOrEqual(2);
+      expect(await more.evaluate((b) => (b.closest('li') as HTMLElement).offsetTop), '+N more sits on the last line').toBe(tops[tops.length - 1]);
+      await more.click();
+      const tip = page.locator('.float-tip:popover-open');
+      await expect(tip).toContainText('More tasting notes');
+      const listed = await tip.evaluate((e) => e.textContent!);
+      for (const n of await page.locator('.banner .notes li.note[hidden]').allTextContents()) expect(listed, `${n} is in the tip`).toContain(n);
+      await expectTipInView(page, tip);
+      await page.keyboard.press('Escape');
+      await expect(tip).toHaveCount(0);
+      await more.click();
+      await expect(tip).toHaveCount(1);
+      await page.locator('.banner h1').click(); // outside click closes it
+      await expect(tip).toHaveCount(0);
       const b = (await page.locator('.banner').boundingBox())!;
       for (const q of ['.banner h1', '.banner-roaster', '.banner .notes']) {
         const r = (await page.locator(q).boundingBox())!;
