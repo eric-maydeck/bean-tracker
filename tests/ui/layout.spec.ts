@@ -1940,7 +1940,12 @@ export const STATES: State[] = [
   // Admin edit overlay: the bag's subscription plan; saved through the staged batch; the list's overlay has the same select.
   { name: 'coffees-detail-subscription-select', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.sey}`),
     act: async (page, s) => {
-      await expect(page.locator('.stat', { hasText: 'Subscription' }).getByRole('link')).toHaveText('Sey · 1x250g');
+      await expect(page.locator('[data-tile="bag"] .tile-note').getByRole('link')).toHaveText('Sey · 1x250g');
+      // The note lines of Bag and Freshness line up (one baseline).
+      if (page.viewportSize()!.width > 640) {
+        const bottom = async (q: string) => { const b = (await page.locator(q).boundingBox())!; return b.y + b.height; };
+        expect(Math.abs((await bottom('[data-tile="bag"] .tile-note')) - (await bottom('[data-tile="freshness"] .tile-note'))), 'tile notes share a baseline').toBeLessThanOrEqual(1);
+      }
       await page.getByRole('button', { name: 'Edit', exact: true }).click();
       const sel = page.getByLabel('Subscription', { exact: true });
       await expect(sel).toBeVisible();
@@ -2111,7 +2116,7 @@ export const STATES: State[] = [
   { name: 'stats stay put with no details', path: (s) => u(`/coffees/${s.slugs.long}`),
     act: async (page, s) => {
       const cols = (id: string) => page.locator(`[data-section="${id}"] .stat`).evaluateAll((els) =>
-        els.map((e) => { const r = e.getBoundingClientRect(); return [e.querySelector('.stat-label')!.textContent, Math.round(r.x), Math.round(r.width)]; }));
+        els.map((e) => { const r = e.getBoundingClientRect(); return [e.querySelector('.stat-label')!.textContent, Math.round(r.y - e.closest('section')!.getBoundingClientRect().y)]; }));
       const none = (await cols('timeline')).slice(0, 2);
       expect((await cols('origin')).length, 'no extra stats on a coffee without details (Origin, Type)').toBe(2);
       await page.goto(u(`/coffees/${s.slugs.brewNew}`));
@@ -2214,7 +2219,7 @@ export const STATES: State[] = [
   { name: 'coffee-favorite-grind-none', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.frozen}`),
     act: async (page) => {
       await expect(page.locator('[data-testid="favorite-grind"]')).toHaveCount(0);
-      await expect(page.locator('[data-tile="freshness"]').getByText(/^rest \d+–\d+d$/)).toBeVisible();
+      await expect(page.locator('[data-tile="freshness"]').getByText(/^Ideal rest \d+–\d+ days$/)).toBeVisible();
     } },
   // Link previews: the coffee page's SSR tags (text from coffeePreview; the coffee card, with the saved photo when there's a local copy).
   { name: 'link-preview-coffee', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.long}`),
@@ -2405,6 +2410,19 @@ export const STATES: State[] = [
       const cols = await page.locator('.tiles > .tile').evaluateAll((els) => new Set(els.map((e) => Math.round(e.getBoundingClientRect().left))).size);
       expect(cols, 'tiles: 4 across on a desktop, 2 on a phone').toBe(page.viewportSize()!.width <= 640 ? 2 : 4);
       // Banner text inside the banner; the whole photo shown (contain), never cropped.
+      if (page.viewportSize()!.width >= 1280) {
+        const [tb, top] = [await bx('.page-actions'), await bx('.detail-top')];
+        expect(Math.abs(banner.x + banner.width - (tb.x + tb.width)), 'the page is as wide as the toolbar').toBeLessThanOrEqual(1);
+        expect(Math.abs(top.x + top.width - (tb.x + tb.width)), 'the top row spans the same width').toBeLessThanOrEqual(1);
+      }
+      for (const id of ['origin', 'timeline']) {
+        const rows = await page.locator(`[data-section="${id}"] .stat`).evaluateAll((els) => els.map((e) => { const r = e.querySelector('.stat-label')!.getBoundingClientRect(); return [Math.round(e.getBoundingClientRect().top), r.top, e.getBoundingClientRect().width]; }));
+        for (const [top, labelTop] of rows) expect(Math.abs(labelTop - top), `${id}: a label sits at its cell's top`).toBeLessThanOrEqual(1);
+        const byRow = new Map<number, number[]>();
+        for (const [top, labelTop] of rows) byRow.set(top, [...(byRow.get(top) ?? []), labelTop]);
+        for (const tops of byRow.values()) expect(Math.max(...tops) - Math.min(...tops), `${id}: labels in a row share a top`).toBeLessThanOrEqual(1);
+        expect(new Set(rows.map((r) => Math.round(r[2]))).size, `${id}: one cell width`).toBe(1);
+      }
       const t = await bx('.banner-text');
       expect(t.x).toBeGreaterThanOrEqual(banner.x - 1);
       expect(t.x + t.width).toBeLessThanOrEqual(banner.x + banner.width + 1);
@@ -2499,23 +2517,26 @@ export const STATES: State[] = [
   { name: 'coffee page redesign tiles', viewports: 'two', path: (s: Seed) => u(`/coffees/${s.slugs.part}`),
     act: async (page: Page, s: Seed) => {
       await expect(page.locator('.tiles > .tile > :first-child')).toHaveText(['At a glance', 'Bag', 'Freshness', 'Vs like coffees'].slice(0, await page.locator('.tiles > .tile').count()));
-      const bar = page.locator('[data-tile="bag"] .bag-bar');
+      const bar = page.locator('[data-tile="bag"] .meter');
       await expect(bar, 'a bar of grams left').toBeVisible();
       await expect(page.locator('[data-tile="bag"] .bag-left')).toHaveText('1.1kg left of 1.5kg');
-      const [track, fill] = await Promise.all([bar.boundingBox(), bar.locator('i').boundingBox()]);
-      expect(Math.abs(fill!.width / track!.width - 1.1 / 1.5), 'the bar is left / bag').toBeLessThan(0.03);
+      const [track, bagMark] = await Promise.all([bar.boundingBox(), bar.locator('.marker').boundingBox()]);
+      expect(Math.abs((bagMark!.x + bagMark!.width / 2 - track!.x) / track!.width - 1.1 / 1.5), 'the marker is left / bag').toBeLessThan(0.03);
+      expect(await bar.locator('i').evaluateAll((els) => els.map((e) => e.getAttribute('data-tone'))), 'red, yellow, green').toEqual(['red', 'yellow', 'green']);
+      expect(await page.locator('[data-tile="bag"] .tile-big').evaluate((e) => getComputedStyle(e).fontSize), 'same value size').toBe(await page.locator('[data-tile="freshness"] .tile-big').evaluate((e) => getComputedStyle(e).fontSize));
       // Freshness: segments in order, with a marker inside the bar.
-      const fresh = page.locator('[data-tile="freshness"] .fresh-bar');
+      const fresh = page.locator('[data-tile="freshness"] .meter');
       const states = await fresh.locator('i').evaluateAll((els) => els.map((e) => e.getAttribute('data-state')));
-      expect(states, 'segments left to right').toEqual(['Resting', 'Ready', 'Drink soon', 'Past best'].filter((x) => states.includes(x)));
+      expect(states, 'segments left to right').toEqual(['Not ready yet', 'Ready to drink now', 'Past peak', 'Far past peak'].filter((x) => states.includes(x)));
       expect(states.length).toBeGreaterThanOrEqual(3);
       const [fb, mk] = await Promise.all([fresh.boundingBox(), fresh.locator('.marker').boundingBox()]);
       expect(mk!.x + mk!.width / 2, 'the marker is inside the bar').toBeGreaterThanOrEqual(fb!.x - 1);
       expect(mk!.x + mk!.width / 2).toBeLessThanOrEqual(fb!.x + fb!.width + 1);
       const colors = await fresh.locator('i').evaluateAll((els) => els.map((e) => getComputedStyle(e).backgroundColor));
       expect(new Set(colors).size, 'each segment has its own color').toBe(colors.length);
-      await expect(page.locator('[data-tile="freshness"]')).toContainText(/drink by .+ · (\d+ days? (left|past best)|last day)|\d+ days? past best \(rest ends .+\)/);
-      await expect(page.locator('[data-tile="freshness"] .urgency'), 'the urgency rating stays, in its color').toContainText(/urgency (-?\d+|Done)/);
+      await expect(page.locator('[data-tile="freshness"] .tile-note')).toHaveText(/^(\d+ days? (until peak window|remaining of peak window|past peak window)|Last day of peak window)$/);
+      await expect(page.locator('[data-tile="freshness"] .urgency'), 'the urgency rating stays, in its color').toContainText(/Urgency (-?\d+|Done)/);
+      await expect(page.locator('[data-tile="freshness"] .tile-side'), 'sentence case').toContainText(/Ideal rest \d+–\d+ days/);
       // The marker is in the segment the state word names (no gaps shift the boundaries).
       const word = (await page.locator('[data-tile="freshness"] .tile-side b').first().textContent())!;
       const seg = (await fresh.locator(`i[data-state="${word}"]`).boundingBox())!;
@@ -2524,8 +2545,10 @@ export const STATES: State[] = [
       // A coffee without a bean link has no bar.
       await page.goto(u(`/coffees/${s.slugs.sey}`));
       await waitReady(page);
-      await expect(page.locator('[data-tile="bag"] .bag-bar')).toHaveCount(0);
+      await expect(page.locator('[data-tile="bag"] .meter')).toHaveCount(0);
       await expect(page.locator('[data-tile="glance"] .glance dt')).toHaveText(['Processing', 'Roast level', 'Roast date']);
+      await expect(page.locator('[data-tile="glance"] .glance .icon'), 'an icon per row').toHaveCount(3);
+      await expect(page.locator('[data-tile="glance"] .roast-meter i'), 'five roast steps').toHaveCount(5);
       await checkLayout(page);
     } },
   // A coffee with neither comparison nor why: three tiles fill the row.
@@ -2565,6 +2588,7 @@ export const STATES: State[] = [
       }
       // The tip opens from the text only (ui-rules 41): the label is inline, so a wrapped sentence's lines are its
       // boxes (left-aligned with the paragraph), and the empty end of its last line opens nothing.
+      await line.evaluate((e) => e.scrollIntoView({ block: 'center' })); // below the fold on a phone: keep it clear of the bottom bar
       const boxes = await tt.evaluate((e) => [...e.getClientRects()].map((r) => ({ l: r.left, r: r.right, b: r.bottom })));
       const p = (await line.boundingBox())!;
       expect(Math.abs(boxes[0].l - p.x), 'label starts at the paragraph edge').toBeLessThanOrEqual(1);
@@ -3759,7 +3783,7 @@ export const STATES: State[] = [
         const [amount, left] = GRAMS[k].replace(/[()]/g, '').split(' ');
         await expect(page.locator('[data-tile="bag"] .tile-big')).toHaveText(amount);
         await expect(page.locator('[data-tile="bag"] .bag-left')).toHaveText(`${left} left of ${amount}`);
-        await expect(page.locator('[data-tile="bag"] .bag-bar i')).toHaveAttribute('style', /width: \d+%/);
+        await expect(page.locator('[data-tile="bag"] .meter i').first()).toHaveAttribute('style', /width: \d+%/);
       }
     }
   ]),

@@ -37,7 +37,8 @@
   import FloatTip from '#lib/components/FloatTip.svelte';
   import CoffeeSearch from '#lib/components/CoffeeSearch.svelte';
   import Icon from '#lib/components/Icon.svelte';
-  import { drinkNote, freshness, restWord, showsUrgency } from '#lib/restState.ts';
+  import { drinkNote, freshness, restWord, roastStep, showsUrgency } from '#lib/restState.ts';
+  import TileMeter, { type MeterSegment } from '#lib/components/TileMeter.svelte';
   import { urgencyColorStyle } from '#lib/urgencyColor.ts';
   import AddedToast from '#lib/components/AddedToast.svelte';
   import type { CoffeeRow } from '#lib/types.ts';
@@ -195,17 +196,20 @@
   });
 
   const today = localDate(new Date().toISOString());
-  const rested = $derived(restWord(data.coffee));
+  const rested = $derived(restWord(data.coffee, today));
   const fresh = $derived(freshness(data.coffee));
   const hasRest = $derived(data.coffee.rest_days_low != null || data.coffee.rest_days_high != null);
-  // Under the Freshness bar: how long is left or past (restState.ts drinkNote).
-  const drinkNoteText = $derived(drinkNote(data.coffee, today, rested, formatDate));
+  // Under the Freshness bar: the peak window's countdown (restState.ts drinkNote).
+  const drinkNoteText = $derived(drinkNote(data.coffee));
+  const TONE = { 'Not ready yet': 'gray', 'Ready to drink now': 'green', 'Past peak': 'yellow', 'Far past peak': 'red' } as const;
+  const freshSegments = $derived<MeterSegment[]>((fresh?.segments ?? []).map((s) => ({ key: s.state, tone: TONE[s.state], pct: s.pct })));
+  // Bag bar: red under 25% left, yellow to 50%, green above.
+  const BAG_SEGMENTS: MeterSegment[] = [{ key: 'Low', tone: 'red', pct: 25 }, { key: 'Half', tone: 'yellow', pct: 25 }, { key: 'Plenty', tone: 'green', pct: 50 }];
+  const roastSteps = $derived(roastStep(data.roastLevels.find((r) => r.roast_level === data.coffee.roast_level)?.degrees_of_roast));
   const urgency = $derived(data.coffee.urgency_rating);
   const showUrgency = $derived(showsUrgency(data.coffee));
   // The Bag bar: grams left out of the bag (only when a linked bean says how many are left).
   const bagPct = $derived(data.coffee.amount_g && data.coffee.grams_left != null ? Math.max(0, Math.min(100, Math.round((data.coffee.grams_left / data.coffee.amount_g) * 100))) : null);
-  // A long value takes two columns of its card's grid (so it is never squeezed to a few letters).
-  const wide = (v: string | null | undefined) => (v?.length ?? 0) > 22;
 
   // Plain `$state(new Map())` does NOT give reactive Map operations in
   // Svelte 5 — $state only deep-proxies plain objects/arrays, not built-in
@@ -405,12 +409,6 @@
 </svelte:head>
 <PreviewMeta preview={coffeePreview(data.coffee, detailImage)} />
 
-<div class="detail-top">
-  <a class="button button-ghost detail-back" href="{home}/coffees" onclick={back}>&larr; Back</a>
-  <div class="coffee-search-slot">{#key home}<CoffeeSearch {home} placement="page" />{/key}</div>
-  <ShareButton icon />
-</div>
-
 <svelte:window onkeydown={(e) => shareUrl && e.key === 'Escape' && !e.defaultPrevented && closeBqImport()} />
 <svelte:document onkeydown={(e) => e.key === 'Escape' && (moreOpen = false)} onclick={(e) => moreOpen && !(e.target as Element).closest('.more, .float-tip') && (moreOpen = false)} />
 {#if shareUrl && shareQrDataUrl}
@@ -440,8 +438,15 @@
   </div>
 {/if}
 
+<div class="coffee-outer"><div class="coffee-wrap">
+<div class="detail-top">
+  <a class="button button-ghost detail-back" href="{home}/coffees" onclick={back}>&larr; Back</a>
+  <div class="coffee-search-slot">{#key home}<CoffeeSearch {home} placement="page" />{/key}</div>
+  <ShareButton icon />
+</div>
+
   <article class="coffee-page">
-    <section class="banner" class:no-photo={!detailImage} style:background-color={detailImage && (detailImage.banner ?? '#17110d')}>
+    <section class="banner" class:no-photo={!detailImage} style:background-color={detailImage?.fill} style:--dark={detailImage?.banner ?? '#000'} style:--fill={detailImage?.fill}>
       {#if detailImage}
         <img class="banner-photo" src={detailImage.src} alt={detailImage.alt} style:background-color={detailImage.fill} />
       {/if}
@@ -498,14 +503,14 @@
     <!-- A detail field, hidden when blank. -->
     {#snippet detail(name: CoffeeOriginField)}
       {#if data.coffee[name]}
-        <div class="stat" class:wide={wide(data.coffee[name])}>
+        <div class="stat">
           <span class="stat-label">{COFFEE_ORIGIN_LABELS[name]}</span>
           <span class="stat-value">{data.coffee[name]}</span>
         </div>
       {/if}
     {/snippet}
-    {#snippet field(label: string, value: string, wideValue = false)}
-      <div class="stat" class:wide={wideValue || wide(value)}>
+    {#snippet field(label: string, value: string)}
+      <div class="stat">
         <span class="stat-label">{label}</span>
         <span class="stat-value">{value}</span>
       </div>
@@ -515,40 +520,40 @@
       <div class="tile tile-glance" data-tile="glance">
         <span class="stat-label">At a glance</span>
         <dl class="glance">
-          <div><dt>Processing</dt><dd>{data.coffee.processing ?? '—'}</dd></div>
-          <div><dt>Roast level</dt><dd>{data.coffee.roast_level ?? '—'}</dd></div>
-          <div><dt>Roast date</dt><dd>{data.coffee.roast_date ? formatDate(data.coffee.roast_date) : '—'}</dd></div>
+          <div><Icon name="drop" /><dt>Processing</dt><dd>{data.coffee.processing ?? '—'}</dd></div>
+          <div><Icon name="fire" /><dt>Roast level</dt><dd>{data.coffee.roast_level ?? '—'}{#if roastSteps}
+            <span class="roast-meter" role="img" aria-label="Roast step {roastSteps} of 5">{#each [1, 2, 3, 4, 5] as k (k)}<i class:on={k <= roastSteps} style:--roast="color-mix(in srgb, #d9b98a {100 - (k - 1) * 25}%, #3b2417)"></i>{/each}</span>{/if}</dd></div>
+          <div><Icon name="calendar-blank" /><dt>Roast date</dt><dd>{data.coffee.roast_date ? formatDate(data.coffee.roast_date) : '—'}</dd></div>
         </dl>
         {#if data.favoriteGrind.length}<FavoriteGrind items={data.favoriteGrind} />{/if}
       </div>
       <div class="tile" data-tile="bag">
         <HeadingAnchor id="bag" level={2} class="stat-label">Bag</HeadingAnchor>
-        <span class="tile-big tile-bag">{data.coffee.amount_g != null ? formatBag(data.coffee.amount_g, null) : '—'}</span>
-        {#if !data.hideCosts && (data.coffee.cost != null || data.coffee.cost_per_gram != null)}
+        <div class="tile-main">
+          <span class="tile-big">{data.coffee.amount_g != null ? formatBag(data.coffee.amount_g, null) : '—'}</span>
           <span class="tile-side">
-            {#if data.coffee.cost != null}<b><Usd n={data.coffee.cost} /></b>{/if}
-            {#if data.coffee.cost_per_gram != null}<span><Usd n={data.coffee.cost_per_gram} />/g</span>{/if}
+            {#if !data.hideCosts && data.coffee.cost != null}<b><Usd n={data.coffee.cost} /></b>{/if}
+            {#if !data.hideCosts && data.coffee.cost_per_gram != null}<span><Usd n={data.coffee.cost_per_gram} />/g</span>{/if}
+            {#if bagPct != null && data.coffee.amount_g != null && data.coffee.grams_left != null}<span class="bag-left">{formatGrams(data.coffee.grams_left)} left of {formatBag(data.coffee.amount_g, null)}</span>{/if}
           </span>
-        {/if}
+        </div>
         {#if bagPct != null && data.coffee.amount_g != null && data.coffee.grams_left != null}
-          <div class="bar bag-bar" role="img" aria-label="{formatGrams(data.coffee.grams_left)} left of {formatGrams(data.coffee.amount_g)}"><i style:width="{bagPct}%"></i></div>
-          <span class="tile-note bag-left">{formatGrams(data.coffee.grams_left)} left of {formatBag(data.coffee.amount_g, null)}</span>
+          <TileMeter segments={BAG_SEGMENTS} marker={bagPct} label="{formatGrams(data.coffee.grams_left)} left of {formatGrams(data.coffee.amount_g)}" />
         {/if}
         {#if data.subscription}<span class="tile-note">Subscription: <a href="{home}/subscriptions">{data.subscription}</a></span>{/if}
       </div>
       <div class="tile" data-tile="freshness">
         <span class="stat-label">Freshness</span>
-        <span class="tile-big">{data.coffee.days_since_roast != null ? `${data.coffee.days_since_roast}d` : '—'}</span>
-        <span class="tile-side">
-          {#if rested}<b>{rested}</b>{/if}
-          {#if hasRest}<span>rest {data.coffee.rest_days_low ?? '—'}–{data.coffee.rest_days_high ?? '—'}d</span>{/if}
-          {#if showUrgency}<span class="urgency">urgency <b class="urgency-value" style={urgencyColorStyle(urgency)}>{urgency === 'Done' ? 'Done' : Math.round(Number(urgency))}</b></span>{/if}
-        </span>
+        <div class="tile-main">
+          <span class="tile-big">{data.coffee.days_since_roast != null ? `${data.coffee.days_since_roast}d` : '—'}</span>
+          <span class="tile-side">
+            {#if rested}<b>{rested}</b>{/if}
+            {#if hasRest}<span>Ideal rest {data.coffee.rest_days_low ?? '—'}–{data.coffee.rest_days_high ?? '—'} days</span>{/if}
+            {#if showUrgency}<span class="urgency">Urgency <b class="urgency-value" style={urgencyColorStyle(urgency)}>{urgency === 'Done' ? 'Done' : Math.round(Number(urgency))}</b></span>{/if}
+          </span>
+        </div>
         {#if fresh}
-          <div class="fresh-bar" role="img" aria-label="Freshness: {rested ?? 'no state'}, day {data.coffee.days_since_roast}">
-            {#each fresh.segments as seg (seg.state)}<i data-state={seg.state} style:width="{seg.pct}%"></i>{/each}
-            <b class="marker" style:left="{fresh.marker}%"></b>
-          </div>
+          <TileMeter segments={freshSegments} marker={fresh.marker} label="Freshness: {rested ?? 'no state'}, day {data.coffee.days_since_roast}" />
         {/if}
         {#if drinkNoteText}<span class="tile-note">{drinkNoteText}</span>{/if}
       </div>
@@ -556,13 +561,15 @@
         {@const l = data.like}
         <div class="tile" data-tile="like" data-section="like">
           <HeadingAnchor id="vs-like-coffees" level={2} class="stat-label">Vs like coffees</HeadingAnchor>
-          <span class="tile-big">{l.score.toFixed(1)}{#if l.sample.small}{' '}<SampleNote s={l.sample} />{/if}</span>
-          <span class="tile-side"><span><b class={deltaInk(l.gap)}>{likeGap(l.gap)}</b> vs {l.groupMean.toFixed(1)}</span><span>{l.place}</span></span>
+          <div class="tile-main">
+            <span class="tile-big">{l.score.toFixed(1)}{#if l.sample.small}{' '}<SampleNote s={l.sample} />{/if}</span>
+            <span class="tile-side"><span><b class={deltaInk(l.gap)}>{likeGap(l.gap)}</b> vs {l.groupMean.toFixed(1)}</span><span>{l.place}</span></span>
+          </div>
         </div>
       {:else if data.noLike}
         <div class="tile" data-tile="like" data-section="like">
           <HeadingAnchor id="vs-like-coffees" level={2} class="stat-label">Vs like coffees</HeadingAnchor>
-          <span class="tile-big">—</span>
+          <div class="tile-main"><span class="tile-big">—</span></div>
         </div>
       {/if}
     </div>
@@ -631,6 +638,7 @@
       <p class="badge badge-urgent">{form.unlinkError}</p>
     {/if}
   </article>
+</div></div>
 
 {#if moreOpen && moreBtn && folded}
   <FloatTip id="notes-more" anchor={moreBtn} reveal onclose={() => (moreOpen = false)} tip={{ title: 'More tasting notes', lines: notes.slice(notes.length - folded) }} />
@@ -678,15 +686,30 @@
   .modal-head .button { margin: 0; min-width: 44px; }
   .bq-close { margin: 0; justify-self: stretch; }
 
-  .coffee-page {
+  /* Desktop width: the page is as wide as the toolbar's natural one-line width (capped at the site width, floored so a short visitor
+     toolbar still fits four tiles). Everything but the toolbar has `contain: inline-size`, so it never widens the page. The outer
+     box measures the room for the toolbar's wrap rules below. */
+  .coffee-outer {
     container-type: inline-size;
+  }
+  .coffee-wrap {
+    width: max-content;
+    max-width: 100%;
+    min-width: min(100%, 56rem);
+  }
+  .coffee-wrap :global(.detail-top),
+  .coffee-page > :not(.page-actions) {
+    contain: inline-size;
+  }
+  .coffee-page {
     display: grid;
     gap: var(--space-3);
     min-width: 0;
   }
 
-  /* Banner: the photo's backdrop fill behind the whole photo (contain, never cropped), right-pinned on desktop; a dark fade
-     behind the text (bottom left). Phones: the photo on top, the text in a band whose fade starts at the photo's bottom edge. */
+  /* Banner: the photo's backdrop fill behind the whole photo (contain, never cropped), right-pinned on desktop; a fade from the
+     image's dark color (--dark, black without one) on the left into the fill behind the text. Phones: the photo on top, the text in
+     a band fading from the fill (top) to the dark color (bottom, where the text is). */
   .banner {
     position: relative;
     isolation: isolate;
@@ -716,7 +739,7 @@
     position: absolute;
     inset: 0;
     z-index: 0;
-    background: linear-gradient(to right, rgb(15 10 6 / 0.82) 0%, rgb(15 10 6 / 0.6) 45%, rgb(15 10 6 / 0) 72%);
+    background: linear-gradient(to right, var(--dark) 0, var(--dark) 38%, transparent 78%);
     pointer-events: none;
   }
   .banner-text {
@@ -799,6 +822,10 @@
     white-space: nowrap;
   }
   @media (max-width: 640px) {
+    .coffee-wrap {
+      width: auto;
+      min-width: 0;
+    }
     /* A 44px tap target; the extra height is pulled back so the chip keeps its size. */
     .notes .more button {
       display: inline-flex;
@@ -822,7 +849,7 @@
       align-self: stretch;
       max-width: none;
       padding: var(--space-5) var(--space-3) var(--space-3);
-      background: linear-gradient(to bottom, rgb(15 10 6 / 0) 0, rgb(15 10 6 / 0.78) var(--space-5));
+      background: linear-gradient(to bottom, var(--fill) 0, var(--dark) var(--space-5));
     }
     .no-photo {
       min-height: 0;
@@ -882,7 +909,7 @@
     margin-left: var(--space-1);
   }
   /* Where the row may wrap (the whole row needs ~900px), a divider could start a line: no dividers there. */
-  @container (max-width: 920px) {
+  @container (max-width: 960px) {
     .tb-edit,
     .tb-import,
     .detail-status :global(.action-row) {
@@ -947,34 +974,35 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .tile {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    align-items: center;
-    align-content: start;
-    column-gap: var(--space-3);
+    display: flex;
+    flex-direction: column;
     padding: var(--space-3) var(--space-4);
     border: 1px solid var(--color-border);
     border-radius: var(--radius);
     background: var(--color-surface);
     box-shadow: var(--shadow);
+    min-width: 0;
   }
   .tile > :global(.stat-label),
   .tile > :global(.heading-anchor) {
-    grid-column: 1 / -1;
     margin: 0 0 var(--space-1);
     font-family: var(--font-sans);
   }
   .tile > :global(.heading-anchor) {
     font-weight: 400;
   }
+  /* Bag, Freshness and Vs like coffees share this: the large value left, its detail lines right; the note sits at the tile's
+     bottom, so the notes of a row line up. */
+  .tile-main {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+  }
   .tile-big {
     font-family: var(--font-display);
     font-size: 1.9rem;
     font-weight: 600;
     line-height: 1.1;
-  }
-  .tile-bag {
-    font-size: 1.5rem;
   }
   .tile-side {
     display: flex;
@@ -988,84 +1016,58 @@
     color: var(--color-text);
     font-weight: 600;
   }
-  /* Bag bar: grams left out of the bag. */
-  .bar {
-    grid-column: 1 / -1;
-    height: 6px;
-    margin-top: var(--space-2);
-    border-radius: 3px;
-    background: var(--color-border);
-    overflow: hidden;
-  }
-  .bar i {
-    display: block;
-    height: 100%;
-    background: var(--color-accent);
-  }
   .tile-note {
-    grid-column: 1 / -1;
-    margin-top: var(--space-1);
+    margin-top: auto;
+    padding-top: var(--space-1);
     font-size: 0.8rem;
     line-height: 1.3;
     color: var(--color-text-muted);
   }
-  /* Freshness bar: Resting / Ready / Drink soon / Past best, colored from the urgency scale (green, amber, red; Resting muted),
-     with a marker at today. */
-  .fresh-bar {
-    position: relative;
-    grid-column: 1 / -1;
-    display: flex;
-    height: 8px;
-    margin: var(--space-3) 0 var(--space-1);
-  }
-  .fresh-bar i {
-    display: block;
-    height: 100%;
-    background: var(--seg);
-  }
-  /* No gaps: the segments' widths are the bar's percentages, so the marker lines up; a 1px divider inside each edge. */
-  .fresh-bar i {
-    box-sizing: border-box;
-  }
-  .fresh-bar i:not(:last-of-type) {
-    border-right: 1px solid var(--color-surface);
-  }
-  .fresh-bar i[data-state='Resting'] { --seg: color-mix(in srgb, var(--color-text-muted) 45%, var(--color-surface)); }
-  .fresh-bar i[data-state='Ready'] { --seg: var(--color-urgency-low); }
-  .fresh-bar i[data-state='Drink soon'] { --seg: var(--color-urgency-mid); }
-  .fresh-bar i[data-state='Past best'] { --seg: var(--color-urgency-high); }
-  .marker {
-    position: absolute;
-    top: -4px;
-    bottom: -4px;
-    width: 4px;
-    margin-left: -2px;
-    border-radius: 2px;
-    background: var(--color-text);
-    box-shadow: 0 0 0 2px var(--color-surface);
-  }
-  /* At a glance: compact label / value lines. */
+  /* At a glance: an icon, a label and a value per line. */
   .glance {
-    grid-column: 1 / -1;
     display: grid;
-    gap: var(--space-1);
+    gap: var(--space-2);
     margin: 0;
     font-size: 0.9rem;
   }
   .glance div {
     display: grid;
-    grid-template-columns: 6rem minmax(0, 1fr);
+    grid-template-columns: 1.1rem 5rem minmax(0, 1fr);
+    align-items: center;
     gap: var(--space-2);
+  }
+  .glance :global(.icon) {
+    width: 1.1rem;
+    height: 1.1rem;
+    color: var(--color-accent);
   }
   .glance dt {
     color: var(--color-text-muted);
   }
   .glance dd {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1);
     margin: 0;
     overflow-wrap: break-word;
   }
+  /* Roast level: five steps, light to dark; the steps up to this roast are filled. */
+  .roast-meter {
+    display: inline-flex;
+    gap: 2px;
+  }
+  .roast-meter i {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    border: 1px solid var(--roast);
+    box-sizing: border-box;
+  }
+  .roast-meter i.on {
+    background: var(--roast);
+  }
   .tile-glance > :global(.fave) {
-    grid-column: 1 / -1;
     margin-top: var(--space-2);
     padding-top: var(--space-2);
     border-top: 1px solid var(--color-border);
@@ -1088,27 +1090,30 @@
       grid-column: 1 / -1;
     }
     .tile {
-      grid-template-columns: minmax(0, 1fr);
       padding: var(--space-3);
     }
-    .tile-big {
-      margin-bottom: var(--space-1);
-      font-size: 1.75rem;
+    .tile-main {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: var(--space-1);
     }
-    .tile-bag {
-      font-size: 1.25rem;
+    .tile-big {
+      font-size: 1.75rem;
     }
     /* Narrow tiles: the label over its value, so a value never breaks mid-word in a sliver of a column. */
     .glance div {
-      grid-template-columns: minmax(0, 1fr);
-      gap: 0;
+      grid-template-columns: 1.1rem minmax(0, 1fr);
+      gap: 0 var(--space-2);
+    }
+    .glance :global(.icon) {
+      grid-row: span 2;
     }
     .glance dt {
       font-size: 0.75rem;
     }
   }
 
-  /* Origin and Timeline: cards of a field grid (4 columns, 2 on phones); a wide value takes two. */
+  /* Origin and Timeline: cards of a field grid (4 columns, 2 on phones), every field one cell: labels share a row's top, long values wrap in their cell. */
   .info-card {
     position: relative;
     padding: var(--space-3) var(--space-4);
@@ -1124,10 +1129,6 @@
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: var(--space-3) var(--space-4);
     align-items: start;
-  }
-  .info-card .stat-grid > :global(.wide),
-  .info-card .stat-grid > :global(.fave) {
-    grid-column: span 2;
   }
   @media (max-width: 640px) {
     .info-card .stat-grid {

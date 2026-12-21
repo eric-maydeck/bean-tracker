@@ -775,8 +775,8 @@ test('coffee page: the Freshness tile hides its bar and range without rest value
     await gotoReady(page, u(`/coffees/${slug}`));
     const tile = page.locator('[data-tile="freshness"]');
     await expect(tile).toBeVisible();
-    await expect(tile.locator('.fresh-bar')).toHaveCount(0);
-    await expect(tile).not.toContainText(/rest \d|rest —/);
+    await expect(tile.locator('.meter')).toHaveCount(0);
+    await expect(tile).not.toContainText(/Ideal rest/);
   } finally {
     const d = new DatabaseSync(uiDbPath('main'), { timeout: 5000 });
     d.prepare(`UPDATE coffees SET rest_days_low = ?, rest_days_high = ? WHERE coffee_name = ?`).run(lo, hi, A);
