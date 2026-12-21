@@ -1974,11 +1974,10 @@ export const STATES: State[] = [
         const modal = page.locator('.modal');
         const sel = modal.getByLabel('Subscription', { exact: true });
         await expect(sel.locator('option:checked')).toHaveText('None');
-        const [c, f, g] = await Promise.all([modal.locator('.field-cost').boundingBox(), modal.locator('.field-subscription').boundingBox(),
-          modal.locator('.form-grid').boundingBox()]);
-        expect(f!.y).toBeGreaterThan(c!.y);
-        expect(f!.y - (c!.y + c!.height)).toBeLessThan(40);
-        expect(Math.abs(f!.width - g!.width)).toBeLessThan(2);
+        // Roast level | Subscription share a row (spec 7); a phone stacks them, the plan under the level.
+        const [c, f] = await Promise.all([modal.locator('.field-roastlevel').boundingBox(), modal.locator('.field-subscription').boundingBox()]);
+        if (page.viewportSize()!.width > 640) { expect(Math.abs(f!.y - c!.y)).toBeLessThanOrEqual(1); expect(f!.x).toBeGreaterThan(c!.x); }
+        else { expect(f!.y).toBeGreaterThan(c!.y); expect(f!.y - (c!.y + c!.height)).toBeLessThan(40); }
         await checkLayout(page);
         const cost = modal.locator('#cost');
         const before = await cost.inputValue();
@@ -2031,7 +2030,7 @@ export const STATES: State[] = [
     } },
   { name: 'coffee-heading-links', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.lab}#bag`),
     act: async (page) => { await expectHeadingLinks(page, ['origin-details', 'bag', 'vs-like-coffees'], 'bag'); } },
-  // The coffee page's Origin and Bag and timing cards and the edit form's groups: the page follows its own order (spec 6.5), the form keeps its. The seed fills the origin details on brewNew only (Brew Seed Fresh Lot).
+  // The coffee page's Origin and Bag and timing cards and the edit form's groups: the form mirrors the page (spec 7). The seed fills the origin details on brewNew only (Brew Seed Fresh Lot).
   { name: 'form groups follow the page', path: (s) => u(`/coffees/${s.slugs.brewNew}`),
     act: async (page) => {
       const texts = (l: Locator) => l.evaluateAll((els) => els.map((e) => e.textContent!.trim()));
@@ -2044,17 +2043,28 @@ export const STATES: State[] = [
       await page.getByRole('button', { name: 'Edit', exact: true }).click();
       const box = (sel: string) => page.locator(sel).first().boundingBox().then((b) => b!);
       const groups = page.locator('.form-grid > .form-group');
-      await expect(groups.locator('> legend')).toHaveText(['Origin', 'Bag', 'Timing']);
-      // Origin: the page's eleven, in its order (Amount (g) is the form's own label for the Bag's Amount).
-      await expect(groups.nth(1).locator('label')).toHaveText(['Type', 'Origin', 'Region', 'Producer', 'Farm', 'Variety', 'Processing', 'Elevation', 'Harvest', 'Certification', 'Tasting notes']);
-      await expect(groups.nth(2).locator('label')).toHaveText(['Roast level', 'Amount (g)', 'Cost', 'Subscription']);
-      await expect(groups.nth(3).locator('label')).toHaveText(['Roast date', 'Min rest', 'Max rest', 'Frozen start date', 'Frozen end date']);
-      await expect(groups.nth(0).locator('label')).toHaveText(['Product page URL', 'Roaster', 'Coffee', 'Decaf', 'Image URL']);
-      // Type: first in Origin, same box as the Origin input beneath it, Blend fills only a blank Origin.
+      await expect(groups.locator('> legend')).toHaveText(['Origin', 'Bag and timing']);
+      // The form mirrors the page (spec 7): Tasting notes join the top group; Origin has the page's ten, in its order; Bag and timing is one group in the page's reading order (Amount (g) is the form's own label for Amount).
+      await expect(groups.nth(0).locator('label')).toHaveText(['Product page URL', 'Roaster', 'Coffee', 'Decaf', 'Tasting notes', 'Image URL']);
+      const formOrigin = await texts(groups.nth(1).locator('label'));
+      expect(formOrigin, 'the form Origin group').toEqual(['Origin', 'Region', 'Producer', 'Farm', 'Type', 'Variety', 'Processing', 'Elevation', 'Harvest', 'Certification']);
+      expect(formOrigin, 'same order as the page Origin card').toEqual(await pageLabels('origin'));
+      await expect(groups.nth(2).locator('label')).toHaveText(['Roast date', 'Min rest', 'Max rest', 'Amount (g)', 'Cost', 'Roast level', 'Subscription', 'Frozen start date', 'Frozen end date']);
+      // Roast date alone on row 1; each pair shares a row, left then right.
+      const rect = (q: string) => box(q);
+      const [rd, lo, hi, am, co, rl, sub, fs, fe] = await Promise.all(['#roast_date', '#rest_days_low', '#rest_days_high', '#amount_g', '#cost', '#roast_level', '#subscription_id', '#frozen_start_date', '#frozen_end_date'].map(rect));
+      if (page.viewportSize()!.width > 640) {
+        expect(lo.y, 'Roast date alone: Min rest on the next row').toBeGreaterThan(rd.y + rd.height - 1);
+        for (const [l, r, n] of [[lo, hi, 'Min | Max rest'], [am, co, 'Amount | Cost'], [rl, sub, 'Roast level | Subscription'], [fs, fe, 'Frozen start | end']] as const) {
+          expect(Math.abs(l.y - r.y), `${n} share a row`).toBeLessThanOrEqual(1);
+          expect(l.x, `${n} left then right`).toBeLessThan(r.x);
+        }
+        expect(Math.abs(lo.x - rd.x), 'pairs start in the left column').toBeLessThanOrEqual(1);
+      }
+      // Type sits between Farm and Variety, as tall and wide as a text input (Origin).
       const [t, o] = await Promise.all([box('#blend'), box('#origin')]);
       expect(Math.abs(t.height - o.height), 'Type select as tall as Origin (phones: its 44px tap target)').toBeLessThanOrEqual(t.height >= 44 ? 3 : 1);
       expect(Math.abs(t.width - o.width), 'Type select as wide as Origin').toBeLessThanOrEqual(1);
-      expect(t.y < o.y - 1 || (Math.abs(t.y - o.y) <= 1 && t.x < o.x), 'Type comes first').toBe(true);
       await page.locator('#blend').selectOption('1');
       await expect(page.locator('#origin'), 'a typed Origin stays').not.toHaveValue('Blend');
       await page.locator('#origin').fill('');
@@ -2071,8 +2081,8 @@ export const STATES: State[] = [
       await expect(page.locator('#producer')).toHaveValue('Ana Maria Gutierrez');
       await expect(page.locator('#certification')).toHaveValue('Organic');
       await expect(page.locator('#tasting_notes')).toHaveValue(/^Peach, Jasmine/);
-      // Top to bottom: top group, Origin, Bag, Timing, then the slug.
-      const ys = await Promise.all(['#product_url', '#origin', '#roast_level', '#roast_date', '#slug'].map((q) => box(q).then((b) => b.y)));
+      // Top to bottom: top group, Origin, Bag and timing, then the slug.
+      const ys = await Promise.all(['#product_url', '#origin', '#roast_date', '#roast_level', '#slug'].map((q) => box(q).then((b) => b.y)));
       expect(ys, 'groups run top to bottom').toEqual([...ys].sort((x, y) => x - y));
       expect(await page.evaluate(() => !!document.activeElement?.closest('.form-group')), 'no autofocus').toBe(false);
     } },

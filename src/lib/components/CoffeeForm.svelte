@@ -646,6 +646,8 @@
       </label>
     </div>
 
+    {@render detail('tasting_notes')}
+
     <div class="form-field field-image span-all">
       <!-- A one-line label so the input lines up with its row's (a 2-line label
            pushed it down); the hint moves into the placeholder. -->
@@ -742,13 +744,6 @@
 
   <fieldset class="form-group">
     <legend>Origin</legend>
-  <div class="form-field field-type">
-    <label for="blend">Type</label>
-    <select id="blend" name="blend" onchange={typeChanged}>
-      <option value="0" selected={(coffee?.blend ?? prefill?.blend) != 1}>Single origin</option>
-      <option value="1" selected={(coffee?.blend ?? prefill?.blend) == 1}>Blend</option>
-    </select>
-  </div>
   <div class="form-field field-origin">
     <label for="origin">Origin</label>
     <input id="origin" name="origin" value={(coffee?.origin ?? prefill?.origin) ?? ''} list="origin-suggestions" autocomplete="off" />
@@ -757,6 +752,13 @@
     {@render detail('region')}
     {@render detail('producer')}
     {@render detail('farm')}
+  <div class="form-field field-type">
+    <label for="blend">Type</label>
+    <select id="blend" name="blend" onchange={typeChanged}>
+      <option value="0" selected={(coffee?.blend ?? prefill?.blend) != 1}>Single origin</option>
+      <option value="1" selected={(coffee?.blend ?? prefill?.blend) == 1}>Blend</option>
+    </select>
+  </div>
     {@render detail('variety')}
     <div class="form-field field-processing">
       <label for="processing">Processing</label>
@@ -771,11 +773,44 @@
     {@render detail('elevation')}
     {@render detail('harvest_time')}
     {@render detail('certification')}
-    {@render detail('tasting_notes')}
   </fieldset>
 
-  <fieldset class="form-group">
-    <legend>Bag</legend>
+  <fieldset class="form-group bag-timing">
+    <legend>Bag and timing</legend>
+  <div class="form-field field-roastdate span-all">
+    <label for="roast_date">Roast date</label>
+    <input id="roast_date" name="roast_date" type="date" value={(coffee?.roast_date ?? prefill?.roast_date) ?? ''} />
+  </div>
+
+  <div class="form-field field-restlow">
+    <label for="rest_days_low">Min rest</label>
+    <input id="rest_days_low" name="rest_days_low" type="number" step="1" value={(coffee?.rest_days_low ?? prefill?.rest_days_low) ?? ''} />
+  </div>
+
+  <div class="form-field field-resthigh">
+    <label for="rest_days_high">Max rest</label>
+    <input
+      id="rest_days_high"
+      name="rest_days_high"
+      type="number"
+      step="1"
+      value={(coffee?.rest_days_high ?? prefill?.rest_days_high) ?? ''}
+    />
+  </div>
+  {#if restNote}
+    <p class="text-muted fill-note span-all">{restNote}</p>
+  {/if}
+
+  <div class="form-field field-amount">
+    <label for="amount_g">Amount (g)</label>
+    <input id="amount_g" name="amount_g" type="number" step="any" value={(coffee?.amount_g ?? prefill?.amount_g) ?? ''} />
+  </div>
+
+  <div class="form-field field-cost">
+    <label for="cost">Cost</label>
+    <input id="cost" name="cost" type="number" step="0.01" value={(coffee?.cost ?? prefill?.cost) ?? ''} />
+  </div>
+
   <div class="form-field field-roastlevel">
     <label for="roast_level">Roast level</label>
     <select id="roast_level" name="roast_level" onchange={roastLevelChanged}>
@@ -788,18 +823,8 @@
     </select>
   </div>
 
-  <div class="form-field field-amount">
-    <label for="amount_g">Amount (g)</label>
-    <input id="amount_g" name="amount_g" type="number" step="any" value={(coffee?.amount_g ?? prefill?.amount_g) ?? ''} />
-  </div>
-
-  <div class="form-field field-cost">
-    <label for="cost">Cost</label>
-    <input id="cost" name="cost" type="number" step="0.01" value={(coffee?.cost ?? prefill?.cost) ?? ''} />
-  </div>
-
   {#if subscriptions}
-    <div class="form-field field-subscription span-all">
+    <div class="form-field field-subscription">
       <label for="subscription_id">Subscription</label>
       <select id="subscription_id" name="subscription_id" onchange={fillFromPlan}>
         <option value="">None</option>
@@ -809,37 +834,6 @@
       </select>
     </div>
   {/if}
-  </fieldset>
-
-  <fieldset class="form-group">
-    <legend>Timing</legend>
-  <div class="form-field field-roastdate">
-    <label for="roast_date">Roast date</label>
-    <input id="roast_date" name="roast_date" type="date" value={(coffee?.roast_date ?? prefill?.roast_date) ?? ''} />
-  </div>
-
-  <div class="form-field field-rest">
-    <div class="rest-days-row">
-      <div class="rest-days-field">
-        <label for="rest_days_low">Min rest</label>
-        <input id="rest_days_low" name="rest_days_low" type="number" step="1" value={(coffee?.rest_days_low ?? prefill?.rest_days_low) ?? ''} />
-      </div>
-      <div class="rest-days-field">
-        <label for="rest_days_high">Max rest</label>
-        <input
-          id="rest_days_high"
-          name="rest_days_high"
-          type="number"
-          step="1"
-          value={(coffee?.rest_days_high ?? prefill?.rest_days_high) ?? ''}
-        />
-      </div>
-    </div>
-    {#if restNote}
-      <p class="text-muted fill-note">{restNote}</p>
-    {/if}
-  </div>
-
   <div class="form-field field-frozenstart">
     <label for="frozen_start_date">Frozen start date</label>
     <input
@@ -906,7 +900,7 @@
 
 <style>
   /* The form follows the coffee page's order: a top group (like the page header), then the
-     Origin, Bag and Timing groups, then the URL slug. Each group is its own grid, so a tall
+     Origin and Bag and timing groups, then the URL slug. Each group is its own grid, so a tall
      cell (a Fill's rest-days note, an image preview, a save-anyway prompt) only grows its
      own row. Base rule first, breakpoint overrides after (source-order cascade). */
   .form-grid {
@@ -942,6 +936,16 @@
   .field-decaf {
     align-self: end;
     min-height: 2.4rem;
+  }
+  .field-tasting_notes {
+    grid-column: 1 / -1;
+  }
+  /* Bag and timing: two columns so each pair shares a row, left then right (Roast date sits alone on
+     the first row). Phones stack to one column below. */
+  @media (min-width: 641px) {
+    .bag-timing {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
   }
   .span-all {
     grid-column: 1 / -1;
@@ -1048,23 +1052,6 @@
   }
   .default-preview {
     margin: 0;
-  }
-  /* Low/high sit side by side within this one .form-grid cell (a fixed
-     grid-column span here, to make the note below sit under both fields,
-     misplaced the note under whichever two columns grid auto-placement
-     happened to pack next to it — not reliably under low/high). The note
-     below is rendered once for the pair, so it reads as spanning both
-     instead of sitting only under (high) as it used to. */
-  .rest-days-row {
-    display: flex;
-    gap: var(--space-2);
-  }
-  .rest-days-field {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
-    flex: 1;
-    min-width: 0;
   }
   /* Locked (readonly) slug reads as disabled: same muted/gray treatment as
      the app's other muted text, and a "not-allowed" cursor. Unlocked (via
