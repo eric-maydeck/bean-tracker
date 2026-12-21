@@ -70,7 +70,7 @@ test('cards: Save in the edit overlay writes A; Cancel on B writes nothing', { t
 test('coffee page: a status icon applies at once, stays on the page, and Undo restores it', { tag: '@coffees' }, async ({ page }) => {
   const { slug, status } = read(`SELECT slug, status FROM coffees WHERE coffee_name = ?`, A)() as { slug: string; status: string };
   await gotoReady(page, u(`/coffees/${slug}`));
-  const icons = page.locator('.detail-status button'); // Open, Freeze, Archive (labeled) and Delete
+  const icons = page.locator('.detail-status button, .detail-delete button'); // Open, Freeze, Archive (labeled) and Delete
   // Slots never move: same four boxes before and after, whatever the action did (a toggle swaps in place, a disabled one stays).
   const boxes = () => icons.evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }));
   const before = await boxes();
@@ -766,6 +766,24 @@ test('hidden coffees: a visitor gets no links into Coffees, the owner keeps them
   }
 });
 
+test('coffee page: the Rested tile hides its bar and range without rest values', { tag: '@coffees' }, async ({ page }) => {
+  const q = new DatabaseSync(uiDbPath('main'), { timeout: 5000 });
+  const { slug, lo, hi } = q.prepare(`SELECT slug, rest_days_low AS lo, rest_days_high AS hi FROM coffees WHERE coffee_name = ?`).get(A) as { slug: string; lo: number | null; hi: number | null };
+  q.prepare(`UPDATE coffees SET rest_days_low = NULL, rest_days_high = NULL WHERE coffee_name = ?`).run(A);
+  q.close();
+  try {
+    await gotoReady(page, u(`/coffees/${slug}`));
+    const tile = page.locator('[data-tile="rested"]');
+    await expect(tile).toBeVisible();
+    await expect(tile.locator('.rest-bar')).toHaveCount(0);
+    await expect(tile).not.toContainText(/rest \d|rest —/);
+  } finally {
+    const d = new DatabaseSync(uiDbPath('main'), { timeout: 5000 });
+    d.prepare(`UPDATE coffees SET rest_days_low = ?, rest_days_high = ? WHERE coffee_name = ?`).run(lo, hi, A);
+    d.close();
+  }
+});
+
 test('hidden backlog costs: coffees, a coffee, pick and subscriptions show no cost, nothing breaks', async ({ page }) => {
   const db = new DatabaseSync(uiDbPath('main'), { timeout: 5000 });
   const put = db.prepare(`INSERT INTO app_meta (key, value) VALUES (?, '1') ON CONFLICT(key) DO UPDATE SET value = '1'`);
@@ -786,6 +804,7 @@ test('hidden backlog costs: coffees, a coffee, pick and subscriptions show no co
       const href = await page.locator('a[href*="/coffees/"]').first().getAttribute('href');
       await gotoReady(page, href!);
       await expect(body, `coffee page at ${v.name}`).not.toContainText(/Cost\/gram|\$\d/);
+      await expect(page.locator('[data-tile="bag"]'), 'the Bag tile keeps the amount, not the costs').not.toContainText('$');
       await checkLayout(page);
       await gotoReady(page, u('/pick'));
       await expect(body, `pick at ${v.name}`).not.toContainText(/Cost unknown|\$\d/);

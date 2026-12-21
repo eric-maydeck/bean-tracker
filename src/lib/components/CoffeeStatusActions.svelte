@@ -6,7 +6,7 @@
   import { labelTip } from '#lib/components/labelTip.ts';
   import type { CoffeeRow } from '#lib/types.ts';
 
-  let { coffee, pressed, disabled = false, stable = false, labels = false, onaction, children }: {
+  let { coffee, pressed, disabled = false, stable = false, labels = false, part, onaction, children }: {
     coffee: CoffeeRow;
     pressed?: string;
     disabled?: boolean;
@@ -15,6 +15,8 @@
     stable?: boolean;
     // The coffee page toolbar: each action shows its label beside the icon, and Delete follows the row (the page puts it at the toolbar's far end).
     labels?: boolean;
+    // With labels: render only the toggles ('status') or only Delete ('delete'), so the page can put Delete last in its tab order too.
+    part?: 'status' | 'delete';
     onaction: (action: string) => void;
     children?: Snippet; // leads the first row (the row's Edit/Cancel toggle)
   } = $props();
@@ -37,6 +39,7 @@
 {#if stable}
   {@const backlog = coffee.status === 'backlog'}
   <div class="action-stack" class:labeled={labels}>
+    {#if part !== 'delete'}
     <div class="action-row">
       {#if !labels}{@render del()}{/if}
       {#if coffee.status === 'open'}
@@ -55,7 +58,8 @@
         {@render act('archive', 'Archive', 'archive')}
       {/if}
     </div>
-    {#if labels}{@render del()}{/if}
+    {/if}
+    {#if labels && part !== 'status'}{@render del()}{/if}
   </div>
 {:else}
 <!-- Two fixed rows so the Actions column never wraps to a third row and squeezes the table. -->

@@ -1843,7 +1843,7 @@ export const STATES: State[] = [
   { name: 'coffee-detail-quick-actions', viewports: 'two', path: (s: Seed) => u(`/coffees/${s.slugs.frozen}`),
     act: async (page: Page) => {
       const bx = async (l: Locator) => (await l.boundingBox())!;
-      const status = page.locator('.detail-status button');
+      const status = page.locator('.detail-status button, .detail-delete button');
       await expect(status).toHaveCount(4);
       expect((await status.evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')!.replace(/^Un/, '').replace(/^Thaw$/, 'Freeze')))), 'slots: Open, Freeze, Archive, Delete').toEqual(['Open', 'Freeze', 'Archive', 'Delete']);
       for (const name of ['Open', 'Archive', 'Thaw']) await expect(page.locator('.detail-status').getByRole('button', { name }).first()).toContainText(name); // labels beside the icons
@@ -1878,6 +1878,9 @@ export const STATES: State[] = [
   { name: 'coffee-detail-actions-one-line', viewports: 'two', path: (s: Seed) => u(`/coffees/${s.slugs.frozen}`),
     act: async (page: Page) => {
       if (page.viewportSize()!.width <= 640) return;
+      // The tab order is the visual order (Delete last in both).
+      const xs = await page.locator('.page-actions .button').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().left));
+      expect(xs, 'DOM order is left to right').toEqual([...xs].sort((a, b) => a - b));
       await page.emulateMedia({ reducedMotion: 'reduce' }); // the sidebar changes width at 1100px: measure after it, not during its slide
       for (const [width, height] of [[1280, 800], [1400, 800]] as const) {
         await page.setViewportSize({ width, height });
@@ -1890,6 +1893,21 @@ export const STATES: State[] = [
         expect(Math.max(...m.tops) - Math.min(...m.tops), `${width}px: the toolbar is one line`).toBeLessThanOrEqual(1);
         expect(m.wraps, `${width}px: no button wraps its label`).toBe(0);
         expect(m.over, `${width}px: no sideways scroll`).toBe(false);
+      }
+      // Between a phone and the full row (768px, 1003px landscape) the row may wrap: nothing overflows and no divider starts a line.
+      for (const width of [768, 1003]) {
+        await page.setViewportSize({ width, height: 800 });
+        await frames(page);
+        const m = await page.evaluate(() => {
+          const row = document.querySelector('.page-actions')!.getBoundingClientRect();
+          const dividers = [...document.querySelectorAll<HTMLElement>('.page-actions .tb-group, .page-actions .action-row')].filter((e) => parseFloat(getComputedStyle(e).borderLeftWidth) > 0 && e.getBoundingClientRect().height > 0);
+          return {
+            over: document.documentElement.scrollWidth > innerWidth || [...document.querySelectorAll('.page-actions .button')].some((b) => b.getBoundingClientRect().right > row.right + 1),
+            leading: dividers.filter((d) => d.getBoundingClientRect().left < row.left + 30).length
+          };
+        });
+        expect(m.over, `${width}px: nothing overflows`).toBe(false);
+        expect(m.leading, `${width}px: no divider starts a line`).toBe(0);
       }
     } },
   {
@@ -2363,6 +2381,10 @@ export const STATES: State[] = [
       expect(t.y + t.height).toBeLessThanOrEqual(banner.y + banner.height + 1);
       if (await page.locator('.banner-photo').count()) await expect(page.locator('.banner-photo')).toHaveCSS('object-fit', 'contain');
       // Tile values are large (Lora ~30px desktop).
+      await expect(page.locator('.page-actions').getByRole('button', { name: 'Copy to my account' }), 'no Copy on the owner view').toHaveCount(0);
+      await expect(page.locator('[data-tile="rested"] .rest-bar i'), 'past the max rest the bar caps at 100%').toHaveAttribute('style', /width: 100%/);
+      const tabs = await page.locator('.page-actions').evaluate((el) => [...el.querySelectorAll('a, button')].map((e) => e.getAttribute('aria-label') ?? e.textContent!.trim()));
+      expect(tabs.at(-1), 'Delete is last in the tab order, as it is visually').toBe('Delete');
       expect(await page.locator('.tile-big').first().evaluate((e) => parseFloat(getComputedStyle(e).fontSize))).toBeGreaterThanOrEqual(26);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scroll').toBe(true);
       await checkLayout(page);
@@ -2380,6 +2402,10 @@ export const STATES: State[] = [
       await expect(tool.getByRole('link', { name: 'Brew now' })).toBeVisible();
       await expect(tool.getByRole('button', { name: 'Import into BQ' })).toBeVisible();
       await expect(tool.getByRole('button', { name: 'Copy to my account' })).toBeVisible();
+      if (page.viewportSize()!.width <= 640) {
+        const [brew, row] = await Promise.all([tool.getByRole('link', { name: 'Brew now' }).boundingBox(), tool.boundingBox()]);
+        expect(brew!.width, 'phone: Brew now spans the row when there is no Edit').toBeGreaterThan(row!.width - 40);
+      }
       for (const n of ['Edit', 'Clone', 'Add coffee', 'Open', 'Freeze', 'Archive', 'Delete']) await expect(tool.getByRole('button', { name: n, exact: true }), n).toHaveCount(0);
       await checkLayout(page);
     } },
@@ -2419,6 +2445,7 @@ export const STATES: State[] = [
       const tiles = await page.locator('.tiles > .tile').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()));
       const row = (await page.locator('.tiles').boundingBox())!;
       if (page.viewportSize()!.width > 640) expect(Math.max(...tiles.map((r) => r.right)), 'three tiles fill the row').toBeGreaterThanOrEqual(row.x + row.width - 1);
+      else expect(tiles[2].width, 'phone: the third tile spans the row').toBeGreaterThan(row.width - 2);
       await checkLayout(page);
     } },
   // The section anchors still scroll to their blocks; #timing and #bag both land on the merged card.

@@ -430,10 +430,10 @@
       </div>
     </section>
 
-    <div class="page-actions">
+    <div class="page-actions" class:visitor={!data.canEdit}>
       <a class="button tb-brew detail-brew" href="{home}/coffees/{data.coffee.slug}/brew"><Icon name="coffee" />Brew now</a>
       {#if data.canEdit}
-        <div class="detail-status"><CoffeeStatusActions stable labels coffee={data.coffee} onaction={quickAction} /></div>
+        <div class="detail-status"><CoffeeStatusActions stable labels part="status" coffee={data.coffee} onaction={quickAction} /></div>
         <div class="tb-group tb-edit">
           <button class="button button-secondary detail-edit" type="button" onclick={() => (editMode = true)}><Icon name="edit" />Edit</button>
           <button class="button button-secondary detail-clone" type="button" onclick={() => openModal(clonePrefill(formCoffee))}><Icon name="clone" />Clone</button>
@@ -446,6 +446,9 @@
           <CopyDialog class="button button-secondary detail-copy" label="Copy to my account" done="Copied to your backlog" body={() => ({ kind: 'coffee', from: page.params.username, slug: data.coffee.slug })} />
         {/if}
       </div>
+      {#if data.canEdit}
+        <div class="detail-delete"><CoffeeStatusActions stable labels part="delete" coffee={data.coffee} onaction={quickAction} /></div>
+      {/if}
     </div>
 
     <!-- A detail field, hidden when blank. -->
@@ -494,13 +497,13 @@
       {#if data.like}
         {@const l = data.like}
         <div class="tile" data-tile="like" data-section="like">
-          <HeadingAnchor id="vs-like-coffees" level={3} class="stat-label tile-label">Vs like coffees</HeadingAnchor>
+          <HeadingAnchor id="vs-like-coffees" level={2} class="stat-label">Vs like coffees</HeadingAnchor>
           <span class="tile-big">{l.score.toFixed(1)}{#if l.sample.small}{' '}<SampleNote s={l.sample} />{/if}</span>
           <span class="tile-side"><span><b class={deltaInk(l.gap)}>{likeGap(l.gap)}</b> vs {l.groupMean.toFixed(1)}</span><span>{l.place}</span></span>
         </div>
       {:else if data.noLike}
         <div class="tile" data-tile="like" data-section="like">
-          <HeadingAnchor id="vs-like-coffees" level={3} class="stat-label tile-label">Vs like coffees</HeadingAnchor>
+          <HeadingAnchor id="vs-like-coffees" level={2} class="stat-label">Vs like coffees</HeadingAnchor>
           <span class="tile-big">—</span>
         </div>
       {/if}
@@ -558,14 +561,14 @@
       <span>Added {formatDate(data.coffee.created_at)}</span>
       <span>Updated <Stamp iso={data.coffee.updated_at} minute /></span>
       {#if data.beanConqueror}
-        <span class="bc-link-line">
+        <div class="bc-link-line">
           BQ: <CoffeeName name={data.beanConqueror.name} />{` · ${data.beanConqueror.brewCount} ${data.beanConqueror.brewCount === 1 ? 'brew' : 'brews'}`}
           {#if data.canEdit}
             <form method="POST" action="?/unlinkBeanConqueror" use:enhance={unlinking}>
               <button class="button button-ghost" type="submit">Unlink</button>
             </form>
           {/if}
-        </span>
+        </div>
       {/if}
       {#if data.coffee.bean_base_id}
         <span>From <a href="https://www.loffeelabs.com" target="_blank" rel="noopener noreferrer">Loffee Labs Bean Base</a></span>
@@ -622,6 +625,7 @@
   .bq-close { margin: 0; justify-self: stretch; }
 
   .coffee-page {
+    container-type: inline-size;
     display: grid;
     gap: var(--space-3);
     min-width: 0;
@@ -726,15 +730,13 @@
     .banner-text {
       align-self: stretch;
       max-width: none;
-      margin-top: -40px;
-      padding: 44px var(--space-3) var(--space-3);
-      background: linear-gradient(to bottom, rgb(15 10 6 / 0) 0, rgb(15 10 6 / 0.78) 40px);
+      padding: var(--space-5) var(--space-3) var(--space-3);
+      background: linear-gradient(to bottom, rgb(15 10 6 / 0) 0, rgb(15 10 6 / 0.78) var(--space-5));
     }
     .no-photo {
       min-height: 0;
     }
     .no-photo .banner-text {
-      margin-top: 0;
       padding-top: var(--space-3);
       background: none;
     }
@@ -763,19 +765,19 @@
     justify-content: center;
     gap: var(--space-1);
     padding: var(--space-2) var(--space-3);
+    min-height: 2.5rem;
   }
   .page-actions :global(.button .icon) {
     width: 1.05rem;
     height: 1.05rem;
     flex: none;
   }
-  .page-actions :global(.button) {
-    min-height: 2.5rem;
-  }
   .page-actions :global(.button-icon) {
     min-width: 2.5rem;
   }
-  .detail-status {
+  .detail-status,
+  .detail-delete,
+  .detail-delete :global(.action-stack) {
     display: contents;
   }
   .tb-group,
@@ -791,24 +793,34 @@
     padding-left: var(--space-2);
     margin-left: var(--space-1);
   }
+  /* Where the row may wrap (the whole row needs ~900px), a divider could start a line: no dividers there. */
+  @container (max-width: 920px) {
+    .tb-edit,
+    .tb-import,
+    .detail-status :global(.action-row) {
+      border-left: 0;
+      padding-left: 0;
+      margin-left: var(--space-2);
+    }
+  }
   .detail-status :global(.action-stack) {
     display: contents;
   }
-  .detail-status :global(.button-danger) {
-    order: 99;
+  .detail-delete :global(.button-danger) {
     margin-left: auto;
   }
-  .detail-status :global(.del-label) {
+  .detail-delete :global(.del-label) {
     display: none;
   }
   @media (max-width: 640px) {
     .page-actions {
       display: grid;
-      grid-template-columns: 1fr 1fr;
+      grid-template-columns: repeat(8, minmax(0, 1fr));
       gap: var(--space-2);
     }
     .page-actions :global(.button) {
       min-height: 44px;
+      grid-column: span 4;
     }
     .tb-group,
     .detail-status :global(.action-row) {
@@ -822,37 +834,35 @@
       margin: 0;
     }
     .tb-brew { order: 1; }
+    .page-actions.visitor .tb-brew { grid-column: 1 / -1; }
     .detail-edit { order: 2; }
-    .detail-status { order: 3; }
+    /* The four status buttons share one row: two of the eight columns each (Delete is last in the DOM, same order). */
+    .detail-status :global(.button),
+    .detail-delete :global(.button) {
+      order: 3;
+      grid-column: span 2;
+      /* Icon over label: "Unarchive" never touches its neighbor, and the button stays 44px, not taller. */
+      flex-direction: column;
+      padding: 0.2rem 0.15rem;
+      font-size: 0.75rem;
+      line-height: 1.15;
+      gap: 0.1rem;
+      min-width: 0;
+    }
+    .detail-delete :global(.button-danger) {
+      margin: 0;
+    }
+    .detail-delete :global(.del-label) {
+      display: inline;
+    }
     .detail-clone { order: 4; }
     .detail-add { order: 5; }
-    .detail-import,
-    .detail-copy {
+    .page-actions .detail-import,
+    .page-actions .detail-copy {
       grid-column: 1 / -1;
     }
     .detail-import { order: 6; }
     .detail-copy { order: 7; }
-    /* The four status buttons share one row of the grid (each its own column of a nested four-up). */
-    .detail-status {
-      display: block;
-      grid-column: 1 / -1;
-    }
-    .detail-status :global(.action-stack) {
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: var(--space-2);
-    }
-    .detail-status :global(.button) {
-      padding: var(--space-2) var(--space-1);
-      font-size: 0.8rem;
-    }
-    .detail-status :global(.button-danger) {
-      order: 0;
-      margin: 0;
-    }
-    .detail-status :global(.del-label) {
-      display: inline;
-    }
   }
 
   /* Summary tiles: 4 across (3 with no comparison), 2x2 on phones; the value large, its detail beside it (phones: under). */
@@ -868,6 +878,7 @@
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     align-items: center;
+    align-content: start;
     column-gap: var(--space-3);
     padding: var(--space-3) var(--space-4);
     border: 1px solid var(--color-border);
@@ -1001,6 +1012,6 @@
   }
   .bc-link-line .button {
     margin: 0;
-    min-height: 44px;
+    padding: 0 var(--space-2);
   }
 </style>
