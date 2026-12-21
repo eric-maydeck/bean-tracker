@@ -37,7 +37,7 @@
   import FloatTip from '#lib/components/FloatTip.svelte';
   import CoffeeSearch from '#lib/components/CoffeeSearch.svelte';
   import Icon from '#lib/components/Icon.svelte';
-  import { daysUntil, freshness, restWord } from '#lib/restState.ts';
+  import { drinkNote, freshness, restWord, showsUrgency } from '#lib/restState.ts';
   import { urgencyColorStyle } from '#lib/urgencyColor.ts';
   import AddedToast from '#lib/components/AddedToast.svelte';
   import type { CoffeeRow } from '#lib/types.ts';
@@ -198,15 +198,10 @@
   const rested = $derived(restWord(data.coffee));
   const fresh = $derived(freshness(data.coffee));
   const hasRest = $derived(data.coffee.rest_days_low != null || data.coffee.rest_days_high != null);
-  // Under the Freshness bar: when to drink by and how long is left or past (a drank coffee shows its date too; its urgency says Done).
-  const drinkNote = $derived.by(() => {
-    const by = data.coffee.drink_before;
-    if (!by) return null;
-    const n = daysUntil(by, today), days = (k: number) => `${k} ${k === 1 ? 'day' : 'days'}`;
-    return `drink by ${formatDate(by)} · ${n > 0 ? `${days(n)} left` : n === 0 ? 'last day' : `${days(-n)} past best`}`;
-  });
+  // Under the Freshness bar: how long is left or past (restState.ts drinkNote).
+  const drinkNoteText = $derived(drinkNote(data.coffee, today, rested, formatDate));
   const urgency = $derived(data.coffee.urgency_rating);
-  const showUrgency = $derived(urgency === 'Done' || data.coffee.days_since_roast != null);
+  const showUrgency = $derived(showsUrgency(data.coffee));
   // The Bag bar: grams left out of the bag (only when a linked bean says how many are left).
   const bagPct = $derived(data.coffee.amount_g && data.coffee.grams_left != null ? Math.max(0, Math.min(100, Math.round((data.coffee.grams_left / data.coffee.amount_g) * 100))) : null);
   // A long value takes two columns of its card's grid (so it is never squeezed to a few letters).
@@ -406,6 +401,7 @@
 
 <svelte:head>
   <title>Bean Tracker - {data.coffee.coffee_name}</title>
+  <noscript><style>.notes:not([data-fit]) { max-height: none !important; overflow: visible !important; }</style></noscript>
 </svelte:head>
 <PreviewMeta preview={coffeePreview(data.coffee, detailImage)} />
 
@@ -554,7 +550,7 @@
             <b class="marker" style:left="{fresh.marker}%"></b>
           </div>
         {/if}
-        {#if drinkNote}<span class="tile-note">{drinkNote}</span>{/if}
+        {#if drinkNoteText}<span class="tile-note">{drinkNoteText}</span>{/if}
       </div>
       {#if data.like}
         {@const l = data.like}
@@ -1066,7 +1062,7 @@
   }
   .glance dd {
     margin: 0;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
   }
   .tile-glance > :global(.fave) {
     grid-column: 1 / -1;

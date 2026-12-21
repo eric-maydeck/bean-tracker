@@ -2390,8 +2390,18 @@ export const STATES: State[] = [
       if (page.viewportSize()!.width > 640) expect(banner.height, 'banner at least 220px on a desktop').toBeGreaterThanOrEqual(219);
       await expect(page.locator('.banner h1')).toBeVisible();
       await expect(page.locator('.tiles > .tile')).toHaveCount(4);
-      const tall = await page.locator('[data-tile="glance"] .glance dd').evaluateAll((els) => els.filter((e) => e.getBoundingClientRect().height > 1.6 * parseFloat(getComputedStyle(e).lineHeight === 'normal' ? getComputedStyle(e).fontSize : getComputedStyle(e).lineHeight)).map((e) => e.textContent));
-      expect(tall, 'At a glance values stay on one line (no mid-word breaks)').toEqual([]);
+      // No mid-word breaks in At a glance: no forced breaking, and each value's longest word fits its box (values may wrap by words).
+      const broken = await page.locator('[data-tile="glance"] .glance dd').evaluateAll((els) => els.filter((e) => {
+        const cs = getComputedStyle(e);
+        if (cs.wordBreak === 'break-all' || cs.overflowWrap === 'anywhere') return true;
+        const probe = document.createElement('span');
+        probe.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap;font:' + cs.font;
+        document.body.append(probe);
+        const widest = Math.max(...(e.textContent ?? '').split(/\s+/).map((w) => { probe.textContent = w; return probe.getBoundingClientRect().width; }));
+        probe.remove();
+        return widest > e.clientWidth + 1;
+      }).map((e) => e.textContent));
+      expect(broken, 'At a glance values never break mid-word').toEqual([]);
       const cols = await page.locator('.tiles > .tile').evaluateAll((els) => new Set(els.map((e) => Math.round(e.getBoundingClientRect().left))).size);
       expect(cols, 'tiles: 4 across on a desktop, 2 on a phone').toBe(page.viewportSize()!.width <= 640 ? 2 : 4);
       // Banner text inside the banner; the whole photo shown (contain), never cropped.
@@ -2504,7 +2514,7 @@ export const STATES: State[] = [
       expect(mk!.x + mk!.width / 2).toBeLessThanOrEqual(fb!.x + fb!.width + 1);
       const colors = await fresh.locator('i').evaluateAll((els) => els.map((e) => getComputedStyle(e).backgroundColor));
       expect(new Set(colors).size, 'each segment has its own color').toBe(colors.length);
-      await expect(page.locator('[data-tile="freshness"]')).toContainText(/drink by .+ · (\d+ days? (left|past best)|last day)/);
+      await expect(page.locator('[data-tile="freshness"]')).toContainText(/drink by .+ · (\d+ days? (left|past best)|last day)|\d+ days? past best \(rest ends .+\)/);
       await expect(page.locator('[data-tile="freshness"] .urgency'), 'the urgency rating stays, in its color').toContainText(/urgency (-?\d+|Done)/);
       // The marker is in the segment the state word names (no gaps shift the boundaries).
       const word = (await page.locator('[data-tile="freshness"] .tile-side b').first().textContent())!;

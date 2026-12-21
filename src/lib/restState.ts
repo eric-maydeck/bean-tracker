@@ -37,3 +37,21 @@ export function freshness(c: { days_since_roast: number | null; rest_days_low: n
 
 // Whole days from today to a date (ISO strings), negative once past.
 export const daysUntil = (iso: string, today: string): number => Math.round((Date.parse(iso) - Date.parse(today)) / 86_400_000);
+
+// The urgency number shows only with a real rest window (without one the rating is a placeholder -100); a drank coffee's "Done" always shows.
+export const showsUrgency = (c: { days_since_roast: number | null; rest_days_low: number | null; rest_days_high: number | null; urgency_rating?: number | 'Done' }): boolean =>
+  c.urgency_rating === 'Done' || (c.days_since_roast != null && c.rest_days_low != null && c.rest_days_high != null);
+
+// The line under the Freshness bar. drink_before is the window's end (high) plus a 7-day grace week, but the word turns Past best
+// at the window's end: once it says Past best the note counts from the window's end (never "days left" beside Past best).
+export function drinkNote(c: { drink_before: string | null }, today: string, word: RestState | null, fmt: (iso: string) => string): string | null {
+  const by = c.drink_before;
+  if (!by) return null;
+  const days = (k: number) => `${k} ${k === 1 ? 'day' : 'days'}`;
+  if (word === 'Past best') {
+    const end = new Date(Date.parse(by) - 7 * 86_400_000).toISOString().slice(0, 10);
+    return `${days(Math.max(1, -daysUntil(end, today)))} past best (rest ends ${fmt(end)})`;
+  }
+  const n = daysUntil(by, today);
+  return `drink by ${fmt(by)} · ${n > 0 ? `${days(n)} left` : n === 0 ? 'last day' : `${days(-n)} past best`}`;
+}

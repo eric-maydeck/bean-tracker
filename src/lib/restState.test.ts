@@ -60,3 +60,32 @@ describe('daysUntil', () => {
     expect(daysUntil('2026-12-20', '2026-12-21')).toBe(-1);
   });
 });
+
+import { drinkNote, showsUrgency } from './restState.ts';
+describe('showsUrgency', () => {
+  const c = (over = {}) => ({ days_since_roast: 10, rest_days_low: 7, rest_days_high: 21, urgency_rating: 14 as number | 'Done', ...over });
+  it('needs both rest values', () => {
+    expect(showsUrgency(c())).toBe(true);
+    expect(showsUrgency(c({ rest_days_low: null, rest_days_high: null, urgency_rating: -100 }))).toBe(false);
+    expect(showsUrgency(c({ rest_days_high: null }))).toBe(false);
+    expect(showsUrgency(c({ days_since_roast: null }))).toBe(false);
+  });
+  it('Done always shows', () => expect(showsUrgency(c({ rest_days_low: null, rest_days_high: null, urgency_rating: 'Done' }))).toBe(true));
+});
+
+describe('drinkNote', () => {
+  const fmt = (s: string) => s;
+  // window ends 2027-01-01 (high), drink_before is 7 days later
+  const c = { drink_before: '2027-01-08' };
+  it('days left before the window ends', () => expect(drinkNote(c, '2026-12-25', 'Ready', fmt)).toBe('drink by 2027-01-08 · 14 days left'));
+  it('at high + 3 it counts past best from the window end, never days left', () => {
+    const note = drinkNote(c, '2027-01-04', 'Past best', fmt)!;
+    expect(note).toBe('3 days past best (rest ends 2027-01-01)');
+    expect(note).not.toMatch(/left/);
+  });
+  it('no word (archived): the drink-before date', () => {
+    expect(drinkNote(c, '2027-01-04', null, fmt)).toBe('drink by 2027-01-08 · 4 days left');
+    expect(drinkNote(c, '2027-01-10', null, fmt)).toBe('drink by 2027-01-08 · 2 days past best');
+  });
+  it('null without a date', () => expect(drinkNote({ drink_before: null }, '2027-01-04', 'Ready', fmt)).toBeNull());
+});
