@@ -247,7 +247,7 @@ export const load: PageServerLoad = ({ url, locals, params }) => {
       : null,
     records: s.tab === 'records' ? recordsTab(scored, bags, { group, noCost: hideCosts, unscored: brews, wholeUnscored: whole, whole: wholeScored, period, prev, ratings: s.ratings, size, today }) : null,
     milestones:
-      s.tab === 'milestones' ? milestonesTab(brews, bags, { period, prev, ratings: s.ratings, kinds: s.kinds, today }) : null,
+      s.tab === 'milestones' ? milestonesTab(brews, bags, { period, prev, ratings: s.ratings, kinds: s.kinds, today, gearKeys: new Map(trophyCase(everyBrew, gearArchive(db), today).map((t) => [`${t.kind}\0${t.name}`, t.key])) }) : null,
     insights:
       s.tab === 'insights'
         ? insightsTab(

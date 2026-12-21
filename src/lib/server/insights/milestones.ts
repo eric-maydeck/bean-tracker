@@ -63,7 +63,9 @@ export function brewDayTitle(t: number): string {
 
 export interface MilestoneEvent {
   date: string; kind: Kind; key: string; title: string; detail?: string; href?: string; rating?: true;
+  gear?: { kind: string; name: string; key?: string }; // the tool the title ends with; key = its Gear card (set by milestonesTab)
 }
+const hasCard = (dim: string): boolean => ['dripper', 'filter', 'grinder', 'basket'].includes(dim); // water has no Gear card
 
 export const ordinal = (n: number): string => {
   const s = ['th', 'st', 'nd', 'rd'], v = n % 100;
@@ -167,13 +169,13 @@ export function firstEvents(brews: readonly BrewFact[], bags: readonly BagFact[]
   const link = brewLinker(bags);
   const out: MilestoneEvent[] = [];
   const seen = new Set<string>();
-  const add = (b: BrewFact, key: string, title: string) => {
+  const add = (b: BrewFact, key: string, title: string, gear?: MilestoneEvent['gear']) => {
     if (seen.has(key)) return;
     seen.add(key);
-    out.push({ date: b.localDate, kind: 'firsts', key, title, ...link(b) });
+    out.push({ date: b.localDate, kind: 'firsts', key, title, ...(gear && { gear }), ...link(b) });
   };
   for (const b of byTime(brews)) {
-    for (const [dim, title, f] of FIRSTS) { const v = f(b); if (v) add(b, `first:${dim}:${v}`, title(v, b)); }
+    for (const [dim, title, f] of FIRSTS) { const v = f(b); if (v) add(b, `first:${dim}:${v}`, title(v, b), hasCard(dim) ? { kind: dim, name: v } : undefined); }
     if (b.decaf) add(b, 'first:decaf', 'First decaf brew');
     if (b.brewerType !== 'other') add(b, `first:type:${b.brewerType}`, `First ${BREWER_LABEL[b.brewerType].toLowerCase()}${b.brewerType === 'batch' ? '' : ' brew'}`);
   }
@@ -233,7 +235,8 @@ const GEAR: [dim: string, key: (b: BrewFact) => string | null, verb: string][] =
 export function gearEvents(brews: readonly BrewFact[], bags: readonly BagFact[] = []): MilestoneEvent[] {
   const sorted = byTime(brews), link = brewLinker(bags);
   return GEAR.flatMap(([dim, key, verb]) => [...groupBy(sorted, key)].flatMap(([k, g]) =>
-    asKind('gear', walk(`mileage:${dim}:${k}`, g.map((b) => ({ date: b.localDate, v: 1, ...link(b) })), (n) => thresholds(LADDERS.mileage, n), (t) => `${ordinal(t)} ${dim === 'dripper' && g.some((b) => b.brewerType === 'espresso') ? 'shot' : 'brew'} ${verb} ${k}`))));
+    asKind('gear', walk(`mileage:${dim}:${k}`, g.map((b) => ({ date: b.localDate, v: 1, ...link(b) })), (n) => thresholds(LADDERS.mileage, n), (t) => `${ordinal(t)} ${dim === 'dripper' && g.some((b) => b.brewerType === 'espresso') ? 'shot' : 'brew'} ${verb} ${k}`))
+      .map((e) => hasCard(dim) ? { ...e, gear: { kind: dim, name: k } } : e)));
 }
 
 const span = (m: number) => { const n = m % 12 ? m : m / 12, u = m % 12 ? 'month' : 'year'; return `${n} ${u}${n > 1 ? 's' : ''}`; };
@@ -257,7 +260,7 @@ export function anniversaryEvents(brews: readonly BrewFact[], bags: readonly Bag
   return out;
 }
 
-export interface MilestonesCtx { period: Period; prev: Period | null; ratings: Ratings; kinds?: Kind[]; today: string }
+export interface MilestonesCtx { period: Period; prev: Period | null; ratings: Ratings; kinds?: Kind[]; today: string; gearKeys?: ReadonlyMap<string, string> } // gearKeys: `kind\0name` to the Gear card key
 type Summary = { total: number; firsts: number; bests: number };
 export interface MilestonesTab {
   months: { month: string; events: MilestoneEvent[] }[]; // 'YYYY-MM', newest first; events newest first
@@ -273,7 +276,12 @@ export function milestonesTab(brews: readonly BrewFact[], bags: readonly BagFact
   const all = [
     ...countEvents(brews, bags, c.ratings), ...streakEvents(brews.map((b) => b.localDate), dayLinks(brews, bags)), ...firstEvents(brews, bags),
     ...bestEvents(brews, bags, c.ratings), ...gearEvents(brews, bags), ...anniversaryEvents(brews, bags, c.today)
-  ];
+  ].map((e) => { // no card, no link
+    if (!e.gear) return e;
+    const key = c.gearKeys?.get(`${e.gear.kind}\0${e.gear.name}`);
+    const { gear, ...rest } = e;
+    return key ? { ...rest, gear: { ...gear, key } } : rest;
+  });
   // The kind chips filter the feed only: the summary counts every kind (user, 2026-10-11), so
   // counts for unselected kinds invite a look.
   const within = (p: Period) => all.filter((e) => inPeriod(e.date, p));

@@ -10040,7 +10040,11 @@ export const STATES: State[] = [
       await expect(tile.locator('.caption-link')).toHaveAttribute('href', '#milestones-total-brews');
       await below(tile, 40);
     } },
-  { name: 'insights-milestones-firsts', path: () => u('/stats?tab=milestones&range=all&kinds=firsts') },
+  { name: 'insights-milestones-firsts', viewports: 'two', path: () => u('/stats?tab=milestones&range=all&kinds=firsts'),
+    act: async (page) => { // a gear name in a title links to its Gear card (#188)
+      const link = page.locator('.ev-title a[data-gear-link]').first();
+      await expect(link).toHaveAttribute('href', /\/gear\?card=[a-z]+-/);
+    } },
   { name: 'insights-milestones-compare', path: () => u('/stats?tab=milestones&range=1w&compare=1') },
   { name: 'insights-sweetspots', path: () => u('/stats?tab=sweetspots'),
     act: async (page) => {

@@ -30,6 +30,15 @@ describe('machine and basket titles (#188)', () => {
     const ev = t([at('2026-02-01', { tools: { basket: ['IMS 18g', 'VST 20g'] } } as Partial<BrewFact>), at('2026-02-02', { tools: { basket: ['IMS 18g'] } } as Partial<BrewFact>)]);
     expect(ev.filter(([k]) => k.startsWith('first:basket'))).toEqual([['first:basket:IMS 18g', 'First brew with basket: IMS 18g']]);
   });
+  it('milestonesTab links gear names that have a card, never water', () => {
+    const bs = daily(100, { brewerType: 'espresso', dripper: 'Linea', water: 'RO', tools: { basket: ['IMS 18g'] } } as Partial<BrewFact>);
+    const tab = milestonesTab(bs, [], { period: periodBounds('all', '2026-12-01'), prev: null, ratings: 'all', today: '2026-12-01', gearKeys: new Map([['dripper\0Linea', 'dripper-linea']]) } as any);
+    const evs = tab.months.flatMap((m) => m.events), find = (k: string) => evs.find((e) => e.key === k)!;
+    expect(find('first:dripper:Linea').gear).toEqual({ kind: 'dripper', name: 'Linea', key: 'dripper-linea' });
+    expect(find('mileage:dripper:Linea:100').gear?.key).toBe('dripper-linea');
+    expect(find('first:basket:IMS 18g').gear).toBeUndefined(); // no card in gearKeys: plain text
+    expect(find('first:water:RO').gear).toBeUndefined();
+  });
   it('mileage reads shots on a machine, brews on a dripper', () => {
     const ev = gearEvents([...daily(100, { brewerType: 'espresso', dripper: 'Linea' }), ...daily(100, { dripper: 'V60' }, 100)]);
     expect(ev.find((e) => e.key === 'mileage:dripper:Linea:100')!.title).toBe('100th shot on Linea');
