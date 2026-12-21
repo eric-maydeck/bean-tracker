@@ -15,19 +15,17 @@ const OPAQUE = 128; // alpha at or above this counts as opaque
 const hex2 = (n: number) => n.toString(16).padStart(2, '0');
 const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[xs.length >> 1];
 
+// One decode serves both: a 64x64 RGBA copy. fit 'fill' stretches, so the sampled border is the image's own border.
+// sharp reads only the first frame of an animated image by default.
+const decode = (bytes: Buffer) =>
+  sharp(bytes, { limitInputPixels: 40_000_000 }).resize(SAMPLE, SAMPLE, { fit: 'fill' }).ensureAlpha().raw().toBuffer();
+
 // Border (nearly) all opaque → the median border color. Otherwise → a backdrop
 // contrasting with the foreground's mean luminance. "Nearly" is three quarters:
 // a solid background covers almost the whole edge (rounded corners lose a
 // little), while a tightly cropped wordmark touching the edges leaves big gaps
 // (~half the border) and must not be mistaken for a background.
-export async function computeFill(bytes: Buffer): Promise<string> {
-  // fit 'fill' stretches, so the sampled border is the image's own border.
-  // sharp reads only the first frame of an animated image by default.
-  const data = await sharp(bytes, { limitInputPixels: 40_000_000 })
-    .resize(SAMPLE, SAMPLE, { fit: 'fill' })
-    .ensureAlpha()
-    .raw()
-    .toBuffer();
+function fillOf(data: Buffer): string {
   const opaque = (i: number) => data[i * 4 + 3] >= OPAQUE;
   const border: number[] = [];
   for (let y = 0; y < SAMPLE; y++) {
@@ -51,18 +49,13 @@ export async function computeFill(bytes: Buffer): Promise<string> {
 }
 
 // The darkest strong color of the image that still gives white text AA contrast (>= 4.5:1), for the coffee page's banner.
-// "Strong": some chroma, and at least 2% of the opaque pixels (sampled at 64x64, 4 bits a channel). A black or gray image
+// "Strong": some chroma, and at least 2% of the opaque pixels (4 bits a channel). A black or gray image
 // has none (the banner then uses near-black), nor does a light one. Transparent pixels are ignored (a logo on nothing).
 const MIN_SHARE = 0.02;
 const MIN_CHROMA = 40;
 const lin = (c: number) => ((c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 const luminance = (r: number, g: number, b: number) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
-export async function computeBanner(bytes: Buffer): Promise<string | null> {
-  const data = await sharp(bytes, { limitInputPixels: 40_000_000 })
-    .resize(SAMPLE, SAMPLE, { fit: 'fill' })
-    .ensureAlpha()
-    .raw()
-    .toBuffer();
+function bannerOf(data: Buffer): string | null {
   const buckets = new Map<number, { n: number; r: number; g: number; b: number }>();
   let opaque = 0;
   for (let i = 0; i < SAMPLE * SAMPLE; i++) {
@@ -85,6 +78,14 @@ export async function computeBanner(bytes: Buffer): Promise<string | null> {
   return best && '#' + best.rgb.map(hex2).join('');
 }
 
+export const computeFill = async (bytes: Buffer): Promise<string> => fillOf(await decode(bytes));
+export const computeBanner = async (bytes: Buffer): Promise<string | null> => bannerOf(await decode(bytes));
+// Both from one decode.
+export async function analyzeImage(bytes: Buffer): Promise<{ fill: string; banner: string | null }> {
+  const data = await decode(bytes);
+  return { fill: fillOf(data), banner: bannerOf(data) };
+}
+
 export function getImageFill(db: DatabaseSync, url: string): string | null {
   const row = db.prepare(`SELECT fill FROM image_fills WHERE url = ?`).get(url) as { fill: string } | undefined;
   return row?.fill ?? null;
@@ -96,6 +97,11 @@ export function setImageFill(db: DatabaseSync, url: string, fill: string, banner
     `INSERT INTO image_fills (url, fill, banner) VALUES (?, ?, ?)
      ON CONFLICT(url) DO UPDATE SET fill = excluded.fill, banner = excluded.banner`
   ).run(url, fill, banner ?? '');
+}
+
+// A fill row that predates the banner column: add the banner only. The fill stays (it may be a pinned override).
+export function setImageBanner(db: DatabaseSync, url: string, banner: string | null): void {
+  db.prepare(`UPDATE image_fills SET banner = ? WHERE url = ?`).run(banner ?? '', url);
 }
 
 export type FetchBytes = (url: string) => Promise<{ status: number; body: Buffer }>;
@@ -110,7 +116,7 @@ export async function fetchImageFill(db: DatabaseSync, url: string, fetchBytes: 
   let fill: string;
   let banner: string | null;
   try {
-    [fill, banner] = await Promise.all([computeFill(res.body), computeBanner(res.body)]);
+    ({ fill, banner } = await analyzeImage(res.body));
   } catch {
     throw new FillError("Couldn't read that as an image");
   }
@@ -118,9 +124,9 @@ export async function fetchImageFill(db: DatabaseSync, url: string, fetchBytes: 
   return fill;
 }
 
-// Displayed http(s) image URLs with no fill (or no banner color) yet: coffees' own images,
+// Displayed http(s) image URLs with no fill yet (or, with `banner`, a fill but no banner color): coffees' own images,
 // roaster defaults and gear photos. data: URIs are never fetched (they show the neutral backdrop).
-export function missingFillUrls(db: DatabaseSync): string[] {
+export function missingFillUrls(db: DatabaseSync, banner = false): string[] {
   const rows = db
     .prepare(
       `SELECT u.url FROM (
@@ -128,7 +134,7 @@ export function missingFillUrls(db: DatabaseSync): string[] {
          UNION SELECT image_url FROM roaster_images
          UNION SELECT image_url FROM gear_details WHERE image_url != ''
        ) u LEFT JOIN image_fills f ON f.url = u.url
-       WHERE (f.url IS NULL OR f.banner IS NULL) AND (u.url LIKE 'http://%' OR u.url LIKE 'https://%')`
+       WHERE ${banner ? 'f.banner IS NULL AND f.url IS NOT NULL' : 'f.url IS NULL'} AND (u.url LIKE 'http://%' OR u.url LIKE 'https://%')`
     )
     .all() as { url: string }[];
   return rows.map((r) => r.url);
@@ -140,11 +146,15 @@ const failed = new Set<string>(); // URL fact, not account data
 // Run flags per account (a run reads that account's rows); key 0 = no request (tests, scripts).
 const runs = new Map<number, { running: Promise<void> | null; again: boolean }>(); // per-account
 
-// Everything a URL still needs from one download: its fill and/or its copies.
-function pendingWork(db: DatabaseSync, root: string, sharedRoot: string): Map<string, { fill: boolean; kinds: CopyKind[] }> {
-  const work = new Map<string, { fill: boolean; kinds: CopyKind[] }>();
-  const entry = (url: string) => work.get(url) ?? work.set(url, { fill: false, kinds: [] }).get(url)!;
+type Need = { fill: boolean; banner: boolean; kinds: CopyKind[] };
+
+// Everything a URL still needs from one download: its fill, or just its banner color (the fill row predates that column and
+// its fill is kept), and/or its copies.
+function pendingWork(db: DatabaseSync, root: string, sharedRoot: string): Map<string, Need> {
+  const work = new Map<string, Need>();
+  const entry = (url: string) => work.get(url) ?? work.set(url, { fill: false, banner: false, kinds: [] }).get(url)!;
   for (const url of missingFillUrls(db)) entry(url).fill = true;
+  for (const url of missingFillUrls(db, true)) entry(url).banner = true;
   for (const { url, kind } of missingCopies(db, root, sharedRoot)) entry(url).kinds.push(kind);
   return work;
 }
@@ -153,7 +163,7 @@ async function processUrl(
   db: DatabaseSync,
   roots: Roots,
   url: string,
-  need: { fill: boolean; kinds: CopyKind[] },
+  need: Need,
   fetchBytes: FetchBytes
 ): Promise<void> {
   const res = await fetchBytes(url);
@@ -162,11 +172,19 @@ async function processUrl(
     let fill: string;
     let banner: string | null;
     try {
-      [fill, banner] = await Promise.all([computeFill(res.body), computeBanner(res.body)]);
+      ({ fill, banner } = await analyzeImage(res.body));
     } catch {
       throw new FillError("Couldn't read that as an image");
     }
     setImageFill(getSharedDb(), url, fill, banner);
+  } else if (need.banner) {
+    let banner: string | null;
+    try {
+      banner = await computeBanner(res.body);
+    } catch {
+      throw new FillError("Couldn't read that as an image");
+    }
+    setImageBanner(getSharedDb(), url, banner);
   }
   for (const kind of need.kinds) {
     // The owner's roaster and gear images are the shared defaults: their copies go beside shared.db's rows.

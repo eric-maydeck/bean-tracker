@@ -209,10 +209,20 @@ describe('fetching fills', () => {
     expect(missingFillUrls(db).sort()).toEqual(['https://img.example/bag.png', 'https://img.example/logo.png']);
   });
 
-  it('a fill row without a banner color is missing too (filled lazily)', () => {
+  it('a fill row without a banner color needs the banner only: not a missing fill', () => {
     createCoffee(db, input({ coffee_name: 'E', image_url: 'https://img.example/old.png' }));
     getSharedDb().prepare(`INSERT INTO image_fills (url, fill) VALUES (?, ?)`).run('https://img.example/old.png', '#000000');
-    expect(missingFillUrls(db)).toEqual(['https://img.example/old.png']);
+    expect(missingFillUrls(db)).toEqual([]);
+    expect(missingFillUrls(db, true)).toEqual(['https://img.example/old.png']);
+  });
+
+  it('the refill adds a banner and keeps a pinned fill', async () => {
+    createCoffee(db, input({ coffee_name: 'P', image_url: 'https://img.example/pinned.png' }));
+    getSharedDb().prepare(`INSERT INTO image_fills (url, fill) VALUES (?, ?)`).run('https://img.example/pinned.png', '#123456');
+    const body = await solid(8, 8, '#5a1f1f');
+    await queueFillMissing(db, ok(body), root, root);
+    expect(getSharedDb().prepare(`SELECT fill, banner FROM image_fills WHERE url = ?`).get('https://img.example/pinned.png')).toEqual({ fill: '#123456', banner: '#5a1f1f' });
+    expect(missingFillUrls(db, true)).toEqual([]);
   });
 
   it('a gear image without a fill is missing', () => {
