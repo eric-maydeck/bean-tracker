@@ -1389,7 +1389,10 @@ export const STATES: State[] = [
       const card = (name: string) => page.locator('h2 a[href^="/users/tester/coffees/"]', { hasText: name });
       await expect(card('Rwanda Gitega Natural')).toBeVisible();
       await expect(card('Karindundu')).toHaveCount(0);
-      await page.locator('.coffees-search-row .search-input').fill('gitgea rwanda');
+      const input = page.locator('.coffees-search-row .search-input');
+      await input.fill('zzzzz'); // hides everything, so the next assertion has to wait for a real re-filter
+      await expect(card('Rwanda Gitega Natural')).toHaveCount(0);
+      await input.fill('gitgea rwanda');
       await expect(card('Rwanda Gitega Natural')).toBeVisible();
       await expect(card('Karindundu')).toHaveCount(0);
     } },
