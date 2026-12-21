@@ -689,9 +689,10 @@
   .modal-head .button { margin: 0; min-width: 44px; }
   .bq-close { margin: 0; justify-self: stretch; }
 
-  /* Desktop width: the page is as wide as the toolbar's natural one-line width (capped at the site width, floored so a short visitor
-     toolbar still fits four tiles). Everything but the toolbar has `contain: inline-size`, so it never widens the page. The outer
-     box measures the room for the toolbar's wrap rules below. */
+  /* Desktop width: the page is as wide as the larger of the toolbar's natural one-line width and the tile row's (N equal columns,
+     each as wide as the widest tile's content), capped at the site width and floored so a short visitor toolbar still fits four
+     tiles. Everything else has `contain: inline-size`, so it never widens the page. The outer box measures the room for the
+     toolbar's wrap rules below. */
   .coffee-outer {
     container-type: inline-size;
   }
@@ -701,7 +702,7 @@
     min-width: min(100%, 56rem);
   }
   .coffee-wrap :global(.detail-top),
-  .coffee-page > :not(.page-actions) {
+  .coffee-page > :not(.page-actions, .tiles) {
     contain: inline-size;
   }
   .coffee-page {
@@ -974,14 +975,19 @@
     .page-actions.has-copy .tb-brew { grid-column: 1 / -1; }
   }
 
-  /* Summary tiles: 4 across (3 with no comparison), one column on phones; the value large, its detail beside it (phones: under). */
+  /* Summary tiles: 4 across (3 with no favorites), one column on phones; the value large, its detail beside it (phones: under).
+     Equal columns, so the row's natural width is N times the widest tile; Favorites (free text of any length) contributes none
+     (`contain: inline-size`) and wraps inside the width the other tiles set. */
   .tiles {
     display: grid;
-    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 0.8fr);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: var(--space-3);
   }
   .tiles.three {
-    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.25fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .tile-favorites {
+    contain: inline-size;
   }
   .tile {
     display: flex;
@@ -1063,6 +1069,7 @@
     align-items: center;
     gap: var(--space-1);
     margin: 0;
+    max-width: 24ch; /* a very long value wraps instead of widening every tile */
     overflow-wrap: break-word;
   }
   /* Roast level: five steps, light to dark; the steps up to this roast are filled. */
