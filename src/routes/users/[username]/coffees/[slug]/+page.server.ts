@@ -1,6 +1,6 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
-import { getDb, isOwner } from '#lib/server/db.ts';
+import { getDb, getDateFormat, isOwner } from '#lib/server/db.ts';
 import { leavingLink } from '#lib/server/goLink.ts';
 import { accountBrewerWords } from '#lib/server/insights/facts.ts';
 import { localTodayDate } from '#lib/server/localToday.ts';
@@ -19,6 +19,8 @@ import { queueFillMissing } from '#lib/server/imageFills.ts';
 import { getLinkedBean, unlinkBeanConquerorBean } from '#lib/server/beanConquerorLinks.ts';
 import { coffeeLike } from '#lib/server/insights/likeGroup.ts';
 import { ordinal } from '#lib/server/insights/milestones.ts';
+import { bestBrew } from '#lib/server/bestBrew.ts';
+import { formatDay, DEFAULT_DATE_FORMAT } from '#lib/localDate.ts';
 import { favoriteGrind } from '#lib/server/favoriteGrind.ts';
 import { parseLikeView } from '#lib/insightsUrl.ts';
 
@@ -60,6 +62,7 @@ export const load: PageServerLoad = ({ params, url, setHeaders, locals }) => {
     roasterImages: getRoasterImages(db),
     beanConqueror: getLinkedBean(db, coffee.id),
     favoriteGrind: favoriteGrind(db, coffee.id),
+    bestBrew: bestBrew(db, coffee.id, coffee.coffee_name, hideCosts && !locals.canEdit, (d) => formatDay(d, locals.canEdit ? getDateFormat(db) : DEFAULT_DATE_FORMAT)),
     like: like && { ...like, place: `${ordinal(like.rank)} of ${like.of}` },
     noLike: r && !('like' in r) ? r : null,
     likeView,

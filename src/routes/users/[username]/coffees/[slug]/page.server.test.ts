@@ -208,3 +208,21 @@ describe('share link with backlog costs hidden', () => {
     expect(at(true)).toBe(full);
   });
 });
+
+describe('coffee page best brew (Favorites tile)', () => {
+  it('is the highest-rated brew with its Recent-panel tip; null without a rated brew', () => {
+    const db = getDb();
+    const ev = (slug: string) => ({ params: { slug }, url: new URL('http://x/'), setHeaders: () => {}, locals: { canEdit: false } }) as never;
+    const c = createCoffee(db, sampleInput({ coffee_name: 'Best Brew', roaster: 'Roaster B' }));
+    const bare = createCoffee(db, sampleInput({ coffee_name: 'No Brews', roaster: 'Roaster N' }));
+    db.prepare(`INSERT INTO beanconqueror_beans (id, name, imported_at, coffee_id) VALUES ('bb1', 'C', '2026-10-01', ?)`).run(c.id);
+    for (const [at, r, g] of [['2026-09-01T08:00:00', 7, '12'], ['2026-09-02T08:00:00', 9, '14'], ['2026-09-03T08:00:00', 8, '13']] as const)
+      db.prepare(`INSERT INTO beanconqueror_brews (bc_created_at, bean_id, ground_coffee_g, rating, grind_setting, imported_at) VALUES (?, 'bb1', 15, ?, ?, '2026-10-01')`).run(at, r, g);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const best = (load(ev(c.slug)) as any).bestBrew;
+    expect(best).toMatchObject({ rating: 9, date: '2026-09-02', setting: '14' });
+    expect(best.tip.groups.flatMap((g: { rows: string[][] }) => g.rows)).toContainEqual(['Rank', 'Best of 3']);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    expect((load(ev(bare.slug)) as any).bestBrew).toBeNull();
+  });
+});

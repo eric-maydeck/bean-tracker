@@ -207,6 +207,7 @@
   // Bag bar: red under 25% left, yellow to 50%, green above.
   const BAG_SEGMENTS: MeterSegment[] = [{ key: 'Low', tone: 'red', pct: 25 }, { key: 'Half', tone: 'yellow', pct: 25 }, { key: 'Plenty', tone: 'green', pct: 50 }];
   const roastSteps = $derived(roastStep(data.roastLevels.find((r) => r.roast_level === data.coffee.roast_level)?.degrees_of_roast));
+  const showFavorites = $derived(data.favoriteGrind.length > 0 || !!data.bestBrew);
   const urgency = $derived(data.coffee.urgency_rating);
   const showUrgency = $derived(showsUrgency(data.coffee));
   // The Bag bar: grams left out of the bag (only when a linked bean says how many are left).
@@ -517,7 +518,7 @@
       </div>
     {/snippet}
 
-    <div class="tiles" class:three={!data.like && !data.noLike}>
+    <div class="tiles" class:three={!showFavorites}>
       <div class="tile tile-glance" data-tile="glance">
         <span class="stat-label">At a glance</span>
         <dl class="glance">
@@ -555,38 +556,13 @@
         {/if}
         {#if drinkNoteText}<span class="tile-note">{drinkNoteText}</span>{/if}
       </div>
-      {#if data.like}
-        {@const l = data.like}
-        <div class="tile" data-tile="like" data-section="like">
-          <HeadingAnchor id="vs-like-coffees" level={2} class="stat-label">Vs like coffees</HeadingAnchor>
-          <div class="tile-main">
-            <span class="tile-big">{l.score.toFixed(1)}{#if l.sample.small}{' '}<SampleNote s={l.sample} />{/if}</span>
-            <span class="tile-side"><span><b class={deltaInk(l.gap)}>{likeGap(l.gap)}</b> vs {l.groupMean.toFixed(1)}</span><span>{l.place}</span></span>
-          </div>
-        </div>
-      {:else if data.noLike}
-        <div class="tile" data-tile="like" data-section="like">
-          <HeadingAnchor id="vs-like-coffees" level={2} class="stat-label">Vs like coffees</HeadingAnchor>
-          <div class="tile-main"><span class="tile-big">—</span></div>
+      {#if showFavorites}
+        <div class="tile tile-favorites" data-tile="favorites">
+          <span class="stat-label">Favorites</span>
+          <FavoriteGrind items={data.favoriteGrind} best={data.bestBrew} />
         </div>
       {/if}
     </div>
-    {#if data.like}
-      {@const l = data.like}
-      <p class="text-muted tiles-note">Compared with {data.coffee.decaf ? '' : 'caffeinated '}{l.label}: all time, <span class="setting-name">{lower(DIAL_LABEL[v.dial ?? 'dialed'])}</span>, <span class="setting-name">{lower(RATINGS_LABEL[v.ratings ?? 'current'])}</span>.{#if explicit}{' '}<a href="{home}/coffees/{data.coffee.slug}" data-sveltekit-reset="false">Back to defaults</a>{/if}</p>
-    {:else if data.noLike}
-      {@const n = data.noLike}
-      <!-- Why there's no comparison (gate P4): one line, its counts in the tip, and a link to the nearest view that has one. -->
-      <p class="text-muted tiles-note like-none">
-        <TextTip label={n.why} tip={{ title: 'Why no comparison', rows: n.rows }} />
-        {#if n.fix}<a href="?{insightsParams(n.fix)}" data-sveltekit-reset="false">Compare with {fixText(n.fix)}</a>{/if}
-        {#if explicit}<a href="{home}/coffees/{data.coffee.slug}" data-sveltekit-reset="false">Back to defaults</a>{/if}
-      </p>
-    {/if}
-
-    {#if data.favoriteGrind.length}
-      <section class="info-card" data-section="grind"><FavoriteGrind items={data.favoriteGrind} /></section>
-    {/if}
 
     <section class="info-card" data-section="origin">
       <HeadingAnchor id="origin-details">Origin</HeadingAnchor>
@@ -603,18 +579,46 @@
       </div>
     </section>
 
-    <section class="info-card" data-section="timeline">
-      <HeadingAnchor id="timing">Timeline</HeadingAnchor>
-      <div class="stat-grid">
-        {@render field('Roasted', data.coffee.roast_date ? formatDate(data.coffee.roast_date) : '—')}
-        {#if data.coffee.drink_after || data.coffee.drink_before}
-          {@render field('Rest window', `${data.coffee.drink_after ? formatDate(data.coffee.drink_after) : '—'} → ${data.coffee.drink_before ? formatDate(data.coffee.drink_before) : '—'}`)}
-        {/if}
-        {#if data.coffee.opened_date}{@render field('Opened', formatDate(localDate(data.coffee.opened_date)))}{/if}
-        {#if data.coffee.frozen_start_date}{@render field('Frozen', `${formatDate(data.coffee.frozen_start_date)} – ${data.coffee.frozen_end_date ? formatDate(data.coffee.frozen_end_date) : 'now'}`)}{/if}
-        {#if data.coffee.status === 'archive' && data.coffee.moved_date}{@render field('Archived on', formatDate(localDate(data.coffee.moved_date)))}{/if}
-      </div>
-    </section>
+    <div class="pair" class:solo={!data.like && !data.noLike}>
+        <section class="info-card" data-section="timeline">
+        <HeadingAnchor id="timing">Timeline</HeadingAnchor>
+        <div class="stat-grid">
+          {@render field('Roasted', data.coffee.roast_date ? formatDate(data.coffee.roast_date) : '—')}
+          {#if data.coffee.drink_after || data.coffee.drink_before}
+            {@render field('Rest window', `${data.coffee.drink_after ? formatDate(data.coffee.drink_after) : '—'} → ${data.coffee.drink_before ? formatDate(data.coffee.drink_before) : '—'}`)}
+          {/if}
+          {#if data.coffee.opened_date}{@render field('Opened', formatDate(localDate(data.coffee.opened_date)))}{/if}
+          {#if data.coffee.frozen_start_date}{@render field('Frozen', `${formatDate(data.coffee.frozen_start_date)} – ${data.coffee.frozen_end_date ? formatDate(data.coffee.frozen_end_date) : 'now'}`)}{/if}
+          {#if data.coffee.status === 'archive' && data.coffee.moved_date}{@render field('Archived on', formatDate(localDate(data.coffee.moved_date)))}{/if}
+        </div>
+      </section>
+      {#if data.like || data.noLike}
+        <section class="info-card like-card" data-section="like">
+          <HeadingAnchor id="vs-like-coffees">Vs like coffees</HeadingAnchor>
+          {#if data.like}
+            {@const l = data.like}
+            <div class="like-main">
+              <span class="like-score">{l.score.toFixed(1)}</span>
+              <span class="like-side">
+                <span><b class={deltaInk(l.gap)}>{likeGap(l.gap)}</b> vs {l.groupMean.toFixed(1)}</span>
+                <span>{l.place}</span>
+                {#if l.sample.small}<span class="like-sample"><SampleNote s={l.sample} /></span>{/if}
+              </span>
+            </div>
+            <p class="text-muted like-line">Compared with {data.coffee.decaf ? '' : 'caffeinated '}{l.label}: all time, <span class="setting-name">{lower(DIAL_LABEL[v.dial ?? 'dialed'])}</span>, <span class="setting-name">{lower(RATINGS_LABEL[v.ratings ?? 'current'])}</span>.{#if explicit}{' '}<a href="{home}/coffees/{data.coffee.slug}" data-sveltekit-reset="false">Back to defaults</a>{/if}</p>
+          {:else if data.noLike}
+            {@const n = data.noLike}
+            <div class="like-main"><span class="like-score">—</span></div>
+            <!-- Why there's no comparison (gate P4): one line, its counts in the tip, and a link to the nearest view that has one. -->
+            <p class="text-muted like-line like-none">
+              <TextTip label={n.why} tip={{ title: 'Why no comparison', rows: n.rows }} />
+              {#if n.fix}<a href="?{insightsParams(n.fix)}" data-sveltekit-reset="false">Compare with {fixText(n.fix)}</a>{/if}
+              {#if explicit}<a href="{home}/coffees/{data.coffee.slug}" data-sveltekit-reset="false">Back to defaults</a>{/if}
+            </p>
+          {/if}
+        </section>
+      {/if}
+    </div>
 
     <div class="text-muted detail-foot">
       <span>Added {formatDate(data.coffee.created_at)}</span>
@@ -624,13 +628,13 @@
           BQ: <CoffeeName name={data.beanConqueror.name} />{` · ${data.beanConqueror.brewCount} ${data.beanConqueror.brewCount === 1 ? 'brew' : 'brews'}`}
           {#if data.canEdit}
             <form method="POST" action="?/unlinkBeanConqueror" use:enhance={unlinking}>
-              <button class="button button-ghost" type="submit">Unlink</button>
+              <button class="button button-secondary" type="submit">Unlink</button>
             </form>
           {/if}
         </div>
       {/if}
       {#if data.coffee.bean_base_id}
-        <span>From <a href="https://www.loffeelabs.com" target="_blank" rel="noopener noreferrer">Loffee Labs Bean Base</a></span>
+        <span>Source: <a href="https://www.loffeelabs.com" target="_blank" rel="noopener noreferrer">Loffee Labs Bean Base</a></span>
       {/if}
       {#if data.credit}
         <span class="image-credit">Image: <LeavingLink go="{home}/coffees/{data.coffee.slug}/go?to=credit" which="credit" leave={data.leaving.credit}>{data.credit.label}</LeavingLink></span>
@@ -988,6 +992,14 @@
   .tile-favorites {
     contain: inline-size;
   }
+  /* Four tiles in a narrow window (a tablet, a small laptop) would be slivers: two by two. */
+  @media (min-width: 641px) {
+    @container (max-width: 820px) {
+      .tiles:not(.three) {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+  }
   .tile {
     display: flex;
     flex-direction: column;
@@ -1013,9 +1025,19 @@
     align-items: center;
     gap: var(--space-3);
   }
-  /* Without a bar under it, the value row centers in the room between the label and the note. */
+  /* Spare height (a tall Favorites tile beside) goes above and below the value row and its bar, which center between the label
+     and the note. */
+  .tile-main {
+    margin-top: auto;
+  }
   .tile-main:not(:has(+ :global(.meter))) {
-    margin-block: auto;
+    margin-bottom: auto;
+  }
+  .tile-main + :global(.meter) {
+    margin-bottom: auto;
+  }
+  :global(.meter) + .tile-note {
+    margin-top: 0;
   }
   .tile-big {
     font-family: var(--font-display);
@@ -1061,11 +1083,16 @@
     margin: 0;
     font-size: 0.9rem;
   }
+  /* The label over its value, so the tile stays narrow (the row's equal columns are as wide as its widest tile) and a value
+     never breaks mid-word in a sliver of a column. */
   .glance div {
     display: grid;
-    grid-template-columns: 1.1rem 4.6rem minmax(0, 1fr);
+    grid-template-columns: 1.1rem minmax(0, 1fr);
     align-items: center;
-    gap: var(--space-2);
+    gap: 0 var(--space-2);
+  }
+  .glance :global(.icon) {
+    grid-row: span 2;
   }
   .glance :global(.icon) {
     width: 1.1rem;
@@ -1073,12 +1100,14 @@
     color: var(--color-accent);
   }
   .glance dt {
+    font-size: 0.75rem;
     color: var(--color-text-muted);
   }
   .glance dd {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-1);
+    gap: 0 var(--space-1);
     margin: 0;
     max-width: 24ch; /* a very long value wraps instead of widening every tile */
     overflow-wrap: break-word;
@@ -1100,13 +1129,6 @@
   .roast-meter i.on {
     background: var(--roast);
   }
-  .tiles-note {
-    margin: calc(var(--space-1) * -1) 0 0;
-    font-size: 0.85rem;
-  }
-  .like-none a {
-    margin-left: var(--space-2);
-  }
   @media (max-width: 640px) {
     /* One column: no tile stretches beside a taller one. */
     .tiles,
@@ -1124,17 +1146,6 @@
     }
     .tile-big {
       font-size: 1.75rem;
-    }
-    /* Narrow tiles: the label over its value, so a value never breaks mid-word in a sliver of a column. */
-    .glance div {
-      grid-template-columns: 1.1rem minmax(0, 1fr);
-      gap: 0 var(--space-2);
-    }
-    .glance :global(.icon) {
-      grid-row: span 2;
-    }
-    .glance dt {
-      font-size: 0.75rem;
     }
   }
 
@@ -1155,9 +1166,66 @@
     gap: var(--space-3) var(--space-4);
     align-items: start;
   }
+  /* Timeline and Vs like coffees: two equal cards in one row (Timeline alone takes the row without a comparison). Timeline's
+     field grid then has 2 columns to suit its half; phones stack the cards. */
+  .pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+  }
+  .pair.solo {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pair:not(.solo) .stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .like-card {
+    display: flex;
+    flex-direction: column;
+  }
+  .like-main {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+  }
+  .like-score {
+    font-family: var(--font-display);
+    font-size: 1.9rem;
+    font-weight: 600;
+    line-height: 1.1;
+  }
+  .like-side {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    min-width: 0;
+    font-size: 0.85rem;
+    line-height: 1.3;
+    color: var(--color-text-muted);
+  }
+  .like-side b:not(.ink-better):not(.ink-worse) {
+    color: var(--color-text);
+  }
+  /* The "Only N brews" chip at the site's size (the large score would otherwise scale it). */
+  .like-sample {
+    font-size: 1rem;
+  }
+  .like-line {
+    margin: auto 0 0;
+    padding-top: var(--space-2);
+    font-size: 0.85rem;
+    overflow-wrap: break-word;
+  }
+  .like-none :global(a) {
+    margin-left: var(--space-2);
+  }
   @media (max-width: 640px) {
-    .info-card .stat-grid {
+    .info-card .stat-grid,
+    .pair:not(.solo) .stat-grid {
       grid-template-columns: 1fr 1fr;
+    }
+    .pair {
+      grid-template-columns: minmax(0, 1fr);
     }
   }
 

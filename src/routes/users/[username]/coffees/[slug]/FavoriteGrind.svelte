@@ -2,6 +2,7 @@
   import { page } from '$app/state';
   import { formatDate } from '#lib/formatDate.ts';
   import type { FavoriteGrind, OtherBag } from '#lib/server/favoriteGrind.ts';
+  import type { BestBrew } from '#lib/server/bestBrew.ts';
   import { RATING_MAX } from '#lib/rating.ts';
   import FloatTip from '#lib/components/FloatTip.svelte';
   import TipBody from '#lib/components/TipBody.svelte';
@@ -9,9 +10,11 @@
   import Icon from '#lib/components/Icon.svelte';
   const home = $derived(page.data.home);
 
-  // The Timing section's "Favorite grind": per grinder used on this bag, the setting of its highest-rated brew
+  // The Favorites tile: "Favorite grind setting": per grinder used on this bag, the setting of its highest-rated brew
   // (ties: the latest), with the rating and dripper; a grinder with brews and no ratings shows its count.
-  let { items }: { items: FavoriteGrind[] } = $props();
+  // "Best brew": this coffee's highest-rated brew, its rating (with the Recent panel's brew tip), date and gear.
+  let { items, best }: { items: FavoriteGrind[]; best: BestBrew | null } = $props();
+  const gear = (b: BestBrew) => [[b.grinder, b.setting].filter(Boolean).join(' '), b.dripper].filter(Boolean) as string[];
 
   const SETTING_TIP = { title: 'Grind setting', lines: ['Grind setting of the best-rated brew on this grinder'] };
   const RATING_TIP = { title: 'Rating', lines: [`Best rating on this grinder, out of ${RATING_MAX} (Bean Conqueror's scale)`] };
@@ -46,9 +49,11 @@
   {/if}
 {/snippet}
 
-<div class="stat fave" data-testid="favorite-grind">
+<div class="faves">
+{#if items.length}
+<div class="fave" data-testid="favorite-grind">
   <span class="stat-label label-icon"><Icon name="gear" />Favorite grind setting</span>
-  <ul class="stat-value fave-list">
+  <ul class="fave-list">
     {#each items as g (g.grinder)}
       <li>
         <h3 class="g">{g.grinder}</h3>
@@ -64,6 +69,17 @@
     {/each}
   </ul>
 </div>
+{/if}
+{#if best}
+<div class="fave" data-testid="best-brew">
+  <span class="stat-label label-icon"><Icon name="trophy" />Best brew</span>
+  <div class="fave-list"><div class="one">
+    <h3 class="g"><span class="seg"><TextTip label={String(best.rating)} tip={best.tip} />&nbsp;·</span>{' '}<span class="seg">{formatDate(best.date)}</span></h3>
+    {#if gear(best).length}<div class="data">{#each gear(best) as part, i (i)}{#if i}{' '}{/if}<span class="seg">{part}{#if i < gear(best).length - 1}&nbsp;·{/if}</span>{/each}</div>{/if}
+  </div></div>
+</div>
+{/if}
+</div>
 
 {#if tip}
   <FloatTip anchor={tip.el} onclose={() => (tip = null)} reveal={!!tip.reveal}>
@@ -75,13 +91,24 @@
 {/if}
 
 <style>
+  .faves {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    min-width: 0;
+  }
+  .fave :global(.stat-label) {
+    margin-bottom: var(--space-1);
+  }
   .fave-list {
     margin: 0;
     padding: 0;
     list-style: none;
     display: flex;
     flex-wrap: wrap;
-    gap: 0.75rem 2.5rem;
+    gap: var(--space-2) var(--space-5);
+    font-size: 0.85rem;
+    font-weight: 400;
   }
   .label-icon {
     display: inline-flex;
@@ -94,7 +121,8 @@
     color: var(--color-accent);
   }
   /* Each grinder is a group: its name as a bold sub-header, then its data line (and the other-bag link) flush under it. */
-  .fave-list li {
+  .fave-list li,
+  .one {
     display: flex;
     flex-direction: column;
     gap: 0.1rem;

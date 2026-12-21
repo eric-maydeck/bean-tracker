@@ -493,8 +493,8 @@ async function expectBagOnOwnLine(page: Page) {
 // User feedback 2026-10-06: fields that share a row of the coffee form line up.
 // Each .form-grid cell's first input/select (a cell's top = its grid row) must
 // The total empty space inside each summary tile (its inner height minus its label, content, bar and note, and the fixed margins between them).
-// Glance and Freshness carry the most content, so they are tight; Bag and Vs like stretch to their height and may hold up to one bar and
-// a note line of slack when they have neither (measured on the seeded coffees: Bag 24-65px, Vs like 48-67px, Glance up to 17, Freshness up to 1).
+// Favorites (two groups) is usually the tallest, so Glance and Freshness stretch to it (up to 60px; measured 49 and 57) and Bag (up to 120px beside a two-group Favorites tile, centered) and Favorites may hold up to one bar and
+// a note line of slack when they have neither (measured on the seeded coffees: Bag 24-65px, Favorites tbd, Glance up to 17, Freshness up to 1).
 async function expectTileSlack(page: Page) {
   const slack = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll<HTMLElement>('.tile')].map((t) => {
     const cs = getComputedStyle(t), kids = [...t.children] as HTMLElement[], px = (e: Element, k: 'marginTop' | 'marginBottom') => parseFloat(getComputedStyle(e)[k]);
@@ -507,9 +507,11 @@ async function expectTileSlack(page: Page) {
     const wraps = await page.locator('.tile-side > *, .tile-note').evaluateAll((els) => els.filter((e) => e.getBoundingClientRect().height > 1.5 * parseFloat(getComputedStyle(e).lineHeight)).map((e) => e.textContent!.trim()));
     expect(wraps, 'no tile detail line wraps').toEqual([]);
   }
+  const widths = await page.locator('.tiles > .tile').evaluateAll((ts) => ts.map((t) => t.getBoundingClientRect().width));
+  expect(Math.max(...widths) - Math.min(...widths), `tiles are equal width ${widths}`).toBeLessThanOrEqual(1);
   const spill = await page.locator('.tile').evaluateAll((ts) => ts.flatMap((t) => [...t.querySelectorAll('.glance dd, .glance dd *, .tile-side *')].filter((e) => e.getBoundingClientRect().right > t.getBoundingClientRect().right - 8).map((e) => e.textContent!.trim())));
   expect(spill, 'nothing runs to or past a tile edge').toEqual([]);
-  for (const [tile, px] of Object.entries(slack)) expect(px, `${tile} tile: total empty space inside it`).toBeLessThanOrEqual(tile === 'bag' || tile === 'like' ? 70 : 20);
+  for (const [tile, px] of Object.entries(slack)) expect(px, `${tile} tile: total empty space inside it`).toBeLessThanOrEqual(tile === 'bag' ? 120 : tile === 'favorites' ? 70 : 60);
 }
 
 // have the same top as the others in that row (a longer label pushed one down).
@@ -1966,6 +1968,14 @@ export const STATES: State[] = [
         const bottom = async (q: string) => { const b = (await page.locator(q).boundingBox())!; return b.y + b.height; };
         expect(Math.abs((await bottom('[data-tile="bag"] .tile-note')) - (await bottom('[data-tile="freshness"] .tile-note'))), 'tile notes share a baseline').toBeLessThanOrEqual(1);
         await expectTileSlack(page);
+        // A very long plan name stays one line with an ellipsis, the tiles keep their equal widths, and it is still a link.
+        const widths = () => page.locator('.tiles > .tile').evaluateAll((ts) => ts.map((t) => Math.round(t.getBoundingClientRect().width)));
+        const before = await widths();
+        const link = page.locator('[data-tile="bag"] .sub-link');
+        await link.evaluate((e) => { e.textContent = 'An extraordinarily long subscription plan name that goes on and on'; });
+        expect(await widths(), 'tile widths do not follow the name').toEqual(before);
+        expect(await link.evaluate((e) => [e.scrollWidth > e.clientWidth, getComputedStyle(e).textOverflow, e.getBoundingClientRect().height < 1.5 * parseFloat(getComputedStyle(e).lineHeight)]), 'ellipsis on one line').toEqual([true, 'ellipsis', true]);
+        await expect(link).toHaveAttribute('href', /\/subscriptions$/);
       }
       await page.getByRole('button', { name: 'Edit', exact: true }).click();
       const sel = page.getByLabel('Subscription', { exact: true });
@@ -2062,8 +2072,18 @@ export const STATES: State[] = [
       const tile = page.locator('[data-section="like"]');
       await expect(tile.getByRole('heading', { name: 'Vs like coffees' })).toBeVisible();
       await expect(tile).toContainText(/\d+(st|nd|rd|th) of \d+/);
-      await expect(page.locator('.tiles > .tile'), 'four tiles').toHaveCount(4);
-      await expect(page.locator('.tiles-note')).toContainText('Compared with');
+      await expect(page.locator('.tiles > .tile'), 'four tiles: favorites replace Vs like').toHaveCount(4);
+      await expect(tile.locator('.like-line')).toContainText('Compared with');
+      // A card beside Timeline: equal widths on a desktop, stacked on a phone; its content stays inside it.
+      const [t, l] = [(await page.locator('[data-section="timeline"]').boundingBox())!, (await tile.boundingBox())!];
+      if (page.viewportSize()!.width > 640) {
+        expect(Math.abs(t.width - l.width), 'equal cards').toBeLessThanOrEqual(1);
+        expect(Math.abs(t.y - l.y), 'one row').toBeLessThanOrEqual(1);
+        expect(Math.abs(t.height - l.height), 'equal heights').toBeLessThanOrEqual(1);
+      } else expect(l.y, 'stacked under Timeline').toBeGreaterThan(t.y + t.height - 1);
+      const out = await tile.locator('*').evaluateAll((els, box) => els.filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.right > box.right + 0.5 || r.left < box.left - 0.5); }).map((e) => e.textContent), { left: l.x, right: l.x + l.width });
+      expect(out, 'nothing spills out of the card').toEqual([]);
+      await expect(page.locator('#vs-like-coffees')).toHaveCount(1);
     } },
   { name: 'coffee-heading-links', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.lab}#bag`),
     act: async (page) => { await expectHeadingLinks(page, ['origin-details', 'bag', 'vs-like-coffees'], 'bag'); } },
@@ -2152,17 +2172,17 @@ export const STATES: State[] = [
     act: async (page, s) => {
       const block = page.locator('[data-testid="favorite-grind"]');
       await expect(block.locator('li')).toHaveText([/^A4Z \(Femobook\)\s*.+\s·\s\d+(\.\d)?(\s·|$)/, /^ZP6 Special\s*.+\s·\s\d+(\.\d)?(\s·|$)/]);
-      const grid = page.locator('[data-section="grind"]'), glance = page.locator('[data-tile="glance"]');
+      const grid = page.locator('[data-tile="favorites"]'), glance = page.locator('[data-tile="glance"]');
       const [g, b] = [(await grid.boundingBox())!, (await block.boundingBox())!];
       // A broken row breaks only between its segments, never inside one (at w1280 the seed's names).
       const broken = await block.locator('.seg').evaluateAll((segs) => segs.filter((e) => e.getBoundingClientRect().height > 1.5 * parseFloat(getComputedStyle(e).lineHeight === 'normal' ? getComputedStyle(e).fontSize : getComputedStyle(e).lineHeight) + 1).map((e) => e.textContent));
       if (page.viewportSize()!.width >= 1280) expect(broken, 'no segment is broken').toEqual([]);
-      // Its own full-width card (padding at most 24px a side), under the tiles and above Origin.
-      expect(g.width - b.width, 'Favorite grind spans its card').toBeLessThan(50);
-      expect(b.x, 'inside the card').toBeGreaterThanOrEqual(g.x);
-      expect(g.y, 'below the tiles').toBeGreaterThan((await page.locator('.tiles').boundingBox())!.y + (await page.locator('.tiles').boundingBox())!.height);
-      expect((await page.locator('[data-section="origin"]').boundingBox())!.y, 'above Origin').toBeGreaterThan(g.y);
-      await expect(grid.locator('.stat-label .icon'), 'the label has its icon').toHaveCount(1);
+      // Inside the Favorites tile, the last of the row (under no extra card), and the tile's whole content stays inside it.
+      expect(b.x, 'inside the tile').toBeGreaterThanOrEqual(g.x);
+      expect(b.x + b.width, 'inside the tile').toBeLessThanOrEqual(g.x + g.width + 1);
+      expect(await page.locator('.tiles > .tile').last().getAttribute('data-tile')).toBe('favorites');
+      await expect(page.locator('[data-section="grind"]'), 'no separate Favorite grind card').toHaveCount(0);
+      await expect(grid.locator('.stat-label .icon'), 'each group has its icon').toHaveCount(2);
       // The tip anchors have zero layout effect: the gap from the text to its trailing "·" is the same beside a tip as beside plain text.
       const gaps = await block.locator('li').first().evaluate((li) => {
         const rect = (n: Node, i: number, j: number) => { const r = document.createRange(); r.setStart(n, i); r.setEnd(n, j); return r.getBoundingClientRect(); };
@@ -2440,7 +2460,7 @@ export const STATES: State[] = [
       }).map((e) => e.textContent));
       expect(broken, 'At a glance values never break mid-word').toEqual([]);
       const cols = await page.locator('.tiles > .tile').evaluateAll((els) => new Set(els.map((e) => Math.round(e.getBoundingClientRect().left))).size);
-      expect(cols, 'tiles: 4 across on a desktop, one column on a phone').toBe(page.viewportSize()!.width <= 640 ? 1 : 4);
+      expect(cols, 'tiles: 4 across on a desktop (2 by 2 in a narrow window), one column on a phone').toBe(page.viewportSize()!.width <= 640 ? 1 : page.viewportSize()!.width < 1003 ? 2 : 4);
       // Banner text inside the banner; the whole photo shown (contain), never cropped.
       if (page.viewportSize()!.width >= 1280) {
         const [tb, top] = [await bx('.page-actions'), await bx('.detail-top')];
@@ -2544,10 +2564,10 @@ export const STATES: State[] = [
       await waitReady(page);
       await checkLayout(page);
     } },
-  // Tiles run At a glance, Bag, Freshness, Vs like coffees. The Bag bar shows grams left (open coffee linked to a bean), else none.
+  // Tiles run At a glance, Bag, Freshness, Favorites. The Bag bar shows grams left (open coffee linked to a bean), else a gray bar.
   { name: 'coffee page redesign tiles', viewports: 'two', path: (s: Seed) => u(`/coffees/${s.slugs.part}`),
     act: async (page: Page, s: Seed) => {
-      await expect(page.locator('.tiles > .tile > :first-child')).toHaveText(['At a glance', 'Bag', 'Freshness', 'Vs like coffees'].slice(0, await page.locator('.tiles > .tile').count()));
+      await expect(page.locator('.tiles > .tile > :first-child')).toHaveText(['At a glance', 'Bag', 'Freshness', 'Favorites'].slice(0, await page.locator('.tiles > .tile').count()));
       const bar = page.locator('[data-tile="bag"] .meter');
       await expect(bar, 'a bar of grams left').toBeVisible();
       await expect(page.locator('[data-tile="bag"] .bag-left')).toHaveText('1.1kg left of 1.5kg');
@@ -2573,10 +2593,12 @@ export const STATES: State[] = [
       const seg = (await fresh.locator(`i[data-state="${word}"]`).boundingBox())!;
       expect(mk!.x + mk!.width / 2, `the marker sits in the ${word} segment`).toBeGreaterThanOrEqual(seg.x - 1);
       expect(mk!.x + mk!.width / 2).toBeLessThanOrEqual(seg.x + seg.width + 1);
-      // A coffee without a bean link has no bar.
+      // A coffee without a bean link still has the text and the bar, grayed out and without a marker.
       await page.goto(u(`/coffees/${s.slugs.sey}`));
       await waitReady(page);
-      await expect(page.locator('[data-tile="bag"] .meter')).toHaveCount(0);
+      await expect(page.locator('[data-tile="bag"] .meter.disabled')).toHaveCount(1);
+      await expect(page.locator('[data-tile="bag"] .meter .marker')).toHaveCount(0);
+      await expect(page.locator('[data-tile="bag"] .bag-left')).toHaveText(/^— left of \d/);
       await expect(page.locator('[data-tile="glance"] .glance dt')).toHaveText(['Processing', 'Roast level', 'Roast date']);
       await expect(page.locator('[data-tile="glance"] .glance .icon'), 'an icon per row').toHaveCount(3);
       await expect(page.locator('[data-tile="glance"] .roast-meter i'), 'five roast steps').toHaveCount(5);
@@ -2643,7 +2665,7 @@ export const STATES: State[] = [
     } },
   { name: 'coffee-detail-like-all', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.lab}?ratings=all&dial=all`),
     act: async (page) => {
-      const note = page.locator('.tiles-note');
+      const note = page.locator('.like-line');
       await expect(note).toContainText('all brews, all ratings.');
       await note.getByRole('link', { name: 'Back to defaults' }).click();
       await expect(page).toHaveURL(/\/coffees\/[^?]+$/);
