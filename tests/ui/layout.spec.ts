@@ -1383,6 +1383,16 @@ export const STATES: State[] = [
       await expect(page).toHaveURL(/status=archive(&|$)/);
       expect(page.url()).not.toContain('status=all');
     } },
+  // Words in any order match, and one typo is forgiven on a word of 4+ letters; an unrelated coffee stays out.
+  { name: 'coffees-list-word-search', viewports: 'two', path: () => u('/coffees?status=all&view=cards&q=natural%20gitega'),
+    act: async (page) => {
+      const card = (name: string) => page.locator('h2 a[href^="/users/tester/coffees/"]', { hasText: name });
+      await expect(card('Rwanda Gitega Natural')).toBeVisible();
+      await expect(card('Karindundu')).toHaveCount(0);
+      await page.locator('.coffees-search-row .search-input').fill('gitgea rwanda');
+      await expect(card('Rwanda Gitega Natural')).toBeVisible();
+      await expect(card('Karindundu')).toHaveCount(0);
+    } },
   // /coffees Sort by: one state with the list headers; bare = Urgency, descending, nothing in the URL.
   { name: 'coffees-sort-by', viewports: 'two', path: () => u('/coffees?status=all&view=cards'),
     act: async (page) => {

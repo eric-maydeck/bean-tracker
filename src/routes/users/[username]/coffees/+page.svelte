@@ -1,5 +1,6 @@
 <script lang="ts">
   import { at, R } from '#lib/paths.ts';
+  import { coffeeHaystack, matchesQuery } from '#lib/coffeeSearch.ts';
   import { formatDate } from '#lib/formatDate.ts';
   import { labelTip } from '#lib/components/labelTip.ts';
   import { coffeeToast, commitChanges, restoreStates, undoable, type States } from '#lib/coffeeToast.ts';
@@ -450,11 +451,7 @@
 
   let coffees = $derived(
     applyFilters(
-      source.filter((c) =>
-        `${c.roaster} ${c.coffee_name} ${c.origin ?? ''} ${c.roast_level ?? ''} ${c.decaf ? 'decaf' : 'caffeinated'}`
-          .toLowerCase()
-          .includes(query.toLowerCase())
-      ),
+      source.filter((c) => matchesQuery(coffeeHaystack(c), query)),
       explicit.filters
     )
   );
@@ -675,7 +672,7 @@
 </div>
 
 <div class="search-row coffees-search-row" class:editing={editAll}>
-  <input class="search-input" placeholder="Search roaster, coffee, origin…" bind:value={explicit.query} />
+  <input class="search-input" placeholder="Search roaster, coffee, origin, notes…" bind:value={explicit.query} />
   <FilterBar bind:filters={explicit.filters} coffees={source} plans={data.plans} hideCosts={data.hideCosts} />
   <button class="button button-secondary" type="button" onclick={refresh}>Refresh</button>
   <button class="button button-secondary" type="button" onclick={reset}>Reset</button>
