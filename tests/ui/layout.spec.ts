@@ -10041,9 +10041,9 @@ export const STATES: State[] = [
       await below(tile, 40);
     } },
   { name: 'insights-milestones-firsts', viewports: 'two', path: () => u('/stats?tab=milestones&range=all&kinds=firsts'),
-    act: async (page) => { // a gear name in a title links to its Gear card (#188)
-      const link = page.locator('.ev-title a[data-gear-link]').first();
-      await expect(link).toHaveAttribute('href', /\/gear\?card=[a-z]+-/);
+    act: async (page) => { // the brewer in a detail line links to its Gear card; titles carry no link (#188)
+      await expect(page.locator('.feed small a[data-gear-link]').first()).toHaveAttribute('href', /\/gear\?card=[a-z]+-/);
+      await expect(page.locator('.ev-title a')).toHaveCount(0);
     } },
   { name: 'insights-milestones-compare', path: () => u('/stats?tab=milestones&range=1w&compare=1') },
   { name: 'insights-sweetspots', path: () => u('/stats?tab=sweetspots'),

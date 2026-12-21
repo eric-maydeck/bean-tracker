@@ -271,9 +271,11 @@
                 <span class="kind-icon" style:--kind="var(--kind-{e.kind})" role="img" aria-label={LABEL[e.kind]} use:labelTip={LABEL[e.kind]}><Icon name={ICON[e.kind]} /></span>
                 <time datetime={e.date}>{day(e.date)}</time>
                 <span class="who">
-                  <span class="ev-title">{#if e.gear?.key && linkable(page.data.visible, R.gear) && e.title.endsWith(e.gear.name)}<CoffeeName text={e.title.slice(0, -e.gear.name.length)} /><a href="{home}/gear?card={e.gear.key}" data-gear-link>{e.gear.name}</a>{:else}<CoffeeName text={e.title} />{/if}</span>
+                  <span class="ev-title"><CoffeeName text={e.title} /></span>
                   {#if e.detail}
-                    <small>{#if e.href && linkable(page.data.visible, e.href)}<a href={at(home, e.href)}><CoffeeName text={e.detail} /></a>{:else}<CoffeeName text={e.detail} />{/if}</small>
+                    <small>
+                      {#if e.coffee}{#if e.href && linkable(page.data.visible, e.href)}<a href={at(home, e.href)}><CoffeeName text={e.coffee} /></a>{:else}<CoffeeName text={e.coffee} />{/if}{#if e.brewer} · {/if}{/if}{#if e.brewer}{#if e.brewerKey && linkable(page.data.visible, R.gear)}<a href="{home}/gear?card={e.brewerKey}" data-gear-link>{e.brewer}</a>{:else}{e.brewer}{/if}{/if}{#if !e.coffee && !e.brewer}<CoffeeName text={e.detail} />{/if}
+                    </small>
 
                   {/if}
                 </span>
