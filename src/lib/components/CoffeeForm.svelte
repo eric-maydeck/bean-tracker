@@ -946,6 +946,10 @@
     .bag-timing {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
+    /* Without a Subscription cell (callers that pass no plans) Frozen start would slide up beside Roast level. */
+    .field-frozenstart {
+      grid-column: 1;
+    }
   }
   .span-all {
     grid-column: 1 / -1;

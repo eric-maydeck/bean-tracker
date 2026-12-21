@@ -2050,6 +2050,8 @@ export const STATES: State[] = [
       expect(formOrigin, 'the form Origin group').toEqual(['Origin', 'Region', 'Producer', 'Farm', 'Type', 'Variety', 'Processing', 'Elevation', 'Harvest', 'Certification']);
       expect(formOrigin, 'same order as the page Origin card').toEqual(await pageLabels('origin'));
       await expect(groups.nth(2).locator('label')).toHaveText(['Roast date', 'Min rest', 'Max rest', 'Amount (g)', 'Cost', 'Roast level', 'Subscription', 'Frozen start date', 'Frozen end date']);
+      const [nb, grp] = await Promise.all([box('.field-tasting_notes'), box('.form-group')]);
+      expect(Math.abs(nb.width - grp.width), 'Tasting notes spans the full row').toBeLessThanOrEqual(1);
       // Roast date alone on row 1; each pair shares a row, left then right.
       const rect = (q: string) => box(q);
       const [rd, lo, hi, am, co, rl, sub, fs, fe] = await Promise.all(['#roast_date', '#rest_days_low', '#rest_days_high', '#amount_g', '#cost', '#roast_level', '#subscription_id', '#frozen_start_date', '#frozen_end_date'].map(rect));
@@ -2060,6 +2062,8 @@ export const STATES: State[] = [
           expect(l.x, `${n} left then right`).toBeLessThan(r.x);
         }
         expect(Math.abs(lo.x - rd.x), 'pairs start in the left column').toBeLessThanOrEqual(1);
+        // Frozen start always starts column 1, even when a form has no Subscription cell to pair with Roast level.
+        expect(await page.locator('.field-frozenstart').evaluate((e) => getComputedStyle(e).gridColumnStart), 'Frozen start pinned to column 1').toBe('1');
       }
       // Type sits between Farm and Variety, as tall and wide as a text input (Origin).
       const [t, o] = await Promise.all([box('#blend'), box('#origin')]);
