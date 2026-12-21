@@ -151,6 +151,10 @@ describe('buildPatchPlan', () => {
     expect(r.plan.beans).toEqual([]);
   });
 
+  it('a decimal bag weight survives as a plain number', () => {
+    expect(plan({ amount_g: 62.5 }).plan.beans[0].set).toEqual({ weight: 62.5 });
+  });
+
   it('keep stops a field', () => {
     const c = { coffee_name: 'ALPHA', origin: 'Peru' };
     expect(plan(c).plan.beans[0]).toMatchObject({ set: { name: 'ALPHA' }, origin: { country: 'Peru' } });

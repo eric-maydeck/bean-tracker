@@ -4,6 +4,9 @@ export function formatGrams(g: number): string {
   return r < 1000 ? `${r}g` : `${+(r / 1000).toFixed(1)}kg`;
 }
 
+// A bag's own size keeps its decimals below a kilo ("62.5g"); grams left stays whole.
+const bagSize = (g: number) => (g < 1000 ? `${+g.toFixed(2)}g` : formatGrams(g));
+
 export function formatBag(amount: number, left: number | null | undefined): string {
-  return left == null ? formatGrams(amount) : `${formatGrams(amount)} (${formatGrams(left)} left)`;
+  return left == null ? bagSize(amount) : `${bagSize(amount)} (${formatGrams(left)} left)`;
 }

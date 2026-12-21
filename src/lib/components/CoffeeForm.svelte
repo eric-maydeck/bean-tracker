@@ -790,7 +790,7 @@
 
   <div class="form-field field-amount">
     <label for="amount_g">Amount (g)</label>
-    <input id="amount_g" name="amount_g" type="number" step="1" value={(coffee?.amount_g ?? prefill?.amount_g) ?? ''} />
+    <input id="amount_g" name="amount_g" type="number" step="any" value={(coffee?.amount_g ?? prefill?.amount_g) ?? ''} />
   </div>
 
   <div class="form-field field-cost">

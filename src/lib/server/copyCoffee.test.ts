@@ -18,7 +18,7 @@ beforeAll(() => {
 });
 
 const base = (over: Partial<NewCoffeeInput>): NewCoffeeInput => ({
-  roaster: 'Sey', coffee_name: 'Gichathaini', origin: 'Kenya', roast_level: 'Light', processing: 'Washed', amount_g: 250, cost: 18,
+  roaster: 'Sey', coffee_name: 'Gichathaini', origin: 'Kenya', roast_level: 'Light', processing: 'Washed', amount_g: 62.5, cost: 18,
   roast_date: null, frozen_start_date: null, frozen_end_date: null, rest_days_low: null, rest_days_high: null, image_url: null, ...over
 });
 const asSource = <T>(fn: () => T) => withAccount(S.id, fn);
@@ -39,7 +39,7 @@ describe('copyCoffee', () => {
     const out = copy(slug);
     expect(out).toMatchObject({ ok: true });
     const c = asViewer(() => getCoffeeBySlug(getDb(), (out as { href: string }).href.split('/').pop()!))!;
-    expect(c).toMatchObject({ roaster: 'Sey', coffee_name: 'Gichathaini', origin: 'Kenya', processing: 'Washed', roast_level: 'Light', producer: 'Fam', variety: 'SL28', tasting_notes: 'plum', cost: 18, amount_g: 250, status: 'backlog', roast_date: null });
+    expect(c).toMatchObject({ roaster: 'Sey', coffee_name: 'Gichathaini', origin: 'Kenya', processing: 'Washed', roast_level: 'Light', producer: 'Fam', variety: 'SL28', tasting_notes: 'plum', cost: 18, amount_g: 62.5, status: 'backlog', roast_date: null });
     expect((out as { href: string }).href).toBe(`/users/cc-viewer/coffees/${c.slug}`);
     expect(asSource(() => getCoffeeBySlug(getDb(), slug))!.status).toBe('archive');
   });

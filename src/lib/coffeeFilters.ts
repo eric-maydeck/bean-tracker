@@ -184,9 +184,9 @@ function numberValue(c: CoffeeWithComputed, key: ColumnKey): number | null {
 }
 
 // Compare at the precision the Coffees page shows: cost/g as $0.085
-// (toFixed(3)), weight and urgency as whole numbers.
+// (toFixed(3)), weight to 2 decimals (62.5g), urgency as whole numbers.
 function displayed(key: ColumnKey, v: number): number {
-  return key === 'cost_per_gram' ? Number(v.toFixed(3)) : Math.round(v);
+  return key === 'cost_per_gram' ? Number(v.toFixed(3)) : key === 'amount_g' ? Number(v.toFixed(2)) : Math.round(v);
 }
 
 function compare<T extends number | string>(v: T, op: Op, a: T, b: T): boolean {
@@ -338,7 +338,7 @@ const CURRENCY = new Intl.NumberFormat('en-US', {
 function num(key: ColumnKey, typed: string): string {
   const v = Number(typed);
   if (key === 'cost_per_gram') return CURRENCY.format(v);
-  if (key === 'amount_g') return `${Math.round(v)}g`; // whole grams, matching the comparison precision
+  if (key === 'amount_g') return `${+v.toFixed(2)}g`;
   if (key === 'age') return `${Math.round(v)}d`;
   return `${Math.round(v)}`; // urgency: whole number
 }

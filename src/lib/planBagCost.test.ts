@@ -55,6 +55,9 @@ describe('amountAfterPlanChange', () => {
     expect(r.amount).toBe('250');
     expect(amountAfterPlanChange(r.memo, '250', null).amount).toBe('340');
   });
+  it('fills a decimal bag size as typed', () => {
+    expect(amountAfterPlanChange(null, '', { amount_per_bag_g: 62.5 }).amount).toBe('62.5');
+  });
   it('a plan without grams per bag leaves the box alone', () => {
     expect(amountAfterPlanChange(null, '340', { amount_per_bag_g: null })).toEqual({ amount: null, memo: null });
     expect(amountAfterPlanChange(null, '340', { amount_per_bag_g: 0 }).amount).toBeNull();

@@ -151,12 +151,17 @@ describe('applyFilters', () => {
     expect(applyFilters([shown085], [range('cost_per_gram', '=', '0.0849')])).toEqual([shown085]);
   });
 
-  it('weight and urgency compare as whole numbers', () => {
-    const u = coffee({ urgency_rating: 39.6, amount_g: 249.6 }); // displays 40 / 250
+  it('weight compares to 2 decimals, urgency as whole numbers', () => {
+    const u = coffee({ urgency_rating: 39.6, amount_g: 249.6 }); // urgency displays 40
     expect(applyFilters([u], [range('urgency', '=', '40')])).toEqual([u]);
     expect(applyFilters([u], [range('urgency', '<', '40')])).toEqual([]);
     expect(applyFilters([u], [range('urgency', '>', '39')])).toEqual([u]);
-    expect(applyFilters([u], [range('amount_g', '=', '250')])).toEqual([u]);
+    expect(applyFilters([u], [range('amount_g', '=', '249.6')])).toEqual([u]);
+    expect(applyFilters([u], [range('amount_g', '=', '250')])).toEqual([]);
+    const half = coffee({ amount_g: 62.5 });
+    expect(applyFilters([half], [range('amount_g', '=', '62.5')])).toEqual([half]);
+    expect(applyFilters([half], [range('amount_g', '=', '62')])).toEqual([]);
+    expect(chipLabel(range('amount_g', '=', '62.5'))).toContain('62.5g');
   });
 
   it("'Done' urgency never matches", () => {
@@ -390,8 +395,8 @@ describe('chipLabel', () => {
     // cost/g rendered as "> $.1" instead of "> $0.10").
     [range('cost_per_gram', '>', '.1'), 'Cost/g: > $0.10'],
     [range('cost_per_gram', '=', '0.085'), 'Cost/g: $0.085'],
-    [range('amount_g', '>', '250.4'), 'Weight: > 250g'],
-    [range('amount_g', 'between', '250.0', '300.4'), 'Weight: 250g–300g'],
+    [range('amount_g', '>', '250.4'), 'Weight: > 250.4g'],
+    [range('amount_g', 'between', '250.0', '300.4'), 'Weight: 250g–300.4g'],
     [range('urgency', '=', '40.0'), 'Urgency: 40']
   ])('%j -> %s', (f, expected) => {
     expect(chipLabel(f)).toBe(expected);
@@ -414,8 +419,8 @@ describe('chipTitle', () => {
     [range('roast_date', 'between', '2026-09-01', '2026-09-15'), 'Roast date between Sep 1 – Sep 15, 2026'],
     [range('cost_per_gram', '>', '.1'), 'Cost/g greater than $0.10'],
     [range('cost_per_gram', '=', '0.085'), 'Cost/g equals $0.085'],
-    [range('amount_g', '>', '250.4'), 'Weight greater than 250g'],
-    [range('amount_g', 'between', '250.0', '300.4'), 'Weight between 250g and 300g'],
+    [range('amount_g', '>', '250.4'), 'Weight greater than 250.4g'],
+    [range('amount_g', 'between', '250.0', '300.4'), 'Weight between 250g and 300.4g'],
     [range('urgency', '=', '40.0'), 'Urgency equals 40'],
     [{ column: 'rest_window', mode: 'includes', a: '2026-10-01' }, 'Rest window includes Oct 1, 2026'],
     [{ column: 'rest_window', mode: 'overlaps', a: '2026-10-01', b: '2026-10-10' }, 'Rest window overlaps Oct 1 – Oct 10, 2026'],
