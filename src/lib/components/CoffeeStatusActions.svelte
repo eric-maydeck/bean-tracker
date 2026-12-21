@@ -6,17 +6,15 @@
   import { labelTip } from '#lib/components/labelTip.ts';
   import type { CoffeeRow } from '#lib/types.ts';
 
-  let { coffee, pressed, disabled = false, stable = false, labels = false, part, onaction, children }: {
+  let { coffee, pressed, disabled = false, stable = false, labels = false, onaction, children }: {
     coffee: CoffeeRow;
     pressed?: string;
     disabled?: boolean;
     // The coffee page and edit overlay: always the same four slots (Delete, Open, Freeze, Archive), a toggle swaps in place and an
     // action that does not apply is disabled, so no press adds, removes or moves a button. The list rows stay compact.
     stable?: boolean;
-    // The coffee page toolbar: each action shows its label beside the icon, and Delete follows the row (the page puts it at the toolbar's far end).
+    // The coffee page toolbar: each action shows its label beside the icon, and Delete (red, labeled) ends the row: Open, Freeze, Archive, Delete.
     labels?: boolean;
-    // With labels: render only the toggles ('status') or only Delete ('delete'), so the page can put Delete last in its tab order too.
-    part?: 'status' | 'delete';
     onaction: (action: string) => void;
     children?: Snippet; // leads the first row (the row's Edit/Cancel toggle)
   } = $props();
@@ -33,13 +31,12 @@
 
 {#snippet del()}
   <button class="button button-danger button-icon" type="button" aria-pressed={pressed === 'delete'} {disabled}
-    onclick={ask} use:labelTip={'Delete'} aria-label="Delete"><Icon name="delete" />{#if labels}<span class="del-label">Delete</span>{/if}</button>
+    onclick={ask} use:labelTip={'Delete'} aria-label="Delete"><Icon name="delete" />{#if labels}<span>Delete</span>{/if}</button>
 {/snippet}
 
 {#if stable}
   {@const backlog = coffee.status === 'backlog'}
   <div class="action-stack" class:labeled={labels}>
-    {#if part !== 'delete'}
     <div class="action-row">
       {#if !labels}{@render del()}{/if}
       {#if coffee.status === 'open'}
@@ -57,9 +54,8 @@
       {:else}
         {@render act('archive', 'Archive', 'archive')}
       {/if}
+      {#if labels}{@render del()}{/if}
     </div>
-    {/if}
-    {#if labels && part !== 'status'}{@render del()}{/if}
   </div>
 {:else}
 <!-- Two fixed rows so the Actions column never wraps to a third row and squeezes the table. -->

@@ -430,10 +430,10 @@
       </div>
     </section>
 
-    <div class="page-actions" class:visitor={!data.canEdit}>
+    <div class="page-actions" class:has-copy={!data.canEdit && showCopyButton(page.data)}>
       <a class="button tb-brew detail-brew" href="{home}/coffees/{data.coffee.slug}/brew"><Icon name="coffee" />Brew now</a>
       {#if data.canEdit}
-        <div class="detail-status"><CoffeeStatusActions stable labels part="status" coffee={data.coffee} onaction={quickAction} /></div>
+        <div class="detail-status"><CoffeeStatusActions stable labels coffee={data.coffee} onaction={quickAction} /></div>
         <div class="tb-group tb-edit">
           <button class="button button-secondary detail-edit" type="button" onclick={() => (editMode = true)}><Icon name="edit" />Edit</button>
           <button class="button button-secondary detail-clone" type="button" onclick={() => openModal(clonePrefill(formCoffee))}><Icon name="clone" />Clone</button>
@@ -446,9 +446,6 @@
           <CopyDialog class="button button-secondary detail-copy" label="Copy to my account" done="Copied to your backlog" body={() => ({ kind: 'coffee', from: page.params.username, slug: data.coffee.slug })} />
         {/if}
       </div>
-      {#if data.canEdit}
-        <div class="detail-delete"><CoffeeStatusActions stable labels part="delete" coffee={data.coffee} onaction={quickAction} /></div>
-      {/if}
     </div>
 
     <!-- A detail field, hidden when blank. -->
@@ -745,8 +742,9 @@
     }
   }
 
-  /* Action row (the spec's toolbar): one bordered row of clusters (Brew now | status | Edit Clone Add | Import ... Delete at the far end).
-     Phones: a two-column grid (Brew now | Edit; the four status buttons; Clone | Add coffee; Import across), 44px. */
+  /* Action row (the spec's toolbar): one bordered row of clusters: Brew now | Open Freeze Archive Delete | Edit Clone Add | Import ...
+     Phones: an inverted pyramid on a 12-column grid, 44px tall: status 4 / Edit Clone Add 3 / Import + Brew now 2 (visitor with Copy:
+     Import | Copy, then Brew now full width). */
   .page-actions {
     display: flex;
     flex-wrap: wrap;
@@ -772,12 +770,8 @@
     height: 1.05rem;
     flex: none;
   }
-  .page-actions :global(.button-icon) {
-    min-width: 2.5rem;
-  }
   .detail-status,
-  .detail-delete,
-  .detail-delete :global(.action-stack) {
+  .detail-status :global(.action-stack) {
     display: contents;
   }
   .tb-group,
@@ -803,24 +797,16 @@
       margin-left: var(--space-2);
     }
   }
-  .detail-status :global(.action-stack) {
-    display: contents;
-  }
-  .detail-delete :global(.button-danger) {
-    margin-left: auto;
-  }
-  .detail-delete :global(.del-label) {
-    display: none;
-  }
   @media (max-width: 640px) {
     .page-actions {
       display: grid;
-      grid-template-columns: repeat(8, minmax(0, 1fr));
+      grid-template-columns: repeat(12, minmax(0, 1fr));
       gap: var(--space-2);
     }
     .page-actions :global(.button) {
       min-height: 44px;
-      grid-column: span 4;
+      grid-column: span 6;
+      padding: var(--space-2) var(--space-1);
     }
     .tb-group,
     .detail-status :global(.action-row) {
@@ -833,15 +819,11 @@
       padding: 0;
       margin: 0;
     }
-    .tb-brew { order: 1; }
-    .page-actions.visitor .tb-brew { grid-column: 1 / -1; }
-    .detail-edit { order: 2; }
-    /* The four status buttons share one row: two of the eight columns each (Delete is last in the DOM, same order). */
-    .detail-status :global(.button),
-    .detail-delete :global(.button) {
-      order: 3;
-      grid-column: span 2;
-      /* Icon over label: "Unarchive" never touches its neighbor, and the button stays 44px, not taller. */
+    /* Row 1: Open Freeze Archive Delete (icon over label, so "Unarchive" never touches its neighbor); row 2: Edit Clone Add coffee;
+       row 3: Import into BQ | Brew now (Copy to my account joins Import's row; Brew now then takes its own). */
+    .detail-status :global(.button) {
+      order: 1;
+      grid-column: span 3;
       flex-direction: column;
       padding: 0.2rem 0.15rem;
       font-size: 0.75rem;
@@ -849,20 +831,16 @@
       gap: 0.1rem;
       min-width: 0;
     }
-    .detail-delete :global(.button-danger) {
-      margin: 0;
+    .page-actions .detail-edit,
+    .page-actions .detail-clone,
+    .page-actions .detail-add {
+      order: 2;
+      grid-column: span 4;
     }
-    .detail-delete :global(.del-label) {
-      display: inline;
-    }
-    .detail-clone { order: 4; }
-    .detail-add { order: 5; }
-    .page-actions .detail-import,
-    .page-actions .detail-copy {
-      grid-column: 1 / -1;
-    }
-    .detail-import { order: 6; }
-    .detail-copy { order: 7; }
+    .detail-import { order: 3; }
+    .detail-copy { order: 4; }
+    .tb-brew { order: 5; }
+    .page-actions.has-copy .tb-brew { grid-column: 1 / -1; }
   }
 
   /* Summary tiles: 4 across (3 with no comparison), 2x2 on phones; the value large, its detail beside it (phones: under). */

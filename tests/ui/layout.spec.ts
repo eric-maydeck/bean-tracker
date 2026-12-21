@@ -1837,38 +1837,45 @@ export const STATES: State[] = [
       await expect(page.getByRole('button', { name: 'Delete this coffee' })).toHaveCount(0);
       await checkLayout(page);
     } },
-  // The toolbar (admin): Brew now | Open, Freeze, Archive with their labels (a toggle swaps in place, an action that does not apply is
-  // disabled) | Edit, Clone, Add coffee | Import into BQ, and the red icon-only Delete at the far end. Phones: 44px, Brew now | Edit, the
-  // four status buttons in one row, Clone | Add coffee, Import across.
+  // The toolbar (admin): Brew now | Open, Freeze, Archive, Delete (all labeled, Delete in red; a toggle swaps in place, an action that
+  // does not apply is disabled) | Edit, Clone, Add coffee | Import into BQ. Phones, an inverted pyramid, 44px: the four status buttons /
+  // Edit, Clone, Add coffee / Import into BQ | Brew now (primary).
   { name: 'coffee-detail-quick-actions', viewports: 'two', path: (s: Seed) => u(`/coffees/${s.slugs.frozen}`),
     act: async (page: Page) => {
       const bx = async (l: Locator) => (await l.boundingBox())!;
-      const status = page.locator('.detail-status button, .detail-delete button');
+      const status = page.locator('.detail-status button');
       await expect(status).toHaveCount(4);
       expect((await status.evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')!.replace(/^Un/, '').replace(/^Thaw$/, 'Freeze')))), 'slots: Open, Freeze, Archive, Delete').toEqual(['Open', 'Freeze', 'Archive', 'Delete']);
-      for (const name of ['Open', 'Archive', 'Thaw']) await expect(page.locator('.detail-status').getByRole('button', { name }).first()).toContainText(name); // labels beside the icons
-      const del = await bx(status.nth(3));
-      const vp = page.viewportSize()!;
+      for (const name of ['Open', 'Archive', 'Thaw', 'Delete']) await expect(page.locator('.detail-status').getByRole('button', { name }).first()).toContainText(name); // labels beside the icons
+      const delBtn = status.nth(3);
+      await expect(delBtn, 'Delete is red').toHaveClass(/button-danger/);
       const [brew, edit, clone, add, imp] = await Promise.all(['.detail-brew', '.detail-edit', '.detail-clone', '.detail-add', '.detail-import'].map((q) => bx(page.locator(q))));
       const st = await Promise.all((await status.all()).map(bx));
-      for (const r of [brew, edit, clone, add, imp, ...st, del]) {
+      const del = st[3];
+      const vp = page.viewportSize()!;
+      for (const r of [brew, edit, clone, add, imp, ...st]) {
         expect(r.x + r.width).toBeLessThanOrEqual(vp.width);
         if (vp.width <= 640) expect(r.height, '44px on a phone').toBeGreaterThanOrEqual(43.5);
-        else expect(r.height, 'status buttons are not stretched tall').toBeLessThanOrEqual(46);
+        else expect(r.height, 'buttons are 40px, not stretched').toBeLessThanOrEqual(46);
       }
       const row = (a: { y: number }, b: { y: number }) => Math.abs(a.y - b.y) <= 1;
+      const under = (a: { y: number; height: number }, b: { y: number }) => b.y > a.y + a.height - 1;
       if (vp.width <= 640) {
-        expect(row(brew, edit), 'Brew now | Edit').toBe(true);
-        expect(st.every((r) => row(r, st[0])) && row(del, st[0]), 'the four status buttons share a row').toBe(true);
-        expect(st[0].y, 'status row under Brew now | Edit').toBeGreaterThan(brew.y + brew.height - 1);
-        expect(row(clone, add), 'Clone | Add coffee').toBe(true);
-        expect(clone.y, 'Clone row under the status row').toBeGreaterThan(st[0].y + st[0].height - 1);
-        expect(imp.y, 'Import under Clone').toBeGreaterThan(clone.y + clone.height - 1);
-        expect(imp.width, 'Import across both columns').toBeGreaterThan(clone.width * 1.8);
+        expect(st.every((r) => row(r, st[0])), 'the four status buttons share the first row').toBe(true);
+        expect(row(edit, clone) && row(clone, add), 'Edit | Clone | Add coffee').toBe(true);
+        expect(under(st[0], edit), 'the three under the four').toBe(true);
+        expect(row(imp, brew), 'Import into BQ | Brew now').toBe(true);
+        expect(under(edit, imp), 'the pair under the three').toBe(true);
+        expect(edit.width, 'wider buttons as the rows shrink').toBeGreaterThan(st[0].width);
+        expect(imp.width, 'wider buttons as the rows shrink').toBeGreaterThan(edit.width);
+        await expect(page.locator('.detail-brew'), 'Brew now is the primary (the others are secondary)').not.toHaveClass(/button-secondary/);
       } else {
-        const all = [brew, ...st.slice(0, 3), edit, clone, add, imp, del];
+        const all = [brew, ...st, edit, clone, add, imp];
         expect(Math.max(...all.map((r) => r.y)) - Math.min(...all.map((r) => r.y)), 'one line').toBeLessThanOrEqual(1);
-        expect(del.x, 'Delete is last, at the far end').toBeGreaterThan(imp.x + imp.width);
+        expect(del.x, 'Delete ends the status group, before Edit').toBeLessThan(edit.x);
+        expect(del.x, 'Delete is right after Archive').toBeGreaterThan(st[2].x + st[2].width - 1);
+        const iconSizes = await page.locator('.detail-status .icon').evaluateAll((els) => new Set(els.map((e) => Math.round(e.getBoundingClientRect().width))).size);
+        expect(iconSizes, 'one icon size in the status section').toBe(1);
       }
       if (process.env.UI_SHOTS === 'all') await page.screenshot({ path: `.ui-test/screenshots/detail-status-${test.info().project.name}.png` });
       await checkLayout(page);
@@ -1878,7 +1885,7 @@ export const STATES: State[] = [
   { name: 'coffee-detail-actions-one-line', viewports: 'two', path: (s: Seed) => u(`/coffees/${s.slugs.frozen}`),
     act: async (page: Page) => {
       if (page.viewportSize()!.width <= 640) return;
-      // The tab order is the visual order (Delete last in both).
+      // The tab order is the visual order.
       const xs = await page.locator('.page-actions .button').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().left));
       expect(xs, 'DOM order is left to right').toEqual([...xs].sort((a, b) => a - b));
       await page.emulateMedia({ reducedMotion: 'reduce' }); // the sidebar changes width at 1100px: measure after it, not during its slide
@@ -2398,7 +2405,7 @@ export const STATES: State[] = [
       await expect(page.locator('.page-actions').getByRole('button', { name: 'Copy to my account' }), 'no Copy on the owner view').toHaveCount(0);
       await expect(page.locator('[data-tile="rested"] .rest-bar i'), 'past the max rest the bar caps at 100%').toHaveAttribute('style', /width: 100%/);
       const tabs = await page.locator('.page-actions').evaluate((el) => [...el.querySelectorAll('a, button')].map((e) => e.getAttribute('aria-label') ?? e.textContent!.trim()));
-      expect(tabs.at(-1), 'Delete is last in the tab order, as it is visually').toBe('Delete');
+      expect(tabs.slice(1, 5).map((t) => t.replace(/^Un/, '').replace(/^./, (c) => c.toUpperCase())), 'Brew now, then Open, Freeze, Archive, Delete in the tab order').toEqual(['Open', 'Freeze', 'Archive', 'Delete']);
       expect(await page.locator('.tile-big').first().evaluate((e) => parseFloat(getComputedStyle(e).fontSize))).toBeGreaterThanOrEqual(26);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scroll').toBe(true);
       await checkLayout(page);
@@ -2418,7 +2425,10 @@ export const STATES: State[] = [
       await expect(tool.getByRole('button', { name: 'Copy to my account' })).toBeVisible();
       if (page.viewportSize()!.width <= 640) {
         const [brew, row] = await Promise.all([tool.getByRole('link', { name: 'Brew now' }).boundingBox(), tool.boundingBox()]);
-        expect(brew!.width, 'phone: Brew now spans the row when there is no Edit').toBeGreaterThan(row!.width - 40);
+        expect(brew!.width, 'phone: Brew now spans the row under Import | Copy').toBeGreaterThan(row!.width - 40);
+        const [imp, copy] = await Promise.all([tool.getByRole('button', { name: 'Import into BQ' }).boundingBox(), tool.getByRole('button', { name: 'Copy to my account' }).boundingBox()]);
+        expect(Math.abs(imp!.y - copy!.y), 'Import | Copy share a row').toBeLessThanOrEqual(1);
+        expect(brew!.y, 'Brew now under them').toBeGreaterThan(imp!.y + imp!.height - 1);
       }
       for (const n of ['Edit', 'Clone', 'Add coffee', 'Open', 'Freeze', 'Archive', 'Delete']) await expect(tool.getByRole('button', { name: n, exact: true }), n).toHaveCount(0);
       await checkLayout(page);
@@ -15173,6 +15183,11 @@ test.describe('signed out', () => {
     await expect(tool.getByRole('link', { name: 'Brew now' })).toBeVisible();
     await expect(tool.getByRole('button', { name: 'Import into BQ' })).toBeVisible();
     await expect(tool.locator('.button')).toHaveCount(2);
+    if (page.viewportSize()!.width <= 640) {
+      const [imp, brew] = await Promise.all([tool.getByRole('button', { name: 'Import into BQ' }).boundingBox(), tool.getByRole('link', { name: 'Brew now' }).boundingBox()]);
+      expect(Math.abs(imp!.y - brew!.y), 'phone: Import | Brew now share a row').toBeLessThanOrEqual(1);
+      expect(Math.abs(imp!.width - brew!.width), 'equal halves').toBeLessThanOrEqual(2);
+    }
     await checkLayout(page);
   });
   test('recaps-404-public', { tag: ['@recaps', '@two'] }, async ({ page }) => {
