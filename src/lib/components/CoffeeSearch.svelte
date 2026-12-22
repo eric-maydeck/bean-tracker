@@ -5,7 +5,7 @@
   import type { SearchRow } from '#lib/coffeeSearch.ts';
 
   // `nav`/`page`: results in a top-layer popover under the box (nothing clips it). `rail`/`drawer`: results in flow below the box,
-  // inside the panel that holds it. Only `rail` takes focus on open (desktop; the click on its icon is the request to search).
+  // inside the panel that holds it. Only `rail` takes focus on open, and only with a hover pointer: the collapsed rail also shows on touch tablets, where focus pops the keyboard (ui.md).
   let { home, placement, autofocus = false, typing = $bindable(false), onescape }: {
     home: string; placement: 'nav' | 'rail' | 'drawer' | 'page'; autofocus?: boolean; typing?: boolean; onescape?: () => void;
   } = $props();
@@ -30,9 +30,9 @@
 
   async function load() {
     failed = false;
-    try { rows = await loadSearchRows(home); } catch { failed = true; }
+    try { rows = await loadSearchRows(home); } catch { failed = !rows; }
   }
-  function focused() { open = true; if (!rows) load(); }
+  function focused() { open = true; load(); }
 
   function place() {
     if (!floating || !pop || !root) return;
@@ -48,7 +48,7 @@
     else if (pop.matches(':popover-open')) pop.hidePopover();
   });
   $effect(() => {
-    if (autofocus) input?.focus({ preventScroll: true });
+    if (autofocus && matchMedia('(hover: hover)').matches) input?.focus({ preventScroll: true });
   });
 
   function close() { open = false; active = -1; }

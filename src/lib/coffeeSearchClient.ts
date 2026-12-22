@@ -1,18 +1,17 @@
 import { coffeeHaystack, matchQuery, type SearchRow } from './coffeeSearch.ts';
 
-const cache = new Map<string, Promise<SearchRow[]>>();
+const inflight = new Map<string, Promise<SearchRow[]>>();
 
-/** One fetch per account home for the page session. ponytail: a coffee added or edited meanwhile shows after a reload. */
+/** Fresh rows on each call (callers fetch on every focus, so a coffee added or edited shows next time); concurrent calls per account home share one request. */
 export function loadSearchRows(home: string, fetcher: typeof fetch = fetch): Promise<SearchRow[]> {
-	let p = cache.get(home);
+	let p = inflight.get(home);
 	if (!p) {
 		p = (async () => {
 			const res = await fetcher(`${home}/api/coffees/search`);
 			if (!res.ok) throw new Error(`search ${res.status}`);
 			return ((await res.json()) as { coffees: SearchRow[] }).coffees;
-		})();
-		cache.set(home, p);
-		p.catch(() => cache.delete(home));
+		})().finally(() => inflight.delete(home));
+		inflight.set(home, p);
 	}
 	return p;
 }

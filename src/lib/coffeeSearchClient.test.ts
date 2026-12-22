@@ -6,14 +6,15 @@ const row = (slug: string, o: Partial<SearchRow> = {}): SearchRow => ({ slug, ro
 const ok = (rows: SearchRow[]) => vi.fn(async () => ({ ok: true, json: async () => ({ coffees: rows }) }) as Response);
 
 describe('loadSearchRows', () => {
-	it('fetches once per account home', async () => {
+	it('shares an in-flight request per account home, and refetches once it settles', async () => {
 		const f = ok([row('a')]);
-		await loadSearchRows('/users/a1', f);
-		expect(await loadSearchRows('/users/a1', f)).toHaveLength(1);
+		const [a, b] = await Promise.all([loadSearchRows('/users/a1', f), loadSearchRows('/users/a1', f)]);
+		expect(a).toBe(b);
 		expect(f).toHaveBeenCalledTimes(1);
 		expect(f).toHaveBeenCalledWith('/users/a1/api/coffees/search');
+		await loadSearchRows('/users/a1', f);
 		await loadSearchRows('/users/b1', f);
-		expect(f).toHaveBeenCalledTimes(2);
+		expect(f).toHaveBeenCalledTimes(3);
 	});
 	it('does not cache a failure', async () => {
 		const bad = vi.fn(async () => ({ ok: false }) as Response);
