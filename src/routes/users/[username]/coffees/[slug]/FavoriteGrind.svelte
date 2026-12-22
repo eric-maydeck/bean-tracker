@@ -93,8 +93,12 @@
 <style>
   .faves {
     display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
+    flex-wrap: wrap;
+    gap: var(--space-3) var(--space-6);
+    min-width: 0;
+  }
+  .fave {
+    flex: 1 1 13rem;
     min-width: 0;
   }
   .fave :global(.stat-label) {

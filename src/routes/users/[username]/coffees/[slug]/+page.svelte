@@ -51,6 +51,7 @@
   import LeavingLink from './LeavingLink.svelte';
   import { labelTip } from '#lib/components/labelTip.ts';
   import TextTip from '#lib/components/TextTip.svelte';
+  import type { Tip } from '#lib/components/TipBody.svelte';
   import { DIAL_LABEL, RATINGS_LABEL, insightsParams, type LikeView } from '#lib/insightsUrl.ts';
   const home = $derived(page.data.home);
 
@@ -208,6 +209,24 @@
   const BAG_SEGMENTS: MeterSegment[] = [{ key: 'Low', tone: 'red', pct: 25 }, { key: 'Half', tone: 'yellow', pct: 25 }, { key: 'Plenty', tone: 'green', pct: 50 }];
   const roastSteps = $derived(roastStep(data.roastLevels.find((r) => r.roast_level === data.coffee.roast_level)?.degrees_of_roast));
   const showFavorites = $derived(data.favoriteGrind.length > 0 || !!data.bestBrew);
+  // ponytail: preview-only switch, delete once the user picks (#294 round 5)
+  const variant = $derived((['b', 'c'] as const).find((x) => x === page.url.searchParams.get('tiles')) ?? 'a');
+  // Favorites, for tiles A and B: the top grinder (the best-rated, else the first) and a tip with every grinder's favorite.
+  const topGrind = $derived(data.favoriteGrind.find((g) => g.best) ?? data.favoriteGrind[0] ?? null);
+  const gearLine = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(' · ');
+  const grindTip = $derived<Tip>({
+    title: 'Favorite grind setting',
+    groups: data.favoriteGrind.map((g) => ({
+      title: g.grinder,
+      rows: g.best
+        ? [['Setting', g.best.setting ?? '—'], ['Rating', String(g.best.rating)], ...(g.best.dripper ? [['Dripper', g.best.dripper]] : []), ...(g.best.filter ? [['Filter', g.best.filter]] : []), ['Brewed', formatDate(g.best.date)]] as [string, string][]
+        : [['Brews', `${g.brews}, no ratings`]]
+    }))
+  });
+  const bestTip = $derived<Tip | null>(data.bestBrew ? (data.bestBrew.tip as Tip) : null);
+  const favoritesTip = $derived<Tip>({ wide: true, title: 'Favorites', groups: [...(grindTip.groups ?? []), ...(bestTip?.groups ?? []).map((g) => ({ ...g, title: `Best brew: ${g.title}` }))] });
+  const bagLeft = $derived(`${data.coffee.grams_left != null ? formatGrams(data.coffee.grams_left) : '—'} left of ${data.coffee.amount_g != null ? formatBag(data.coffee.amount_g, null) : '—'}`);
+  const freshDetail = $derived([hasRest ? `Ideal rest ${data.coffee.rest_days_low ?? '—'}–${data.coffee.rest_days_high ?? '—'} days` : '', drinkNoteText].filter(Boolean).join(' · '));
   const urgency = $derived(data.coffee.urgency_rating);
   const showUrgency = $derived(showsUrgency(data.coffee));
   // The Bag bar: grams left out of the bag (only when a linked bean says how many are left).
@@ -518,9 +537,10 @@
       </div>
     {/snippet}
 
-    <div class="tiles" class:three={!showFavorites}>
+    <div class="tiles-box">
+    <div class="tiles" class:three={variant === 'c' || !showFavorites || (variant === 'a' && !data.favoriteGrind.length && !data.bestBrew)} class:tall={variant === 'a' && data.favoriteGrind.length > 0 && !!data.bestBrew} data-variant={variant}>
       <div class="tile tile-glance" data-tile="glance">
-        <span class="stat-label">At a glance</span>
+        <span class="stat-label tile-head">At a glance</span>
         <dl class="glance">
           <div><Icon name="drop" /><dt>Processing</dt><dd>{data.coffee.processing ?? '—'}</dd></div>
           <div><Icon name="fire" /><dt>Roast level</dt><dd>{data.coffee.roast_level ?? '—'}{#if roastSteps}
@@ -529,39 +549,68 @@
         </dl>
       </div>
       <div class="tile" data-tile="bag">
-        <HeadingAnchor id="bag" level={2} class="stat-label">Bag</HeadingAnchor>
+        <HeadingAnchor id="bag" level={2} class="stat-label tile-head">Bag</HeadingAnchor>
         <div class="tile-main">
           <span class="tile-big">{data.coffee.amount_g != null ? formatBag(data.coffee.amount_g, null) : '—'}</span>
           <span class="tile-side">
             {#if !data.hideCosts && data.coffee.cost != null}<b><Usd n={data.coffee.cost} /></b>{/if}
             {#if !data.hideCosts && data.coffee.cost_per_gram != null}<span><Usd n={data.coffee.cost_per_gram} />/g</span>{/if}
-            <span class="bag-left">{data.coffee.grams_left != null ? formatGrams(data.coffee.grams_left) : '—'} left of {data.coffee.amount_g != null ? formatBag(data.coffee.amount_g, null) : '—'}</span>
           </span>
         </div>
         <TileMeter segments={BAG_SEGMENTS} marker={bagPct ?? 0} disabled={bagPct == null} label="{data.coffee.grams_left != null ? formatGrams(data.coffee.grams_left) : 'Unknown'} left of {data.coffee.amount_g != null ? formatGrams(data.coffee.amount_g) : 'an unknown amount'}" />
-        {#if data.subscription}<span class="tile-note sub-note">Subscription: <a class="sub-link" href="{home}/subscriptions" use:labelTip={data.subscription}>{data.subscription}</a></span>{/if}
+        <div class="tile-detail bag-detail" use:labelTip={`${bagLeft}${data.subscription ? ` · Subscription: ${data.subscription}` : ''}`}>
+          <span class="bag-left">{bagLeft}</span>
+          {#if data.subscription}<span class="sub-line"><Icon name="arrows-clockwise" /><a class="sub-link" href="{home}/subscriptions" aria-label="Subscription: {data.subscription}">{data.subscription}</a></span>{/if}
+        </div>
       </div>
       <div class="tile" data-tile="freshness">
-        <span class="stat-label">Freshness</span>
+        <span class="stat-label tile-head">Freshness</span>
         <div class="tile-main">
           <span class="tile-big">{data.coffee.days_since_roast != null ? `${data.coffee.days_since_roast}d` : '—'}</span>
-          <span class="tile-side">
-            {#if rested}<b>{rested}</b>{/if}
-            {#if hasRest}<span>Ideal rest {data.coffee.rest_days_low ?? '—'}–{data.coffee.rest_days_high ?? '—'} days</span>{/if}
+          <span class="tile-side" use:labelTip={[rested, showUrgency ? `Urgency ${urgency === 'Done' ? 'Done' : Math.round(Number(urgency))}` : ''].filter(Boolean).join(' · ')}>
+            {#if rested}<b class="ell">{rested}</b>{/if}
             {#if showUrgency}<span class="urgency">Urgency <b class="urgency-value" style={urgencyColorStyle(urgency)}>{urgency === 'Done' ? 'Done' : Math.round(Number(urgency))}</b></span>{/if}
           </span>
         </div>
         {#if fresh}
           <TileMeter segments={freshSegments} marker={fresh.marker} label="Freshness: {rested ? `${rested}, ` : ''}day {data.coffee.days_since_roast}" />
+        {:else}
+          <TileMeter segments={[]} marker={0} disabled label="Freshness unknown" />
         {/if}
-        {#if drinkNoteText}<span class="tile-note">{drinkNoteText}</span>{/if}
+        <div class="tile-detail" use:labelTip={freshDetail}>{freshDetail}</div>
       </div>
-      {#if showFavorites}
-        <div class="tile tile-favorites" data-tile="favorites">
-          <span class="stat-label">Favorites</span>
-          <FavoriteGrind items={data.favoriteGrind} best={data.bestBrew} />
+      {#if variant === 'a'}
+        {#if topGrind}
+          <div class="tile" data-tile="grind" use:labelTip={grindTip}>
+            <span class="stat-label tile-head">Favorite grind</span>
+            <div class="tile-main">
+              <span class="tile-big">{topGrind.best?.setting ?? '—'}</span>
+              <span class="tile-side">{#if topGrind.best}<span class="ell">Rated <b>{topGrind.best.rating}</b></span>{:else}<span class="ell">{topGrind.brews} {topGrind.brews === 1 ? 'brew' : 'brews'}</span>{/if}</span>
+            </div>
+            <div class="tile-detail">{gearLine(topGrind.grinder, topGrind.best?.dripper, topGrind.best?.filter) || '—'}</div>
+          </div>
+        {/if}
+        {#if data.bestBrew}
+          {@const bb = data.bestBrew}
+          <div class="tile" data-tile="best" use:labelTip={bestTip}>
+            <span class="stat-label tile-head">Best brew</span>
+            <div class="tile-main">
+              <span class="tile-big">{bb.rating}</span>
+              <span class="tile-side"><span class="ell">{formatDate(bb.date)}</span></span>
+            </div>
+            <div class="tile-detail">{gearLine([bb.grinder, bb.setting].filter(Boolean).join(' '), bb.dripper) || '—'}</div>
+          </div>
+        {/if}
+      {:else if variant === 'b' && showFavorites}
+        <div class="tile" data-tile="favorites" use:labelTip={favoritesTip}>
+          <span class="stat-label tile-head">Favorites</span>
+          <div class="fav-lines">
+            {#if topGrind}<span><i>Grind:</i> {gearLine(topGrind.best?.setting ?? `${topGrind.brews} ${topGrind.brews === 1 ? 'brew' : 'brews'}`, topGrind.grinder)}</span>{/if}
+            {#if data.bestBrew}<span><i>Best:</i> {gearLine(String(data.bestBrew.rating), formatDate(data.bestBrew.date))}</span>{/if}
+          </div>
         </div>
       {/if}
+    </div>
     </div>
 
     <section class="info-card" data-section="origin">
@@ -579,65 +628,91 @@
       </div>
     </section>
 
-    <div class="pair" class:solo={!data.like && !data.noLike}>
-      <section class="info-card" data-section="timeline">
-        <HeadingAnchor id="timing">Timeline</HeadingAnchor>
-        <div class="stat-grid">
-          {@render field('Roasted', data.coffee.roast_date ? formatDate(data.coffee.roast_date) : '—')}
-          {#if data.coffee.drink_after || data.coffee.drink_before}
-            {@render field('Rest window', `${data.coffee.drink_after ? formatDate(data.coffee.drink_after) : '—'} → ${data.coffee.drink_before ? formatDate(data.coffee.drink_before) : '—'}`)}
-          {/if}
-          {#if data.coffee.opened_date}{@render field('Opened', formatDate(localDate(data.coffee.opened_date)))}{/if}
-          {#if data.coffee.frozen_start_date}{@render field('Frozen', `${formatDate(data.coffee.frozen_start_date)} – ${data.coffee.frozen_end_date ? formatDate(data.coffee.frozen_end_date) : 'now'}`)}{/if}
-          {#if data.coffee.status === 'archive' && data.coffee.moved_date}{@render field('Archived on', formatDate(localDate(data.coffee.moved_date)))}{/if}
-        </div>
+    {#snippet timelineCard()}
+    <section class="info-card" data-section="timeline">
+      <HeadingAnchor id="timing">Timeline</HeadingAnchor>
+      <div class="stat-grid">
+        {@render field('Roasted', data.coffee.roast_date ? formatDate(data.coffee.roast_date) : '—')}
+        {#if data.coffee.drink_after || data.coffee.drink_before}
+          {@render field('Rest window', `${data.coffee.drink_after ? formatDate(data.coffee.drink_after) : '—'} → ${data.coffee.drink_before ? formatDate(data.coffee.drink_before) : '—'}`)}
+        {/if}
+        {#if data.coffee.opened_date}{@render field('Opened', formatDate(localDate(data.coffee.opened_date)))}{/if}
+        {#if data.coffee.frozen_start_date}{@render field('Frozen', `${formatDate(data.coffee.frozen_start_date)} – ${data.coffee.frozen_end_date ? formatDate(data.coffee.frozen_end_date) : 'now'}`)}{/if}
+        {#if data.coffee.status === 'archive' && data.coffee.moved_date}{@render field('Archived on', formatDate(localDate(data.coffee.moved_date)))}{/if}
+      </div>
+    </section>
+    {/snippet}
+    {#snippet likeCard()}
+      <section class="info-card like-card" data-section="like">
+        <HeadingAnchor id="vs-like-coffees">Vs like coffees</HeadingAnchor>
+        {#if data.like}
+          {@const l = data.like}
+          <div class="like-main">
+            <span class="like-score">{l.score.toFixed(1)}</span>
+            <span class="like-side">
+              <span><b class={deltaInk(l.gap)}>{likeGap(l.gap)}</b> vs {l.groupMean.toFixed(1)}</span>
+              <span>{l.place}</span>
+              {#if l.sample.small}<span class="like-sample"><SampleNote s={l.sample} /></span>{/if}
+            </span>
+          </div>
+          <p class="text-muted like-line">Compared with {data.coffee.decaf ? '' : 'caffeinated '}{l.label}: all time, <span class="setting-name">{lower(DIAL_LABEL[v.dial ?? 'dialed'])}</span>, <span class="setting-name">{lower(RATINGS_LABEL[v.ratings ?? 'current'])}</span>.{#if explicit}{' '}<a href="{home}/coffees/{data.coffee.slug}" data-sveltekit-reset="false">Back to defaults</a>{/if}</p>
+        {:else if data.noLike}
+          {@const n = data.noLike}
+          <div class="like-main"><span class="like-score">—</span></div>
+          <!-- Why there's no comparison (gate P4): one line, its counts in the tip, and a link to the nearest view that has one. -->
+          <p class="text-muted like-line like-none">
+            <TextTip label={n.why} tip={{ title: 'Why no comparison', rows: n.rows }} />
+            {#if n.fix}<a href="?{insightsParams(n.fix)}" data-sveltekit-reset="false">Compare with {fixText(n.fix)}</a>{/if}
+            {#if explicit}<a href="{home}/coffees/{data.coffee.slug}" data-sveltekit-reset="false">Back to defaults</a>{/if}
+          </p>
+        {/if}
       </section>
+    {/snippet}
+    {#snippet favoritesCard()}
+      <section class="info-card" data-section="favorites">
+        <HeadingAnchor id="favorites">Favorites</HeadingAnchor>
+        <FavoriteGrind items={data.favoriteGrind} best={data.bestBrew} />
+      </section>
+    {/snippet}
+
+    {#if variant === 'c' && showFavorites}
       {#if data.like || data.noLike}
-        <section class="info-card like-card" data-section="like">
-          <HeadingAnchor id="vs-like-coffees">Vs like coffees</HeadingAnchor>
-          {#if data.like}
-            {@const l = data.like}
-            <div class="like-main">
-              <span class="like-score">{l.score.toFixed(1)}</span>
-              <span class="like-side">
-                <span><b class={deltaInk(l.gap)}>{likeGap(l.gap)}</b> vs {l.groupMean.toFixed(1)}</span>
-                <span>{l.place}</span>
-                {#if l.sample.small}<span class="like-sample"><SampleNote s={l.sample} /></span>{/if}
-              </span>
-            </div>
-            <p class="text-muted like-line">Compared with {data.coffee.decaf ? '' : 'caffeinated '}{l.label}: all time, <span class="setting-name">{lower(DIAL_LABEL[v.dial ?? 'dialed'])}</span>, <span class="setting-name">{lower(RATINGS_LABEL[v.ratings ?? 'current'])}</span>.{#if explicit}{' '}<a href="{home}/coffees/{data.coffee.slug}" data-sveltekit-reset="false">Back to defaults</a>{/if}</p>
-          {:else if data.noLike}
-            {@const n = data.noLike}
-            <div class="like-main"><span class="like-score">—</span></div>
-            <!-- Why there's no comparison (gate P4): one line, its counts in the tip, and a link to the nearest view that has one. -->
-            <p class="text-muted like-line like-none">
-              <TextTip label={n.why} tip={{ title: 'Why no comparison', rows: n.rows }} />
-              {#if n.fix}<a href="?{insightsParams(n.fix)}" data-sveltekit-reset="false">Compare with {fixText(n.fix)}</a>{/if}
-              {#if explicit}<a href="{home}/coffees/{data.coffee.slug}" data-sveltekit-reset="false">Back to defaults</a>{/if}
-            </p>
-          {/if}
-        </section>
+        <div class="pair">{@render favoritesCard()}{@render likeCard()}</div>
+        <div class="pair solo">{@render timelineCard()}</div>
+      {:else}
+        <div class="pair">{@render timelineCard()}{@render favoritesCard()}</div>
       {/if}
-    </div>
+    {:else}
+      <div class="pair" class:solo={!data.like && !data.noLike}>
+        {@render timelineCard()}
+        {#if data.like || data.noLike}{@render likeCard()}{/if}
+      </div>
+    {/if}
 
     <div class="text-muted detail-foot">
-      <span>Added {formatDate(data.coffee.created_at)}</span>
-      <span>Updated <Stamp iso={data.coffee.updated_at} minute /></span>
-      {#if data.beanConqueror}
-        <div class="bc-link-line">
-          BQ: <CoffeeName name={data.beanConqueror.name} />{` · ${data.beanConqueror.brewCount} ${data.beanConqueror.brewCount === 1 ? 'brew' : 'brews'}`}
-          {#if data.canEdit}
-            <form method="POST" action="?/unlinkBeanConqueror" use:enhance={unlinking}>
-              <button class="button button-secondary" type="submit">Unlink</button>
-            </form>
+      <div class="foot-line">
+        <span>Added: {formatDate(data.coffee.created_at)}</span>
+        <span>Updated: <Stamp iso={data.coffee.updated_at} minute /></span>
+        {#if data.beanConqueror}
+          <div class="bc-link-line">
+            BQ: <CoffeeName name={data.beanConqueror.name} />{` · ${data.beanConqueror.brewCount} ${data.beanConqueror.brewCount === 1 ? 'brew' : 'brews'}`}
+            {#if data.canEdit}
+              <form method="POST" action="?/unlinkBeanConqueror" use:enhance={unlinking}>
+                <button class="button button-secondary" type="submit">Unlink</button>
+              </form>
+            {/if}
+          </div>
+        {/if}
+      </div>
+      {#if data.coffee.bean_base_id || data.credit}
+        <div class="foot-line">
+          {#if data.coffee.bean_base_id}
+            <span>Source: <a href="https://www.loffeelabs.com" target="_blank" rel="noopener noreferrer">Loffee Labs Bean Base</a></span>
+          {/if}
+          {#if data.credit}
+            <span class="image-credit">Image: <LeavingLink go="{home}/coffees/{data.coffee.slug}/go?to=credit" which="credit" leave={data.leaving.credit}>{data.credit.label}</LeavingLink></span>
           {/if}
         </div>
-      {/if}
-      {#if data.coffee.bean_base_id}
-        <span>Source: <a href="https://www.loffeelabs.com" target="_blank" rel="noopener noreferrer">Loffee Labs Bean Base</a></span>
-      {/if}
-      {#if data.credit}
-        <span class="image-credit">Image: <LeavingLink go="{home}/coffees/{data.coffee.slug}/go?to=credit" which="credit" leave={data.leaving.credit}>{data.credit.label}</LeavingLink></span>
       {/if}
     </div>
     {#if data.beanConqueror && form && 'unlinkError' in form}
@@ -692,10 +767,9 @@
   .modal-head .button { margin: 0; min-width: 44px; }
   .bq-close { margin: 0; justify-self: stretch; }
 
-  /* Desktop width: the page is as wide as the larger of the toolbar's natural one-line width and the tile row's (N equal columns,
-     each as wide as the widest tile's content), capped at the site width and floored so a short visitor toolbar still fits four
-     tiles. Everything else has `contain: inline-size`, so it never widens the page. The outer box measures the room for the
-     toolbar's wrap rules below. */
+  /* Desktop width: the page is as wide as the toolbar's natural one-line width (capped at the site width, floored so a short visitor
+     toolbar still fits the tiles). Everything else has `contain: inline-size`, so it never widens the page: the tiles fill that
+     width and their content wraps and clamps. The outer box measures the room for the toolbar's wrap rules below. */
   .coffee-outer {
     container-type: inline-size;
   }
@@ -705,7 +779,7 @@
     min-width: min(100%, 56rem);
   }
   .coffee-wrap :global(.detail-top),
-  .coffee-page > :not(.page-actions, .tiles) {
+  .coffee-page > :not(.page-actions) {
     contain: inline-size;
   }
   .coffee-page {
@@ -978,9 +1052,14 @@
     .page-actions.has-copy .tb-brew { grid-column: 1 / -1; }
   }
 
-  /* Summary tiles: 4 across (3 with no favorites), one column on phones; the value large, its detail beside it (phones: under).
-     Equal columns, so the row's natural width is N times the widest tile; Favorites (free text of any length) contributes none
-     (`contain: inline-size`) and wraps inside the width the other tiles set. */
+  /* Summary tiles, in the /stats tile anatomy: a header, one hero value (with up to 2 short lines beside it), an optional bar and a
+     detail slot of exactly 2 lines that starts at its top, clamps with "…" and has its full text in a tooltip. Every tile keeps the
+     same slots, so values, bars and details line up across a row. Tiles never set the page width (the toolbar does). How many fit a
+     row follows the width of this box, not the screen: 4 (or 3) across while a tile stays about 190px wide, then 2 per row, also on
+     phones. Variant A (default): At a glance is tall, beside a 2 by 2 of the others. */
+  .tiles-box {
+    container-type: inline-size;
+  }
   .tiles {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -989,16 +1068,11 @@
   .tiles.three {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .tile-favorites {
-    contain: inline-size;
+  .tiles.tall {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  /* Four tiles in a narrow window (a tablet, a small laptop) would be slivers: two by two. */
-  @media (min-width: 641px) {
-    @container (max-width: 820px) {
-      .tiles:not(.three) {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-      }
-    }
+  .tiles.tall .tile-glance {
+    grid-row: span 2;
   }
   .tile {
     display: flex;
@@ -1010,81 +1084,116 @@
     box-shadow: var(--shadow);
     min-width: 0;
   }
-  .tile > :global(.stat-label),
-  .tile > :global(.heading-anchor) {
-    margin: 0 0 var(--space-1);
+  /* The header: one size and one gap under it on every tile. */
+  .tile > :global(.tile-head) {
+    margin: 0 0 var(--space-2);
     font-family: var(--font-sans);
-  }
-  .tile > :global(.heading-anchor) {
+    font-size: 0.72rem;
     font-weight: 400;
+    line-height: 1.2;
   }
-  /* Bag, Freshness and Vs like coffees share this: the large value left, its detail lines right; the note sits at the tile's
-     bottom, so the notes of a row line up. */
   .tile-main {
     display: flex;
     align-items: center;
     gap: var(--space-3);
-  }
-  /* Spare height (a tall Favorites tile beside) goes above and below the value row and its bar, which center between the label
-     and the note. */
-  .tile-main {
-    margin-top: auto;
-  }
-  .tile-main:not(:has(+ :global(.meter))) {
-    margin-bottom: auto;
-  }
-  .tile-main + :global(.meter) {
-    margin-bottom: auto;
-  }
-  :global(.meter) + .tile-note {
-    margin-top: 0;
+    min-height: 2.7rem;
   }
   .tile-big {
+    flex: none;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-family: var(--font-display);
     font-size: 1.9rem;
     font-weight: 600;
-    line-height: 1.1;
+    line-height: 1.25;
   }
   .tile-side {
     display: flex;
     flex-direction: column;
+    flex: 1;
+    min-width: 0;
     font-size: 0.85rem;
     line-height: 1.3;
     color: var(--color-text-muted);
-    min-width: 0;
+  }
+  .tile-side > .ell {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .tile-side b:not(.ink-better):not(.ink-worse) {
     color: var(--color-text);
     font-weight: 600;
   }
-  .tile-note {
+  .tile-detail {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    height: 2.6em;
     margin-top: auto;
-    padding-top: var(--space-1);
     font-size: 0.8rem;
     line-height: 1.3;
     color: var(--color-text-muted);
+    overflow-wrap: anywhere;
   }
-  /* The subscription name stays on one line, ending in an ellipsis when long (its full name in the tip); still a link. */
-  .sub-note {
+  /* Bag: grams left on line 1, the subscription (a link, one line, "…" when long) on line 2 with the room of the whole tile. */
+  .bag-detail {
     display: flex;
-    gap: 0.3em;
+    flex-direction: column;
+  }
+  .bag-detail > * {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .sub-line {
+    display: flex;
+    align-items: center;
+    gap: 0.3em;
+  }
+  .sub-line :global(.icon) {
+    flex: none;
+    width: 1em;
+    height: 1em;
   }
   .sub-link {
     min-width: 0;
-    max-width: 24ch;
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  /* At a glance: an icon, a label and a value per line. */
+  /* Variant B's Favorites: two short lines, the rest in the tip. */
+  .fav-lines {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    justify-content: center;
+    gap: var(--space-2);
+    min-width: 0;
+    font-size: 0.9rem;
+  }
+  .fav-lines > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .fav-lines i {
+    font-style: normal;
+    color: var(--color-text-muted);
+  }
+  /* At a glance: an icon, a label over its value, per line; the lines are centered in the tile. */
   .glance {
     display: grid;
+    flex: 1;
+    align-content: space-evenly;
     gap: var(--space-2);
     margin: 0;
     font-size: 0.9rem;
   }
-  /* The label over its value, so the tile stays narrow (the row's equal columns are as wide as its widest tile) and a value
-     never breaks mid-word in a sliver of a column. */
   .glance div {
     display: grid;
     grid-template-columns: 1.1rem minmax(0, 1fr);
@@ -1099,6 +1208,7 @@
   }
   .glance dt {
     font-size: 0.75rem;
+    line-height: 1.2;
     color: var(--color-text-muted);
   }
   .glance dd {
@@ -1107,8 +1217,8 @@
     align-items: center;
     gap: 0 var(--space-1);
     margin: 0;
-    max-width: 24ch; /* a very long value wraps instead of widening every tile */
     overflow-wrap: break-word;
+    line-height: 1.3;
   }
   /* Roast level: five steps, light to dark; the steps up to this roast are filled. */
   .roast-meter {
@@ -1127,26 +1237,41 @@
   .roast-meter i.on {
     background: var(--roast);
   }
-  @media (max-width: 640px) {
-    /* One column: no tile stretches beside a taller one. */
+
+  @container (max-width: 800px) {
     .tiles,
-    .tiles.three {
-      grid-template-columns: minmax(0, 1fr);
+    .tiles.tall {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .tiles.tall .tile-glance {
+      grid-row: auto;
+      grid-column: 1 / -1;
+    }
+  }
+  @container (max-width: 640px) {
+    .tiles,
+    .tiles.three,
+    .tiles.tall {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: var(--space-2);
     }
+    /* An odd tile out takes the whole row. */
+    .tiles.three > :last-child:nth-child(odd) {
+      grid-column: 1 / -1;
+    }
     .tile {
-      padding: var(--space-3);
+      padding: var(--space-3) var(--space-3);
     }
     .tile-main {
       flex-direction: column;
       align-items: flex-start;
       gap: var(--space-1);
+      min-height: 4.6rem;
     }
     .tile-big {
       font-size: 1.75rem;
     }
   }
-
   /* Origin and Timeline: cards of a field grid (4 columns, 2 on phones), every field one cell: labels share a row's top, long values wrap in their cell. */
   .info-card {
     position: relative;
@@ -1228,12 +1353,16 @@
   }
 
   .detail-foot {
+    display: grid;
+    gap: var(--space-1);
+    margin: 0;
+    font-size: 0.8rem;
+  }
+  .foot-line {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-1) var(--space-3);
-    margin: 0;
-    font-size: 0.8rem;
   }
   .detail-foot .image-credit {
     overflow-wrap: anywhere;
