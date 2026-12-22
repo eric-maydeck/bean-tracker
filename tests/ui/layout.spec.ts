@@ -3740,7 +3740,7 @@ export const STATES: State[] = [
     act: async (page: Page) => {
       await expect(page.getByAltText('QR code to import this coffee into Bean Conqueror')).toBeVisible();
       await expect(page.getByRole('dialog', { name: 'Import into BQ' })).toBeVisible();
-      const dlg = await page.getByRole('dialog').evaluate((el: HTMLElement) => { const c = getComputedStyle(el); return { outline: c.outlineStyle, border: c.borderTopColor, plain: getComputedStyle(document.body).getPropertyValue('--color-border') }; });
+      const dlg = await page.getByRole('dialog').evaluate((el: HTMLElement) => { const c = getComputedStyle(el); return { outline: c.outlineStyle, border: c.borderTopColor }; });
       expect(dlg.outline, 'no browser outline').toBe('none');
       expect(dlg.border, 'accent-tinted border').not.toBe('rgba(0, 0, 0, 0)');
       await expect(page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true })).toHaveCount(1); // only the ✕
