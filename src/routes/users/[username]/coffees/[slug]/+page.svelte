@@ -559,8 +559,7 @@
         </div>
         <TileMeter segments={BAG_SEGMENTS} marker={bagPct ?? 0} disabled={bagPct == null} label="{data.coffee.grams_left != null ? formatGrams(data.coffee.grams_left) : 'Unknown'} left of {data.coffee.amount_g != null ? formatGrams(data.coffee.amount_g) : 'an unknown amount'}" />
         <div class="tile-detail bag-detail" use:labelTip={`${bagLeft}${data.subscription ? ` · Subscription: ${data.subscription}` : ''}`}>
-          <span class="bag-left">{bagLeft}</span>
-          {#if data.subscription}<span class="sub-line"><Icon name="arrows-clockwise" /><a class="sub-link" href="{home}/subscriptions" aria-label="Subscription: {data.subscription}">{data.subscription}</a></span>{/if}
+          <span class="bag-left">{bagLeft}</span>{#if data.subscription} · <Icon name="arrows-clockwise" /> <a class="sub-link" href="{home}/subscriptions" aria-label="Subscription: {data.subscription}">{data.subscription}</a>{/if}
         </div>
       </div>
       <div class="tile" data-tile="freshness">
@@ -598,16 +597,17 @@
               <span class="tile-big">{bb.rating}</span>
               <span class="tile-side"><span class="ell">{formatDate(bb.date)}</span></span>
             </div>
-            <div class="tile-detail">{gearLine([bb.grinder, bb.setting].filter(Boolean).join(' '), bb.dripper) || '—'}</div>
+            <div class="tile-detail">{gearLine(bb.setting, bb.grinder, bb.dripper) || '—'}</div>
           </div>
         {/if}
       {:else if variant === 'b' && showFavorites}
         <div class="tile" data-tile="favorites" use:labelTip={favoritesTip}>
           <span class="stat-label tile-head">Favorites</span>
-          <div class="fav-lines">
-            {#if topGrind}<span><i>Grind:</i> {gearLine(topGrind.best?.setting ?? `${topGrind.brews} ${topGrind.brews === 1 ? 'brew' : 'brews'}`, topGrind.grinder)}</span>{/if}
-            {#if data.bestBrew}<span><i>Best:</i> {gearLine(String(data.bestBrew.rating), formatDate(data.bestBrew.date))}</span>{/if}
+          <div class="tile-main">
+            <span class="tile-big">{topGrind?.best?.setting ?? data.bestBrew?.rating ?? '—'}</span>
+            <span class="tile-side">{#if topGrind}<span class="ell">Favorite grind</span>{/if}</span>
           </div>
+          <div class="tile-detail">{gearLine(topGrind?.grinder, data.bestBrew && `Best ${data.bestBrew.rating} (${formatDate(data.bestBrew.date)})`)}</div>
         </div>
       {/if}
     </div>
@@ -1056,7 +1056,7 @@
      detail slot of exactly 2 lines that starts at its top, clamps with "…" and has its full text in a tooltip. Every tile keeps the
      same slots, so values, bars and details line up across a row. Tiles never set the page width (the toolbar does). How many fit a
      row follows the width of this box, not the screen: 4 (or 3) across while a tile stays about 190px wide, then 2 per row, also on
-     phones. Variant A (default): At a glance is tall, beside a 2 by 2 of the others. */
+     phones. Variant A (default): At a glance, Bag and Freshness on row 1; Favorite grind and Best brew split row 2. */
   .tiles-box {
     container-type: inline-size;
   }
@@ -1068,11 +1068,16 @@
   .tiles.three {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+  /* Variant A: row 1 is At a glance, Bag and Freshness; row 2 is Favorite grind and Best brew, splitting the width equally. */
   .tiles.tall {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
   }
-  .tiles.tall .tile-glance {
-    grid-row: span 2;
+  .tiles.tall > .tile {
+    grid-column: span 2;
+  }
+  .tiles.tall > [data-tile='grind'],
+  .tiles.tall > [data-tile='best'] {
+    grid-column: span 3;
   }
   .tile {
     display: flex;
@@ -1141,49 +1146,10 @@
     overflow-wrap: anywhere;
   }
   /* Bag: grams left on line 1, the subscription (a link, one line, "…" when long) on line 2 with the room of the whole tile. */
-  .bag-detail {
-    display: flex;
-    flex-direction: column;
-  }
-  .bag-detail > * {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .sub-line {
-    display: flex;
-    align-items: center;
-    gap: 0.3em;
-  }
-  .sub-line :global(.icon) {
-    flex: none;
+  .bag-detail :global(.icon) {
     width: 1em;
     height: 1em;
-  }
-  .sub-link {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  /* Variant B's Favorites: two short lines, the rest in the tip. */
-  .fav-lines {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    justify-content: center;
-    gap: var(--space-2);
-    min-width: 0;
-    font-size: 0.9rem;
-  }
-  .fav-lines > span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .fav-lines i {
-    font-style: normal;
-    color: var(--color-text-muted);
+    vertical-align: -0.12em;
   }
   /* At a glance: an icon, a label over its value, per line; the lines are centered in the tile. */
   .glance {
@@ -1243,8 +1209,12 @@
     .tiles.tall {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
+    .tiles.tall > .tile,
+    .tiles.tall > [data-tile='grind'],
+    .tiles.tall > [data-tile='best'] {
+      grid-column: auto;
+    }
     .tiles.tall .tile-glance {
-      grid-row: auto;
       grid-column: 1 / -1;
     }
   }

@@ -504,7 +504,7 @@ async function expectTileSlack(page: Page) {
       const hero = t.querySelector('.tile-main'), detail = t.querySelector('.tile-detail'), meter = t.querySelector('.meter');
       const slot = (e: Element | null) => (e ? Math.round(e.getBoundingClientRect().top - r.top) : null);
       return {
-        tile: t.dataset.tile!, y: Math.round(r.top), w: r.width, h: r.height, tall: t.classList.contains('tile-glance') && t.parentElement!.classList.contains('tall') && innerWidth > 640,
+        tile: t.dataset.tile!, y: Math.round(r.top), w: r.width, h: r.height, tall: false,
         slack: Math.round(inner - kids.reduce((n, k) => n + k.getBoundingClientRect().height, 0) - fixed),
         head: Math.round(kids[0].getBoundingClientRect().height), hero: slot(hero), meter: slot(meter), detail: slot(detail),
         detailH: detail ? detail.getBoundingClientRect().height / parseFloat(getComputedStyle(detail).lineHeight) : null,
@@ -1987,13 +1987,13 @@ export const STATES: State[] = [
         const bottom = async (q: string) => { const b = (await page.locator(q).boundingBox())!; return b.y + b.height; };
         expect(Math.abs((await bottom('[data-tile="bag"] .tile-detail')) - (await bottom('[data-tile="freshness"] .tile-detail'))), 'detail slots share a baseline').toBeLessThanOrEqual(1);
         await expectTileSlack(page);
-        // A very long plan name stays one line with an ellipsis, the tiles keep their equal widths, and it is still a link.
+        // A very long plan name flows after "left of" and clamps at the slot's 2 lines, the tiles keep their equal widths, and it is still a link.
         const widths = () => page.locator('.tiles > .tile').evaluateAll((ts) => ts.map((t) => Math.round(t.getBoundingClientRect().width)));
         const before = await widths();
         const link = page.locator('[data-tile="bag"] .sub-link');
         await link.evaluate((e) => { e.textContent = 'An extraordinarily long subscription plan name that goes on and on'; });
         expect(await widths(), 'tile widths do not follow the name').toEqual(before);
-        expect(await link.evaluate((e) => [e.scrollWidth > e.clientWidth, getComputedStyle(e).textOverflow, e.getBoundingClientRect().height < 1.5 * parseFloat(getComputedStyle(e).lineHeight)]), 'ellipsis on one line').toEqual([true, 'ellipsis', true]);
+        expect(await page.locator('[data-tile="bag"] .tile-detail').evaluate((e) => e.clientHeight / parseFloat(getComputedStyle(e).lineHeight) < 2.2), 'clamped to 2 lines').toBe(true);
         await expect(link).toHaveAttribute('href', /\/subscriptions$/);
       }
       await page.getByRole('button', { name: 'Edit', exact: true }).click();
@@ -2489,7 +2489,7 @@ export const STATES: State[] = [
       }).map((e) => e.textContent));
       expect(broken, 'At a glance values never break mid-word').toEqual([]);
       const cols = await page.locator('.tiles > .tile').evaluateAll((els) => new Set(els.map((e) => Math.round(e.getBoundingClientRect().left))).size);
-      expect(cols, 'tiles: At a glance tall beside a 2 by 2 on a wide page, 2 per row on a phone').toBe(page.viewportSize()!.width <= 640 ? 2 : 3);
+      expect(cols, 'tiles: row 1 of 3 and row 2 of 2 (4 distinct lefts) on a wide page, 2 per row on a phone').toBe(page.viewportSize()!.width <= 640 ? 2 : 4);
       // Banner text inside the banner; the whole photo shown (contain), never cropped.
       if (page.viewportSize()!.width >= 1280) {
         const [tb, top] = [await bx('.page-actions'), await bx('.detail-top')];
