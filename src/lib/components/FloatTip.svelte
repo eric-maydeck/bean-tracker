@@ -28,7 +28,7 @@
   // while it moves (a chart mark's tip).
   // `follow` without `at`: a chart's tip starts at the pointer that opened it (a tap: the tap's point); a key-opened one stays anchored.
   // `tip`: the content as a Tip, in place of children (labelTip.ts mounts it with no snippet).
-  let { anchor, children, tip, onclose, reveal = false, placeKey, beside = false, at: start = null, follow = false }: { anchor: Element; at?: { x: number; y: number } | null; follow?: boolean; placeKey?: unknown; beside?: boolean; children?: Snippet; tip?: Tip; onclose?: () => void; reveal?: boolean } = $props();
+  let { id, anchor, children, tip, onclose, reveal = false, placeKey, beside = false, at: start = null, follow = false }: { id?: string; anchor: Element; at?: { x: number; y: number } | null; follow?: boolean; placeKey?: unknown; beside?: boolean; children?: Snippet; tip?: Tip; onclose?: () => void; reveal?: boolean } = $props();
 
   let el: HTMLDivElement | undefined = $state();
   let at = $state(start ?? (follow ? pointer : null));
@@ -89,4 +89,4 @@
   });
 </script>
 
-<div bind:this={el} class="cell-tip float-tip wide" class:wide-tip={tip?.wide} popover="manual" role="tooltip" style:visibility={away || dismissed ? 'hidden' : undefined}>{#if tip}<TipBody {tip} />{:else}{@render children?.()}{/if}</div>
+<div {id} bind:this={el} class="cell-tip float-tip wide" class:wide-tip={tip?.wide} popover="manual" role="tooltip" style:visibility={away || dismissed ? 'hidden' : undefined}>{#if tip}<TipBody {tip} />{:else}{@render children?.()}{/if}</div>

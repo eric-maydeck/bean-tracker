@@ -399,3 +399,23 @@ describe('groups', () => {
     expect(byGroup([], () => 1)).toEqual([]);
   });
 });
+
+describe('loadFacts coffeeId filter', () => {
+  it('reads only that coffee\'s brews and its bag; unset reads the account', () => {
+    const db = createDb(':memory:');
+    setBrewingZone('America/Denver');
+    const a = createCoffee(db, { roaster: 'A', coffee_name: 'One', origin: 'Kenya', roast_level: 'Light', processing: 'Washed', amount_g: 200, cost: 18, roast_date: '2026-01-01', frozen_start_date: null, frozen_end_date: null, rest_days_low: 5, rest_days_high: 10, image_url: null } as never);
+    const b = createCoffee(db, { roaster: 'B', coffee_name: 'Two', origin: 'Peru', roast_level: 'Light', processing: 'Washed', amount_g: 200, cost: 18, roast_date: '2026-01-01', frozen_start_date: null, frozen_end_date: null, rest_days_low: 5, rest_days_high: 10, image_url: null } as never);
+    const now = '2026-10-09T00:00:00.000Z';
+    db.prepare(`INSERT INTO beanconqueror_beans (id, name, imported_at, coffee_id) VALUES ('x1', 'C', ?, ?), ('x2', 'C', ?, ?)`).run(now, a.id, now, b.id);
+    for (const [at, bean] of [['2026-07-01T08:00:01.000Z', 'x1'], ['2026-07-02T08:00:01.000Z', 'x2'], ['2026-07-03T08:00:01.000Z', 'x1']])
+      db.prepare(`INSERT INTO beanconqueror_brews (bc_created_at, bean_id, ground_coffee_g, rating, imported_at) VALUES (?, ?, 15, 8, ?)`).run(at, bean, now);
+    const one = loadFacts(db, false, a.id);
+    expect(one.brews.map((x) => x.coffeeId)).toEqual([a.id, a.id]);
+    expect(one.bags.map((x) => x.id)).toEqual([a.id]);
+    expect(one.brews.map((x) => x.brewIndex)).toEqual([1, 2]);
+    const all = loadFacts(db);
+    expect(all.brews).toHaveLength(3);
+    expect(all.bags).toHaveLength(2);
+  });
+});

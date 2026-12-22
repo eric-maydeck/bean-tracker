@@ -3,6 +3,8 @@
   import { enhance } from '$app/forms';
   import { onMount, tick, untrack } from 'svelte';
   import Icon from '#lib/components/Icon.svelte';
+  import CoffeeSearch from '#lib/components/CoffeeSearch.svelte';
+  import { searchHome } from '#lib/coffeeSearchClient.ts';
   import { accountPagesFor, MAIN_ROWS, PHONE_BAR, rowsFor, isCurrent, panelFor, pendingStatsTab, statsGroups, statsTabOf, statsViewHref, icon } from '#lib/nav.ts';
   import { TAB_LABEL, statsTabHref, type Tab } from '#lib/insightsUrl.ts';
   import { R, at, inAccount, linkable } from '#lib/paths.ts';
@@ -22,12 +24,27 @@
 
   const home = $derived(page.data.home);
   const rows = $derived(rowsFor(page.data.visible));
+  const sHome = $derived(searchHome({ home, visible: page.data.visible, accountHome: page.data.accountHome, signedIn: page.data.signedIn }, page.data.visible !== undefined));
+  // The folded rail's search: its icon opens a small panel beside the rail (a popover of its own, not part of the sliding track).
+  let railOpen = $state(false);
+  let railPos = $state({ left: 0, top: 0 });
+  let drawerTyping = $state(false); // results replace the drawer's menu list while text is present
+  function openRail(e: MouseEvent & { currentTarget: HTMLElement }) {
+    const r = e.currentTarget.getBoundingClientRect();
+    railPos = { left: r.right + 12, top: r.top };
+    railOpen = !railOpen;
+  }
+  function railOutside(e: PointerEvent) {
+    if (railOpen && !(e.target as Element).closest('.rail-pop, .nav-rail-search')) railOpen = false;
+  }
   // The path below the account (/users/<name>/stats -> /stats); a derived dedupes: query-only changes don't re-run the effect below.
   const pathname = $derived(inAccount(page.url.pathname));
   const onStats = $derived(pathname === R.stats);
   // The second panel slides in over the main one; `sub` is which list it holds (kept while it slides away).
   let drilled = $state(panelFor(inAccount(page.url.pathname)) !== 'main');
   let sub = $state<'stats' | 'help' | 'account'>((['help', 'account'] as const).find((k) => k === panelFor(inAccount(page.url.pathname))) ?? 'stats');
+  $effect(() => { void pathname; untrack(() => (railOpen = false)); });
+  $effect(() => { if (!collapsed) railOpen = false; });
   $effect(() => { const p = panelFor(pathname); drilled = p !== 'main'; if (p !== 'main') sub = p; });
 
   const shownTab = $derived(pendingStatsTab(navigating.to?.url) ?? (onStats ? statsTabOf(page.url) : null));
@@ -139,7 +156,20 @@
     {/if}
   </div>
 
-  <div class="clip">
+  {#if sHome}
+    {#key sHome}
+      {#if drawer}
+        <div class="nav-search" class:grow={drawerTyping}><CoffeeSearch home={sHome} placement="drawer" bind:typing={drawerTyping} /></div>
+      {:else}
+        <div class="nav-search"><CoffeeSearch home={sHome} placement="nav" /></div>
+        <button class="nav-row nav-rail-search" type="button" data-tip="Search coffees" aria-label="Search coffees" aria-expanded={railOpen} onclick={openRail}>
+          <Icon name="magnifying-glass" />
+        </button>
+      {/if}
+    {/key}
+  {/if}
+
+  <div class="clip" class:gone={drawer && drawerTyping}>
     <div class="track" class:drilled class:anim={ready}>
       <div class="nav-panel panel-main" data-panel="main" role="group" aria-label="Main menu">
         {#each rows as row (row.href)}
@@ -226,6 +256,13 @@
   {@render inner(false)}
 </nav>
 
+<svelte:window onpointerdown={railOutside} />
+{#if railOpen && sHome}
+  <div class="rail-pop" style:left="{railPos.left}px" style:top="{railPos.top}px">
+    <CoffeeSearch home={sHome} placement="rail" autofocus onescape={() => (railOpen = false)} />
+  </div>
+{/if}
+
 <nav class="phone-bar" aria-label="Primary">
   {#each PHONE_BAR.filter((h) => rows.some((r) => r.href === h)) as href (href)}
     {@const row = MAIN_ROWS.find((r) => r.href === href)!}
@@ -261,12 +298,12 @@
      Keep in sync: the two blocks below set the same properties (CSS can't share one block between an attribute and a media query). */
   .site-sidebar[data-collapsed] {
     --nav-w: 64px; --lbl-w: 0px; --lbl-flex: 0 0 0; --row-gap: 0px; --row-jc: center; --row-pad: 0px; --hide: none;
-    --drill-x: 0%; --main-vis: visible; --stats-vis: hidden; --clip: visible; --panel-oy: visible; --tip: block; --caret-l: none; --caret-r: inline-flex;
+    --drill-x: 0%; --main-vis: visible; --stats-vis: hidden; --clip: visible; --panel-oy: visible; --tip: block; --caret-l: none; --caret-r: inline-flex; --rail-search: flex;
   }
   @media (min-width: 641px) and (max-width: 1100px) {
     .site-sidebar:not([data-expanded]) {
       --nav-w: 64px; --lbl-w: 0px; --lbl-flex: 0 0 0; --row-gap: 0px; --row-jc: center; --row-pad: 0px; --hide: none;
-      --drill-x: 0%; --main-vis: visible; --stats-vis: hidden; --clip: visible; --panel-oy: visible; --tip: block; --caret-l: none; --caret-r: inline-flex;
+      --drill-x: 0%; --main-vis: visible; --stats-vis: hidden; --clip: visible; --panel-oy: visible; --tip: block; --caret-l: none; --caret-r: inline-flex; --rail-search: flex;
     }
   }
 
@@ -296,6 +333,14 @@
   .icon-btn:focus-visible, .nav-row:focus-visible { outline: none; box-shadow: var(--ring); }
 
   /* clip, not hidden: focus() must never scroll the sliding track. */
+  .nav-search { display: var(--hide); padding: 4px 8px 8px; }
+  .nav-search > :global(.coffee-search) { flex: 1; }
+  .nav-search.grow { flex: 1; min-height: 0; overflow-y: auto; display: block; }
+  .rail-pop {
+    position: fixed; z-index: 60; width: min(380px, calc(100vw - 24px)); box-sizing: border-box; padding: 8px;
+    border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-surface); box-shadow: var(--shadow-hover);
+  }
+  .clip.gone { display: none; }
   .clip { flex: 1; min-height: 0; overflow: var(--clip, clip); position: relative; }
   /* Absolute so the panels get a definite height and scroll on their own above the footer. */
   .track { display: flex; position: absolute; top: 0; bottom: 0; left: 0; width: 200%; pointer-events: none; } /* collapsed, the clip is off and the 200% track overhangs the page: only the panels take clicks */
@@ -314,6 +359,7 @@
     min-height: var(--row-h); padding: 0 var(--row-pad); border: 0; border-radius: var(--r); background: none;
     color: var(--color-text-muted); font: inherit; font-weight: 500; text-decoration: none; text-align: left; cursor: pointer;
   }
+  .nav-row.nav-rail-search { display: var(--rail-search, none); margin: 4px 8px 0; width: calc(100% - 16px); }
   .lbl { flex: var(--lbl-flex); width: var(--lbl-w); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .chev { display: var(--hide); opacity: 0.6; }
   .chev :global(.icon) { width: 16px; height: 16px; }

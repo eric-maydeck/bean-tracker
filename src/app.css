@@ -1460,127 +1460,32 @@ table.data-table.coffees-list td.row-form-cell {
   }
 }
 
-/* Coffee detail page: Back/Import/Clone/Edit/Share as a flex-wrap row
-   spaced by gap (button margins zeroed), and its stacked blocks (this row,
-   the BQ share panel, the article) all var(--space-4)
-   apart. Desktop puts Back on the left and pushes the rest right, Share
-   last (its DOM position, so tab order matches). */
-.detail-actions {
-  container-type: inline-size;
+/* The page's top row: Back, the coffee search (~340px on desktop, the rest of the line on a phone), Share at the far right. */
+.detail-top {
   display: flex;
-  flex-wrap: wrap;
+  align-items: stretch;
   gap: var(--space-2);
   margin-bottom: var(--space-4);
 }
-
-.detail-actions .button {
+.detail-top .button {
   margin: 0;
+  flex: none;
 }
-
-/* Above phone width the row is Back, the status buttons, then the right-hand buttons as one group that takes the rest of
-   the line. Where they don't all fit (641-1001px) the group wraps inside itself, right-aligned, so Back and the status
-   buttons keep the top left and the others the top right. Phones dissolve the group (display: contents) into the grid below. */
-@media (min-width: 641px) {
-  .detail-actions {
-    flex-wrap: nowrap;
-    align-items: flex-start;
-  }
-  .detail-actions > :not(.detail-right) {
-    flex: none;
-  }
-  .detail-actions > .detail-right {
-    flex: 1 1 0;
-    min-width: 0;
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: var(--space-2);
-  }
-}
-@media (max-width: 640px) {
-  .detail-actions > .detail-right {
-    display: contents;
-  }
-}
-
-.detail-actions ~ .chart-panel {
-  margin-bottom: var(--space-4);
-}
-
-/* The status icons (admin): four equal-width buttons after Back, on the left; the rest of the row stays right-aligned.
-   Icon-sized (44px, a 4px gap) so the whole row still fits one line at phone landscape (1003px: 971px of row vs 969px needed);
-   from a 1093px row, where it fits with Clone-width buttons, 4.5rem. The row's own width decides (a container query), not the
-   window's: the sidebar takes 64 or 248px of it. */
-.detail-status .action-stack {
-  display: grid;
-  grid-template-columns: repeat(4, 44px);
-  gap: 0.25rem;
-}
-@container (min-width: 1093px) {
-  .detail-status .action-stack {
-    grid-template-columns: repeat(4, 4.5rem);
-    gap: var(--space-2);
-  }
-}
-.detail-status .action-row {
-  display: contents;
-}
-.detail-status .button.button-icon {
+.detail-top .coffee-search-slot {
+  display: flex;
+  flex: 0 1 340px;
   min-width: 0;
-  min-height: 44px;
-  margin: 0;
+  margin-right: auto;
 }
-
 @media (max-width: 640px) {
-  /* Labels stay on one line and the row wraps instead when they don't fit
-     side by side. */
-  .detail-actions .button {
-    flex: 1 1 auto;
-    white-space: nowrap;
-  }
-  .detail-actions .button {
-    text-align: center;
-  }
-  /* Phone keeps Share second (Back, Share, Import, Clone, Edit); it's last
-     in the DOM for the desktop order. */
-  .detail-actions > :first-child {
-    order: -2;
-  }
-  .detail-actions .share-button {
-    order: -1;
-  }
-  /* The status buttons: their own full-width row of four equal buttons, last (under Brew now / Add / Clone / Edit). */
-  .detail-actions > .detail-status {
-    order: 1;
-    flex: 1 1 100%;
-  }
-  .detail-status .action-stack {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: var(--space-2);
-  }
-}
-
-/* Phones: Back | Share / Import on its own line / + Add Coffee | Clone | Edit,
-   flex-wrap so each line's buttons share it. Signed out (no Clone/Edit), a
-   grid from 420px so Back and Share split row 1 evenly and Import spans row 2. */
-@media (max-width: 640px) {
-  .detail-actions .detail-import {
-    flex-basis: 100%;
-  }
-}
-@media (min-width: 420px) and (max-width: 640px) {
-  .detail-actions:not(:has(.detail-clone)) {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(max-content, 1fr));
-  }
-  .detail-actions:not(:has(.detail-clone)) .detail-import {
-    grid-column: 1 / -1;
-  }
-}
-@media (max-width: 419px) {
-  /* Signed out: Back and Share equal while their labels fit. */
-  .detail-actions:not(:has(.detail-clone)) :is(.detail-back, .share-button) {
+  .detail-top .coffee-search-slot {
     flex: 1 1 0;
+  }
+  .detail-top .button {
+    min-height: 44px;
+  }
+  .detail-top .button-icon {
+    min-width: 44px;
   }
 }
 
@@ -1608,25 +1513,6 @@ table.data-table.coffees-list td.row-form-cell {
 
 .detail-media {
   min-width: 0;
-}
-
-/* Under the image, left edge aligned with it; a long host wraps rather than widening the column. */
-.image-credit {
-  margin: var(--space-2) 0 0;
-  overflow-wrap: anywhere;
-}
-
-.detail-media-placeholder {
-  width: 100%;
-  aspect-ratio: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 3.5rem;
-  border-radius: var(--radius);
-  border: 1px solid var(--color-border);
-  background: var(--color-surface);
-  box-shadow: var(--shadow);
 }
 
 .detail-header {
@@ -2270,58 +2156,6 @@ html {
 .chart-panel > h2,
 .chart-panel > h3 {
   margin-bottom: var(--space-3);
-}
-
-/* QR code | hint text | "Open in Bean Conqueror" button, in a row on wide
-   screens. flex-wrap (not a fixed row) so a narrow phone stacks them
-   instead of squeezing three items into too little width. The hint's own
-   max-width keeps it from stretching to fill all the row's leftover
-   space when the button/image are much narrower than the panel. */
-.share-panel {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-  flex-wrap: wrap;
-}
-
-/* Width comes inline: 280px or 3 CSS px per square, whichever is larger, never wider than the
-   panel. Pixelated so scaling keeps square edges sharp for the scanner. */
-.share-qr {
-  aspect-ratio: 1;
-  height: auto;
-  max-width: 100%;
-  image-rendering: pixelated;
-}
-
-/* A nested row, not just two more flex children of .share-panel: centering
-   the hint and button against the tall QR image would vertically
-   center the hint's own 2-line box, putting its FIRST line above the
-   button's text rather than level with it. Isolating this pair into their
-   own row lets align-items apply only between them. */
-.share-panel-text-and-button {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-4);
-  flex-wrap: wrap;
-}
-
-/* .button's own default margin (space-1 top/bottom, for when a button
-   wraps inline in running text) was the actual cause of the button
-   sitting 4px lower than the hint's first line, even under flex-start —
-   measured directly (191px vs 193px box tops), not assumed. The flex
-   gap above already provides spacing, so this margin is pure noise here. */
-.share-panel-text-and-button .button {
-  margin: 0;
-}
-
-.share-panel-hint {
-  max-width: 220px;
-  margin: 0;
-  /* Matches .button's own padding-top so the hint's first line and the
-     button's text — both flex-start-aligned above — land on the same
-     line, rather than the hint sitting flush with the row top while the
-     button's text sits inset by its own padding. */
-  padding-top: var(--space-2);
 }
 
 .chart-panel-row {

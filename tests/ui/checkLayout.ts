@@ -134,7 +134,8 @@ export async function checkLayout(page: Page): Promise<void> {
 
     // 7. (ui-rules 14) Every option in a custom picker sits under a visible
     // group header: role="group" labeled by a shown element.
-    for (const el of all('[role="option"]')) {
+    // Exempt: the coffee search's results (`.coffee-search`), one flat list of matches with no groups to head.
+    for (const el of all('[role="option"]:not(.coffee-search *)')) {
       const header = document.getElementById(el.closest('[role="group"]')?.getAttribute('aria-labelledby') ?? '');
       if (!header || !shown(header)) out.push(`option without a group header: ${describe(el)}`);
     }

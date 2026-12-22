@@ -5,6 +5,8 @@ import { generateBaseSlug, isAutoSlug, uniqueSlug } from './slug.ts';
 import { getRoasterImage } from './roasterImages.ts';
 import { hostMatchesRoaster } from '../imageSuggest.ts';
 import { localToday } from './localToday.ts';
+import { coffeeImage } from '../coffeeImage.ts';
+import type { SearchRow } from '../coffeeSearch.ts';
 import { formatOriginField } from '../originFormat.ts';
 import { formatLocked } from './standards.ts';
 import { currentAccountId, imgBase, isOwner } from './db.ts';
@@ -45,7 +47,7 @@ const ORDER_BY_NAME = `ORDER BY c.roaster COLLATE NOCASE, c.coffee_name COLLATE 
 // image_copy: that same image's local copy (image_copies), else NULL; a coffee's
 // own image never borrows the roaster's copy.
 // The image prefix is inlined: usernames match [a-z0-9_-] (never a quote), so it is not injectable.
-const listSelect = () => `SELECT c.*, ri.image_url AS roaster_image_url, f.fill AS image_fill,
+const listSelect = () => `SELECT c.*, ri.image_url AS roaster_image_url, f.fill AS image_fill, f.banner AS image_banner,
   CASE WHEN NULLIF(c.image_url, '') IS NOT NULL
     THEN (SELECT '${imgBase()}/coffees/' || ic.file FROM image_copies ic WHERE ic.url = c.image_url AND ic.kind = 'coffees')
     ELSE (SELECT '${imgBase()}/roasters/' || ic.file FROM image_copies ic WHERE ic.url = ri.image_url AND ic.kind = 'roasters')
@@ -57,6 +59,20 @@ const listSelect = () => `SELECT c.*, ri.image_url AS roaster_image_url, f.fill 
   ))) END AS grams_left
   FROM coffees c LEFT JOIN roaster_images ri ON ri.roaster = c.roaster
   LEFT JOIN image_fills f ON f.url = COALESCE(NULLIF(c.image_url, ''), ri.image_url)`;
+
+// Every coffee, trimmed to what the search needs (no cost or dates).
+export function getSearchRows(db: DatabaseSync): SearchRow[] {
+  const rows = db.prepare(`${listSelect()} ${ORDER_BY_NAME}`).all() as unknown as CoffeeRow[];
+  return rows.map((c) => {
+    const img = coffeeImage(c, '');
+    return {
+      slug: c.slug, status: c.status, roaster: c.roaster, coffee_name: c.coffee_name, origin: c.origin,
+      region: c.region, producer: c.producer, farm: c.farm, variety: c.variety, processing: c.processing,
+      roast_level: c.roast_level, tasting_notes: c.tasting_notes, decaf: c.decaf,
+      image: img && { src: img.src, fill: img.fill }
+    };
+  });
+}
 
 export function getBacklogCoffees(db: DatabaseSync): CoffeeRow[] {
   return db.prepare(`${listSelect()} WHERE c.status = 'backlog' ${ORDER_BY_NAME}`).all() as unknown as CoffeeRow[];

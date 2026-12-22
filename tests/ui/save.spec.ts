@@ -67,10 +67,27 @@ test('cards: Save in the edit overlay writes A; Cancel on B writes nothing', { t
   await expect.poll(read(`SELECT processing FROM coffees WHERE coffee_name = ?`, B)).not.toEqual({ processing: 'Natural' });
 });
 
+test('coffee page: Unlink asks first; Cancel keeps the link, OK removes it', { tag: '@coffees' }, async ({ page }) => {
+  const q = `SELECT c.slug, b.id FROM beanconqueror_beans b JOIN coffees c ON c.id = b.coffee_id LIMIT 1`;
+  const { slug, id } = read(q)() as { slug: string; id: string };
+  await gotoReady(page, u(`/coffees/${slug}`));
+  const unlink = page.getByRole('button', { name: 'Unlink', exact: true });
+  page.once('dialog', (d) => d.dismiss());
+  await unlink.click();
+  await expect(unlink).toBeVisible();
+  expect(read(`SELECT coffee_id FROM beanconqueror_beans WHERE id = ?`, id)()).not.toEqual({ coffee_id: null });
+  page.once('dialog', (d) => d.accept());
+  await unlink.click();
+  await expect.poll(read(`SELECT coffee_id FROM beanconqueror_beans WHERE id = ?`, id)).toEqual({ coffee_id: null });
+  await expect(page.getByText('Unlinked BQ bean')).toBeVisible();
+  await page.getByRole('button', { name: 'Undo' }).click(); // relinks, so the DB ends as it began
+  await expect.poll(read(`SELECT coffee_id FROM beanconqueror_beans WHERE id = ?`, id)).not.toEqual({ coffee_id: null });
+});
+
 test('coffee page: a status icon applies at once, stays on the page, and Undo restores it', { tag: '@coffees' }, async ({ page }) => {
   const { slug, status } = read(`SELECT slug, status FROM coffees WHERE coffee_name = ?`, A)() as { slug: string; status: string };
   await gotoReady(page, u(`/coffees/${slug}`));
-  const icons = page.locator('.detail-status .button-icon');
+  const icons = page.locator('.detail-status button'); // Open, Freeze, Archive (labeled) and Delete
   // Slots never move: same four boxes before and after, whatever the action did (a toggle swaps in place, a disabled one stays).
   const boxes = () => icons.evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }));
   const before = await boxes();
@@ -224,12 +241,12 @@ test.describe('coffee added popup', { tag: '@coffees' }, () => {
     await expect(toast).toHaveCount(0);
   });
 
-  test('+ Add Coffee on a coffee page stays there; Open goes to the new coffee', async ({ page }) => {
+  test('Add coffee on a coffee page stays there; Open goes to the new coffee', async ({ page }) => {
     const { slug: here } = read(`SELECT slug FROM coffees WHERE coffee_name = ?`, A)() as { slug: string };
     await page.clock.install();
     await gotoReady(page, u(`/coffees/${here}`));
-    await page.getByRole('button', { name: '+ Add Coffee' }).click();
-    await expect(page.getByRole('heading', { name: 'Add Coffee' })).toBeVisible();
+    await page.getByRole('button', { name: 'Add coffee', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Add coffee' })).toBeVisible();
     const toast = await add(page);
     await expect(page.locator('.modal')).toHaveCount(0);
     await expect(page).toHaveURL(new RegExp(u(`/coffees/${here}$`)));
@@ -329,60 +346,27 @@ test.describe('favorite grind: other bag', () => {
     db.prepare(`DELETE FROM coffees WHERE slug = ?`).run(TWIN);
     db.close();
   });
-  const anchor = (page: Page) => page.locator('[data-testid="favorite-grind"] .fg-other');
-  const label = /^Higher-rated bag$/;
+  const tile = (page: Page) => page.locator('[data-tile="grind"]');
 
-  {
-    test(`tap-tip-favorite-grind: a tap opens and pins it, a tap elsewhere closes it, See coffee goes to the bag`, async ({ page }) => {
-      await gotoReady(page, ELDORADO);
-      const a = anchor(page), tip = page.locator('.cell-tip:popover-open');
-      await expect(a).toHaveText(label);
-      expect(await a.evaluate((e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getClientRects().length; }), 'one line of text').toBe(1);
-      await checkLayout(page);
-      await a.tap();
-      await expect(tip).toBeVisible();
-      await expectTipInView(page, tip);
-      await expect(tip.locator('.tip-title')).toHaveText('Another bag of the same coffee');
-      await expect(tip.locator('dt')).toHaveText(['Grind setting', 'Rating', 'Roasted', 'Dripper', 'Brewed']);
-      await expect(tip.locator('dd')).toHaveText(['4.2', '9.8', '2026-08-01', 'V60', '2026-08-10']);
-      await expect(a.locator('xpath=ancestor::*[contains(@class, "data")]'), 'inline in the data line').toHaveCount(1);
-      expect(await page.locator('[data-testid="favorite-grind"] li .seg').last().evaluate((e) => e.querySelector('.fg-other') !== null), 'the last segment').toBe(true);
-      await page.waitForTimeout(700);
-      await expect(tip, 'still open a moment after the tap').toBeVisible();
-      await page.locator('.timing h2').tap();
-      await expect(tip, 'a tap elsewhere closes it').toBeHidden();
-      await a.tap();
-      await tip.getByRole('link', { name: 'See coffee' }).tap();
-      await expect(page).toHaveURL(new RegExp(u(`/coffees/${TWIN}$`)));
-    });
-  }
-
-  test.describe('mouse', () => {
-    test.use({ viewport: { width: 1280, height: 800 }, hasTouch: false });
-    test('hover opens, the mouse can cross onto the tip, a click pins it, Escape or a click elsewhere closes it', async ({ page }) => {
-      await gotoReady(page, ELDORADO);
-      const a = anchor(page), tip = page.locator('.cell-tip:popover-open');
-      await a.hover();
-      await expect(tip).toBeVisible();
-      await expectTipInView(page, tip);
-      const t = (await tip.boundingBox())!;
-      await page.mouse.move(t.x + t.width / 2, t.y + t.height / 2, { steps: 5 });
-      await page.waitForTimeout(300);
-      await expect(tip, 'stays open while over the tip').toBeVisible();
-      await page.mouse.move(1, 1);
-      await expect(tip, 'closes when the pointer leaves both').toBeHidden();
-      await a.click();
-      await page.mouse.move(1, 1);
-      await page.waitForTimeout(300);
-      await expect(tip, 'a click pins it').toBeVisible();
-      await page.keyboard.press('Escape');
-      await expect(tip).toBeHidden();
-      await a.focus();
-      await page.keyboard.press('Enter');
-      await expect(tip, 'Enter pins it').toBeVisible();
-      await page.mouse.click(1, 1);
-      await expect(tip, 'a click elsewhere closes it').toBeHidden();
-    });
+  test(`tap-tip-favorite-grind: See details opens and pins the tip, a tap elsewhere closes it, See coffee goes to the other bag`, async ({ page }) => {
+    await gotoReady(page, ELDORADO);
+    const tip = page.locator('.cell-tip:popover-open'), btn = tile(page).getByRole('button', { name: /^See details/ });
+    await checkLayout(page);
+    await btn.click();
+    await expect(tip).toBeVisible();
+    await expectTipInView(page, tip);
+    await expect(tip).toContainText('Higher-rated bag on ZP6 Special');
+    await expect(tip.locator('dd')).toContainText(['4.2', '9.8', '2026-08-01', 'V60', '2026-08-10']);
+    await page.waitForTimeout(700);
+    await expect(tip, 'still open a moment after the tap').toBeVisible();
+    await page.mouse.click(1, 1);
+    await expect(tip, 'a click elsewhere closes it').toBeHidden();
+    await btn.click();
+    await page.keyboard.press('Escape');
+    await expect(tip, 'Escape closes it').toBeHidden();
+    await btn.click();
+    await tip.getByRole('link', { name: 'See coffee' }).click();
+    await expect(page).toHaveURL(new RegExp(u(`/coffees/${TWIN}$`)));
   });
 });
 
@@ -766,6 +750,25 @@ test('hidden coffees: a visitor gets no links into Coffees, the owner keeps them
   }
 });
 
+test('coffee page: the Freshness tile grays its bar and hides the range without rest values', { tag: '@coffees' }, async ({ page }) => {
+  const q = new DatabaseSync(uiDbPath('main'), { timeout: 5000 });
+  const { slug, lo, hi } = q.prepare(`SELECT slug, rest_days_low AS lo, rest_days_high AS hi FROM coffees WHERE coffee_name = ?`).get(A) as { slug: string; lo: number | null; hi: number | null };
+  q.prepare(`UPDATE coffees SET rest_days_low = NULL, rest_days_high = NULL WHERE coffee_name = ?`).run(A);
+  q.close();
+  try {
+    await gotoReady(page, u(`/coffees/${slug}`));
+    const tile = page.locator('[data-tile="freshness"]');
+    await expect(tile).toBeVisible();
+    await expect(tile.locator('.meter.disabled')).toHaveCount(1);
+    await expect(tile.locator('.meter .marker')).toHaveCount(0);
+    await expect(tile).not.toContainText(/Ideal rest/);
+  } finally {
+    const d = new DatabaseSync(uiDbPath('main'), { timeout: 5000 });
+    d.prepare(`UPDATE coffees SET rest_days_low = ?, rest_days_high = ? WHERE coffee_name = ?`).run(lo, hi, A);
+    d.close();
+  }
+});
+
 test('hidden backlog costs: coffees, a coffee, pick and subscriptions show no cost, nothing breaks', async ({ page }) => {
   const db = new DatabaseSync(uiDbPath('main'), { timeout: 5000 });
   const put = db.prepare(`INSERT INTO app_meta (key, value) VALUES (?, '1') ON CONFLICT(key) DO UPDATE SET value = '1'`);
@@ -786,6 +789,7 @@ test('hidden backlog costs: coffees, a coffee, pick and subscriptions show no co
       const href = await page.locator('a[href*="/coffees/"]').first().getAttribute('href');
       await gotoReady(page, href!);
       await expect(body, `coffee page at ${v.name}`).not.toContainText(/Cost\/gram|\$\d/);
+      await expect(page.locator('[data-tile="bag"]'), 'the Bag tile keeps the amount, not the costs').not.toContainText('$');
       await checkLayout(page);
       await gotoReady(page, u('/pick'));
       await expect(body, `pick at ${v.name}`).not.toContainText(/Cost unknown|\$\d/);

@@ -4,8 +4,9 @@
 import { rmSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
 import { setBrewerType } from '../src/lib/server/brewGear.ts';
-import { getDb, setBrewingZone, withOwner } from '../src/lib/server/db.ts';
+import { getDb, setBrewingZone, withAccount, withOwner } from '../src/lib/server/db.ts';
 import { getSharedDb } from '../src/lib/server/sharedDb.ts';
+import { createAccount } from '../src/lib/server/accounts.ts';
 import { createCoffee, type NewCoffeeInput } from '../src/lib/server/coffees.ts';
 import { setUserKv } from '../src/lib/server/userKv.ts';
 import { DEFAULT_RULES } from '../src/lib/pick/rules.ts';
@@ -84,7 +85,7 @@ const WIDE = 'data:image/svg+xml,' + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="40"><rect width="160" height="40" fill="#f2c14e"/></svg>');
 const wide = coffee({ roaster: 'Flower Child', coffee_name: 'Rwanda Gitega Natural', roast_date: daysAgo(9), image_url: WIDE,
   image_source_url: 'https://www.shop.flowerchildcoffee.com/products/rwanda-gitega-natural' });
-getSharedDb().prepare(`INSERT INTO image_fills (url, fill) VALUES (?, ?)`).run(WIDE, '#f2c14e');
+getSharedDb().prepare(`INSERT INTO image_fills (url, fill, banner) VALUES (?, ?, '#3b2a1a')`).run(WIDE, '#f2c14e');
 // Open + linked, so "grams left" shows: "2kg (2kg left)", "999g (999g left)", "1.5kg (1.2kg left)".
 const GRAMS_NAMES = {
   big: 'Ethiopia Guji Hambela Natural Bulk Bag',
@@ -311,7 +312,7 @@ const priorYear = Number(daysAgo(0).slice(0, 4)) - 1;
 // with a 2-line name and no rated brew (one unrated brew on the unlinked decaf bean, so no coffee page's brew count moves).
 const GEAR_IMG = 'data:image/svg+xml,' + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="40"><rect width="160" height="40" fill="#7fb7a4"/></svg>');
-getSharedDb().prepare(`INSERT INTO image_fills (url, fill) VALUES (?, ?)`).run(GEAR_IMG, '#7fb7a4');
+getSharedDb().prepare(`INSERT INTO image_fills (url, fill, banner) VALUES (?, ?, '')`).run(GEAR_IMG, '#7fb7a4');
 // Owner curation (roaster images, gear details) lives in shared.db, where the app's owner writes go (curationDb).
 const gearRow = getSharedDb().prepare(`INSERT INTO main.gear_details (kind, name, fields, image_url, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`);
 gearRow.run('dripper', 'V60', JSON.stringify({ brand: 'Hario', model: 'V60-02', cost: 24, website: 'https://www.hario.com/v60', shape: 'Conical',
@@ -421,6 +422,9 @@ const bnNew = coffee({ roaster: 'Nobody Brewed Roasters', coffee_name: 'Brew See
 // Origin details on this one bag (others have none); one long value must wrap inside its stat and field.
 db.prepare(`UPDATE coffees SET producer = ?, farm = ?, variety = ?, region = ?, elevation = ?, harvest_time = ?, certification = ?, tasting_notes = ?, bean_base_id = ? WHERE id = ?`).run(
   'Ana Maria Gutierrez', 'Finca La Esperanza de los Altos de Huila, Cooperativa Norte', 'SL28, SL34', 'Nyeri', '1,900 - 2,100 masl', 'Nov 2025', 'Organic', 'Peach, Jasmine, Black Tea, A Long Run Of Tasting Notes That Must Wrap Inside Its Stat', 'bb1', bnNew.id);
+// The long-named coffee also carries 20 tasting notes (the coffee page banner must hold them all, wrapped).
+db.prepare(`UPDATE coffees SET tasting_notes = ? WHERE id = ?`).run(
+  'Peach, Jasmine, Black Tea, Bergamot, Honey, Apricot, Blueberry, Milk Chocolate, Cacao Nib, Caramel, Brown Sugar, Almond, Hazelnut, Orange Zest, Lemongrass, Rose, Cherry, Plum, Vanilla, Cardamom', long.id);
 // A stored roaster recipe (long unbroken title and snippet) for the never-brewed roaster.
 getSharedDb().prepare(`INSERT INTO roaster_recipes (roaster, url, title, snippet, searched_at) VALUES (?, ?, ?, ?, ?)`).run(
   'Nobody Brewed Roasters', 'https://example.com/brew-guide', 'Brew guide: ' + 'Pour-over-recipe-with-a-very-long-title-'.repeat(3),
@@ -475,6 +479,11 @@ for (const { y } of db.prepare(`SELECT DISTINCT substr(bc_created_at, 1, 4) AS y
 
 // A saved Pick for me rules profile for the shared-link state (a visitor opens ?profile=Shared+Rules): sorted by name, crit fail off.
 setUserKv(db, 'admin', 'pick.profiles', { 'Shared Rules': { ...DEFAULT_RULES, sort: 'name', critFailOn: false }, 'Other Rules': { ...DEFAULT_RULES, sort: 'urgency-asc' } });
+
+// A second account with one coffee of its own: the nav search on its pages must find this, never the owner's coffees.
+const other = createAccount(getSharedDb(), { username: 'otheruser', role: 'user' });
+withAccount(other.id, () => createCoffee(getDb(), { roaster: 'Elsewhere', coffee_name: 'Zanzibar Other Account Lot', origin: 'Tanzania', roast_level: 'Light', processing: 'Washed',
+  amount_g: 250, cost: 20, roast_date: daysAgo(10), frozen_start_date: null, frozen_end_date: null, rest_days_low: 7, rest_days_high: 21, image_url: null, status: 'open' }));
 
 writeFileSync('.ui-test/seed.json', JSON.stringify({
   slugs: { long: long.slug, linked: linked.slug, frozen: frozen.slug, wide: wide.slug, decaf: decaf.slug, lab: labSlugs[0], labTwo: labSlugs[7], sey: sey.slug, brew: bnBags[1].slug, brewNew: bnNew.slug, big: grams.big.slug,
