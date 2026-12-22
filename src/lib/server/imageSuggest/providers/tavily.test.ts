@@ -100,7 +100,9 @@ describe('Tavily budget', () => {
 
   it('defaults the limit to 1400', () => {
     const insert = getSharedDb().prepare(`INSERT INTO search_usage (provider, at) VALUES ('tavily', ?)`);
+    getSharedDb().exec('BEGIN'); // one disk write, not 1,399: a slow CI disk timed out
     for (let i = 0; i < 1399; i++) insert.run(daysAgo(1));
+    getSharedDb().exec('COMMIT');
     expect(tavilyAvailable(NOW)).toBe(true);
     insert.run(daysAgo(1));
     expect(tavilyAvailable(NOW)).toBe(BUDGET_NOTE);
