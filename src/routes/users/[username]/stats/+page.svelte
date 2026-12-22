@@ -326,7 +326,7 @@
     from?: () => string | null; // a ratio tile's previous count ("31 days"): the delta reads "from 31 days (100%)"
     help?: string; // an explanation in a caption ? popover
     money?: true; // a dollar tile: gone while costs are hidden (lean)
-    row?: string; // tiles sharing a row name sit in their own labelled row (the runway's two paces)
+    row?: string; // tiles sharing a row name sit in their own labelled row (the runway's two paces, Totals and Averages)
   };
   // A stat tile's own anchor, its caption links to it: avgRating on Overview → #overview-avg-rating.
   const panelId = (title: string) => `${s.tab}-${title.toLowerCase().replace(/\s+/g, '-')}`;
@@ -344,23 +344,28 @@
   const outDate = (n: number) => aheadDay(new Date(Date.parse(`${data.today}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10));
   // Rating tiles are left out (the row refills) until the period has something to show: any rated brew for Rated, 10 for Avg rating.
   const lean = (ts: Tile[]) => ts.filter((t) => !(data.hideCosts && t.money) && !(t.key === 'avgRating' && data.tiles.avgRating === null) && !(t.key === 'rated' && !data.tiles.rated && !data.ratedAll));
+  // Rows by what they count. Each row keeps 2+ tiles whatever lean() drops, so none is ever alone.
   const TOTALS: Tile[] = [
-    { key: 'brews', split: true, label: 'Brews', fmt: count, up: 'good' },
-    { key: 'roasters', label: 'Roasters', fmt: count },
-    { key: 'grams', split: true, label: 'Grams', fmt: formatGrams },
-    { key: 'spend', money: true, split: true, label: 'Spend', fmt: usd, up: 'bad' },
-    { key: 'bagsFinished', split: true, label: 'Bags finished', fmt: count, up: 'good' },
-    { key: 'rated', split: true, label: 'Rated', fmt: count, ratingSwitch: true, up: 'good' }
+    { key: 'brews', row: 'Brewing', split: true, label: 'Brews', fmt: count, up: 'good' },
+    { key: 'grams', row: 'Brewing', split: true, label: 'Grams brewed', fmt: formatGrams },
+    { key: 'rated', row: 'Brewing', split: true, label: 'Rated', fmt: count, ratingSwitch: true, up: 'good' },
+    { key: 'coffees', row: 'Coffees and roasters', label: 'Unique coffees', fmt: count },
+    { key: 'roasters', row: 'Coffees and roasters', label: 'Roasters', fmt: count },
+    { key: 'newRoasters', row: 'Coffees and roasters', label: 'New roasters', fmt: count, up: 'good', help: 'Counted by first brew.' },
+    { key: 'bagsAdded', row: 'Bags', split: true, label: 'Bags added', fmt: count, help: 'Counted by roast date.' },
+    { key: 'gramsAdded', row: 'Bags', split: true, label: 'Grams added', fmt: formatGrams, help: 'Counted by roast date.' },
+    { key: 'bagsFinished', row: 'Bags', split: true, label: 'Bags finished', fmt: count, up: 'good' },
+    { key: 'spend', row: 'Bags', money: true, split: true, label: 'Spend', fmt: usd, up: 'bad' }
   ];
   const AVERAGES: Tile[] = [
-    { key: 'avgRating', label: 'Avg rating', fmt: (n) => n.toFixed(1), ratingSwitch: true, up: 'good' },
-    { key: 'costPerBrew', money: true, label: 'Cost per brew', fmt: usd, up: 'bad' },
-    { key: 'brewsPerDay', split: true, label: 'Brews per day', fmt: (n) => n.toFixed(1), up: 'good' },
-    { key: 'avgDose', label: 'Avg dose', fmt: (n) => `${n.toFixed(1)}g` },
-    { key: 'avgRestDays', label: 'Avg rest', fmt: (n) => String(Math.round(n)), suffix: 'days' },
-    { key: 'avgBrewTime', label: 'Avg brew time', fmt: mss },
-    { key: 'avgBagSize', label: 'Avg bag size', fmt: formatGrams },
-    { key: 'avgTempC', label: 'Avg brew temp', fmt: (n) => `${Number(n.toFixed(1))}°C` }
+    { key: 'brewsPerDay', row: 'Brewing', split: true, label: 'Brews per day', fmt: (n) => n.toFixed(1), up: 'good' },
+    { key: 'avgDose', row: 'Brewing', label: 'Avg dose', fmt: (n) => `${n.toFixed(1)}g` },
+    { key: 'avgBrewTime', row: 'Brewing', label: 'Avg brew time', fmt: mss },
+    { key: 'avgTempC', row: 'Brewing', label: 'Avg brew temp', fmt: (n) => `${Number(n.toFixed(1))}°C` },
+    { key: 'avgRating', row: 'Coffees', label: 'Avg rating', fmt: (n) => n.toFixed(1), ratingSwitch: true, up: 'good' },
+    { key: 'avgRestDays', row: 'Coffees', label: 'Avg rest', fmt: (n) => String(Math.round(n)), suffix: 'days' },
+    { key: 'avgBagSize', row: 'Coffees', label: 'Avg bag size', fmt: formatGrams },
+    { key: 'costPerBrew', row: 'Coffees', money: true, label: 'Cost per brew', fmt: usd, up: 'bad' }
   ];
   // Avg dose, brew time and temperature: one line per brew group when the period has several, each with its own change.
   const groupLines = (t: Tile) => {
@@ -405,7 +410,7 @@
     { key: 'avgPpg', label: 'Avg $/g', fmt: (n) => `${usd(n)}/g`, up: 'bad', keepSub: true,
       sub: () => { const f = data.spend?.free ?? 0; return f ? `${f} free bag${f === 1 ? '' : 's'} not in $/g` : null; } },
     { key: 'avgBagCost', label: 'Avg bag cost', fmt: usd, up: 'bad' },
-    { key: 'newRoasters', label: 'New roasters', fmt: count, up: 'good' },
+    { key: 'newRoasters', label: 'New roasters', fmt: count, up: 'good', help: 'Counted by roast date of the first bag.' },
     { key: 'subShare', label: 'Subscription share', fmt: pct },
     { key: 'plansPerMonth', split: true, label: 'Plans per month', fmt: usd, sub: () => 'this month' }
   ]);
@@ -866,7 +871,7 @@
     <HeadingAnchor id={panelId(title)}>{title}</HeadingAnchor>
     {#each tiles.some((x) => x.row) ? [...new Set(tiles.map((x) => x.row))].map((r) => ({ row: r, tiles: tiles.filter((x) => x.row === r) })) : [{ row: undefined, tiles }] as g (g.row ?? '')}
     {#if g.row}<h3 class="row-label">{g.row}</h3>{/if}
-    <div class="stat-row fit n{g.tiles.length} {deltas ? 'comparing' : ''}" class:right-now={title === 'Right now'} class:spending={title === 'Spending'} class:on-shelf={title === 'On the shelf'} class:runway-row={!!g.row}>
+    <div class="stat-row fit n{g.tiles.length} {deltas ? 'comparing' : ''}" class:right-now={title === 'Right now'} class:spending={title === 'Spending'} class:on-shelf={title === 'On the shelf'} class:runway-row={title === 'Runway at your pace'} class:grouped={title === 'Totals' || title === 'Averages'}>
       {#each g.tiles as t (t.key)}
         {@const v = (values as Record<string, number | null>)[t.key] ?? null}
         {@const d = (deltas as Record<string, D> | null)?.[t.key]}
@@ -1030,7 +1035,7 @@
 {:else if data.firstRun && s.tab === 'overview'}
   <FirstRun {home} wizard={data.wizard} />
 {:else}
-  {@render panel('Totals', lean(TOTALS), data.tiles, data.deltas, data.hideCosts ? ['Bags finished'] : ['Spend', 'Bags finished'])}
+  {@render panel('Totals', lean(TOTALS), data.tiles, data.deltas, data.hideCosts ? ['Bags added', 'Grams added', 'Bags finished'] : ['Bags added', 'Grams added', 'Bags finished', 'Spend'])}
   {@render panel('Averages', lean(AVERAGES), data.tiles, data.deltas)}
   {@render panel('Consumption', CONSUMPTION, data.consumption, data.consumptionDeltas, ['Time to clear'])}
   {@render panel('Right now', RIGHT_NOW, data.rightNow, data.rightNowDeltas, [])}
@@ -1903,6 +1908,37 @@
     /* Seven tiles in two columns: the last one is alone on its row, content still one tile wide. */
     .fit.n7 .stat-item:last-child {
       --q: 1;
+    }
+  }
+  /* Totals and Averages: labelled rows of 2 to 4 tiles, each row filled edge to edge at one tile height (--h from --c). */
+  .fit.grouped .stat-item {
+    --c: 3;
+    --q: 3;
+  }
+  .fit.grouped.n4 .stat-item,
+  .fit.grouped.n2 .stat-item {
+    --q: 2;
+  }
+  @container (max-width: 380px) {
+    .fit.grouped .stat-item {
+      --c: 2;
+      --q: 2;
+    }
+    .fit.grouped.n3 .stat-item:last-child {
+      --q: 1;
+    }
+  }
+  @media (min-width: 641px) {
+    .fit.grouped .stat-item {
+      --c: 4;
+    }
+    .fit.grouped.n4 .stat-item {
+      --q: 4;
+    }
+  }
+  @container insights (min-width: 968px) {
+    .fit.grouped .stat-item {
+      --c: 6;
     }
   }
   /* "9 free bags not in $/g" is wider than a 3-up phone tile: wrap it, never cut it off with an ellipsis. */

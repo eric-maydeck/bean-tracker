@@ -3,15 +3,20 @@ import type { Ratings } from '#lib/insightsUrl.ts';
 import { byGroup, type BrewFact, type BagFact } from './facts';
 import { inPeriod, trackedDays, addDays, daysBetween, type Period } from './time';
 import { countsForRating } from './ratings';
+import { twinKeys } from './likeGroup';
 import { brewTip, bagTip, type RecentCtx, type Tip } from './recentTips';
 
 export interface OverviewTiles {
   brews: number;
+  coffees: number; // distinct coffees brewed (a rebought bag is the same coffee)
   roasters: number; // distinct roasters brewed
+  newRoasters: number; // roasters whose first brew ever is in the period
   grams: number;
   spend: number;
   avgRating: number | null;
   rated: number;
+  bagsAdded: number; // by roast date, like spend
+  gramsAdded: number;
   bagsFinished: number;
   costPerBrew: number | null;
   brewsPerDay: number | null;
@@ -22,13 +27,17 @@ export interface OverviewTiles {
   avgTempC: number | null;
 }
 
-// A total sums over the period; an average doesn't grow with its length. Roasters is a distinct count: it doesn't scale
-// with days either (8 over 60 days is not 4 over 30), so it compares raw like an average.
+// A total sums over the period; an average doesn't grow with its length. Coffees and roasters are distinct counts: they don't
+// scale with days either (8 over 60 days is not 4 over 30), so they compare raw like an average.
 export const TILE_KIND: Record<keyof OverviewTiles, 'total' | 'average'> = {
   brews: 'total',
+  coffees: 'average',
   roasters: 'average',
+  newRoasters: 'total',
   grams: 'total',
   spend: 'total',
+  bagsAdded: 'total',
+  gramsAdded: 'total',
   bagsFinished: 'total',
   rated: 'total',
   avgRating: 'average',
@@ -41,7 +50,8 @@ export const TILE_KIND: Record<keyof OverviewTiles, 'total' | 'average'> = {
   avgTempC: 'average'
 };
 
-// Per person: totals (not roasters: a count of who, not an amount) and brews per day ÷ household size,
+const WHOLE: readonly (keyof OverviewTiles)[] = ['coffees', 'roasters', 'newRoasters'];
+// Per person: totals (not WHOLE: counts of which, not amounts) and brews per day ÷ household size,
 // an even split (Bean Conqueror
 // doesn't record who brewed). Averages don't change. Applied before compareTiles, so
 // deltas, % and "vs N at that pace" read per person too.
@@ -49,7 +59,7 @@ export function perPerson(t: OverviewTiles, size: number): OverviewTiles {
   if (size === 1) return t;
   const out: Record<string, number | null> = { ...t };
   for (const k of Object.keys(t) as (keyof OverviewTiles)[]) {
-    if (k !== 'roasters' && (TILE_KIND[k] === 'total' || k === 'brewsPerDay') && t[k] !== null) out[k] = t[k]! / size;
+    if (!WHOLE.includes(k) && (TILE_KIND[k] === 'total' || k === 'brewsPerDay') && t[k] !== null) out[k] = t[k]! / size;
   }
   return out as unknown as OverviewTiles;
 }
@@ -57,25 +67,44 @@ export function perPerson(t: OverviewTiles, size: number): OverviewTiles {
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 const present = (xs: (number | null)[]) => xs.filter((x): x is number => x !== null);
 
-// Spend = bags bought (roast date) in the period; subscription deliveries are
+// Each roaster's first brew date. Built from every brew, so a filter can't make an old roaster look new.
+export function roasterFirsts(brews: readonly BrewFact[]): Map<string, string> {
+  const m = new Map<string, string>();
+  for (const b of brews) if (b.roaster && (m.get(b.roaster) ?? '9') > b.localDate) m.set(b.roaster, b.localDate);
+  return m;
+}
+
+// Spend, bags added and grams added = bags bought (roast date) in the period; subscription deliveries are
 // already logged as bags. Bags finished = archived bags whose last brew is in it.
 // Brews per day divides by the period's tracked days (trackedDays: from the first
 // brew ever, `dataStart`, up to `today`), so neither the time before tracking nor a
 // calendar year's future dilutes it.
 export function overviewTiles(
   brews: readonly BrewFact[], bags: readonly BagFact[], p: Period, ratings: Ratings, today = p.end,
-  dataStart: string | null = p.start // default: tracked from the period's start
+  dataStart: string | null = p.start, // default: tracked from the period's start
+  firsts: ReadonlyMap<string, string> = roasterFirsts(brews)
 ): OverviewTiles {
   const inP = brews.filter((b) => inPeriod(b.localDate, p));
   const rated = inP.filter((b) => countsForRating(b, ratings)).map((b) => b.rating!);
   const days = trackedDays(p, dataStart, today);
+  const added = bags.filter((g) => g.purchaseDate && inPeriod(g.purchaseDate, p));
+  const twins = twinKeys(bags);
+  // An unlinked BQ bean is a coffee too, by the same roaster + name.
+  const coffeeOf = (b: BrewFact) =>
+    b.coffeeId !== null ? (twins.get(b.coffeeId) ?? String(b.coffeeId))
+      : b.bqBean ? `${(b.bqBean.roaster ?? '').toLowerCase()}|${b.bqBean.name.toLowerCase()}` : null;
+  const roasters = new Set(inP.flatMap((b) => (b.roaster ? [b.roaster] : [])));
   return {
     brews: inP.length,
-    roasters: new Set(inP.flatMap((b) => (b.roaster ? [b.roaster] : []))).size,
+    coffees: new Set(inP.map(coffeeOf).filter((k) => k !== null)).size,
+    roasters: roasters.size,
+    newRoasters: [...roasters].filter((r) => inPeriod(firsts.get(r)!, p)).length,
     grams: inP.reduce((s, b) => s + (b.dose ?? 0), 0),
-    spend: bags.reduce((s, g) => s + (g.purchaseDate && inPeriod(g.purchaseDate, p) ? (g.cost ?? 0) : 0), 0),
+    spend: added.reduce((s, g) => s + (g.cost ?? 0), 0),
     avgRating: enoughRated(rated.length) ? mean(rated) : null,
     rated: rated.length,
+    bagsAdded: added.length,
+    gramsAdded: added.reduce((s, g) => s + (g.amountG ?? 0), 0),
     bagsFinished: bags.filter((g) => isFinished(g) && inPeriod(g.lastBrew!, p)).length,
     costPerBrew: mean(present(inP.map((b) => b.costPerBrew))),
     brewsPerDay: inP.length && days ? inP.length / days : null,
@@ -83,8 +112,8 @@ export function overviewTiles(
     // Negative rest = a brew logged before its bag's roast date: missing, like dose 0.
     avgRestDays: mean(inP.flatMap((b) => (b.restDays !== null && b.restDays >= 0 ? [b.restDays] : []))),
     avgBrewTime: mean(present(inP.map((b) => b.brewTimeSeconds))),
-    avgBagSize: mean(bags.flatMap((g) =>
-      g.purchaseDate && inPeriod(g.purchaseDate, p) && g.amountG !== null && g.amountG > 0 ? [g.amountG] : [])),
+    avgBagSize: mean(added.flatMap((g) =>
+      g.amountG !== null && g.amountG > 0 ? [g.amountG] : [])),
     avgTempC: mean(present(inP.map((b) => b.tempC)))
   };
 }

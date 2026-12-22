@@ -793,6 +793,23 @@ async function expectBarHover(page: Page) {
   expect(await row.evaluate((e) => getComputedStyle(e, '::before').transitionProperty)).toBe('background-color');
 }
 
+// Labelled rows (#298): like tiles together, no row of one, every row's tiles one height and filled edge to edge.
+async function expectGroupedRows(page: Page) {
+  const rows = (title: string) => page.locator('section.chart-panel').filter({ has: page.getByRole('heading', { name: title, exact: true }) }).locator('.stat-row');
+  await expect(page.locator('.row-label')).toHaveText(['Brewing', 'Coffees and roasters', 'Bags', 'Brewing', 'Coffees']);
+  for (const title of ['Totals', 'Averages']) for (const row of await rows(title).all()) {
+    expect(await row.locator('.stat-item').count(), `${title}: tiles in a row`).toBeGreaterThan(1);
+    const hs = await row.locator('.stat-item').evaluateAll((ts) => ts.map((t) => t.getBoundingClientRect().height));
+    expect(Math.max(...hs) - Math.min(...hs), `${title}: one height`).toBeLessThanOrEqual(1);
+    const over = await row.locator('.stat-item').evaluateAll((ts) => ts.filter((t) => {
+      const d = t.querySelector('.stat-unit.insights-delta');
+      return d && d.getBoundingClientRect().bottom > t.querySelector('.stat-caption')!.getBoundingClientRect().top + 1;
+    }).map((t) => t.id));
+    expect(over, `${title}: a change line runs into its caption`).toEqual([]);
+  }
+  await expectStatRowsFull(page);
+}
+
 // UTC calendar days back: never after the insights "today" (local is behind UTC).
 const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
 
@@ -5365,9 +5382,9 @@ export const STATES: State[] = [
       // Totals and Averages tiles, with the roasters / bag size / brew temp ones; the last-updated line sits in the period line.
       const labels = (title: string) =>
         page.locator('section.chart-panel').filter({ has: page.getByRole('heading', { name: title }) }).locator('.stat-item .stat-label');
-      await expect(labels('Totals')).toHaveCount(6);
+      await expect(labels('Totals')).toHaveCount(10);
       await expect(labels('Averages')).toHaveCount(8);
-      await expect(labels('Totals').filter({ hasText: 'Roasters' })).toHaveCount(1);
+      await expect(labels('Totals').filter({ hasText: /roasters/i })).toHaveCount(2);
       await expect(labels('Averages').filter({ hasText: /Avg bag size/i })).toHaveCount(1);
       await expect(labels('Averages').filter({ hasText: /Avg brew temp/i })).toHaveCount(1);
       await expect(page.locator('.insights-period [data-last-updated]')).toContainText(/^Last updated: \S/);
@@ -5385,6 +5402,14 @@ export const STATES: State[] = [
           .locator('.stat-item').first().evaluate((e) => getComputedStyle(e).backgroundColor + getComputedStyle(e).borderColor);
       expect(await box('Totals')).toBe(await box('Averages'));
     }
+  },
+  {
+    name: 'insights-totals-rows', path: () => u('/stats?tab=overview&range=12m'),
+    act: (page) => expectGroupedRows(page)
+  },
+  {
+    name: 'insights-totals-rows-compare', path: () => u('/stats?tab=overview&range=1m&compare=1'),
+    act: (page) => expectGroupedRows(page)
   },
   // Right now tiles link to the /coffees list they count, under the page-wide Coffees filter.
   {

@@ -18,6 +18,14 @@ Long names on a chart end in "…"; hover or tap a bar to see the full name.
 - [On hand](/stats?tab=onhand): what is in the cupboard and how long it will last.
 - [Leaderboards](/stats?tab=leaderboards): your top coffees, roasters and more.
 
+### Totals
+
+Overview's Totals are in three rows, all for the selected period:
+
+- **Brewing**: brews, grams brewed and rated brews.
+- **Coffees and roasters**: unique coffees (a bag you buy again is the same coffee), roasters, and new roasters, whose first brew ever falls in the period. The New roasters tile on Spend goes by the roast date of the first bag instead, so the two can differ.
+- **Bags**: bags and grams added, by roast date, then bags finished and what you spent.
+
 ## Habits
 
 - [Habits](/stats?tab=habits): when you brew, by hour, weekday and calendar.
