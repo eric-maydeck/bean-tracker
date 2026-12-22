@@ -6279,7 +6279,7 @@ export const STATES: State[] = [
   {
     name: 'insights-onhand-tip', viewports: 'two', path: () => u('/stats?tab=onhand'),
     act: async (page) => {
-      await page.getByRole('button', { name: 'About Avg age' }).click();
+      await page.locator('#onhand-avg-age').getByRole('button', { name: 'Avg age' }).click();
       const tip = page.locator('.mode-tip:popover-open');
       await expectTipInView(page, tip);
       await expect(tip).toContainText('Counted by roast date, minus days in the freezer.');
