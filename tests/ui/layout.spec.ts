@@ -5385,8 +5385,8 @@ export const STATES: State[] = [
       await expect(labels('Totals')).toHaveCount(10);
       await expect(labels('Averages')).toHaveCount(8);
       await expect(labels('Totals').filter({ hasText: /roasters/i })).toHaveCount(2);
-      await expect(labels('Averages').filter({ hasText: /Avg bag size/i })).toHaveCount(1);
-      await expect(labels('Averages').filter({ hasText: /Avg brew temp/i })).toHaveCount(1);
+      await expect(labels('Averages').filter({ hasText: /Bag size/i })).toHaveCount(1);
+      await expect(labels('Averages').filter({ hasText: /Brew temp/i })).toHaveCount(1);
       await expect(page.locator('.insights-period [data-last-updated]')).toContainText(/^Last updated: \S/);
       // Every click-for-explanation trigger ends with its circled ?.
       expect(await page.locator('.mode-tip-button').count()).toBeGreaterThan(0);
@@ -5401,6 +5401,20 @@ export const STATES: State[] = [
         page.locator('section.chart-panel').filter({ has: page.getByRole('heading', { name: title }) })
           .locator('.stat-item').first().evaluate((e) => getComputedStyle(e).backgroundColor + getComputedStyle(e).borderColor);
       expect(await box('Totals')).toBe(await box('Averages'));
+    }
+  },
+  {
+    // A tile title with a ? is one trigger (#298): the words open the tip, as "Calibrated ratings" does.
+    name: 'insights-totals-title-tip', viewports: 'two', path: () => u('/stats?tab=overview&range=12m'),
+    act: async (page) => {
+      await expect(page.locator('.title-tip')).toHaveText(['New roasters', 'Grams added', 'Bags added']);
+      const title = page.locator('#overview-bags-added .title-tip .tip-text');
+      // The dotted underline shows: the label's overflow must not clip it.
+      expect(await title.evaluate((e) => [getComputedStyle(e).textDecorationStyle, getComputedStyle(e.closest('.stat-label')!).overflowY])).toEqual(['dotted', 'visible']);
+      await title.scrollIntoViewIfNeeded();
+      if (isPhone(page)) await title.click(); else await title.hover();
+      await expect(page.locator('#tip-help-bagsAdded')).toBeVisible();
+      await expect(page.locator('#tip-help-bagsAdded')).toContainText('Counted by roast date.');
     }
   },
   {
@@ -5498,7 +5512,7 @@ export const STATES: State[] = [
       await expect(page.locator('#spend-plans-per-month .stat-unit')).toHaveText('this month');
       // Phone tiles: 3 across like Consumption's (2 across made them 229px squares).
       if ((page.viewportSize()?.width ?? 1000) <= 520) for (const t of await page.locator('.stat-item').all()) expect((await t.boundingBox())!.height).toBeLessThan(180);
-      await page.getByRole('button', { name: 'About Spent' }).click();
+      await page.locator('#spend-spent .stat-label .tip-text').click(); // the title itself, not only its ?
       await expectTipInView(page, page.locator('.mode-tip:popover-open'));
       await expect(page.locator('.mode-tip:popover-open')).toContainText('Counted by roast date');
       await expect(page.locator('body')).not.toContainText(/NaN|Infinity|undefined/);
@@ -7997,11 +8011,11 @@ export const STATES: State[] = [
       await ratings.getByRole('button', { name: 'All ratings', exact: true }).click();
       await expect(page).toHaveURL(/ratings=all/);
       await expect(ratings.getByRole('button', { name: 'All ratings', exact: true })).toHaveAttribute('aria-pressed', 'true');
-      await expect(page.locator('.mode-tip-button:not([popovertarget="tip-people"])')).toHaveText(['All ratings', 'All ratings']);
+      await expect(page.locator('.mode-tip-button:not([popovertarget="tip-people"], .title-tip)')).toHaveText(['All ratings', 'All ratings']);
       await openSwitches(page);
       await page.getByRole('group', { name: 'Brews' }).getByRole('button', { name: 'All brews', exact: true }).click();
       await expect(page).toHaveURL(/dial=all/);
-      await expect(page.locator('.mode-tip-button:not([popovertarget="tip-people"])')).toHaveText(['All ratings', 'All brews', 'All ratings', 'All brews']);
+      await expect(page.locator('.mode-tip-button:not([popovertarget="tip-people"], .title-tip)')).toHaveText(['All ratings', 'All brews', 'All ratings', 'All brews']);
     }
   },
   ...(['leaderboards', 'habits&measure=rating', 'records', 'sweetspots', 'brewing', 'water', 'gear'] as const).map((t) => ({
@@ -8279,8 +8293,8 @@ export const STATES: State[] = [
       // Trend color: by polarity, Spend rising is bad (red), Brews rising is good (green).
       const delta = (label: RegExp) => page.locator('.stat-item').filter({ has: page.locator('.stat-label', { hasText: label }) }).locator('.insights-delta');
       // A neutral tile (no good direction) goes by direction: up green, down red.
-      const grams = ((await delta(/^Grams$/).textContent()) ?? '').trim()[0];
-      if (grams !== 'N') await expect(delta(/^Grams$/)).toHaveClass(grams === '▲' ? /trend-good/ : /trend-bad/);
+      const grams = ((await delta(/^Grams brewed$/).textContent()) ?? '').trim()[0];
+      if (grams !== 'N') await expect(delta(/^Grams brewed$/)).toHaveClass(grams === '▲' ? /trend-good/ : /trend-bad/);
       const dir = async (label: RegExp) => ((await delta(label).textContent()) ?? '').trim()[0];
       const spend = await dir(/^Spend$/);
       if (spend !== 'N') await expect(delta(/^Spend$/)).toHaveClass(spend === '▲' ? /trend-bad/ : /trend-good/);
@@ -8391,8 +8405,8 @@ export const STATES: State[] = [
       const tile = (label: RegExp) => page.locator('.stat-item').filter({ has: page.locator('.stat-label', { hasText: label }) });
       await expect(tile(/^Brews\s+per person\s*$/).locator('.stat-value')).toHaveText(/^(\d\.\d|\d{2,}[\d,]*)$/);
       await expect(tile(/^Rated\s+(Calibrated|All) ratings\s+per person\s*$/)).toHaveCount(1);
-      await expect(tile(/^Avg dose$/)).toHaveCount(1);
-      await tile(/^Grams\s+per person\s*$/).getByRole('button', { name: 'per person' }).click();
+      await expect(tile(/^Dose$/)).toHaveCount(1);
+      await tile(/^Grams brewed\s+per person\s*$/).getByRole('button', { name: 'per person' }).click();
       await expect(page.locator('.mode-tip:popover-open')).toContainText('even split');
     }
   },
@@ -11052,10 +11066,10 @@ export const STATES: State[] = [
   { name: 'insights-brew-overview', path: () => u('/stats?brewer=V60'),
     act: async (page) => {
       const note = (t: RegExp) => page.locator('.chart-panel', { has: page.getByRole('heading', { name: t }) }).locator('.chart-note');
-      await expect(note(/^Totals$/)).toHaveText("Spend and Bags finished count whole bags: the dripper filter doesn't apply.");
+      await expect(note(/^Totals$/)).toHaveText("Grams added, Bags added, Bags finished and Spend count whole bags: the dripper filter doesn't apply.");
       await expect(note(/^Consumption$/)).toHaveText("Time to clear counts whole bags: the dripper filter doesn't apply.");
       await expect(note(/^Right now$/)).toHaveText("Whole bags: the dripper filter doesn't apply.");
-      await expect(note(/^Totals$/).locator('strong')).toHaveText('Spend and Bags finished count whole bags:');
+      await expect(note(/^Totals$/).locator('strong')).toHaveText('Grams added, Bags added, Bags finished and Spend count whole bags:');
       await expect(note(/^Averages$/)).toHaveCount(0);
       await expect(page.locator('.chart-panel.recent .chart-note')).toHaveText("Whole bags: the dripper filter doesn't apply.");
     } },

@@ -24,7 +24,7 @@ Overview's Totals are in three rows, all for the selected period:
 
 - **Brewing**: brews, grams brewed and rated brews.
 - **Coffees and roasters**: unique coffees (a bag you buy again is the same coffee), roasters, and new roasters, whose first brew ever falls in the period. The New roasters tile on Spend goes by the roast date of the first bag instead, so the two can differ.
-- **Bags**: bags and grams added, by roast date, then bags finished and what you spent.
+- **Bags**: grams and bags added, by roast date, then bags finished and what you spent.
 
 ## Habits
 
@@ -60,7 +60,7 @@ When your brews include more than one of filter, espresso and soup, the figures 
 
 ## Few rated brews
 
-Some rating figures need **10 rated brews** in the view (under your Ratings setting) and are left out below that: the Avg rating tile, Records' top brews, the rating milestones, and the Rating view on Habits and Consumption. On Habits and Consumption the Rating option is always there: below 10 rated brews it is greyed out, and its tip says how many you have under the current Ratings setting (switch to **All** if that has enough). The Rated tile stays while you have any rated brew under **All** ratings. Leaderboard boards keep their own minimums.
+Some rating figures need **10 rated brews** in the view (under your Ratings setting) and are left out below that: the Rating tile under Averages, Records' top brews, the rating milestones, and the Rating view on Habits and Consumption. On Habits and Consumption the Rating option is always there: below 10 rated brews it is greyed out, and its tip says how many you have under the current Ratings setting (switch to **All** if that has enough). The Rated tile stays while you have any rated brew under **All** ratings. Leaderboard boards keep their own minimums.
 
 On the coffee-level boards (Coffees, Roasters, Origins, Process, Roast, Varieties, Producers, Caffeine), a coffee you rated as a whole in Bean Conqueror but never per brew still counts: it scores once at that rating, as one bag and one rated brew, and the board says "Includes coffees rated as a whole, not per brew." A coffee with any rated brew, on any date, is scored by its brews only, and gear boards never use the whole-coffee rating.
 

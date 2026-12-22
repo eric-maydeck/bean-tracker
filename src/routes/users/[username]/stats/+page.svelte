@@ -324,7 +324,7 @@
     was?: () => string | null; // a neutral line in the delta slot ("was Thu")
     stack?: () => { head: string; tail: string; said: string } | null; // two-line "vs Oct 4:" / "3 brews · 48g" there
     from?: () => string | null; // a ratio tile's previous count ("31 days"): the delta reads "from 31 days (100%)"
-    help?: string; // an explanation in a caption ? popover
+    help?: string; // the title becomes a tip trigger (dotted underline, ?) holding this explanation
     money?: true; // a dollar tile: gone while costs are hidden (lean)
     row?: string; // tiles sharing a row name sit in their own labelled row (the runway's two paces, Totals and Averages)
   };
@@ -342,7 +342,7 @@
     Date.parse(d) - Date.parse(data.today) < 365 * 86_400_000 ? shortDay(d)
       : new Date(`${d}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
   const outDate = (n: number) => aheadDay(new Date(Date.parse(`${data.today}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10));
-  // Rating tiles are left out (the row refills) until the period has something to show: any rated brew for Rated, 10 for Avg rating.
+  // Rating tiles are left out (the row refills) until the period has something to show: any rated brew for Rated, 10 for Averages' Rating.
   const lean = (ts: Tile[]) => ts.filter((t) => !(data.hideCosts && t.money) && !(t.key === 'avgRating' && data.tiles.avgRating === null) && !(t.key === 'rated' && !data.tiles.rated && !data.ratedAll));
   // Rows by what they count. Each row keeps 2+ tiles whatever lean() drops, so none is ever alone.
   const TOTALS: Tile[] = [
@@ -352,19 +352,20 @@
     { key: 'coffees', row: 'Coffees and roasters', label: 'Unique coffees', fmt: count },
     { key: 'roasters', row: 'Coffees and roasters', label: 'Roasters', fmt: count },
     { key: 'newRoasters', row: 'Coffees and roasters', label: 'New roasters', fmt: count, up: 'good', help: 'Counted by first brew.' },
-    { key: 'bagsAdded', row: 'Bags', split: true, label: 'Bags added', fmt: count, help: 'Counted by roast date.' },
     { key: 'gramsAdded', row: 'Bags', split: true, label: 'Grams added', fmt: formatGrams, help: 'Counted by roast date.' },
+    { key: 'bagsAdded', row: 'Bags', split: true, label: 'Bags added', fmt: count, help: 'Counted by roast date.' },
     { key: 'bagsFinished', row: 'Bags', split: true, label: 'Bags finished', fmt: count, up: 'good' },
     { key: 'spend', row: 'Bags', money: true, split: true, label: 'Spend', fmt: usd, up: 'bad' }
   ];
+  // No "Avg" in these labels: the panel's title says it (user, #298).
   const AVERAGES: Tile[] = [
     { key: 'brewsPerDay', row: 'Brewing', split: true, label: 'Brews per day', fmt: (n) => n.toFixed(1), up: 'good' },
-    { key: 'avgDose', row: 'Brewing', label: 'Avg dose', fmt: (n) => `${n.toFixed(1)}g` },
-    { key: 'avgBrewTime', row: 'Brewing', label: 'Avg brew time', fmt: mss },
-    { key: 'avgTempC', row: 'Brewing', label: 'Avg brew temp', fmt: (n) => `${Number(n.toFixed(1))}°C` },
-    { key: 'avgRating', row: 'Coffees', label: 'Avg rating', fmt: (n) => n.toFixed(1), ratingSwitch: true, up: 'good' },
-    { key: 'avgRestDays', row: 'Coffees', label: 'Avg rest', fmt: (n) => String(Math.round(n)), suffix: 'days' },
-    { key: 'avgBagSize', row: 'Coffees', label: 'Avg bag size', fmt: formatGrams },
+    { key: 'avgDose', row: 'Brewing', label: 'Dose', fmt: (n) => `${n.toFixed(1)}g` },
+    { key: 'avgBrewTime', row: 'Brewing', label: 'Brew time', fmt: mss },
+    { key: 'avgTempC', row: 'Brewing', label: 'Brew temp', fmt: (n) => `${Number(n.toFixed(1))}°C` },
+    { key: 'avgRating', row: 'Coffees', label: 'Rating', fmt: (n) => n.toFixed(1), ratingSwitch: true, up: 'good' },
+    { key: 'avgRestDays', row: 'Coffees', label: 'Rest', fmt: (n) => String(Math.round(n)), suffix: 'days' },
+    { key: 'avgBagSize', row: 'Coffees', label: 'Bag size', fmt: formatGrams },
     { key: 'costPerBrew', row: 'Coffees', money: true, label: 'Cost per brew', fmt: usd, up: 'bad' }
   ];
   // Avg dose, brew time and temperature: one line per brew group when the period has several, each with its own change.
@@ -912,8 +913,8 @@
           {/if}
           <div class="stat-caption">
             <span class="stat-label" class:mode-caption={t.ratingSwitch} class:wrap={pp || t.ratingSwitch} class:has-cap={pp || t.ratingSwitch}
-              ><a class="caption-link" href="#{tileId(t.key)}" use:truncTip={t.label}>{t.label}</a>{#if t.help}{' '}<button class="mode-tip-button" popovertarget="tip-help-{t.key}" aria-describedby="tip-help-{t.key}" aria-label="About {t.label}"><Icon name="question" /></button
-                >{/if}{#if pp || t.ratingSwitch}{' '}<span class="cap-block"><span class="cap-list">{#if t.ratingSwitch}<CapItem><button class="mode-tip-button" popovertarget="tip-{t.key}" aria-describedby="tip-{t.key}"
+              >{#if t.help}<button class="mode-tip-button title-tip" popovertarget="tip-help-{t.key}" aria-describedby="tip-help-{t.key}"><span class="tip-text">{t.label}</span><Icon name="question" /></button
+                >{:else}<a class="caption-link" href="#{tileId(t.key)}" use:truncTip={t.label}>{t.label}</a>{/if}{#if pp || t.ratingSwitch}{' '}<span class="cap-block"><span class="cap-list">{#if t.ratingSwitch}<CapItem><button class="mode-tip-button" popovertarget="tip-{t.key}" aria-describedby="tip-{t.key}"
                   ><span class="tip-text">{RATINGS_LABEL[s.ratings]}</span>{#if s.dial !== 'all'}<Icon name="question" />{/if}</button
                 ></CapItem>{#if s.dial === 'all'}<CapItem><button class="mode-tip-button" popovertarget="tip-{t.key}" aria-describedby="tip-{t.key}"
                   ><span class="tip-text">{DIAL_LABEL.all}</span><Icon name="question" /></button
@@ -1035,7 +1036,7 @@
 {:else if data.firstRun && s.tab === 'overview'}
   <FirstRun {home} wizard={data.wizard} />
 {:else}
-  {@render panel('Totals', lean(TOTALS), data.tiles, data.deltas, data.hideCosts ? ['Bags added', 'Grams added', 'Bags finished'] : ['Bags added', 'Grams added', 'Bags finished', 'Spend'])}
+  {@render panel('Totals', lean(TOTALS), data.tiles, data.deltas, data.hideCosts ? ['Grams added', 'Bags added', 'Bags finished'] : ['Grams added', 'Bags added', 'Bags finished', 'Spend'])}
   {@render panel('Averages', lean(AVERAGES), data.tiles, data.deltas)}
   {@render panel('Consumption', CONSUMPTION, data.consumption, data.consumptionDeltas, ['Time to clear'])}
   {@render panel('Right now', RIGHT_NOW, data.rightNow, data.rightNowDeltas, [])}
@@ -1359,6 +1360,14 @@
   .stat-caption:has(.mode-tip-button) {
     overflow: visible;
   }
+  /* A title that opens its tip keeps the other titles' look (.caption-link); its label must not clip the dotted underline. */
+  .stat-label:has(.title-tip) {
+    overflow: visible;
+  }
+  .title-tip {
+    color: var(--color-label);
+    font-weight: 700;
+  }
   /* A small section label under a panel title: muted, semibold, 0.85rem (the app has no smaller heading class). */
   .row-label {
     margin: var(--space-3) 0 var(--space-2);
@@ -1593,7 +1602,7 @@
     align-content: center;
     justify-content: center;
     row-gap: 1cqw;
-    font-size: max(0.55rem, min(13cqw, calc(165cqw / var(--len, 14)))); /* as large as the longest line fits the tile's width, three lines tall at most */
+    font-size: max(0.55rem, min(13cqw, calc(165cqw * var(--c) / var(--q) / var(--len, 14)))); /* as large as the longest line fits the tile's width (cqw is one square; a stretched tile is --c / --q of it), three lines tall at most */
     font-weight: 600;
     line-height: 1.15;
   }
@@ -1780,7 +1789,7 @@
       border-color: color-mix(in srgb, var(--color-accent) 40%, var(--color-border));
     }
   }
-  /* A caption may wrap to a third line ("Avg rating · Calibrated ratings, All brews" in a 3-up tile): every overview tile
+  /* A caption may wrap to a third line ("Rating · Calibrated ratings, All brews" in a 3-up tile): every overview tile
      is one line taller (ui-rules 44), the first line stays at its fixed top and the rest flow down. */
   .fit {
     --grow-caption: 1rem;
