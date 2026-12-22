@@ -3,7 +3,7 @@
 # A prod copy is a folder (shared.db + users/1/account.db) or an old single-file .db (moved at boot).
 # Usage: scripts/preview.sh [--issue <id>] [--dry-run] [--mock espresso|mixed] [--mfa] [--private] [db]
 # tester signs in without an authenticator code (PREVIEW_SKIP_MFA, dev server only); --mfa keeps the code, for sign-in/auth reviews.
-# tester's pages are Public, so a review opens them signed out (user, 2026-12-22); --private keeps the stored setting, for visibility reviews.
+# tester's pages are Public, so a review opens them signed out (user, 2026-12-22); --private makes them Private, for visibility reviews.
 # --mock builds a scratch DB from the made-up espresso export (scripts/mock-bq-export.ts) instead of a prod copy:
 # espresso = an empty DB plus the full mock import; mixed = the seeded test data plus the full mock import.
 # Port and DB follow the issue (from the branch worktree-<id>-*, or --issue; p12 = private #12),
@@ -107,10 +107,17 @@ else
 fi
 restore_accounts
 restored=1
-# Public owner: set it on the row a copy or the kept file brought; for an owner the boot creates, clear the marker so
-# publishOwnerOnce makes it Public.
-if [ $private = 0 ] && [ -f "$scratch/shared.db" ]; then
-  sqlite3 -bail "$scratch/shared.db" "UPDATE accounts SET visibility = 'public' WHERE role = 'owner'; DELETE FROM site_settings WHERE key = 'owner_public_set';"
+# Owner visibility, set every run (the kept file carries the last run's): Public, or Private with --private. Set on the row
+# a copy or the kept file brought; the marker decides what the boot's publishOwnerOnce does (cleared: it makes the owner
+# Public, also when the boot creates it or adds the column to an old copy; set: it leaves it alone).
+if [ -f "$scratch/shared.db" ]; then
+  vis=public marker="DELETE FROM site_settings WHERE key = 'owner_public_set';"
+  [ $private = 0 ] || vis=private marker="INSERT OR REPLACE INTO site_settings (key, value) VALUES ('owner_public_set', '1');"
+  has() { [ "$(sqlite3 "$scratch/shared.db" "SELECT count(*) FROM pragma_table_info('$1') WHERE name = '$2'")" = 1 ]; }
+  sql=""
+  ! has accounts visibility || sql="UPDATE accounts SET visibility = '$vis' WHERE role = 'owner';"
+  ! has site_settings key || sql="$sql $marker"
+  [ -z "$sql" ] || sqlite3 -bail "$scratch/shared.db" "$sql"
 fi
 export DATA_DIR="$scratch"
 echo "Preview: http://$ip:$port  sign in: tester / test  (data dir: $scratch, $kind)"
