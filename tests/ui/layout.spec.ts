@@ -4224,7 +4224,7 @@ export const STATES: State[] = [
     name: 'coffee-linked', viewports: 'two',
     path: (s) => u(`/coffees/${s.slugs.linked}`),
     act: async (page) => {
-      await expect(page.getByText(/BQ: .* · 8 brews/)).toBeVisible();
+      await expect(page.getByText(/BQ: .* · Brews: 8/)).toBeVisible();
       await expect(page.getByRole('button', { name: 'Unlink', exact: true })).toBeVisible();
     }
   },

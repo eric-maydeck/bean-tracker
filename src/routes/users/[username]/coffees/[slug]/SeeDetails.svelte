@@ -9,6 +9,8 @@
   // origin map) by click, tap or Enter/Space. Never on hover (a pop-up under the pointer is an accessibility problem). The tip
   // stays until a click outside, Escape or a click on its text; its links stay clickable. `what` names the tile for screen readers.
   let { what, tip, children }: { what: string; tip?: Tip; children?: Snippet } = $props();
+  const uid = $props.id();
+  const tipId = `see-${uid}`;
   let anchor: HTMLButtonElement | undefined = $state();
   let open = $state(false);
   const st = new StickyTip(() => (open = false));
@@ -29,18 +31,25 @@
       st.close();
       anchor?.focus();
     };
+    // Focus leaving both the button and the tip closes it (a Tab past the tip's last link).
+    const focusOut = (e: FocusEvent) => {
+      const t = e.relatedTarget as Element | null;
+      if (t && !anchor?.contains(t) && !t.closest('.float-tip')) st.close();
+    };
+    document.addEventListener('focusout', focusOut);
     document.addEventListener('pointerdown', outside, true);
     document.addEventListener('keydown', esc);
     return () => {
+      document.removeEventListener('focusout', focusOut);
       document.removeEventListener('pointerdown', outside, true);
       document.removeEventListener('keydown', esc);
     };
   });
 </script>
 
-<button bind:this={anchor} type="button" class="see-details" aria-expanded={open} aria-haspopup="true" aria-label="See details: {what}" onclick={toggle}>See details</button>
+<button bind:this={anchor} type="button" class="see-details" aria-expanded={open} aria-haspopup="dialog" aria-controls={open ? tipId : undefined} aria-label="See details: {what}" onclick={toggle}>See details</button>
 {#if open && anchor}
-  <FloatTip {anchor} reveal onclose={st.close}>
+  <FloatTip id={tipId} {anchor} reveal onclose={st.close}>
     <StickyTipBody sticky={st}>{#if tip}<TipBody {tip} />{/if}{@render children?.()}</StickyTipBody>
   </FloatTip>
 {/if}

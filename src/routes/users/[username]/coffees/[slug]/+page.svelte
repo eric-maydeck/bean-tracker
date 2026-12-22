@@ -594,7 +594,7 @@
         <div class="tile" data-tile="grind">
           <div class="tile-headrow">
             <span class="stat-label tile-head">Favorite grind</span>
-            <SeeDetails what="Favorite grind" tip={grindTip}>{#each others as g (g.grinder)}<a class="tip-link" href="{home}/coffees/{g.other!.slug}">See coffee{others.length > 1 ? ` (${g.grinder})` : ''}</a>{/each}</SeeDetails>
+            <SeeDetails what="Favorite grind" tip={grindTip}>{#each others as g (g.grinder)}<a class="see-coffee" href="{home}/coffees/{g.other!.slug}">See coffee{others.length > 1 ? ` (${g.grinder})` : ''}</a>{/each}</SeeDetails>
           </div>
           <div class="tile-main">
             <span class="tile-big">{topGrind.best?.setting ?? '—'}</span>
@@ -681,7 +681,7 @@
       <div class="foot-line">
         Added: {formatDate(data.coffee.created_at)} · Updated: <Stamp iso={data.coffee.updated_at} minute />
         {#if data.beanConqueror}
-          · BQ: <CoffeeName name={data.beanConqueror.name} /> · {data.beanConqueror.brewCount} {data.beanConqueror.brewCount === 1 ? 'brew' : 'brews'}
+          · BQ: <CoffeeName name={data.beanConqueror.name} /> · Brews: {data.beanConqueror.brewCount}
           {#if data.canEdit}
             · <form class="unlink-form" method="POST" action="?/unlinkBeanConqueror" use:enhance={unlinking}><button class="unlink" type="submit">Unlink</button></form>
           {/if}
@@ -1308,6 +1308,12 @@
   }
   .detail-foot .image-credit {
     overflow-wrap: anywhere;
+  }
+  /* "See coffee" links in the Favorite grind tip: one row each. */
+  .see-coffee {
+    display: block;
+    margin-top: 0.35rem;
+    color: var(--color-accent);
   }
   .unlink-form {
     display: inline;
