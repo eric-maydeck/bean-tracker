@@ -18,6 +18,6 @@ A BQ bean and a coffee here are linked one to one. That link is what ties your b
    - **Dismiss:** hide a bean you do not want tracked.
 4. Each action shows a toast with **Undo**. Only the first few beans show: press **Show more** for the rest.
 
-To undo a link later, open the coffee's page and press **Unlink** on its BQ bean.
+To undo a link later, open the coffee's page, click **Unlink** in the footer line next to its BQ bean, and confirm. The bean's brews stay in BQ but no longer count toward the coffee.
 
 You will see the coffee marked In BQ, and its brews and grams left appear.
