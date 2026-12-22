@@ -323,7 +323,7 @@ describe('milestonesTab', () => {
   });
   it('different coffees count each distinct BQ bean once; unlinked events name it without a link', () => {
     const q = (name: string, roaster: string | null, i: number) => at(`2026-03-0${i}`, { coffeeId: null, bqBean: { name, roaster } });
-    const bs = [at('2026-03-01'), q('Loose', 'A', 2), q(' loose ', 'a', 3), q('Loose', 'B', 4)];
+    const bs = [at('2026-03-01'), q('Loose', 'A', 2), q('LOOSE', 'a', 3), q('Loose', 'B', 4)];
     const ev = countEvents(bs, BAGS, 'all').filter((e) => e.key.startsWith('coffees:'));
     expect(ev.map((e) => e.key)).toEqual(['coffees:1']);
     expect(countEvents(bs, BAGS, 'all').find((e) => e.key === 'brews:1')).not.toHaveProperty('unlinked');
@@ -332,6 +332,11 @@ describe('milestonesTab', () => {
     const e = countEvents([q('Loose', 'A', 2)], BAGS, 'all').find((e) => e.key === 'brews:1')!;
     expect(e).toMatchObject({ coffee: 'Loose', detail: 'Loose', unlinked: true });
     expect(e.href).toBeUndefined();
+  });
+  it('different coffees: a rebought bag and its unlinked BQ twin are one coffee (roaster + name)', () => {
+    const bags = [...BAGS, bag({ id: 2, roaster: 'H&S', name: 'Ethiopia', slug: 'eth-2' })];
+    const bs = [at('2026-03-01'), at('2026-03-02', { coffeeId: 2 }), at('2026-03-03', { coffeeId: null, bqBean: { name: 'ethiopia', roaster: 'h&s' } })];
+    expect(milestonesTab(bs, bags, ctx({ today: '2026-04-01' })).totals.find((t) => t.key === 'coffees')?.value).toBe(1);
   });
   it('on this day includes an unlinked brew', () => {
     const b = at('2026-02-09', { coffeeId: null, bqBean: { name: 'Loose', roaster: 'A' } });

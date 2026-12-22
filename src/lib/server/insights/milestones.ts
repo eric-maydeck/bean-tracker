@@ -6,6 +6,7 @@ import { countsForRating, RATINGS_SETTLED_FROM } from './ratings';
 import { addMonths, daysBetween, inPeriod, type Period } from './time';
 import { isFinished } from './overview';
 import { BREW_KEY } from './leaderboards';
+import { twinKeys } from './likeGroup';
 import { brewHolder, groupBy, type Holder } from './records';
 
 export interface Ladder { early: number[]; steps: [until: number, step: number][]; then: number }
@@ -95,9 +96,13 @@ const dayLinks = (brews: readonly BrewFact[], bags: readonly BagFact[]) => {
   return m;
 };
 
-// A coffee counts once: by id when linked, else by BQ bean (name + roaster, case-insensitive).
-const coffeeKey = (b: BrewFact): string | null =>
-  b.coffeeId !== null ? `c${b.coffeeId}` : b.bqBean ? `bq:${b.bqBean.name.trim().toLowerCase()}|${(b.bqBean.roaster ?? '').trim().toLowerCase()}` : null;
+// A coffee counts once by roaster + name (twinKeys: a rebought bag is the same coffee), linked or a BQ bean with no coffee.
+// Overview's Unique coffees keys it the same way (#298).
+const coffeeKeys = (bags: readonly BagFact[]) => {
+  const twins = twinKeys(bags);
+  return (b: BrewFact): string | null =>
+    b.coffeeId !== null ? twins.get(b.coffeeId) ?? `c${b.coffeeId}` : b.bqBean ? `${(b.bqBean.roaster ?? '').toLowerCase()}|${b.bqBean.name.toLowerCase()}` : null;
+};
 
 // Running total over dated steps; one event per threshold crossed, dated at the step that crossed it.
 function walk(key: string, steps: Step[], ts: (upTo: number) => number[], title: (t: number) => string, scale = 1): MilestoneEvent[] {
@@ -124,6 +129,7 @@ export function countEvents(brews: readonly BrewFact[], bags: readonly BagFact[]
   const L = (k: LadderKey) => (upTo: number) => thresholds(LADDERS[k], upTo);
   const link = brewLinker(bags);
   const brewStep = (b: BrewFact, v: number): Step => ({ date: b.localDate, v, ...link(b) });
+  const coffeeKey = coffeeKeys(bags);
   const seen = new Set<string>();
   const firstOfCoffee = sorted.filter((b) => { const k = coffeeKey(b); return k !== null && !seen.has(k) && !!seen.add(k); });
   const days = dayLinks(sorted, bags);
@@ -306,7 +312,7 @@ export function milestonesTab(brews: readonly BrewFact[], bags: readonly BagFact
   const sum = <T>(xs: readonly T[], f: (x: T) => number | null) => xs.reduce((s, x) => s + (f(x) ?? 0), 0);
   const bought = bags.filter((b) => b.purchaseDate);
   const kgBrewed = kg(sum(sorted, (b) => b.dose));
-  const coffees = new Set(sorted.map(coffeeKey).filter((x) => x !== null)).size;
+  const coffees = new Set(sorted.map(coffeeKeys(bags)).filter((x) => x !== null)).size;
   const totals = [
     { key: 'brews', label: 'Brews', value: sorted.length },
     { key: 'kgBrewed', label: 'Coffee brewed', value: kgBrewed, unit: 'kg' },
