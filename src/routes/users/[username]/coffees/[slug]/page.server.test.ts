@@ -226,3 +226,27 @@ describe('coffee page best brew (Favorites tile)', () => {
     expect((load(ev(bare.slug)) as any).bestBrew).toBeNull();
   });
 });
+
+describe('coffee page best brew free text', () => {
+  it('shows brew notes and the recipe name only to a viewer who can open stats / recipes', () => {
+    const db = getDb();
+    const c = createCoffee(db, sampleInput({ coffee_name: 'Private Notes', roaster: 'Roaster P' }));
+    db.prepare(`INSERT INTO beanconqueror_beans (id, name, imported_at, coffee_id) VALUES ('pn1', 'C', '2026-10-01', ?)`).run(c.id);
+    const brew = db.prepare(`INSERT INTO beanconqueror_brews (bc_created_at, bean_id, ground_coffee_g, rating, notes, imported_at) VALUES ('2026-09-01T08:00:00', 'pn1', 15, 9, 'secret note', '2026-10-01')`).run();
+    const rec = db.prepare(`INSERT INTO recipes (name, definition, created_at, updated_at) VALUES ('Secret Recipe', '{}', '2026-01-01', '2026-01-01')`).run();
+    db.prepare(`INSERT INTO brew_recipe_matches (brew_id, recipe_id, how) VALUES (?, ?, 'logged')`).run(brew.lastInsertRowid, rec.lastInsertRowid);
+    const tip = (locals: object) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const t = (load({ params: { slug: c.slug }, url: new URL('http://x/'), setHeaders: () => {}, locals: { canEdit: false, ...locals } } as never) as any).bestBrew.tip;
+      return { note: t.note, rows: t.groups.flatMap((g: { rows: string[][] }) => g.rows.map((r) => r[0])) };
+    };
+    const visitor = tip({ canSeePrivate: false, target: { id: 1, visible: new Set(['coffees']) } });
+    expect(visitor.note).toBeUndefined();
+    expect(visitor.rows).not.toContain('Recipe');
+    expect(tip({ canSeePrivate: false, target: { id: 1, visible: new Set(['coffees', 'stats']) } })).toMatchObject({ note: 'secret note' });
+    expect(tip({ canSeePrivate: false, target: { id: 1, visible: new Set(['coffees', 'recipes']) } }).rows).toContain('Recipe');
+    const owner = tip({ canSeePrivate: true, canEdit: true });
+    expect(owner.note).toBe('secret note');
+    expect(owner.rows).toContain('Recipe');
+  });
+});

@@ -3,7 +3,7 @@ import type { Actions, PageServerLoad } from './$types';
 import { getDb, getDateFormat, isOwner } from '#lib/server/db.ts';
 import { leavingLink } from '#lib/server/goLink.ts';
 import { accountBrewerWords } from '#lib/server/insights/facts.ts';
-import { localTodayDate } from '#lib/server/localToday.ts';
+import { localToday, localTodayDate } from '#lib/server/localToday.ts';
 import { getCoffeeBySlug, getDistinctFieldValues, getFillHistory, getRedirectSlug } from '#lib/server/coffees.ts';
 import { getSubscriptionOptions, subscriptionOf } from '#lib/server/subscriptions.ts';
 import { getRoasterWebsite } from '#lib/server/roasterWebsites.ts';
@@ -52,6 +52,7 @@ export const load: PageServerLoad = ({ params, url, setHeaders, locals }) => {
     leaving: { product: leavingLink(db, ownerPage, coffee.product_url), credit: leavingLink(db, ownerPage, credit?.href) },
     brewer: accountBrewerWords(db), // the Dripper / Machine / Brewer words the favorite-grind tips use
     hideCosts,
+    today: localToday(), // the server's day: the freshness words match between the render and the browser
     coffee: hideCosts ? withoutCoffeeCosts(computed, locals.canEdit) : computed,
     credit,
     roastLevels,
@@ -63,7 +64,10 @@ export const load: PageServerLoad = ({ params, url, setHeaders, locals }) => {
     roasterImages: getRoasterImages(db),
     beanConqueror: linked,
     favoriteGrind: favoriteGrind(db, coffee.id),
-    bestBrew: !linked?.brewCount ? null : bestBrew(db, coffee.id, coffee.coffee_name, hideCosts && !locals.canEdit, (d) => formatDay(d, locals.canEdit ? getDateFormat(db) : DEFAULT_DATE_FORMAT)),
+    bestBrew: !linked ? null : bestBrew(db, coffee.id, coffee.coffee_name, hideCosts && !locals.canEdit, (d) => formatDay(d, locals.canEdit ? getDateFormat(db) : DEFAULT_DATE_FORMAT), {
+      notes: locals.canSeePrivate || !!locals.target?.visible.has('stats'),
+      recipe: locals.canSeePrivate || !!locals.target?.visible.has('recipes')
+    }),
     like: like && { ...like, place: `${ordinal(like.rank)} of ${like.of}` },
     noLike: r && !('like' in r) ? r : null,
     likeView,

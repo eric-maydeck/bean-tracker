@@ -200,8 +200,7 @@
     return () => { cancelAnimationFrame(raf); ro.disconnect(); };
   });
 
-  const today = localDate(new Date().toISOString());
-  const rested = $derived(restWord(data.coffee, today));
+  const rested = $derived(restWord(data.coffee, data.today));
   const fresh = $derived(freshness(data.coffee));
   const hasRest = $derived(data.coffee.rest_days_low != null || data.coffee.rest_days_high != null);
   // Under the Freshness bar: the peak window's countdown (restState.ts drinkNote).
