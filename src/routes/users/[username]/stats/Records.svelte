@@ -29,6 +29,7 @@
   import HeadingAnchor from '#lib/components/HeadingAnchor.svelte';
   import LikeLine from './LikeLine.svelte';
   import GroupSwitch from './GroupSwitch.svelte';
+  import UnlinkedName from './UnlinkedName.svelte';
   import ShowMore from './ShowMore.svelte';
   import TileCaption from './TileCaption.svelte';
   import CapItem from '#lib/components/CapItem.svelte';
@@ -72,7 +73,8 @@
   const cut = (el: HTMLElement) => el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1;
   function full(el: HTMLElement) {
     const show = () => {
-      if (!fullTip || !cut(el)) return;
+      // A line with its own tip trigger (an unlinked BQ name) opens that tip instead: the trigger's phone tap padding reads as cut.
+      if (!fullTip || el.querySelector('.mode-tip-button') || !cut(el)) return;
       fullTip.replaceChildren(...[...el.childNodes].map((n) => n.cloneNode(true))); // keeps a coffee name's color
       const r = el.getBoundingClientRect(), below = r.bottom + 96 < innerHeight;
       fullTip.style.setProperty('--x', `${r.left + r.width / 2}px`);
@@ -83,7 +85,7 @@
     const hide = () => fullTip?.matches(':popover-open') && fullTip.hidePopover();
     const over = (e: PointerEvent) => e.pointerType === 'mouse' && show();
     const ro = new ResizeObserver(() => {
-      if (el.querySelector('a')) return;
+      if (el.querySelector('a, button')) return;
       if (cut(el)) el.tabIndex = 0;
       else el.removeAttribute('tabindex');
     });
@@ -110,7 +112,7 @@
 {/snippet}
 
 <!-- Holders are coffees, brews, roasters, gear or dates: `text` colors only the coffee names in them. -->
-{#snippet link(h: Holder)}{#if h.href && linkable(page.data.visible, h.href)}<a href={into(h.href)}><CoffeeName text={name(h)} /></a>{:else}<CoffeeName text={name(h)} />{/if}{/snippet}
+{#snippet link(h: Holder)}{#if h.unlinked}<UnlinkedName name={h.label} />{:else if h.href && linkable(page.data.visible, h.href)}<a href={into(h.href)}><CoffeeName text={name(h)} /></a>{:else}<CoffeeName text={name(h)} />{/if}{/snippet}
 
 {#snippet holderLine(q: string, p: RecordPick, fmt: Fmt)}
   <span class="hl-line" use:full>{q}: {plain(p, fmt)} · {@render link(p.holder)}</span>
@@ -185,7 +187,7 @@
         <span class="rank">{i + 1}</span>
         <span class="top-rating">{row.score.toFixed(1)}</span>
         <span class="who">
-          {#if row.holder.href && linkable(page.data.visible, row.holder.href)}<a href={into(row.holder.href)} use:fit><CoffeeName text={row.holder.label} /></a>{:else}<span use:fit><CoffeeName text={row.holder.label} /></span>{/if}
+          {#if row.holder.unlinked}<span><UnlinkedName name={row.holder.label} line /></span>{:else if row.holder.href && linkable(page.data.visible, row.holder.href)}<a href={into(row.holder.href)} use:fit><CoffeeName text={row.holder.label} /></a>{:else}<span use:fit><CoffeeName text={row.holder.label} /></span>{/if}
           <small use:fit><CoffeeName text={row.line} /></small>
 
           {#if row.like}<LikeLine like={row.like} />{/if}
