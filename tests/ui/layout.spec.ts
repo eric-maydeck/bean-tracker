@@ -2171,6 +2171,15 @@ export const STATES: State[] = [
       const formOrigin = await texts(sets.nth(3).locator('label'));
       expect(formOrigin, 'the form Origin group is the page Origin card, in its order').toEqual(await pageLabels('origin'));
       await expect(sets.nth(4).locator('label')).toHaveText(['Frozen start date', 'Frozen end date']);
+      if (page.viewportSize()!.width >= 1280) {
+        const [pu, dc, ro, cf] = await Promise.all(['#product_url', '#decaf', '#roaster', '#coffee_name'].map(box));
+        const decafLabel = await page.locator('.field-decaf').boundingBox();
+        expect(Math.abs(decafLabel!.x + decafLabel!.width - (pu.x + pu.width)), 'Decaf right edge lines up with the Product URL input').toBeLessThanOrEqual(1);
+        expect(cf.width, 'Coffee wider than Roaster').toBeGreaterThan(ro.width * 1.5);
+        expect(dc.x, 'Decaf after Coffee').toBeGreaterThan(cf.x + cf.width);
+        const fill = await box('.fill-button');
+        expect(fill.y, 'Fill buttons sit below the Product URL input').toBeGreaterThan(pu.y + pu.height - 1);
+      }
       const [nb, grp] = await Promise.all([box('.field-tasting_notes'), box('.form-group')]);
       expect(Math.abs(nb.width - grp.width), 'Tasting notes spans the full row').toBeLessThanOrEqual(1);
       const [pr, rl, rd, am, co, sub, lo, hi, fs, fe] = await Promise.all(['#processing', '#roast_level', '#roast_date', '#amount_g', '#cost', '#subscription_id', '#rest_days_low', '#rest_days_high', '#frozen_start_date', '#frozen_end_date'].map(box));

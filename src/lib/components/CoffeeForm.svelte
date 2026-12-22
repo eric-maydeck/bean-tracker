@@ -562,7 +562,7 @@
   {/snippet}
 
   <div class="form-grid">
-  <div class="form-group">
+  <div class="form-group top-group">
   <div class="form-field product-url-field span-all">
     <label for="product_url">Product page URL</label>
     <div class="inline-row">
@@ -944,6 +944,20 @@
   }
   .field-tasting_notes {
     grid-column: 1 / -1;
+  }
+  /* Roaster | Coffee (twice as wide) | Decaf at the row's right end, under the full-width URL row's right edge.
+     Declared before the narrow-card and phone overrides below, which win by source order. */
+  @media (min-width: 641px) {
+    .top-group {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) auto;
+    }
+    .top-group .field-decaf {
+      justify-self: end;
+    }
+  }
+  /* Product URL: the buttons always sit on their own row below the input, like Image URL's. */
+  .product-url-field .inline-row-actions {
+    flex-basis: 100%;
   }
   .span-all {
     grid-column: 1 / -1;
