@@ -549,7 +549,7 @@
     {/snippet}
 
     <div class="tiles-box">
-    <div class="tiles" style:--r2={row2 ? 6 / row2 : 6}>
+    <div class="tiles">
       <div class="tile tile-glance" data-tile="glance">
         <span class="stat-label tile-head">At a glance</span>
         <dl class="glance">
@@ -590,6 +590,40 @@
         {/if}
         <div class="tile-detail" use:labelTip={freshDetail}>{freshDetail}</div>
       </div>
+    </div>
+    </div>
+
+    <section class="info-card" data-section="origin">
+      <HeadingAnchor id="origin-details">Origin</HeadingAnchor>
+      <div class="stat-grid">
+        {@render field('Origin', data.coffee.origin ? originWithFlag(data.coffee.origin) : '—')}
+        {#each ['region', 'producer', 'farm'] as const as name (name)}
+          {@render detail(name)}
+        {/each}
+        {@render field('Type', data.coffee.blend ? 'Blend' : 'Single origin')}
+        {@render detail('variety')}
+        {#each ['elevation', 'harvest_time', 'certification'] as const as name (name)}
+          {@render detail(name)}
+        {/each}
+      </div>
+    </section>
+
+    <section class="info-card" data-section="timeline">
+      <HeadingAnchor id="timing">Timeline</HeadingAnchor>
+      <div class="stat-grid">
+        {@render field('Roasted', data.coffee.roast_date ? formatDate(data.coffee.roast_date) : '—')}
+        {#if data.coffee.drink_after || data.coffee.drink_before}
+          {@render field('Rest window', `${data.coffee.drink_after ? formatDate(data.coffee.drink_after) : '—'} → ${data.coffee.drink_before ? formatDate(data.coffee.drink_before) : '—'}`)}
+        {/if}
+        {#if data.coffee.opened_date}{@render field('Opened', formatDate(localDate(data.coffee.opened_date)))}{/if}
+        {#if data.coffee.frozen_start_date}{@render field('Frozen', `${formatDate(data.coffee.frozen_start_date)} – ${data.coffee.frozen_end_date ? formatDate(data.coffee.frozen_end_date) : 'now'}`)}{/if}
+        {#if data.coffee.status === 'archive' && data.coffee.moved_date}{@render field('Archived on', formatDate(localDate(data.coffee.moved_date)))}{/if}
+      </div>
+    </section>
+
+    {#if row2}
+    <div class="tiles-box">
+    <div class="tiles second" style:--r2={row2 ? 6 / row2 : 6}>
       {#if topGrind}
         <div class="tile" data-tile="grind">
           <div class="tile-headrow">
@@ -639,7 +673,7 @@
               <span class="tile-big">{l.score.toFixed(1)}</span>
               <span class="tile-side"><span class="ell"><b class={deltaInk(l.gap)}>{likeGap(l.gap)}</b> vs {l.groupMean.toFixed(1)}</span></span>
             </div>
-            <div class="tile-detail rows"><span>{l.place}</span><span>{#if l.sample.small}<Icon name="warning" /> {chipLabel(l.sample)}{/if}</span></div>
+            <div class="tile-detail rows"><span>{l.place}</span><span class:sample-warn={l.sample.small}>{#if l.sample.small}<Icon name="warning" /> {chipLabel(l.sample)}{/if}</span></div>
           {:else if data.noLike}
             <div class="tile-main"><span class="tile-big">—</span></div>
             <div class="tile-detail">{data.noLike.why}</div>
@@ -648,34 +682,7 @@
       {/if}
     </div>
     </div>
-
-    <section class="info-card" data-section="origin">
-      <HeadingAnchor id="origin-details">Origin</HeadingAnchor>
-      <div class="stat-grid">
-        {@render field('Origin', data.coffee.origin ? originWithFlag(data.coffee.origin) : '—')}
-        {#each ['region', 'producer', 'farm'] as const as name (name)}
-          {@render detail(name)}
-        {/each}
-        {@render field('Type', data.coffee.blend ? 'Blend' : 'Single origin')}
-        {@render detail('variety')}
-        {#each ['elevation', 'harvest_time', 'certification'] as const as name (name)}
-          {@render detail(name)}
-        {/each}
-      </div>
-    </section>
-
-    <section class="info-card" data-section="timeline">
-      <HeadingAnchor id="timing">Timeline</HeadingAnchor>
-      <div class="stat-grid">
-        {@render field('Roasted', data.coffee.roast_date ? formatDate(data.coffee.roast_date) : '—')}
-        {#if data.coffee.drink_after || data.coffee.drink_before}
-          {@render field('Rest window', `${data.coffee.drink_after ? formatDate(data.coffee.drink_after) : '—'} → ${data.coffee.drink_before ? formatDate(data.coffee.drink_before) : '—'}`)}
-        {/if}
-        {#if data.coffee.opened_date}{@render field('Opened', formatDate(localDate(data.coffee.opened_date)))}{/if}
-        {#if data.coffee.frozen_start_date}{@render field('Frozen', `${formatDate(data.coffee.frozen_start_date)} – ${data.coffee.frozen_end_date ? formatDate(data.coffee.frozen_end_date) : 'now'}`)}{/if}
-        {#if data.coffee.status === 'archive' && data.coffee.moved_date}{@render field('Archived on', formatDate(localDate(data.coffee.moved_date)))}{/if}
-      </div>
-    </section>
+    {/if}
 
     <div class="text-muted detail-foot">
       <div class="foot-line">
@@ -1036,7 +1043,7 @@
      detail slot of exactly 2 lines that starts at its top, clamps with "…" and has its full text in a tooltip. Every tile keeps the
      same slots, so values, bars and details line up across a row. Tiles never set the page width (the toolbar does). How many fit a
      row follows the width of this box, not the screen: 4 (or 3) across while a tile stays about 190px wide, then 2 per row, also on
-     phones. Row 1: At a glance, Bag, Freshness; row 2: Favorite grind, Best brew, Vs like coffees (those that exist). */
+     phones. Row 1 (above Origin): At a glance, Bag, Freshness; row 2 (below Timeline): Favorite grind, Best brew, Vs like coffees (those that exist). */
   .tiles-box {
     container-type: inline-size;
   }
@@ -1050,7 +1057,7 @@
   .tiles > .tile {
     grid-column: span 2;
   }
-  .tiles > .tile:nth-child(n + 4) {
+  .tiles.second > .tile {
     grid-column: span var(--r2, 2);
   }
   .tile {
@@ -1174,6 +1181,10 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  /* The small-sample note in the site's caution amber (--chip-text: 4.8:1 light, 9.0:1 dark). */
+  .sample-warn {
+    color: var(--chip-text);
+  }
   .tile-detail.rows :global(.icon) {
     width: 1em;
     height: 1em;
@@ -1237,7 +1248,7 @@
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
     .tiles > .tile,
-    .tiles > .tile:nth-child(n + 4) {
+    .tiles.second > .tile {
       grid-column: auto;
     }
     /* An odd tile out takes the whole row. */
@@ -1320,8 +1331,8 @@
   }
   /* Unlink: a text link that submits its form. */
   .unlink {
-    margin: 0 -8px;
-    padding: 14px 8px; /* a 44px hit area (rule 4); inline, so the line is unchanged */
+    margin: -14px -8px;
+    padding: 14px 8px; /* a 44px hit area (rule 4); the negative margin keeps the line height */
     border: 0;
     background: none;
     font: inherit;

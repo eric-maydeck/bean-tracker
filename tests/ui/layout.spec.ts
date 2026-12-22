@@ -2120,6 +2120,14 @@ export const STATES: State[] = [
       const [o, tl] = [(await page.locator('[data-section="origin"]').boundingBox())!, (await page.locator('[data-section="timeline"]').boundingBox())!];
       expect([Math.round(tl.x), Math.round(tl.width)], 'Timeline spans the page like Origin').toEqual([Math.round(o.x), Math.round(o.width)]);
       await expect(page.locator('#vs-like-coffees')).toHaveCount(1);
+      // Order: row 1, Origin, Timeline, then row 2 (Favorite grind, Best brew, Vs like coffees).
+      const g = (await page.locator('[data-tile="grind"]').boundingBox())!, first = (await page.locator('[data-tile="glance"]').boundingBox())!;
+      expect(first.y + first.height, 'row 1 above Origin').toBeLessThanOrEqual(o.y + 1);
+      expect(g.y, 'row 2 below Timeline').toBeGreaterThanOrEqual(tl.y + tl.height - 1);
+      expect(g.y - (tl.y + tl.height), 'the same gap as between cards').toBeCloseTo(tl.y - (o.y + o.height), 0);
+      // The sample note is in the site's caution amber (not the muted text color).
+      const note = page.locator('[data-tile="like"] .sample-warn');
+      if (await note.count()) expect(await note.evaluate((e) => getComputedStyle(e).color), 'warning color').not.toBe(await tile.locator('.tile-detail > span').first().evaluate((e) => getComputedStyle(e).color));
     } },
   { name: 'coffee-heading-links', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.lab}#bag`),
     act: async (page) => { await expectHeadingLinks(page, ['origin-details', 'bag', 'vs-like-coffees'], 'bag'); } },
