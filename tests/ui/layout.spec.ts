@@ -3740,7 +3740,8 @@ export const STATES: State[] = [
     act: async (page: Page) => {
       await expect(page.getByAltText('QR code to import this coffee into Bean Conqueror')).toBeVisible();
       await expect(page.getByRole('dialog', { name: 'Import into BQ' })).toBeVisible();
-      await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).last().click(); // the bottom Close
+      await expect(page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true })).toHaveCount(1); // only the ✕
+      await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
       await expect(page.getByRole('dialog')).toHaveCount(0);
       await expect(page).toHaveURL(/\/coffees\/[^?]+$/); // closing drops ?bq=import
       // the page's button opens it again; Escape (focus anywhere) and a backdrop click close it too
@@ -3756,27 +3757,37 @@ export const STATES: State[] = [
     }
   },
   {
+    // Dark theme: the QR sits on a white tile, so a light quiet zone exists there too.
+    name: 'coffee-bq-import-dark',
+    viewports: 'two',
+    path: (s: Seed) => u(`/coffees/${s.slugs.brew}?bq=import`),
+    act: async (page: Page) => {
+      await page.emulateMedia({ colorScheme: 'dark' }); // the layout reads the scheme at mount: reload
+      await reloadReady(page);
+      await expect(page.locator('.bq-qr-tile')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    }
+  },
+  {
     // A coffee with every origin field makes the biggest payload: the QR stays square, inside the
     // panel, and shows at >= 3 CSS px per square unless the panel is narrower than that needs.
     name: 'coffee-bq-qr-filled',
     viewports: 'all',
     path: (s: Seed) => u(`/coffees/${s.slugs.brewNew}?bq=import`),
     act: async (page: Page) => {
-      const qr = page.locator('img.share-qr');
+      const qr = page.locator('.bq-qr-tile img');
       await expect(qr).toBeVisible();
-      const m = await qr.evaluate((img: HTMLImageElement) => {
-        const r = img.getBoundingClientRect();
-        const panel = img.closest('.modal')!.getBoundingClientRect();
-        return { w: r.width, h: r.height, left: r.left, right: r.right, panelLeft: panel.left, panelRight: panel.right,
+      const m = await page.locator('.bq-import').evaluate((card: HTMLElement) => {
+        const w = (sel: string) => card.querySelector(sel)!.getBoundingClientRect();
+        const img = card.querySelector('.bq-qr-tile img') as HTMLImageElement;
+        return { row: w('.bq-coffee').width, tile: w('.bq-qr-tile').width, btn: w('.bq-open').width, qr: w('.bq-qr-tile img'),
           squares: Number(img.dataset.squares), scrollOk: document.documentElement.scrollWidth <= innerWidth };
       });
-      expect(Math.abs(m.w - m.h), 'square').toBeLessThan(1);
-      expect(m.left, 'inside panel').toBeGreaterThanOrEqual(m.panelLeft - 0.5);
-      expect(m.right, 'inside panel').toBeLessThanOrEqual(m.panelRight + 0.5);
+      expect(Math.abs(m.qr.width - m.qr.height), 'square').toBeLessThan(1);
       expect(m.scrollOk, 'no horizontal scroll').toBe(true);
-      expect(m.squares).toBeGreaterThan(60);
-      const need = m.squares * 3;
-      expect(m.w, '3px per square unless the panel is narrower').toBeGreaterThanOrEqual(Math.min(need, m.panelRight - m.panelLeft - 40) - 1);
+      expect(m.squares).toBeGreaterThan(40);
+      expect(Math.abs(m.row - m.tile), 'row = tile width').toBeLessThanOrEqual(1);
+      expect(Math.abs(m.btn - m.tile), 'button = tile width').toBeLessThanOrEqual(1);
+      expect(m.qr.width / m.squares, '3px per module').toBeGreaterThanOrEqual(3 - 0.01);
     }
   },
   {

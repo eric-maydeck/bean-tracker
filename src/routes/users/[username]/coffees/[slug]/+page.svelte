@@ -109,19 +109,19 @@
 
   let shareUrl = $state<string | null>(null);
   let shareQrDataUrl = $state<string | null>(null);
-  // Squares across the code plus its quiet zone: the QR is shown at >= 3 CSS px per square.
+  // Squares across the code (no margin: the white tile around it is the quiet zone). The QR is shown at >= 3 CSS px per square,
+  // inside a tile with 12px padding and a 1px border; the tile (and the row and button above and below it) is at least 280px.
   let shareQrSquares = $state(0);
-  let shareQrBox = $derived(Math.max(280, shareQrSquares * 3));
+  let shareQrBox = $derived(Math.max(280, shareQrSquares * 3 + 26));
 
   async function shareToBeanConqueror() {
     // The share URL comes from the server load (protobufjs needs eval, blocked by the CSP).
     // qrcode is imported on click so every visitor doesn't download it for a button most never press.
     const { default: QRCode } = await import('qrcode');
     const url = data.bqShareUrl;
-    const margin = 4;
-    const qr = await QRCode.toDataURL(url, { margin, scale: 6 });
+    const qr = await QRCode.toDataURL(url, { margin: 0, scale: 6 });
     // set together after the await, so a close during it never leaves half of them behind
-    shareQrSquares = QRCode.create(url).modules.size + 2 * margin;
+    shareQrSquares = QRCode.create(url).modules.size;
     shareUrl = url;
     shareQrDataUrl = qr;
   }
@@ -449,25 +449,23 @@
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (Escape is handled on the window) -->
   <div class="modal-backdrop" onclick={(e) => e.target === e.currentTarget && closeBqImport()}>
     <div class="modal bq-import" role="dialog" aria-modal="true" aria-labelledby="bq-import-title" tabindex="-1" bind:this={bqDlg}
->
+      style:--bq-box="{shareQrBox}px">
       <div class="modal-head">
         <h2 id="bq-import-title">Import into BQ</h2>
         <button type="button" class="button button-ghost button-icon" aria-label="Close" onclick={closeBqImport}><Icon name="x" /></button>
       </div>
-      <div class="share-panel">
-        <img
-          class="share-qr"
-          src={shareQrDataUrl}
-          alt="QR code to import this coffee into Bean Conqueror"
-          data-squares={shareQrSquares}
-          style:width="min(100%, {shareQrBox}px)"
-        />
-        <div class="share-panel-text-and-button">
-          <p class="text-muted share-panel-hint">Scan the QR code or click the button.</p>
-          <a class="button button-secondary" href={shareUrl} target="_blank" rel="noopener noreferrer">Open in Bean Conqueror</a>
-        </div>
+      <div class="bq-coffee">
+        <span class="bq-thumb" style:background-color={detailImage?.fill}>{#if detailImage}<img src={detailImage.src} alt="" />{/if}</span>
+        <span class="bq-coffee-text">
+          <strong><CoffeeName name={data.coffee.coffee_name} /></strong>
+          <span class="text-muted">{data.coffee.roaster}</span>
+        </span>
       </div>
-      <button type="button" class="button button-secondary bq-close" onclick={closeBqImport}>Close</button>
+      <div class="bq-qr-tile">
+        <img src={shareQrDataUrl} alt="QR code to import this coffee into Bean Conqueror" data-squares={shareQrSquares} />
+      </div>
+      <p class="text-muted bq-help">Scan with your phone's camera or the BQ app.</p>
+      <a class="button bq-open" href={shareUrl} target="_blank" rel="noopener noreferrer">Open in BQ on this device</a>
     </div>
   </div>
 {/if}
@@ -750,11 +748,20 @@
 <AddedToast bind:slug={addedSlug} undo={undoAdded} />
 
 <style>
-  .bq-import { display: grid; gap: var(--space-3); }
+  /* One column, one width: the card is the QR tile's width (--bq-box) plus its padding; the coffee row, tile and button take it all.
+     On phones the card shrinks to the screen and everything follows. */
+  .bq-import { display: grid; gap: var(--space-3); justify-items: stretch; width: min(100%, calc(var(--bq-box) + 2 * var(--space-5))); }
+  .bq-coffee { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+  .bq-thumb { flex: none; width: 48px; height: 48px; border-radius: var(--radius); overflow: hidden; background: var(--color-border); }
+  .bq-thumb img { display: block; width: 100%; height: 100%; object-fit: contain; }
+  .bq-coffee-text { display: grid; min-width: 0; overflow-wrap: anywhere; }
+  .bq-qr-tile { box-sizing: border-box; padding: 12px; background: #fff; border: 1px solid var(--color-border); border-radius: var(--radius); }
+  .bq-qr-tile img { display: block; width: 100%; height: auto; aspect-ratio: 1; image-rendering: pixelated; }
+  .bq-help { margin: 0; text-align: center; }
+  .bq-open { margin: 0; text-align: center; }
   .modal-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
   .modal-head h2 { margin: 0; }
   .modal-head .button { margin: 0; min-width: 44px; }
-  .bq-close { margin: 0; justify-self: stretch; }
 
   /* Desktop width: the page is as wide as the toolbar's natural one-line width (capped at the site width, floored so a short visitor
      toolbar still fits the tiles). Everything else has `contain: inline-size`, so it never widens the page: the tiles fill that
