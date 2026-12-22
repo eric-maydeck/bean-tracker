@@ -2290,6 +2290,14 @@ export const STATES: State[] = [
       await expect(page.locator('[data-tile="grind"], [data-tile="best"]'), 'no favorites: no such tiles').toHaveCount(0);
       await expect(page.locator('.tiles > .tile'), 'three tiles').toHaveCount(3);
     } },
+  // Preview-only tile variants (#294 round 5): smoke only, delete with the ?tiles switch.
+  ...(['b', 'c'] as const).map((v) => ({ name: `coffee-tiles-variant-${v}`, viewports: 'two' as const, path: (s: any) => u(`/coffees/${s.slugs.linked}?tiles=${v}`),
+    act: async (page: Page) => {
+      const o = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: innerWidth,
+        spill: [...document.querySelectorAll('.tiles > .tile')].filter((t) => t.scrollWidth > t.clientWidth + 1).length }));
+      expect(o.sw, 'no horizontal overflow').toBeLessThanOrEqual(o.cw);
+      expect(o.spill, 'no tile spills').toBe(0);
+    } })),
   // Link previews: the coffee page's SSR tags (text from coffeePreview; the coffee card, with the saved photo when there's a local copy).
   { name: 'link-preview-coffee', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.long}`),
     act: async (page, s) => {
