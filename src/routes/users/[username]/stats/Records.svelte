@@ -29,6 +29,7 @@
   import HeadingAnchor from '#lib/components/HeadingAnchor.svelte';
   import LikeLine from './LikeLine.svelte';
   import GroupSwitch from './GroupSwitch.svelte';
+  import UnlinkedNote from './UnlinkedNote.svelte';
   import ShowMore from './ShowMore.svelte';
   import TileCaption from './TileCaption.svelte';
   import CapItem from '#lib/components/CapItem.svelte';
@@ -110,7 +111,7 @@
 {/snippet}
 
 <!-- Holders are coffees, brews, roasters, gear or dates: `text` colors only the coffee names in them. -->
-{#snippet link(h: Holder)}{#if h.href && linkable(page.data.visible, h.href)}<a href={into(h.href)}><CoffeeName text={name(h)} /></a>{:else}<CoffeeName text={name(h)} />{/if}{/snippet}
+{#snippet link(h: Holder)}{#if h.href && linkable(page.data.visible, h.href)}<a href={into(h.href)}><CoffeeName text={name(h)} /></a>{:else}<CoffeeName text={name(h)} />{/if}{#if h.unlinked}<UnlinkedNote />{/if}{/snippet}
 
 {#snippet holderLine(q: string, p: RecordPick, fmt: Fmt)}
   <span class="hl-line" use:full>{q}: {plain(p, fmt)} · {@render link(p.holder)}</span>
@@ -185,7 +186,7 @@
         <span class="rank">{i + 1}</span>
         <span class="top-rating">{row.score.toFixed(1)}</span>
         <span class="who">
-          {#if row.holder.href && linkable(page.data.visible, row.holder.href)}<a href={into(row.holder.href)} use:fit><CoffeeName text={row.holder.label} /></a>{:else}<span use:fit><CoffeeName text={row.holder.label} /></span>{/if}
+          {#if row.holder.href && linkable(page.data.visible, row.holder.href)}<a href={into(row.holder.href)} use:fit><CoffeeName text={row.holder.label} /></a>{:else}<span use:fit><CoffeeName text={row.holder.label} /></span>{/if}{#if row.holder.unlinked}<UnlinkedNote />{/if}
           <small use:fit><CoffeeName text={row.line} /></small>
 
           {#if row.like}<LikeLine like={row.like} />{/if}

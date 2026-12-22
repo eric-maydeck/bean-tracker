@@ -11,7 +11,8 @@ import { bagSizes, countsForRating, ratedGroups } from './ratings';
 import { BAG_MIN_BREWS, enoughRated, single } from '#lib/sample.ts';
 import { daysBetween, inPeriod, type Period } from './time';
 
-export interface Holder { label: string; sub?: string; href?: string; date: string }
+// unlinked: a BQ bean with no coffee on the site (named, never linked).
+export interface Holder { label: string; sub?: string; href?: string; date: string; unlinked?: true }
 // mean / ppg: a Best value pick's parts (its value is their ratio), for display. A "less your
 // style" pick ranks by its adjusted delta (value) and shows its raw one (mean).
 export interface Candidate { value: number; holder: Holder; detail?: string; mean?: number; ppg?: number }
@@ -70,7 +71,7 @@ export function pick(cands: readonly Candidate[], dir: 'max' | 'min', tie: (a: H
     .sort((a, b) => tie(a.holder, b.holder) || a.holder.date.localeCompare(b.holder.date));
   // Brew-level records (one candidate per brew or window) can tie one bag with itself: name it once.
   const seen = new Set<string>();
-  const ties = tied.filter((c) => { const k = c.holder.href ?? c.holder.label; return !seen.has(k) && !!seen.add(k); });
+  const ties = tied.filter((c) => { const k = c.holder.href ?? (c.holder.unlinked ? `bq:${c.holder.label}|${c.holder.sub ?? ''}` : c.holder.label); return !seen.has(k) && !!seen.add(k); });
   return { ...ties[0], value: best, ties: ties.slice(1).map((c) => c.holder) };
 }
 
@@ -83,8 +84,12 @@ const brewDetail = (b: BrewFact, d?: string | null): { detail?: string } => {
   const t = [shotSummary(b), d].filter(Boolean).join(' · ');
   return t ? { detail: t } : {};
 };
-const brewHolder = (c: RecCtx, b: BrewFact): Holder =>
-  bagHolder(c.bags, b.coffeeId, b.localDate, [b.roaster, b.brewer].filter(Boolean).join(' · ') || undefined);
+export const brewHolder = (bags: readonly BagFact[], b: BrewFact): Holder => {
+  const sub = (roaster: string | null | undefined) => [roaster, b.brewer].filter(Boolean).join(' · ') || undefined;
+  return b.coffeeId === null && b.bqBean
+    ? { label: b.bqBean.name, sub: sub(b.roaster ?? b.bqBean.roaster), date: b.localDate, unlinked: true }
+    : bagHolder(bags, b.coffeeId, b.localDate, sub(b.roaster));
+};
 const minutes = (lt: string) => Number(lt.slice(11, 13)) * 60 + Number(lt.slice(14, 16));
 // Clock records count from a 04:00 day start: a 00:40 brew is a late night (24:40), not an early bird.
 const lateMinutes = (lt: string) => { const m = minutes(lt); return m < 240 ? m + 1440 : m; };
@@ -163,16 +168,19 @@ const rolling = (c: RecCtx, f: (w: BrewFact[]) => number): Candidate[] => {
   bs.forEach((b, i) => {
     if (j < i) j = i;
     while (j < bs.length && t(bs[j]) - t(b) < 864e5) j++;
-    if (b.coffeeId !== null) out.push({ value: f(bs.slice(i, j)), holder: brewHolder(c, b) });
+    if (named(b)) out.push({ value: f(bs.slice(i, j)), holder: brewHolder(c.bags, b) });
   });
   return out;
 };
 
 // Brews that can name a bag: brew-held records skip the rest.
 const held = (c: RecCtx) => c.brews.filter((b) => b.coffeeId !== null);
+// Brew-level records also count a brew whose BQ bean has no coffee on the site (named, not linked).
+const named = (b: BrewFact) => b.coffeeId !== null || !!b.bqBean;
+const heldOrNamed = (c: RecCtx) => c.brews.filter(named);
 
 const clock = (c: RecCtx, only: (b: BrewFact) => boolean): Candidate[] =>
-  held(c).filter((b) => !b.backfilled && only(b)).map((b) => ({ value: lateMinutes(b.localTime), holder: brewHolder(c, b) }));
+  heldOrNamed(c).filter((b) => !b.backfilled && only(b)).map((b) => ({ value: lateMinutes(b.localTime), holder: brewHolder(c.bags, b) }));
 
 const bagCount = (c: RecCtx, f: (s: BagStat) => number): Candidate[] =>
   [...bagStats(c.brews, c.ratings).values()].map((s) => ({ value: f(s), holder: bagHolder(c.bags, s.coffeeId, s.last) }));
@@ -210,7 +218,7 @@ const lifeSpans = (c: RecCtx, finished: boolean): Candidate[] =>
   });
 const restPick = (c: RecCtx): Candidate[] =>
   held(c).filter((b) => b.restDays !== null && b.restDays >= 0)
-    .map((b) => ({ value: b.restDays!, ...brewDetail(b, b.rating !== null ? `Rated: ${b.rating}` : null), holder: brewHolder(c, b) }));
+    .map((b) => ({ value: b.restDays!, ...brewDetail(b, b.rating !== null ? `Rated: ${b.rating}` : null), holder: brewHolder(c.bags, b) }));
 const bagPpg = (c: RecCtx): Candidate[] =>
   c.bags.flatMap((b) => b.purchaseDate && b.cost && b.cost > 0 && b.amountG && b.amountG > 0
     ? [{ value: b.cost / b.amountG, detail: `${usd(b.cost)} for ${g(b.amountG)}`, holder: bagHolder(c.bags, b.id, b.purchaseDate) }] : []);
@@ -219,7 +227,7 @@ const cups = (c: RecCtx): Candidate[] =>
   held(c).filter((b) => b.costPerBrew !== null).map((b) => {
     const bag = c.bags.find((x) => x.id === b.coffeeId);
     const ppg = bag?.cost && bag.amountG ? `${usd(bag.cost / bag.amountG)}/g` : null;
-    return { value: b.costPerBrew!, ...brewDetail(b, ppg && b.dose ? `${g(b.dose)} at ${ppg}` : null), holder: brewHolder(c, b) };
+    return { value: b.costPerBrew!, ...brewDetail(b, ppg && b.dose ? `${g(b.dose)} at ${ppg}` : null), holder: brewHolder(c.bags, b) };
   });
 // Value score: mean rating ÷ $ per 100 g (the Records pick and the Spend tab's Best value share it).
 export const valueScore = (mean: number, ppg: number): number => mean / (ppg * 100);
@@ -238,9 +246,9 @@ const roasters = (c: RecCtx, f: (bs: BagFact[]) => number, detail: (bs: BagFact[
   }));
 const brewMetric = (c: RecCtx, get: (b: BrewFact) => number | null, ok: (b: BrewFact, v: number) => boolean = () => true,
   detail?: (b: BrewFact) => string | null): Candidate[] =>
-  held(c).flatMap((b) => {
+  heldOrNamed(c).flatMap((b) => {
     const v = get(b);
-    return v !== null && v > 0 && ok(b, v) ? [{ value: v, ...brewDetail(b, detail?.(b)), holder: brewHolder(c, b) }] : [];
+    return v !== null && v > 0 && ok(b, v) ? [{ value: v, ...brewDetail(b, detail?.(b)), holder: brewHolder(c.bags, b) }] : [];
   });
 // A ratio's inputs: dose to water.
 const ratioIn = (b: BrewFact) => (b.dose && b.waterG && !shotSummary(b) ?`${g(b.dose)} to ${g(b.waterG)}` : null);
@@ -347,7 +355,10 @@ export const RECORDS: RecordDef[] = [
     [...groupBy(c.brews, (b) => (b.coffeeId === null ? null : `${b.coffeeId}|${b.localDate}`)).values()]
       .map((bs) => ({ value: bs.length, holder: bagHolder(c.bags, bs[0].coffeeId, bs[0].localDate) })), { perDay: true }),
   volume('bagsInDay', 'Most bags brewed in one day', 'max', 'count', (c) =>
-    perDay(c, (bs) => ({ value: distinct(bs.map((b) => (b.coffeeId === null ? null : String(b.coffeeId)))) })), { perDay: true }),
+    perDay(c, (bs) => {
+      const v = distinct(bs.map((b) => (b.coffeeId === null ? null : String(b.coffeeId))));
+      return v > 0 ? { value: v } : null;
+    }), { perDay: true }),
   volume('brews24h', 'Most brews in 24 hours', 'max', 'count', (c) => rolling(c, (w) => w.length), { perDay: true }),
   volume('grams24h', 'Most grams in 24 hours', 'max', 'grams', (c) => rolling(c, (w) => w.reduce((s, b) => s + (b.dose && b.dose > 0 ? b.dose : 0), 0)), { perDay: true }),
   volume('gearTour', 'Most brewers used for one bag', 'max', 'count', (c) =>
@@ -440,9 +451,9 @@ export const RECORDS: RecordDef[] = [
 // comparable between windows); detail = the text.
 const grindDefs = (brews: readonly BrewFact[]): RecordDef[] =>
   [...new Set(brews.map((b) => b.grinder).filter((x): x is string => !!x))].flatMap((name) => {
-    const run = (c: RecCtx): Candidate[] => held(c).flatMap((b) => {
+    const run = (c: RecCtx): Candidate[] => heldOrNamed(c).flatMap((b) => {
       const v = b.grinder === name ? grindValue(b.grind) : null;
-      return v !== null ? [{ value: v, ...brewDetail(b, b.grind), holder: brewHolder(c, b) }] : [];
+      return v !== null ? [{ value: v, ...brewDetail(b, b.grind), holder: brewHolder(c.bags, b) }] : [];
     });
     return [extreme(`grindFine:${name}`, `Finest grind · ${name}`, 'min', 'grind', run), extreme(`grindCoarse:${name}`, `Coarsest grind · ${name}`, 'max', 'grind', run)];
   });
@@ -511,12 +522,12 @@ export function recordsTab(allBrews: readonly BrewFact[], allBags: readonly BagF
     });
   }
   const inP = ctx(c.period);
-  const rated = held(inP).filter((b) => b.rating !== null && countsForRating(b, c.ratings));
-  const likes = likeGaps(rated.filter((b) => b.rating! > 0), false, twinKeys(bags), bagSizes(held(inP), c.ratings));
+  const rated = heldOrNamed(inP).filter((b) => b.rating !== null && countsForRating(b, c.ratings));
+  const likes = likeGaps(rated.filter((b) => b.coffeeId !== null && b.rating! > 0), false, twinKeys(bags), bagSizes(held(inP), c.ratings));
   // Only what the like line renders goes to the client.
   const likeLine = (l: Like | undefined) => l && { gap: l.gap, label: l.label };
   const top = [...rated].sort((a, b) => b.rating! - a.rating! || a.localDate.localeCompare(b.localDate));
-  const row = (b: BrewFact) => ({ holder: brewHolder(inP, b), brewer: b.brewer, roaster: b.roaster ?? null });
+  const row = (b: BrewFact) => ({ holder: brewHolder(inP.bags, b), brewer: b.brewer, roaster: b.roaster ?? null });
   return {
     sections: SECTIONS.map((key) => ({ key, tiles: tiles.filter((t) => t.section === key) })).filter((s) => s.tiles.length),
     topBrews: !enoughRated(rated.length) ? [] : top.slice(0, 50).map((b) => ({ rating: b.rating!, ...row(b) })),
