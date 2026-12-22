@@ -42,7 +42,8 @@ export async function checkLayout(page: Page): Promise<void> {
       // A picker button is a form control, not an action: its meta line may wrap.
       // An expanded compact row shows its full name, wrapped, on purpose.
       // A Suggest candidate row is content (title, notes), not a label. A text tip (TextTip) is a run of prose. A trophy card's name is content that may wrap, and so is an unlinked BQ bean's name (its own tip trigger, #269).
-      if (el.matches('[aria-haspopup="listbox"], .compact-row[aria-expanded="true"], .suggest-pick, .text-tip, .trophy-toggle, .unlinked-name')) continue;
+      // A tile caption's tip trigger ("Calibrated ratings ?") is caption text that wraps in a narrow tile like the caption beside it.
+      if (el.matches('[aria-haspopup="listbox"], .compact-row[aria-expanded="true"], .suggest-pick, .text-tip, .trophy-toggle, .unlinked-name, .stat-caption .mode-tip-button')) continue;
       const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
       for (let n = walker.nextNode(); n; n = walker.nextNode()) {
         if (!n.textContent?.trim()) continue;
