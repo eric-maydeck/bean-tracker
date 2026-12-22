@@ -8,7 +8,7 @@
   import { type BrewFilterKey, type InsightsUrlState, type Top } from '#lib/insightsUrl.ts';
   import type { RecentBrew, RecentBag } from '#lib/server/insights/overview.ts';
   import CoffeeName from '#lib/components/CoffeeName.svelte';
-  import UnlinkedNote from './UnlinkedNote.svelte';
+  import UnlinkedName from './UnlinkedName.svelte';
   import ShowMore from './ShowMore.svelte';
   import HeadingAnchor from '#lib/components/HeadingAnchor.svelte';
   const home = $derived(page.data.home);
@@ -25,9 +25,9 @@
 </script>
 
 {#snippet who(name: string, slug: string | null, sub: string, unlinked = false)}
-  <span class="who" use:truncTip={`${name} · ${sub}${unlinked ? ` · ${page.data.canEdit ? 'Link the coffee' : 'Not linked'}` : ''}`}>
-    {#if slug && linkable(page.data.visible, R.coffees)}<a href="{home}/coffees/{slug}"><CoffeeName {name} /></a>{:else}<span class="name"><CoffeeName {name} /></span>{/if}
-    <small>{sub}{#if unlinked}<UnlinkedNote />{/if}</small>
+  <span class="who" use:truncTip={`${name} · ${sub}`}>
+    {#if unlinked}<span class="name"><UnlinkedName {name} /></span>{:else if slug && linkable(page.data.visible, R.coffees)}<a href="{home}/coffees/{slug}"><CoffeeName {name} /></a>{:else}<span class="name"><CoffeeName {name} /></span>{/if}
+    <small>{sub}</small>
   </span>
 {/snippet}
 
