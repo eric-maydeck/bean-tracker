@@ -3775,6 +3775,8 @@ export const STATES: State[] = [
     path: (s: Seed) => u(`/coffees/${s.slugs.brewNew}?bq=import`),
     act: async (page: Page) => {
       const qr = page.locator('.bq-qr-tile img');
+      // the thumbnail shows only when the page has a photo (no empty square)
+      await expect(page.locator('.bq-thumb')).toHaveCount(await page.locator('.banner-photo').count());
       await expect(qr).toBeVisible();
       const m = await page.locator('.bq-import').evaluate((card: HTMLElement) => {
         const w = (sel: string) => card.querySelector(sel)!.getBoundingClientRect();

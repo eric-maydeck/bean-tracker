@@ -112,7 +112,7 @@
   // Squares across the code (no margin: the white tile around it is the quiet zone). The QR is shown at >= 3 CSS px per square,
   // inside a tile with 12px padding and a 1px border; the tile (and the row and button above and below it) is at least 280px.
   let shareQrSquares = $state(0);
-  let shareQrBox = $derived(Math.max(280, shareQrSquares * 3 + 26));
+  let shareQrBox = $derived(Math.max(280, shareQrSquares * 3 + 26)); // 26 = the tile's 2 x 12px padding + 2 x 1px border
 
   async function shareToBeanConqueror() {
     // The share URL comes from the server load (protobufjs needs eval, blocked by the CSP).
@@ -455,7 +455,7 @@
         <button type="button" class="button button-ghost button-icon" aria-label="Close" onclick={closeBqImport}><Icon name="x" /></button>
       </div>
       <div class="bq-coffee">
-        <span class="bq-thumb" style:background-color={detailImage?.fill}>{#if detailImage}<img src={detailImage.src} alt="" />{/if}</span>
+        {#if detailImage}<span class="bq-thumb" style:background-color={detailImage.fill}><img src={detailImage.src} alt="" /></span>{/if}
         <span class="bq-coffee-text">
           <strong><CoffeeName name={data.coffee.coffee_name} /></strong>
           <span class="text-muted">{data.coffee.roaster}</span>
@@ -757,7 +757,7 @@
   .bq-coffee-text { display: grid; min-width: 0; overflow-wrap: anywhere; }
   .bq-qr-tile { box-sizing: border-box; padding: 12px; background: #fff; border: 1px solid var(--color-border); border-radius: var(--radius); }
   .bq-qr-tile img { display: block; width: 100%; height: auto; aspect-ratio: 1; image-rendering: pixelated; }
-  .bq-help { margin: 0; text-align: center; }
+  .bq-help { margin: 0; text-align: center; text-wrap: balance; }
   .bq-open { margin: 0; text-align: center; }
   .modal-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
   .modal-head h2 { margin: 0; }
