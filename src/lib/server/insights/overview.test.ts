@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  overviewTiles, groupAverages, tileDelta, compareTiles, perPerson, consumption, gramsOnHand, rightNow, paceDelta, recent, TILE_KIND, type OverviewTiles
+  overviewTiles, roasterFirsts, groupAverages, tileDelta, compareTiles, perPerson, consumption, gramsOnHand, rightNow, paceDelta, recent, TILE_KIND, type OverviewTiles
 } from './overview';
 import type { BrewFact, BagFact } from './facts';
 
@@ -39,9 +39,33 @@ describe('overviewTiles', () => {
 
   it('aggregates each tile over the period', () =>
     expect(overviewTiles(brews, bags, SEPT, 'all')).toEqual({
-      brews: 2, roasters: 0, grams: 31, spend: 25, avgRating: null, rated: 1, bagsFinished: 1, costPerBrew: 1.5,
+      brews: 2, coffees: 1, roasters: 0, newRoasters: 0, grams: 31, spend: 25, avgRating: null, rated: 1, bagsAdded: 2, gramsAdded: 0, bagsFinished: 1, costPerBrew: 1.5,
       brewsPerDay: 2 / 30, avgDose: 15.5, avgRestDays: null, avgBrewTime: null, avgBagSize: null, avgTempC: null
     }));
+
+  it('coffees: a rebought bag is the same coffee; an unlinked BQ bean counts once', () => {
+    const bs = [bag({ id: 1, name: 'Kii' }), bag({ id: 2, name: 'kii' }), bag({ id: 3, name: 'Gesha' })];
+    const bq = (name: string) => brew({ coffeeId: null, bqBean: { name, roaster: 'X' } });
+    const t = overviewTiles([
+      brew({ coffeeId: 1 }), brew({ coffeeId: 2 }), brew({ coffeeId: 3 }), brew({ coffeeId: 3 }),
+      bq('Loose'), bq('loose'), brew({ coffeeId: null })
+    ], bs, SEPT, 'all');
+    expect(t.coffees).toBe(3);
+  });
+
+  it('newRoasters: first brew ever in the period, judged on every brew, not the filtered ones', () => {
+    const all = [brew({ roaster: 'Old', localDate: '2026-08-01' }), brew({ roaster: 'Old' }), brew({ roaster: 'New' })];
+    expect(overviewTiles(all, [], SEPT, 'all')).toMatchObject({ roasters: 2, newRoasters: 1 });
+    expect(overviewTiles(all.slice(1), [], SEPT, 'all', SEPT.end, SEPT.start, roasterFirsts(all)).newRoasters).toBe(1);
+  });
+
+  it('bagsAdded and gramsAdded go by roast date; a bag with no size still counts', () => {
+    const t = overviewTiles([], [
+      bag({ purchaseDate: '2026-09-02', amountG: 250 }), bag({ purchaseDate: '2026-09-03' }),
+      bag({ purchaseDate: '2026-08-31', amountG: 100 }), bag({ amountG: 100 })
+    ], SEPT, 'all');
+    expect(t).toMatchObject({ bagsAdded: 2, gramsAdded: 250 });
+  });
 
   it('roasters counts distinct roasters brewed in the period', () => {
     const t = overviewTiles(
@@ -104,14 +128,14 @@ describe('overviewTiles', () => {
 
   it('an empty period is zeros and nulls', () =>
     expect(overviewTiles([], [], SEPT, 'current')).toEqual({
-      brews: 0, roasters: 0, grams: 0, spend: 0, avgRating: null, rated: 0, bagsFinished: 0, costPerBrew: null,
+      brews: 0, coffees: 0, roasters: 0, newRoasters: 0, grams: 0, spend: 0, avgRating: null, rated: 0, bagsAdded: 0, gramsAdded: 0, bagsFinished: 0, costPerBrew: null,
       brewsPerDay: null, avgDose: null, avgRestDays: null, avgBrewTime: null, avgBagSize: null, avgTempC: null
     }));
 
   it('every tile has a kind', () => {
     expect(Object.keys(TILE_KIND).sort()).toEqual(Object.keys(overviewTiles([], [], SEPT, 'all')).sort());
     expect(Object.entries(TILE_KIND).filter(([, k]) => k === 'total').map(([t]) => t).sort())
-      .toEqual(['bagsFinished', 'brews', 'grams', 'rated', 'spend']);
+      .toEqual(['bagsAdded', 'bagsFinished', 'brews', 'grams', 'gramsAdded', 'newRoasters', 'rated', 'spend']);
   });
 
   it('roasters (a distinct count) compares raw, not paced, across different window lengths', () => {
@@ -193,14 +217,15 @@ describe('compareTiles', () => {
 
 describe('perPerson', () => {
   const T: OverviewTiles = {
-    brews: 13, roasters: 3, grams: 195, spend: 30, avgRating: 8, rated: 4, bagsFinished: 1, costPerBrew: 1.5,
+    brews: 13, coffees: 5, roasters: 3, newRoasters: 1, grams: 195, spend: 30, avgRating: 8, rated: 4, bagsAdded: 3, gramsAdded: 750, bagsFinished: 1, costPerBrew: 1.5,
     brewsPerDay: 1.3, avgDose: 15, avgRestDays: 10, avgBrewTime: 180, avgBagSize: 250, avgTempC: 91
   };
   it('divides totals and brews per day; averages stay', () =>
     expect(perPerson(T, 2)).toEqual({
-      ...T, brews: 6.5, grams: 97.5, spend: 15, rated: 2, bagsFinished: 0.5, brewsPerDay: 0.65
+      ...T, brews: 6.5, grams: 97.5, spend: 15, rated: 2, bagsAdded: 1.5, gramsAdded: 375, bagsFinished: 0.5, brewsPerDay: 0.65
     }));
-  it('per person leaves roasters alone', () => expect(perPerson(T, 2).roasters).toBe(T.roasters));
+  it('per person leaves the coffee and roaster counts alone', () =>
+    expect(perPerson(T, 2)).toMatchObject({ coffees: T.coffees, roasters: T.roasters, newRoasters: T.newRoasters }));
   it('a household of one is the household', () => expect(perPerson(T, 1)).toBe(T));
   it('a missing brews per day stays missing', () =>
     expect(perPerson({ ...T, brewsPerDay: null }, 2).brewsPerDay).toBeNull());

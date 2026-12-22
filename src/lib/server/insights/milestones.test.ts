@@ -321,6 +321,27 @@ describe('milestonesTab', () => {
     const tab = milestonesTab([...run(0, 40), ...run(100, 10)], BAGS, ctx({ today: day(109) }));
     expect(tab.nextUp.find((n) => n.key === 'streak')).toMatchObject({ value: 10, target: 14 });
   });
+  it('different coffees count each distinct BQ bean once; unlinked events name it without a link', () => {
+    const q = (name: string, roaster: string | null, i: number) => at(`2026-03-0${i}`, { coffeeId: null, bqBean: { name, roaster } });
+    const bs = [at('2026-03-01'), q('Loose', 'A', 2), q('LOOSE', 'a', 3), q('Loose', 'B', 4)];
+    const ev = countEvents(bs, BAGS, 'all').filter((e) => e.key.startsWith('coffees:'));
+    expect(ev.map((e) => e.key)).toEqual(['coffees:1']);
+    expect(countEvents(bs, BAGS, 'all').find((e) => e.key === 'brews:1')).not.toHaveProperty('unlinked');
+    const tab = milestonesTab(bs, BAGS, ctx({ today: '2026-04-01' }));
+    expect(tab.totals.find((t) => t.key === 'coffees')?.value).toBe(3);
+    const e = countEvents([q('Loose', 'A', 2)], BAGS, 'all').find((e) => e.key === 'brews:1')!;
+    expect(e).toMatchObject({ coffee: 'Loose', detail: 'Loose', unlinked: true });
+    expect(e.href).toBeUndefined();
+  });
+  it('different coffees: a rebought bag and its unlinked BQ twin are one coffee (roaster + name)', () => {
+    const bags = [...BAGS, bag({ id: 2, roaster: 'H&S', name: 'Ethiopia', slug: 'eth-2' })];
+    const bs = [at('2026-03-01'), at('2026-03-02', { coffeeId: 2 }), at('2026-03-03', { coffeeId: null, bqBean: { name: 'ethiopia', roaster: 'h&s' } })];
+    expect(milestonesTab(bs, bags, ctx({ today: '2026-04-01' })).totals.find((t) => t.key === 'coffees')?.value).toBe(1);
+  });
+  it('on this day includes an unlinked brew', () => {
+    const b = at('2026-02-09', { coffeeId: null, bqBean: { name: 'Loose', roaster: 'A' } });
+    expect(milestonesTab([b, ...pad(8)], BAGS, ctx({ today: '2027-02-09' })).onThisDay).toMatchObject({ holder: { label: 'Loose', unlinked: true, sub: 'A' } });
+  });
   it('on this day: a year ago today, only with >= a year of data', () => {
     const b = [at('2026-02-09', { rating: 7, brewer: 'V60' }), at('2026-02-09', { rating: 9, brewer: 'Kalita', localTime: '2026-02-09T09:00' })];
     const hit = milestonesTab([...b, ...pad(8)], BAGS, ctx({ today: '2027-02-09' }));
@@ -328,7 +349,7 @@ describe('milestonesTab', () => {
     expect(hit.onThisDay).toMatchObject({ rating: 9, brewer: 'Kalita', holder: { label: 'Ethiopia', date: '2026-02-09' } });
     expect(milestonesTab(b, BAGS, ctx({ today: '2026-12-09' })).onThisDay).toBeNull();
     expect(milestonesTab([at('2026-01-01')], BAGS, ctx({ today: '2027-02-09' })).onThisDay).toBeNull(); // nothing brewed that day
-    // A brew with no coffee never shows as "Bag null".
+    // A brew with no coffee and no BQ bean never shows as "Bag null".
     const loose = [at('2026-02-09', { rating: 10, coffeeId: null, localTime: '2026-02-09T07:00' }), b[0], ...pad(8)];
     expect(milestonesTab(loose, BAGS, ctx({ today: '2027-02-09' })).onThisDay).toMatchObject({ rating: 7, holder: { label: 'Ethiopia' } });
     expect(milestonesTab([loose[0]], BAGS, ctx({ today: '2027-02-09' })).onThisDay).toBeNull();

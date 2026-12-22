@@ -850,6 +850,23 @@ async function expectBarHover(page: Page) {
   expect(await row.evaluate((e) => getComputedStyle(e, '::before').transitionProperty)).toBe('background-color');
 }
 
+// Labelled rows (#298): like tiles together, no row of one, every row's tiles one height and filled edge to edge.
+async function expectGroupedRows(page: Page) {
+  const rows = (title: string) => page.locator('section.chart-panel').filter({ has: page.getByRole('heading', { name: title, exact: true }) }).locator('.stat-row');
+  await expect(page.locator('.row-label')).toHaveText(['Brewing', 'Coffees and roasters', 'Bags', 'Brewing', 'Coffees']);
+  for (const title of ['Totals', 'Averages']) for (const row of await rows(title).all()) {
+    expect(await row.locator('.stat-item').count(), `${title}: tiles in a row`).toBeGreaterThan(1);
+    const hs = await row.locator('.stat-item').evaluateAll((ts) => ts.map((t) => t.getBoundingClientRect().height));
+    expect(Math.max(...hs) - Math.min(...hs), `${title}: one height`).toBeLessThanOrEqual(1);
+    const over = await row.locator('.stat-item').evaluateAll((ts) => ts.filter((t) => {
+      const d = t.querySelector('.stat-unit.insights-delta');
+      return d && d.getBoundingClientRect().bottom > t.querySelector('.stat-caption')!.getBoundingClientRect().top + 1;
+    }).map((t) => t.id));
+    expect(over, `${title}: a change line runs into its caption`).toEqual([]);
+  }
+  await expectStatRowsFull(page);
+}
+
 // UTC calendar days back: never after the insights "today" (local is behind UTC).
 const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
 
@@ -5721,11 +5738,11 @@ export const STATES: State[] = [
       // Totals and Averages tiles, with the roasters / bag size / brew temp ones; the last-updated line sits in the period line.
       const labels = (title: string) =>
         page.locator('section.chart-panel').filter({ has: page.getByRole('heading', { name: title }) }).locator('.stat-item .stat-label');
-      await expect(labels('Totals')).toHaveCount(6);
+      await expect(labels('Totals')).toHaveCount(10);
       await expect(labels('Averages')).toHaveCount(8);
-      await expect(labels('Totals').filter({ hasText: 'Roasters' })).toHaveCount(1);
-      await expect(labels('Averages').filter({ hasText: /Avg bag size/i })).toHaveCount(1);
-      await expect(labels('Averages').filter({ hasText: /Avg brew temp/i })).toHaveCount(1);
+      await expect(labels('Totals').filter({ hasText: /roasters/i })).toHaveCount(2);
+      await expect(labels('Averages').filter({ hasText: /Bag size/i })).toHaveCount(1);
+      await expect(labels('Averages').filter({ hasText: /Brew temp/i })).toHaveCount(1);
       await expect(page.locator('.insights-period [data-last-updated]')).toContainText(/^Last updated: \S/);
       // Every click-for-explanation trigger ends with its circled ?.
       expect(await page.locator('.mode-tip-button').count()).toBeGreaterThan(0);
@@ -5741,6 +5758,28 @@ export const STATES: State[] = [
           .locator('.stat-item').first().evaluate((e) => getComputedStyle(e).backgroundColor + getComputedStyle(e).borderColor);
       expect(await box('Totals')).toBe(await box('Averages'));
     }
+  },
+  {
+    // A tile title with a ? is one trigger (#298): the words open the tip, as "Calibrated ratings" does.
+    name: 'insights-totals-title-tip', viewports: 'two', path: () => u('/stats?tab=overview&range=12m'),
+    act: async (page) => {
+      await expect(page.locator('.title-tip')).toHaveText(['New roasters', 'Grams added', 'Bags added']);
+      const title = page.locator('#overview-bags-added .title-tip .tip-text');
+      // The dotted underline shows: the label's overflow must not clip it.
+      expect(await title.evaluate((e) => [getComputedStyle(e).textDecorationStyle, getComputedStyle(e.closest('.stat-label')!).overflowY])).toEqual(['dotted', 'visible']);
+      await title.scrollIntoViewIfNeeded();
+      if (isPhone(page)) await title.click(); else await title.hover();
+      await expect(page.locator('#tip-help-bagsAdded')).toBeVisible();
+      await expect(page.locator('#tip-help-bagsAdded')).toContainText('Counted by roast date.');
+    }
+  },
+  {
+    name: 'insights-totals-rows', path: () => u('/stats?tab=overview&range=12m'),
+    act: (page) => expectGroupedRows(page)
+  },
+  {
+    name: 'insights-totals-rows-compare', path: () => u('/stats?tab=overview&range=1m&compare=1'),
+    act: (page) => expectGroupedRows(page)
   },
   // Right now tiles link to the /coffees list they count, under the page-wide Coffees filter.
   {
@@ -5829,7 +5868,7 @@ export const STATES: State[] = [
       await expect(page.locator('#spend-plans-per-month .stat-unit')).toHaveText('this month');
       // Phone tiles: 3 across like Consumption's (2 across made them 229px squares).
       if ((page.viewportSize()?.width ?? 1000) <= 520) for (const t of await page.locator('.stat-item').all()) expect((await t.boundingBox())!.height).toBeLessThan(180);
-      await page.getByRole('button', { name: 'About Spent' }).click();
+      await page.locator('#spend-spent .stat-label .tip-text').click(); // the title itself, not only its ?
       await expectTipInView(page, page.locator('.mode-tip:popover-open'));
       await expect(page.locator('.mode-tip:popover-open')).toContainText('Counted by roast date');
       await expect(page.locator('body')).not.toContainText(/NaN|Infinity|undefined/);
@@ -6596,7 +6635,7 @@ export const STATES: State[] = [
   {
     name: 'insights-onhand-tip', viewports: 'two', path: () => u('/stats?tab=onhand'),
     act: async (page) => {
-      await page.getByRole('button', { name: 'About Avg age' }).click();
+      await page.locator('#onhand-avg-age').getByRole('button', { name: 'Avg age' }).click();
       const tip = page.locator('.mode-tip:popover-open');
       await expectTipInView(page, tip);
       await expect(tip).toContainText('Counted by roast date, minus days in the freezer.');
@@ -8328,11 +8367,11 @@ export const STATES: State[] = [
       await ratings.getByRole('button', { name: 'All ratings', exact: true }).click();
       await expect(page).toHaveURL(/ratings=all/);
       await expect(ratings.getByRole('button', { name: 'All ratings', exact: true })).toHaveAttribute('aria-pressed', 'true');
-      await expect(page.locator('.mode-tip-button:not([popovertarget="tip-people"])')).toHaveText(['All ratings', 'All ratings']);
+      await expect(page.locator('.mode-tip-button:not([popovertarget="tip-people"], .title-tip, .unlinked-name)')).toHaveText(['All ratings', 'All ratings']);
       await openSwitches(page);
       await page.getByRole('group', { name: 'Brews' }).getByRole('button', { name: 'All brews', exact: true }).click();
       await expect(page).toHaveURL(/dial=all/);
-      await expect(page.locator('.mode-tip-button:not([popovertarget="tip-people"])')).toHaveText(['All ratings', 'All brews', 'All ratings', 'All brews']);
+      await expect(page.locator('.mode-tip-button:not([popovertarget="tip-people"], .title-tip, .unlinked-name)')).toHaveText(['All ratings', 'All brews', 'All ratings', 'All brews']);
     }
   },
   ...(['leaderboards', 'habits&measure=rating', 'records', 'sweetspots', 'brewing', 'water', 'gear'] as const).map((t) => ({
@@ -8610,8 +8649,8 @@ export const STATES: State[] = [
       // Trend color: by polarity, Spend rising is bad (red), Brews rising is good (green).
       const delta = (label: RegExp) => page.locator('.stat-item').filter({ has: page.locator('.stat-label', { hasText: label }) }).locator('.insights-delta');
       // A neutral tile (no good direction) goes by direction: up green, down red.
-      const grams = ((await delta(/^Grams$/).textContent()) ?? '').trim()[0];
-      if (grams !== 'N') await expect(delta(/^Grams$/)).toHaveClass(grams === '▲' ? /trend-good/ : /trend-bad/);
+      const grams = ((await delta(/^Grams brewed$/).textContent()) ?? '').trim()[0];
+      if (grams !== 'N') await expect(delta(/^Grams brewed$/)).toHaveClass(grams === '▲' ? /trend-good/ : /trend-bad/);
       const dir = async (label: RegExp) => ((await delta(label).textContent()) ?? '').trim()[0];
       const spend = await dir(/^Spend$/);
       if (spend !== 'N') await expect(delta(/^Spend$/)).toHaveClass(spend === '▲' ? /trend-bad/ : /trend-good/);
@@ -8722,13 +8761,13 @@ export const STATES: State[] = [
       const tile = (label: RegExp) => page.locator('.stat-item').filter({ has: page.locator('.stat-label', { hasText: label }) });
       await expect(tile(/^Brews\s+per person\s*$/).locator('.stat-value')).toHaveText(/^(\d\.\d|\d{2,}[\d,]*)$/);
       await expect(tile(/^Rated\s+(Calibrated|All) ratings\s+per person\s*$/)).toHaveCount(1);
-      await expect(tile(/^Avg dose$/)).toHaveCount(1);
-      await tile(/^Grams\s+per person\s*$/).getByRole('button', { name: 'per person' }).click();
+      await expect(tile(/^Dose$/)).toHaveCount(1);
+      await tile(/^Grams brewed\s+per person\s*$/).getByRole('button', { name: 'per person' }).click();
       await expect(page.locator('.mode-tip:popover-open')).toContainText('even split');
     }
   },
   {
-    // Mouse hover opens a click-for-explanation tip and leaving closes it; a click then keeps it open.
+    // Mouse hover opens a click-for-explanation tip and leaving closes it; a click pins it until a click elsewhere (#269).
     // Touch viewports (no hover) only get the tap path, covered by insights-ratings-tip.
     name: 'insights-tip-hover', viewports: 'two',
     path: () => u('/stats'),
@@ -8747,8 +8786,9 @@ export const STATES: State[] = [
       await btn.hover();
       await btn.click();
       await expect(tip).toBeVisible();
-      await btn.focus();
       await page.mouse.move(2, 2);
+      await expect(tip).toBeVisible();
+      await page.mouse.click(2, 2);
       await expect(tip).toBeHidden();
       await btn.focus();
       await page.keyboard.press('Enter'); // keyboard keeps the toggle
@@ -9016,12 +9056,11 @@ export const STATES: State[] = [
       await expectBarHover(page);
       // Brew rows lead their sub line with the roaster.
       const subs = await lists.first().locator('small').allTextContents();
-      for (const sub of subs) expect(sub).toMatch(/^(.+ · )?\d{4}-\d{2}-\d{2}( · Link the coffee)?$/);
+      for (const sub of subs) expect(sub).toMatch(/^(.+ · )?\d{4}-\d{2}-\d{2}$/);
       expect(subs.some((sub) => sub.includes(' · '))).toBe(true);
-      // A brew of a BQ bean not linked to a coffee shows the bean and its roaster, and links the owner to the bean triage list (#265).
+      // A brew of a BQ bean not linked to a coffee shows the bean and its roaster; the name opens a tip linking the owner to the bean triage list (#265, #269).
       const bq = lists.first().locator('.board-row', { hasText: 'Rwanda Gitega Natural Anaerobic' }).first();
-      await expect(bq.locator('small')).toContainText(/^Flower Child · .+ · Link the coffee$/);
-      await expect(bq.getByRole('link', { name: 'Link the coffee' })).toHaveAttribute('href', '/users/tester/account/bean-conqueror#not-tracked');
+      await expect(bq.locator('small')).toContainText(/^Flower Child · \d{4}-\d{2}-\d{2}$/);
       const tip = page.locator('[popover]:popover-open');
       const inView = async () => {
         const r = await tip.evaluate((e) => { const b = e.getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom, w: innerWidth, h: innerHeight, clipped: [...e.querySelectorAll('*')].filter((c) => getComputedStyle(c).display !== 'inline' && c.scrollWidth > c.clientWidth + 1).map((c) => `${c.outerHTML.slice(0, 120)} ${c.scrollWidth}>${c.clientWidth}`) }; });
@@ -9031,8 +9070,8 @@ export const STATES: State[] = [
       if (await page.evaluate(() => matchMedia('(hover: hover)').matches)) {
         // One tip per row (on .who: the link's overlay covers its parts), cut when the name or the sub line is.
         const who = panel.locator('.board-row .who');
-        // Unlinked BQ rows are left out: their Link the coffee overlay carries its own tip over the whole row (#265, checked below).
-        const cells = (await who.evaluateAll((els) => els.map((e, i) => ({ i, bq: !!e.querySelector('a[href$="#not-tracked"]'), cut: [...e.children].some((c) => c.scrollWidth > c.clientWidth + 1) })))).filter((c) => !c.bq);
+        // Unlinked BQ rows are left out: their name is its own tip trigger (#269, checked below).
+        const cells = (await who.evaluateAll((els) => els.map((e, i) => ({ i, bq: !!e.querySelector('.unlinked-name'), cut: [...e.children].some((c) => c.scrollWidth > c.clientWidth + 1) })))).filter((c) => !c.bq);
         for (const want of [false, true]) {
           const c = cells.find((x) => x.cut === want);
           if (!c) continue;
@@ -9043,11 +9082,13 @@ export const STATES: State[] = [
           else { await page.waitForTimeout(150); await expect(tip).toHaveCount(0); }
           await page.mouse.move(0, 0);
         }
-        await bq.evaluate((e) => e.scrollIntoView({ block: 'center' }));
-        await bq.locator('.who').hover({ position: { x: 4, y: 4 } });
-        await expect(tip).toContainText("This BQ bean isn't linked to a coffee on the Coffees page.");
-        await page.mouse.move(0, 0);
       }
+      await bq.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+      await bq.locator('.unlinked-name').click();
+      await expect(tip).toContainText("This BQ bean isn't linked to a coffee on the Coffees page.");
+      await expect(tip.getByRole('link', { name: 'Link the coffee' })).toHaveAttribute('href', '/users/tester/account/bean-conqueror#not-tracked');
+      await inView();
+      await page.keyboard.press('Escape');
       // Rating tip: hover on desktop, tap on phones; brew details, then a finished coffee's.
       for (const [i, want] of [[0, /Roaster[\s\S]*Brew/], [1, /Roaster[\s\S]*Brews/]] as const) {
         const val = lists.nth(i).locator('.board-row.bar .val').first();
@@ -11383,10 +11424,10 @@ export const STATES: State[] = [
   { name: 'insights-brew-overview', path: () => u('/stats?brewer=V60'),
     act: async (page) => {
       const note = (t: RegExp) => page.locator('.chart-panel', { has: page.getByRole('heading', { name: t }) }).locator('.chart-note');
-      await expect(note(/^Totals$/)).toHaveText("Spend and Bags finished count whole bags: the dripper filter doesn't apply.");
+      await expect(note(/^Totals$/)).toHaveText("Grams added, Bags added, Bags finished and Spend count whole bags: the dripper filter doesn't apply.");
       await expect(note(/^Consumption$/)).toHaveText("Time to clear counts whole bags: the dripper filter doesn't apply.");
       await expect(note(/^Right now$/)).toHaveText("Whole bags: the dripper filter doesn't apply.");
-      await expect(note(/^Totals$/).locator('strong')).toHaveText('Spend and Bags finished count whole bags:');
+      await expect(note(/^Totals$/).locator('strong')).toHaveText('Grams added, Bags added, Bags finished and Spend count whole bags:');
       await expect(note(/^Averages$/)).toHaveCount(0);
       await expect(page.locator('.chart-panel.recent .chart-note')).toHaveText("Whole bags: the dripper filter doesn't apply.");
     } },
@@ -15241,6 +15282,40 @@ for (const width of [1280, 1440]) {
 
 // A non-UTC browser zone: "browser time" renders UTC on the first visit (server), then Tokyo after mount, and stays Tokyo
 // across a client-side navigation (no UTC flash from a Stamp created later).
+// Records and Milestones count brews of a BQ bean with no coffee: the bean's name opens a tip linking the owner to the triage list (#269).
+test('insights-unlinked-records-milestones', { tag: ['@stats', '@two'] }, async ({ page }) => {
+  test.slow(); // two long pages, each with a full checkLayout
+  for (const tab of ['records', 'milestones']) {
+    await gotoReady(page, u(`/stats?tab=${tab}&range=all`));
+    const name = page.locator('.unlinked-name').first();
+    await name.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+    await name.focus(); // a wrapped name's box center can fall between its lines
+    await page.keyboard.press('Enter');
+    const tip = page.locator('[popover]:popover-open');
+    await expect(tip).toContainText("This BQ bean isn't linked to a coffee on the Coffees page.");
+    await expect(tip.getByRole('link', { name: 'Link the coffee' })).toHaveAttribute('href', '/users/tester/account/bean-conqueror#not-tracked');
+    await page.keyboard.press('Escape');
+    // A mouse click pins the tip the hover opened: it stays when the pointer leaves, until a click elsewhere.
+    if (await page.evaluate(() => matchMedia('(hover: hover)').matches)) {
+      const b = (await name.locator('.tip-text').boundingBox())!;
+      await page.mouse.move(b.x + 4, b.y + b.height / 2);
+      await expect(tip).toHaveCount(1);
+      await page.mouse.click(b.x + 4, b.y + b.height / 2);
+      await page.mouse.move(1, 1);
+      await page.waitForTimeout(400); // past the hover tip's close grace
+      await expect(tip).toHaveCount(1);
+      await page.mouse.click(1, 1);
+      await expect(tip).toHaveCount(0);
+    }
+    // On a one-line row a cut name ends in "…" and keeps its ? in view.
+    for (const n of await page.locator('.unlinked-name.line').all()) {
+      const r = await n.evaluate((e) => ({ icon: e.querySelector('.icon')!.getBoundingClientRect().right, row: e.closest('small, .name, .who')!.getBoundingClientRect().right }));
+      expect(r.icon).toBeLessThanOrEqual(r.row + 1);
+    }
+    await checkLayout(page);
+  }
+});
+
 test.describe('browser in Tokyo', () => {
   const minutesOf = (t: string) => {
     const m = [...t.matchAll(/Last updated: \d{4}-\d\d-\d\d (\d+):(\d\d) (AM|PM)/g)].at(-1); // /account has two; the footer's is last
@@ -15322,14 +15397,14 @@ test.describe('signed out', () => {
     await expect(page.locator('.recap-tile .badge')).toHaveCount(0);
     await checkLayout(page);
   });
-  // A visitor sees an unlinked BQ bean's brew marked Not linked (with its tip), no link to the owner's account page (#265).
+  // A visitor sees an unlinked BQ bean's name open its tip, with no link to the owner's account page (#265, #269).
   test('insights-recent-unlinked-visitor', { tag: ['@stats', '@stats:overview', '@two'] }, async ({ page }) => {
     await gotoReady(page, u('/stats'));
     const bq = page.locator('section.recent .board-rows').first().locator('.board-row', { hasText: 'Rwanda Gitega Natural Anaerobic' }).first();
-    await expect(bq.locator('small')).toContainText(/^Flower Child · .+ · Not linked$/);
-    await expect(bq.getByRole('link', { name: 'Link the coffee' })).toHaveCount(0);
-    await bq.locator('small span').filter({ hasText: 'Not linked' }).click();
-    await expect(page.locator('[popover]:popover-open')).toContainText("This BQ bean isn't linked to a coffee on the Coffees page.");
+    await bq.locator('.unlinked-name').click();
+    const tip = page.locator('[popover]:popover-open');
+    await expect(tip).toContainText("This BQ bean isn't linked to a coffee on the Coffees page.");
+    await expect(tip.getByRole('link', { name: 'Link the coffee' })).toHaveCount(0);
     await checkLayout(page);
   });
   // Signed out, nothing to show: the tab says so and offers Sign in (it never bounces to another tab).
