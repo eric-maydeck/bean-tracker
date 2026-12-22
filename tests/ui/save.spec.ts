@@ -329,60 +329,27 @@ test.describe('favorite grind: other bag', () => {
     db.prepare(`DELETE FROM coffees WHERE slug = ?`).run(TWIN);
     db.close();
   });
-  const anchor = (page: Page) => page.locator('[data-testid="favorite-grind"] .fg-other');
-  const label = /^Higher-rated bag$/;
+  const tile = (page: Page) => page.locator('[data-tile="grind"]');
 
-  {
-    test(`tap-tip-favorite-grind: a tap opens and pins it, a tap elsewhere closes it, See coffee goes to the bag`, async ({ page }) => {
-      await gotoReady(page, ELDORADO);
-      const a = anchor(page), tip = page.locator('.cell-tip:popover-open');
-      await expect(a).toHaveText(label);
-      expect(await a.evaluate((e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getClientRects().length; }), 'one line of text').toBe(1);
-      await checkLayout(page);
-      await a.tap();
-      await expect(tip).toBeVisible();
-      await expectTipInView(page, tip);
-      await expect(tip.locator('.tip-title')).toHaveText('Another bag of the same coffee');
-      await expect(tip.locator('dt')).toHaveText(['Grind setting', 'Rating', 'Roasted', 'Dripper', 'Brewed']);
-      await expect(tip.locator('dd')).toHaveText(['4.2', '9.8', '2026-08-01', 'V60', '2026-08-10']);
-      await expect(a.locator('xpath=ancestor::*[contains(@class, "data")]'), 'inline in the data line').toHaveCount(1);
-      expect(await page.locator('[data-testid="favorite-grind"] li .seg').last().evaluate((e) => e.querySelector('.fg-other') !== null), 'the last segment').toBe(true);
-      await page.waitForTimeout(700);
-      await expect(tip, 'still open a moment after the tap').toBeVisible();
-      await page.locator('.timing h2').tap();
-      await expect(tip, 'a tap elsewhere closes it').toBeHidden();
-      await a.tap();
-      await tip.getByRole('link', { name: 'See coffee' }).tap();
-      await expect(page).toHaveURL(new RegExp(u(`/coffees/${TWIN}$`)));
-    });
-  }
-
-  test.describe('mouse', () => {
-    test.use({ viewport: { width: 1280, height: 800 }, hasTouch: false });
-    test('hover opens, the mouse can cross onto the tip, a click pins it, Escape or a click elsewhere closes it', async ({ page }) => {
-      await gotoReady(page, ELDORADO);
-      const a = anchor(page), tip = page.locator('.cell-tip:popover-open');
-      await a.hover();
-      await expect(tip).toBeVisible();
-      await expectTipInView(page, tip);
-      const t = (await tip.boundingBox())!;
-      await page.mouse.move(t.x + t.width / 2, t.y + t.height / 2, { steps: 5 });
-      await page.waitForTimeout(300);
-      await expect(tip, 'stays open while over the tip').toBeVisible();
-      await page.mouse.move(1, 1);
-      await expect(tip, 'closes when the pointer leaves both').toBeHidden();
-      await a.click();
-      await page.mouse.move(1, 1);
-      await page.waitForTimeout(300);
-      await expect(tip, 'a click pins it').toBeVisible();
-      await page.keyboard.press('Escape');
-      await expect(tip).toBeHidden();
-      await a.focus();
-      await page.keyboard.press('Enter');
-      await expect(tip, 'Enter pins it').toBeVisible();
-      await page.mouse.click(1, 1);
-      await expect(tip, 'a click elsewhere closes it').toBeHidden();
-    });
+  test(`tap-tip-favorite-grind: See details opens and pins the tip, a tap elsewhere closes it, See coffee goes to the other bag`, async ({ page }) => {
+    await gotoReady(page, ELDORADO);
+    const tip = page.locator('.cell-tip:popover-open'), btn = tile(page).getByRole('button', { name: /^See details/ });
+    await checkLayout(page);
+    await btn.click();
+    await expect(tip).toBeVisible();
+    await expectTipInView(page, tip);
+    await expect(tip).toContainText('Higher-rated bag on ZP6 Special');
+    await expect(tip.locator('dd')).toContainText(['4.2', '9.8', '2026-08-01', 'V60', '2026-08-10']);
+    await page.waitForTimeout(700);
+    await expect(tip, 'still open a moment after the tap').toBeVisible();
+    await page.mouse.click(1, 1);
+    await expect(tip, 'a click elsewhere closes it').toBeHidden();
+    await btn.click();
+    await page.keyboard.press('Escape');
+    await expect(tip, 'Escape closes it').toBeHidden();
+    await btn.click();
+    await tip.getByRole('link', { name: 'See coffee' }).click();
+    await expect(page).toHaveURL(new RegExp(u(`/coffees/${TWIN}$`)));
   });
 });
 

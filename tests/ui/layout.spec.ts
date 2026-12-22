@@ -504,7 +504,7 @@ async function expectTileSlack(page: Page) {
       const hero = t.querySelector('.tile-main'), detail = t.querySelector('.tile-detail'), meter = t.querySelector('.meter');
       const slot = (e: Element | null) => (e ? Math.round(e.getBoundingClientRect().top - r.top) : null);
       return {
-        tile: t.dataset.tile!, y: Math.round(r.top), w: r.width, h: r.height, tall: false,
+        tile: t.dataset.tile!, y: Math.round(r.top), w: r.width, h: r.height,
         slack: Math.round(inner - kids.reduce((n, k) => n + k.getBoundingClientRect().height, 0) - fixed),
         head: Math.round(kids[0].getBoundingClientRect().height), hero: slot(hero), meter: slot(meter), detail: slot(detail),
         detailH: detail ? detail.getBoundingClientRect().height / parseFloat(getComputedStyle(detail).lineHeight) : null,
@@ -517,7 +517,7 @@ async function expectTileSlack(page: Page) {
   const rows = new Map<number, typeof info.tiles>();
   for (const t of info.tiles) rows.set(t.y, [...(rows.get(t.y) ?? []), t]);
   for (const row of rows.values()) {
-    const even = row.filter((t) => !t.tall);
+    const even = row;
     expect(Math.max(...even.map((t) => t.w)) - Math.min(...even.map((t) => t.w)), `tiles in a row are equal width ${even.map((t) => t.w)}`).toBeLessThanOrEqual(1);
     for (const k of ['head', 'hero', 'meter', 'detail'] as const) {
       const vals = even.map((t) => t[k]).filter((v): v is number => v !== null);
@@ -2088,20 +2088,37 @@ export const STATES: State[] = [
     } },
   { name: 'coffee-detail-like', path: (s) => u(`/coffees/${s.slugs.lab}`),
     act: async (page) => {
-      const tile = page.locator('[data-section="like"]');
+      const tile = page.locator('[data-tile="like"]');
       await expect(tile.getByRole('heading', { name: 'Vs like coffees' })).toBeVisible();
       await expect(tile).toContainText(/\d+(st|nd|rd|th) of \d+/);
-      await expect(page.locator('.tiles > .tile'), 'five tiles: Favorite grind and Best brew beside At a glance').toHaveCount(5);
-      await expect(tile.locator('.like-line')).toContainText('Compared with');
-      // A card beside Timeline: equal widths on a desktop, stacked on a phone; its content stays inside it.
-      const [t, l] = [(await page.locator('[data-section="timeline"]').boundingBox())!, (await tile.boundingBox())!];
-      if (page.viewportSize()!.width > 640) {
-        expect(Math.abs(t.width - l.width), 'equal cards').toBeLessThanOrEqual(1);
-        expect(Math.abs(t.y - l.y), 'one row').toBeLessThanOrEqual(1);
-        expect(Math.abs(t.height - l.height), 'equal heights').toBeLessThanOrEqual(1);
-      } else expect(l.y, 'stacked under Timeline').toBeGreaterThan(t.y + t.height - 1);
+      await expect(page.locator('.tiles > .tile'), 'six tiles: two rows of three').toHaveCount(6);
+      const t = await page.locator('.tiles > .tile').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width) }; }));
+      if (page.viewportSize()!.width > 800) {
+        expect(new Set(t.map((r) => r.y)).size, 'two rows').toBe(2);
+        expect(t.slice(0, 3).every((r) => r.y === t[0].y) && t.slice(3).every((r) => r.y === t[3].y), 'three tiles a row').toBe(true);
+        expect(new Set(t.map((r) => r.w)).size, 'equal widths').toBe(1);
+      } else expect(new Set(t.map((r) => r.x)).size, '2 per row on a phone').toBe(2);
+      // Hover shows nothing; "See details" opens a sticky tip with the sentence, Escape closes it.
+      const tip = page.locator('.cell-tip:popover-open');
+      await tile.hover();
+      await expect(tip, 'no hover tip').toHaveCount(0);
+      const btn = tile.getByRole('button', { name: /^See details/ });
+      await btn.click();
+      await expect(tip).toContainText('Compared with');
+      await page.mouse.move(1, 1);
+      await page.waitForTimeout(300);
+      await expect(tip, 'pinned').toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(tip).toHaveCount(0);
+      await btn.click();
+      await page.mouse.click(1, 1);
+      await expect(tip, 'a click outside closes it').toHaveCount(0);
+      const l = (await tile.boundingBox())!;
       const out = await tile.locator('*').evaluateAll((els, box) => els.filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.right > box.right + 0.5 || r.left < box.left - 0.5); }).map((e) => e.textContent), { left: l.x, right: l.x + l.width });
-      expect(out, 'nothing spills out of the card').toEqual([]);
+      expect(out, 'nothing spills out of the tile').toEqual([]);
+      // Timeline is a full-width card like Origin.
+      const [o, tl] = [(await page.locator('[data-section="origin"]').boundingBox())!, (await page.locator('[data-section="timeline"]').boundingBox())!];
+      expect([Math.round(tl.x), Math.round(tl.width)], 'Timeline spans the page like Origin').toEqual([Math.round(o.x), Math.round(o.width)]);
       await expect(page.locator('#vs-like-coffees')).toHaveCount(1);
     } },
   { name: 'coffee-heading-links', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.lab}#bag`),
@@ -2186,118 +2203,43 @@ export const STATES: State[] = [
       await page.goto(u(`/coffees/${s.slugs.brewNew}`));
       expect((await cols('timeline')).slice(0, 2), 'the same first Timeline stats, same columns').toEqual(none);
     } },
-  // Favorite grind (At a glance tile): one line per grinder, A to Z; the tile's full width. Lab Bag 8 has two grinders, El Dorado one, the long-named Lab Bag none rated.
-  { name: 'coffee-favorite-grind', path: (s) => u(`/coffees/${s.slugs.labTwo}?tiles=c`),
-    act: async (page, s) => {
-      const block = page.locator('[data-testid="favorite-grind"]');
-      await expect(block.locator('li')).toHaveText([/^A4Z \(Femobook\)\s*.+\s·\s\d+(\.\d)?(\s·|$)/, /^ZP6 Special\s*.+\s·\s\d+(\.\d)?(\s·|$)/]);
-      const grid = page.locator('[data-section="favorites"]'), glance = page.locator('[data-tile="glance"]');
-      const [g, b] = [(await grid.boundingBox())!, (await block.boundingBox())!];
-      // A broken row breaks only between its segments, never inside one (at w1280 the seed's names).
-      const broken = await block.locator('.seg').evaluateAll((segs) => segs.filter((e) => e.getBoundingClientRect().height > 1.5 * parseFloat(getComputedStyle(e).lineHeight === 'normal' ? getComputedStyle(e).fontSize : getComputedStyle(e).lineHeight) + 1).map((e) => e.textContent));
-      if (page.viewportSize()!.width >= 1280) expect(broken, 'no segment is broken').toEqual([]);
-      // Variant C: a card in the card grid (beside Vs like coffees), not a tile; the tile row has three tiles.
-      expect(b.x, 'inside the card').toBeGreaterThanOrEqual(g.x);
-      expect(b.x + b.width, 'inside the card').toBeLessThanOrEqual(g.x + g.width + 1);
-      await expect(page.locator('.tiles > .tile'), 'three tiles').toHaveCount(3);
-      await expect(page.locator('[data-section="like"]'), 'beside Vs like coffees').toBeVisible();
-      await expect(grid.locator('.stat-label .icon'), 'each group has its icon').toHaveCount(2);
-      // The tip anchors have zero layout effect: the gap from the text to its trailing "·" is the same beside a tip as beside plain text.
-      const gaps = await block.locator('li').first().evaluate((li) => {
-        const rect = (n: Node, i: number, j: number) => { const r = document.createRange(); r.setStart(n, i); r.setEnd(n, j); return r.getBoundingClientRect(); };
-        const segs = [...li.querySelectorAll('.seg')];
-        const texts = (e: Element) => { const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), ns: Node[] = []; for (let n = w.nextNode(); n; n = w.nextNode()) if (n.textContent) ns.push(n); return ns; };
-        const viaTip = (seg: Element) => { const t = seg.querySelector('.text-tip')!, d = [...texts(seg)].pop()!; const r = document.createRange(); r.selectNodeContents(t); return rect(d, d.textContent!.length - 1, d.textContent!.length).left - r.getBoundingClientRect().right; };
-        // A plain segment: the dot is the last glyph, the nbsp before it, the text glyph before that.
-        const plain = () => { const ns = texts(segs[2]);
-          const dot = ns[ns.length - 1], len = dot.textContent!.length, before = len >= 3 ? dot : ns[ns.length - 2];
-          const bl = before.textContent!.length, g = len >= 3 ? bl - 3 : bl - 1;
-          return rect(dot, len - 1, len).left - rect(before, g, g + 1).right; };
-        return [viaTip(segs[0]), viaTip(segs[1]), plain()];
-      });
-      expect(Math.abs(gaps[0] - gaps[2]), `setting gap ${gaps}`).toBeLessThanOrEqual(1);
-      expect(Math.abs(gaps[1] - gaps[2]), `rating gap ${gaps}`).toBeLessThanOrEqual(1);
-      // The glance lines (Processing, Roast level, Roast date) sit above it, one per row.
-      await expect(glance.locator('.glance dt')).toHaveText(['Processing', 'Roast level', 'Roast date']);
-      // The setting and the rating each explain themselves in a help tip (the help cursor); one tip open at a time.
-      const tips = block.locator('li').first().locator('.text-tip'), open = page.locator('.cell-tip:popover-open');
-      await expect(tips).toHaveCount(2);
-      expect(await tips.first().evaluate((e) => getComputedStyle(e).cursor)).toBe('help');
-      await tapOn(tips.first());
-      await expect(open).toHaveCount(1);
-      await expect(open).toContainText('Grind setting of the best-rated brew on this grinder');
-      await expectTipInView(page, open);
-      await tapOn(tips.nth(1));
-      await expect(open).toHaveCount(1);
-      await expect(open).toContainText("out of 10 (Bean Conqueror's scale)");
-      await expectTipInView(page, open);
-      await page.keyboard.press('Escape');
-      await tapOn(page.locator('[data-section="timeline"] h2'));
-      await expect(open).toHaveCount(0);
-      // The real prod row (A4Z, 1.4.2, 8.5, Alpha Switch · Cafec Abaca): its header and its data line are each one line at w1280.
-      const oneLine = await block.locator('ul').evaluate((ul) => {
-        const li = ul.querySelector('li')!.cloneNode(true) as HTMLElement, segs = li.querySelectorAll('.seg');
-        segs[0].querySelector('.text-tip')!.textContent = '1.4.2';
-        segs[1].querySelector('.text-tip')!.textContent = '8.5';
-        segs[2].textContent = 'Alpha Switch\u00a0·';
-        segs[3].textContent = 'Cafec Abaca';
-        ul.append(li);
-        const one = (e: Element) => { const cs = getComputedStyle(e), lh = parseFloat(cs.lineHeight === 'normal' ? cs.fontSize : cs.lineHeight); return e.getBoundingClientRect().height < 1.5 * lh; };
-        const out = [one(li.querySelector('.g')!), one(li.querySelector('.data')!)];
-        li.remove();
-        return out;
-      });
-      if (page.viewportSize()!.width >= 1280) expect(oneLine[0], 'the grinder header is one line (the data line wraps inside the card)').toBe(true);
-      // Any grinder count and name length: six grinders, one with a very long name and dripper, wrap without overflow.
-      await block.locator('ul').evaluate((ul) => {
-        const li = ul.querySelector('li')!;
-        for (let i = 0; i < 4; i++) ul.append(li.cloneNode(true));
-        ul.querySelector('li')!.querySelector('.g')!.textContent = 'The Extraordinarily Long-Named Hand Grinder Collective Edition';
-        const segs = ul.querySelector('li')!.querySelectorAll('.seg');
-        segs[2].textContent = 'An Extraordinarily Long Dripper\u00a0·';
-        segs[3].textContent = 'Name Of Many Words';
-      });
-      // A wrapped data line never starts with "·", and its continuation lines hang in from the first.
-      const lines = await block.locator('.data').evaluateAll((ds) => ds.flatMap((d) => {
-        const out: string[] = [], w = document.createTreeWalker(d, NodeFilter.SHOW_TEXT), left = d.getBoundingClientRect().left;
-        let top = NaN;
-        for (let n = w.nextNode(); n; n = w.nextNode()) {
-          const t = n.textContent!;
-          for (let i = 0; i < t.length; i++) {
-            if (!t[i].trim()) continue;
-            const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + 1);
-            const b = r.getBoundingClientRect();
-            if (Number.isNaN(top)) top = b.top;
-            else if (b.top > top + 4) { top = b.top; if (t[i] === '·') out.push('starts with a dot'); if (b.left < left + 14) out.push(`not indented (${Math.round(b.left - left)}px)`); }
-          }
-        }
-        return out;
-      }));
-      expect(lines, 'wrapped lines').toEqual([]);
-      const bad = await block.evaluate((el) => [...el.querySelectorAll('li, .seg')].filter((n) => n.getBoundingClientRect().right > el.getBoundingClientRect().right + 1).map((n) => n.textContent));
-      expect(bad, 'no overflow').toEqual([]);
-      const gb = await grid.boundingBox();
-      expect((await block.boundingBox())!.x + (await block.boundingBox())!.width).toBeLessThanOrEqual(gb!.x + gb!.width + 1);
-    } },
-  { name: 'coffee-favorite-grind-single', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.linked}?tiles=c`),
+  // Favorite grind and Best brew tiles: the grinder and the dripper each on their own row (the top grinder only), "See details" has every grinder.
+  // Lab Bag 8 has two grinders, El Dorado one, the long-named Lab Bag none rated.
+  { name: 'coffee-favorite-grind', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.labTwo}`),
     act: async (page) => {
-      await expect(page.locator('[data-testid="favorite-grind"] li')).toHaveText([/^ZP6 Special\s*.+\s·\s\d+(\.\d)?(\s·|$)/]);
+      const grind = page.locator('[data-tile="grind"]'), best = page.locator('[data-tile="best"]');
+      await expect(grind.locator('.tile-detail > span').first()).toHaveText(/\S/);
+      await expect(best.locator('.tile-detail > span').first()).toContainText(' · ');
+      for (const tile of [grind, best]) {
+        const d = (await tile.locator('.tile-detail').boundingBox())!, t = (await tile.boundingBox())!;
+        expect(d.y + d.height, 'the rows stay inside the tile').toBeLessThanOrEqual(t.y + t.height);
+        expect(await tile.locator('.tile-detail > span').evaluateAll((es) => es.map((e) => e.getBoundingClientRect().height < 1.6 * parseFloat(getComputedStyle(e).lineHeight))), 'each row one line').toEqual([true, true]);
+      }
+      const tip = page.locator('.cell-tip:popover-open');
+      await grind.hover();
+      await expect(tip, 'no hover tip').toHaveCount(0);
+      await grind.getByRole('button', { name: /^See details/ }).click();
+      await expect(tip.locator('.tip-group-title, dt').first()).toBeVisible();
+      await expect(tip).toContainText('A4Z (Femobook)');
+      await expect(tip).toContainText('ZP6 Special');
+      await page.keyboard.press('Escape');
+      await expect(tip).toHaveCount(0);
+      await best.getByRole('button', { name: /^See details/ }).click();
+      await expect(tip).toBeVisible();
+      await page.mouse.click(1, 1);
+      await expect(tip).toHaveCount(0);
+    } },
+  { name: 'coffee-favorite-grind-single', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.linked}`),
+    act: async (page) => {
+      await expect(page.locator('[data-tile="grind"] .tile-detail > span').first()).toHaveText('ZP6 Special');
+      if (page.viewportSize()!.width > 640) await expectTileSlack(page);
     } },
   { name: 'coffee-favorite-grind-none', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.frozen}`),
     act: async (page) => {
-      await expect(page.locator('[data-testid="favorite-grind"]')).toHaveCount(0);
       await expect(page.locator('[data-tile="freshness"] .tile-detail')).toContainText(/Ideal rest \d+–\d+ days/);
-      await expect(page.locator('[data-tile="grind"], [data-tile="best"]'), 'no favorites: no such tiles').toHaveCount(0);
+      await expect(page.locator('[data-tile="grind"], [data-tile="best"], [data-tile="like"]'), 'no favorites: no such tiles').toHaveCount(0);
       await expect(page.locator('.tiles > .tile'), 'three tiles').toHaveCount(3);
     } },
-  // Preview-only tile variants (#294 round 5): smoke only, delete with the ?tiles switch.
-  ...(['b', 'c'] as const).map((v) => ({ name: `coffee-tiles-variant-${v}`, viewports: 'two' as const, path: (s: any) => u(`/coffees/${s.slugs.linked}?tiles=${v}`),
-    act: async (page: Page) => {
-      const o = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: innerWidth,
-        spill: [...document.querySelectorAll('.tiles > .tile')].filter((t) => t.scrollWidth > t.clientWidth + 1).length }));
-      expect(o.sw, 'no horizontal overflow').toBeLessThanOrEqual(o.cw);
-      expect(o.spill, 'no tile spills').toBe(0);
-    } })),
   // Link previews: the coffee page's SSR tags (text from coffeePreview; the coffee card, with the saved photo when there's a local copy).
   { name: 'link-preview-coffee', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.long}`),
     act: async (page, s) => {
@@ -2464,7 +2406,7 @@ export const STATES: State[] = [
   ...[['labTwo', 'a Bag bar'], ['lab', 'no Bag bar']].map(([k, what]) => ({ name: `coffee-tile-row-${k}`, path: (s: Seed) => u(`/coffees/${(s.slugs as Record<string, string>)[k]}`),
     act: async (page: Page) => { if (page.viewportSize()!.width > 640) await expectTileSlack(page); void what; } })),
   { name: 'coffee-detail-no-like', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.frozen}`),
-    act: async (page) => expect(page.locator('[data-section="like"]')).toHaveCount(0) },
+    act: async (page) => expect(page.locator('[data-tile="like"]')).toHaveCount(0) },
   // The redesigned coffee page (#294): banner, toolbar, tiles, two cards, footer line.
   { name: 'coffee page redesign owner', viewports: 'two', path: (s: Seed) => u(`/coffees/${s.slugs.lab}`),
     act: async (page: Page) => {
@@ -2475,7 +2417,7 @@ export const STATES: State[] = [
       if (page.viewportSize()!.width > 640 && await page.locator('.banner-photo').count()) expect(banner.height, 'banner at least 220px on a desktop with a photo').toBeGreaterThanOrEqual(219);
       if (page.viewportSize()!.width > 640 && !await page.locator('.banner-photo').count()) expect(banner.height, 'no photo: the text sets the height').toBeLessThan(200);
       await expect(page.locator('.banner h1')).toBeVisible();
-      await expect(page.locator('.tiles > .tile')).toHaveCount(5);
+      await expect(page.locator('.tiles > .tile')).toHaveCount(6);
       // No mid-word breaks in At a glance: no forced breaking, and each value's longest word fits its box (values may wrap by words).
       const broken = await page.locator('[data-tile="glance"] .glance dd').evaluateAll((els) => els.filter((e) => {
         const cs = getComputedStyle(e);
@@ -2489,7 +2431,7 @@ export const STATES: State[] = [
       }).map((e) => e.textContent));
       expect(broken, 'At a glance values never break mid-word').toEqual([]);
       const cols = await page.locator('.tiles > .tile').evaluateAll((els) => new Set(els.map((e) => Math.round(e.getBoundingClientRect().left))).size);
-      expect(cols, 'tiles: row 1 of 3 and row 2 of 2 (4 distinct lefts) on a wide page, 2 per row on a phone').toBe(page.viewportSize()!.width <= 640 ? 2 : 4);
+      expect(cols, 'tiles: two rows of 3 on a wide page, 2 per row on a phone').toBe(page.viewportSize()!.width <= 640 ? 2 : 3);
       // Banner text inside the banner; the whole photo shown (contain), never cropped.
       if (page.viewportSize()!.width >= 1280) {
         const [tb, top] = [await bx('.page-actions'), await bx('.detail-top')];
@@ -2596,7 +2538,12 @@ export const STATES: State[] = [
   // Tiles run At a glance, Bag, Freshness, Favorites. The Bag bar shows grams left (open coffee linked to a bean), else a gray bar.
   { name: 'coffee page redesign tiles', viewports: 'two', path: (s: Seed) => u(`/coffees/${s.slugs.part}`),
     act: async (page: Page, s: Seed) => {
-      await expect(page.locator('.tiles > .tile > :first-child')).toHaveText(['At a glance', 'Bag', 'Freshness', 'Favorite grind', 'Best brew'].slice(0, await page.locator('.tiles > .tile').count()));
+      await expect(page.locator('.tiles .tile-head')).toHaveText(['At a glance', 'Bag', 'Freshness', 'Favorite grind', 'Best brew', 'Vs like coffees'].slice(0, await page.locator('.tiles > .tile').count()));
+      // The subscription is always on line 2 of Bag's detail, after "left of".
+      if (await page.locator('[data-tile="bag"] .sub-line').count()) {
+        const [a, b] = await Promise.all([page.locator('[data-tile="bag"] .bag-left').boundingBox(), page.locator('[data-tile="bag"] .sub-line').boundingBox()]);
+        expect(b!.y, 'the subscription is under the grams-left line').toBeGreaterThan(a!.y + a!.height - 2);
+      }
       const bar = page.locator('[data-tile="bag"] .meter');
       await expect(bar, 'a bar of grams left').toBeVisible();
       await expect(page.locator('[data-tile="bag"] .bag-left')).toHaveText('1.1kg left of 1.5kg');
@@ -2659,46 +2606,26 @@ export const STATES: State[] = [
   // the nearest view with a comparison (URL state), which offers Back to defaults.
   { name: 'coffee-detail-like-why', path: (s) => u(`/coffees/${s.slugs.decaf}`),
     act: async (page) => {
-      const line = page.locator('.like-none');
-      await expect(line).toContainText('No comparison yet: too few similar decaf coffees to compare with.');
-      const tt = line.locator('.text-tip'), tip = page.locator('.float-tip');
-      if (page.viewportSize()!.width >= 1280) { // desktop: hover opens, leaving closes
-        await tt.hover();
-        await expect(tip).toContainText('Why no comparison');
-        await page.mouse.move(0, 0);
-        await expect(tip).toHaveCount(0);
-      }
-      // The tip opens from the text only (ui-rules 41): the label is inline, so a wrapped sentence's lines are its
-      // boxes (left-aligned with the paragraph), and the empty end of its last line opens nothing.
-      await line.evaluate((e) => e.scrollIntoView({ block: 'center' })); // below the fold on a phone: keep it clear of the bottom bar
-      const boxes = await tt.evaluate((e) => [...e.getClientRects()].map((r) => ({ l: r.left, r: r.right, b: r.bottom })));
-      const p = (await line.boundingBox())!;
-      expect(Math.abs(boxes[0].l - p.x), 'label starts at the paragraph edge').toBeLessThanOrEqual(1);
-      // At 360 the sentence wraps (I2), and line 2 starts where line 1 does: left-aligned, not centered.
-      if (page.viewportSize()!.width <= 360) expect(boxes.length, 'the sentence wraps at 360').toBeGreaterThanOrEqual(2);
-      for (const r of boxes) expect(Math.abs(r.l - boxes[0].l)).toBeLessThanOrEqual(1);
-      const last = boxes.at(-1)!;
-      if (last.r < p.x + p.width - 40) {
-        await page.mouse.click(p.x + p.width - 10, last.b - 8);
-        await expect(tip).toHaveCount(0);
-      }
-      await tt.click();
+      const tile = page.locator('[data-tile="like"]'), tip = page.locator('.cell-tip:popover-open');
+      await expect(tile.locator('.tile-big')).toHaveText('—');
+      await expect(tile.locator('.tile-detail')).toContainText('No comparison yet: too few similar decaf coffees to compare with.');
+      await tile.getByRole('button', { name: /^See details/ }).click();
+      await expect(tip).toContainText('No comparison yet: too few similar decaf coffees to compare with.');
       await expect(tip).toContainText('Why no comparison');
       await expect(tip).toContainText('Rated brews');
       await expectTipInView(page, tip);
       await page.keyboard.press('Escape');
-      await tt.focus();
-      await page.keyboard.press('Tab');
-      await page.keyboard.press('Shift+Tab'); // keyboard focus (focus-visible) opens it
-      await expect(tip).toBeVisible();
+      await expect(tip).toHaveCount(0);
     } },
   { name: 'coffee-detail-like-all', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.lab}?ratings=all&dial=all`),
     act: async (page) => {
-      const note = page.locator('.like-line');
-      await expect(note).toContainText('all brews, all ratings.');
-      await note.getByRole('link', { name: 'Back to defaults' }).click();
+      const tile = page.locator('[data-tile="like"]'), tip = page.locator('.cell-tip:popover-open'), btn = tile.getByRole('button', { name: /^See details/ });
+      await btn.click();
+      await expect(tip.locator('.like-line')).toContainText('all brews, all ratings.');
+      await tip.getByRole('link', { name: 'Back to defaults' }).click();
       await expect(page).toHaveURL(/\/coffees\/[^?]+$/);
-      await expect(note).toContainText('once dialed, calibrated ratings.');
+      if (!(await tip.count())) await btn.click(); // (the tip may stay open across the link)
+      await expect(tip.locator('.like-line')).toContainText('once dialed, calibrated ratings.');
     } },
   { name: 'coffee-long', path: (s) => u(`/coffees/${s.slugs.long}`) },
   { name: 'coffee-frozen', path: (s) => u(`/coffees/${s.slugs.frozen}`) },
