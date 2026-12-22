@@ -6,7 +6,7 @@ import { countsForRating, RATINGS_SETTLED_FROM } from './ratings';
 import { addMonths, daysBetween, inPeriod, type Period } from './time';
 import { isFinished } from './overview';
 import { BREW_KEY } from './leaderboards';
-import { twinKeys } from './likeGroup';
+import { coffeeKeys } from './likeGroup';
 import { brewHolder, groupBy, type Holder } from './records';
 
 export interface Ladder { early: number[]; steps: [until: number, step: number][]; then: number }
@@ -94,14 +94,6 @@ const dayLinks = (brews: readonly BrewFact[], bags: readonly BagFact[]) => {
   const link = brewLinker(bags), m = new Map<string, Link>();
   for (const b of byTime(brews)) if (!m.has(b.localDate)) m.set(b.localDate, link(b));
   return m;
-};
-
-// A coffee counts once by roaster + name (twinKeys: a rebought bag is the same coffee), linked or a BQ bean with no coffee.
-// Overview's Unique coffees keys it the same way (#298).
-export const coffeeKeys = (bags: readonly BagFact[]) => {
-  const twins = twinKeys(bags);
-  return (b: BrewFact): string | null =>
-    b.coffeeId !== null ? twins.get(b.coffeeId) ?? `c${b.coffeeId}` : b.bqBean ? `${(b.bqBean.roaster ?? '').toLowerCase()}|${b.bqBean.name.toLowerCase()}` : null;
 };
 
 // Running total over dated steps; one event per threshold crossed, dated at the step that crossed it.

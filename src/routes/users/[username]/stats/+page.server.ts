@@ -12,7 +12,7 @@ import {
   localToday, periodBounds, previousPeriod, comparePeriod, compareFits, trackedDays, daysBetween, byFits, inPeriod, yearsSince, type Period
 } from '#lib/server/insights/time.ts';
 import { RATINGS_SETTLED_FROM, roastMix } from '#lib/server/insights/ratings.ts';
-import { overviewTiles, groupAverages, compareTiles, perPerson, consumption, gramsOnHand, loggedGrams, tileDelta, rightNow, paceDelta, recent, TILE_KIND } from '#lib/server/insights/overview.ts';
+import { overviewTiles, roasterFirsts, groupAverages, compareTiles, perPerson, consumption, gramsOnHand, loggedGrams, tileDelta, rightNow, paceDelta, recent, TILE_KIND } from '#lib/server/insights/overview.ts';
 import { BREW_KEY, boardSeries, cutBoards, fieldCoverage, hiddenRows, leaderboards, pageFilters, smallHidden } from '#lib/server/insights/leaderboards.ts';
 import { habits } from '#lib/server/insights/habits.ts';
 import { consumptionTab } from '#lib/server/insights/consumption.ts';
@@ -140,14 +140,15 @@ export const load: PageServerLoad = ({ url, locals, params }) => {
     delete c.spend; delete c.costPerBrew;
     return c as T;
   };
-  const tiles = noMoney(perPerson(overviewTiles(scored, bags, period, s.ratings, today, dataStart), size));
+  const firsts = roasterFirsts(everyBrew);
+  const tiles = noMoney(perPerson(overviewTiles(scored, bags, period, s.ratings, today, dataStart, firsts), size));
   const days = (w: Period) => trackedDays(w, dataStart, today);
   // Same-length compares (a number) pace only when a window is partly tracked: calendar-month
   // windows differ by a day or two, which isn't worth a "vs … at that pace" on every total.
   const untracked = (w: Period) => days(w) < daysBetween(w.start!, w.end) + 1;
   const pace = typeof s.compare !== 'number' || (!!prev && (untracked(period) || untracked(prev)));
   const cmp = prev && compareTiles(
-    tiles, perPerson(overviewTiles(scored, bags, prev, s.ratings, prev.end, dataStart), size), days(period), days(prev), pace
+    tiles, perPerson(overviewTiles(scored, bags, prev, s.ratings, prev.end, dataStart, firsts), size), days(period), days(prev), pace
   );
   const groupAvgs = groupAverages(scored, period);
   const groupAvgsPrev = groupAvgs && prev ? groupAverages(scored, prev, 1) : null;
