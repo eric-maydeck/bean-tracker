@@ -12509,7 +12509,7 @@ export const STATES: State[] = [
       await expect(page.getByRole('heading', { level: 1, name: 'Gear' })).toBeVisible();
       await expect(page.getByRole('link', { name: 'Charts and ratings for your gear on Stats →' })).toHaveAttribute('href', u('/stats?tab=gear'));
       await expect(page.locator('.trophy-grid:not(.retired) .trophy-card').first()).toBeVisible();
-      await expect(page.getByRole('combobox')).toHaveCount(0); // the pick dropdowns are gone
+      await expect(page.locator('main').getByRole('combobox')).toHaveCount(0); // the pick dropdowns are gone (the nav's coffee search is one)
       const toggle = page.locator('button.retired-toggle');
       await expect(toggle).toHaveAttribute('aria-expanded', 'false');
       await toggle.click();
