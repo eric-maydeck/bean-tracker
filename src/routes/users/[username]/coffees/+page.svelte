@@ -722,7 +722,7 @@
         oncancel={closeExpanded}
         onsuccess={added}
       >
-        {#snippet title()}{addPrefill ? 'Clone coffee' : 'Add Coffee'}{/snippet}
+        {#snippet title()}{addPrefill ? 'Clone coffee' : 'Add coffee'}{/snippet}
       </CoffeeEditModal>
     {/key}
   {:else if editingCoffee}

@@ -42,7 +42,7 @@ const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCas
 export function highlight(text: string, query: string): { t: string; m: boolean }[] {
 	const words = fold(query).split(/\s+/).filter(Boolean);
 	const on = new Array<boolean>(text.length).fill(false);
-	// ponytail: folds per UTF-16 unit; a char whose fold changes length (rare) just goes unmarked.
+	// ponytail: folds per UTF-16 unit; a char whose fold changes length (rare, or an emoji's surrogate pair) leaves the whole text unmarked.
 	const f = [...text].map((c) => fold(c));
 	if (f.some((c) => c.length !== 1)) return [{ t: text, m: false }];
 	const folded = f.join('');

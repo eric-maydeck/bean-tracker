@@ -517,10 +517,9 @@ async function expectTileSlack(page: Page) {
   const rows = new Map<number, typeof info.tiles>();
   for (const t of info.tiles) rows.set(t.y, [...(rows.get(t.y) ?? []), t]);
   for (const row of rows.values()) {
-    const even = row;
-    expect(Math.max(...even.map((t) => t.w)) - Math.min(...even.map((t) => t.w)), `tiles in a row are equal width ${even.map((t) => t.w)}`).toBeLessThanOrEqual(1);
+    expect(Math.max(...row.map((t) => t.w)) - Math.min(...row.map((t) => t.w)), `tiles in a row are equal width ${row.map((t) => t.w)}`).toBeLessThanOrEqual(1);
     for (const k of ['head', 'hero', 'meter', 'detail'] as const) {
-      const vals = even.map((t) => t[k]).filter((v): v is number => v !== null);
+      const vals = row.map((t) => t[k]).filter((v): v is number => v !== null);
       if (vals.length > 1) expect(Math.max(...vals) - Math.min(...vals), `${k} is level across a row ${vals}`).toBeLessThanOrEqual(1);
     }
   }

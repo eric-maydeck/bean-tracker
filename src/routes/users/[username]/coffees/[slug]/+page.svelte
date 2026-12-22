@@ -622,7 +622,7 @@
 
     {#if row2}
     <div class="tiles-box">
-    <div class="tiles second" style:--r2={row2 ? 6 / row2 : 6}>
+    <div class="tiles second" style:--r2={6 / row2}>
       {#if topGrind}
         <div class="tile" data-tile="grind">
           <div class="tile-headrow">
@@ -740,7 +740,7 @@
     oncancel={() => (clonePrefillData = null)}
     onsuccess={cloneCreated}
   >
-    {#snippet title()}{adding ? 'Add Coffee' : 'Clone '}{#if !adding}<CoffeeName name={data.coffee.coffee_name} />{/if}{/snippet}
+    {#snippet title()}{adding ? 'Add coffee' : 'Clone '}{#if !adding}<CoffeeName name={data.coffee.coffee_name} />{/if}{/snippet}
   </CoffeeEditModal>
 {/if}
 
@@ -936,9 +936,6 @@
       padding: var(--space-5) var(--space-3) var(--space-3);
       background: linear-gradient(to bottom, var(--fill) 0, var(--dark) var(--space-5));
     }
-    .no-photo {
-      min-height: 0;
-    }
     .no-photo .banner-text {
       padding-top: var(--space-3);
       background: none;
@@ -1052,8 +1049,8 @@
   /* Summary tiles, in the /stats tile anatomy: a header, one hero value (with up to 2 short lines beside it), an optional bar and a
      detail slot of exactly 2 lines that starts at its top, clamps with "…" and has its full text in a tooltip. Every tile keeps the
      same slots, so values, bars and details line up across a row. Tiles never set the page width (the toolbar does). How many fit a
-     row follows the width of this box, not the screen: 4 (or 3) across while a tile stays about 190px wide, then 2 per row, also on
-     phones. Row 1 (above Origin): At a glance, Bag, Freshness; row 2 (below Timeline): Favorite grind, Best brew, Vs like coffees (those that exist). */
+     row follows the width of this box, not the screen: 3 across (a 6-column grid, a tile spans 2), then 2 per row below an 800px box, also
+     on phones. Row 1 (above Origin): At a glance, Bag, Freshness; row 2 (below Timeline): Favorite grind, Best brew, Vs like coffees (those that exist). */
   .tiles-box {
     container-type: inline-size;
   }

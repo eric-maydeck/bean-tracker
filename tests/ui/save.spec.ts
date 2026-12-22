@@ -246,7 +246,7 @@ test.describe('coffee added popup', { tag: '@coffees' }, () => {
     await page.clock.install();
     await gotoReady(page, u(`/coffees/${here}`));
     await page.getByRole('button', { name: 'Add coffee', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'Add Coffee' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Add coffee' })).toBeVisible();
     const toast = await add(page);
     await expect(page.locator('.modal')).toHaveCount(0);
     await expect(page).toHaveURL(new RegExp(u(`/coffees/${here}$`)));
