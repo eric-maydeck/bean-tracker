@@ -83,7 +83,7 @@ const brewLinker = (bags: readonly BagFact[]) => {
   const byId = new Map(bags.map((b) => [b.id, b]));
   return (b: BrewFact): Link => {
     const c = b.coffeeId === null ? undefined : byId.get(b.coffeeId);
-    const bq = c ? null : b.bqBean; // a BQ bean with no coffee: named, not linked
+    const bq = b.coffeeId === null ? b.bqBean : null; // a BQ bean with no coffee: named, not linked
     const name = c?.name ?? bq?.name;
     const detail = [name, b.brewer].filter(Boolean).join(' · ');
     return { ...(detail ? { detail } : {}), ...(c?.slug ? { href: `${R.coffees}/${c.slug}` } : {}), ...(name ? { coffee: name } : {}), ...(bq ? { unlinked: true as const } : {}), ...(b.brewer ? { brewer: b.brewer } : {}), ...(b.dripper ? { dripper: b.dripper } : {}) };
@@ -98,7 +98,7 @@ const dayLinks = (brews: readonly BrewFact[], bags: readonly BagFact[]) => {
 
 // A coffee counts once by roaster + name (twinKeys: a rebought bag is the same coffee), linked or a BQ bean with no coffee.
 // Overview's Unique coffees keys it the same way (#298).
-const coffeeKeys = (bags: readonly BagFact[]) => {
+export const coffeeKeys = (bags: readonly BagFact[]) => {
   const twins = twinKeys(bags);
   return (b: BrewFact): string | null =>
     b.coffeeId !== null ? twins.get(b.coffeeId) ?? `c${b.coffeeId}` : b.bqBean ? `${(b.bqBean.roaster ?? '').toLowerCase()}|${b.bqBean.name.toLowerCase()}` : null;
