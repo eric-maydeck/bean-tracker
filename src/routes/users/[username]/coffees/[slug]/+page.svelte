@@ -750,7 +750,9 @@
 <style>
   /* One column, one width: the card is the QR tile's width (--bq-box) plus its padding; the coffee row, tile and button take it all.
      On phones the card shrinks to the screen and everything follows. */
-  .bq-import { display: grid; gap: var(--space-3); justify-items: stretch; width: min(100%, calc(var(--bq-box) + 2 * var(--space-5))); }
+  .bq-import { display: grid; gap: var(--space-3); justify-items: stretch; width: min(100%, calc(var(--bq-box) + 2 * var(--space-5) + 2px)); }
+  /* The focused dialog gets an accent border, not the browser's outline (the +2px above is this border). */
+  .bq-import, .bq-import:focus, .bq-import:focus-visible { outline: none; border: 1px solid color-mix(in srgb, var(--color-accent) 60%, var(--color-border)); box-shadow: 0 12px 36px rgb(0 0 0 / .28); }
   .bq-coffee { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
   .bq-thumb { flex: none; width: 48px; height: 48px; border-radius: var(--radius); overflow: hidden; background: var(--color-border); }
   .bq-thumb img { display: block; width: 100%; height: 100%; object-fit: contain; }
