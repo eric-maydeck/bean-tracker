@@ -1,6 +1,6 @@
 <script lang="ts">
   import { page } from '$app/state';
-  import { at, linkable } from '#lib/paths.ts';
+  import { R, at, linkable } from '#lib/paths.ts';
   import { unitGap } from '#lib/unitGap.ts';
   import { labelTip } from '#lib/components/labelTip.ts';
   import { pinnedBar } from '#lib/components/pinnedBar.svelte.ts';
@@ -273,7 +273,9 @@
                 <span class="who">
                   <span class="ev-title"><CoffeeName text={e.title} /></span>
                   {#if e.detail}
-                    <small>{#if e.href && linkable(page.data.visible, e.href)}<a href={at(home, e.href)}><CoffeeName text={e.detail} /></a>{:else}<CoffeeName text={e.detail} />{/if}</small>
+                    <small>
+                      {#if e.coffee}{#if e.href && linkable(page.data.visible, e.href)}<a href={at(home, e.href)}><CoffeeName text={e.coffee} /></a>{:else}<CoffeeName text={e.coffee} />{/if}{#if e.brewer} · {/if}{/if}{#if e.brewer}{#if e.brewerKey && linkable(page.data.visible, R.gear)}<a href="{home}/gear?card={e.brewerKey}" data-gear-link>{e.brewer}</a>{:else}{e.brewer}{/if}{/if}{#if !e.coffee && !e.brewer}<CoffeeName text={e.detail} />{/if}
+                    </small>
 
                   {/if}
                 </span>

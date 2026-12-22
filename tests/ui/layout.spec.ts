@@ -5912,7 +5912,7 @@ export const STATES: State[] = [
       await pick.selectOption('all');
       await expect(page).toHaveURL(/spendSeries=all/);
       await c.scrollIntoViewIfNeeded();
-      for (const [x, y] of (await chartPoints(c, false)).slice(0, 12)) { if (touch()) await page.touchscreen.tap(x, y); else await page.mouse.move(x, y); if (await tip.waitFor({ timeout: 300 }).then(() => true, () => false)) break; } // a bar
+      for (const [x, y] of (await chartPoints(c)).slice(0, 12)) { if (touch()) await page.touchscreen.tap(x, y); else await page.mouse.move(x, y); if (await tip.waitFor({ timeout: 300 }).then(() => true, () => false)) break; } // a bar
       await expect(tip.locator('.tip-group').nth(0)).toContainText('(current period)');
       await expect(tip.locator('.tip-group').nth(1)).toContainText(/\(\d+ months? prior\)/); // an offset, not "previous 3 months"
       expect(await tip.locator('.tip-mark').count()).toBeGreaterThanOrEqual(4); // a swatch before every series row
@@ -6136,7 +6136,7 @@ export const STATES: State[] = [
       const c = panel.locator('canvas');
       await c.scrollIntoViewIfNeeded();
       const tip = page.locator('.chart-container .cell-tip:popover-open');
-      for (const [x, y] of (await chartPoints(c, false)).slice(0, 12)) { if (touch()) await page.touchscreen.tap(x, y); else await page.mouse.move(x, y); if (await tip.waitFor({ timeout: 300 }).then(() => true, () => false)) break; }
+      for (const [x, y] of (await chartPoints(c)).slice(0, 12)) { if (touch()) await page.touchscreen.tap(x, y); else await page.mouse.move(x, y); if (await tip.waitFor({ timeout: 300 }).then(() => true, () => false)) break; }
       await expect(tip.locator('.tip-group').nth(1)).toContainText(/average per/);
       const colors = await tip.locator('.tip-mark').evaluateAll((ms) => ms.map((m) => getComputedStyle(m).backgroundColor));
       expect(colors.length).toBeGreaterThanOrEqual(4); // two series, now and the average
@@ -8407,6 +8407,7 @@ export const STATES: State[] = [
     name: 'insights-bar-consistent',
     path: () => u('/stats'),
     act: async (page) => {
+      test.slow(); // 15 tabs, each with checkLayout: over 30s on a slow runner
       const TABS = ['overview', 'leaderboards', 'habits', 'consumption', 'records', 'milestones', 'insights', 'onhand', 'spend', 'sweetspots', 'brewing', 'pours', 'water', 'gear', 'recaps'];
       const boxes = () => page.locator('.filter-bar').first().evaluate((bar) => {
         const b = bar.getBoundingClientRect();
@@ -10392,7 +10393,11 @@ export const STATES: State[] = [
       await expect(tile.locator('.caption-link')).toHaveAttribute('href', '#milestones-total-brews');
       await below(tile, 40);
     } },
-  { name: 'insights-milestones-firsts', path: () => u('/stats?tab=milestones&range=all&kinds=firsts') },
+  { name: 'insights-milestones-firsts', viewports: 'two', path: () => u('/stats?tab=milestones&range=all&kinds=firsts'),
+    act: async (page) => { // the brewer in a detail line links to its Gear card; titles carry no link (#188)
+      await expect(page.locator('.feed small a[data-gear-link]').first()).toHaveAttribute('href', /\/gear\?card=[a-z]+-/);
+      await expect(page.locator('.ev-title a')).toHaveCount(0);
+    } },
   { name: 'insights-milestones-compare', path: () => u('/stats?tab=milestones&range=1w&compare=1') },
   { name: 'insights-sweetspots', path: () => u('/stats?tab=sweetspots'),
     act: async (page) => {

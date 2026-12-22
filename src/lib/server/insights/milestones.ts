@@ -63,6 +63,8 @@ export function brewDayTitle(t: number): string {
 
 export interface MilestoneEvent {
   date: string; kind: Kind; key: string; title: string; detail?: string; href?: string; rating?: true;
+  // A brew's detail, split: the coffee (links by href) and the brewer (links to its Gear card by brewerKey). dripper is the card's name, resolved to brewerKey by milestonesTab.
+  coffee?: string; brewer?: string; dripper?: string; brewerKey?: string;
 }
 
 export const ordinal = (n: number): string => {
@@ -73,15 +75,15 @@ export const ordinal = (n: number): string => {
 // loadFacts already returns brews in time order; tests and callers may not.
 const byTime = (brews: readonly BrewFact[]) => [...brews].sort((a, b) => (a.localTime < b.localTime ? -1 : a.localTime > b.localTime ? 1 : 0));
 // Every milestone links the coffee behind it: the brew or bag that crossed it.
-type Link = { detail?: string; href?: string };
+type Link = Pick<MilestoneEvent, 'detail' | 'href' | 'coffee' | 'brewer' | 'dripper'>;
 interface Step extends Link { date: string; v: number }
-const bagLink = (c: BagFact | undefined): Link => (c ? { detail: c.name, ...(c.slug ? { href: `${R.coffees}/${c.slug}` } : {}) } : {});
+const bagLink = (c: BagFact | undefined): Link => (c ? { detail: c.name, coffee: c.name, ...(c.slug ? { href: `${R.coffees}/${c.slug}` } : {}) } : {});
 const brewLinker = (bags: readonly BagFact[]) => {
   const byId = new Map(bags.map((b) => [b.id, b]));
   return (b: BrewFact): Link => {
     const c = b.coffeeId === null ? undefined : byId.get(b.coffeeId);
     const detail = [c?.name, b.brewer].filter(Boolean).join(' · ');
-    return { ...(detail ? { detail } : {}), ...(c?.slug ? { href: `${R.coffees}/${c.slug}` } : {}) };
+    return { ...(detail ? { detail } : {}), ...(c?.slug ? { href: `${R.coffees}/${c.slug}` } : {}), ...(c?.name ? { coffee: c.name } : {}), ...(b.brewer ? { brewer: b.brewer } : {}), ...(b.dripper ? { dripper: b.dripper } : {}) };
   };
 };
 // The first brew of each day, for day-level milestones (brew days, streaks, anniversaries).
@@ -101,7 +103,7 @@ function walk(key: string, steps: Step[], ts: (upTo: number) => number[], title:
     // Weights sum in grams (scale 1000): float kg sums miss exact thresholds (5000 x 20 g = 99.999...).
     const now = Math.round((total / scale) * 1e6) / 1e6;
     for (const t of ts(now).filter((t) => t > before))
-      out.push({ date: s.date, kind: 'counts', key: `${key}:${t}`, title: title(t), ...(s.detail ? { detail: s.detail } : {}), ...(s.href ? { href: s.href } : {}) });
+      out.push({ date: s.date, kind: 'counts', key: `${key}:${t}`, title: title(t), ...(({ date: _d, v: _v, ...ln }) => ln)(s) });
   }
   return out;
 }
@@ -157,9 +159,10 @@ const FIRSTS: [dim: string, title: (v: string, b: BrewFact) => string, key: (b: 
   ['origin', (v) => `First brew from origin: ${v}`, BREW_KEY.origins],
   ['process', (v) => `First ${v} coffee`, (b) => (b.processGroup === 'Other / Unknown' ? null : b.processGroup)],
   ['roast', (v) => `First ${v}${/roast/i.test(v) ? '' : ' roast'}`, BREW_KEY.roast],
-  ['dripper', (v, b) => `First brew with ${brewerKindLabel(b.brewerType).toLowerCase()}: ${v}`, (b) => b.dripper],
+  ['dripper', (v, b) => b.brewerType === 'espresso' ? `First shot on machine: ${v}` : `First brew with ${brewerKindLabel(b.brewerType).toLowerCase()}: ${v}`, (b) => b.dripper],
   ['filter', (v) => `First brew with filter: ${v}`, BREW_KEY.filter],
   ['grinder', (v) => `First brew with grinder: ${v}`, BREW_KEY.grinder],
+  ['basket', (v) => `First brew with basket: ${v}`, BREW_KEY.basket],
   ['water', (v) => `First brew with water: ${v}`, BREW_KEY.water]
 ];
 export function firstEvents(brews: readonly BrewFact[], bags: readonly BagFact[]): MilestoneEvent[] {
@@ -232,7 +235,7 @@ const GEAR: [dim: string, key: (b: BrewFact) => string | null, verb: string][] =
 export function gearEvents(brews: readonly BrewFact[], bags: readonly BagFact[] = []): MilestoneEvent[] {
   const sorted = byTime(brews), link = brewLinker(bags);
   return GEAR.flatMap(([dim, key, verb]) => [...groupBy(sorted, key)].flatMap(([k, g]) =>
-    asKind('gear', walk(`mileage:${dim}:${k}`, g.map((b) => ({ date: b.localDate, v: 1, ...link(b) })), (n) => thresholds(LADDERS.mileage, n), (t) => `${ordinal(t)} brew ${verb} ${k}`))));
+    asKind('gear', walk(`mileage:${dim}:${k}`, g.map((b) => ({ date: b.localDate, v: 1, ...link(b) })), (n) => thresholds(LADDERS.mileage, n), (t) => `${ordinal(t)} ${dim === 'dripper' && g.some((b) => b.brewerType === 'espresso') ? 'shot' : 'brew'} ${verb} ${k}`))));
 }
 
 const span = (m: number) => { const n = m % 12 ? m : m / 12, u = m % 12 ? 'month' : 'year'; return `${n} ${u}${n > 1 ? 's' : ''}`; };
@@ -256,7 +259,7 @@ export function anniversaryEvents(brews: readonly BrewFact[], bags: readonly Bag
   return out;
 }
 
-export interface MilestonesCtx { period: Period; prev: Period | null; ratings: Ratings; kinds?: Kind[]; today: string }
+export interface MilestonesCtx { period: Period; prev: Period | null; ratings: Ratings; kinds?: Kind[]; today: string; gearKeys?: ReadonlyMap<string, string> } // gearKeys: `kind\0name` to the Gear card key
 type Summary = { total: number; firsts: number; bests: number };
 export interface MilestonesTab {
   months: { month: string; events: MilestoneEvent[] }[]; // 'YYYY-MM', newest first; events newest first
@@ -272,7 +275,10 @@ export function milestonesTab(brews: readonly BrewFact[], bags: readonly BagFact
   const all = [
     ...countEvents(brews, bags, c.ratings), ...streakEvents(brews.map((b) => b.localDate), dayLinks(brews, bags)), ...firstEvents(brews, bags),
     ...bestEvents(brews, bags, c.ratings), ...gearEvents(brews, bags), ...anniversaryEvents(brews, bags, c.today)
-  ];
+  ].map(({ dripper, ...e }) => { // no card, no link
+    const key = dripper && c.gearKeys?.get(`dripper\0${dripper}`);
+    return key ? { ...e, brewerKey: key } : e;
+  });
   // The kind chips filter the feed only: the summary counts every kind (user, 2026-10-11), so
   // counts for unselected kinds invite a look.
   const within = (p: Period) => all.filter((e) => inPeriod(e.date, p));
