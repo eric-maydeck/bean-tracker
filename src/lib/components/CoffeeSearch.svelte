@@ -2,6 +2,7 @@
   import { goto } from '$app/navigation';
   import Icon from '#lib/components/Icon.svelte';
   import { highlight, loadSearchRows, rankResults } from '#lib/coffeeSearchClient.ts';
+  import { plainClick } from '#lib/copyLink.ts';
   import type { SearchRow } from '#lib/coffeeSearch.ts';
 
   // `nav`/`page`: results in a top-layer popover under the box (nothing clips it). `rail`/`drawer`: results in flow below the box,
@@ -96,7 +97,7 @@
       <p class="note" role="status">No coffees match "{text}".</p>
     {:else}
       {#each res.shown as r, i (r.slug)}
-        <a id="{id}-{i}" class="result" class:hl={i === active} role="option" aria-selected={i === active} href={href(r)} onclick={(e) => { e.preventDefault(); pick(r); }} onpointermove={() => (active = i)}>
+        <a id="{id}-{i}" class="result" class:hl={i === active} role="option" aria-selected={i === active} href={href(r)} onclick={(e) => { if (!plainClick(e)) return; e.preventDefault(); pick(r); }} onpointermove={() => (active = i)}>
           <span class="thumb" style:background-color={r.image?.fill}>{#if r.image}<img src={r.image.src} alt="" loading="lazy" />{/if}</span>
           <span class="txt">
             <span class="nm">{#each highlight(r.coffee_name, text) as s}{#if s.m}<mark>{s.t}</mark>{:else}{s.t}{/if}{/each}</span>

@@ -224,7 +224,9 @@ export function queueFillMissing(
         } catch (err) {
           if (err instanceof OverLimitError) return; // every later URL would fail the same way; the next save or boot retries
           failed.add(url);
-          if (need.banner && !need.fill) setImageBanner(getSharedDb(), url, null); // computed, none: a dead link isn't retried every boot
+          // Computed, none: a dead link or unreadable image isn't retried every boot. A timeout, network error, 429 or 5xx retries next boot.
+          const definite = err instanceof FillError && !/HTTP (429|5\d\d)\b/.test(err.message);
+          if (definite && need.banner && !need.fill) setImageBanner(getSharedDb(), url, null);
           console.error(`image fill/copy failed for ${url}:`, err instanceof Error ? err.message : err);
         }
       }

@@ -240,6 +240,20 @@ describe('fetching fills', () => {
     expect(missingFillUrls(db, true)).toEqual([]);
   });
 
+  it('a transient failure (5xx or a network error) leaves the banner to retry next time', async () => {
+    createCoffee(db, input({ coffee_name: 'T', image_url: 'https://img.example/busy.png' }));
+    createCoffee(db, input({ coffee_name: 'N', image_url: 'https://img.example/net.png' }));
+    const sh = getSharedDb();
+    for (const u of ['busy', 'net']) sh.prepare(`INSERT INTO image_fills (url, fill) VALUES (?, ?)`).run(`https://img.example/${u}.png`, '#000000');
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await queueFillMissing(db, async (url: string) => {
+      if (url.includes('net')) throw new Error('socket hang up');
+      return { status: 503, body: Buffer.alloc(0) };
+    }, root, root);
+    log.mockRestore();
+    expect(missingFillUrls(db, true).sort()).toEqual(['https://img.example/busy.png', 'https://img.example/net.png']);
+  });
+
   it('a gear image without a fill is missing', () => {
     saveGearDetails(db, { kind: 'grinder', name: 'Niche', values: {}, imageUrl: 'https://img.example/niche.png' });
     expect(missingFillUrls(db)).toEqual(['https://img.example/niche.png']);
