@@ -10,7 +10,7 @@ covers:
 Create the bean in Bean Conqueror (BQ) from a coffee you track, without retyping it.
 
 1. Open the coffee's page.
-2. Press **Import into BQ**. A pop-up shows the coffee and a QR code; ×, Escape or a click outside closes it.
+2. Press **Import into BQ**. A pop-up titled "Import into BQ" shows the coffee and a QR code; ×, Escape or a click outside closes it.
 3. On your phone, scan the QR code with its camera or the BQ app. Or, on a device with BQ, press **Open in BQ on this device**.
 4. Check the bean in BQ. Amount, cost and roast level go over exactly (62.5g, cents and half-step roasts included) on BQ 8.8.0 or newer; an older BQ drops them, so update BQ first.
 

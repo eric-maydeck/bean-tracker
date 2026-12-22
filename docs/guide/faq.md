@@ -31,7 +31,7 @@ No. There are no analytics, ads or third-party cookies, only the cookies that ke
 
 ## How do I send a coffee to BQ?
 
-Open the coffee and press **Import into BQ**, then scan the QR code or press **Open in Bean Conqueror**. See [Send a coffee to BQ](how-export-to-bq.md).
+Open the coffee and press **Import into BQ**, then scan the QR code or press **Open in BQ on this device**. See [Send a coffee to BQ](how-export-to-bq.md).
 
 ## Why do I see "Not yet tracked" on my account?
 
