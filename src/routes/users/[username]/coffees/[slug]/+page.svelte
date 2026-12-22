@@ -958,7 +958,7 @@
     border-radius: var(--radius);
     background: var(--color-surface);
   }
-  .page-actions :global(.button:not(dialog .button)) {
+  .page-actions :global(.button:not(:where(dialog .button))) {
     margin: 0;
     white-space: nowrap;
     display: inline-flex;
@@ -1006,7 +1006,7 @@
       grid-template-columns: repeat(12, minmax(0, 1fr));
       gap: var(--space-2);
     }
-    .page-actions :global(.button:not(dialog .button)) {
+    .page-actions :global(.button:not(:where(dialog .button))) {
       min-height: 44px;
       grid-column: span 6;
       padding: var(--space-2) var(--space-1);
