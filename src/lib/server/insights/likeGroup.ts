@@ -73,6 +73,14 @@ export function likeGaps(
 export const twinKeys = (bags: readonly BagFact[]): Map<number, string> =>
   new Map(bags.map((b) => [b.id, `${b.roaster.toLowerCase()}|${b.name.toLowerCase()}`]));
 
+// A coffee counts once by roaster + name (twinKeys: a rebought bag is the same coffee), linked or a BQ bean with no coffee.
+// Overview's Unique coffees and the Milestones coffee counts share it.
+export const coffeeKeys = (bags: readonly BagFact[]) => {
+  const twins = twinKeys(bags);
+  return (b: BrewFact): string | null =>
+    b.coffeeId !== null ? twins.get(b.coffeeId) ?? `c${b.coffeeId}` : b.bqBean ? `${(b.bqBean.roaster ?? '').toLowerCase()}|${b.bqBean.name.toLowerCase()}` : null;
+};
+
 export interface RoasterLike { gap: number; gaps: number[]; ws: number[]; bags: number; brews: number; scored: number } // brews: before the skip
 // Each roaster's mean gap against like coffees from other roasters (likeGaps `outside`), every bag's gap weighted
 // bagWeight (a 1-brew bag counts a third; user ruling 2026-10-17). The one computation behind the Leaderboards

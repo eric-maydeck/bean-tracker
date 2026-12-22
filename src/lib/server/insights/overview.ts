@@ -3,7 +3,7 @@ import type { Ratings } from '#lib/insightsUrl.ts';
 import { byGroup, type BrewFact, type BagFact } from './facts';
 import { inPeriod, trackedDays, addDays, daysBetween, type Period } from './time';
 import { countsForRating } from './ratings';
-import { twinKeys } from './likeGroup';
+import { coffeeKeys } from './likeGroup';
 import { brewTip, bagTip, type RecentCtx, type Tip } from './recentTips';
 
 export interface OverviewTiles {
@@ -88,15 +88,10 @@ export function overviewTiles(
   const rated = inP.filter((b) => countsForRating(b, ratings)).map((b) => b.rating!);
   const days = trackedDays(p, dataStart, today);
   const added = bags.filter((g) => g.purchaseDate && inPeriod(g.purchaseDate, p));
-  const twins = twinKeys(bags);
-  // An unlinked BQ bean is a coffee too, by the same roaster + name.
-  const coffeeOf = (b: BrewFact) =>
-    b.coffeeId !== null ? (twins.get(b.coffeeId) ?? String(b.coffeeId))
-      : b.bqBean ? `${(b.bqBean.roaster ?? '').toLowerCase()}|${b.bqBean.name.toLowerCase()}` : null;
   const roasters = new Set(inP.flatMap((b) => (b.roaster ? [b.roaster] : [])));
   return {
     brews: inP.length,
-    coffees: new Set(inP.map(coffeeOf).filter((k) => k !== null)).size,
+    coffees: new Set(inP.map(coffeeKeys(bags)).filter((k) => k !== null)).size,
     roasters: roasters.size,
     newRoasters: [...roasters].filter((r) => inPeriod(firsts.get(r)!, p)).length,
     grams: inP.reduce((s, b) => s + (b.dose ?? 0), 0),

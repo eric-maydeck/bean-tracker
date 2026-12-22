@@ -14,7 +14,7 @@ Long names on a chart end in "…"; hover or tap a bar to see the full name.
 
 ## Summary
 
-- [Overview](/stats?tab=overview): the headline numbers, and your most recent brews and finished coffees. A recent brew whose BQ bean isn't linked to a coffee yet shows the bean's name and roaster from BQ, with a **Link the coffee** link to [Not yet tracked](how-link-coffees.md).
+- [Overview](/stats?tab=overview): the headline numbers, and your most recent brews and finished coffees. A recent brew whose BQ bean isn't linked to a coffee yet shows the bean's name and roaster from BQ; click the name for a **Link the coffee** link to [Not yet tracked](how-link-coffees.md).
 - [On hand](/stats?tab=onhand): what is in the cupboard and how long it will last.
 - [Leaderboards](/stats?tab=leaderboards): your top coffees, roasters and more.
 
@@ -35,7 +35,7 @@ Overview's Totals are in three rows, all for the selected period:
 ## Highlights
 
 - [Records](/stats?tab=records): your best brews.
-- [Milestones](/stats?tab=milestones): counts worth celebrating. Each names the coffee and brewer behind it; click either to open its page.
+- [Milestones](/stats?tab=milestones): counts worth celebrating. Each names the coffee and brewer behind it; click either to open its page. Brews whose BQ bean isn't linked to a coffee still count on Records and Milestones. They show the bean's name; click it for a **Link the coffee** link.
 - [Insights](/stats?tab=insights): patterns found in your data.
 
 ## Lab
