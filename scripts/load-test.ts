@@ -1,7 +1,8 @@
 // Load test: N synthetic accounts (copies of one prod-copy folder), then page timings and load levels against the built server.
-//   npm run build && node scripts/load-test.ts <prod-copy folder> [--accounts 100] [--levels 5,20,100] [--think 5] [--json out.json]
+//   npm run build && node scripts/load-test.ts <prod-copy folder> [--accounts 100] [--levels 5,20,100] [--think 5] [--repeat 10] [--json out.json]
 // Stdlib only, so the same file runs inside the production image. Works in a new temp folder (deleted at the end) and starts
-// its own server on 127.0.0.1; the source copy is only read. A "user" opens a page every --think seconds on average.
+// its own server on 127.0.0.1; the source copy is only read. A "user" opens a page every --think seconds on average;
+// a level can fix its length, users:seconds (20:60). Stats pages and the rest are reported apart: they have separate targets.
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -94,9 +95,10 @@ async function main(): Promise<void> {
     }
   });
   const src = positionals[0] ?? '';
-  const accounts = Number(o.accounts), think = Number(o.think), repeat = Number(o.repeat), levels = o.levels!.split(',').map(Number);
+  const accounts = Number(o.accounts), think = Number(o.think), repeat = Number(o.repeat), levels = o.levels!.split(',').map((l) => l.split(':').map(Number))
+    .map(([users, secs]) => ({ users, secs: secs ?? levelSeconds(users, think) }));
   if (!existsSync(join(src, 'users', '1', 'account.db'))) throw new Error('usage: load-test.ts <folder with shared.db and users/1/account.db>');
-  if (![accounts, think, repeat, ...levels].every((n) => n > 0) || Math.max(...levels) > accounts) throw new Error('bad numbers: every level needs that many --accounts');
+  if (![accounts, think, repeat, ...levels.flatMap((l) => [l.users, l.secs])].every((n) => n > 0) || levels.some((l) => l.users > accounts)) throw new Error('bad numbers: every level needs that many --accounts');
   if (!existsSync('build/index.js')) throw new Error('no build/: run npm run build first');
 
   const dir = mkdtempSync(join(tmpdir(), 'bt-load-'));
@@ -183,8 +185,8 @@ async function main(): Promise<void> {
 
   // Open the page on a schedule, not after the last answer, so a slow server can't slow the visitors down and hide its queue.
   const paths = Object.values(pages);
-  for (const users of levels) {
-    const secs = levelSeconds(users, think), ms: number[] = [], waiting: Promise<void>[] = [];
+  for (const { users, secs } of levels) {
+    const ms: number[] = [], stats: number[] = [], other: number[] = [], waiting: Promise<void>[] = [];
     let errors = 0, firstError = '';
     const before = usage(pid).cpu, t0 = performance.now();
     for (let at = 0, n = 0; ; n++) {
@@ -193,11 +195,11 @@ async function main(): Promise<void> {
       await sleep(Math.max(0, t0 + at - performance.now()));
       const id = 1 + (n % users), path = paths[Math.floor(Math.random() * paths.length)];
       // One open in four is a first visit or reload (HTML), the rest are page changes.
-      waiting.push(open(id, path, Math.random() >= 0.25).then((t) => void ms.push(t), (e) => { errors++; firstError ||= String(e); }));
+      waiting.push(open(id, path, Math.random() >= 0.25).then((t) => { ms.push(t); (path.startsWith('/stats') ? stats : other).push(t); }, (e) => { errors++; firstError ||= String(e); }));
     }
     await Promise.all(waiting);
     const wall = (performance.now() - t0) / 1000, u = usage(pid);
-    out.levels.push({ users, seconds: r1(wall), opens: ms.length, 'p50 ms': r1(percentile(ms, 50)), 'p95 ms': r1(percentile(ms, 95)), 'max ms': r1(Math.max(...ms)),
+    out.levels.push({ users, seconds: r1(wall), opens: ms.length, 'p50 ms': r1(percentile(ms, 50)), 'p95 ms': r1(percentile(ms, 95)), 'stats p95': r1(percentile(stats, 95)), 'other p95': r1(percentile(other, 95)), 'max ms': r1(Math.max(...ms)),
       'cpu %': Math.round((100 * (u.cpu - before)) / wall), 'rss MB': Math.round(u.rss), errors, ...(firstError && { firstError }) });
     out.peakRssMb = Math.max(out.peakRssMb, Math.round(u.rss));
   }
