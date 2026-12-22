@@ -7972,11 +7972,11 @@ export const STATES: State[] = [
       await ratings.getByRole('button', { name: 'All ratings', exact: true }).click();
       await expect(page).toHaveURL(/ratings=all/);
       await expect(ratings.getByRole('button', { name: 'All ratings', exact: true })).toHaveAttribute('aria-pressed', 'true');
-      await expect(page.locator('.mode-tip-button:not([popovertarget="tip-people"])')).toHaveText(['All ratings', 'All ratings']);
+      await expect(page.locator('.mode-tip-button:not([popovertarget="tip-people"], .unlinked-name)')).toHaveText(['All ratings', 'All ratings']);
       await openSwitches(page);
       await page.getByRole('group', { name: 'Brews' }).getByRole('button', { name: 'All brews', exact: true }).click();
       await expect(page).toHaveURL(/dial=all/);
-      await expect(page.locator('.mode-tip-button:not([popovertarget="tip-people"])')).toHaveText(['All ratings', 'All brews', 'All ratings', 'All brews']);
+      await expect(page.locator('.mode-tip-button:not([popovertarget="tip-people"], .unlinked-name)')).toHaveText(['All ratings', 'All brews', 'All ratings', 'All brews']);
     }
   },
   ...(['leaderboards', 'habits&measure=rating', 'records', 'sweetspots', 'brewing', 'water', 'gear'] as const).map((t) => ({
@@ -8372,7 +8372,7 @@ export const STATES: State[] = [
     }
   },
   {
-    // Mouse hover opens a click-for-explanation tip and leaving closes it; a click then keeps it open.
+    // Mouse hover opens a click-for-explanation tip and leaving closes it; a click pins it until a click elsewhere (#269).
     // Touch viewports (no hover) only get the tap path, covered by insights-ratings-tip.
     name: 'insights-tip-hover', viewports: 'two',
     path: () => u('/stats'),
@@ -8391,8 +8391,9 @@ export const STATES: State[] = [
       await btn.hover();
       await btn.click();
       await expect(tip).toBeVisible();
-      await btn.focus();
       await page.mouse.move(2, 2);
+      await expect(tip).toBeVisible();
+      await page.mouse.click(2, 2);
       await expect(tip).toBeHidden();
       await btn.focus();
       await page.keyboard.press('Enter'); // keyboard keeps the toggle
