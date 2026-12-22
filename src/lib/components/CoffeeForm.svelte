@@ -743,23 +743,7 @@
   </div>
 
   <fieldset class="form-group">
-    <legend>Origin</legend>
-  <div class="form-field field-origin">
-    <label for="origin">Origin</label>
-    <input id="origin" name="origin" value={(coffee?.origin ?? prefill?.origin) ?? ''} list="origin-suggestions" autocomplete="off" />
-  </div>
-
-    {@render detail('region')}
-    {@render detail('producer')}
-    {@render detail('farm')}
-  <div class="form-field field-type">
-    <label for="blend">Type</label>
-    <select id="blend" name="blend" onchange={typeChanged}>
-      <option value="0" selected={(coffee?.blend ?? prefill?.blend) != 1}>Single origin</option>
-      <option value="1" selected={(coffee?.blend ?? prefill?.blend) == 1}>Blend</option>
-    </select>
-  </div>
-    {@render detail('variety')}
+    <legend>At a glance</legend>
     <div class="form-field field-processing">
       <label for="processing">Processing</label>
       <input
@@ -770,79 +754,100 @@
         autocomplete="off"
       />
     </div>
+
+    <div class="form-field field-roastlevel">
+      <label for="roast_level">Roast level</label>
+      <select id="roast_level" name="roast_level" onchange={roastLevelChanged}>
+        <option value="">—</option>
+        {#each roastLevels as level (level.roast_level)}
+          <option value={level.roast_level} selected={(coffee?.roast_level ?? prefill?.roast_level) === level.roast_level}>
+            {level.roast_level}
+          </option>
+        {/each}
+      </select>
+    </div>
+
+    <div class="form-field field-roastdate">
+      <label for="roast_date">Roast date</label>
+      <input id="roast_date" name="roast_date" type="date" value={(coffee?.roast_date ?? prefill?.roast_date) ?? ''} />
+    </div>
+  </fieldset>
+
+  <fieldset class="form-group">
+    <legend>Bag</legend>
+    <div class="form-field field-amount">
+      <label for="amount_g">Amount (g)</label>
+      <input id="amount_g" name="amount_g" type="number" step="any" value={(coffee?.amount_g ?? prefill?.amount_g) ?? ''} />
+    </div>
+
+    <div class="form-field field-cost">
+      <label for="cost">Cost</label>
+      <input id="cost" name="cost" type="number" step="0.01" value={(coffee?.cost ?? prefill?.cost) ?? ''} />
+    </div>
+
+    {#if subscriptions}
+      <div class="form-field field-subscription">
+        <label for="subscription_id">Subscription</label>
+        <select id="subscription_id" name="subscription_id" onchange={fillFromPlan}>
+          <option value="">None</option>
+          {#each subscriptions as sub (sub.id)}
+            <option value={sub.id} selected={Number(coffee?.subscription_id) === sub.id}>{sub.label}</option>
+          {/each}
+        </select>
+      </div>
+    {/if}
+  </fieldset>
+
+  <fieldset class="form-group">
+    <legend>Freshness</legend>
+    <div class="form-field field-restlow">
+      <label for="rest_days_low">Min rest</label>
+      <input id="rest_days_low" name="rest_days_low" type="number" step="1" value={(coffee?.rest_days_low ?? prefill?.rest_days_low) ?? ''} />
+    </div>
+
+    <div class="form-field field-resthigh">
+      <label for="rest_days_high">Max rest</label>
+      <input
+        id="rest_days_high"
+        name="rest_days_high"
+        type="number"
+        step="1"
+        value={(coffee?.rest_days_high ?? prefill?.rest_days_high) ?? ''}
+      />
+    </div>
+    {#if restNote}
+      <p class="text-muted fill-note span-all">{restNote}</p>
+    {/if}
+  </fieldset>
+
+  <fieldset class="form-group">
+    <legend>Origin</legend>
+    <div class="form-field field-origin">
+      <label for="origin">Origin</label>
+      <input id="origin" name="origin" value={(coffee?.origin ?? prefill?.origin) ?? ''} list="origin-suggestions" autocomplete="off" />
+    </div>
+    {@render detail('region')}
+    {@render detail('producer')}
+    {@render detail('farm')}
+    <div class="form-field field-type">
+      <label for="blend">Type</label>
+      <select id="blend" name="blend" onchange={typeChanged}>
+        <option value="0" selected={(coffee?.blend ?? prefill?.blend) != 1}>Single origin</option>
+        <option value="1" selected={(coffee?.blend ?? prefill?.blend) == 1}>Blend</option>
+      </select>
+    </div>
+    {@render detail('variety')}
     {@render detail('elevation')}
     {@render detail('harvest_time')}
     {@render detail('certification')}
   </fieldset>
 
-  <fieldset class="form-group bag-timing">
-    <legend>Bag and timing</legend>
-  <div class="form-field field-roastdate span-all">
-    <label for="roast_date">Roast date</label>
-    <input id="roast_date" name="roast_date" type="date" value={(coffee?.roast_date ?? prefill?.roast_date) ?? ''} />
-  </div>
-
-  <div class="form-field field-restlow">
-    <label for="rest_days_low">Min rest</label>
-    <input id="rest_days_low" name="rest_days_low" type="number" step="1" value={(coffee?.rest_days_low ?? prefill?.rest_days_low) ?? ''} />
-  </div>
-
-  <div class="form-field field-resthigh">
-    <label for="rest_days_high">Max rest</label>
-    <input
-      id="rest_days_high"
-      name="rest_days_high"
-      type="number"
-      step="1"
-      value={(coffee?.rest_days_high ?? prefill?.rest_days_high) ?? ''}
-    />
-  </div>
-  {#if restNote}
-    <p class="text-muted fill-note span-all">{restNote}</p>
-  {/if}
-
-  <div class="form-field field-amount">
-    <label for="amount_g">Amount (g)</label>
-    <input id="amount_g" name="amount_g" type="number" step="any" value={(coffee?.amount_g ?? prefill?.amount_g) ?? ''} />
-  </div>
-
-  <div class="form-field field-cost">
-    <label for="cost">Cost</label>
-    <input id="cost" name="cost" type="number" step="0.01" value={(coffee?.cost ?? prefill?.cost) ?? ''} />
-  </div>
-
-  <div class="form-field field-roastlevel">
-    <label for="roast_level">Roast level</label>
-    <select id="roast_level" name="roast_level" onchange={roastLevelChanged}>
-      <option value="">—</option>
-      {#each roastLevels as level (level.roast_level)}
-        <option value={level.roast_level} selected={(coffee?.roast_level ?? prefill?.roast_level) === level.roast_level}>
-          {level.roast_level}
-        </option>
-      {/each}
-    </select>
-  </div>
-
-  {#if subscriptions}
-    <div class="form-field field-subscription">
-      <label for="subscription_id">Subscription</label>
-      <select id="subscription_id" name="subscription_id" onchange={fillFromPlan}>
-        <option value="">None</option>
-        {#each subscriptions as sub (sub.id)}
-          <option value={sub.id} selected={Number(coffee?.subscription_id) === sub.id}>{sub.label}</option>
-        {/each}
-      </select>
+  <fieldset class="form-group">
+    <legend>Timeline</legend>
+    <div class="form-field field-frozenstart">
+      <label for="frozen_start_date">Frozen start date</label>
+      <input id="frozen_start_date" name="frozen_start_date" type="date" value={coffee?.frozen_start_date ?? ''} />
     </div>
-  {/if}
-  <div class="form-field field-frozenstart">
-    <label for="frozen_start_date">Frozen start date</label>
-    <input
-      id="frozen_start_date"
-      name="frozen_start_date"
-      type="date"
-      value={coffee?.frozen_start_date ?? ''}
-    />
-  </div>
 
     <div class="form-field field-frozenend">
       <label for="frozen_end_date">Frozen end date</label>
@@ -899,8 +904,8 @@
 {/if}
 
 <style>
-  /* The form follows the coffee page's order: a top group (like the page header), then the
-     Origin and Bag and timing groups, then the URL slug. Each group is its own grid, so a tall
+  /* The form follows the coffee page's order: a top group (like the page banner), then At a glance,
+     Bag, Freshness, Origin and Timeline (the page's tile and card names), then the URL slug. Each group is its own grid, so a tall
      cell (a Fill's rest-days note, an image preview, a save-anyway prompt) only grows its
      own row. Base rule first, breakpoint overrides after (source-order cascade). */
   .form-grid {
@@ -939,17 +944,6 @@
   }
   .field-tasting_notes {
     grid-column: 1 / -1;
-  }
-  /* Bag and timing: two columns so each pair shares a row, left then right (Roast date sits alone on
-     the first row). Phones stack to one column below. */
-  @media (min-width: 641px) {
-    .bag-timing {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-    /* Without a Subscription cell (callers that pass no plans) Frozen start would slide up beside Roast level. */
-    .field-frozenstart {
-      grid-column: 1;
-    }
   }
   .span-all {
     grid-column: 1 / -1;

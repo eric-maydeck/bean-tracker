@@ -1999,14 +1999,14 @@ export const STATES: State[] = [
       await page.getByRole('button', { name: 'Edit', exact: true }).click();
       const sel = page.getByLabel('Subscription', { exact: true });
       await expect(sel).toBeVisible();
-      // Beside Roast level (the pair's right half) on a desktop, under it and full width on a phone.
-      const [r, f, g] = await Promise.all([page.locator('.field-roastlevel').boundingBox(), page.locator('.field-subscription').boundingBox(), page.locator('.form-grid').boundingBox()]);
+      // The Bag group's third cell, beside Cost on a desktop, under it and full width on a phone.
+      const [r, f, g] = await Promise.all([page.locator('.field-cost').boundingBox(), page.locator('.field-subscription').boundingBox(), page.locator('.form-grid').boundingBox()]);
       if (page.viewportSize()!.width > 640) {
-        expect(Math.abs(f!.y - r!.y), 'Subscription shares Roast level\'s row').toBeLessThanOrEqual(1);
+        expect(Math.abs(f!.y - r!.y), 'Subscription shares Cost\'s row').toBeLessThanOrEqual(1);
         expect(f!.x, 'to its right').toBeGreaterThan(r!.x);
-        expect(Math.abs(f!.width / g!.width - 0.5), 'about half width').toBeLessThan(0.05);
+        expect(Math.abs(f!.width / g!.width - 1 / 3), 'about a third of the width').toBeLessThan(0.05);
       } else {
-        expect(f!.y, 'under Roast level').toBeGreaterThanOrEqual(r!.y + r!.height - 1);
+        expect(f!.y, 'under Cost').toBeGreaterThanOrEqual(r!.y + r!.height - 1);
         expect(Math.abs(f!.width - g!.width), 'full width').toBeLessThan(2);
       }
       await checkLayout(page);
@@ -2040,8 +2040,8 @@ export const STATES: State[] = [
         const modal = page.locator('.modal');
         const sel = modal.getByLabel('Subscription', { exact: true });
         await expect(sel.locator('option:checked')).toHaveText('None');
-        // Roast level | Subscription share a row (spec 7); a phone stacks them, the plan under the level.
-        const [c, f] = await Promise.all([modal.locator('.field-roastlevel').boundingBox(), modal.locator('.field-subscription').boundingBox()]);
+        // Amount | Cost | Subscription share the Bag row; a phone stacks them, the plan under the cost.
+        const [c, f] = await Promise.all([modal.locator('.field-cost').boundingBox(), modal.locator('.field-subscription').boundingBox()]);
         if (page.viewportSize()!.width > 640) { expect(Math.abs(f!.y - c!.y)).toBeLessThanOrEqual(1); expect(f!.x).toBeGreaterThan(c!.x); }
         else { expect(f!.y).toBeGreaterThan(c!.y); expect(f!.y - (c!.y + c!.height)).toBeLessThan(40); }
         await checkLayout(page);
@@ -2144,27 +2144,30 @@ export const STATES: State[] = [
       await page.getByRole('button', { name: 'Edit', exact: true }).click();
       const box = (sel: string) => page.locator(sel).first().boundingBox().then((b) => b!);
       const groups = page.locator('.form-grid > .form-group');
-      await expect(groups.locator('> legend')).toHaveText(['Origin', 'Bag and timing']);
-      // The form mirrors the page (spec 7): Tasting notes join the top group; Origin has the page's ten, in its order; Bag and timing is one group in the page's reading order (Amount (g) is the form's own label for Amount).
+      const sets = page.locator('.form-grid > fieldset.form-group');
+      await expect(sets.locator('> legend')).toHaveText(['At a glance', 'Bag', 'Freshness', 'Origin', 'Timeline']);
+      // The form mirrors the page (spec 7): the top group is the banner (Tasting notes join it); then the page's tile and card names in page order. Roast date sits in At a glance, the first page section that shows it (Amount (g) is the form's own label for Amount).
       await expect(groups.nth(0).locator('label')).toHaveText(['Product page URL', 'Roaster', 'Coffee', 'Decaf', 'Tasting notes', 'Image URL']);
-      const formOrigin = await texts(groups.nth(1).locator('label'));
-      expect(formOrigin, 'the form Origin group').toEqual(['Origin', 'Region', 'Producer', 'Farm', 'Type', 'Variety', 'Processing', 'Elevation', 'Harvest', 'Certification']);
-      expect(formOrigin.filter((l) => l !== 'Processing'), 'same order as the page Origin card (the form keeps Processing until it is re-aligned)').toEqual(await pageLabels('origin'));
-      await expect(groups.nth(2).locator('label')).toHaveText(['Roast date', 'Min rest', 'Max rest', 'Amount (g)', 'Cost', 'Roast level', 'Subscription', 'Frozen start date', 'Frozen end date']);
+      await expect(sets.nth(0).locator('label')).toHaveText(['Processing', 'Roast level', 'Roast date']);
+      await expect(sets.nth(1).locator('label')).toHaveText(['Amount (g)', 'Cost', 'Subscription']);
+      await expect(sets.nth(2).locator('label')).toHaveText(['Min rest', 'Max rest']);
+      const formOrigin = await texts(sets.nth(3).locator('label'));
+      expect(formOrigin, 'the form Origin group is the page Origin card, in its order').toEqual(await pageLabels('origin'));
+      await expect(sets.nth(4).locator('label')).toHaveText(['Frozen start date', 'Frozen end date']);
       const [nb, grp] = await Promise.all([box('.field-tasting_notes'), box('.form-group')]);
       expect(Math.abs(nb.width - grp.width), 'Tasting notes spans the full row').toBeLessThanOrEqual(1);
-      // Roast date alone on row 1; each pair shares a row, left then right.
-      const rect = (q: string) => box(q);
-      const [rd, lo, hi, am, co, rl, sub, fs, fe] = await Promise.all(['#roast_date', '#rest_days_low', '#rest_days_high', '#amount_g', '#cost', '#roast_level', '#subscription_id', '#frozen_start_date', '#frozen_end_date'].map(rect));
+      const [pr, rl, rd, am, co, sub, lo, hi, fs, fe] = await Promise.all(['#processing', '#roast_level', '#roast_date', '#amount_g', '#cost', '#subscription_id', '#rest_days_low', '#rest_days_high', '#frozen_start_date', '#frozen_end_date'].map(box));
       if (page.viewportSize()!.width > 640) {
-        expect(lo.y, 'Roast date alone: Min rest on the next row').toBeGreaterThan(rd.y + rd.height - 1);
-        for (const [l, r, n] of [[lo, hi, 'Min | Max rest'], [am, co, 'Amount | Cost'], [rl, sub, 'Roast level | Subscription'], [fs, fe, 'Frozen start | end']] as const) {
-          expect(Math.abs(l.y - r.y), `${n} share a row`).toBeLessThanOrEqual(1);
-          expect(l.x, `${n} left then right`).toBeLessThan(r.x);
+        for (const [row, n] of [[[pr, rl, rd], 'At a glance'], [[am, co, sub], 'Bag'], [[lo, hi], 'Freshness'], [[fs, fe], 'Timeline']] as const) {
+          row.forEach((r, i) => {
+            expect(Math.abs(r.y - row[0].y), `${n} fields share a row`).toBeLessThanOrEqual(1);
+            if (i) expect(r.x, `${n} left to right`).toBeGreaterThan(row[i - 1].x);
+          });
         }
-        expect(Math.abs(lo.x - rd.x), 'pairs start in the left column').toBeLessThanOrEqual(1);
-        // Frozen start always starts column 1, even when a form has no Subscription cell to pair with Roast level.
-        expect(await page.locator('.field-frozenstart').evaluate((e) => getComputedStyle(e).gridColumnStart), 'Frozen start pinned to column 1').toBe('1');
+      } else {
+        for (const [col, n] of [[[pr, rl, rd], 'At a glance'], [[am, co, sub], 'Bag']] as const) {
+          col.forEach((r, i) => { if (i) expect(r.y, `${n} stacks on a phone`).toBeGreaterThan(col[i - 1].y); expect(Math.abs(r.width - col[0].width), `${n} stack shares one width`).toBeLessThanOrEqual(1); });
+        }
       }
       // Type sits between Farm and Variety, as tall and wide as a text input (Origin).
       const [t, o] = await Promise.all([box('#blend'), box('#origin')]);
@@ -2186,8 +2189,8 @@ export const STATES: State[] = [
       await expect(page.locator('#producer')).toHaveValue('Ana Maria Gutierrez');
       await expect(page.locator('#certification')).toHaveValue('Organic');
       await expect(page.locator('#tasting_notes')).toHaveValue(/^Peach, Jasmine/);
-      // Top to bottom: top group, Origin, Bag and timing, then the slug.
-      const ys = await Promise.all(['#product_url', '#origin', '#roast_date', '#roast_level', '#slug'].map((q) => box(q).then((b) => b.y)));
+      // Top to bottom: top group, At a glance, Bag, Freshness, Origin, Timeline, then the slug.
+      const ys = await Promise.all(['#product_url', '#processing', '#amount_g', '#rest_days_low', '#origin', '#frozen_start_date', '#slug'].map((q) => box(q).then((b) => b.y)));
       expect(ys, 'groups run top to bottom').toEqual([...ys].sort((x, y) => x - y));
       expect(await page.evaluate(() => !!document.activeElement?.closest('.form-group')), 'no autofocus').toBe(false);
     } },
