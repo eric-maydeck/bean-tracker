@@ -67,6 +67,23 @@ test('cards: Save in the edit overlay writes A; Cancel on B writes nothing', { t
   await expect.poll(read(`SELECT processing FROM coffees WHERE coffee_name = ?`, B)).not.toEqual({ processing: 'Natural' });
 });
 
+test('coffee page: Unlink asks first; Cancel keeps the link, OK removes it', { tag: '@coffees' }, async ({ page }) => {
+  const q = `SELECT c.slug, b.id FROM beanconqueror_beans b JOIN coffees c ON c.id = b.coffee_id LIMIT 1`;
+  const { slug, id } = read(q)() as { slug: string; id: string };
+  await gotoReady(page, u(`/coffees/${slug}`));
+  const unlink = page.getByRole('button', { name: 'Unlink', exact: true });
+  page.once('dialog', (d) => d.dismiss());
+  await unlink.click();
+  await expect(unlink).toBeVisible();
+  expect(read(`SELECT coffee_id FROM beanconqueror_beans WHERE id = ?`, id)()).not.toEqual({ coffee_id: null });
+  page.once('dialog', (d) => d.accept());
+  await unlink.click();
+  await expect.poll(read(`SELECT coffee_id FROM beanconqueror_beans WHERE id = ?`, id)).toEqual({ coffee_id: null });
+  await expect(page.getByText('Unlinked BQ bean')).toBeVisible();
+  await page.getByRole('button', { name: 'Undo' }).click(); // relinks, so the DB ends as it began
+  await expect.poll(read(`SELECT coffee_id FROM beanconqueror_beans WHERE id = ?`, id)).not.toEqual({ coffee_id: null });
+});
+
 test('coffee page: a status icon applies at once, stays on the page, and Undo restores it', { tag: '@coffees' }, async ({ page }) => {
   const { slug, status } = read(`SELECT slug, status FROM coffees WHERE coffee_name = ?`, A)() as { slug: string; status: string };
   await gotoReady(page, u(`/coffees/${slug}`));

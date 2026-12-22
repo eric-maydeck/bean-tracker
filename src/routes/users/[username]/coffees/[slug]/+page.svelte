@@ -89,8 +89,10 @@
   } : undefined);
 
   // Unlink toasts with Undo: relinks the bean (the link action lives on /account/bean-conqueror).
-  const unlinking: SubmitFunction = () => {
+  const unlinking: SubmitFunction = ({ cancel }) => {
     const bean = data.beanConqueror, coffeeId = data.coffee.id;
+    // Same native confirm as Delete; unlinking only detaches the bean, so its brews stay in BQ but stop counting here.
+    if (bean && !confirm(`Unlink BQ bean "${bean.name}" from this coffee? Its brews stay in BQ but no longer count toward it.`)) return cancel();
     return async ({ result, update }) => {
       await update({ navigate: false });
       if (result.type !== 'success' || !bean) return;
