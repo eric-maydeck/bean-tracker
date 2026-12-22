@@ -91,12 +91,12 @@ export function getImageFill(db: DatabaseSync, url: string): string | null {
   return row?.fill ?? null;
 }
 
-// banner: '' = computed, none found; NULL (a row from before the column, or a fill stored without one) = compute it.
-export function setImageFill(db: DatabaseSync, url: string, fill: string, banner: string | null = null): void {
+// banner: '' = computed, none found (null); NULL = not computed (a row from before the column, or a fill stored without one).
+export function setImageFill(db: DatabaseSync, url: string, fill: string, banner?: string | null): void {
   db.prepare(
     `INSERT INTO image_fills (url, fill, banner) VALUES (?, ?, ?)
      ON CONFLICT(url) DO UPDATE SET fill = excluded.fill, banner = excluded.banner`
-  ).run(url, fill, banner ?? '');
+  ).run(url, fill, banner === undefined ? null : banner ?? '');
 }
 
 // A fill row that predates the banner column: add the banner only. The fill stays (it may be a pinned override).
@@ -124,15 +124,15 @@ export async function fetchImageFill(db: DatabaseSync, url: string, fetchBytes: 
   return fill;
 }
 
-// Displayed http(s) image URLs with no fill yet (or, with `banner`, a fill but no banner color): coffees' own images,
-// roaster defaults and gear photos. data: URIs are never fetched (they show the neutral backdrop).
+// Displayed http(s) image URLs with no fill yet (or, with `banner`, a fill but no banner color: coffee and roaster images
+// only, the banner is a coffee-page thing): coffees' own images, roaster defaults and gear photos. data: URIs are never fetched (they show the neutral backdrop).
 export function missingFillUrls(db: DatabaseSync, banner = false): string[] {
   const rows = db
     .prepare(
       `SELECT u.url FROM (
          SELECT image_url AS url FROM coffees WHERE image_url != ''
          UNION SELECT image_url FROM roaster_images
-         UNION SELECT image_url FROM gear_details WHERE image_url != ''
+         ${banner ? '' : "UNION SELECT image_url FROM gear_details WHERE image_url != ''"}
        ) u LEFT JOIN image_fills f ON f.url = u.url
        WHERE ${banner ? 'f.banner IS NULL AND f.url IS NOT NULL' : 'f.url IS NULL'} AND (u.url LIKE 'http://%' OR u.url LIKE 'https://%')`
     )
@@ -224,6 +224,7 @@ export function queueFillMissing(
         } catch (err) {
           if (err instanceof OverLimitError) return; // every later URL would fail the same way; the next save or boot retries
           failed.add(url);
+          if (need.banner && !need.fill) setImageBanner(getSharedDb(), url, null); // computed, none: a dead link isn't retried every boot
           console.error(`image fill/copy failed for ${url}:`, err instanceof Error ? err.message : err);
         }
       }

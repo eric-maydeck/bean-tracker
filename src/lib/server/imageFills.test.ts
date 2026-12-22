@@ -153,6 +153,8 @@ describe('image_fills cache', () => {
     setImageFill(db, 'https://img.example/c.png', '#111111', null);
     expect(q('https://img.example/b.png')).toEqual({ banner: '#5a1f1f' });
     expect(q('https://img.example/c.png')).toEqual({ banner: '' });
+    setImageFill(db, 'https://img.example/d.png', '#111111'); // no banner argument: not computed
+    expect(q('https://img.example/d.png')).toEqual({ banner: null });
   });
 
   it('keys by the exact URL', () => {
@@ -222,6 +224,19 @@ describe('fetching fills', () => {
     const body = await solid(8, 8, '#5a1f1f');
     await queueFillMissing(db, ok(body), root, root);
     expect(getSharedDb().prepare(`SELECT fill, banner FROM image_fills WHERE url = ?`).get('https://img.example/pinned.png')).toEqual({ fill: '#123456', banner: '#5a1f1f' });
+    expect(missingFillUrls(db, true)).toEqual([]);
+  });
+
+  it('the banner refill skips gear photos, and a dead link is recorded as computed (not retried)', async () => {
+    createCoffee(db, input({ coffee_name: 'D', image_url: 'https://img.example/dead.png' }));
+    saveGearDetails(db, { kind: 'grinder', name: 'Comandante', values: {}, imageUrl: 'https://img.example/gear.png' });
+    const sh = getSharedDb();
+    for (const u of ['dead', 'gear']) sh.prepare(`INSERT INTO image_fills (url, fill) VALUES (?, ?)`).run(`https://img.example/${u}.png`, '#000000');
+    expect(missingFillUrls(db, true)).toEqual(['https://img.example/dead.png']);
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await queueFillMissing(db, async () => ({ status: 404, body: Buffer.alloc(0) }), root, root);
+    log.mockRestore();
+    expect(sh.prepare(`SELECT banner FROM image_fills WHERE url = ?`).get('https://img.example/dead.png')).toEqual({ banner: '' });
     expect(missingFillUrls(db, true)).toEqual([]);
   });
 
