@@ -187,7 +187,7 @@
         <span class="rank">{i + 1}</span>
         <span class="top-rating">{row.score.toFixed(1)}</span>
         <span class="who">
-          {#if row.holder.unlinked}<span use:fit><UnlinkedName name={row.holder.label} /></span>{:else if row.holder.href && linkable(page.data.visible, row.holder.href)}<a href={into(row.holder.href)} use:fit><CoffeeName text={row.holder.label} /></a>{:else}<span use:fit><CoffeeName text={row.holder.label} /></span>{/if}
+          {#if row.holder.unlinked}<span><UnlinkedName name={row.holder.label} line /></span>{:else if row.holder.href && linkable(page.data.visible, row.holder.href)}<a href={into(row.holder.href)} use:fit><CoffeeName text={row.holder.label} /></a>{:else}<span use:fit><CoffeeName text={row.holder.label} /></span>{/if}
           <small use:fit><CoffeeName text={row.line} /></small>
 
           {#if row.like}<LikeLine like={row.like} />{/if}

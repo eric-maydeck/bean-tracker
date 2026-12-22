@@ -222,7 +222,7 @@
       <div class="who">
         <HeadingAnchor id="milestones-on-this-day" level={3} class="otd-title">On this day a year ago</HeadingAnchor>
         <span>
-          {#if o.holder.unlinked}<UnlinkedName name={o.holder.label} />{:else if o.holder.href && linkable(page.data.visible, o.holder.href)}<a href={at(home, o.holder.href)}><CoffeeName text={o.holder.label} /></a>{:else}<CoffeeName text={o.holder.label} />{/if}
+          {#if o.holder.unlinked}<UnlinkedName name={o.holder.label} line />{:else if o.holder.href && linkable(page.data.visible, o.holder.href)}<a href={at(home, o.holder.href)}><CoffeeName text={o.holder.label} /></a>{:else}<CoffeeName text={o.holder.label} />{/if}
         </span>
         <small>{[o.brewer, o.holder.sub].filter(Boolean).join(' · ')}</small>
       </div>
@@ -275,7 +275,7 @@
                   <span class="ev-title"><CoffeeName text={e.title} /></span>
                   {#if e.detail}
                     <small>
-                      {#if e.coffee}{#if e.unlinked}<UnlinkedName name={e.coffee} />{:else if e.href && linkable(page.data.visible, e.href)}<a href={at(home, e.href)}><CoffeeName text={e.coffee} /></a>{:else}<CoffeeName text={e.coffee} />{/if}{#if e.brewer}{' · '}{/if}{/if}{#if e.brewer}{#if e.brewerKey && linkable(page.data.visible, R.gear)}<a href="{home}/gear?card={e.brewerKey}" data-gear-link>{e.brewer}</a>{:else}{e.brewer}{/if}{/if}{#if !e.coffee && !e.brewer}<CoffeeName text={e.detail} />{/if}
+                      {#if e.coffee}{#if e.unlinked}<UnlinkedName name={e.coffee} line />{:else if e.href && linkable(page.data.visible, e.href)}<a href={at(home, e.href)}><CoffeeName text={e.coffee} /></a>{:else}<CoffeeName text={e.coffee} />{/if}{#if e.brewer}{' · '}{/if}{/if}{#if e.brewer}{#if e.brewerKey && linkable(page.data.visible, R.gear)}<a href="{home}/gear?card={e.brewerKey}" data-gear-link>{e.brewer}</a>{:else}{e.brewer}{/if}{/if}{#if !e.coffee && !e.brewer}<CoffeeName text={e.detail} />{/if}
                     </small>
 
                   {/if}

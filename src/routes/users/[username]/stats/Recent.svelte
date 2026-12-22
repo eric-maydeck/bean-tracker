@@ -26,7 +26,7 @@
 
 {#snippet who(name: string, slug: string | null, sub: string, unlinked = false)}
   <span class="who" use:truncTip={`${name} · ${sub}`}>
-    {#if unlinked}<span class="name"><UnlinkedName {name} /></span>{:else if slug && linkable(page.data.visible, R.coffees)}<a href="{home}/coffees/{slug}"><CoffeeName {name} /></a>{:else}<span class="name"><CoffeeName {name} /></span>{/if}
+    {#if unlinked}<span class="name"><UnlinkedName {name} line /></span>{:else if slug && linkable(page.data.visible, R.coffees)}<a href="{home}/coffees/{slug}"><CoffeeName {name} /></a>{:else}<span class="name"><CoffeeName {name} /></span>{/if}
     <small>{sub}</small>
   </span>
 {/snippet}

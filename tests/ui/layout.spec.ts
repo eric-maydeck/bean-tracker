@@ -14899,6 +14899,23 @@ test('insights-unlinked-records-milestones', { tag: ['@stats', '@two'] }, async 
     await expect(tip).toContainText("This BQ bean isn't linked to a coffee on the Coffees page.");
     await expect(tip.getByRole('link', { name: 'Link the coffee' })).toHaveAttribute('href', '/users/tester/account/bean-conqueror#not-tracked');
     await page.keyboard.press('Escape');
+    // A mouse click pins the tip the hover opened: it stays when the pointer leaves, until a click elsewhere.
+    if (await page.evaluate(() => matchMedia('(hover: hover)').matches)) {
+      const b = (await name.locator('.tip-text').boundingBox())!;
+      await page.mouse.move(b.x + 4, b.y + b.height / 2);
+      await expect(tip).toHaveCount(1);
+      await page.mouse.click(b.x + 4, b.y + b.height / 2);
+      await page.mouse.move(1, 1);
+      await page.waitForTimeout(400); // past the hover tip's close grace
+      await expect(tip).toHaveCount(1);
+      await page.mouse.click(1, 1);
+      await expect(tip).toHaveCount(0);
+    }
+    // On a one-line row a cut name ends in "…" and keeps its ? in view.
+    for (const n of await page.locator('.unlinked-name.line').all()) {
+      const r = await n.evaluate((e) => ({ icon: e.querySelector('.icon')!.getBoundingClientRect().right, row: e.closest('small, .name, .who')!.getBoundingClientRect().right }));
+      expect(r.icon).toBeLessThanOrEqual(r.row + 1);
+    }
     await checkLayout(page);
   }
 });
