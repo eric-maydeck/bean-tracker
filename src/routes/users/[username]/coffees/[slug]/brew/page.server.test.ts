@@ -103,6 +103,15 @@ describe('a brewer picked in Pick for me', () => {
     expect((await run(brewed.slug, '?dripper=nope')).gear.dripper).toBe('V60');
     db.exec(`DELETE FROM beanconqueror_brews WHERE preparation_id IN ('m9', 'm10'); DELETE FROM beanconqueror_methods WHERE id IN ('m9', 'm10'); DELETE FROM beanconqueror_beans WHERE id = 'loose'`);
   });
+  it('with no brews here it gets no default filter (not another brewer\'s paper)', async () => {
+    db.exec(`INSERT INTO beanconqueror_methods (id, name, imported_at) VALUES ('s1', 'Syphon', 'x');
+      INSERT INTO beanconqueror_beans (id, name, imported_at) VALUES ('loose2', 'Loose', 'x');
+      INSERT INTO beanconqueror_brews (bc_created_at, bean_id, preparation_id, imported_at) VALUES ('2026-01-01T08:00:09.000Z', 'loose2', 's1', 'x')`);
+    const d = await run(brewed.slug, '?dripper=syphon');
+    expect([d.gear.dripper, d.gear.filter, d.defaults.filter]).toEqual(['Syphon', null, null]);
+    expect((await run(brewed.slug, '?dripper=syphon&filter=cafec+abaca')).gear.filter).toBe('Cafec Abaca'); // still pickable
+    db.exec(`DELETE FROM beanconqueror_brews WHERE preparation_id = 's1'; DELETE FROM beanconqueror_methods WHERE id = 's1'; DELETE FROM beanconqueror_beans WHERE id = 'loose2'`);
+  });
 });
 
 describe('E9/E6 filters follow the dripper', () => {
