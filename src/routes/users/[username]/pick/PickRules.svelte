@@ -2,7 +2,8 @@
   import { tick } from 'svelte';
   import { fly } from 'svelte/transition';
   import type { Category, CritMode, Fill, GameRules, Iteration, PickItem, PickRules, SortGroup, SortRule } from '#lib/pick/types.ts';
-  import type { BrewerRules, BrewerSort, PickBrewer } from '#lib/pick/brewers.ts';
+  import { resolveBrewers, type BrewerRules, type BrewerSort, type PickBrewer } from '#lib/pick/brewers.ts';
+  import BrewerPool from './BrewerPool.svelte';
   import { KINDS } from './kinds';
   import { cleanName, MAX_NAME } from '#lib/pick/profiles.ts';
   import CritPicker from './CritPicker.svelte';
@@ -22,6 +23,13 @@
   const rules = $derived(game as PickRules); // the coffee-only fields are read only where `coffee`
   // The crit lists offer what is in play: an archived brewer only when archived ones are.
   const critItems = $derived(coffee ? items : (items as PickBrewer[]).filter((b) => (game as BrewerRules).archived || !b.archived));
+
+  // What the brewer pool rules let in, crits aside (a specific crit brewer sits on the board, not out of play).
+  const inPlay = $derived.by(() => {
+    if (coffee || custom) return 0;
+    const r = resolveBrewers(items as PickBrewer[], { ...(game as BrewerRules), critSuccessOn: false, critFailOn: false }, new Set());
+    return r.pool.length + r.sittingOut.length;
+  });
 
   // The visitor's copy of these rules is named for where they came from: the loaded profile, else "Pick for me", plus the owner.
   const copyName = () => {
@@ -169,6 +177,9 @@
           {/if}
           {#if coffee}
           <label class="filter-value"><input type="checkbox" checked={rules.groupBags} onchange={(e) => set({ groupBags: e.currentTarget.checked })} /> <span>Group bags of the same coffee <span class="text-muted">(open bag first)</span></span></label>
+          {/if}
+          {#if !coffee && !custom}
+            <BrewerPool rules={game as BrewerRules} brewers={items as PickBrewer[]} {inPlay} {onchange} />
           {/if}
           <label class="field">Sort
             <select class="ctl-select" value={rules.sort} onchange={(e) => setSort(e.currentTarget.value)}>
