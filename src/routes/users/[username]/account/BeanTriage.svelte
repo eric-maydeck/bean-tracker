@@ -1,6 +1,8 @@
 <script lang="ts">
   import { page } from '$app/state';
   import { asDateFormat } from '#lib/localDate.ts';
+  import { formatBag } from '#lib/grams.ts';
+  import { usd } from '#lib/money.ts';
   import { formatDate } from '#lib/formatDate.ts';
   import { enhance } from '$app/forms';
   import { postAction } from '#lib/postAction.ts';
@@ -79,7 +81,11 @@
   }
   const shown = $derived(showAll ? unmatched.beans : unmatched.beans.slice(0, UNTRACKED_CAP));
   const toggle = () => goto((accountQuery({ untracked: showAll ? undefined : 'all' }) || `${home}/account/bean-conqueror`) + page.url.hash, { replace: true, reset: false });
-  const facts = (b: UnmatchedBean) => [b.roaster ?? 'Unknown roaster', b.origin, b.processing, b.roastDate ?? 'No roast date'].filter(Boolean).join(' · ');
+  const facts = (b: UnmatchedBean) => [
+    b.roaster ?? 'Unknown roaster', b.origin, b.processing, b.roastDate ?? 'No roast date',
+    // A frozen bag: what Create will fill in.
+    ...(b.portions > 1 ? [`${b.portions} portions`, b.weightG != null && formatBag(b.weightG, null), b.cost != null && usd(b.cost)] : [])
+  ].filter(Boolean).join(' · ');
 </script>
 
 {#if unmatched.total > 0}

@@ -4150,7 +4150,7 @@ export const STATES: State[] = [
       const before = await more.boundingBox();
       await more.click();
       await expect(page).toHaveURL(/[?&]untracked=all/);
-      await expect(rows).toHaveCount(5);
+      await expect(rows).toHaveCount(6);
       const fewer = page.getByRole('button', { name: 'Show fewer' });
       const after = await fewer.boundingBox();
       expect(Math.abs(after!.width - before!.width)).toBeLessThan(2);
@@ -4165,8 +4165,10 @@ export const STATES: State[] = [
     // Deep link with the list open: every row shows; layout only (no column-ratio check).
     name: 'account-not-tracked-all', path: () => u('/account/bean-conqueror?untracked=all'),
     act: async (page) => {
-      await expect(page.locator('.triage-row')).toHaveCount(5);
+      await expect(page.locator('.triage-row')).toHaveCount(6);
       await expect(page.getByRole('button', { name: 'Show fewer' })).toBeVisible();
+      // A bag frozen in portions is one row, with the bag's totals.
+      await expect(page.locator('.triage-row').filter({ hasText: 'Burundi Kayanza' })).toContainText('3 portions · 140.1g · $30.00');
       await checkLayout(page);
     }
   },

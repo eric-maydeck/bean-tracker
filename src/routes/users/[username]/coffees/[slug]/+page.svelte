@@ -92,7 +92,7 @@
   const unlinking: SubmitFunction = ({ cancel }) => {
     const bean = data.beanConqueror, coffeeId = data.coffee.id;
     // Same native confirm as Delete; unlinking only detaches the bean, so its brews stay in BQ but stop counting here.
-    if (bean && !confirm(`Unlink BQ bean "${bean.name}" from this coffee? Its brews stay in BQ but no longer count toward it.`)) return cancel();
+    if (bean && !confirm(`Unlink BQ bean "${bean.name}"${bean.portions > 1 ? ` (all ${bean.portions} portions)` : ''} from this coffee? Its brews stay in BQ but no longer count toward it.`)) return cancel();
     return async ({ result, update }) => {
       await update({ navigate: false });
       if (result.type !== 'success' || !bean) return;
@@ -687,7 +687,7 @@
       <div class="foot-line">
         Added: {formatDate(data.coffee.created_at)} · Updated: <Stamp iso={data.coffee.updated_at} minute />
         {#if data.beanConqueror}
-          · BQ: <CoffeeName name={data.beanConqueror.name} /> · Brews: {data.beanConqueror.brewCount}
+          · BQ: <CoffeeName name={data.beanConqueror.name} />{data.beanConqueror.portions > 1 ? ` (${data.beanConqueror.portions} portions)` : ''} · Brews: {data.beanConqueror.brewCount}
           {#if data.canEdit}
             · <form class="unlink-form" method="POST" action="?/unlinkBeanConqueror" use:enhance={unlinking}><button class="unlink" type="submit">Unlink</button></form>
           {/if}

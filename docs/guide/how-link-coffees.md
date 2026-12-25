@@ -8,7 +8,7 @@ covers:
 
 # Link BQ beans to your coffees
 
-A BQ bean and a coffee here are linked one to one. That link is what ties your brews to the right coffee. Most links are made for you at import time, when the roaster, name and roast date match exactly. The rest wait under [Bean Conqueror](/account/bean-conqueror) in your account. You need to be signed in.
+A coffee here is linked to one bag in BQ. That link is what ties your brews to the right coffee. A bag you froze in portions is several beans in BQ but one bag here: you link, unlink and dismiss all its portions at once. Most links are made for you at import time, when the roaster, name and roast date match exactly. The rest wait under [Bean Conqueror](/account/bean-conqueror) in your account. You need to be signed in.
 
 1. [Import your BQ brews](how-import-bq.md).
 2. On [Bean Conqueror](/account/bean-conqueror), find **Not yet tracked**. Each row is a BQ bean with no coffee here. A line like "Possibly already tracked as …" points to a likely match.

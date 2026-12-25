@@ -120,6 +120,11 @@ bean.run('bean-twin-2', 'Kenya Kiambu Karindundu AA', 'Sey', daysAgo(20), 250, 2
 bean.run('bean-likely', 'Rwanda Gitega Natural Anaerobic', 'Flower Child', daysAgo(9), 250, 21, 0, isoDaysAgo(8), now);
 bean.run('bean-long', `${LONG_NAME} (second bag)`, LONG_ROASTER, daysAgo(3), 250, 40, 0, isoDaysAgo(2), now);
 bean.run('bean-decaf', 'Mountain Water Decaf Peru Cajamarca Organic Fair Trade', null, null, 340, 19, 1, isoDaysAgo(1), now);
+// A bag frozen in 3 portions (one row in Not yet tracked). Oldest, so the capped list's rows don't move.
+for (const n of [1, 2, 3]) {
+  bean.run(`bean-frozen-${n}`, 'Burundi Kayanza Frozen Portions', 'Heart', daysAgo(40), 46.7, 10, 0, isoDaysAgo(30), now);
+  db.prepare(`UPDATE beanconqueror_beans SET frozen_group_id = 'seed-bag' WHERE id = ?`).run(`bean-frozen-${n}`);
+}
 // createDb made this DB with the column already present, so no backfill ran
 // and the import's auto-link doesn't apply here: link the one bean explicitly.
 // The twins stay unlinked (they show up in Stats → Not yet tracked).
