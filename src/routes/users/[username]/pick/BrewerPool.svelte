@@ -93,7 +93,8 @@
   .line { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); align-items: center; }
   .values { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: var(--space-2); align-items: baseline; margin-left: var(--space-5); }
   .chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-  .chips .toggle-chip { width: auto; padding: 0 var(--space-3); font: inherit; font-size: 0.85rem; color: inherit; }
+  /* material is free text: a very long value wraps inside its chip */
+  .chips .toggle-chip { width: auto; height: auto; min-height: 44px; max-width: 100%; white-space: normal; overflow-wrap: anywhere; padding: 0 var(--space-3); font: inherit; font-size: 0.85rem; color: inherit; }
   .chips .toggle-chip[aria-pressed='true'] { color: var(--color-accent-contrast); }
   .off label { color: var(--color-text-muted); cursor: not-allowed; }
   .off input { opacity: 0.5; cursor: not-allowed; }

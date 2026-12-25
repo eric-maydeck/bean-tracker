@@ -506,17 +506,17 @@
         {/key}
       </div>
       {/if}
+      {#if !blocked}
+      {#if custom}
+        <p class="shared-note plain" role="status">Playing with your custom {def.many} and their own rules.</p>
+      {:else if shared}
+        <p class="shared-note" role="status">
+          <span>{#if 'missing' in shared}That rules profile wasn't found.{:else if 'unreadable' in shared}That rules link couldn't be read.{:else if 'defaults' in shared}Playing with the default rules.{:else}Playing with the “{shared.name}” rules.{/if}</span>
+          <button type="button" class="button button-secondary" onclick={onunshare}>{'missing' in shared || 'unreadable' in shared ? 'Dismiss' : 'Use my rules'}</button>
+        </p>
+      {/if}
+      {/if}
     </div>
-    {#if !blocked}
-    {#if custom}
-      <p class="shared-note plain" role="status">Playing with your custom {def.many} and their own rules.</p>
-    {:else if shared}
-      <p class="shared-note" role="status">
-        <span>{#if 'missing' in shared}That rules profile wasn't found.{:else if 'unreadable' in shared}That rules link couldn't be read.{:else if 'defaults' in shared}Playing with the default rules.{:else}Playing with the “{shared.name}” rules.{/if}</span>
-        <button type="button" class="button button-secondary" onclick={onunshare}>{'missing' in shared || 'unreadable' in shared ? 'Dismiss' : 'Use my rules'}</button>
-      </p>
-    {/if}
-    {/if}
   </div>
 
   {#if blocked}
@@ -676,12 +676,14 @@
     .last { position: absolute; bottom: 100%; left: 0; right: 0; margin: 0 0 var(--space-1); } /* beside: in the space above the card (level with the Game row), the card stays level with the game */
     .result { max-width: none; }
   }
-  .out-row { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin: 0; }
+  .out-row { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin: 0; min-width: 0; }
   .out-row .button[aria-pressed='true']:not(:hover) { /* hover keeps the site's hover look (its light text on this tint was unreadable) */ background: color-mix(in srgb, var(--color-accent) 18%, transparent); border-color: var(--color-accent); }
   .out-row .button { margin: 0; padding: 0.35rem 0.5rem; min-height: 36px; font-size: 0.85rem; }
   @media (max-width: 640px) { .out-row .button { min-height: 44px; } }
   .out-row .label { font-weight: 600; }
-  .out-row .badge { white-space: normal; max-width: 100%; overflow-wrap: anywhere; }
+  /* a long name is cut with "…"; the badge's tip has it in full */
+  .out-row .badge { min-width: 0; max-width: 100%; box-sizing: border-box; }
+  .out-row .badge s { display: block; overflow: hidden; text-overflow: ellipsis; }
   /* compact: the Game label beside its buttons, tight gaps, so Out for today stays on screen */
   .game-row .group-field { flex-direction: row; align-items: center; gap: var(--space-2); }
   /* align-items: app.css does this for a row with a direct `.group-field`; ours sits inside .controls */

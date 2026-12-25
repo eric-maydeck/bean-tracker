@@ -8097,10 +8097,10 @@ export const STATES: State[] = [
       await expect(page.getByRole('button', { name: 'Enter coffees' })).toBeVisible();
       await expect(page.locator('.shared-note')).toHaveText('Playing with your custom coffees and their own rules.');
       const [r1, t1] = [(await reset.boundingBox())!, (await toggle.boundingBox())!];
-      // The note is content: on a phone it takes its own line above the game (an accepted push), beside the Rules button on a desktop (no push).
-      const dy = page.viewportSize()!.width <= 640 ? r1.y - r0.y : 0;
+      // The note is content: it stays in the game's column, beside the Rules button where it fits, else on its own line (an accepted push).
       const note = (await page.locator('.shared-note').boundingBox())!;
-      expect(Math.abs(r1.y - r0.y - dy), 'Reset today moves only by the note row').toBeLessThanOrEqual(2);
+      const dy = Math.abs(r1.y - r0.y) > 2 ? r1.y - r0.y : 0;
+      expect(note.x + note.width, 'the note keeps to the game column').toBeLessThanOrEqual((await page.locator('.game').boundingBox())!.x + 621);
       if (dy) expect(Math.abs(dy - (note.height + 8)), 'the push is the note and its gap').toBeLessThanOrEqual(8);
       expect([r1.x, r1.width, r1.height], 'Reset today keeps its size and column').toEqual([r0.x, r0.width, r0.height]);
       expect([t1.x, t1.width, t1.height].map(Math.round), 'the switch keeps its size and column').toEqual([t0.x, t0.width, t0.height].map(Math.round));
@@ -8221,6 +8221,17 @@ export const STATES: State[] = [
       await modal.getByRole('button', { name: 'Discard' }).click();
       await dismissPickOverlay(page);
       await expect(page.locator('.out-row s')).toHaveCount(1);
+      // A long typed name out for today is cut in its badge.
+      await page.evaluate(() => {
+        localStorage.setItem('pick.brewer.custom.list', JSON.stringify(['A Very Long Custom Brewer Name That Goes On And On Past Any Sensible Width']));
+        localStorage.removeItem('pick.brewer.custom.today');
+      });
+      await reloadReady(page);
+      await page.getByRole('button', { name: 'Spin', exact: true }).click();
+      await modal.getByRole('button', { name: 'Discard' }).click();
+      await dismissPickOverlay(page);
+      await expect(page.locator('.out-row .badge s')).toHaveText(/^A Very Long/);
+      await checkLayout(page);
       // The D20 board has no Brand column.
       await page.getByRole('group', { name: 'Game' }).getByRole('button', { name: 'D20' }).click();
       await expect(page.locator('table.board').first().locator('th')).toHaveText(['#', 'Brewer']);
@@ -15943,6 +15954,17 @@ test.describe('signed out', () => {
     }
   });
   // Gear not Public: the Brewer side says so, and nothing about the account's brewers is in the page.
+  // Material is free text: a very long value wraps inside its chip.
+  test('pick-brewer-long-value', { tag: ['@pick', '@two'] }, async ({ page }) => {
+    await rewritePickData(page, 'material:"Ceramic"', 'material:"Hand thrown speckled stoneware ceramic with a celadon glaze from a small studio"');
+    await gotoReady(page, u('/pick?pick=brewer&game=d20'));
+    const panel = await openRules(page);
+    await panel.getByRole('radio', { name: 'By type' }).check();
+    const chip = panel.getByRole('button', { name: /^Hand thrown/ });
+    expect((await chip.boundingBox())!.height, 'at least 44px').toBeGreaterThanOrEqual(43.5);
+    expect(await chip.evaluate((e) => e.scrollWidth - e.clientWidth), 'the text stays inside').toBeLessThanOrEqual(1);
+    await expectNoSideScroll(panel);
+  });
   test('pick-brewer-private-gear', { tag: ['@pick', '@two'] }, async ({ page }) => {
     await gotoReady(page, '/users/otheruser/pick?pick=brewer');
     await expect(page.getByText("This account's gear is private.")).toBeVisible();
@@ -15967,6 +15989,27 @@ test.describe('signed out', () => {
     await pop.getByRole('button', { name: 'Close' }).click();
     await page.getByRole('group', { name: 'Pick' }).getByRole('button', { name: 'Coffee' }).click();
     await expect(page.getByRole('group', { name: 'Game' })).toBeVisible();
+  });
+  // Each kind remembers its own list choice.
+  test('pick-custom-coffees-leaves-brewers', { tag: ['@pick', '@two'] }, async ({ page }) => {
+    await gotoReady(page, u('/pick?game=d20'));
+    await page.evaluate(() => localStorage.setItem('bean-tracker-on-deck-coffees', JSON.stringify({ value: 'custom', lastUsed: Date.now() })));
+    await gotoReady(page, u('/pick?pick=brewer'));
+    await expect(page.getByRole('button', { name: 'Use custom brewers' })).toHaveAttribute('aria-pressed', 'false');
+    await expect(page).not.toHaveURL(/brewers=custom/);
+  });
+  // A shared custom brewer result goes by name, on the viewer's own list or not.
+  test('pick-shared-custom-brewer', { tag: ['@pick', '@two'] }, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await gotoReady(page, u('/pick?pick=brewer&game=wheel'));
+    await page.evaluate(() => localStorage.setItem('pick.brewer.custom.list', JSON.stringify(['Moka pot', 'Siphon'])));
+    const modal = page.getByRole('dialog', { name: 'Pick result' });
+    for (const [name, place] of [['Siphon', 'Your list · #2 of 2'], ['Nobody Press', 'Brewer shared by another user']]) {
+      await gotoReady(page, u(`/pick?pick=brewer&game=wheel&brewers=custom&name=${encodeURIComponent(name)}`));
+      await expect(modal.locator('.name')).toHaveText(name, { timeout: 20_000 });
+      await expect(modal.getByText(place)).toBeVisible();
+      await expect(modal.getByRole('button', { name: 'Back to my board' })).toBeVisible();
+    }
   });
   test('account-signed-out', async ({ page }) => {
     await page.goto(u('/account'));
