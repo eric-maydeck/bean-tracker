@@ -28,14 +28,14 @@ describe('resolveShared with a known coffee c', () => {
 
 describe('resolveShared with a custom name', () => {
   const id = customId('Blue Bottle');
-  const mine = { slices: [{ kind: 'item' as const, id: id, a0: 0, a1: 1 }, ...slices.slice(1)] };
+  const mine = { slices: [{ kind: 'item' as const, id, a0: 0, a1: 1 }, ...slices.slice(1)] };
   it('the name is the coffee, on the d20 face roll, on or off this list', () => {
-    expect(resolveShared('d20', { name: 'Blue Bottle', roll: 4 }, ctx(), first)?.result).toEqual({ id: id, via: 'normal', n: 4 });
-    expect(resolveShared('d20', { name: 'Blue Bottle', roll: 3, crit: 'fail' }, ctx(), first)?.result).toEqual({ id: id, via: 'fail', n: 3 });
+    expect(resolveShared('d20', { name: 'Blue Bottle', roll: 4 }, ctx(), first)?.result).toEqual({ id, via: 'normal', n: 4 });
+    expect(resolveShared('d20', { name: 'Blue Bottle', roll: 3, crit: 'fail' }, ctx(), first)?.result).toEqual({ id, via: 'fail', n: 3 });
     expect(resolveShared('d20', { name: 'Blue Bottle' }, ctx(), first)).toBeNull(); // no face
   });
   it('wheel: the slice with that name (any case), else straight to the result', () => {
-    expect(resolveShared('wheel', { name: 'blue BOTTLE' }, ctx(mine), first)).toEqual({ result: { id: id, via: 'normal' }, slice: 0 });
+    expect(resolveShared('wheel', { name: 'blue BOTTLE' }, ctx(mine), first)).toEqual({ result: { id, via: 'normal' }, slice: 0 });
     expect(resolveShared('wheel', { name: 'Other' }, ctx(mine), first)?.slice).toBeNull();
     expect(resolveShared('wheel', { name: 'Other', crit: 'success' }, ctx(mine), first)?.slice).toBe(1);
   });
