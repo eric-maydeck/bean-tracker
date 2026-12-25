@@ -225,6 +225,52 @@ describe('loadFacts', () => {
     expect(brews.slice(0, -1).map((b) => b.bqBean)).toEqual([null, null, null]);
   });
 
+  describe('cache (#208)', () => {
+    const version = (db: ReturnType<typeof createDb>) => db.prepare(`SELECT (SELECT n FROM main.facts_version) + (SELECT n FROM shared.facts_version) AS n`).get();
+
+    it('serves the same object until a fact table is written; costs stay separate', () => {
+      const { db } = seed();
+      const a = loadFacts(db);
+      expect(loadFacts(db)).toBe(a);
+      expect(loadFacts(db, true)).not.toBe(a);
+      expect(loadFacts(db, true).brews[0].costPerBrew).toBeNull();
+      const writes = [
+        `UPDATE beanconqueror_brews SET rating = 9`,
+        `UPDATE coffees SET roaster = 'Changed'`,
+        `INSERT INTO main.gear_details (kind, name, created_at, updated_at) VALUES ('grinder', 'G', 'x', 'x')`,
+        `INSERT INTO shared.gear_details (kind, name, created_at, updated_at) VALUES ('grinder', 'S', 'x', 'x')`,
+        `INSERT INTO brew_pour_readings (bc_uuid, detector_version, flow_uploaded_at, pattern, pour_count, bloom_count, swirl_count, low_confidence, immersion, reading, read_at) VALUES ('u1', 3, 'x', 'p', 1, 0, 0, 0, 0, '{}', 'x')`
+      ];
+      for (const sql of writes) {
+        const before = loadFacts(db), v = version(db);
+        db.exec(sql);
+        expect(version(db), sql).not.toEqual(v);
+        expect(loadFacts(db), sql).not.toBe(before);
+      }
+      expect(loadFacts(db).brews[0].rating).toBe(9);
+    });
+
+    it('a brewing-zone change rebuilds the facts', () => {
+      const { db } = seed();
+      const a = loadFacts(db);
+      setBrewingZone('Asia/Tokyo');
+      try { expect(loadFacts(db)).not.toBe(a); } finally { setBrewingZone('America/Denver'); }
+    });
+
+    it('a coffee slice equals a direct query for that coffee', () => {
+      const { db, coffeeId } = seed();
+      const slice = loadFacts(db, false, coffeeId);
+      const direct = (() => { // the uncached path: a fresh connection has no cache
+        db.exec(`UPDATE app_meta SET value = value`); // bump the version so nothing is reused
+        return loadFacts(db);
+      })();
+      expect(slice.brews).toEqual(direct.brews.filter((b) => b.coffeeId === coffeeId));
+      expect(slice.bags).toEqual(direct.bags.filter((b) => b.id === coffeeId));
+      expect(slice.brews.length).toBeGreaterThan(1);
+      expect(slice.brews.map((b) => b.brewIndex)).toEqual(slice.brews.map((_, i) => i + 1));
+    });
+  });
+
   it('accountBrewerFacts: one row per brewer with a brew, override included', () => {
     const { db } = seed();
     db.exec(`INSERT INTO beanconqueror_methods (id, name, preparation_style, imported_at) VALUES ('m8', 'OXO Rapid Brewer', 'ESPRESSO', 'x');

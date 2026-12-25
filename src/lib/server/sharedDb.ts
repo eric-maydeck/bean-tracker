@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync, rmSync } from 'node:fs';
-import { sharedTablesSchema } from './schema.ts';
+import { sharedTablesSchema, sharedFactsSchema } from './schema.ts';
 import { seedTrustedHostsOnce } from './trustedHosts.ts';
 import { dirname, join } from 'node:path';
 
@@ -132,6 +132,7 @@ export function getSharedDb(): DatabaseSync {
   db.exec(`PRAGMA busy_timeout = 5000`);
   db.exec(schema);
   db.exec(sharedTablesSchema);
+  db.exec(sharedFactsSchema);
   // dev DBs created before this column existed
   if (!db.prepare(`SELECT 1 FROM pragma_table_info('sessions') WHERE name = 'needs_totp_setup'`).get())
     db.exec(`ALTER TABLE sessions ADD COLUMN needs_totp_setup INTEGER NOT NULL DEFAULT 0`);

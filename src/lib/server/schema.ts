@@ -1,5 +1,19 @@
 // Per-account tables. The four override tables (roaster_images, roaster_websites, image_copies, gear_details) also exist
 // in shared.db (sharedTablesSchema, the owner-curated defaults); an account row overrides the shared one.
+// Facts cache (insights/facts.ts): every table that feeds the insights facts bumps facts_version, so any write path
+// (imports, edits, scripts, other connections) invalidates the cached facts without touching write code.
+const factsVersion = (tables: string[], qual = '') => `
+CREATE TABLE IF NOT EXISTS facts_version (id INTEGER PRIMARY KEY CHECK (id = 1), n INTEGER NOT NULL);
+INSERT OR IGNORE INTO facts_version (id, n) VALUES (1, 0);
+${factsTriggers(tables, qual)}`;
+// `main.` for the account schema: unqualified, a trigger on gear_details would resolve to the connection's temp view of it.
+export const factsTriggers = (tables: string[], qual = ''): string => tables.flatMap((t) => ['INSERT', 'UPDATE', 'DELETE'].map((op) =>
+  `CREATE TRIGGER IF NOT EXISTS ${qual}facts_${t}_${op.toLowerCase()} AFTER ${op} ON ${t} BEGIN UPDATE facts_version SET n = n + 1; END;`)).join('\n');
+export const FACT_TABLES = [
+  'coffees', 'beanconqueror_beans', 'beanconqueror_methods', 'beanconqueror_method_tools', 'beanconqueror_brew_tools', 'beanconqueror_grinders',
+  'beanconqueror_waters', 'beanconqueror_brews', 'brewer_types', 'tool_kinds', 'gear_details', 'brew_pour_readings', 'recipes', 'brew_recipe_matches', 'app_meta'
+];
+
 export const schema = `
 CREATE TABLE IF NOT EXISTS coffees (
   id INTEGER PRIMARY KEY,
@@ -351,7 +365,7 @@ CREATE TABLE IF NOT EXISTS brew_now_marks (
   brew_id INTEGER REFERENCES beanconqueror_brews(id) ON DELETE SET NULL,
   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','linked','skipped','expired'))
 );
-`;
+` + factsVersion(FACT_TABLES, 'main.');
 
 // Tables that live only in shared.db (read through the attached `shared` schema), plus the shared default copy of the four
 // override tables. Timestamps stay ISO text here, as they were in the single database.
@@ -435,3 +449,5 @@ CREATE TABLE IF NOT EXISTS roaster_recipes (
   searched_at TEXT NOT NULL
 );
 `;
+// Kept out of sharedTablesSchema: a trigger can't be created on an account connection's gear_details temp view (tests exec the tables there).
+export const sharedFactsSchema = factsVersion(['gear_details']);
