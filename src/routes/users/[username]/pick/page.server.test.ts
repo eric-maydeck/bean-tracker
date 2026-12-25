@@ -48,7 +48,15 @@ describe('pick load, brewers', () => {
     expect(d.pick.brewer.items).toHaveLength(1);
   });
   it('reads a shared profile from the brewer profiles only with pick=brewer', () => {
-    expect(go(false, ['pick'], '?pick=BREWER&profile=lever').pick.shared).toMatchObject({ name: 'Lever', rules: { mode: 'type', typesOff: ['drippers'] } });
-    expect(go(false, ['pick'], '?profile=Lever').pick.shared).toEqual({ name: 'Lever', missing: true });
+    expect(go(false, ['pick', 'gear'], '?pick=BREWER&profile=lever').pick.shared).toMatchObject({ name: 'Lever', rules: { mode: 'type', typesOff: ['drippers'] } });
+    expect(go(false, ['pick', 'gear'], '?profile=Lever').pick.shared).toEqual({ name: 'Lever', missing: true });
+  });
+  it('sends no brewer profile when the viewer cannot open Gear; coffee profiles are as before', () => {
+    setUserKv(getDb(), 'admin', 'pick.brewer.profiles', { Lever: { v: 1, mode: 'type', valuesOff: { material: ['zebrawood'] }, specific: [424242] } });
+    setUserKv(getDb(), 'admin', 'pick.profiles', { Morning: { v: 1, sort: 'name' } });
+    const d = go(false, ['pick'], '?pick=brewer&profile=Lever');
+    expect(d.pick.shared).toBeNull();
+    for (const secret of ['zebrawood', '424242', 'Lever']) expect(JSON.stringify(d)).not.toContain(secret);
+    expect(go(false, ['pick'], '?profile=Morning').pick.shared).toMatchObject({ name: 'Morning', rules: { sort: 'name' } });
   });
 });

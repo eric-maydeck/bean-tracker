@@ -1,15 +1,12 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { parseBrewerRules, type BrewerRules } from '#lib/pick/brewers.ts';
-import { cleanName, parseProfiles } from '#lib/pick/profiles.ts';
+import { parseProfiles, type Profiles } from '#lib/pick/profiles.ts';
 import type { Kind, PickRules } from '#lib/pick/types.ts';
 import { getUserKv } from './userKv.ts';
 
-/** The stored brewer profiles (never throws): parseProfiles, with brewer rules. */
-export function getBrewerProfiles(db: DatabaseSync, ownerId: string): Record<string, BrewerRules> {
-  const raw = getUserKv(db, ownerId, 'pick.brewer.profiles');
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
-  return Object.fromEntries(Object.entries(raw).filter(([name]) => cleanName(name) === name).map(([name, rules]) => [name, parseBrewerRules(rules)]));
-}
+/** The stored brewer profiles (never throws). */
+export const getBrewerProfiles = (db: DatabaseSync, ownerId: string): Profiles<BrewerRules> =>
+  parseProfiles(getUserKv(db, ownerId, 'pick.brewer.profiles'), null, parseBrewerRules);
 
 /**
  * One saved rules profile of `ownerId` by name (a shared link), or null. Exact name first; failing that, a case-insensitive

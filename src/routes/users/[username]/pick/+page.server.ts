@@ -20,18 +20,19 @@ export const load: PageServerLoad = ({ locals, url, params }) => {
   // A shared link names one of the owner's profiles ('admin' until there are per-user paths; anyone may read that one) or asks for the default rules.
   const asked = parseProfile(url.searchParams);
   const kind = url.searchParams.get('pick')?.toLowerCase() === 'brewer' ? 'brewer' : 'coffee';
+  const noGear = !locals.target?.visible.has('gear'); // then nothing about brewers is sent, their profiles included
+  const hiddenProfile = kind === 'brewer' && noGear;
   // Typed as coffee rules until the page takes both kinds; with pick=brewer they are BrewerRules.
-  const found = asked ? (getSharedProfile(db, 'admin', asked, kind) as { name: string; rules: PickRules } | null) : null;
+  const found = asked && !hiddenProfile ? (getSharedProfile(db, 'admin', asked, kind) as { name: string; rules: PickRules } | null) : null;
   const code = asked ? undefined : parseRulesCode(url.searchParams);
   const decoded = code ? decodeRulesLink(code) : null; // untrusted: checked and validated like stored rules
   const shared = asked
-    ? (found ?? { name: asked, missing: true as const })
+    ? hiddenProfile ? null : (found ?? { name: asked, missing: true as const })
     : code
       ? decoded ? { ...decoded, code: code as string } : { unreadable: true as const }
       : parseDefaultRules(url.searchParams) ? { defaults: true as const } : null;
   const hideCosts = hiddenCosts(db).backlog;
   const coffees = getNonArchivedCoffees(db).map((c) => (hideCosts ? { ...c, cost: null } : c));
-  const noGear = !locals.target?.visible.has('gear'); // then nothing about brewers is sent
   return {
     hideCosts,
     pick: {
