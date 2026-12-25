@@ -4,7 +4,7 @@
   import FloatTip from '#lib/components/FloatTip.svelte';
   import StickyTipBody from '#lib/components/StickyTipBody.svelte';
   import TipBody from '#lib/components/TipBody.svelte';
-  import { brewerTypes, type BrewerRules, type BrewerSection, type GroupKey, type PickBrewer } from '#lib/pick/brewers.ts';
+  import { brewerTypes, parseBrewerRules, type BrewerRules, type BrewerSection, type GroupKey, type PickBrewer } from '#lib/pick/brewers.ts';
   import { linkable, R } from '#lib/paths.ts';
   import { StickyTip } from '#lib/stickyTip.ts';
   import CritPicker from './CritPicker.svelte';
@@ -16,15 +16,15 @@
   const NAMES: Record<BrewerSection, string> = { drippers: 'Drippers', machines: 'Machines', brewers: 'Brewers' };
   const listed = $derived(brewers.filter((b) => rules.archived || !b.archived));
   const types = $derived(brewerTypes(brewers, rules));
-  const set = (patch: Partial<BrewerRules>) => onchange({ ...rules, ...patch });
+  // Through the parser for its fixed key and type order, and lists sorted here: off then on again is no change to the loaded profile.
+  const set = (patch: Partial<BrewerRules>) => onchange(parseBrewerRules({ ...rules, ...patch }));
 
   const toggleType = (section: BrewerSection, on: boolean) =>
     set({ typesOff: on ? rules.typesOff.filter((s) => s !== section) : [...rules.typesOff, section] });
   function toggleValue(key: GroupKey, value: string) {
     const off = rules.valuesOff[key] ?? [];
     const next = off.includes(value) ? off.filter((v) => v !== value) : [...off, value].sort();
-    const { [key]: _, ...others } = rules.valuesOff;
-    set({ valuesOff: next.length ? { ...others, [key]: next } : others });
+    set({ valuesOff: { ...rules.valuesOff, [key]: next } }); // the parser drops an empty list
   }
 
   // The sticky tip (ui-rules 54) of a type with no brewers: why it is off, and the way to the gear page.
@@ -56,9 +56,9 @@
         {#each t.rows as row (row.key)}
           <div class="values">
             <span>{row.label}</span>
-            <div class="tab-group" role="group" aria-label={`${NAMES[t.section]} ${row.label.toLowerCase()}`}>
+            <div class="chips" role="group" aria-label={`${NAMES[t.section]} ${row.label.toLowerCase()}`}>
               {#each row.values as v (v.value)}
-                <button type="button" aria-pressed={v.on} onclick={() => toggleValue(row.key, v.value)}>{v.label} {v.count}</button>
+                <button type="button" class="toggle-chip" aria-pressed={v.on} onclick={() => toggleValue(row.key, v.value)}>{v.label} {v.count}</button>
               {/each}
             </div>
           </div>
@@ -84,7 +84,7 @@
     {/if}
   {/each}
 {:else if rules.mode === 'specific'}
-  <CritPicker label="Brewers in play" items={listed} known={brewers} many="brewers" subs="brands" selected={rules.specific} onchange={(specific) => set({ specific })} />
+  <CritPicker label="Brewers in play" items={listed} known={brewers} many="brewers" subs="brands" selected={rules.specific} onchange={(ids) => set({ specific: ids.toSorted((a, b) => a - b) })} />
 {/if}
 <label class="filter-value"><input type="checkbox" checked={rules.archived} onchange={(e) => set({ archived: e.currentTarget.checked })} /> Include archived brewers</label>
 
@@ -92,8 +92,11 @@
   label { display: inline-flex; gap: var(--space-2); align-items: center; min-height: 30px; width: fit-content; cursor: pointer; }
   .line { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); align-items: center; }
   .values { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); gap: var(--space-2); align-items: baseline; margin-left: var(--space-5); }
-  .tab-group button { font-size: 0.85rem; padding: 0.3rem 0.75rem; }
+  .chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+  .chips .toggle-chip { width: auto; padding: 0 var(--space-3); font: inherit; font-size: 0.85rem; color: inherit; }
+  .chips .toggle-chip[aria-pressed='true'] { color: var(--color-accent-contrast); }
   .off label { color: var(--color-text-muted); cursor: not-allowed; }
   .off input { opacity: 0.5; cursor: not-allowed; }
-  @media (max-width: 640px) { label, .tab-group button { min-height: 44px; } }
+  @media (max-width: 640px) { label { min-height: 44px; } }
+  @media (max-width: 419px) { .values { grid-template-columns: minmax(0, 1fr); gap: var(--space-1); } }
 </style>

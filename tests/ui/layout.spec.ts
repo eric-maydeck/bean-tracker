@@ -7403,7 +7403,7 @@ export const STATES: State[] = [
         await panel.locator('header h3').hover();
         await expect(tip).toHaveCount(0);
       }
-      await (isPhone(page) ? label.tap({ force: true }) : label.click({ force: true })); // force: Playwright waits out aria-disabled
+      await (test.info().project.use.hasTouch ? label.tap({ force: true }) : label.click({ force: true })); // force: Playwright waits out aria-disabled
       await expect(box).not.toBeChecked();
       await expect(link).toHaveAttribute('href', '/users/tester/gear');
       await checkLayout(page);
@@ -7456,6 +7456,55 @@ export const STATES: State[] = [
       await panel.getByRole('button', { name: 'Revert', exact: true }).click();
       await expect(panel.getByRole('radio', { name: 'By type' })).toBeChecked();
       await expect(chip).toHaveAttribute('aria-pressed', 'false');
+    }
+  },
+  {
+    // Switching a value or type off and back on, in another order, leaves a loaded profile unchanged: no Save or Revert.
+    name: 'pick-brewer-rules-profile-order', viewports: 'two',
+    path: () => u('/pick?pick=brewer&game=d20'),
+    act: async (page) => {
+      await stubPickApi(page);
+      const panel = await openRules(page);
+      await panel.getByRole('radio', { name: 'By type' }).check();
+      const chip = (row: string, name: RegExp) => panel.getByRole('group', { name: `Drippers ${row}` }).getByRole('button', { name });
+      const [shape, material] = [chip('shape', /^Conical/), chip('material', /^Ceramic/)];
+      const [machines, brewers] = [panel.getByRole('checkbox', { name: /^Machines/ }), panel.getByRole('checkbox', { name: /^Brewers/ })];
+      await shape.click();
+      await material.click();
+      await machines.uncheck();
+      await brewers.uncheck();
+      await panel.getByRole('button', { name: 'Save as…' }).click();
+      await panel.getByLabel('Profile name').fill('Order');
+      await panel.locator('input[aria-label="Profile name"] ~ button').first().click();
+      const profile = panel.getByLabel('Profile', { exact: true });
+      await expect(profile).toHaveValue('Order');
+      await profile.selectOption('');
+      await profile.selectOption('Order');
+      const unchanged = async () => {
+        await expect(panel.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+        await expect(panel.getByRole('button', { name: 'Revert', exact: true })).toBeDisabled();
+      };
+      await unchanged();
+      await shape.click();
+      await shape.click();
+      await unchanged();
+      await machines.check();
+      await brewers.check();
+      await brewers.uncheck();
+      await machines.uncheck();
+      await unchanged();
+      // Hand-picked brewers too: untick and tick again.
+      await panel.getByRole('radiogroup', { name: 'Which brewers are in play' }).getByLabel('Specific brewers').check();
+      const picks = panel.getByRole('group', { name: 'Brewers in play' }).getByRole('checkbox');
+      await picks.nth(0).check();
+      await picks.nth(1).check();
+      await panel.getByRole('button', { name: 'Save', exact: true }).click();
+      await unchanged();
+      for (const i of [0, 1]) {
+        await picks.nth(i).uncheck();
+        await picks.nth(i).check();
+        await unchanged();
+      }
     }
   },
   {
