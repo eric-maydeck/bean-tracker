@@ -84,7 +84,7 @@
   const facts = (b: UnmatchedBean) => [
     b.roaster ?? 'Unknown roaster', b.origin, b.processing, b.roastDate ?? 'No roast date',
     // A frozen bag: what Create will fill in.
-    ...(b.portions > 1 ? [`${b.portions} portions`, b.weightG != null && formatBag(b.weightG, null), b.cost != null && usd(b.cost)] : [])
+    ...(b.portions > 1 ? [`Split into ${b.portions} for freezing`, b.weightG != null && formatBag(b.weightG, null), b.cost != null && usd(b.cost)] : [])
   ].filter(Boolean).join(' · ');
 </script>
 

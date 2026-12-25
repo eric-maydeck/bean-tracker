@@ -4167,8 +4167,8 @@ export const STATES: State[] = [
     act: async (page) => {
       await expect(page.locator('.triage-row')).toHaveCount(6);
       await expect(page.getByRole('button', { name: 'Show fewer' })).toBeVisible();
-      // A bag frozen in portions is one row, with the bag's totals.
-      await expect(page.locator('.triage-row').filter({ hasText: 'Burundi Kayanza' })).toContainText('3 portions · 140.1g · $30.00');
+      // A bag split for freezing is one row, with the bag's totals.
+      await expect(page.locator('.triage-row').filter({ hasText: 'Burundi Kayanza' })).toContainText('Split into 3 for freezing · 140.1g · $30.00');
       await checkLayout(page);
     }
   },
