@@ -7990,6 +7990,65 @@ export const STATES: State[] = [
     }
   },
   {
+    // Custom brewers: the coffee side's typed list, for brewers, with its own remembered choice; nothing reaches /api/pick.
+    name: 'pick-custom-brewers', viewports: 'two',
+    path: () => u('/pick?pick=brewer&game=wheel'),
+    act: async (page) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      const puts: string[] = [];
+      page.on('request', (r) => { if (r.method() === 'PUT' && r.url().includes(u('/api/pick'))) puts.push(r.url()); });
+      await page.evaluate(() => localStorage.setItem('pick.custom.list', JSON.stringify(['Kenya AA'])));
+      const toggle = page.getByRole('button', { name: 'Use custom brewers' });
+      await toggle.click();
+      const pop = page.getByRole('dialog', { name: 'Enter brewers' });
+      await expect(pop).toContainText('One brewer per line (commas work too). Saved in this browser only');
+      await pop.getByRole('textbox', { name: 'Brewers, one per line' }).fill('Moka pot, Siphon\nA Very Long Custom Brewer Name That Goes On And On Past Any Sensible Width');
+      await pop.getByRole('button', { name: 'Save' }).click();
+      await expect(page.getByText('Saved 3 brewers.')).toBeVisible();
+      await checkLayout(page);
+      await pop.getByRole('button', { name: 'Close' }).click();
+      await expect(page).toHaveURL(/\/pick\?pick=brewer&game=wheel&brewers=custom$/);
+      await expect(page.getByRole('button', { name: 'Enter brewers' })).toBeVisible();
+      await expect(page.locator('.shared-note')).toHaveText('Playing with your custom brewers and their own rules.');
+      await page.getByRole('button', { name: 'Rules', exact: true }).click();
+      const panel = page.getByRole('dialog', { name: 'Rules' });
+      await expect(panel.getByText('Profiles')).toHaveCount(0);
+      await expect(panel.getByLabel('Sort').locator('option')).toHaveText(['List order', 'Reverse list order', 'A–Z']);
+      await expect(panel.getByLabel('Sort')).toHaveValue('unused-longest');
+      await page.keyboard.press('Escape');
+      await page.getByRole('button', { name: 'Spin', exact: true }).click();
+      const modal = page.getByRole('dialog', { name: 'Pick result' });
+      await expect(modal).toBeVisible({ timeout: 15000 });
+      await expect(modal.locator('.card-thumb.tile')).toBeVisible();
+      await expect(modal.getByText(/^Your list · #\d of 3$/)).toBeVisible();
+      await expect(modal.getByText(/Out today/)).toBeVisible();
+      await expect(modal.getByText(/Brews|Last brewed/)).toHaveCount(0);
+      await expect(modal.getByRole('link', { name: 'Open brewer' })).toHaveCount(0);
+      await checkLayout(page);
+      await modal.getByRole('button', { name: 'Discard' }).click();
+      await dismissPickOverlay(page);
+      await expect(page.locator('.out-row s')).toHaveCount(1);
+      // The D20 board has no Brand column.
+      await page.getByRole('group', { name: 'Game' }).getByRole('button', { name: 'D20' }).click();
+      await expect(page.locator('table.board').first().locator('th')).toHaveText(['#', 'Brewer']);
+      // Remembered for brewers only: a bare Brewer link takes it, the coffee side does not, a link with rules does not.
+      await gotoReady(page, u('/pick?pick=brewer&game=wheel'));
+      await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+      await page.getByRole('group', { name: 'Pick' }).getByRole('button', { name: 'Coffee' }).click();
+      await expect(page.getByRole('button', { name: 'Use custom coffees' })).toHaveAttribute('aria-pressed', 'false');
+      await gotoReady(page, u('/pick?pick=brewer&rules=default'));
+      await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+      expect(await page.evaluate(() => localStorage.getItem('pick.custom.list')), 'the coffee list is untouched').toBe('["Kenya AA"]');
+      // Off: the site's brewers are back.
+      await gotoReady(page, u('/pick?pick=brewer&game=d20&brewers=custom'));
+      await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+      expect(puts, 'custom mode never writes to /api/pick').toEqual([]);
+      await toggle.click();
+      await expect(page).toHaveURL(/\/pick\?pick=brewer&game=d20$/);
+      await expect(page.locator('table.board').first().locator('th')).toHaveText(['#', 'Brewer', 'Brand']);
+    }
+  },
+  {
     // The Pick view's Share link carries the loaded profile, or rules=default when none is loaded (also after Reset to defaults).
     name: 'pick-share-link', viewports: 'two',
     path: () => u('/pick?game=d20'),
@@ -15698,6 +15757,21 @@ test.describe('signed out', () => {
     await expect(page.getByRole('group', { name: 'Game' })).toHaveCount(0);
     expect(await (await page.request.get('/users/otheruser/pick?pick=brewer')).text()).not.toContain('Hushbrewer');
     await checkLayout(page);
+    // Their own list still plays.
+    await page.getByRole('button', { name: 'Use custom brewers' }).click();
+    const pop = page.getByRole('dialog', { name: 'Enter brewers' });
+    await pop.getByRole('textbox').fill('Moka pot');
+    await pop.getByRole('button', { name: 'Save' }).click();
+    await pop.getByRole('button', { name: 'Close' }).click();
+    await expect(page.getByRole('group', { name: 'Game' })).toBeVisible();
+    await expect(page.getByText("This account's gear is private.")).toHaveCount(0);
+    // Off and on again: the pop-up opens with the saved list.
+    const toggle = page.getByRole('button', { name: 'Use custom brewers' });
+    await toggle.click();
+    await expect(page.getByText("This account's gear is private.")).toBeVisible();
+    await toggle.click();
+    await expect(pop.getByRole('textbox')).toHaveValue('Moka pot');
+    await pop.getByRole('button', { name: 'Close' }).click();
     await page.getByRole('group', { name: 'Pick' }).getByRole('button', { name: 'Coffee' }).click();
     await expect(page.getByRole('group', { name: 'Game' })).toBeVisible();
   });

@@ -80,7 +80,9 @@
   const SORTS: [SortRule, string][] = [['urgency-desc', 'Urgency, high first'], ['urgency-asc', 'Urgency, low first'], ['name', 'A to Z'], ['category', 'By category']];
   const CUSTOM_SORTS: [SortRule, string][] = [['urgency-desc', 'List order'], ['urgency-asc', 'Reverse list order'], ['name', 'A–Z']];
   const BREWER_SORTS: [BrewerSort, string][] = [['unused-longest', 'Longest since last brewed'], ['recent', 'Most recently brewed'], ['most', 'Most brewed'], ['least', 'Least brewed'], ['name', 'A to Z'], ['type', 'By type']];
-  const sorts = $derived<[string, string][]>(!coffee ? BREWER_SORTS : custom ? CUSTOM_SORTS : SORTS);
+  // A typed brewer list keeps its order as "last brewed" (see `customBrewers`), so those sorts read as the list's.
+  const CUSTOM_BREWER_SORTS: [BrewerSort, string][] = [['unused-longest', 'List order'], ['recent', 'Reverse list order'], ['name', 'A–Z']];
+  const sorts = $derived<[string, string][]>(custom ? (coffee ? CUSTOM_SORTS : CUSTOM_BREWER_SORTS) : coffee ? SORTS : BREWER_SORTS);
   const ITERATIONS: [Iteration, string][] = [['asc', 'Sequential, ascending'], ['desc', 'Sequential, descending'], ['evens', 'Evens first, then odds'], ['odds', 'Odds first, then evens'], ['random', 'Random (fixed for the day)']];
   const FILLS: [Fill, string][] = [['wrap', 'Repeat from the beginning'], ['snake', 'Snake (1 to 20 and back)'], ['shuffle', 'Shuffle everything'], ['cross', 'Cross out (roll again)']];
   const GROUP_LABEL: Record<SortGroup, string> = { open: 'Open', backlog: 'Backlog', frozen: 'Frozen', decaf: 'Decaf' };

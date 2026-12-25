@@ -18,7 +18,7 @@
   import { pickPreview } from '#lib/linkPreview.ts';
   import PickForMe from './PickForMe.svelte';
   import { createPickStore, type PickStore } from './store';
-  import { pickParams, shareHref, parseBrewerKey, parseKind, parseCoffees, parseDefaultRules, parseGame, parseProfile, parseRoll, parseCoffeeParam, parseCrit, parseName, parseRulesCode, parseSelect } from './pickUrl';
+  import { pickParams, shareHref, parseBrewerKey, parseKind, parseBrewers, parseCoffees, parseDefaultRules, parseGame, parseProfile, parseRoll, parseCoffeeParam, parseCrit, parseName, parseRulesCode, parseSelect } from './pickUrl';
   const home = $derived(page.data.home);
 
   let { data } = $props();
@@ -30,19 +30,25 @@
   let explicitSelect = $state<string | undefined>(parseSelect(currentParams(page.url))); // a copy's landing: load this profile into the Rules panel, then drop it
   let explicitDefaults = $state(parseDefaultRules(currentParams(page.url)));
   let explicitCode = $state<string | undefined>(parseRulesCode(currentParams(page.url)));
-  // Pick for me with the visitor's own list: `coffees=custom` in the URL, else the choice remembered 12h ('site' remembers an explicit switch back). A share link with rules shows the site's coffees.
-  const COFFEES_KEY = 'bean-tracker-on-deck-coffees';
-  const COFFEES_VALUES = ['custom', 'site'] as const;
-  // The remembered choice, resolved before anything mounts: a share link never takes it, `coffees=` in the URL wins.
-  function resolveCoffees(): 'custom' | 'site' | undefined {
+  // Pick for me with the visitor's own list, per kind: `coffees=custom` / `brewers=custom` in the URL, else the choice remembered 12h ('site' remembers an explicit switch back). A share link with rules or a result shows the site's.
+  const LISTS = {
+    coffee: { key: 'bean-tracker-on-deck-coffees', param: 'coffees', parse: parseCoffees, result: parseCoffeeParam }, // a shared result (`c`, `b`) is a site item
+    brewer: { key: 'bean-tracker-pick-brewers', param: 'brewers', parse: parseBrewers, result: parseBrewerKey }
+  } as const;
+  const LIST_VALUES = ['custom', 'site'] as const;
+  type ListChoice = (typeof LIST_VALUES)[number] | undefined;
+  // The remembered choice, resolved before anything mounts: a share link never takes it, the URL's param wins.
+  function resolveList(k: Kind): ListChoice {
     const p = currentParams(page.url);
-    if (parseProfile(p) || parseRulesCode(p) || parseDefaultRules(p) || parseCoffeeParam(p) !== undefined) return undefined; // a shared result's coffee (`c`) is a site coffee
+    const { key, parse, result } = LISTS[k];
+    if (parseProfile(p) || parseRulesCode(p) || parseDefaultRules(p) || result(p) !== undefined) return undefined;
     try {
-      return parseCoffees(p) ?? loadChoice(localStorage.getItem(COFFEES_KEY), COFFEES_VALUES, Date.now());
+      return parse(p) ?? loadChoice(localStorage.getItem(key), LIST_VALUES, Date.now());
     } catch {
-      return parseCoffees(p);
+      return parse(p);
     }
   }
+  const resolveLists = () => ({ coffee: resolveList('coffee'), brewer: resolveList('brewer') });
   // Coffee or brewer: `pick=` in the URL, else a coffee link, else the Brewer side again if it was used in the last hour (kept per browser).
   const KIND_KEY = 'bean-tracker-pick-kind';
   function currentKind(): Kind {
@@ -61,14 +67,14 @@
       // as below: only not remembered
     }
   }
-  // A client-side navigation resolves both at once. A direct load must hydrate the server's HTML (site coffees unless `pick=brewer`), so a remembered brewer side or custom list holds PickForMe back until afterNavigate.
+  // A client-side navigation resolves both at once. A direct load must hydrate the server's HTML (site coffees unless `pick=brewer`), so a remembered brewer side or a custom list holds PickForMe back until afterNavigate.
   const browser = !import.meta.env.SSR;
   const fresh = browser && booted;
   const urlKind = parseKind(currentParams(page.url));
-  const holdFirst = browser && !booted && (currentKind() === 'brewer' ? urlKind !== 'brewer' : resolveCoffees() === 'custom');
+  const holdFirst = browser && !booted && ((currentKind() === 'brewer' && urlKind !== 'brewer') || resolveList(currentKind()) === 'custom');
   booted ||= browser;
   let kind = $state<Kind>(fresh ? currentKind() : (urlKind ?? 'coffee'));
-  let coffeesChoice = $state<'custom' | 'site' | undefined>(fresh ? resolveCoffees() : parseCoffees(currentParams(page.url)));
+  let listChoice = $state<Record<Kind, ListChoice>>(fresh ? resolveLists() : { coffee: parseCoffees(currentParams(page.url)), brewer: parseBrewers(currentParams(page.url)) });
   // A shared result to replay (view only, see PickForMe): `roll=<n>` and a crit's `c=<coffee id>` or `b=<brewer key>`; dropped when the visitor leaves it.
   const parseLink = (p: URLSearchParams, k: Kind): SharedLink | undefined => {
     const l: SharedLink = { roll: parseRoll(p), ...(k === 'brewer' ? { b: parseBrewerKey(p) } : { c: parseCoffeeParam(p) }), name: parseName(p), crit: parseCrit(p) };
@@ -76,10 +82,11 @@
   };
   let explicitLink = $state<SharedLink | undefined>(parseLink(currentParams(page.url), untrack(() => kind)));
   const leaveRoll = () => { explicitLink = undefined; };
-  let enterList = $state(false); // the switch was just turned on: PickForMe opens the Enter coffees pop-up when no list is saved
-  const custom = $derived(kind === 'coffee' && coffeesChoice === 'custom');
+  let enterList = $state(false); // the switch was just turned on: PickForMe may open the Enter pop-up
+  const custom = $derived(listChoice[kind] === 'custom');
+  const listParam = $derived(custom ? { [LISTS[kind].param]: 'custom' as const } : {});
   function setCustom(on: boolean) {
-    coffeesChoice = on ? 'custom' : 'site';
+    listChoice[kind] = on ? 'custom' : 'site';
     enterList = on;
     leaveRoll();
     if (on) { explicitProfile = undefined; explicitCode = undefined; explicitDefaults = false; }
@@ -118,13 +125,13 @@
   const sharePath = $derived(shareRules || custom ? at(home, shareHref(pickParams({ kind, game: explicitGame, ...(custom ? {} : shareRules) }))) : undefined);
   // The link that replays a result: the page's share link plus the result (a custom list shares `coffees=custom`, its own list deciding the coffee).
   const resultPath = (game: Game, link: SharedLink) =>
-    shareRules || custom ? at(home, shareHref(pickParams({ kind, game, ...(custom ? { coffees: 'custom' } : shareRules), ...link }))) : undefined;
+    shareRules || custom ? at(home, shareHref(pickParams({ kind, game, ...(custom ? listParam : shareRules), ...link }))) : undefined;
   let loaded = $state(false);
 
   afterNavigate(({ shallow, type, from }) => {
     if (shallow && type === 'goto') return;
     kind = currentKind();
-    coffeesChoice = resolveCoffees();
+    listChoice = resolveLists();
     // Only within /pick (back/forward, the nav link): arriving, the mount already read it, and today's restored game may have landed since.
     if (from?.url.pathname === page.url.pathname) explicitGame = parseGame(currentParams(page.url));
     explicitProfile = parseProfile(currentParams(page.url));
@@ -137,10 +144,11 @@
 
   $effect(() => {
     if (!loaded) return;
-    writeUrlParams(pickParams({ kind, game: explicitGame, select: explicitSelect, profile: explicitProfile, rulesCode: explicitCode, defaultRules: explicitDefaults, coffees: custom ? 'custom' : undefined, ...explicitLink }));
+    writeUrlParams(pickParams({ kind, game: explicitGame, select: explicitSelect, profile: explicitProfile, rulesCode: explicitCode, defaultRules: explicitDefaults, ...listParam, ...explicitLink }));
     rememberKind(kind); // showing the coffee side ends the brewer hour, so a refresh of a coffee link stays on Coffee
     try {
-      if (coffeesChoice && kind === 'coffee') localStorage.setItem(COFFEES_KEY, serializeChoice(coffeesChoice, Date.now()));
+      const choice = listChoice[kind];
+      if (choice) localStorage.setItem(LISTS[kind].key, serializeChoice(choice, Date.now()));
     } catch {
       // ignore — the choice still works for this visit, it just isn't remembered
     }

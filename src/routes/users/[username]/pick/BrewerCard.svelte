@@ -10,7 +10,9 @@
 
   // The brewer result: the coffee card's shell with the gear card's facts, and Open brewer, Discard and (in the pop-up) Close.
   // `onback`: a shared result being viewed, which only views.
-  let { brewer, result, out, brewed, busy, wide = false, ondiscard, onclose, onback }: {
+  // `custom`: a typed brewer (only a name): this sub line, the name on a tile, today's `customStats`, no badges or Open brewer.
+  let { custom, customStats = [], brewer, result, out, brewed, busy, wide = false, ondiscard, onclose, onback }: {
+    custom?: string; customStats?: { label: string; text: string }[];
     brewer: PickBrewer; result: PickResult; out: boolean; brewed: boolean; busy: boolean; wide?: boolean;
     ondiscard: () => void; onclose?: () => void; onback?: () => void;
   } = $props();
@@ -20,6 +22,7 @@
 
   // Only what has a value.
   const stats = $derived.by(() => {
+    if (custom) return customStats;
     const { groups, info } = brewer;
     const own: [string, string | null | undefined][] = brewer.section === 'machines'
       ? [['Style', groups.machineStyle], ['Heating', info.heating], ['Group size', info.groupSize]]
@@ -36,16 +39,18 @@
 </script>
 
 {#snippet badges()}
+  {#if !custom}
   <span class="badge badge-neutral">{SECTION[brewer.section]}</span>
   {#if brewer.typeLabel !== SECTION[brewer.section]}<span class="badge badge-neutral">{brewer.typeLabel}</span>{/if}
   {#if brewer.archived}<span class="badge badge-fresh">Archived</span>{/if}
+  {/if}
 {/snippet}
 
 {#snippet sub()}
   {#if wide}
-    <p class="sub">{#if brewer.brand}<span class="text-muted" use:truncTip>{brewer.brand}</span>{/if}<span class="badges">{@render badges()}</span></p>
-  {:else if brewer.brand}
-    <p class="text-muted">{brewer.brand}</p>
+    <p class="sub">{#if custom || brewer.brand}<span class="text-muted" use:truncTip>{custom ?? brewer.brand}</span>{/if}<span class="badges">{@render badges()}</span></p>
+  {:else if custom || brewer.brand}
+    <p class="text-muted">{custom ?? brewer.brand}</p>
   {/if}
 {/snippet}
 
@@ -62,9 +67,9 @@
 
 {#snippet buttons()}
   {#if onback}<button type="button" class="button button-secondary" class:back={!onclose} disabled={busy} onclick={onback}>Back to my board</button>{/if}
-  {#if toGear}<a class="button" href={`${home}${KINDS.brewer.href(brewer)}`}>Open brewer</a>{/if}
+  {#if !custom && toGear}<a class="button" href={`${home}${KINDS.brewer.href(brewer)}`}>Open brewer</a>{/if}
   {#if !onback}<button type="button" class="button button-secondary" disabled={busy || out} onclick={ondiscard}>Discard</button>{/if}
   {#if onclose}<button type="button" class="button button-secondary" data-close disabled={busy} onclick={onclose}>Close</button>{/if}
 {/snippet}
 
-<ResultFrame name={brewer.name} image={brewer.image} fill={brewer.fill} {wide} {result} {out} {brewed} four={false} two={!onclose} {sub} stats={grid} {plain} {buttons} />
+<ResultFrame name={brewer.name} image={brewer.image} fill={brewer.fill} tile={!!custom} {wide} {result} {out} {brewed} four={false} two={!!custom || !onclose} {sub} stats={grid} {plain} {buttons} />

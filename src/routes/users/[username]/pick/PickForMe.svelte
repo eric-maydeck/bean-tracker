@@ -9,7 +9,6 @@
   import { boardMatches, fillBoard } from '#lib/pick/board.ts';
   import { rulesDiffer } from '#lib/pick/rules.ts';
   import { cleanName, restoreSelected, type Profiles } from '#lib/pick/profiles.ts';
-  import { customRules } from '#lib/pick/custom.ts';
   import type { BrewerRules, PickBrewer } from '#lib/pick/brewers.ts';
   import { discard, freshToday, markBrewed, resetDay } from '#lib/pick/today.ts';
   import { sliceAt, wheelSlices } from '#lib/pick/wheel.ts';
@@ -31,11 +30,11 @@
 
   type Shared = { name: string; rules: GameRules; code?: string } | { name: string; missing: true } | { unreadable: true } | { defaults: true } | null;
   // `kind`: coffees or brewers; `items`, `store` and `date` (today) are that kind's. The page remounts this view to switch, so `kind` never changes here.
-  // `hidden`: this account's gear is private, so there is no game to play.
+  // `hidden`: this account's gear is private, so there is no game to play except with the visitor's own list.
   // `shared`: a share link's rules (a saved profile, or the defaults) or a profile that was not found; `onunshare` drops them from the URL.
   // `shareRules`: what the page's Share button adds for the rules in play.
-  // `custom`: the visitor's own list of names (kept in this browser, for everyone) instead of the site's; it never changes here either.
-  // `enter`: the switch was just turned on (open the Enter coffees pop-up when there is no list yet).
+  // `custom`: the visitor's own list of this kind's names (kept in this browser, for everyone) instead of the site's; it never changes here either.
+  // `enter`: the switch was just turned on (open the Enter pop-up when there is no list yet, or when the list is all there is to play).
   // `link`: a share link's result, replayed once as a view-only result; `onleaveroll` drops it from the URL;
   // `pathFor` builds the link that replays a result (the page knows the rest of the view's params).
   // `onkind`: the Pick switch; `onplay`: a roll or a spin of the visitor's own.
@@ -60,6 +59,7 @@
   let list = $state<string[]>([]); // custom mode: the saved names (loaded on mount)
   let listOpen = $state(false);
   const items = $derived(custom ? def.customItems(list) : siteItems);
+  const blocked = $derived(hidden && !custom);
   const byId = $derived(new Map(items.map((c) => [c.id, c])));
   const names = $derived(new Map(items.map((c) => [c.id, c.name])));
 
@@ -119,7 +119,7 @@
       list = store.loadList();
       rules = store.loadCustomRules() ?? def.customDefaults(list.length);
       today = store.loadCustomToday(date);
-      if (enter && list.length === 0) listOpen = true;
+      if (enter && (list.length === 0 || hidden)) listOpen = true;
       ready = true;
     } else if (!admin) {
       rules = untrack(() => sharedRules ?? ownRules());
@@ -197,7 +197,7 @@
   });
 
   const out = $derived(new Set(today.out));
-  const inPlay = $derived(custom && !brewers ? customRules(rules as PickRules) : rules); // custom coffees have no categories or decaf
+  const inPlay = $derived(custom ? def.customRules(rules) : rules); // a typed list has no categories, types or history
   const pool = $derived(def.resolve(items, inPlay, out));
   const successC = $derived(pool.success);
   const failC = $derived(pool.fail);
@@ -226,11 +226,11 @@
   const resultItem = $derived(result ? (byId.get(result.id) ?? (viewing ? viewItem : null) ?? undefined) : undefined);
   const inList = $derived(!!result && byId.has(result.id)); // a shared name off the visitor's list has no place in it, no numbers of its own and no out count
   // custom mode: the card's sub line (where the result sits in the visitor's list)
-  const listPlace = $derived(custom ? (inList ? `Your list · #${items.findIndex((c) => c.id === result?.id) + 1} of ${items.length}` : 'Coffee shared by another user') : undefined);
+  const listPlace = $derived(custom ? (inList ? `Your list · #${items.findIndex((c) => c.id === result?.id) + 1} of ${items.length}` : `${brewers ? 'Brewer' : 'Coffee'} shared by another user`) : undefined);
   // The link that replays the result: the coffee (a site one by id, a custom one by name), as a crit when it was one, and a d20's face.
   const sharePath = $derived(result && resultItem ? pathFor(game, linkFor(game, result, custom, resultItem.name, (resultItem as Partial<PickBrewer>).key)) : undefined);
   const leaveRoll = () => { viewing = null; viewItem = null; if (link) onleaveroll(); };
-  // custom mode: the card's detail, from today's game (a custom coffee has no coffee page data)
+  // custom mode: the card's detail, from today's game (a custom entry has no page data)
   const customStats = $derived.by(() => {
     if (!custom || !result || !inList) return [];
     const nums = board.flatMap((s) => (s.kind === 'item' && s.id === result.id ? [s.n] : []));
@@ -383,7 +383,7 @@
     list = names;
     store.saveList(names);
     if (!store.loadCustomRules()) rules = def.customDefaults(names.length); // rules never set: the defaults follow the list's size
-    showToast(`Saved ${names.length} ${names.length === 1 ? 'coffee' : 'coffees'}.${cut ? ' (first 100 kept)' : ''}`);
+    showToast(`Saved ${names.length} ${names.length === 1 ? def.one : def.many}.${cut ? ' (first 100 kept)' : ''}`);
   }
 
   function brew() {
@@ -469,11 +469,15 @@
 
 {#snippet card(item: PickItem, r: PickResult, wide: boolean, onclose?: () => void, onback?: () => void)}
   {#if brewers}
-    <BrewerCard {wide} brewer={item as PickBrewer} result={r} out={out.has(item.id)} brewed={today.brewed.includes(item.id)} {busy} ondiscard={doDiscard} {onclose} {onback} />
+    <BrewerCard custom={listPlace} {customStats} {wide} brewer={item as PickBrewer} result={r} out={out.has(item.id)} brewed={today.brewed.includes(item.id)} {busy} ondiscard={doDiscard} {onclose} {onback} />
   {:else}
     <PickCard custom={listPlace} {customStats} {wide} coffee={item as PickCoffee} result={r} out={out.has(item.id)} brewed={today.brewed.includes(item.id)} {busy}
       onbrew={brew} ondiscard={doDiscard} onopen={openPage} {onclose} {onback} />
   {/if}
+{/snippet}
+
+{#snippet customToggle()}
+  <button type="button" class="button button-secondary" aria-pressed={custom} onclick={() => oncustom(!custom)}>Use custom {def.many}</button>
 {/snippet}
 
 {#if ready}
@@ -487,7 +491,7 @@
           <button type="button" aria-pressed={brewers} onclick={() => onkind('brewer')}>Brewer</button>
         </div>
       </div>
-      {#if !hidden}
+      {#if !blocked}
       <div class="game-set">
         <div class="form-field group-field">
           <span>Game</span>
@@ -503,9 +507,9 @@
       </div>
       {/if}
     </div>
-    {#if !hidden}
+    {#if !blocked}
     {#if custom}
-      <p class="shared-note plain" role="status">Playing with your custom coffees and their own rules.</p>
+      <p class="shared-note plain" role="status">Playing with your custom {def.many} and their own rules.</p>
     {:else if shared}
       <p class="shared-note" role="status">
         <span>{#if 'missing' in shared}That rules profile wasn't found.{:else if 'unreadable' in shared}That rules link couldn't be read.{:else if 'defaults' in shared}Playing with the default rules.{:else}Playing with the “{shared.name}” rules.{/if}</span>
@@ -515,8 +519,9 @@
     {/if}
   </div>
 
-  {#if hidden}
+  {#if blocked}
   <p class="text-muted">This account's gear is private.</p>
+  <div class="out-row">{@render customToggle()}</div>
   {:else}
   <div class="stage-box"><div class="stage" class:d20={game === 'd20'} bind:this={stageEl}>
     <section class="game" aria-label={game === 'd20' ? 'D20' : 'Wheel'}>
@@ -527,7 +532,7 @@
       {:else}
         <PickD20 pose={today.d20Pose} replay={replayN} disabled={empty && !replayN} onresult={d20Result} {critFor} onstart={startD20} onfail={() => (busy = false)} />
       {/if}
-      {#if empty}<p class="text-muted">No {def.many} in play. {brewers && (rules as BrewerRules).mode === 'specific' && !(rules as BrewerRules).specific.length ? 'Choose some in Rules.' : 'Change the rules or reset today.'}</p>{/if}
+      {#if empty}<p class="text-muted">No {def.many} in play. {brewers && (inPlay as BrewerRules).mode === 'specific' && !(inPlay as BrewerRules).specific.length ? 'Choose some in Rules.' : 'Change the rules or reset today.'}</p>{/if}
       {#if rollAgain}<p class="roll-again" role="status">That number is crossed out today. Roll again.</p>{/if}
     </section>
 
@@ -551,10 +556,8 @@
       <span class="label">Out for today:</span>
       {#each outRow as c (c.id)}<span class="badge badge-neutral" tabindex="0" role="note" use:labelTip={outTip(c)}><s>{c.name}</s></span>{:else}<span class="text-muted">nothing yet</span>{/each}
       <button type="button" class="button button-secondary" disabled={today.out.length === 0 && today.brewed.length === 0} onclick={() => (today = resetDay(today))}>Reset today</button>
-      {#if !brewers}
-        <button type="button" class="button button-secondary" aria-pressed={custom} onclick={() => oncustom(!custom)}>Use custom coffees</button>
-        {#if custom}<button type="button" class="button button-secondary" onclick={() => (listOpen = true)}>Enter coffees</button>{/if}
-      {/if}
+      {@render customToggle()}
+      {#if custom}<button type="button" class="button button-secondary" onclick={() => (listOpen = true)}>Enter {def.many}</button>{/if}
     </div>
   </div></div>
   {#if game === 'd20'}<PickBoard {custom} {board} {byId} success={successC} fail={failC} rolled={rolledN} one={brewers ? 'Brewer' : 'Coffee'} subLabel={def.subLabel} href={boardHref} />{/if}
@@ -576,7 +579,7 @@
     </div>
   {/if}
 
-  {#if listOpen}<CustomList names={list} onsave={saveNames} onclose={() => (listOpen = false)} />{/if}
+  {#if listOpen}<CustomList one={def.one} many={def.many} names={list} onsave={saveNames} onclose={() => (listOpen = false)} />{/if}
 
   {/if}
 
