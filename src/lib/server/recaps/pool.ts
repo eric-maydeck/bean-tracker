@@ -12,7 +12,7 @@ import { pick, RECORDS } from '#lib/server/insights/records.ts';
 import { addDays, daysBetween } from '#lib/server/insights/time.ts';
 import { isFinished } from '#lib/server/insights/overview.ts';
 import { spendTiles } from '#lib/server/insights/spend.ts';
-import { sweetSpotsTab } from '#lib/server/insights/lab.ts';
+import { groupsFor, labFn, ladder, ratedIn } from '#lib/server/insights/lab.ts';
 import { RATINGS_SETTLED_FROM } from '#lib/server/insights/ratings.ts';
 import { recipeBand } from '#lib/server/insights/pours.ts';
 import { pooled } from '#lib/sample.ts';
@@ -436,7 +436,8 @@ const rest: FactDef = {
   id: 'rest',
   run: (y) => {
     const link = { tab: 'Lab', section: 'Lab · Sweet spots', href: seeMoreHref(y.year, 'sweetspots') };
-    const spot = sweetSpotsTab(y.scored, y.bags, { period: y.period, ratings: 'current', grinder: null, filters: {}, all: y.scored }).cards.find((c) => c.key === 'rest')?.spot;
+    const rated = ratedIn(y.scored, y.period, 'current');
+    const spot = ladder(rated, groupsFor(rated, {}), [labFn('rest')]); // the Sweet spots tab's Rest card, without its other cards
     const bestBand = spot?.bands.find((b) => b.label === spot.best?.label);
     if (spot?.verdict === 'win' && spot.best && bestBand && !bestBand.sample.small) {
       // The card's own figures: tier 2 compares band means (best against the usual band, or the runner-up when best is

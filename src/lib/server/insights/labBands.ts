@@ -21,6 +21,7 @@ const cut = (x: number | null | undefined, edges: number[], labels: string[]): B
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 const TIME_EDGES = Array.from({ length: 14 }, (_, i) => 90 + 15 * i); // 1:30 … 4:45
 const TIME_LABELS = ['< 1:30', ...TIME_EDGES.slice(0, -1).map((e) => `${mmss(e)}–${mmss(e + 14)}`), '4:45+'];
+const thousands = new Intl.NumberFormat('en-US'); // one formatter: toLocaleString builds its own on every call
 const cat = (s: string | null | undefined): Band | null => (s ? { label: s, order: 0 } : null);
 const exact = (x: number | null | undefined, step: number, label: (v: number) => string): Band | null => {
   if (x === null || x === undefined || !Number.isFinite(x)) return null;
@@ -120,7 +121,7 @@ export function bandOf(v: LabVar, b: BrewFact, grinder: string | null = null, ed
     case 'bloomExact': return b.bloomSeconds === null ? null : exact(bloomRound(b.bloomSeconds), 1, (v) => `${v}s`);
     case 'grind': case 'grindExact':
       return grinder && b.grinder === grinder && b.grind ? grindBand(b.grind, v === 'grind') : null;
-    case 'rpm': return exact(b.rpm, 250, (v) => `~${v.toLocaleString('en-US')} RPM`);
+    case 'rpm': return exact(b.rpm, 250, (v) => `~${thousands.format(v)} RPM`);
     case 'rest': return b.restDays === null || b.restDays < 0 ? null : cut(b.restDays, [22, 31, 46, 61, 91], REST_LABELS);
     case 'water': return cat(b.water);
     case 'dripper': return cat(b.dripper);

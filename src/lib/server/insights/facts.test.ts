@@ -6,6 +6,8 @@ import type { BrewGroup } from '#lib/insightsUrl.ts';
 import { createDb } from '#lib/server/db.ts';
 import { FACT_TABLES } from '#lib/server/schema.ts';
 import { loadPourFacts } from './pours';
+import { gearArchive } from './trophies';
+import { brewYears } from '../recaps/store';
 import { constants } from 'node:sqlite';
 import { setBrewerType } from '#lib/server/brewGear.ts';
 import { createCoffee } from '#lib/server/coffees.ts';
@@ -268,7 +270,7 @@ describe('loadFacts', () => {
         if (action === constants.SQLITE_READ && table && schema !== 'temp') read.add(`${schema}.${table}`);
         return constants.SQLITE_OK;
       });
-      try { loadPourFacts(db, loadFacts(db).brews); accountBrewerFacts(db); } finally { db.setAuthorizer(null); }
+      try { loadPourFacts(db, loadFacts(db).brews); accountBrewerFacts(db); gearArchive(db); brewYears(db); } finally { db.setAuthorizer(null); }
       const expected = new Set([...FACT_TABLES.map((t) => `main.${t}`), 'shared.gear_details', 'main.facts_version', 'shared.facts_version']);
       expect([...read].filter((t) => !expected.has(t))).toEqual([]);
       expect(read.has('main.beanconqueror_brews')).toBe(true);

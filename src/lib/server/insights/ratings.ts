@@ -11,8 +11,9 @@ export const ADJUSTED_K: Record<Avg, number> = { raw: 0, min3: 0, k2: 2, adjuste
 // bean: a stand-in brew for a coffee rated as a whole (leaderboards.ts beanBrews), scored once at the bean rating.
 export type Rated = { coffeeId: number | null; rating: number | null; localDate: string; dialRating?: number | null; bean?: boolean };
 
-export const countsForRating = (b: Rated, ratings: Ratings): boolean =>
-  b.rating !== null && (ratings === 'all' || b.localDate >= RATINGS_SETTLED_FROM);
+// A rating of this date counts under the Ratings setting (the brew's own `rating` aside: `dialRating` uses it too).
+export const onScale = (b: Pick<Rated, 'localDate'>, ratings: Ratings): boolean => ratings === 'all' || b.localDate >= RATINGS_SETTLED_FROM;
+export const countsForRating = (b: Rated, ratings: Ratings): boolean => b.rating !== null && onScale(b, ratings);
 
 // Each bag's size: its rated brews under the Ratings setting, dial-in ones included (Once dialed keeps a dial-in
 // brew's rating as `dialRating`), so the dial-in skip never knocks a bag under the one-bag rule (user ruling
@@ -21,7 +22,7 @@ export function bagSizes(brews: readonly Rated[], ratings: Ratings): Map<number,
   const n = new Map<number, number>();
   for (const b of brews) {
     const r = b.rating ?? b.dialRating ?? null;
-    if (b.coffeeId !== null && r !== null && r > 0 && countsForRating({ ...b, rating: r }, ratings)) n.set(b.coffeeId, (n.get(b.coffeeId) ?? 0) + 1);
+    if (b.coffeeId !== null && r !== null && r > 0 && onScale(b, ratings)) n.set(b.coffeeId, (n.get(b.coffeeId) ?? 0) + 1);
   }
   return n;
 }
@@ -75,7 +76,7 @@ export function ratedGroups<T extends Rated>(
     const label = key(b);
     if (label === null || b.coffeeId === null) continue;
     const r = b.rating ?? b.dialRating ?? null;
-    if (r !== null && r > 0 && countsForRating({ ...b, rating: r }, ratings)) size.set(label, (size.get(label) ?? 0) + 1);
+    if (r !== null && r > 0 && onScale(b, ratings)) size.set(label, (size.get(label) ?? 0) + 1);
     if (!countsForRating(b, ratings)) continue;
     const k = `${label}\u0000${b.coffeeId}`;
     const p = perBag.get(k) ?? { label, sum: 0, n: 0, bean: !!b.bean };

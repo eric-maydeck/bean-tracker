@@ -16,7 +16,7 @@ import { exceptOwn, matchesBrew, pairedGap, tagTwins } from './lab';
 import { agitationBand, type PourFact, type PoursTab } from './pours';
 import { AGITATION_LABEL } from '#lib/agitation.ts';
 import { listHref } from './leaderboards';
-import { groupBy } from './records';
+import { bagIndex, groupBy } from './records';
 import { addDays, daysBetween, inPeriod, trackedBounds, trackedDays, weekday } from './time';
 
 export type CardKind = 'number' | 'pattern' | 'versus' | 'myth' | 'story';
@@ -108,9 +108,7 @@ const thirds = (pts: number[][], names: string[]): Bar[] => {
   const s = [...pts].sort((a, b) => a[0] - b[0]), k = Math.floor(s.length / 3);
   return gapsFrom(names.map((label, i) => ({ label, value: mean(s.slice(i * k, i === 2 ? undefined : (i + 1) * k).map((p) => p[1])) })), mean(pts.map((p) => p[1])));
 };
-// Cached per bags array: bagLabel and the generators call it inside loops.
-const bagMaps = new WeakMap<readonly BagFact[], Map<number, BagFact>>();
-const bagById = (c: GenCtx) => bagMaps.get(c.bags) ?? (bagMaps.set(c.bags, new Map(c.bags.map((b) => [b.id, b]))), bagMaps.get(c.bags)!);
+const bagById = (c: GenCtx) => bagIndex(c.bags);
 // Mean paired difference with z = mean / (sample sd / sqrt(n)); non-finite z when the data can't support one.
 const paired = (d: number[]) => ({ m: mean(d), z: mean(d) / ((sd(d) * Math.sqrt(d.length / (d.length - 1))) / Math.sqrt(d.length)) });
 
