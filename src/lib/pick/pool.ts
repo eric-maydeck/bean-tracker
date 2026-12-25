@@ -1,6 +1,6 @@
-import type { PickCoffee, PickRules } from './types';
+import type { GameRules, PickCoffee, PickItem, PickRules } from './types';
 
-const CAP = 20;
+export const CAP = 20;
 
 /** Bags of one coffee (same name and roaster, ignoring case and outer whitespace) are one entry in Pick for me. */
 export const keyOf = (c: PickCoffee) => `${c.name.trim().toLowerCase()}\u0000${c.roaster.trim().toLowerCase()}`;
@@ -88,15 +88,13 @@ export function critPool(coffees: PickCoffee[], ids: number[], out: Set<number>,
 }
 
 /**
- * The pool and both crits for a day. Specific crits come from their chosen coffees; spot crits take the coffee in
- * #1 (fail) and #20 (success) of the sorted pool, or the last coffee when fewer than 20 and `highestIsCrit`.
- * Spot crits need at least 3 coffees, so a normal slot is always left; a spot-crit coffee leaves the normal pool.
+ * Both crits for a sorted, capped pool. Specific crits come from `specific` for their chosen ids; spot crits take the item in
+ * #1 (fail) and #20 (success) of the pool, or the last item when fewer than 20 and `highestIsCrit`.
+ * Spot crits need at least 3 items, so a normal slot is always left; a spot-crit item leaves the normal pool.
  */
-export function resolveCrits(coffees: PickCoffee[], rules: PickRules, out: Set<number>): { pool: PickCoffee[]; sittingOut: PickCoffee[]; success: PickCoffee[]; fail: PickCoffee[] } {
-  const { pool, sittingOut } = buildPool(coffees, rules, out);
-  const specific = (on: boolean, mode: PickRules['critFailMode'], ids: number[]) => (on && mode === 'specific' ? critPool(coffees, ids, out, rules) : []);
-  let success = specific(rules.critSuccessOn, rules.critSuccessMode, rules.critSuccess);
-  let fail = specific(rules.critFailOn, rules.critFailMode, rules.critFail);
+export function splitCrits<T extends PickItem>({ pool, sittingOut }: { pool: T[]; sittingOut: T[] }, rules: GameRules, specific: (ids: number[]) => T[]): { pool: T[]; sittingOut: T[]; success: T[]; fail: T[] } {
+  let success = rules.critSuccessOn && rules.critSuccessMode === 'specific' ? specific(rules.critSuccess) : [];
+  let fail = rules.critFailOn && rules.critFailMode === 'specific' ? specific(rules.critFail) : [];
   let normal = pool;
   if (pool.length >= 3) {
     const wantFail = rules.critFailOn && rules.critFailMode === 'spot';
@@ -107,4 +105,9 @@ export function resolveCrits(coffees: PickCoffee[], rules: PickRules, out: Set<n
     normal = pool.filter((_, i) => !(wantFail && i === 0) && !(wantSuccess && i === idx));
   }
   return { pool: normal, sittingOut, success, fail };
+}
+
+/** The pool and both crits for a day. */
+export function resolveCrits(coffees: PickCoffee[], rules: PickRules, out: Set<number>): { pool: PickCoffee[]; sittingOut: PickCoffee[]; success: PickCoffee[]; fail: PickCoffee[] } {
+  return splitCrits(buildPool(coffees, rules, out), rules, (ids) => critPool(coffees, ids, out, rules));
 }

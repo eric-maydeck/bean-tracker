@@ -58,7 +58,7 @@
     labelKey = [slices, names];
     ctx.font = FONT;
     labels = slices.map((s) => {
-      const name = s.kind === 'coffee' ? (names.get(s.coffeeId!) ?? '') : '';
+      const name = s.kind === 'item' ? (names.get(s.id!) ?? '') : '';
       let label = name;
       while (ctx.measureText(label).width > LABEL_MAX && label.length > 4) label = label.slice(0, -2);
       return label === name ? name : label.trimEnd() + '…';
@@ -78,7 +78,7 @@
       const g = ctx.createRadialGradient(0, 0, R * 0.2, 0, 0, R); g.addColorStop(0, '#000'); g.addColorStop(0.7, '#1a0000'); g.addColorStop(1, '#7a0a0a'); ctx.fillStyle = g;
     } else ctx.fillStyle = tone;
     ctx.fill();
-    if (s.kind === 'coffee') { // veneer grain: faint arcs across the wedge
+    if (s.kind === 'item') { // veneer grain: faint arcs across the wedge
       ctx.save(); ctx.clip();
       for (let j = 0; j < 26; j++) {
         const q = Math.abs(Math.sin((i + 1) * 12.9898 + j * 78.233) * 43758.5453) % 1;
@@ -88,7 +88,7 @@
       ctx.restore(); wedge();
     }
     ctx.strokeStyle = s.kind === 'success' ? '#ffe08a' : s.kind === 'fail' ? '#d01c1c' : '#1d120a';
-    ctx.lineWidth = s.kind === 'coffee' ? 2 : 2.5; ctx.stroke();
+    ctx.lineWidth = s.kind === 'item' ? 2 : 2.5; ctx.stroke();
     ctx.rotate(mid);
     if (s.kind === 'success') {
       ctx.fillStyle = '#fff8dc'; star(ctx, R - 26, 0, 10); ctx.fillStyle = 'rgba(255,255,255,.9)'; star(ctx, R - 60 - 8 * Math.sin(shimmer * 1.7), 0, 4);
@@ -109,7 +109,7 @@
     const ctx = face.getContext('2d')!;
     ctx.setTransform(k, 0, 0, k, (BASE / 2) * k, (BASE / 2) * k);
     let ci = 0;
-    for (const [i, s] of slices.entries()) if (s.kind !== 'success') drawSlice(ctx, i, s, s.kind === 'coffee' ? VENEER[ci++ % VENEER.length][0] : '');
+    for (const [i, s] of slices.entries()) if (s.kind !== 'success') drawSlice(ctx, i, s, s.kind === 'item' ? VENEER[ci++ % VENEER.length][0] : '');
   }
 
   function drawWheel() {
@@ -127,7 +127,7 @@
     let ci = 0;
     for (const [i, s] of slices.entries()) {
       if (s.kind === 'success') drawSlice(ctx, i, s);
-      if (s.kind !== 'coffee') continue;
+      if (s.kind !== 'item') continue;
       // same rule for every wedge: along the centre radius from a fixed gap outside the hub, top of the text toward the wedge's counter-clockwise side
       ctx.save(); ctx.rotate((s.a0 + s.a1) / 2); ctx.fillStyle = VENEER[ci++ % VENEER.length][1]; ctx.fillText(labels[i], LABEL_START, 0); ctx.restore();
     }
@@ -202,7 +202,7 @@
   function settle(s: WheelSlice) {
     spinning = false;
     if (s.kind === 'fail') { vignette = true; shake = false; shakeRaf = requestAnimationFrame(() => (shake = true)); }
-    if (s.kind !== 'coffee' && !reduced()) burst(s.kind);
+    if (s.kind !== 'item' && !reduced()) burst(s.kind);
     kick();
     onresult(s, rot);
   }

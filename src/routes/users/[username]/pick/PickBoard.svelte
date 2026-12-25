@@ -8,7 +8,7 @@
   let { custom = false, board, byId, success, fail, rolled }: { custom?: boolean; board: Slot[]; byId: Map<number, PickCoffee>; success: PickCoffee[]; fail: PickCoffee[]; rolled: number | null } = $props();
 
   const join = (cs: PickCoffee[], f: (c: PickCoffee) => string) => cs.map(f).join(', ');
-  const coffeeOf = (s: Slot): PickCoffee[] => (s.kind === 'coffee' ? [byId.get(s.coffeeId)].filter((c): c is PickCoffee => !!c) : s.kind === 'success' ? success : s.kind === 'fail' ? fail : []);
+  const coffeeOf = (s: Slot): PickCoffee[] => (s.kind === 'item' ? [byId.get(s.id)].filter((c): c is PickCoffee => !!c) : s.kind === 'success' ? success : s.kind === 'fail' ? fail : []);
   const label = (s: Slot) => (s.kind === 'crossed' ? 'Roll again' : join(coffeeOf(s), (c) => c.name));
 </script>
 

@@ -215,17 +215,17 @@
   let replaying: PickResult | null = null; // the shared result while its die or wheel is still moving
   let viewCoffee = $state<PickCoffee | null>(null); // a shared custom coffee that is not on this visitor's list: built from its name
   const result = $derived(viewing ?? today.result);
-  const resultCoffee = $derived(result ? (byId.get(result.coffeeId) ?? (viewing ? viewCoffee : null) ?? undefined) : undefined);
-  const inList = $derived(!!result && byId.has(result.coffeeId)); // a shared name off the visitor's list has no place in it, no numbers of its own and no out count
+  const resultCoffee = $derived(result ? (byId.get(result.id) ?? (viewing ? viewCoffee : null) ?? undefined) : undefined);
+  const inList = $derived(!!result && byId.has(result.id)); // a shared name off the visitor's list has no place in it, no numbers of its own and no out count
   // custom mode: the card's sub line (where the result sits in the visitor's list)
-  const listPlace = $derived(custom ? (inList ? `Your list · #${coffees.findIndex((c) => c.id === result?.coffeeId) + 1} of ${coffees.length}` : 'Coffee shared by another user') : undefined);
+  const listPlace = $derived(custom ? (inList ? `Your list · #${coffees.findIndex((c) => c.id === result?.id) + 1} of ${coffees.length}` : 'Coffee shared by another user') : undefined);
   // The link that replays the result: the coffee (a site one by id, a custom one by name), as a crit when it was one, and a d20's face.
   const sharePath = $derived(result && resultCoffee ? pathFor(game, linkFor(game, result, custom, resultCoffee.name)) : undefined);
   const leaveRoll = () => { viewing = null; viewCoffee = null; if (link) onleaveroll(); };
   // custom mode: the card's detail, from today's game (a custom coffee has no coffee page data)
   const customStats = $derived.by(() => {
     if (!custom || !result || !inList) return [];
-    const nums = board.flatMap((s) => (s.kind === 'coffee' && s.coffeeId === result.coffeeId ? [s.n] : []));
+    const nums = board.flatMap((s) => (s.kind === 'item' && s.id === result.id ? [s.n] : []));
     return [
       ...(game === 'd20' ? [{ label: 'D20 numbers', text: nums.length ? nums.join(', ') : 'None' }] : []),
       { label: 'Out today', text: `${today.out.length} of ${coffees.length}` }
@@ -254,7 +254,7 @@
     const n = game === 'd20' ? result?.n : undefined;
     const s = n ? board[n - 1] : undefined;
     if (!n || !result || !s) return null;
-    return s.kind === 'coffee' ? (result.via === 'normal' && s.coffeeId === result.coffeeId ? n : null) : s.kind === result.via ? n : null;
+    return s.kind === 'item' ? (result.via === 'normal' && s.id === result.id ? n : null) : s.kind === result.via ? n : null;
   });
   const dismissOverlay = () => { shown = false; };
   // Escape closes the pop-up; Tab and Shift+Tab stay inside it while it is open (aria-modal).
@@ -296,7 +296,7 @@
     landing = true;
     clearTimeout(showTimer);
     showTimer = setTimeout(() => { landing = false; shown = true; }, reduced() ? 0 : 1500);
-    say(`Picked ${(byId.get(r.coffeeId) ?? viewCoffee)?.name ?? ''}`);
+    say(`Picked ${(byId.get(r.id) ?? viewCoffee)?.name ?? ''}`);
   }
   function again() {
     busy = false;
@@ -317,18 +317,18 @@
   function wheelResult(s: WheelSlice, angle: number) {
     if (replaying) return land(replaying); // view-only: the wheel's angle is not saved
     today.wheelAngle = angle;
-    if (s.kind === 'coffee') return land({ coffeeId: s.coffeeId!, via: 'normal' });
+    if (s.kind === 'item') return land({ id: s.id!, via: 'normal' });
     const c = any(s.kind === 'success' ? successC : failC);
-    if (c) land({ coffeeId: c.id, via: s.kind });
+    if (c) land({ id: c.id, via: s.kind });
     else busy = false;
   }
   function d20Result(n: number, pose: PickToday['d20Pose']) {
     if (replaying) return land(replaying); // view-only: the die's pose is not saved
     today.d20Pose = pose;
     const s = board[n - 1];
-    const c = s?.kind === 'coffee' ? byId.get(s.coffeeId) : s?.kind === 'success' ? any(successC) : s?.kind === 'fail' ? any(failC) : undefined;
+    const c = s?.kind === 'item' ? byId.get(s.id) : s?.kind === 'success' ? any(successC) : s?.kind === 'fail' ? any(failC) : undefined;
     if (!c || !s) return again();
-    land({ coffeeId: c.id, via: s.kind === 'coffee' ? 'normal' : (s.kind as 'success' | 'fail'), n });
+    land({ id: c.id, via: s.kind === 'item' ? 'normal' : (s.kind as 'success' | 'fail'), n });
   }
   function startD20() {
     if (!replaying) leaveRoll(); // the visitor's own roll (or typed number); the replay's throw keeps the shared result
@@ -349,7 +349,7 @@
       const { roll, c, name, crit } = link; // a custom list's ids are its own: it shares names, a site list ids
       const hit = resolveShared(game, custom ? { roll, name, crit } : { roll, c, crit }, { board, slices, byId, success: successC, fail: failC });
       if (!hit) return onleaveroll();
-      if (custom && name && !byId.has(hit.result.coffeeId)) viewCoffee = customCoffees([name])[0];
+      if (custom && name && !byId.has(hit.result.id)) viewCoffee = customCoffees([name])[0];
       replaying = hit.result;
       if (game === 'd20') replayN = roll; // the die throws even with nothing on this board (a custom link opened without the list)
       else if (hit.slice === null) land(hit.result); // not on this wheel: no spin, straight to the result

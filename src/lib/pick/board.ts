@@ -1,9 +1,9 @@
 import { seededRandom, shuffled } from './random';
-import type { PickCoffee, PickRules, Slot } from './types';
+import type { GameRules, PickItem, Slot } from './types';
 
 const range = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 
-/** Coffee index for the i-th assigned slot under `snake` (0..k-1, k-2..1, repeat). */
+/** Item index for the i-th assigned slot under `snake` (0..k-1, k-2..1, repeat). */
 function snakeIndex(i: number, k: number): number {
   if (k === 1) return 0;
   const p = i % (2 * k - 2);
@@ -11,7 +11,7 @@ function snakeIndex(i: number, k: number): number {
 }
 
 /** The D20 board: always 20 slots numbered 1..20. */
-export function fillBoard(pool: PickCoffee[], rules: PickRules, hasSuccess: boolean, hasFail: boolean, seed: string): Slot[] {
+export function fillBoard(pool: PickItem[], rules: GameRules, hasSuccess: boolean, hasFail: boolean, seed: string): Slot[] {
   const rnd = seededRandom(seed);
   const slots = new Map<number, Slot>();
   if (hasSuccess) slots.set(20, { n: 20, kind: 'success' });
@@ -36,14 +36,14 @@ export function fillBoard(pool: PickCoffee[], rules: PickRules, hasSuccess: bool
     let ids = order.map((_, i) => pool[rules.fill === 'snake' ? snakeIndex(i, k) : i % k].id);
     if (rules.fill === 'shuffle') ids = shuffled(ids, rnd);
     order.forEach((n, i) => {
-      slots.set(n, rules.fill === 'cross' && i >= k ? { n, kind: 'crossed' } : { n, kind: 'coffee', coffeeId: ids[i] });
+      slots.set(n, rules.fill === 'cross' && i >= k ? { n, kind: 'crossed' } : { n, kind: 'item', id: ids[i] });
     });
   }
   return all.map((n) => slots.get(n) ?? { n, kind: 'crossed' });
 }
 
-/** A stored board stays valid while the same coffees are in play and the crit/crossed slots sit where a fresh deal puts them. */
+/** A stored board stays valid while the same items are in play and the crit/crossed slots sit where a fresh deal puts them. */
 export function boardMatches(stored: Slot[], fresh: Slot[]): boolean {
-  const key = (b: Slot[]) => JSON.stringify([b.map((s) => (s.kind === 'coffee' ? 'c' : s.kind)), [...new Set(b.flatMap((s) => (s.kind === 'coffee' ? [s.coffeeId] : [])))].sort((x, y) => x - y)]);
+  const key = (b: Slot[]) => JSON.stringify([b.map((s) => (s.kind === 'item' ? 'c' : s.kind)), [...new Set(b.flatMap((s) => (s.kind === 'item' ? [s.id] : [])))].sort((x, y) => x - y)]);
   return key(stored) === key(fresh);
 }
