@@ -89,6 +89,19 @@ describe('dripper-aware filter default', () => {
   });
 });
 
+describe('a brewer picked in Pick for me', () => {
+  it('is accepted when only a bean with no linked coffee used it, archived or not; an unknown one falls back', async () => {
+    db.exec(`INSERT INTO beanconqueror_beans (id, name, imported_at) VALUES ('loose', 'Loose', 'x');
+      INSERT INTO beanconqueror_methods (id, name, bc_archived, imported_at) VALUES ('m9', 'Siphon', 1, 'x');
+      INSERT INTO beanconqueror_brews (bc_created_at, bean_id, preparation_id, imported_at) VALUES ('2026-01-01T08:00:00.000Z', 'loose', 'm9', 'x')`);
+    const d = await run(brewed.slug, '?dripper=siphon');
+    expect(d.gear.dripper).toBe('Siphon');
+    expect([...d.options.drippers, ...d.options.otherDrippers]).not.toContain('Siphon');
+    expect((await run(brewed.slug, '?dripper=nope')).gear.dripper).toBe('V60');
+    db.exec(`DELETE FROM beanconqueror_brews WHERE preparation_id = 'm9'; DELETE FROM beanconqueror_methods WHERE id = 'm9'; DELETE FROM beanconqueror_beans WHERE id = 'loose'`);
+  });
+});
+
 describe('E9/E6 filters follow the dripper', () => {
   it('lists the dripper\'s filters, the rest as other; a bogus filter falls back', async () => {
     db.exec(`INSERT INTO beanconqueror_methods (id, name, imported_at) VALUES ('m3', 'Graycano - Sibarist Fast', 'x')`);

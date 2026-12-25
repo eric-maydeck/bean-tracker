@@ -66,6 +66,14 @@ describe('POST /api/copy', () => {
     expect((await post({ ...body, replace: true })).status).toBe(200);
   });
 
+  it('saves brewer rules when pick=brewer and links to the brewer side', async () => {
+    const coffee = JSON.stringify(pickKv());
+    const ok = await post({ kind: 'pick', pick: 'brewer', rules: { ...DEFAULT_RULES }, name: 'Lever' });
+    expect((await ok.json()).href).toBe('/users/cp-viewer/pick?pick=brewer&select=Lever');
+    expect(withAccount(V.id, () => getUserKv(getDb(), 'admin', 'pick.brewer.profiles'))).toHaveProperty('Lever');
+    expect(JSON.stringify(pickKv())).toBe(coffee);
+  });
+
   it('400s an unknown kind and bad pick bodies, 413s an oversize body, saving nothing', async () => {
     const before = JSON.stringify(pickKv());
     expect((await post({ kind: 'nope' })).status).toBe(400);
