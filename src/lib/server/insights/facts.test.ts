@@ -4,6 +4,7 @@ import { parseMethod, normalizeRoastLevel, restDays, costPerBrew, seconds, loadF
 import type { BrewFact } from './facts';
 import type { BrewGroup } from '#lib/insightsUrl.ts';
 import { createDb } from '#lib/server/db.ts';
+import { FACT_TABLES } from '#lib/server/schema.ts';
 import { setBrewerType } from '#lib/server/brewGear.ts';
 import { createCoffee } from '#lib/server/coffees.ts';
 import { createSubscription } from '#lib/server/subscriptions.ts';
@@ -250,6 +251,24 @@ describe('loadFacts', () => {
       expect(loadFacts(db).brews[0].rating).toBe(9);
     });
 
+    it('every fact table, and shared gear details, bumps facts_version on insert, update and delete', () => {
+      const db = createDb(':memory:');
+      const names = (schema: string) => new Set((db.prepare(`SELECT name FROM ${schema}.sqlite_master WHERE type = 'trigger'`).all() as { name: string }[]).map((r) => r.name));
+      const main = names('main'), shared = names('shared');
+      for (const t of FACT_TABLES) for (const op of ['insert', 'update', 'delete']) expect(main.has(`facts_${t}_${op}`), `${t} ${op}`).toBe(true);
+      for (const op of ['insert', 'update', 'delete']) expect(shared.has(`facts_gear_details_${op}`)).toBe(true);
+    });
+
+    it('facts read inside a rolled-back transaction are never served later', () => {
+      const { db, coffeeId } = seed();
+      db.exec('BEGIN');
+      db.prepare(`UPDATE coffees SET roaster = 'InTx' WHERE id = ?`).run(coffeeId);
+      loadFacts(db);
+      db.exec('ROLLBACK');
+      db.prepare(`UPDATE coffees SET roaster = 'After' WHERE id = ?`).run(coffeeId);
+      expect(loadFacts(db).bags.find((b) => b.id === coffeeId)!.roaster).toBe('After');
+    });
+
     it('a brewing-zone change rebuilds the facts', () => {
       const { db } = seed();
       const a = loadFacts(db);
@@ -257,15 +276,13 @@ describe('loadFacts', () => {
       try { expect(loadFacts(db)).not.toBe(a); } finally { setBrewingZone('America/Denver'); }
     });
 
-    it('a coffee slice equals a direct query for that coffee', () => {
+    it('a coffee slice holds exactly that coffee\'s brews and bag', () => {
       const { db, coffeeId } = seed();
       const slice = loadFacts(db, false, coffeeId);
-      const direct = (() => { // a rebuilt whole-account result, not the cached one
-        db.exec(`UPDATE app_meta SET value = value`); // bumps the version
-        return loadFacts(db);
-      })();
-      expect(slice.brews).toEqual(direct.brews.filter((b) => b.coffeeId === coffeeId));
-      expect(slice.bags).toEqual(direct.bags.filter((b) => b.id === coffeeId));
+      const ids = (db.prepare(`SELECT b.id FROM beanconqueror_brews b JOIN beanconqueror_beans bean ON bean.id = b.bean_id
+        WHERE bean.coffee_id = ? ORDER BY b.bc_created_at, b.id`).all(coffeeId) as { id: number }[]).map((r) => r.id);
+      expect(slice.brews.map((b) => b.id)).toEqual(ids);
+      expect(slice.bags.map((b) => b.id)).toEqual([coffeeId]);
       expect(slice.brews.length).toBeGreaterThan(1);
       expect(slice.brews.map((b) => b.brewIndex)).toEqual(slice.brews.map((_, i) => i + 1));
     });

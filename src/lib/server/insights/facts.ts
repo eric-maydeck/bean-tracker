@@ -49,6 +49,7 @@ const deepFreeze = <T>(v: T): T => {
   return v;
 };
 export function cached<T>(db: DatabaseSync, name: string, build: () => T): T {
+  if (db.isTransaction) return build(); // a rolled-back write also rolls back facts_version, so a value cached inside could be served later
   let n: number;
   try {
     n = (db.prepare(`SELECT (SELECT n FROM main.facts_version) + (SELECT n FROM shared.facts_version) AS n`).get() as { n: number }).n;
