@@ -3,7 +3,7 @@ import { processGroup, type ProcessGroup } from '#lib/processGroups.ts';
 import { generalHardness, carbonateHardness, isZeroWater } from '#lib/water.ts';
 import { BREWER_LABEL, brewGroup, isMachine, isSoupBrewer, brewerKindLabel, brewerListLabel, type BrewerNoun, type BrewerType, type BrewGroup } from '#lib/insightsUrl.ts';
 import { bcLocalTime, daysBetween } from './time';
-import { localDate as toLocalDate } from '#lib/localDate.ts';
+import { localDate as toLocalDate, brewingZone } from '#lib/localDate.ts';
 import type { GearValues, ToolKind } from '#lib/gear.ts';
 import { gearOfRow, loadBrewTypeOverrides, loadToolKinds, toolColumns } from '../brewGear';
 
@@ -37,8 +37,40 @@ export function brewerWords(brews: readonly BrewerFact[], shown: readonly Brewer
   };
 }
 
-// One row per brewer (method) with a brew, typed as loadFacts does (gearOfRow, brewerType, overrides): a handful of rows out, but the ticked-tools half runs per ticked brew (espresso shots usually tick a basket), so O(ticked brews) per call; upgrade path #208.
-export function accountBrewerFacts(db: DatabaseSync): { dripper: string | null; brewerType: BrewerType }[] {
+// In-memory facts per connection (#208). Cached values are shared across requests: never mutate them (frozen under vitest).
+// Invalidated by the facts_version triggers (schema.ts: any write to a fact table, in this or the shared db) and a brewing-zone change.
+// per-account: keyed by the account's connection
+const caches = new WeakMap<DatabaseSync, { version: string; entries: Map<string, unknown> }>();
+const deepFreeze = <T>(v: T): T => {
+  if (v && typeof v === 'object' && !Object.isFrozen(v)) {
+    if (v instanceof Map) v.forEach(deepFreeze); // a Map can't be frozen, its values can
+    else { Object.freeze(v); Object.values(v).forEach(deepFreeze); }
+  }
+  return v;
+};
+export function cached<T>(db: DatabaseSync, name: string, build: () => T): T {
+  if (db.isTransaction) return build(); // a rolled-back write also rolls back facts_version, so a value cached inside could be served later
+  let n: number;
+  try {
+    n = (db.prepare(`SELECT (SELECT n FROM main.facts_version) + (SELECT n FROM shared.facts_version) AS n`).get() as { n: number }).n;
+  } catch (e) { // a bare test database without the shared schema attached; anything else is a real failure
+    if (!String(e).includes('no such table')) throw e;
+    n = (db.prepare(`SELECT n FROM facts_version`).get() as { n: number }).n;
+  }
+  const version = `${n}|${brewingZone()}`;
+  let c = caches.get(db);
+  if (!c || c.version !== version) caches.set(db, c = { version, entries: new Map() });
+  if (!c.entries.has(name)) {
+    const v = build();
+    c.entries.set(name, process.env.VITEST ? deepFreeze(v) : v);
+  }
+  return c.entries.get(name) as T;
+}
+
+// One row per brewer (method) with a brew, typed as loadFacts does (gearOfRow, brewerType, overrides). Cached (see `cached`).
+export const accountBrewerFacts = (db: DatabaseSync): { dripper: string | null; brewerType: BrewerType }[] =>
+  cached(db, 'brewers', () => loadBrewerFacts(db));
+function loadBrewerFacts(db: DatabaseSync): { dripper: string | null; brewerType: BrewerType }[] {
   // A brew's ticked tools can change its dripper, so brews that tick tools count by (method, ticked set); the rest by method.
   const cols = `m.name AS method, m.preparation_tools AS tools, ${toolColumns()}, m.preparation_style AS style`;
   const join = 'FROM beanconqueror_brews b JOIN beanconqueror_methods m ON m.id = b.preparation_id';
@@ -215,12 +247,16 @@ interface BagRow {
   rest_days_low: number | null; rest_days_high: number | null; opened_date: string | null; subscription_id: number | null;
 }
 
-// Every brew joined to its bean's coffee, method and water, plus every bag,
-// loaded per request. Fine at today's size. If insights ever feel slow, cache this.
+// Every brew joined to its bean's coffee, method and water, plus every bag, cached per connection (see `cached`).
 // noCost ("Hide costs in stats"): no bag price and no cost per brew, so no tab can compute or show a money figure.
 // `coffeeId`: only that coffee's brews and its bag (the coffee page's best brew); unset = the whole account.
 export function loadFacts(db: DatabaseSync, noCost = false, coffeeId?: number): { brews: BrewFact[]; bags: BagFact[] } {
-  const only = coffeeId === undefined ? [] : [coffeeId];
+  const all = cached(db, `facts:${noCost ? 1 : 0}`, () => buildFacts(db, noCost));
+  if (coffeeId === undefined) return all;
+  // brewIndex and first/last brew are per coffee, so the slice equals a direct query for that coffee.
+  return { brews: all.brews.filter((b) => b.coffeeId === coffeeId), bags: all.bags.filter((b) => b.id === coffeeId) };
+}
+function buildFacts(db: DatabaseSync, noCost: boolean): { brews: BrewFact[]; bags: BagFact[] } {
   const rows = db
     .prepare(
       `SELECT b.id, b.bc_created_at, b.ground_coffee_g AS dose, b.rating, b.brew_time, b.bloom_time, b.brew_temperature,
@@ -241,10 +277,9 @@ export function loadFacts(db: DatabaseSync, noCost = false, coffeeId?: number): 
        LEFT JOIN beanconqueror_grinders g ON g.id = b.mill_id
        LEFT JOIN gear_details gd ON gd.kind = 'grinder' AND gd.name = g.name
        LEFT JOIN beanconqueror_waters w ON w.id = b.water_id
-       ${only.length ? 'WHERE c.id = ?' : ''}
        ORDER BY b.bc_created_at, b.id`
     )
-    .all(...only) as unknown as BrewRow[];
+    .all() as unknown as BrewRow[];
 
   const kinds = loadToolKinds(db);
   const overrides = loadBrewTypeOverrides(db);
@@ -323,8 +358,8 @@ export function loadFacts(db: DatabaseSync, noCost = false, coffeeId?: number): 
 
   const bagRows = db
     .prepare(`SELECT id, status, roaster, coffee_name, slug, origin, producer, variety, region, processing, roast_level, decaf, roast_date, cost, amount_g, frozen_start_date, frozen_end_date,
-            rest_days_low, rest_days_high, opened_date, subscription_id, (SELECT MAX(rating) FROM beanconqueror_beans WHERE coffee_id = coffees.id AND rating > 0) AS bag_rating FROM coffees${only.length ? ' WHERE id = ?' : ''}`)
-    .all(...only) as unknown as BagRow[];
+            rest_days_low, rest_days_high, opened_date, subscription_id, (SELECT MAX(rating) FROM beanconqueror_beans WHERE coffee_id = coffees.id AND rating > 0) AS bag_rating FROM coffees`)
+    .all() as unknown as BagRow[];
   const bags = bagRows.map((r): BagFact => ({
     id: r.id,
     status: r.status,

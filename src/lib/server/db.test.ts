@@ -36,6 +36,7 @@ describe('createDb', () => {
       'brewer_types',
       'coffees',
       'dismissed_structures',
+      'facts_version',
       'gear_details',
       'image_copies',
       'locked_drippers',
@@ -78,7 +79,7 @@ describe('fresh database', () => {
     const db = createDb(':memory:');
     const tables = (db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`).all() as { name: string }[]).map((r) => r.name);
     const filled = tables.filter((t) => (db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get() as { n: number }).n > 0).sort();
-    expect(filled).toEqual(['app_meta']);
+    expect(filled).toEqual(['app_meta', 'facts_version']);
     const keys = (db.prepare(`SELECT key FROM app_meta ORDER BY key`).all() as { key: string }[]).map((r) => r.key);
     expect(keys).toEqual(['fresh_db']); // the zone is stored when an account first opens, the deploy stamp lives in shared.db
   });

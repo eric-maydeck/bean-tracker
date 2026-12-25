@@ -7,7 +7,7 @@ import type { PourReading } from '#lib/pours.ts';
 import type { Match, Recipe } from '#lib/recipes.ts';
 import { pooled, type Sample } from '#lib/sample.ts';
 import { getNoteWords, listRecipes } from '#lib/server/recipes.ts';
-import { WAIT_BUCKETS, waitBucket, type BrewFact } from './facts';
+import { WAIT_BUCKETS, cached, waitBucket, type BrewFact } from './facts';
 import { SLICE_OF, breakdown, labFn, pairedDeltas, type BandFn, type BandStat, type Breakdown } from './lab';
 import type { Band } from './labBands';
 import { groupBy } from './records';
@@ -29,28 +29,35 @@ const WORD_RES = FLAVOR_WORDS.map((w) => ({ label: w.label, res: w.terms.map((t)
 const wordsIn = (note: string | null): string[] =>
   note ? WORD_RES.filter((w) => w.res.some((re) => re.test(note))).map((w) => w.label) : [];
 
-export function loadPourFacts(db: DatabaseSync, brews: readonly BrewFact[]): { facts: Map<number, PourFact>; recipes: Recipe[] } {
-  const recipes = listRecipes(db), words = getNoteWords(db);
-  const byId = new Map(recipes.map((r) => [r.id, r]));
-  const dripper = new Map(brews.map((b) => [b.id, b.dripper]));
-  const blind = new Set(recipes.filter((r) => r.def.anySpeed).flatMap((r) => r.def.drippers));
-  const rows = db.prepare(
+type PourRow = { id: number; notes: string | null; reading: PourReading | null; recipeId: number | null; how: Match['how'] | null };
+// The stored half (recipes, note words, the readings and matches, parsed once) is cached like loadFacts; the agitation call per brew
+// depends on the dripper of the brews passed (a subset: stats passes the pour-type ones), so it runs per call over just those rows.
+const loadPourRows = (db: DatabaseSync) => cached(db, 'pours', () => ({
+  recipes: listRecipes(db), words: getNoteWords(db),
+  rows: (db.prepare(
     `SELECT b.id, b.notes, r.reading, r.pour_count, m.recipe_id, m.how
      FROM beanconqueror_brews b LEFT JOIN brew_pour_readings r ON r.bc_uuid = b.bc_uuid
      LEFT JOIN brew_recipe_matches m ON m.brew_id = b.id WHERE r.pour_count > 0 OR m.brew_id IS NOT NULL`
-  ).all() as { id: number; notes: string | null; reading: string | null; pour_count: number | null; recipe_id: number | null; how: Match['how'] | null }[];
+  ).all() as { id: number; notes: string | null; reading: string | null; pour_count: number | null; recipe_id: number | null; how: Match['how'] | null }[])
+    .map((r): PourRow => ({ id: r.id, notes: r.notes, reading: r.reading && r.pour_count ? (JSON.parse(r.reading) as PourReading) : null, recipeId: r.recipe_id, how: r.how }))
+}));
+
+export function loadPourFacts(db: DatabaseSync, brews: readonly BrewFact[]): { facts: Map<number, PourFact>; recipes: Recipe[] } {
+  const { recipes, words, rows } = loadPourRows(db);
+  const byId = new Map(recipes.map((r) => [r.id, r]));
+  const dripper = new Map(brews.map((b) => [b.id, b.dripper]));
+  const blind = new Set(recipes.filter((r) => r.def.anySpeed).flatMap((r) => r.def.drippers));
   const facts = new Map<number, PourFact>();
   for (const r of rows) {
     if (!dripper.has(r.id)) continue;
-    const recipe = r.recipe_id === null ? null : (byId.get(r.recipe_id) ?? null);
-    const reading = r.reading && r.pour_count ? (JSON.parse(r.reading) as PourReading) : null;
+    const recipe = r.recipeId === null ? null : (byId.get(r.recipeId) ?? null);
     const d = dripper.get(r.id);
     const a = brewAgitation(
-      { reading, how: r.how, recipe: recipe?.def ?? null, notes: r.notes, speedBlind: !!recipe?.def.anySpeed || (!!d && blind.has(d)) },
+      { reading: r.reading, how: r.how, recipe: recipe?.def ?? null, notes: r.notes, speedBlind: !!recipe?.def.anySpeed || (!!d && blind.has(d)) },
       words
     );
     facts.set(r.id, {
-      brewId: r.id, recipeId: recipe?.id ?? null, how: recipe ? r.how : null, reading, agitation: a.agitation, agitationSet: a.set, words: wordsIn(r.notes),
+      brewId: r.id, recipeId: recipe?.id ?? null, how: recipe ? r.how : null, reading: r.reading, agitation: a.agitation, agitationSet: a.set, words: wordsIn(r.notes),
       sequence: a.agitation === 'mixed' && a.pours.length && !a.pours.includes(null) ? sequenceLabel(a.pours as Agitation[]) : null
     });
   }

@@ -4,6 +4,9 @@ import { parseMethod, normalizeRoastLevel, restDays, costPerBrew, seconds, loadF
 import type { BrewFact } from './facts';
 import type { BrewGroup } from '#lib/insightsUrl.ts';
 import { createDb } from '#lib/server/db.ts';
+import { FACT_TABLES } from '#lib/server/schema.ts';
+import { loadPourFacts } from './pours';
+import { constants } from 'node:sqlite';
 import { setBrewerType } from '#lib/server/brewGear.ts';
 import { createCoffee } from '#lib/server/coffees.ts';
 import { createSubscription } from '#lib/server/subscriptions.ts';
@@ -223,6 +226,81 @@ describe('loadFacts', () => {
     const brews = loadFacts(db).brews;
     expect(brews.at(-1)!.bqBean).toEqual({ name: 'Gichathaini', roaster: 'Sey' });
     expect(brews.slice(0, -1).map((b) => b.bqBean)).toEqual([null, null, null]);
+  });
+
+  describe('cache (#208)', () => {
+    const version = (db: ReturnType<typeof createDb>) => db.prepare(`SELECT (SELECT n FROM main.facts_version) + (SELECT n FROM shared.facts_version) AS n`).get();
+
+    it('serves the same object until a fact table is written; costs stay separate', () => {
+      const { db } = seed();
+      const a = loadFacts(db);
+      expect(loadFacts(db)).toBe(a);
+      expect(loadFacts(db, true)).not.toBe(a);
+      expect(loadFacts(db, true).brews[0].costPerBrew).toBeNull();
+      const writes = [
+        `UPDATE beanconqueror_brews SET rating = 9`,
+        `UPDATE coffees SET roaster = 'Changed'`,
+        `INSERT INTO main.gear_details (kind, name, created_at, updated_at) VALUES ('grinder', 'G', 'x', 'x')`,
+        `INSERT INTO shared.gear_details (kind, name, created_at, updated_at) VALUES ('grinder', 'S', 'x', 'x')`,
+        `INSERT INTO brew_pour_readings (bc_uuid, detector_version, flow_uploaded_at, pattern, pour_count, bloom_count, swirl_count, low_confidence, immersion, reading, read_at) VALUES ('u1', 3, 'x', 'p', 1, 0, 0, 0, 0, '{}', 'x')`
+      ];
+      for (const sql of writes) {
+        const before = loadFacts(db), v = version(db);
+        db.exec(sql);
+        expect(version(db), sql).not.toEqual(v);
+        expect(loadFacts(db), sql).not.toBe(before);
+      }
+      expect(loadFacts(db).brews[0].rating).toBe(9);
+    });
+
+    it('every fact table, and shared gear details, bumps facts_version on insert, update and delete', () => {
+      const db = createDb(':memory:');
+      const names = (schema: string) => new Set((db.prepare(`SELECT name FROM ${schema}.sqlite_master WHERE type = 'trigger'`).all() as { name: string }[]).map((r) => r.name));
+      const main = names('main'), shared = names('shared');
+      for (const t of FACT_TABLES) for (const op of ['insert', 'update', 'delete']) expect(main.has(`facts_${t}_${op}`), `${t} ${op}`).toBe(true);
+      for (const op of ['insert', 'update', 'delete']) expect(shared.has(`facts_gear_details_${op}`)).toBe(true);
+    });
+
+    it('every table the loaders read is a fact table (missing from FACT_TABLES = stale stats)', () => {
+      const { db } = seed();
+      const read = new Set<string>();
+      db.setAuthorizer((action, table, _col, schema) => {
+        if (action === constants.SQLITE_READ && table && schema !== 'temp') read.add(`${schema}.${table}`);
+        return constants.SQLITE_OK;
+      });
+      try { loadPourFacts(db, loadFacts(db).brews); accountBrewerFacts(db); } finally { db.setAuthorizer(null); }
+      const expected = new Set([...FACT_TABLES.map((t) => `main.${t}`), 'shared.gear_details', 'main.facts_version', 'shared.facts_version']);
+      expect([...read].filter((t) => !expected.has(t))).toEqual([]);
+      expect(read.has('main.beanconqueror_brews')).toBe(true);
+    });
+
+    it('facts read inside a rolled-back transaction are never served later', () => {
+      const { db, coffeeId } = seed();
+      db.exec('BEGIN');
+      db.prepare(`UPDATE coffees SET roaster = 'InTx' WHERE id = ?`).run(coffeeId);
+      loadFacts(db);
+      db.exec('ROLLBACK');
+      db.prepare(`UPDATE coffees SET roaster = 'After' WHERE id = ?`).run(coffeeId);
+      expect(loadFacts(db).bags.find((b) => b.id === coffeeId)!.roaster).toBe('After');
+    });
+
+    it('a brewing-zone change rebuilds the facts', () => {
+      const { db } = seed();
+      const a = loadFacts(db);
+      setBrewingZone('Asia/Tokyo');
+      try { expect(loadFacts(db)).not.toBe(a); } finally { setBrewingZone('America/Denver'); }
+    });
+
+    it('a coffee slice holds exactly that coffee\'s brews and bag', () => {
+      const { db, coffeeId } = seed();
+      const slice = loadFacts(db, false, coffeeId);
+      const ids = (db.prepare(`SELECT b.id FROM beanconqueror_brews b JOIN beanconqueror_beans bean ON bean.id = b.bean_id
+        WHERE bean.coffee_id = ? ORDER BY b.bc_created_at, b.id`).all(coffeeId) as { id: number }[]).map((r) => r.id);
+      expect(slice.brews.map((b) => b.id)).toEqual(ids);
+      expect(slice.bags.map((b) => b.id)).toEqual([coffeeId]);
+      expect(slice.brews.length).toBeGreaterThan(1);
+      expect(slice.brews.map((b) => b.brewIndex)).toEqual(slice.brews.map((_, i) => i + 1));
+    });
   });
 
   it('accountBrewerFacts: one row per brewer with a brew, override included', () => {

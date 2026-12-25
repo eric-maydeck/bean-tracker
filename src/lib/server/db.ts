@@ -3,7 +3,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { schema, sharedTablesSchema } from './schema.ts';
+import { schema, sharedTablesSchema, sharedFactsSchema, factsTriggers } from './schema.ts';
 import { dataDir, getSharedDb, getSetting, setSetting } from './sharedDb.ts';
 import { canonicalZone } from '../displayZone.ts';
 import { STORE_ZONE, setBrewingZone as setProcessZone, setZoneResolver, DATE_FORMATS, DEFAULT_DATE_FORMAT, type DateFormat } from '../localDate.ts';
@@ -136,6 +136,7 @@ export function applySchema(db: DatabaseSync): void {
         created_at TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (kind, name));
       INSERT INTO main.gear_details SELECT kind, name, fields, image_url, created_at, updated_at FROM gear_details_old;
       DROP TABLE gear_details_old; COMMIT;`);
+    db.exec(factsTriggers(['gear_details'], 'main.')); // the rebuild dropped its facts triggers
   }
   dropColumnIfExists(db, 'subscriptions', 'purchased');
   // Bean Conqueror's default rating is 0, which it shows as "no rating";
@@ -310,7 +311,8 @@ export function createDb(path: string, sharedPath?: string): DatabaseSync {
   if (path === ':memory:') {
     db.exec(`ATTACH ':memory:' AS shared`);
     db.exec(`PRAGMA shared.foreign_keys = ON`);
-    const tmp = sharedTablesSchema.replace(/CREATE TABLE IF NOT EXISTS (\w+)/g, 'CREATE TABLE IF NOT EXISTS shared.$1')
+    const tmp = (sharedTablesSchema + sharedFactsSchema).replace(/CREATE TABLE IF NOT EXISTS (\w+)/g, 'CREATE TABLE IF NOT EXISTS shared.$1')
+      .replace(/CREATE TRIGGER IF NOT EXISTS (\w+)/g, 'CREATE TRIGGER IF NOT EXISTS shared.$1')
       .replace(/INSERT OR IGNORE INTO (\w+)/g, 'INSERT OR IGNORE INTO shared.$1')
       .replace(/CREATE INDEX IF NOT EXISTS (\w+) ON/g, 'CREATE INDEX IF NOT EXISTS shared.$1 ON');
     db.exec(tmp);
