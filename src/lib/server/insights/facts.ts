@@ -255,7 +255,6 @@ export function loadFacts(db: DatabaseSync, noCost = false, coffeeId?: number): 
   return { brews: all.brews.filter((b) => b.coffeeId === coffeeId), bags: all.bags.filter((b) => b.id === coffeeId) };
 }
 function buildFacts(db: DatabaseSync, noCost: boolean): { brews: BrewFact[]; bags: BagFact[] } {
-  const only: number[] = [];
   const rows = db
     .prepare(
       `SELECT b.id, b.bc_created_at, b.ground_coffee_g AS dose, b.rating, b.brew_time, b.bloom_time, b.brew_temperature,
@@ -276,10 +275,9 @@ function buildFacts(db: DatabaseSync, noCost: boolean): { brews: BrewFact[]; bag
        LEFT JOIN beanconqueror_grinders g ON g.id = b.mill_id
        LEFT JOIN gear_details gd ON gd.kind = 'grinder' AND gd.name = g.name
        LEFT JOIN beanconqueror_waters w ON w.id = b.water_id
-       ${only.length ? 'WHERE c.id = ?' : ''}
        ORDER BY b.bc_created_at, b.id`
     )
-    .all(...only) as unknown as BrewRow[];
+    .all() as unknown as BrewRow[];
 
   const kinds = loadToolKinds(db);
   const overrides = loadBrewTypeOverrides(db);
@@ -358,8 +356,8 @@ function buildFacts(db: DatabaseSync, noCost: boolean): { brews: BrewFact[]; bag
 
   const bagRows = db
     .prepare(`SELECT id, status, roaster, coffee_name, slug, origin, producer, variety, region, processing, roast_level, decaf, roast_date, cost, amount_g, frozen_start_date, frozen_end_date,
-            rest_days_low, rest_days_high, opened_date, subscription_id, (SELECT MAX(rating) FROM beanconqueror_beans WHERE coffee_id = coffees.id AND rating > 0) AS bag_rating FROM coffees${only.length ? ' WHERE id = ?' : ''}`)
-    .all(...only) as unknown as BagRow[];
+            rest_days_low, rest_days_high, opened_date, subscription_id, (SELECT MAX(rating) FROM beanconqueror_beans WHERE coffee_id = coffees.id AND rating > 0) AS bag_rating FROM coffees`)
+    .all() as unknown as BagRow[];
   const bags = bagRows.map((r): BagFact => ({
     id: r.id,
     status: r.status,
