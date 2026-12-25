@@ -51,23 +51,19 @@ export function linkDerivedBeans(db: DatabaseSync, newBeanIds: readonly string[]
 // (Not shared with the backfill's SQL: that one counts every bean, this one
 // only the new, unlinked ones.)
 export function autoLinkBeanConquerorBeans(db: DatabaseSync, newBeanIds: readonly string[]): number {
-  const matchesOf = db.prepare(
+  // One query for every new bean: the id list is parsed once, not once per bean.
+  const matches = db.prepare(
     `SELECT ${bagKey('b')} AS bag, b.id AS bean_id, c.id FROM beanconqueror_beans b JOIN coffees c ON ${EXACT_MATCH}
-     WHERE b.id = ?1 AND b.coffee_id IS NULL AND b.dismissed_at IS NULL AND NOT ${COFFEE_HAS_BEAN}
+     WHERE b.id IN (SELECT value FROM json_each(?1)) AND b.coffee_id IS NULL AND b.dismissed_at IS NULL AND NOT ${COFFEE_HAS_BEAN}
        AND NOT EXISTS (SELECT 1 FROM beanconqueror_beans m
-         WHERE ${bagKey('m')} = ${bagKey('b')} AND (m.coffee_id IS NOT NULL OR m.id NOT IN (SELECT value FROM json_each(?2))))
+         WHERE ${bagKey('m')} = ${bagKey('b')} AND (m.coffee_id IS NOT NULL OR m.id NOT IN (SELECT value FROM json_each(?1))))
        AND NOT EXISTS (SELECT 1 FROM beanconqueror_beans x
          WHERE x.roaster = b.roaster AND x.name = b.name AND x.roast_date = b.roast_date
            AND x.coffee_id IS NULL AND x.dismissed_at IS NULL
-           AND x.id NOT IN (SELECT value FROM json_each(?2)))`
-  );
-  const newIds = JSON.stringify(newBeanIds);
+           AND x.id NOT IN (SELECT value FROM json_each(?1)))`
+  ).all(JSON.stringify(newBeanIds)) as { bag: string; bean_id: string; id: number }[];
   const byBag = new Map<string, Map<number, string>>(); // bag -> matching coffee id -> a portion that matched it
-  for (const id of newBeanIds) {
-    for (const r of matchesOf.all(id, newIds) as { bag: string; bean_id: string; id: number }[]) {
-      byBag.set(r.bag, (byBag.get(r.bag) ?? new Map()).set(r.id, r.bean_id));
-    }
-  }
+  for (const r of matches) byBag.set(r.bag, (byBag.get(r.bag) ?? new Map()).set(r.id, r.bean_id));
   const bagsPerCoffee = new Map<number, number>();
   for (const m of byBag.values()) for (const c of m.keys()) bagsPerCoffee.set(c, (bagsPerCoffee.get(c) ?? 0) + 1);
   const link = db.prepare(`UPDATE beanconqueror_beans SET coffee_id = ? WHERE id = ?`);
