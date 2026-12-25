@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
+import { BREWER_DEFAULTS, parseBrewerRules } from '#lib/pick/brewers.ts';
 import { DEFAULT_RULES } from '#lib/pick/rules.ts';
-import { decodeRulesLink, encodeRulesLink, MAX_RULES_CODE, pickHref, pickParams, parseDefaultRules, parseRulesCode, parseGame, parseProfile, parseSelect, parseCoffees, parseRoll, parseCoffeeParam, parseCrit, parseName } from './pickUrl';
+import { decodeRulesLink, encodeRulesLink, MAX_RULES_CODE, pickHref, pickParams, parseDefaultRules, parseRulesCode, parseGame, parseProfile, parseSelect, parseCoffees, parseRoll, parseCoffeeParam, parseCrit, parseName, parseKind, parseBrewers, parseBrewerKey, parseHeld } from './pickUrl';
 
 const p = (q: string) => new URLSearchParams(q);
 
@@ -133,5 +134,57 @@ describe('shared result params', () => {
     expect(pickParams({ game: 'wheel', c: 5 }).toString()).toBe('game=wheel&c=5');
     expect(pickParams({ game: 'wheel', coffees: 'custom', roll: 3 }).toString()).toBe('game=wheel&coffees=custom&roll=3');
     expect(pickParams({ crit: 'fail' }).toString()).toBe('');
+  });
+});
+
+describe('brewer side params', () => {
+  it('pick and brewers: any case, anything else ignored', () => {
+    expect(parseKind(p('pick=BREWER'))).toBe('brewer');
+    expect(parseKind(p('pick=coffee'))).toBe('coffee');
+    for (const q of ['pick=tea', 'pick=', '']) expect(parseKind(p(q))).toBeUndefined();
+    expect(parseBrewers(p('brewers=Custom'))).toBe('custom');
+    for (const q of ['brewers=site', '']) expect(parseBrewers(p(q))).toBeUndefined();
+  });
+  it('b is a dripper gear key, lowercased', () => {
+    expect(parseBrewerKey(p('b=dripper-origami-ceramic-01'))).toBe('dripper-origami-ceramic-01');
+    expect(parseBrewerKey(p('b=Dripper-V60'))).toBe('dripper-v60');
+    for (const q of ['b=grinder-x', 'b=%3Cscript%3E', 'b=', 'b=12', '']) expect(parseBrewerKey(p(q))).toBeUndefined();
+  });
+  it('held: with is the other kind, withname a custom entry, with wins', () => {
+    expect(parseHeld(p('with=12'), 'brewer')).toEqual({ ref: '12' });
+    expect(parseHeld(p('with=Dripper-X'), 'coffee')).toEqual({ ref: 'dripper-x' });
+    expect(parseHeld(p('with=dripper-x'), 'brewer')).toBeUndefined();
+    expect(parseHeld(p('with=12'), 'coffee')).toBeUndefined();
+    expect(parseHeld(p('withname=%20Blue+Bottle%20'), 'coffee')).toEqual({ name: 'Blue Bottle' });
+    expect(parseHeld(p(`withname=${'a'.repeat(200)}`), 'brewer')).toEqual({ name: 'a'.repeat(80) });
+    expect(parseHeld(p('with=12&withname=V60'), 'brewer')).toEqual({ ref: '12' });
+    expect(parseHeld(p('with=bad&withname=V60'), 'brewer')).toEqual({ name: 'V60' });
+    expect(parseHeld(p(''), 'coffee')).toBeUndefined();
+  });
+  it('pickParams writes pick=brewer, and pick=coffee only with a held pick', () => {
+    expect(pickParams({ kind: 'brewer' }).toString()).toBe('pick=brewer');
+    expect(pickParams({ kind: 'coffee', game: 'd20' }).toString()).toBe('game=d20');
+    expect(pickParams({ game: 'd20', with: 'dripper-x' }).toString()).toBe('pick=coffee&game=d20&with=dripper-x');
+    expect(pickParams({ kind: 'coffee', withname: 'V60' }).toString()).toBe('pick=coffee&withname=V60');
+    expect(pickParams({ kind: 'brewer', with: '12' }).toString()).toBe('pick=brewer&with=12');
+    expect(pickParams({ kind: 'brewer', game: 'd20', roll: 4, b: 'dripper-x', crit: 'fail' }).toString()).toBe('pick=brewer&game=d20&roll=4&b=dripper-x&crit=fail');
+    expect(pickParams({ kind: 'brewer', brewers: 'custom', name: 'V60', crit: 'success' }).toString()).toBe('pick=brewer&brewers=custom&name=V60&crit=success');
+  });
+});
+
+describe('brewer rules codes', () => {
+  it('round trip', () => {
+    const rules = { ...BREWER_DEFAULTS, mode: 'type' as const, typesOff: ['machines' as const], valuesOff: { shape: ['cone'] }, archived: true, repeats: false };
+    expect(decodeRulesLink(encodeRulesLink('Cones', rules, 'brewer')!, 'brewer')).toEqual({ name: 'Cones', rules });
+    expect(decodeRulesLink(encodeRulesLink('A', BREWER_DEFAULTS, 'brewer')!, 'brewer')).toEqual({ name: 'A', rules: BREWER_DEFAULTS });
+  });
+  it('a coffee code read as brewer rules is still valid brewer rules', () => {
+    const code = encodeRulesLink('A', { ...DEFAULT_RULES, sort: 'name', excluded: [3], categories: ['open'] })!;
+    const got = decodeRulesLink(code, 'brewer')!;
+    expect(got.rules).toEqual(parseBrewerRules(got.rules));
+  });
+  it('an existing coffee code decodes as before', () => {
+    const code = btoa('{"n":"A","r":{"sort":"bogus","includeDecaf":true,"categories":7}}').replace(/=+$/, '');
+    expect(decodeRulesLink(code)).toEqual({ name: 'A', rules: { ...DEFAULT_RULES, includeDecaf: true } });
   });
 });

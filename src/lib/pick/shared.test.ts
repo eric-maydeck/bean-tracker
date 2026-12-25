@@ -61,6 +61,16 @@ describe('resolveShared by number (custom list, or a coffee this site no longer 
   });
 });
 
+describe('resolveShared with a brewer key b', () => {
+  const brewers = new Map([[3, { id: 3, key: 'dripper-v60' } as unknown as PickCoffee]]);
+  const mine = ctx({ byId: brewers, slices: [{ kind: 'item', id: 3, a0: 0, a1: 1 }] });
+  it('a known brewer is pinned, on the wheel and on the d20 face', () => {
+    expect(resolveShared('wheel', { b: 'dripper-v60' }, mine, first)).toEqual({ result: { id: 3, via: 'normal' }, slice: 0 });
+    expect(resolveShared('d20', { b: 'dripper-v60', roll: 9, crit: 'success' }, mine, first)?.result).toEqual({ id: 3, via: 'success', n: 9 });
+  });
+  it('an unknown b with no roll cannot be replayed', () => expect(resolveShared('wheel', { b: 'dripper-nope' }, mine, first)).toBeNull());
+});
+
 describe('linkFor', () => {
   it('a site coffee pins c (and crit, and the d20 face)', () => {
     expect(linkFor('wheel', { id: 7, via: 'normal' }, false, 'x')).toEqual({ c: 7 });

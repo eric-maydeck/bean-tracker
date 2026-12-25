@@ -1,8 +1,8 @@
 import { customId } from './custom';
 import type { Game, PickItem, PickResult, Slot, WheelSlice } from './types';
 
-/** What a share link carries: `roll` (a d20 face, or the number of a wheel slice), `c` (a site coffee's id) or `name` (a custom list's coffee), `crit`. */
-export interface SharedLink { roll?: number; c?: number; name?: string; crit?: 'success' | 'fail' }
+/** What a share link carries: `roll` (a d20 face, or the number of a wheel slice), `c` (a site coffee's id), `b` (a site brewer's gear key) or `name` (a custom list's entry), `crit`. */
+export interface SharedLink { roll?: number; c?: number; b?: string; name?: string; crit?: 'success' | 'fail' }
 
 /**
  * A share link replayed here: the result to show and, on the wheel, the slice index to spin to (null: that coffee is not on this wheel, so no spin, straight to the result),
@@ -14,9 +14,10 @@ export interface SharedLink { roll?: number; c?: number; name?: string; crit?: '
 export function resolveShared(
   game: Game, link: SharedLink, ctx: { board: Slot[]; slices: WheelSlice[]; byId: Map<number, PickItem>; success: PickItem[]; fail: PickItem[] }, rand = Math.random
 ): { result: PickResult; slice: number | null } | null {
-  const { roll, c, name, crit } = link;
+  const { roll, c, b, name, crit } = link;
   const { board, slices, byId, success, fail } = ctx;
-  const known = c !== undefined && byId.has(c) ? c : name ? customId(name) : undefined;
+  const brewer = b ? [...byId.values()].find((x) => 'key' in x && x.key === b)?.id : undefined; // brewers are linked by gear key
+  const known = c !== undefined && byId.has(c) ? c : (brewer ?? (name ? customId(name) : undefined));
   if (known !== undefined && (game === 'wheel' || roll !== undefined)) {
     const mine = slices.findIndex((s) => (crit ? s.kind === crit : s.kind === 'item' && s.id === known));
     return { result: { id: known, via: crit ?? 'normal', ...(game === 'd20' ? { n: roll } : {}) }, slice: mine >= 0 ? mine : null };
