@@ -5,6 +5,8 @@ import type { BrewFact } from './facts';
 import type { BrewGroup } from '#lib/insightsUrl.ts';
 import { createDb } from '#lib/server/db.ts';
 import { FACT_TABLES } from '#lib/server/schema.ts';
+import { loadPourFacts } from './pours';
+import { constants } from 'node:sqlite';
 import { setBrewerType } from '#lib/server/brewGear.ts';
 import { createCoffee } from '#lib/server/coffees.ts';
 import { createSubscription } from '#lib/server/subscriptions.ts';
@@ -257,6 +259,19 @@ describe('loadFacts', () => {
       const main = names('main'), shared = names('shared');
       for (const t of FACT_TABLES) for (const op of ['insert', 'update', 'delete']) expect(main.has(`facts_${t}_${op}`), `${t} ${op}`).toBe(true);
       for (const op of ['insert', 'update', 'delete']) expect(shared.has(`facts_gear_details_${op}`)).toBe(true);
+    });
+
+    it('every table the loaders read is a fact table (missing from FACT_TABLES = stale stats)', () => {
+      const { db } = seed();
+      const read = new Set<string>();
+      db.setAuthorizer((action, table, _col, schema) => {
+        if (action === constants.SQLITE_READ && table && schema !== 'temp') read.add(`${schema}.${table}`);
+        return constants.SQLITE_OK;
+      });
+      try { loadPourFacts(db, loadFacts(db).brews); accountBrewerFacts(db); } finally { db.setAuthorizer(null); }
+      const expected = new Set([...FACT_TABLES.map((t) => `main.${t}`), 'shared.gear_details', 'main.facts_version', 'shared.facts_version']);
+      expect([...read].filter((t) => !expected.has(t))).toEqual([]);
+      expect(read.has('main.beanconqueror_brews')).toBe(true);
     });
 
     it('facts read inside a rolled-back transaction are never served later', () => {
