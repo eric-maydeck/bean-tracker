@@ -5,10 +5,10 @@ import { wallToInstant } from '#lib/localDate.ts';
 import type { GearDetail } from '#lib/server/gearDetails.ts';
 import { pooled, type Sample } from '#lib/sample.ts';
 import { gearSlugs } from '#lib/slugify.ts';
-import { brewerType, type BrewFact } from './facts';
+import { brewerType, cached, type BrewFact } from './facts';
 import { guessedTools, loadBrewTypeOverrides, loadToolKinds, methodGroup, readGear, splitTools } from '../brewGear';
 import { brewGroup, type BrewerType } from '#lib/insightsUrl.ts';
-import { countsForRating } from './ratings';
+import { countsForRating, onScale } from './ratings';
 import { daysBetween, inPeriod, type Period } from './time';
 import type { Ratings } from '#lib/insightsUrl.ts';
 import { statsLink } from '#lib/gearUrl.ts';
@@ -23,7 +23,9 @@ export type GearArchive = Record<GearKind, Set<string>> & { added?: Map<string, 
 // espressoTools: tool names listed or ticked on an espresso/soup method.
 
 // A grinder is archived when every row of that name is; a dripper/filter when every method parsing to it is.
-export function gearArchive(db: DatabaseSync): GearArchive {
+// Cached with the facts: shared between requests, never mutate it.
+export const gearArchive = (db: DatabaseSync): GearArchive => cached(db, 'gearArchive', () => loadGearArchive(db));
+function loadGearArchive(db: DatabaseSync): GearArchive {
   const all = new Map<string, boolean>(); // `${kind}\0${name}` -> every row archived so far
   const added = new Map<string, string>();
   const note = (kind: GearKind, name: string | null, archived: boolean, created: string | null) => {
@@ -101,7 +103,7 @@ export function trophyCase(brews: readonly BrewFact[], archive: GearArchive, tod
   const sized = (b: BrewFact): boolean => {
     const sb = scoredRating.get(b.id);
     const r = sb ? (sb.rating ?? sb.dialRating ?? null) : null;
-    return r !== null && r > 0 && countsForRating({ ...sb!, rating: r }, ratings);
+    return r !== null && r > 0 && onScale(sb!, ratings);
   };
   const groups = new Map<string, { kind: GearKind; name: string; all: BrewFact[]; xs: BrewFact[] }>();
   for (const b of brews)
