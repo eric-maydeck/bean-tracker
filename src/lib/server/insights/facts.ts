@@ -52,7 +52,8 @@ export function cached<T>(db: DatabaseSync, name: string, build: () => T): T {
   let n: number;
   try {
     n = (db.prepare(`SELECT (SELECT n FROM main.facts_version) + (SELECT n FROM shared.facts_version) AS n`).get() as { n: number }).n;
-  } catch { // a bare test database without the shared schema attached
+  } catch (e) { // a bare test database without the shared schema attached; anything else is a real failure
+    if (!String(e).includes('no such table')) throw e;
     n = (db.prepare(`SELECT n FROM facts_version`).get() as { n: number }).n;
   }
   const version = `${n}|${brewingZone()}`;

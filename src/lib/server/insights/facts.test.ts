@@ -260,8 +260,8 @@ describe('loadFacts', () => {
     it('a coffee slice equals a direct query for that coffee', () => {
       const { db, coffeeId } = seed();
       const slice = loadFacts(db, false, coffeeId);
-      const direct = (() => { // the uncached path: a fresh connection has no cache
-        db.exec(`UPDATE app_meta SET value = value`); // bump the version so nothing is reused
+      const direct = (() => { // a rebuilt whole-account result, not the cached one
+        db.exec(`UPDATE app_meta SET value = value`); // bumps the version
         return loadFacts(db);
       })();
       expect(slice.brews).toEqual(direct.brews.filter((b) => b.coffeeId === coffeeId));
