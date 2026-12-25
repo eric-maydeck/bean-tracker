@@ -1,3 +1,16 @@
+## [3.13.1](https://github.com/eric-maydeck/bean-tracker/compare/v3.13.0...v3.13.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* facts cache rethrows anything but a missing shared table ([8e143a9](https://github.com/eric-maydeck/bean-tracker/commit/8e143a9c18bfb23265ebaa13f95331dc4ee49867))
+* facts cache skips caching inside a transaction; test the slice and trigger coverage ([0b55271](https://github.com/eric-maydeck/bean-tracker/commit/0b55271c8a64780f0586134a7f5006b18e32296a))
+
+
+### Performance Improvements
+
+* cache insights facts in memory, invalidated by fact-table triggers ([07156f4](https://github.com/eric-maydeck/bean-tracker/commit/07156f4076bdaa76280acc846b9cd161886dafae))
+
 # [3.13.0](https://github.com/eric-maydeck/bean-tracker/compare/v3.12.0...v3.13.0) (2026-12-22)
 
 
