@@ -1,6 +1,6 @@
 <script lang="ts">
   import { page } from '$app/state';
-  import { onDestroy, onMount, tick, untrack } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import { goto } from '$app/navigation';
   import { labelTip } from '#lib/components/labelTip.ts';
   import { originWithFlag } from '#lib/countryFlags.ts';
@@ -22,7 +22,7 @@
   import PickRulesPanel from './PickRules.svelte';
   import PickWheel from './PickWheel.svelte';
   import ShareButton from '#lib/components/ShareButton.svelte';
-  import { flushToday, loadCustomRules, loadCustomToday, loadList, loadProfiles, loadRules, loadSelected, loadToday, saveCustomRules, saveCustomToday, saveList, saveProfiles, saveRules, saveSelected, saveToday } from './store';
+  import { createPickStore } from './store';
   const home = $derived(page.data.home);
 
   type Shared = { name: string; rules: PickRules; code?: string } | { name: string; missing: true } | { unreadable: true } | { defaults: true } | null;
@@ -43,8 +43,9 @@
   // Who the shared rules are: a change of it (another profile=, or none) re-seeds the rules; a missing profile plays the visitor's own.
   const sharedKey = $derived(shared && 'rules' in shared ? `${shared.code ? 'c' : 'p'}:${shared.code ?? shared.name}` : shared && 'defaults' in shared ? 'defaults' : '');
   const sharedRules = $derived(shared && 'rules' in shared ? shared.rules : shared && 'defaults' in shared ? DEFAULT_RULES : null);
+  const store = $derived(createPickStore({ kind: 'coffee', admin, home, data: { rulesLast: pick.rulesLast, profiles: pick.profiles, savedRules: pick.savedRules, todayState: pick.todayState, selectedProfile: pick.selectedProfile } }));
   // While shared rules are in play nothing is saved over the visitor's (or admin's) own rules; today's state still saves.
-  const ownRules = () => loadRules(admin, admin ? pick.rulesLast : null);
+  const ownRules = () => store.loadRules();
 
   let list = $state<string[]>([]); // custom mode: the saved names (loaded on mount)
   let listOpen = $state(false);
@@ -54,9 +55,9 @@
 
   // Admins start from the server's values; visitors' live in localStorage, so they load after mount.
   let ready = $state(untrack(() => admin && !custom));
-  let rules = $state<PickRules>(untrack(() => sharedRules ?? (admin && !custom ? loadRules(true, pick.rulesLast) : DEFAULT_RULES)));
-  let today = $state<PickToday>(untrack(() => (custom ? freshToday(pick.today) : loadToday(admin, admin ? pick.todayState : null, pick.today))));
-  let profiles = $state<Profiles>(untrack(() => (admin && !custom ? loadProfiles(true, pick.profiles, pick.savedRules) : {})));
+  let rules = $state<PickRules>(untrack(() => sharedRules ?? (admin && !custom ? store.loadRules() : DEFAULT_RULES)));
+  let today = $state<PickToday>(untrack(() => (custom ? freshToday(pick.today) : store.loadToday(pick.today))));
+  let profiles = $state<Profiles>(untrack(() => (admin && !custom ? store.loadProfiles() : {})));
   // The profile the rules came from (a base: further edits do not change it until Save). Remembered with the last rules; it comes back only while that profile still holds those rules.
   let selected = $state(untrack(() => (admin && !custom && !sharedRules ? restoreSelected(pick.selectedProfile, profiles) : '')));
   let storedSel = untrack(() => selected);
@@ -105,21 +106,21 @@
   onMount(() => {
     if (custom) {
       // nothing here reads or writes the site's keys or /api/pick
-      list = loadList();
-      rules = loadCustomRules() ?? customDefaults(list.length);
-      today = loadCustomToday(pick.today);
+      list = store.loadList();
+      rules = store.loadCustomRules() ?? customDefaults(list.length);
+      today = store.loadCustomToday(pick.today);
       if (enter && list.length === 0) listOpen = true;
       ready = true;
     } else if (!admin) {
-      rules = untrack(() => sharedRules) ?? loadRules(false, null);
-      today = loadToday(false, null, pick.today);
-      profiles = loadProfiles(false, null, null);
-      selected = untrack(() => (sharedRules ? '' : restoreSelected(loadSelected(false, null), profiles)));
+      rules = untrack(() => sharedRules) ?? store.loadRules();
+      today = store.loadToday(pick.today);
+      profiles = store.loadProfiles();
+      selected = untrack(() => (sharedRules ? '' : restoreSelected(store.loadSelected(), profiles)));
       storedSel = selected;
       ready = true;
     }
-    const hide = () => flushToday();
-    const vis = () => document.visibilityState === 'hidden' && flushToday();
+    const hide = () => store.flushToday();
+    const vis = () => document.visibilityState === 'hidden' && store.flushToday();
     addEventListener('pagehide', hide);
     document.addEventListener('visibilitychange', vis);
     return () => { clearTimeout(showTimer); removeEventListener('pagehide', hide); document.removeEventListener('visibilitychange', vis); };
@@ -146,7 +147,8 @@
       if (today.game !== g) today.game = g;
     });
   });
-  onDestroy(flushToday);
+  // Leaving, or a new load rebuilding the store: send its pending write. Not which also runs in SSR, where `store` can't be first read.
+  $effect(() => { const s = store; return () => s.flushToday(); });
 
   // Use my rules (the shared ones dropped from the URL): back to the saved own rules.
   // Another shared profile (a link followed in the app) re-seeds with its rules. Leaving by picking or saving a profile keeps what the user just set.
@@ -158,7 +160,7 @@
     wasKey = key;
     untrack(() => {
       if (leftShared) { leftShared = false; return; }
-      rules = sharedRules ?? ownRules(); selected = sharedRules ? '' : restoreSelected(loadSelected(admin, pick.selectedProfile), profiles); rev++; today = { ...today, board: null };
+      rules = sharedRules ?? ownRules(); selected = sharedRules ? '' : restoreSelected(store.loadSelected(), profiles); rev++; today = { ...today, board: null };
     });
   });
   // A profile picked, saved or reset to defaults while shared rules are in play ends shared mode (the note goes), keeping the new rules.
@@ -168,7 +170,7 @@
   $effect(() => {
     const sel = selected;
     if (!ready || sharedKey) return;
-    untrack(() => { if (sel !== storedSel) { storedSel = sel; saveSelected(admin, sel, home).catch(() => {}); } });
+    untrack(() => { if (sel !== storedSel) { storedSel = sel; store.saveSelected(sel).catch(() => {}); } });
   });
   const visitorCode = (name: string) => { const code = encodeRulesLink(name, profiles[name]); return code ? { rulesCode: code } : { defaultRules: true }; }; // too many picks for a link: the defaults
   // Share carries the loaded profile (its saved version), else the default rules; visitors have no saved profiles of the owner's.
@@ -187,7 +189,7 @@
     const snap = $state.snapshot(today);
     const json = JSON.stringify({ ...snap, board: null }); // the board snapshot alone is not a change worth a write
     if (saved === '') return void (saved = json);
-    if (json !== saved) { saved = json; if (custom) saveCustomToday(snap); else saveToday(admin, snap, home); }
+    if (json !== saved) { saved = json; if (custom) store.saveCustomToday(snap); else store.saveToday(snap); }
   });
 
   const out = $derived(new Set(today.out));
@@ -368,16 +370,16 @@
 
   function saveNames(names: string[], cut: boolean) {
     list = names;
-    saveList(names);
-    if (!loadCustomRules()) rules = customDefaults(names.length); // rules never set: the defaults follow the list's size
+    store.saveList(names);
+    if (!store.loadCustomRules()) rules = customDefaults(names.length); // rules never set: the defaults follow the list's size
     showToast(`Saved ${names.length} ${names.length === 1 ? 'coffee' : 'coffees'}.${cut ? ' (first 100 kept)' : ''}`);
   }
 
   function brew() {
     if (!resultCoffee) return;
     today = markBrewed(today, resultCoffee.id, rules);
-    saveToday(admin, $state.snapshot(today), home);
-    flushToday();
+    store.saveToday($state.snapshot(today));
+    store.flushToday();
     goto(`${home}/coffees/${resultCoffee.slug}/brew`);
   }
   const doDiscard = () => resultCoffee && (today = discard(today, resultCoffee.id));
@@ -387,8 +389,8 @@
     if (leaving) { leaving = false; leaveShared(); }
     rules = next;
     today = reset ? resetDay(today) : { ...today, board: null };
-    if (custom) saveCustomRules(next);
-    else if (!sharedRules || leftShared) saveRules(admin, 'pick.rules.last', next, home).catch(() => {});
+    if (custom) store.saveCustomRules(next);
+    else if (!sharedRules || leftShared) store.saveRules(next).catch(() => {});
   }
   function edit(next: PickRules) {
     if (!rulesDiffer(rules, next)) { if (leaving) { leaving = false; leaveShared(); } return; }
@@ -418,7 +420,7 @@
   // Write the whole map; the local copy changes only when the save went through.
   async function storeProfiles(next: Profiles, msg: string, sel = selected): Promise<boolean> {
     try {
-      await saveProfiles(admin, next, home);
+      await store.saveProfiles(next);
       profiles = next;
       selected = sel;
       if (sel) leaveShared();
