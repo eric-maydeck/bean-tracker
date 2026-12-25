@@ -54,6 +54,22 @@ const besideGame = (page: import('@playwright/test').Page) => page.locator('.sta
 // A click in the page's corner: the desktop sidebar sits above a menu's click-away layer (it stays usable), so "outside" is just right of it.
 const clickBesideSidebar = async (page: import('@playwright/test').Page) => page.mouse.click(((await page.locator('nav.site-sidebar').boundingBox())?.width ?? 0) + 2, 2);
 
+// The "Someone rolled for me" entry.
+async function typeRoll(page: Page, n: number) {
+  await page.getByLabel('Number someone rolled').fill(String(n));
+  await page.getByRole('button', { name: 'Show', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Pick result' })).toBeVisible({ timeout: 20_000 });
+}
+// Pick and Game share a row where they fit, else wrap with nothing off the side; Rules stays on Game's row; the die or wheel starts on the first screen.
+async function expectPickRow(page: Page) {
+  const box = async (l: Locator) => (await l.boundingBox())!;
+  const [pick, game, rules] = [await box(page.getByRole('group', { name: 'Pick' })), await box(page.getByRole('group', { name: 'Game' })), await box(page.getByRole('button', { name: 'Rules', exact: true }))];
+  expect(Math.abs(game.y - rules.y), 'Rules on the Game row').toBeLessThanOrEqual(3);
+  const width = page.viewportSize()!.width;
+  for (const b of [pick, game, rules]) expect(b.x + b.width, 'inside the page').toBeLessThanOrEqual(width);
+  if (width <= 640) expect(pick.height, 'tap target').toBeGreaterThanOrEqual(43);
+  expect((await box(page.locator('.game'))).y, 'the die or wheel starts on the first screen').toBeLessThan(page.viewportSize()!.height * 0.6);
+}
 async function expectOutRowOnScreen(page: import('@playwright/test').Page) {
   const b = (await page.locator('.out-row').boundingBox())!;
   const vh = page.viewportSize()!.height;
@@ -7167,6 +7183,126 @@ export const STATES: State[] = [
     }
   },
   {
+    // Pick for me, the Brewer side on the D20: the Pick control, the board's Brewer and Brand columns, a typed roll and its card.
+    name: 'pick-brewer-d20', viewports: 'two',
+    path: () => u('/pick?pick=brewer&game=d20'),
+    act: async (page) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      const pick = page.getByRole('group', { name: 'Pick' });
+      await expect(pick.getByRole('button', { name: 'Brewer' })).toHaveAttribute('aria-pressed', 'true');
+      await expectPickRow(page);
+      const rows = page.locator('table.board tbody tr');
+      await expect(rows).toHaveCount(20);
+      await expect(page.locator('table.board').first().locator('th')).toHaveText(['#', 'Brewer', 'Brand']);
+      await expect(page.getByRole('button', { name: 'Use custom coffees' })).toHaveCount(0);
+      await typeRoll(page, 5);
+      const modal = page.getByRole('dialog', { name: 'Pick result' });
+      await expect(modal.getByRole('link', { name: 'Open brewer' })).toHaveAttribute('href', /\/users\/tester\/gear\?card=dripper-/);
+      await expect(modal.getByRole('button', { name: 'Discard' })).toBeVisible();
+      await expect(modal.getByRole('button', { name: 'Brew', exact: true })).toHaveCount(0);
+      await expect(modal.getByRole('button', { name: 'Open coffee' })).toHaveCount(0);
+      await checkLayout(page);
+      // Its share link names the brewer by gear key (`b`, never `c`), and opening it replays that brewer, view only.
+      const name = (await modal.locator('.name').textContent())!;
+      await page.evaluate(() => { navigator.share = async (d) => { (window as unknown as { __url: string }).__url = d!.url!; }; });
+      await modal.getByRole('button', { name: 'Share' }).click();
+      await expect.poll(() => page.evaluate(() => (window as unknown as { __url?: string }).__url ?? '')).toMatch(/\/s\//);
+      const short = await page.evaluate(() => (window as unknown as { __url: string }).__url);
+      const target = new URL((await page.request.get(short, { maxRedirects: 0 })).headers()['location'], page.url());
+      expect([target.searchParams.get('pick'), target.searchParams.get('b')?.startsWith('dripper-'), target.searchParams.get('c')]).toEqual(['brewer', true, null]);
+      await dismissPickOverlay(page);
+      await expect(page).toHaveURL(/\/pick\?pick=brewer&game=d20$/);
+      await gotoReady(page, target.pathname + target.search);
+      await expect(modal.getByRole('button', { name: 'Back to my board' })).toBeVisible({ timeout: 20_000 });
+      await expect(modal.locator('.name')).toHaveText(name);
+      await expect(modal.getByRole('button', { name: 'Discard' })).toHaveCount(0);
+      // The rules speak of brewers, with their own sorts and none of the coffee-only rules.
+      await gotoReady(page, u('/pick?pick=brewer&game=d20'));
+      await page.getByRole('button', { name: 'Rules', exact: true }).click();
+      const rules = page.getByRole('dialog', { name: 'Rules' });
+      await expect(rules.getByLabel('Sort')).toHaveValue('unused-longest');
+      await expect(rules.getByLabel('Repeats (a used brewer stays in play)')).toBeChecked();
+      await expect(rules.getByLabel('Fewer brewers than numbers')).toBeVisible();
+      await expect(rules.getByText(/coffee|decaf|bags/i)).toHaveCount(0);
+      await checkLayout(page);
+      await page.keyboard.press('Escape');
+    }
+  },
+  {
+    // The Brewer wheel: a spin lands a brewer, and nothing navigates.
+    name: 'pick-brewer-wheel', viewports: 'two',
+    path: () => u('/pick?pick=brewer&game=wheel'),
+    act: async (page) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await expectPickRow(page);
+      await page.getByRole('button', { name: 'Spin', exact: true }).click();
+      const modal = page.getByRole('dialog', { name: 'Pick result' });
+      await expect(modal.getByRole('link', { name: 'Open brewer' })).toBeVisible({ timeout: 20_000 });
+      expect(new URL(page.url()).pathname).toBe(u('/pick'));
+    }
+  },
+  {
+    // Each side keeps its own result and out list across the Pick switch; the game carries over.
+    name: 'pick-brewer-switch', viewports: 'two',
+    path: () => u('/pick?game=d20'),
+    act: async (page) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      const side = (name: string) => page.getByRole('group', { name: 'Pick' }).getByRole('button', { name }).click();
+      const last = page.locator('.result .name');
+      await typeRoll(page, 5);
+      await dismissPickOverlay(page);
+      await expect(last).toBeVisible();
+      const coffee = (await last.textContent())!;
+      await side('Brewer');
+      await expect(page).toHaveURL(/\/pick\?pick=brewer&game=d20$/);
+      await expect(page.getByText('nothing yet')).toBeVisible();
+      await typeRoll(page, 5);
+      await page.getByRole('dialog', { name: 'Pick result' }).getByRole('button', { name: 'Discard' }).click();
+      await dismissPickOverlay(page);
+      await expect(page.locator('.out-row .badge')).toHaveCount(1);
+      await side('Coffee');
+      await expect(page).toHaveURL(/\/pick\?game=d20$/);
+      await expect(last).toHaveText(coffee);
+      await expect(page.getByText('nothing yet')).toBeVisible();
+      await side('Brewer');
+      await expect(page.locator('.out-row .badge')).toHaveCount(1);
+    }
+  },
+  {
+    // The Brewer side is remembered for an hour; a coffee link never reads it.
+    name: 'pick-brewer-memory', viewports: 'two',
+    path: () => u('/pick?pick=brewer'),
+    act: async (page) => {
+      const pressed = (name: string) => expect(page.getByRole('group', { name: 'Pick' }).getByRole('button', { name })).toHaveAttribute('aria-pressed', 'true');
+      await pressed('Brewer');
+      await expect.poll(() => page.evaluate(() => localStorage.getItem('bean-tracker-pick-kind'))).toContain('brewer');
+      await gotoReady(page, u('/pick'));
+      await pressed('Brewer');
+      await page.evaluate(() => localStorage.setItem('bean-tracker-pick-kind', JSON.stringify({ value: 'brewer', lastUsed: Date.now() - 61 * 60_000 })));
+      await gotoReady(page, u('/pick'));
+      await pressed('Coffee');
+      await page.evaluate(() => localStorage.setItem('bean-tracker-pick-kind', JSON.stringify({ value: 'brewer', lastUsed: Date.now() })));
+      await gotoReady(page, u('/pick?c=1'));
+      await pressed('Coffee');
+      // Choosing Coffee ends the hour.
+      await gotoReady(page, u('/pick?pick=brewer'));
+      await page.getByRole('group', { name: 'Pick' }).getByRole('button', { name: 'Coffee' }).click();
+      await gotoReady(page, u('/pick'));
+      await pressed('Coffee');
+    }
+  },
+  {
+    // A brewer link that names nothing here opens a normal page and drops the param.
+    name: 'pick-brewer-foreign-link', viewports: 'two',
+    path: () => u('/pick?pick=brewer&b=dripper-nope'),
+    act: async (page) => {
+      await expect(page.getByRole('group', { name: 'Pick' }).getByRole('button', { name: 'Brewer' })).toHaveAttribute('aria-pressed', 'true');
+      await expect(page).toHaveURL(/\/pick\?pick=brewer$/);
+      await expect(page.getByRole('dialog', { name: 'Pick result' })).toHaveCount(0);
+      await expect(page.locator('table.board tbody tr')).toHaveCount(20);
+    }
+  },
+  {
     // Pick for me: the D20 by default and first; then the wheel, the rules panel opens and closes, nothing about Pick but the game in the URL.
     name: 'pick-wheel', viewports: 'two',
     path: () => u('/pick'),
@@ -7835,7 +7971,7 @@ export const STATES: State[] = [
     act: async (page) => {
       await page.evaluate(() => { (window as unknown as { __shared: string[] }).__shared = []; navigator.share = async (d) => { (window as unknown as { __shared: string[] }).__shared.push(d!.url!); }; });
       await page.getByRole('button', { name: 'Share', exact: true }).click();
-      expect(await page.evaluate(() => (window as unknown as { __shared: string[] }).__shared.at(-1)!), 'never carries the custom list').toMatch(/\/pick$/);
+      expect(await page.evaluate(() => (window as unknown as { __shared: string[] }).__shared.at(-1)!), 'never carries the custom list, and says coffee: a share link never follows the remembered side').toMatch(/\/pick\?pick=coffee$/);
       await gotoReady(page, u('/pick?rules=default'));
       await expect(page.getByRole('button', { name: 'Use custom coffees' })).toHaveAttribute('aria-pressed', 'false');
       await expect(page.locator('.shared-note')).toContainText('default rules');
@@ -15541,6 +15677,17 @@ test.describe('signed out', () => {
     } finally {
       await ctx.close();
     }
+  });
+  // Gear not Public: the Brewer side says so, and nothing about the account's brewers is in the page.
+  test('pick-brewer-private-gear', { tag: ['@pick', '@two'] }, async ({ page }) => {
+    await gotoReady(page, '/users/otheruser/pick?pick=brewer');
+    await expect(page.getByText("This account's gear is private.")).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Pick' }).getByRole('button', { name: 'Brewer' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('group', { name: 'Game' })).toHaveCount(0);
+    expect(await (await page.request.get('/users/otheruser/pick?pick=brewer')).text()).not.toContain('Hushbrewer');
+    await checkLayout(page);
+    await page.getByRole('group', { name: 'Pick' }).getByRole('button', { name: 'Coffee' }).click();
+    await expect(page.getByRole('group', { name: 'Game' })).toBeVisible();
   });
   test('account-signed-out', async ({ page }) => {
     await page.goto(u('/account'));

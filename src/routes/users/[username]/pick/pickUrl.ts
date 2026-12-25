@@ -1,7 +1,7 @@
 import { parseCard } from '#lib/gearUrl.ts';
 import { R } from '#lib/paths.ts';
 import { pickOne } from '#lib/pageUrlState.ts';
-import { parseKind } from '#lib/pick/kindMemory.ts';
+import { COFFEE_LINK, parseKind } from '#lib/pick/kindMemory.ts';
 import { cleanName } from '#lib/pick/profiles.ts';
 import { MAX_NAME } from '#lib/pick/custom.ts';
 import { BREWER_DEFAULTS, parseBrewerRules, type BrewerRules } from '#lib/pick/brewers.ts';
@@ -125,3 +125,9 @@ export function pickParams(s: { kind?: Kind; game?: Game; coffees?: 'custom'; br
 }
 
 export const pickHref = (p?: URLSearchParams): string => (p?.size ? `${R.pick}?${p}` : R.pick);
+
+/** A share link never reads the kind memory: a coffee one with nothing that says coffee gets `pick=coffee`. */
+export function shareHref(p: URLSearchParams): string {
+  if (!p.has('pick') && !COFFEE_LINK.some((k) => p.has(k))) p.set('pick', 'coffee');
+  return pickHref(p);
+}

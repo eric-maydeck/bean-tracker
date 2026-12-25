@@ -77,6 +77,9 @@ describe('linkFor', () => {
     expect(linkFor('wheel', { id: 7, via: 'success' }, false, 'x')).toEqual({ c: 7, crit: 'success' });
     expect(linkFor('d20', { id: 7, via: 'fail', n: 1 }, false, 'x')).toEqual({ c: 7, crit: 'fail', roll: 1 });
   });
+  it("a rolled brewer's link has b and no c", () => {
+    expect(linkFor('d20', { id: -9, via: 'normal', n: 5 }, false, 'V60', 'dripper-v60')).toEqual({ b: 'dripper-v60', roll: 5 });
+  });
   it('a custom coffee shares its name (list-local ids never leave)', () => {
     expect(linkFor('wheel', { id: -3, via: 'normal' }, true, 'Blue Bottle')).toEqual({ name: 'Blue Bottle' });
     expect(linkFor('d20', { id: -3, via: 'success', n: 20 }, true, 'Blue Bottle')).toEqual({ name: 'Blue Bottle', crit: 'success', roll: 20 });

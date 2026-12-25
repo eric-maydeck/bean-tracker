@@ -5,68 +5,78 @@
   import { labelTip } from '#lib/components/labelTip.ts';
   import { originWithFlag } from '#lib/countryFlags.ts';
   import { showToast } from '#lib/toast.svelte.ts';
-  import { buildPool, resolveCrits } from '#lib/pick/pool.ts';
+  import { buildPool } from '#lib/pick/pool.ts';
   import { boardMatches, fillBoard } from '#lib/pick/board.ts';
-  import { DEFAULT_RULES, rulesDiffer } from '#lib/pick/rules.ts';
+  import { rulesDiffer } from '#lib/pick/rules.ts';
   import { cleanName, restoreSelected, type Profiles } from '#lib/pick/profiles.ts';
-  import { customCoffees, customDefaults, customRules } from '#lib/pick/custom.ts';
+  import { customRules } from '#lib/pick/custom.ts';
+  import type { BrewerRules, PickBrewer } from '#lib/pick/brewers.ts';
   import { discard, freshToday, markBrewed, resetDay } from '#lib/pick/today.ts';
   import { sliceAt, wheelSlices } from '#lib/pick/wheel.ts';
   import { linkFor, resolveShared, type SharedLink } from '#lib/pick/shared.ts';
-  import type { Game, PickCoffee, PickResult, PickRules, PickToday, Slot, WheelSlice } from '#lib/pick/types.ts';
+  import type { Game, GameRules, Kind, PickCoffee, PickItem, PickResult, PickRules, PickToday, Slot, WheelSlice } from '#lib/pick/types.ts';
   import { encodeRulesLink } from './pickUrl';
+  import { R, linkable } from '#lib/paths.ts';
+  import BrewerCard from './BrewerCard.svelte';
   import CustomList from './CustomList.svelte';
+  import { KINDS, type KindDef } from './kinds';
   import PickBoard from './PickBoard.svelte';
   import PickCard from './PickCard.svelte';
   import PickD20 from './PickD20.svelte';
   import PickRulesPanel from './PickRules.svelte';
   import PickWheel from './PickWheel.svelte';
   import ShareButton from '#lib/components/ShareButton.svelte';
-  import { createPickStore } from './store';
+  import type { PickStore } from './store';
   const home = $derived(page.data.home);
 
-  type Shared = { name: string; rules: PickRules; code?: string } | { name: string; missing: true } | { unreadable: true } | { defaults: true } | null;
+  type Shared = { name: string; rules: GameRules; code?: string } | { name: string; missing: true } | { unreadable: true } | { defaults: true } | null;
+  // `kind`: coffees or brewers; `items`, `store` and `date` (today) are that kind's. The page remounts this view to switch, so `kind` never changes here.
+  // `hidden`: this account's gear is private, so there is no game to play.
   // `shared`: a share link's rules (a saved profile, or the defaults) or a profile that was not found; `onunshare` drops them from the URL.
   // `shareRules`: what the page's Share button adds for the rules in play.
-  // `custom`: the visitor's own list of names (kept in this browser, for everyone) instead of the site's coffees; the page remounts this view to switch, so it never changes here.
+  // `custom`: the visitor's own list of names (kept in this browser, for everyone) instead of the site's; it never changes here either.
   // `enter`: the switch was just turned on (open the Enter coffees pop-up when there is no list yet).
   // `link`: a share link's result, replayed once as a view-only result; `onleaveroll` drops it from the URL;
   // `pathFor` builds the link that replays a result (the page knows the rest of the view's params).
-  let { select, onselected, pick, admin, custom, oncustom, enter, game: urlGame, ongame, shared, onunshare, shareRules = $bindable(), link, onleaveroll, pathFor }: {
+  // `onkind`: the Pick switch; `onplay`: a roll or a spin of the visitor's own.
+  let { kind, items: siteItems, store, date, hidden = false, onkind, onplay, select, onselected, admin, custom, oncustom, enter, game: urlGame, ongame, shared, onunshare, shareRules = $bindable(), link, onleaveroll, pathFor }: {
+    kind: Kind; items: PickItem[]; store: PickStore<GameRules>; date: string; hidden?: boolean; onkind: (k: Kind) => void; onplay: () => void;
     select?: string; onselected: () => void; // `select`: a profile to load and show in the Rules panel on arrival
     link?: SharedLink; onleaveroll: () => void; pathFor: (game: Game, link: SharedLink) => string | undefined;
-    pick: { coffees: PickCoffee[]; today: string; rulesLast: unknown; profiles: unknown; savedRules: unknown; todayState: unknown; selectedProfile: unknown };
     admin: boolean; custom: boolean; oncustom: (on: boolean) => void; enter: boolean; game: Game | undefined; ongame: (g: Game) => void; shared: Shared; onunshare: () => void; shareRules?: { profile?: string; rulesCode?: string; defaultRules?: boolean };
   } = $props();
+  const def = untrack(() => KINDS[kind]) as unknown as KindDef;
+  const brewers = untrack(() => kind === 'brewer');
+  // Brewer defaults follow how many there are to play with (archived ones are off by default).
+  const count = () => (brewers ? (siteItems as PickBrewer[]).filter((b) => !b.archived).length : siteItems.length);
   // The URL's game (none in a bare link); the game in play falls back to the D20 until today's last game is restored.
   const game = $derived(urlGame ?? 'd20');
   // Who the shared rules are: a change of it (another profile=, or none) re-seeds the rules; a missing profile plays the visitor's own.
   const sharedKey = $derived(shared && 'rules' in shared ? `${shared.code ? 'c' : 'p'}:${shared.code ?? shared.name}` : shared && 'defaults' in shared ? 'defaults' : '');
-  const sharedRules = $derived(shared && 'rules' in shared ? shared.rules : shared && 'defaults' in shared ? DEFAULT_RULES : null);
-  const store = $derived(createPickStore({ kind: 'coffee', admin, home, data: { rulesLast: pick.rulesLast, profiles: pick.profiles, savedRules: pick.savedRules, todayState: pick.todayState, selectedProfile: pick.selectedProfile } }));
+  const sharedRules = $derived(shared && 'rules' in shared ? shared.rules : shared && 'defaults' in shared ? def.defaults(count()) : null);
   // While shared rules are in play nothing is saved over the visitor's (or admin's) own rules; today's state still saves.
-  const ownRules = () => store.loadRules();
+  const ownRules = (): GameRules => store.loadRules() ?? def.defaults(count());
 
   let list = $state<string[]>([]); // custom mode: the saved names (loaded on mount)
   let listOpen = $state(false);
-  const coffees = $derived(custom ? customCoffees(list) : pick.coffees);
-  const byId = $derived(new Map(coffees.map((c) => [c.id, c])));
-  const names = $derived(new Map(coffees.map((c) => [c.id, c.name])));
+  const items = $derived(custom ? def.customItems(list) : siteItems);
+  const byId = $derived(new Map(items.map((c) => [c.id, c])));
+  const names = $derived(new Map(items.map((c) => [c.id, c.name])));
 
   // Admins start from the server's values; visitors' live in localStorage, so they load after mount.
   let ready = $state(untrack(() => admin && !custom));
-  let rules = $state<PickRules>(untrack(() => sharedRules ?? (admin && !custom ? store.loadRules() : DEFAULT_RULES)));
-  let today = $state<PickToday>(untrack(() => (custom ? freshToday(pick.today) : store.loadToday(pick.today))));
-  let profiles = $state<Profiles>(untrack(() => (admin && !custom ? store.loadProfiles() : {})));
+  let rules = $state<GameRules>(untrack(() => sharedRules ?? (admin && !custom ? ownRules() : def.defaults(count()))));
+  let today = $state<PickToday>(untrack(() => (custom ? freshToday(date) : store.loadToday(date))));
+  let profiles = $state<Profiles<GameRules>>(untrack(() => (admin && !custom ? store.loadProfiles() : {})));
   // The profile the rules came from (a base: further edits do not change it until Save). Remembered with the last rules; it comes back only while that profile still holds those rules.
-  let selected = $state(untrack(() => (admin && !custom && !sharedRules ? restoreSelected(pick.selectedProfile, profiles) : '')));
+  let selected = $state(untrack(() => (admin && !custom && !sharedRules ? restoreSelected(store.loadSelected(), profiles) : '')));
   let storedSel = untrack(() => selected);
   let selBefore = '';
   let busy = $state(false);
   let rollAgain = $state(false);
   let panelOpen = $state(false); // never saved or restored: the panel starts closed
   let announce = $state('');
-  let pendingRules = $state<PickRules | null>(null);
+  let pendingRules = $state<GameRules | null>(null);
   let wheel = $state<PickWheel>();
   let dlg: HTMLDialogElement;
   let chosen = false; // A or B picked; otherwise a closed dialog is a cancel
@@ -107,23 +117,19 @@
     if (custom) {
       // nothing here reads or writes the site's keys or /api/pick
       list = store.loadList();
-      rules = store.loadCustomRules() ?? customDefaults(list.length);
-      today = store.loadCustomToday(pick.today);
+      rules = store.loadCustomRules() ?? def.customDefaults(list.length);
+      today = store.loadCustomToday(date);
       if (enter && list.length === 0) listOpen = true;
       ready = true;
     } else if (!admin) {
-      rules = untrack(() => sharedRules) ?? store.loadRules();
-      today = store.loadToday(pick.today);
+      rules = untrack(() => sharedRules ?? ownRules());
+      today = store.loadToday(date);
       profiles = store.loadProfiles();
       selected = untrack(() => (sharedRules ? '' : restoreSelected(store.loadSelected(), profiles)));
       storedSel = selected;
       ready = true;
     }
-    const hide = () => store.flushToday();
-    const vis = () => document.visibilityState === 'hidden' && store.flushToday();
-    addEventListener('pagehide', hide);
-    document.addEventListener('visibilitychange', vis);
-    return () => { clearTimeout(showTimer); removeEventListener('pagehide', hide); document.removeEventListener('visibilitychange', vis); };
+    return () => clearTimeout(showTimer);
   });
 
   // Arriving with `select=<profile>` (a copy's Open): the Rules panel opens on that profile, then the param is dropped.
@@ -147,8 +153,6 @@
       if (today.game !== g) today.game = g;
     });
   });
-  // Leaving, or a new load rebuilding the store: send its pending write. Not which also runs in SSR, where `store` can't be first read.
-  $effect(() => { const s = store; return () => s.flushToday(); });
 
   // Use my rules (the shared ones dropped from the URL): back to the saved own rules.
   // Another shared profile (a link followed in the app) re-seeds with its rules. Leaving by picking or saving a profile keeps what the user just set.
@@ -172,10 +176,10 @@
     if (!ready || sharedKey) return;
     untrack(() => { if (sel !== storedSel) { storedSel = sel; store.saveSelected(sel).catch(() => {}); } });
   });
-  const visitorCode = (name: string) => { const code = encodeRulesLink(name, profiles[name]); return code ? { rulesCode: code } : { defaultRules: true }; }; // too many picks for a link: the defaults
+  const visitorCode = (name: string) => { const code = encodeRulesLink(name, profiles[name] as PickRules, kind); return code ? { rulesCode: code } : { defaultRules: true }; }; // too many picks for a link: the defaults
   // Share carries the loaded profile (its saved version), else the default rules; visitors have no saved profiles of the owner's.
   $effect(() => {
-    shareRules = !ready || custom ? undefined
+    shareRules = !ready || custom || hidden ? undefined
       : shared && 'rules' in shared ? (shared.code ? { rulesCode: shared.code } : { profile: shared.name })
       : shared && 'defaults' in shared ? { defaultRules: true }
       : selected && profiles[selected] ? (admin ? { profile: selected } : visitorCode(selected)) // the saved profile either way; a visitor's is only theirs, so the link carries its rules
@@ -193,14 +197,16 @@
   });
 
   const out = $derived(new Set(today.out));
-  const inPlay = $derived(custom ? customRules(rules) : rules); // custom coffees have no categories or decaf
-  const pool = $derived(resolveCrits(coffees, inPlay, out));
+  const inPlay = $derived(custom && !brewers ? customRules(rules as PickRules) : rules); // custom coffees have no categories or decaf
+  const pool = $derived(def.resolve(items, inPlay, out));
   const successC = $derived(pool.success);
   const failC = $derived(pool.fail);
   const slices = $derived(wheelSlices(pool.pool, successC.length > 0, failC.length > 0));
   const empty = $derived(slices.length === 0);
+  // What "Exclude specific coffees" offers.
   const eligible = $derived.by(() => {
-    const all = buildPool(coffees, { ...inPlay, over20: 'first20' }, out);
+    if (brewers) return [];
+    const all = buildPool(items as PickCoffee[], { ...(inPlay as PickRules), over20: 'first20' }, out);
     return [...all.pool, ...all.sittingOut];
   });
   const computeBoard = (): Slot[] => fillBoard(pool.pool, rules, successC.length > 0, failC.length > 0, `${today.date}:${today.out.join(',')}`);
@@ -215,32 +221,36 @@
   // A shared result is view-only and kept apart from `today` (nothing of it is saved); it shows until Back to my board or the visitor plays.
   let viewing = $state<PickResult | null>(null);
   let replaying: PickResult | null = null; // the shared result while its die or wheel is still moving
-  let viewCoffee = $state<PickCoffee | null>(null); // a shared custom coffee that is not on this visitor's list: built from its name
+  let viewItem = $state<PickItem | null>(null); // a shared custom entry that is not on this visitor's list: built from its name
   const result = $derived(viewing ?? today.result);
-  const resultCoffee = $derived(result ? (byId.get(result.id) ?? (viewing ? viewCoffee : null) ?? undefined) : undefined);
+  const resultItem = $derived(result ? (byId.get(result.id) ?? (viewing ? viewItem : null) ?? undefined) : undefined);
   const inList = $derived(!!result && byId.has(result.id)); // a shared name off the visitor's list has no place in it, no numbers of its own and no out count
   // custom mode: the card's sub line (where the result sits in the visitor's list)
-  const listPlace = $derived(custom ? (inList ? `Your list · #${coffees.findIndex((c) => c.id === result?.id) + 1} of ${coffees.length}` : 'Coffee shared by another user') : undefined);
+  const listPlace = $derived(custom ? (inList ? `Your list · #${items.findIndex((c) => c.id === result?.id) + 1} of ${items.length}` : 'Coffee shared by another user') : undefined);
   // The link that replays the result: the coffee (a site one by id, a custom one by name), as a crit when it was one, and a d20's face.
-  const sharePath = $derived(result && resultCoffee ? pathFor(game, linkFor(game, result, custom, resultCoffee.name)) : undefined);
-  const leaveRoll = () => { viewing = null; viewCoffee = null; if (link) onleaveroll(); };
+  const sharePath = $derived(result && resultItem ? pathFor(game, linkFor(game, result, custom, resultItem.name, (resultItem as Partial<PickBrewer>).key)) : undefined);
+  const leaveRoll = () => { viewing = null; viewItem = null; if (link) onleaveroll(); };
   // custom mode: the card's detail, from today's game (a custom coffee has no coffee page data)
   const customStats = $derived.by(() => {
     if (!custom || !result || !inList) return [];
     const nums = board.flatMap((s) => (s.kind === 'item' && s.id === result.id ? [s.n] : []));
     return [
       ...(game === 'd20' ? [{ label: 'D20 numbers', text: nums.length ? nums.join(', ') : 'None' }] : []),
-      { label: 'Out today', text: `${today.out.length} of ${coffees.length}` }
+      { label: 'Out today', text: `${today.out.length} of ${items.length}` }
     ];
   });
   const outRow = $derived(today.out.flatMap((id) => byId.get(id) ?? []));
   // The out-for-today badge's tip: who it is, a detail line as on the /coffees card, and why it is out.
-  const outTip = (c: PickCoffee) => ({
-    title: c.name,
-    lines: [c.roaster, [c.origin ? originWithFlag(c.origin) : null, c.processing].filter(Boolean).join(' · '), today.brewed.includes(c.id) ? 'Brewed today' : 'Discarded today'].filter(Boolean)
-  });
+  const outTip = (c: PickItem) => {
+    const why = today.brewed.includes(c.id) ? 'Brewed today' : 'Discarded today';
+    if (brewers) return { title: c.name, lines: [c.sub, (c as PickBrewer).typeLabel, why].filter(Boolean) };
+    const k = c as PickCoffee;
+    return { title: k.name, lines: [k.roaster, [k.origin ? originWithFlag(k.origin) : null, k.processing].filter(Boolean).join(' · '), why].filter(Boolean) };
+  };
+  // Where a board name leads (a custom entry has no page).
+  const boardHref = (c: PickItem) => (linkable(page.data.visible, brewers ? R.gear : R.coffees) ? `${home}${def.href(c)}` : undefined);
   // Save is for a loaded profile whose rules have changed since.
-  const canSave = $derived(!!selected && !!profiles[selected] && rulesDiffer(profiles[selected], rules));
+  const canSave = $derived(!!selected && !!profiles[selected] && rulesDiffer(profiles[selected] as PickRules, rules as PickRules));
   const TAU = Math.PI * 2;
   const critFor = (n: number) => {
     const shared = replaying ?? viewing; // a shared roll's lens follows the link's crit, not this board's face
@@ -264,7 +274,7 @@
     if (!overlay || dlg?.open || listOpen) return;
     if (e.key === 'Escape') return dismissOverlay();
     if (e.key !== 'Tab' || !modalEl) return;
-    const els = [...modalEl.querySelectorAll<HTMLElement>('button:not([disabled])')];
+    const els = [...modalEl.querySelectorAll<HTMLElement>('button:not([disabled]), a[href]')];
     const [first, last] = [els[0], els[els.length - 1]];
     if (!first || !last) { e.preventDefault(); modalEl.focus(); return; } // every button disabled (busy): focus stays on the dialog itself
     if (!modalEl.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
@@ -298,7 +308,7 @@
     landing = true;
     clearTimeout(showTimer);
     showTimer = setTimeout(() => { landing = false; shown = true; }, reduced() ? 0 : 1500);
-    say(`Picked ${(byId.get(r.id) ?? viewCoffee)?.name ?? ''}`);
+    say(`Picked ${(byId.get(r.id) ?? viewItem)?.name ?? ''}`);
   }
   function again() {
     busy = false;
@@ -309,6 +319,7 @@
   function spin() {
     if (busy || empty || !wheel) return;
     leaveRoll();
+    onplay();
     rollAgain = false;
     busy = true;
     shown = false;
@@ -333,7 +344,7 @@
     land({ id: c.id, via: s.kind === 'item' ? 'normal' : (s.kind as 'success' | 'fail'), n });
   }
   function startD20() {
-    if (!replaying) leaveRoll(); // the visitor's own roll (or typed number); the replay's throw keeps the shared result
+    if (!replaying) { leaveRoll(); onplay(); } // the visitor's own roll (or typed number); the replay's throw keeps the shared result
     rollAgain = false;
     busy = true;
     shown = false;
@@ -348,10 +359,10 @@
     if (!ready || !link || replayed || (game === 'wheel' && !wheel)) return;
     replayed = true;
     untrack(() => {
-      const { roll, c, name, crit } = link; // a custom list's ids are its own: it shares names, a site list ids
-      const hit = resolveShared(game, custom ? { roll, name, crit } : { roll, c, crit }, { board, slices, byId, success: successC, fail: failC });
+      const { roll, c, b, name, crit } = link; // a custom list's ids are its own: it shares names, a site list ids (a brewer its gear key)
+      const hit = resolveShared(game, custom ? { roll, name, crit } : { roll, c, b, crit }, { board, slices, byId, success: successC, fail: failC });
       if (!hit) return onleaveroll();
-      if (custom && name && !byId.has(hit.result.id)) viewCoffee = customCoffees([name])[0];
+      if (custom && name && !byId.has(hit.result.id)) viewItem = def.customItems([name])[0];
       replaying = hit.result;
       if (game === 'd20') replayN = roll; // the die throws even with nothing on this board (a custom link opened without the list)
       else if (hit.slice === null) land(hit.result); // not on this wheel: no spin, straight to the result
@@ -371,29 +382,29 @@
   function saveNames(names: string[], cut: boolean) {
     list = names;
     store.saveList(names);
-    if (!store.loadCustomRules()) rules = customDefaults(names.length); // rules never set: the defaults follow the list's size
+    if (!store.loadCustomRules()) rules = def.customDefaults(names.length); // rules never set: the defaults follow the list's size
     showToast(`Saved ${names.length} ${names.length === 1 ? 'coffee' : 'coffees'}.${cut ? ' (first 100 kept)' : ''}`);
   }
 
   function brew() {
-    if (!resultCoffee) return;
-    today = markBrewed(today, resultCoffee.id, rules);
+    if (!resultItem) return;
+    today = markBrewed(today, resultItem.id, rules);
     store.saveToday($state.snapshot(today));
     store.flushToday();
-    goto(`${home}/coffees/${resultCoffee.slug}/brew`);
+    goto(`${home}${def.href(resultItem)}/brew`); // coffees only
   }
-  const doDiscard = () => resultCoffee && (today = discard(today, resultCoffee.id));
-  const openPage = () => resultCoffee && goto(`${home}/coffees/${resultCoffee.slug}`);
+  const doDiscard = () => resultItem && (today = discard(today, resultItem.id));
+  const openPage = () => resultItem && goto(`${home}${def.href(resultItem)}`);
 
-  function apply(next: PickRules, reset: boolean) {
+  function apply(next: GameRules, reset: boolean) {
     if (leaving) { leaving = false; leaveShared(); }
     rules = next;
     today = reset ? resetDay(today) : { ...today, board: null };
     if (custom) store.saveCustomRules(next);
     else if (!sharedRules || leftShared) store.saveRules(next).catch(() => {});
   }
-  function edit(next: PickRules) {
-    if (!rulesDiffer(rules, next)) { if (leaving) { leaving = false; leaveShared(); } return; }
+  function edit(next: GameRules) {
+    if (!rulesDiffer(rules as PickRules, next as PickRules)) { if (leaving) { leaving = false; leaveShared(); } return; }
     if (today.out.length === 0) return apply(next, false);
     pendingRules = next;
     chosen = false;
@@ -418,7 +429,7 @@
     edit(profiles[name]);
   }
   // Write the whole map; the local copy changes only when the save went through.
-  async function storeProfiles(next: Profiles, msg: string, sel = selected): Promise<boolean> {
+  async function storeProfiles(next: Profiles<GameRules>, msg: string, sel = selected): Promise<boolean> {
     try {
       await store.saveProfiles(next);
       profiles = next;
@@ -441,7 +452,7 @@
     selBefore = selected;
     selected = '';
     leaving = true;
-    edit(custom ? customDefaults(coffees.length) : DEFAULT_RULES);
+    edit(custom ? def.customDefaults(items.length) : def.defaults(count()));
   }
   const saveProfile = () => selected ? storeProfiles({ ...profiles, [selected]: $state.snapshot(rules) }, `Saved "${selected}".`) : Promise.resolve(false);
   function saveProfileAs(raw: string): Promise<boolean> {
@@ -456,19 +467,43 @@
 
 <svelte:window onresize={measure} onkeydown={onKey} />
 
+{#snippet card(item: PickItem, r: PickResult, wide: boolean, onclose?: () => void, onback?: () => void)}
+  {#if brewers}
+    <BrewerCard {wide} brewer={item as PickBrewer} result={r} out={out.has(item.id)} brewed={today.brewed.includes(item.id)} {busy} ondiscard={doDiscard} {onclose} {onback} />
+  {:else}
+    <PickCard custom={listPlace} {customStats} {wide} coffee={item as PickCoffee} result={r} out={out.has(item.id)} brewed={today.brewed.includes(item.id)} {busy}
+      onbrew={brew} ondiscard={doDiscard} onopen={openPage} {onclose} {onback} />
+  {/if}
+{/snippet}
+
 {#if ready}
   <div class="search-row game-row">
-    <div class="form-field group-field">
-      <span>Game</span>
-      <div class="tab-group" role="group" aria-label="Game">
-        <button type="button" aria-pressed={game === 'd20'} onclick={() => setGame('d20')}>D20</button>
-        <button type="button" aria-pressed={game === 'wheel'} onclick={() => setGame('wheel')}>Wheel</button>
+    <!-- Pick, then Game with Rules: they wrap where they don't fit one row; Game and Rules stay together -->
+    <div class="controls">
+      <div class="form-field group-field">
+        <span>Pick</span>
+        <div class="tab-group" role="group" aria-label="Pick">
+          <button type="button" aria-pressed={!brewers} onclick={() => onkind('coffee')}>Coffee</button>
+          <button type="button" aria-pressed={brewers} onclick={() => onkind('brewer')}>Brewer</button>
+        </div>
       </div>
+      {#if !hidden}
+      <div class="game-set">
+        <div class="form-field group-field">
+          <span>Game</span>
+          <div class="tab-group" role="group" aria-label="Game">
+            <button type="button" aria-pressed={game === 'd20'} onclick={() => setGame('d20')}>D20</button>
+            <button type="button" aria-pressed={game === 'wheel'} onclick={() => setGame('wheel')}>Wheel</button>
+          </div>
+        </div>
+        {#key rev}
+        <PickRulesPanel {kind} {custom} {rules} {items} {eligible} names={Object.keys(profiles).sort((a, b) => a.localeCompare(b))} {selected} sourceName={shared && 'rules' in shared ? shared.name : selected} {canSave} open={panelOpen} locked={busy}
+          ontoggle={(o) => (panelOpen = o)} onchange={edit} onpick={pickProfile} onsave={saveProfile} onsaveas={saveProfileAs} ondelete={deleteProfile} onreset={resetRules} onrevert={revertProfile} />
+        {/key}
+      </div>
+      {/if}
     </div>
-    {#key rev}
-    <PickRulesPanel {custom} {rules} {coffees} {eligible} names={Object.keys(profiles).sort((a, b) => a.localeCompare(b))} {selected} sourceName={shared && 'rules' in shared ? shared.name : selected} {canSave} open={panelOpen} locked={busy}
-      ontoggle={(o) => (panelOpen = o)} onchange={edit} onpick={pickProfile} onsave={saveProfile} onsaveas={saveProfileAs} ondelete={deleteProfile} onreset={resetRules} onrevert={revertProfile} />
-    {/key}
+    {#if !hidden}
     {#if custom}
       <p class="shared-note plain" role="status">Playing with your custom coffees and their own rules.</p>
     {:else if shared}
@@ -477,8 +512,12 @@
         <button type="button" class="button button-secondary" onclick={onunshare}>{'missing' in shared || 'unreadable' in shared ? 'Dismiss' : 'Use my rules'}</button>
       </p>
     {/if}
+    {/if}
   </div>
 
+  {#if hidden}
+  <p class="text-muted">This account's gear is private.</p>
+  {:else}
   <div class="stage-box"><div class="stage" class:d20={game === 'd20'} bind:this={stageEl}>
     <section class="game" aria-label={game === 'd20' ? 'D20' : 'Wheel'}>
       {#if game === 'wheel'}
@@ -488,21 +527,20 @@
       {:else}
         <PickD20 pose={today.d20Pose} replay={replayN} disabled={empty && !replayN} onresult={d20Result} {critFor} onstart={startD20} onfail={() => (busy = false)} />
       {/if}
-      {#if empty}<p class="text-muted">No coffees in play. Change the rules or reset today.</p>{/if}
+      {#if empty}<p class="text-muted">No {def.many} in play. {brewers && (rules as BrewerRules).mode === 'specific' && !(rules as BrewerRules).specific.length ? 'Choose some in Rules.' : 'Change the rules or reset today.'}</p>{/if}
       {#if rollAgain}<p class="roll-again" role="status">That number is crossed out today. Roll again.</p>{/if}
     </section>
 
     <div class="side">
       {#if inlineCard}
         <!-- Share (top right of the card, as in the pop-up): the link that replays this result; disabled with none (a wheel result put out for today) -->
-        {#if result && resultCoffee}<div class="last"><h3>{game === 'd20' ? 'Your last roll' : 'Your last spin'}{#if game === 'd20' && result.n}{' · '}<b class="n">{result.n}</b>{/if}{#if result.via !== 'normal'}{' '}<span class="crit-tag {result.via}">{result.via === 'success' ? 'Crit success' : 'Crit fail'}</span>{/if}</h3></div>{/if}
-        <div class="result card" class:empty={!(result && resultCoffee)}>
-        {#if result && resultCoffee}
+        {#if result && resultItem}<div class="last"><h3>{game === 'd20' ? 'Your last roll' : 'Your last spin'}{#if game === 'd20' && result.n}{' · '}<b class="n">{result.n}</b>{/if}{#if result.via !== 'normal'}{' '}<span class="crit-tag {result.via}">{result.via === 'success' ? 'Crit success' : 'Crit fail'}</span>{/if}</h3></div>{/if}
+        <div class="result card" class:empty={!(result && resultItem)}>
+        {#if result && resultItem}
           <span class="card-share"><ShareButton path={sharePath} disabled={!sharePath} /></span>
-          <PickCard custom={listPlace} {customStats} wide coffee={resultCoffee} {result} out={out.has(resultCoffee.id)} brewed={today.brewed.includes(resultCoffee.id)} {busy}
-            onbrew={brew} ondiscard={doDiscard} onopen={openPage} onback={viewing ? leaveRoll : undefined} />
+          {@render card(resultItem, result, true, undefined, viewing ? leaveRoll : undefined)}
         {:else}
-          <p class="text-muted">{game === 'd20' ? 'Roll the die to pick a coffee.' : 'Spin the wheel to pick a coffee.'}</p>
+          <p class="text-muted">{game === 'd20' ? 'Roll the die' : 'Spin the wheel'} to pick a {def.one}.</p>
         {/if}
         </div>
       {/if}
@@ -513,14 +551,15 @@
       <span class="label">Out for today:</span>
       {#each outRow as c (c.id)}<span class="badge badge-neutral" tabindex="0" role="note" use:labelTip={outTip(c)}><s>{c.name}</s></span>{:else}<span class="text-muted">nothing yet</span>{/each}
       <button type="button" class="button button-secondary" disabled={today.out.length === 0 && today.brewed.length === 0} onclick={() => (today = resetDay(today))}>Reset today</button>
-      <button type="button" class="button button-secondary" aria-pressed={custom} onclick={() => oncustom(!custom)}>Use custom coffees</button>
-      {#if custom}<button type="button" class="button button-secondary" onclick={() => (listOpen = true)}>Enter coffees</button>{/if}
+      {#if !brewers}
+        <button type="button" class="button button-secondary" aria-pressed={custom} onclick={() => oncustom(!custom)}>Use custom coffees</button>
+        {#if custom}<button type="button" class="button button-secondary" onclick={() => (listOpen = true)}>Enter coffees</button>{/if}
+      {/if}
     </div>
   </div></div>
-  {#if game === 'd20'}<PickBoard {custom} {board} {byId} success={successC} fail={failC} rolled={rolledN} />{/if}
+  {#if game === 'd20'}<PickBoard {custom} {board} {byId} success={successC} fail={failC} rolled={rolledN} one={brewers ? 'Brewer' : 'Coffee'} subLabel={def.subLabel} href={boardHref} />{/if}
 
-
-  {#if overlay && result && resultCoffee}
+  {#if overlay && result && resultItem}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (Escape is handled on the window) -->
     <div class="modal-backdrop" onclick={(e) => e.target === e.currentTarget && dismissOverlay()}>
       {#if result.via !== 'normal'}
@@ -532,13 +571,14 @@
         {#if game === 'wheel' || result.n}
           <p class="rolled {result.via}" class:spun={game === 'wheel'} aria-live="polite">{game === 'd20' ? 'You rolled' : 'You spun'}{#if game === 'd20'}<b>{result.n}</b>{/if}{#if result.via !== 'normal'}<span class="crit-word">{result.via === 'success' ? 'Crit success' : 'Crit fail'}</span>{/if}<span class="banner-share"><ShareButton path={sharePath} disabled={!sharePath} /></span></p>
         {/if}
-        <PickCard custom={listPlace} {customStats} wide={!narrow} coffee={resultCoffee} {result} out={out.has(resultCoffee.id)} brewed={today.brewed.includes(resultCoffee.id)} {busy}
-          onbrew={brew} ondiscard={doDiscard} onopen={openPage} onclose={dismissOverlay} onback={viewing ? () => { shown = false; leaveRoll(); } : undefined} />
+        {@render card(resultItem, result, !narrow, dismissOverlay, viewing ? () => { shown = false; leaveRoll(); } : undefined)}
       </div>
     </div>
   {/if}
 
   {#if listOpen}<CustomList names={list} onsave={saveNames} onclose={() => (listOpen = false)} />{/if}
+
+  {/if}
 
   <div class="sr-only" aria-live="polite">{announce}</div>
 
@@ -642,6 +682,9 @@
   /* compact: the Game label beside its buttons, tight gaps, so Out for today stays on screen */
   .game-row .group-field { flex-direction: row; align-items: center; gap: var(--space-2); }
   .game-row { margin-bottom: var(--space-2); }
+  /* beside the game (976px of row, see below) the controls keep to the game column, clear of the card's heading; the calc is a very large number below that width */
+  .controls { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); max-width: min(620px, max(100% - 590px - var(--space-4), (976px - 100%) * 999)); }
+  .game-set { display: flex; align-items: end; gap: var(--space-2); }
   /* the callout look (a tinted panel); the button sits right of the text and wraps below it on a narrow screen */
   .shared-note { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin: 0; padding: 0 0 0 var(--space-3); min-width: 0; border: 1px solid var(--color-warm); border-radius: var(--radius); background: color-mix(in srgb, var(--color-warm) 12%, transparent); }
   .shared-note.plain { padding: 0 var(--space-3); box-sizing: border-box; min-height: 36px; display: flex; align-items: center; } /* 36px like the Game row: the note adds no height to it */

@@ -32,7 +32,7 @@ export function resolveShared(
   return pick ? { result: { id: pick.id, via: s.kind, ...nField }, slice: roll - 1 } : null;
 }
 
-/** The link params for a result: the coffee pins its outcome (a site coffee's `c`, a custom list's `name`, as `crit`, and a d20's face). */
-export const linkFor = (game: Game, r: PickResult, custom: boolean, name: string): SharedLink => ({
-  ...(custom ? { name } : { c: r.id }), ...(r.via !== 'normal' ? { crit: r.via } : {}), ...(game === 'd20' ? { roll: r.n } : {})
+/** The link params for a result: the pick pins its outcome (a site coffee's `c`, a site brewer's `b` (`key`), a custom list's `name`, as `crit`, and a d20's face). */
+export const linkFor = (game: Game, r: PickResult, custom: boolean, name: string, key?: string): SharedLink => ({
+  ...(custom ? { name } : key ? { b: key } : { c: r.id }), ...(r.via !== 'normal' ? { crit: r.via } : {}), ...(game === 'd20' ? { roll: r.n } : {})
 });

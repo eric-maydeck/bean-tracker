@@ -30,6 +30,6 @@ export function parseProfiles<R = PickRules>(raw: unknown, legacySaved: unknown 
  * The profile that was selected last time, kept while it still exists (not renamed or deleted), even when the restored rules
  * have unsaved edits on top of it (Save and Revert stay available). Anything else, garbage included, is no selection.
  */
-export function restoreSelected(stored: unknown, profiles: Profiles): string {
+export function restoreSelected(stored: unknown, profiles: Record<string, unknown>): string {
   return typeof stored === 'string' && Object.hasOwn(profiles, stored) ? stored : '';
 }

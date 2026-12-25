@@ -1,7 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { BREWER_DEFAULTS, parseBrewerRules } from '#lib/pick/brewers.ts';
 import { DEFAULT_RULES } from '#lib/pick/rules.ts';
-import { decodeRulesLink, encodeRulesLink, MAX_RULES_CODE, pickHref, pickParams, parseDefaultRules, parseRulesCode, parseGame, parseProfile, parseSelect, parseCoffees, parseRoll, parseCoffeeParam, parseCrit, parseName, parseKind, parseBrewers, parseBrewerKey, parseHeld } from './pickUrl';
+import { decodeRulesLink, encodeRulesLink, MAX_RULES_CODE, pickHref, pickParams, parseDefaultRules, parseRulesCode, parseGame, parseProfile, parseSelect, parseCoffees, parseRoll, parseCoffeeParam, parseCrit, parseName, parseKind, parseBrewers, parseBrewerKey, parseHeld, shareHref } from './pickUrl';
+import { resolveKind } from '#lib/pick/kindMemory.ts';
+import { serializeChoice } from '#lib/rememberedChoice.ts';
 
 const p = (q: string) => new URLSearchParams(q);
 
@@ -186,5 +188,17 @@ describe('brewer rules codes', () => {
   it('an existing coffee code decodes as before', () => {
     const code = btoa('{"n":"A","r":{"sort":"bogus","includeDecaf":true,"categories":7}}').replace(/=+$/, '');
     expect(decodeRulesLink(code)).toEqual({ name: 'A', rules: { ...DEFAULT_RULES, includeDecaf: true } });
+  });
+});
+
+describe('shareHref', () => {
+  it('no share path reads the kind memory', () => {
+    const remembered = serializeChoice('brewer', 1000);
+    for (const p of [{}, { game: 'd20' as const }, { game: 'wheel' as const, defaultRules: true }, { coffees: 'custom' as const, name: 'x' }, { c: 3 }, { kind: 'brewer' as const, b: 'dripper-v60' }]) {
+      const got = new URL(shareHref(pickParams(p)), 'http://x').searchParams;
+      expect(resolveKind(got, remembered, 2000)).toBe('kind' in p ? 'brewer' : 'coffee');
+    }
+    expect(shareHref(pickParams({ game: 'd20' }))).toBe('/pick?game=d20&pick=coffee');
+    expect(shareHref(pickParams({ game: 'd20', defaultRules: true }))).toBe('/pick?game=d20&rules=default');
   });
 });

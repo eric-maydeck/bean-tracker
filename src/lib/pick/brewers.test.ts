@@ -25,6 +25,14 @@ describe('pool', () => {
     expect(pool(kit(), { typesOff: ['drippers'], valuesOff: { shape: ['conical'] } })).toHaveLength(5);
   });
 
+  it('a specific crit that is archived (rule off) or out for today is not offered', () => {
+    const list = [b('a'), b('old', 'drippers', {}, { archived: true }), b('gone')];
+    const [, old, gone] = list;
+    const r = rules({ critSuccessOn: true, critSuccessMode: 'specific', critSuccess: [old.id], critFailOn: true, critFailMode: 'specific', critFail: [gone.id] });
+    const got = resolveBrewers(list, r, new Set([gone.id]));
+    expect([names(got.pool), got.success, got.fail]).toEqual([['a'], [], []]);
+  });
+
   it('by type needs every row on', () => {
     expect(pool(kit(), { mode: 'type', typesOff: ['machines', 'brewers'], valuesOff: { shape: ['conical'], material: ['plastic'] } })).toEqual(['kalita']);
   });

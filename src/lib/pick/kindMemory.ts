@@ -9,7 +9,7 @@ export const KIND_TTL_MS = 3_600_000;
 export const parseKind = (p: URLSearchParams): Kind | undefined => pickOne(p, 'pick', ['coffee', 'brewer']);
 
 // Params of coffee links made before brewers: they never read the memory.
-const COFFEE_LINK = ['c', 'roll', 'profile', 'rules', 'coffees', 'select'];
+export const COFFEE_LINK = ['c', 'roll', 'profile', 'rules', 'coffees', 'select'];
 
 /** Which side Pick for me opens on: `pick=`, else coffee for a link, else the remembered kind while fresh. */
 export function resolveKind(p: URLSearchParams, stored: string | null, now: number): Kind {

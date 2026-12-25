@@ -1,28 +1,29 @@
 <script lang="ts">
   import { truncTip } from '#lib/components/labelTip.ts';
   import { keyOf as coffeeKey } from '#lib/pick/pool.ts';
-  import type { PickCoffee } from '#lib/pick/types.ts';
+  import type { PickCoffee, PickItem } from '#lib/pick/types.ts';
 
-  // A searchable multi-select: chips of the picked coffees on top (x removes), a filter box, and a list of checkboxes.
-  let { label, coffees, known = coffees, selected, onchange, requireSearch = false, group = true }: { group?: boolean; requireSearch?: boolean; known?: PickCoffee[]; label: string; coffees: PickCoffee[]; selected: number[]; onchange: (ids: number[]) => void } = $props();
+  // A searchable multi-select of coffees or brewers: chips of the picked ones (x removes), a filter box, and a list of checkboxes.
+  let { label, items, known = items, selected, onchange, requireSearch = false, group = false, many = 'coffees', subs = 'roasters' }: { group?: boolean; requireSearch?: boolean; known?: PickItem[]; label: string; items: PickItem[]; selected: number[]; onchange: (ids: number[]) => void; many?: string; subs?: string } = $props();
 
   let query = $state('');
-  const byName = (a: PickCoffee, b: PickCoffee) => a.name.localeCompare(b.name);
+  const byName = (a: PickItem, b: PickItem) => a.name.localeCompare(b.name);
   // Bags of one coffee are one pick when grouped: one row per coffee, checked when any bag of it is selected (`known` resolves ids this list may not show).
   // Separate: each bag is its own row and pick.
-  const keyOf = (c: PickCoffee) => (group ? coffeeKey(c) : String(c.id));
-  const sorted = $derived([...coffees].sort(byName).filter((c, i, all) => all.findIndex((d) => keyOf(d) === keyOf(c)) === i));
-  const visible = $derived(sorted.filter((c) => `${c.name} ${c.roaster}`.toLowerCase().includes(query.trim().toLowerCase())));
+  const keyOf = (c: PickItem) => (group ? coffeeKey(c as PickCoffee) : String(c.id)); // only coffees group
+  const sorted = $derived([...items].sort(byName).filter((c, i, all) => all.findIndex((d) => keyOf(d) === keyOf(c)) === i));
+  const visible = $derived(sorted.filter((c) => `${c.name} ${c.sub}`.toLowerCase().includes(query.trim().toLowerCase())));
   const keyById = $derived(new Map(known.map((c) => [c.id, keyOf(c)])));
   const pickedKeys = $derived(new Set(selected.flatMap((id) => keyById.get(id) ?? [])));
   const picked = $derived(sorted.filter((c) => pickedKeys.has(keyOf(c))));
-  const toggle = (c: PickCoffee, on: boolean) => onchange(on ? [...selected, c.id] : selected.filter((x) => keyById.get(x) !== keyOf(c)));
+  const full = (c: PickItem) => [c.sub, c.name].filter(Boolean).join(' · ');
+  const toggle = (c: PickItem, on: boolean) => onchange(on ? [...selected, c.id] : selected.filter((x) => keyById.get(x) !== keyOf(c)));
   const selectVisible = () => onchange([...new Set([...selected, ...visible.map((c) => c.id)])]);
 </script>
 
 <div class="picker" role="group" aria-label={label}>
   <span class="head">{label} <span class="text-muted">({picked.length} picked)</span></span>
-  <input type="search" class="search-input search" placeholder="Search coffees or roasters" aria-label={`Search ${label}`} bind:value={query} />
+  <input type="search" class="search-input search" placeholder={`Search ${many} or ${subs}`} aria-label={`Search ${label}`} bind:value={query} />
   <div class="bulk">
     <button type="button" class="button button-secondary" onclick={selectVisible} disabled={visible.length === 0 || (requireSearch && !query.trim())}>Select all{query ? ' shown' : ''}</button>
     <button type="button" class="button button-secondary" onclick={() => onchange([])} disabled={selected.length === 0}>Deselect all</button>
@@ -30,16 +31,16 @@
   <!-- a table-like list: the coffee left, its roaster flush right (the site's filter-value row) -->
   <ul class="list">
     {#each visible as c (c.id)}
-      <li><label class="filter-value"><input type="checkbox" checked={pickedKeys.has(keyOf(c))} onchange={(e) => toggle(c, e.currentTarget.checked)} /> <span class="nm" use:truncTip>{c.name}</span> <span class="filter-value-count roaster" use:truncTip>{c.roaster}</span></label></li>
+      <li><label class="filter-value"><input type="checkbox" checked={pickedKeys.has(keyOf(c))} onchange={(e) => toggle(c, e.currentTarget.checked)} /> <span class="nm" use:truncTip>{c.name}</span> <span class="filter-value-count roaster" use:truncTip>{c.sub}</span></label></li>
     {:else}
       <li class="text-muted">No match.</li>
     {/each}
   </ul>
   <!-- under the list, so picking never pushes the list down -->
   {#if picked.length}
-    <ul class="chips" aria-label="Picked coffees">
+    <ul class="chips" aria-label={`Picked ${many}`}>
       {#each picked as c (c.id)}
-        <li class="chip"><span class="chip-text" use:truncTip={`${c.roaster} · ${c.name}`}>{c.roaster} · {c.name}</span><button type="button" aria-label={`Remove ${c.roaster} · ${c.name}`} onclick={() => toggle(c, false)}>×</button></li>
+        <li class="chip"><span class="chip-text" use:truncTip={full(c)}>{full(c)}</span><button type="button" aria-label={`Remove ${full(c)}`} onclick={() => toggle(c, false)}>×</button></li>
       {/each}
     </ul>
   {/if}

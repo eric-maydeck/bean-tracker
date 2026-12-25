@@ -21,8 +21,8 @@ function validResult(r: unknown): r is PickResult {
 
 const validHeld = (h: unknown): h is Held => isObj(h) && typeof h.name === 'string' && (h.ref === undefined || typeof h.ref === 'string');
 
-/** State saved before the engine took any item: a slot or result named its coffee `coffeeId`, and a coffee slot's kind was 'coffee'. */
 // ponytail: delete once a day has passed after this release (stored state is dropped on a new day).
+/** State saved before the engine took any item: a slot or result named its coffee `coffeeId`, and a coffee slot's kind was 'coffee'. */
 function renamed(x: unknown): unknown {
 	if (!isObj(x) || !('coffeeId' in x)) return x;
 	const { coffeeId, ...rest } = x;
