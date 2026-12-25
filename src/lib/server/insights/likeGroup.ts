@@ -31,7 +31,8 @@ const filtersOf = (b: BrewFact): LabFilters | null =>
 // view (Coffees filter, Period, Current/All, Once dialed). No qualifying step: no entry.
 // `sizes` (bagSizes): each bag's size, dial-in brews included, for its own sample and the group step's 10-brew rule
 // (coordinator ruling 2026-10-17, following item A); absent = its rows.
-// ponytail: O(bags × same-roast brews) per call; every step has the bag's roast level, so rows are pre-split by it.
+// The ladder runs on one brew per bag (its first: every ladder field is the coffee's, so a bag's brews share them);
+// every step has the bag's roast level, so bags are pre-split by it.
 // `outside`: for roaster-level comparisons. The group leaves out every bag of the bag's own roaster and the
 // ladder skips its roaster step, so a roaster is never compared against itself.
 // A bag's group holds only its own kind (decaf with decaf, caffeinated with caffeinated; user 2026-11-05), so every
@@ -44,7 +45,7 @@ export function likeGaps(
   const byBag = groupBy(rows, (b) => b.coffeeId);
   const score = new Map([...byBag].map(([id, bs]) => [id, mean(bs.map((b) => b.rating!))]));
   const weight = new Map([...byBag].map(([id, bs]) => [id, bagWeight(bs.length)]));
-  const byRoast = groupBy(rows, (b) => b.roastLevel);
+  const byRoast = groupBy([...byBag.values()].map((bs) => bs[0]), (b) => b.roastLevel);
   const out = new Map<number, Like>();
   for (const [id, bs] of byBag) {
     const f = filtersOf(bs[0]);
@@ -55,11 +56,11 @@ export function likeGaps(
     const g = groupsFor((byRoast.get(f.roast!) ?? []).filter((b) => b.decaf === bs[0].decaf && b.coffeeId !== id && !(twin && twins!.get(b.coffeeId!) === twin) && !(outside && r && b.roaster === r)), f)
       // pooled() calls an empty group "no data", not small, so an empty step must be rejected here.
       .find((x) => {
-        const ids = new Set(x.brews.map((b) => b.coffeeId!));
-        return x.brews.length > 0 && !pooled(ids.size, sizes ? [...ids].reduce((n, i) => n + (sizes.get(i) ?? 0), 0) : x.brews.length).small;
+        const brews = x.brews.reduce((n, b) => n + (sizes ? sizes.get(b.coffeeId!) ?? 0 : byBag.get(b.coffeeId!)!.length), 0);
+        return x.brews.length > 0 && !pooled(x.brews.length, brews).small;
       });
     if (!g) continue;
-    const ids = [...new Set(g.brews.map((b) => b.coffeeId!))];
+    const ids = g.brews.map((b) => b.coffeeId!);
     const mine = score.get(id)!, groupMean = wmean(ids.map((x) => score.get(x)!), ids.map((x) => weight.get(x)!));
     out.set(id, {
       label: (bs[0].decaf ? 'decaf ' : '') + g.name, score: mine, groupMean, gap: mine - groupMean,

@@ -30,7 +30,7 @@ import { loadPourFacts, poursTab } from '#lib/server/insights/pours.ts';
 import { setupIncomplete } from '#lib/server/setup.ts';
 import { enoughRated } from '#lib/sample.ts';
 import { labOptions, withDoseBands, matchesBrew, exceptOwn, matchesCoffee, ratedIn, bothCaffeineKinds, sweetSpotsTab, brewingTab, waterTab, gearTab } from '#lib/server/insights/lab.ts';
-import { RANGES, BYS, LAB_TABS, EXACT_PARAM, VIEW_BOARDS, boardAvg, parseInsightsUrl, pourType, withoutCostView, withDefaults, compareOptions, isCustom, ratingsMenuOn, activeBrewFilters } from '#lib/insightsUrl.ts';
+import { BOARDS, RANGES, BYS, LAB_TABS, EXACT_PARAM, VIEW_BOARDS, boardAvg, parseInsightsUrl, pourType, withoutCostView, withDefaults, compareOptions, isCustom, ratingsMenuOn, activeBrewFilters } from '#lib/insightsUrl.ts';
 
 // Public, like /stats.
 // Everything is computed from the URL, so toggles just navigate (goto).
@@ -126,9 +126,8 @@ export const load: PageServerLoad = ({ url, locals, params }) => {
   // The parser already dropped a compare this range doesn't offer.
   const prev = comparePeriod(s.range, period, s.compare, dataStart, today);
   // Leaderboards only on its tab; the overview tiles are cheap and always computed.
-  const boards = s.tab === 'leaderboards' ? leaderboards(scored, bags, period, prev, s.rank, s.ratings, explicit.avg, size) : null;
-  // ponytail: a second full leaderboards() pass only to take its caffeine board; narrow it to one board if it gets slow.
-  if (boards) boards.caffeine = leaderboards(cafBrews, cafBags, period, prev, s.rank, s.ratings, explicit.avg, size).caffeine;
+  const boards = s.tab === 'leaderboards' ? leaderboards(scored, bags, period, prev, s.rank, s.ratings, explicit.avg, size, BOARDS.filter((b) => b !== 'caffeine')) : null;
+  if (boards) boards.caffeine = leaderboards(cafBrews, cafBags, period, prev, s.rank, s.ratings, explicit.avg, size, ['caffeine']).caffeine;
   // One kind with rated brews would only be an overall-ratings card: the board is left out of the page (user, 2026-11-05).
   // Done on the returned copy so the cut/hidden bookkeeping below still sees the board as computed.
   const pageBoards = boards && !bothCaffeineKinds(cafBrews, period, s.ratings) ? { ...boards, caffeine: [] } : boards;

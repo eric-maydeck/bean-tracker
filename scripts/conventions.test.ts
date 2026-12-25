@@ -141,7 +141,7 @@ describe('conventions', () => {
       'imageFills.ts:failed': 'URLs that failed to download, a fact about the URL',
       'db.ts:testAccount': 'test-only fallback account',
       'records.ts:memos': 'WeakMap keyed by the request context object',
-      'insightGenerators.ts:bagMaps': 'WeakMap keyed by the facts array',
+      'records.ts:bagMaps': 'WeakMap keyed by the facts array',
       'testFixtures.ts:id': 'fixture counter',
       'passwordRules.ts:factory': 'lazy-loaded password dictionaries',
       'loginRateLimit.ts:attempts': 'login rate limit, per IP and account',
