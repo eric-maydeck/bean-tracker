@@ -309,6 +309,20 @@ describe('hiddenRows', () => {
     const r = hiddenRows(leaderboards(scored, bags, SEPT, null, 'rating', 'all', 'min3'), scored, all, bags, SEPT, 'rating', 'all');
     expect(r.by.roasters).toEqual(['avg', 'dial']); // both roasters gain at raw; Moonwake only once dialed shows
   });
+  it('counts exactly the rows each board has at raw (bean-rated, multi-variety, unlinked and unrated brews too)', () => {
+    const bs = [
+      brew({ coffeeId: 1, rating: 8, variety: 'Gesha, Caturra' }), brew({ coffeeId: 2, roaster: 'Moonwake', variety: 'SL28' }), brew({ coffeeId: 3, roaster: 'Onyx', rating: 7, localDate: '2026-05-01' }),
+      brew({ coffeeId: null, roaster: 'Nobody', dripper: 'Orea', rating: 9 }), brew({ coffeeId: 4, roaster: 'Few', dripper: 'Kalita' })
+    ];
+    const bags = [bag({ id: 1 }), bag({ id: 2, roaster: 'Moonwake', variety: 'SL28', bagRating: 8 }), bag({ id: 3, roaster: 'Onyx' }), bag({ id: 4, roaster: 'Few' })];
+    const none = Object.fromEntries(BOARDS.map((b) => [b, []])) as unknown as Record<(typeof BOARDS)[number], BoardRow[]>;
+    for (const p of [SEPT, { start: null, end: '2026-09-30' }])
+      for (const rank of ['rating', 'like'] as const) {
+        const h = hiddenRows(none, bs, bs, bags, p, rank, 'all');
+        for (const b of BOARDS) expect(h.rows[b] ?? 0, `${b} ${rank}`).toBe(leaderboard(bs, bags, p, b, rank, 'all', 'raw').length);
+      }
+    expect(hiddenRows(none, bs, bs, bags, SEPT, 'rating', 'all').rows).toMatchObject({ roasters: 2, varieties: 3, dripper: 1 });
+  });
   it('cut matches cutBoards', () => {
     const boards = leaderboards(rated, [bag({ id: 1 })], SEPT, null, 'rating', 'all', 'min3');
     const cut = cutBoards(boards, rated, [bag({ id: 1 })], SEPT, 'rating', 'all', 'min3');

@@ -75,8 +75,13 @@ export function pick(cands: readonly Candidate[], dir: 'max' | 'min', tie: (a: H
   return { ...ties[0], value: best, ties: ties.slice(1).map((c) => c.holder) };
 }
 
+// Bags by id, cached per bags array: callers look bags up inside loops.
+const bagMaps = new WeakMap<readonly BagFact[], Map<number, BagFact>>();
+export const bagIndex = (bags: readonly BagFact[]): ReadonlyMap<number, BagFact> =>
+  bagMaps.get(bags) ?? bagMaps.set(bags, new Map(bags.map((b) => [b.id, b]))).get(bags)!;
+const bagById = (bags: readonly BagFact[], id: number | null) => (id === null ? undefined : bagIndex(bags).get(id));
 export const bagHolder = (bags: readonly BagFact[], id: number | null, date: string, sub?: string): Holder => {
-  const b = bags.find((x) => x.id === id);
+  const b = bagById(bags, id);
   return { label: b?.name ?? `Bag ${id}`, sub: sub ?? b?.roaster, ...(b?.slug ? { href: `${R.coffees}/${b.slug}` } : {}), date };
 };
 // A single-brew holder's detail: the shot summary (espresso/soup) first, then the record's own text.
@@ -132,9 +137,25 @@ export function bagStats(brews: readonly BrewFact[], ratings: Ratings, real?: Re
 const lastRatedDate = (s: BagStat, ratings: Ratings) =>
   [...s.brews].reverse().find((b) => countsForRating(b, ratings))?.localDate ?? s.last;
 
+// Each record def runs per window, and many defs share a RecCtx (see recordsTab's ctx): what they all
+// recompute (bag stats, brew holders, boards, last dates, speeds) is computed once per ctx. Weak, so a ctx's results go with it.
+const memos = new WeakMap<RecCtx, Map<string, unknown>>();
+const memo = <T>(c: RecCtx, key: string, f: () => T): T => {
+  const m = memos.get(c) ?? memos.set(c, new Map()).get(c)!;
+  if (!m.has(key)) m.set(key, f());
+  return m.get(key) as T;
+};
+const statsOf = (c: RecCtx) => memo(c, 'stats', () => bagStats(c.brews, c.ratings, c.real));
+const holderOf = (c: RecCtx, b: BrewFact): Holder => {
+  const m = memo(c, 'holders', () => new Map<BrewFact, Holder>());
+  let h = m.get(b);
+  if (!h) m.set(b, h = brewHolder(c.bags, b));
+  return h;
+};
+
 // One candidate per bag with at least `min` counted rated brews.
-const perBag = (c: RecCtx, min: number, f: (s: BagStat, id: number) => Omit<Candidate, 'holder'> | null, only: (b: BrewFact) => boolean = () => true): Candidate[] =>
-  [...bagStats(c.brews.filter(only), c.ratings, c.real).values()].flatMap((s) => {
+const perBag = (c: RecCtx, min: number, f: (s: BagStat, id: number) => Omit<Candidate, 'holder'> | null): Candidate[] =>
+  [...statsOf(c).values()].flatMap((s) => {
     if (s.size < min || !s.rated.length) return [];
     const r = f(s, s.coffeeId);
     return r ? [{ ...r, holder: bagHolder(c.bags, s.coffeeId, lastRatedDate(s, c.ratings)) }] : [];
@@ -161,14 +182,16 @@ const perDay = (c: RecCtx, f: (bs: BrewFact[], day: string) => Omit<Candidate, '
 
 // Rolling 24 h windows starting at each brew (start inclusive, +24 h exclusive).
 const rolling = (c: RecCtx, f: (w: BrewFact[]) => number): Candidate[] => {
-  const t = (b: BrewFact) => Date.parse(`${b.localTime}:00Z`);
-  const bs = [...c.brews].sort((a, b) => a.localTime.localeCompare(b.localTime));
+  const { bs, t } = memo(c, 'byTime', () => {
+    const bs = [...c.brews].sort((a, b) => (a.localTime < b.localTime ? -1 : a.localTime > b.localTime ? 1 : 0));
+    return { bs, t: bs.map((b) => Date.parse(`${b.localTime}:00Z`)) };
+  });
   const out: Candidate[] = [];
   let j = 0;
   bs.forEach((b, i) => {
     if (j < i) j = i;
-    while (j < bs.length && t(bs[j]) - t(b) < 864e5) j++;
-    if (named(b)) out.push({ value: f(bs.slice(i, j)), holder: brewHolder(c.bags, b) });
+    while (j < bs.length && t[j] - t[i] < 864e5) j++;
+    if (named(b)) out.push({ value: f(bs.slice(i, j)), holder: holderOf(c, b) });
   });
   return out;
 };
@@ -180,10 +203,10 @@ const named = (b: BrewFact) => b.coffeeId !== null || !!b.bqBean;
 const heldOrNamed = (c: RecCtx) => c.brews.filter(named);
 
 const clock = (c: RecCtx, only: (b: BrewFact) => boolean): Candidate[] =>
-  heldOrNamed(c).filter((b) => !b.backfilled && only(b)).map((b) => ({ value: lateMinutes(b.localTime), holder: brewHolder(c.bags, b) }));
+  heldOrNamed(c).filter((b) => !b.backfilled && only(b)).map((b) => ({ value: lateMinutes(b.localTime), holder: holderOf(c, b) }));
 
 const bagCount = (c: RecCtx, f: (s: BagStat) => number): Candidate[] =>
-  [...bagStats(c.brews, c.ratings).values()].map((s) => ({ value: f(s), holder: bagHolder(c.bags, s.coffeeId, s.last) }));
+  [...statsOf(c).values()].map((s) => ({ value: f(s), holder: bagHolder(c.bags, s.coffeeId, s.last) }));
 
 const taste = (key: string, label: string, dir: 'max' | 'min', fmt: Fmt, run: RecordDef['run']): RecordDef =>
   ({ key, section: 'taste', label, fmt, dir, rating: true, run });
@@ -198,8 +221,8 @@ const dayMean = (c: RecCtx) => perDay(c, (bs) => {
   return r.length >= 3 ? { value: mean(r), detail: plural(r.length, 'rated brew') } : null;
 });
 
-const bestBag = (only?: (b: BrewFact) => boolean) => (c: RecCtx) =>
-  perBag(c, BAG_MIN_BREWS, (s) => ({ value: s.mean!, detail: plural(s.rated.length, 'rated brew') }), only);
+const bestBag = (c: RecCtx) =>
+  perBag(c, BAG_MIN_BREWS, (s) => ({ value: s.mean!, detail: plural(s.rated.length, 'rated brew') }));
 
 // Pour-over floors: a 1:6.7 "ratio" or a 30 s "brew" is a typo or a different drink.
 export const FLOORS: Partial<Record<BrewerType, { ratio: number; seconds: number }>> = { pourover: { ratio: 12, seconds: 60 }, espresso: { ratio: 1, seconds: 5 } };
@@ -211,30 +234,30 @@ const fresh = sec('freshness'), money = sec('money'), extreme = sec('extremes'),
 
 // Bags with brews in the window, by first → last brew day (inclusive); `finished` keeps archived bags only.
 const lifeSpans = (c: RecCtx, finished: boolean): Candidate[] =>
-  [...bagStats(c.brews, c.ratings).values()].flatMap((s) => {
-    const bag = c.bags.find((x) => x.id === s.coffeeId);
+  [...statsOf(c).values()].flatMap((s) => {
+    const bag = bagById(c.bags, s.coffeeId);
     return bag?.firstBrew && bag.lastBrew && (!finished || isFinished(bag))
       ? [{ value: daysBetween(bag.firstBrew, bag.lastBrew) + 1, detail: 'First to last brew', holder: bagHolder(c.bags, s.coffeeId, bag.lastBrew) }] : [];
   });
 const restPick = (c: RecCtx): Candidate[] =>
   held(c).filter((b) => b.restDays !== null && b.restDays >= 0)
-    .map((b) => ({ value: b.restDays!, ...brewDetail(b, b.rating !== null ? `Rated: ${b.rating}` : null), holder: brewHolder(c.bags, b) }));
+    .map((b) => ({ value: b.restDays!, ...brewDetail(b, b.rating !== null ? `Rated: ${b.rating}` : null), holder: holderOf(c, b) }));
 const bagPpg = (c: RecCtx): Candidate[] =>
   c.bags.flatMap((b) => b.purchaseDate && b.cost && b.cost > 0 && b.amountG && b.amountG > 0
     ? [{ value: b.cost / b.amountG, detail: `${usd(b.cost)} for ${g(b.amountG)}`, holder: bagHolder(c.bags, b.id, b.purchaseDate) }] : []);
 // Cost per brew = dose × the bag's price per gram.
-const cups = (c: RecCtx): Candidate[] =>
+const cups = (c: RecCtx): Candidate[] => memo(c, 'cups', () =>
   held(c).filter((b) => b.costPerBrew !== null).map((b) => {
-    const bag = c.bags.find((x) => x.id === b.coffeeId);
+    const bag = bagById(c.bags, b.coffeeId);
     const ppg = bag?.cost && bag.amountG ? `${usd(bag.cost / bag.amountG)}/g` : null;
-    return { value: b.costPerBrew!, ...brewDetail(b, ppg && b.dose ? `${g(b.dose)} at ${ppg}` : null), holder: brewHolder(c.bags, b) };
-  });
+    return { value: b.costPerBrew!, ...brewDetail(b, ppg && b.dose ? `${g(b.dose)} at ${ppg}` : null), holder: holderOf(c, b) };
+  }));
 // Value score: mean rating ÷ $ per 100 g (the Records pick and the Spend tab's Best value share it).
 export const valueScore = (mean: number, ppg: number): number => mean / (ppg * 100);
 // Mean rating ÷ $ per 100 g, for bags with ≥4 counted rated brews and a known price.
 const value = (c: RecCtx): Candidate[] =>
   perBag(c, BAG_MIN_BREWS, (s, id) => {
-    const bag = c.bags.find((x) => x.id === id);
+    const bag = bagById(c.bags, id);
     if (!bag?.cost || bag.cost <= 0 || !bag.amountG || bag.amountG <= 0) return null;
     const p = bag.cost / bag.amountG;
     return { value: valueScore(s.mean!, p), mean: s.mean!, ppg: p, detail: `${s.mean!.toFixed(2)} at ${usd(p)}/g` };
@@ -248,7 +271,7 @@ const brewMetric = (c: RecCtx, get: (b: BrewFact) => number | null, ok: (b: Brew
   detail?: (b: BrewFact) => string | null): Candidate[] =>
   heldOrNamed(c).flatMap((b) => {
     const v = get(b);
-    return v !== null && v > 0 && ok(b, v) ? [{ value: v, ...brewDetail(b, detail?.(b)), holder: brewHolder(c.bags, b) }] : [];
+    return v !== null && v > 0 && ok(b, v) ? [{ value: v, ...brewDetail(b, detail?.(b)), holder: holderOf(c, b) }] : [];
   });
 // A ratio's inputs: dose to water.
 const ratioIn = (b: BrewFact) => (b.dose && b.waterG && !shotSummary(b) ?`${g(b.dose)} to ${g(b.waterG)}` : null);
@@ -258,14 +281,6 @@ const ratioIn = (b: BrewFact) => (b.dose && b.waterG && !shotSummary(b) ?`${g(b.
 // A holder's link to its board row's place: Leaderboards under the rank, Lowest first for the least ones.
 const boardHref = (board: Board, rank: 'rating' | 'grams', low = false) =>
   `${R.stats}?tab=leaderboards&rank=${rank}${low ? `&low=${board}` : ''}&chart=leaderboard-${board}#leaderboard-${board}`;
-// Each record def runs per window, and many defs share a RecCtx (see recordsTab's ctx): what they all
-// recompute (boards, last dates, speeds) is computed once per ctx. Weak, so a ctx's results go with it.
-const memos = new WeakMap<RecCtx, Map<string, unknown>>();
-const memo = <T>(c: RecCtx, key: string, f: () => T): T => {
-  const m = memos.get(c) ?? memos.set(c, new Map()).get(c)!;
-  if (!m.has(key)) m.set(key, f());
-  return m.get(key) as T;
-};
 const boardOf = (c: RecCtx, b: Board, rank: 'rating' | 'grams', avg: Avg, like = true) =>
   memo(c, `lb|${b}|${rank}|${avg}|${like}`, () => leaderboard(c.brews, c.bags, { start: null, end: c.today }, b, rank, c.ratings, avg, like));
 const lastDate = (b: Board, c: RecCtx, key: string) =>
@@ -319,7 +334,7 @@ export const WHOLE_RECORDS: ReadonlySet<string> = new Set([
 ]);
 
 export const RECORDS: RecordDef[] = [
-  taste('bestBag', 'Best bag', 'max', 'rating', bestBag()),
+  taste('bestBag', 'Best bag', 'max', 'rating', bestBag),
   // Already takes each bag's best half, so it reads every brew and ignores the Brews switch (no double discount).
   dial(taste, 'bestBagDialed', 'Best bag, dialed in', 'max', 'rating', (c) =>
     perBag(c, BAG_MIN_BREWS, (s) => ({ value: dialed(s.rated), detail: `Best ${Math.ceil(s.rated.length / 2)} of ${s.rated.length} brews` }))),
@@ -362,7 +377,7 @@ export const RECORDS: RecordDef[] = [
   volume('brews24h', 'Most brews in 24 hours', 'max', 'count', (c) => rolling(c, (w) => w.length), { perDay: true }),
   volume('grams24h', 'Most grams in 24 hours', 'max', 'grams', (c) => rolling(c, (w) => w.reduce((s, b) => s + (b.dose && b.dose > 0 ? b.dose : 0), 0)), { perDay: true }),
   volume('gearTour', 'Most brewers used for one bag', 'max', 'count', (c) =>
-    [...bagStats(c.brews, c.ratings).values()].map((s) => ({
+    [...statsOf(c).values()].map((s) => ({
       value: distinct(s.brews.map((b) => b.brewer)),
       detail: [plural(distinct(s.brews.map((b) => b.dripper)), brewerListLabel(s.brews.filter((b) => b.dripper).map((b) => b.brewerType)).toLowerCase()), plural(distinct(s.brews.map((b) => b.water)), 'water')]
         .filter((x) => !x.startsWith('0 ')).join(' · '),
@@ -373,7 +388,7 @@ export const RECORDS: RecordDef[] = [
 
   fresh('fastestFinish', 'Fastest finish', 'min', 'days', (c) => lifeSpans(c, true)),
   fresh('drinkRate', 'Fastest drinking rate', 'max', 'gpd', (c) =>
-    [...bagStats(c.brews, c.ratings).values()].flatMap((s) => {
+    [...statsOf(c).values()].flatMap((s) => {
       const d = distinct(s.brews.map((b) => b.localDate));
       const days = daysBetween(s.first, s.last) + 1;
       return d >= 2 || s.grams >= 100
@@ -382,8 +397,8 @@ export const RECORDS: RecordDef[] = [
   fresh('lifetime', 'Longest bag lifetime', 'max', 'days', (c) => lifeSpans(c, false)),
   fresh('waitToOpen', 'Longest wait to open', 'max', 'days', (c) =>
     // Rest days at the first brew are already net of freezer time.
-    [...bagStats(c.brews, c.ratings).values()].flatMap((s) => {
-      const bag = c.bags.find((x) => x.id === s.coffeeId), rest = s.brews[0].restDays;
+    [...statsOf(c).values()].flatMap((s) => {
+      const bag = bagById(c.bags, s.coffeeId), rest = s.brews[0].restDays;
       return bag?.purchaseDate && bag.firstBrew === s.first && rest !== null && rest >= 0
         ? [{ value: rest, holder: bagHolder(c.bags, s.coffeeId, s.first) }] : [];
     })),
@@ -420,7 +435,7 @@ export const RECORDS: RecordDef[] = [
   extreme('earlyBird', 'Early bird', 'min', 'clock', (c) => clock(c, () => true)),
   extreme('nightOwl', 'Night owl', 'max', 'clock', (c) => clock(c, () => true)),
 
-  gentle('lowestBag', 'Lowest-rated bag', 'min', 'rating', bestBag()),
+  gentle('lowestBag', 'Lowest-rated bag', 'min', 'rating', bestBag),
   dial(gentle, 'biggestDip', 'Biggest rating drop', 'max', 'rating', (c) => perBag(c, 2, (s) => {
     let best: Omit<Candidate, 'holder'> | null = null;
     for (let i = 1; i < s.rated.length; i++) {
@@ -453,7 +468,7 @@ const grindDefs = (brews: readonly BrewFact[]): RecordDef[] =>
   [...new Set(brews.map((b) => b.grinder).filter((x): x is string => !!x))].flatMap((name) => {
     const run = (c: RecCtx): Candidate[] => heldOrNamed(c).flatMap((b) => {
       const v = b.grinder === name ? grindValue(b.grind) : null;
-      return v !== null ? [{ value: v, ...brewDetail(b, b.grind), holder: brewHolder(c.bags, b) }] : [];
+      return v !== null ? [{ value: v, ...brewDetail(b, b.grind), holder: holderOf(c, b) }] : [];
     });
     return [extreme(`grindFine:${name}`, `Finest grind · ${name}`, 'min', 'grind', run), extreme(`grindCoarse:${name}`, `Coarsest grind · ${name}`, 'max', 'grind', run)];
   });
@@ -502,7 +517,7 @@ export function recordsTab(allBrews: readonly BrewFact[], allBags: readonly BagF
   const groups = groupsOf(brews.filter((b) => inPeriod(b.localDate, c.period))); // the brews in view: one group there, one pooled set
   const group = c.group && groups.includes(c.group) ? c.group : groups[0];
   const splitDef = (d: RecordDef): RecordDef =>
-    groups.length < 2 || !(SPLIT.test(d.key) || /^grind(Fine|Coarse):/.test(d.key)) ? d : { ...d, group, run: (x: RecCtx) => d.run({ ...x, brews: x.brews.filter((b) => b.group === group) }) };
+    groups.length < 2 || !(SPLIT.test(d.key) || /^grind(Fine|Coarse):/.test(d.key)) ? d : { ...d, group, run: (x: RecCtx) => d.run(memo(x, `group|${group}`, () => ({ ...x, brews: x.brews.filter((b) => b.group === group) }))) };
   for (const def of [...RECORDS.filter((d) => !LAST.includes(d.key)), ...grindDefs(brews), ...LAST.map((k) => RECORDS.find((d) => d.key === k)!)].map(splitDef)) {
     const p = (w: Period | null) => {
       if (!w) return null;
@@ -532,7 +547,7 @@ export function recordsTab(allBrews: readonly BrewFact[], allBags: readonly BagF
     sections: SECTIONS.map((key) => ({ key, tiles: tiles.filter((t) => t.section === key) })).filter((s) => s.tiles.length),
     topBrews: !enoughRated(rated.length) ? [] : top.slice(0, 50).map((b) => ({ rating: b.rating!, ...row(b) })),
     // Bags past the one-bag small-sample rule (Best bag's rule), best mean first.
-    topCoffees: [...bagStats(inP.brews, c.ratings).values()].filter((s) => s.rated.length > 0 && !single(s.size).small)
+    topCoffees: [...statsOf(inP).values()].filter((s) => s.rated.length > 0 && !single(s.size).small)
       .map((s) => ({ like: likeLine(likes.get(s.coffeeId)), mean: s.mean!, brews: s.rated.length, holder: bagHolder(inP.bags, s.coffeeId, lastRatedDate(s, c.ratings)) }))
       .sort((a, b) => b.mean - a.mean || a.holder.date.localeCompare(b.holder.date)).slice(0, 50),
     perfectTens: tens(inP).sort((a, b) => b.value - a.value || a.holder.date.localeCompare(b.holder.date))
