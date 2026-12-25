@@ -8,7 +8,7 @@
   import { resolveKind } from '#lib/pick/kindMemory.ts';
   import type { SharedLink } from '#lib/pick/shared.ts';
   import { afterNavigate } from '$app/navigation';
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { page } from '$app/state';
   import { currentParams } from '#lib/pageUrlState.ts';
   import { loadChoice, serializeChoice } from '#lib/rememberedChoice.ts';
@@ -93,6 +93,8 @@
     shareRules = undefined;
     kind = k;
     rememberKind(k); // choosing Coffee ends the brewer hour
+    // The view remounts and takes the pressed button with it: put keyboard focus back on it.
+    tick().then(() => document.querySelector<HTMLElement>('[aria-label="Pick"] [aria-pressed="true"]')?.focus());
   }
   // Each kind's saved state, both kept for the life of one load, so switching sides keeps what each had.
   const stores = $derived.by(() => {
@@ -136,7 +138,7 @@
   $effect(() => {
     if (!loaded) return;
     writeUrlParams(pickParams({ kind, game: explicitGame, select: explicitSelect, profile: explicitProfile, rulesCode: explicitCode, defaultRules: explicitDefaults, coffees: custom ? 'custom' : undefined, ...explicitLink }));
-    if (kind === 'brewer') rememberKind(kind);
+    rememberKind(kind); // showing the coffee side ends the brewer hour, so a refresh of a coffee link stays on Coffee
     try {
       if (coffeesChoice && kind === 'coffee') localStorage.setItem(COFFEES_KEY, serializeChoice(coffeesChoice, Date.now()));
     } catch {

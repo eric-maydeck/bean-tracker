@@ -7247,7 +7247,13 @@ export const STATES: State[] = [
     path: () => u('/pick?game=d20'),
     act: async (page) => {
       await page.emulateMedia({ reducedMotion: 'reduce' });
-      const side = (name: string) => page.getByRole('group', { name: 'Pick' }).getByRole('button', { name }).click();
+      // By keyboard: the switch remounts the view, and focus stays on the pressed Pick button (a first load takes none).
+      const side = async (name: string) => {
+        const button = page.getByRole('group', { name: 'Pick' }).getByRole('button', { name });
+        await button.press('Enter');
+        await expect(button).toBeFocused();
+      };
+      await expect(page.getByRole('group', { name: 'Pick' }).getByRole('button', { name: 'Coffee' })).not.toBeFocused();
       const last = page.locator('.result .name');
       await typeRoll(page, 5);
       await dismissPickOverlay(page);
@@ -7283,6 +7289,12 @@ export const STATES: State[] = [
       await pressed('Coffee');
       await page.evaluate(() => localStorage.setItem('bean-tracker-pick-kind', JSON.stringify({ value: 'brewer', lastUsed: Date.now() })));
       await gotoReady(page, u('/pick?c=1'));
+      await pressed('Coffee');
+      // So does showing a coffee link: a refresh stays on Coffee, though `pick=coffee` has left the address bar.
+      await gotoReady(page, u('/pick?pick=coffee&game=d20'));
+      await expect(page).toHaveURL(/\/pick\?game=d20$/);
+      await page.reload();
+      await page.waitForLoadState('networkidle');
       await pressed('Coffee');
       // Choosing Coffee ends the hour.
       await gotoReady(page, u('/pick?pick=brewer'));
@@ -16323,6 +16335,14 @@ test.describe('copy to my account', () => {
     await openPickRules(page);
     await expect(page.getByRole('button', { name: 'Copy to my account' })).toBeVisible();
     await checkLayout(page);
+    // A brewer copy says so, or it would be saved as a coffee profile. Stopped before the server: this visitor is shared.
+    await page.route('**/api/copy', (r) => r.abort());
+    await gotoReady(page, u('/pick?pick=brewer'));
+    await openPickRules(page);
+    await page.getByRole('button', { name: 'Copy to my account' }).click();
+    const sent = page.waitForRequest('**/api/copy');
+    await page.locator('dialog.copy-dialog').getByRole('button', { name: 'Copy', exact: true }).click();
+    expect((await sent).postDataJSON()).toMatchObject({ kind: 'pick', pick: 'brewer' });
   });
   // Signed out, and the account itself (tester, the project's own sign-in): no copy buttons anywhere.
   test('copy-hidden', { tag: ['@coffees'] }, async ({ page, browser }, info) => {

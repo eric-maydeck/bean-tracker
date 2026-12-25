@@ -681,7 +681,8 @@
   .out-row .badge { white-space: normal; max-width: 100%; overflow-wrap: anywhere; }
   /* compact: the Game label beside its buttons, tight gaps, so Out for today stays on screen */
   .game-row .group-field { flex-direction: row; align-items: center; gap: var(--space-2); }
-  .game-row { margin-bottom: var(--space-2); }
+  /* align-items: app.css does this for a row with a direct `.group-field`; ours sits inside .controls */
+  .game-row { align-items: end; margin-bottom: var(--space-2); }
   /* beside the game (976px of row, see below) the controls keep to the game column, clear of the card's heading; the calc is a very large number below that width */
   .controls { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); max-width: min(620px, max(100% - 590px - var(--space-4), (976px - 100%) * 999)); }
   .game-set { display: flex; align-items: end; gap: var(--space-2); }
