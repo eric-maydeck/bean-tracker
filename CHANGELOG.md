@@ -1,3 +1,10 @@
+## [3.13.2](https://github.com/eric-maydeck/bean-tracker/compare/v3.13.1...v3.13.2) (2026-12-25)
+
+
+### Performance Improvements
+
+* leaderboards, records and recaps compute with fewer passes ([5dfa4db](https://github.com/eric-maydeck/bean-tracker/commit/5dfa4dbbcd0950756b83be19a582c6de06351560))
+
 ## [3.13.1](https://github.com/eric-maydeck/bean-tracker/compare/v3.13.0...v3.13.1) (2026-12-25)
 
 
