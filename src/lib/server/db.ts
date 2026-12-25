@@ -101,8 +101,8 @@ export function applySchema(db: DatabaseSync): void {
     CREATE UNIQUE INDEX IF NOT EXISTS beanconqueror_brews_uuid ON beanconqueror_brews(bc_uuid);
     CREATE UNIQUE INDEX IF NOT EXISTS beanconqueror_brews_legacy_identity
       ON beanconqueror_brews (bc_created_at, COALESCE(bean_id, '')) WHERE bc_uuid IS NULL;`);
-  // Bean Conqueror bean → coffee link (one-to-one). SQLite allows many NULLs
-  // in a unique index. Backfill only the moment the column is added, so a
+  // Bean Conqueror bean → coffee link (one coffee per bean; a coffee has one bag,
+  // which is several beans when BQ froze it in portions). Backfill only the moment the column is added, so a
   // later Unlink survives restarts.
   // Atomic: a crash between the ADD COLUMN and the backfill must not skip it forever.
   db.exec('BEGIN');
@@ -114,7 +114,14 @@ export function applySchema(db: DatabaseSync): void {
       'INTEGER REFERENCES coffees(id) ON DELETE SET NULL'
     );
     if (bcLinkJustAdded) backfillBeanConquerorLinks(db);
-    db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS beanconqueror_beans_coffee ON beanconqueror_beans(coffee_id)`);
+    ensureColumn(db, 'beanconqueror_beans', 'frozen_group_id', 'TEXT');
+    // Was UNIQUE (one bean per coffee). The name stays on purpose: an older release runs
+    // CREATE UNIQUE INDEX IF NOT EXISTS with it, finds it, skips, and still starts after a rollback.
+    const linkIndex = db.prepare(`SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'beanconqueror_beans_coffee'`).get() as
+      | { sql: string }
+      | undefined;
+    if (linkIndex?.sql.includes('UNIQUE')) db.exec('DROP INDEX beanconqueror_beans_coffee');
+    db.exec(`CREATE INDEX IF NOT EXISTS beanconqueror_beans_coffee ON beanconqueror_beans(coffee_id)`);
     db.exec('COMMIT');
   } catch (e) {
     db.exec('ROLLBACK');
