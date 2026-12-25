@@ -31,7 +31,7 @@
   <!-- a table-like list: the coffee left, its roaster flush right (the site's filter-value row) -->
   <ul class="list">
     {#each visible as c (c.id)}
-      <li><label class="filter-value"><input type="checkbox" checked={pickedKeys.has(keyOf(c))} onchange={(e) => toggle(c, e.currentTarget.checked)} /> <span class="nm" use:truncTip>{c.name}</span> <span class="filter-value-count roaster" use:truncTip>{c.sub}</span></label></li>
+      <li><label class="filter-value"><input type="checkbox" checked={pickedKeys.has(keyOf(c))} onchange={(e) => toggle(c, e.currentTarget.checked)} /> <span class="nm" use:truncTip>{c.name}</span> {#if (c as { archived?: boolean }).archived}<span class="badge badge-neutral">Archived</span>{/if} <span class="filter-value-count roaster" use:truncTip>{c.sub}</span></label></li>
     {:else}
       <li class="text-muted">No match.</li>
     {/each}

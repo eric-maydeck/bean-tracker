@@ -168,6 +168,17 @@ const dismissPickOverlay = async (page: Page) => {
 // Pick for me saves through /api/pick; states never write, so the endpoint is stubbed.
 const stubPickApi = (page: Page) => page.route('**/api/pick**', (route) => route.request().method() === 'PUT' ? route.fulfill({ status: 204 }) : route.fulfill({ json: { value: null } }));
 
+const openRules = async (page: Page) => {
+  await page.getByRole('button', { name: 'Rules', exact: true }).click();
+  return page.getByRole('dialog', { name: 'Rules' });
+};
+// Changes the brewers the server sends (inlined in the /pick HTML), for cases the seed has no account for.
+const rewritePickData = (page: Page, from: string, to: string) => page.route((url) => url.pathname === u('/pick'), async (route) => {
+  const response = await route.fetch();
+  await route.fulfill({ response, body: (await response.text()).replaceAll(from, to) });
+});
+const expectNoSideScroll = async (panel: Locator) => expect(await panel.evaluate((e) => e.scrollWidth - e.clientWidth), 'sideways scroll in the panel').toBeLessThanOrEqual(0);
+
 interface State {
   name: string;
   path: (s: Seed) => string;
@@ -7293,8 +7304,7 @@ export const STATES: State[] = [
       // So does showing a coffee link: a refresh stays on Coffee, though `pick=coffee` has left the address bar.
       await gotoReady(page, u('/pick?pick=coffee&game=d20'));
       await expect(page).toHaveURL(/\/pick\?game=d20$/);
-      await page.reload();
-      await page.waitForLoadState('networkidle');
+      await reloadReady(page);
       await pressed('Coffee');
       // Choosing Coffee ends the hour.
       await gotoReady(page, u('/pick?pick=brewer'));
@@ -7312,6 +7322,189 @@ export const STATES: State[] = [
       await expect(page).toHaveURL(/\/pick\?pick=brewer$/);
       await expect(page.getByRole('dialog', { name: 'Pick result' })).toHaveCount(0);
       await expect(page.locator('table.board tbody tr')).toHaveCount(20);
+    }
+  },
+  {
+    // Brewer rules, By type (#307): value chips narrow the pool, unticking a type collapses its rows, and every mode keeps its choices.
+    name: 'pick-brewer-rules-type', viewports: 'two',
+    path: () => u('/pick?pick=brewer&game=d20'),
+    act: async (page) => {
+      const panel = await openRules(page);
+      const count = panel.getByText(/^\d+ of \d+ in play$/);
+      const [, all] = (await count.textContent())!.match(/of (\d+)/)!;
+      await expect(count).toHaveText(`${all} of ${all} in play`);
+      const modes = panel.getByRole('radiogroup', { name: 'Which brewers are in play' });
+      await expect(modes.getByLabel('All', { exact: true })).toBeChecked();
+      await modes.getByRole('radio', { name: 'By type' }).check();
+      for (const name of [/^Drippers \d+$/, /^Machines \d+$/, /^Brewers \d+$/]) await expect(panel.getByRole('checkbox', { name })).toBeChecked();
+      const chip = panel.getByRole('group', { name: 'Drippers shape' }).getByRole('button', { name: /^Conical \d+$/ });
+      await expect(chip).toHaveAttribute('aria-pressed', 'true');
+      await chip.click();
+      await expect(chip).toHaveAttribute('aria-pressed', 'false');
+      await expect(count).not.toHaveText(`${all} of ${all} in play`);
+      const narrowed = (await count.textContent())!;
+      const drippers = panel.getByRole('checkbox', { name: /^Drippers/ });
+      await drippers.uncheck();
+      await expect(panel.getByRole('group', { name: 'Drippers shape' })).toHaveCount(0);
+      await drippers.check();
+      await expect(chip).toHaveAttribute('aria-pressed', 'false');
+      await modes.getByLabel('All', { exact: true }).check();
+      await expect(panel.getByRole('group', { name: 'Drippers shape' })).toHaveCount(0);
+      await expect(count).toHaveText(`${all} of ${all} in play`);
+      await modes.getByRole('radio', { name: 'By type' }).check();
+      await expect(chip).toHaveAttribute('aria-pressed', 'false');
+      await expect(count).toHaveText(narrowed);
+      await expectNoSideScroll(panel);
+      await checkLayout(page);
+    }
+  },
+  {
+    // Specific brewers starts empty; archived brewers are listed, with a badge, once included.
+    name: 'pick-brewer-rules-specific', viewports: 'two',
+    path: () => u('/pick?pick=brewer&game=d20'),
+    act: async (page) => {
+      const panel = await openRules(page);
+      await panel.getByRole('radiogroup', { name: 'Which brewers are in play' }).getByLabel('Specific brewers').check();
+      const count = panel.getByText(/^\d+ of \d+ in play$/);
+      await expect(count).toHaveText(/^0 of \d+ in play$/);
+      await expect(page.getByText('No brewers in play. Choose some in Rules.')).toBeAttached();
+      const list = panel.getByRole('group', { name: 'Brewers in play' });
+      await expect(list.getByText('Archived', { exact: true })).toHaveCount(0);
+      const before = await list.getByRole('checkbox').count();
+      await panel.getByLabel('Include archived brewers').check();
+      await expect(list.getByText('Archived', { exact: true }).first()).toBeVisible();
+      await expect(list.getByRole('checkbox')).toHaveCount(before + (await list.getByText('Archived', { exact: true }).count()));
+      await list.getByRole('checkbox').first().check();
+      await expect(count).toHaveText(/^1 of \d+ in play$/);
+      await expectNoSideScroll(panel);
+      await checkLayout(page);
+    }
+  },
+  {
+    // A type with no brewers (the machines moved to Brewers here) can't be ticked; its sticky tip says why and links to Gear.
+    name: 'pick-brewer-rules-empty-type', viewports: 'two',
+    path: () => u('/pick?pick=brewer&game=d20'),
+    act: async (page) => {
+      await rewritePickData(page, 'section:"machines"', 'section:"brewers"');
+      await gotoReady(page, u('/pick?pick=brewer&game=d20'));
+      const panel = await openRules(page);
+      await panel.getByRole('radio', { name: 'By type' }).check();
+      const box = panel.getByRole('checkbox', { name: /^Machines 0$/ });
+      await expect(box).toHaveAttribute('aria-disabled', 'true');
+      await expect(box).not.toBeChecked();
+      const tip = page.locator('.float-tip:popover-open').filter({ hasText: 'No machines found. Gear shows up once a brew uses it.' });
+      const link = tip.getByRole('link', { name: 'See your gear' });
+      const label = panel.locator('label', { hasText: /^\s*Machines 0\s*$/ });
+      if (!isPhone(page)) {
+        await label.hover();
+        await expect(tip).toBeVisible();
+        await link.hover();
+        await expect(tip).toBeVisible();
+        await panel.locator('header h3').hover();
+        await expect(tip).toHaveCount(0);
+      }
+      await (test.info().project.use.hasTouch ? label.tap({ force: true }) : label.click({ force: true })); // force: Playwright waits out aria-disabled
+      await expect(box).not.toBeChecked();
+      await expect(link).toHaveAttribute('href', '/users/tester/gear');
+      await checkLayout(page);
+      await panel.locator('header h3').click();
+      await expect(tip).toHaveCount(0);
+      // Keyboard: the box takes focus, Space changes nothing, Tab reaches the link, Escape closes the tip and leaves the panel open.
+      await panel.getByRole('checkbox', { name: /^Drippers/ }).focus();
+      for (let i = 0; i < 20 && !(await box.evaluate((e) => e === document.activeElement)); i++) await page.keyboard.press('Tab');
+      await expect(box).toBeFocused();
+      await expect(tip).toBeVisible();
+      await page.keyboard.press('Space');
+      await expect(box).not.toBeChecked();
+      await page.keyboard.press('Tab');
+      await expect(link).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(tip).toHaveCount(0);
+      await expect(panel).toBeVisible();
+      // Someone else's page: the link says whose gear it is not.
+      const ctx = await page.context().browser()!.newContext({ viewport: page.viewportSize(), baseURL: new URL(page.url()).origin, storageState: { cookies: [], origins: [] } });
+      try {
+        const other = await ctx.newPage();
+        await rewritePickData(other, 'section:"machines"', 'section:"brewers"');
+        await gotoReady(other, u('/pick?pick=brewer&game=d20'));
+        const theirs = await openRules(other);
+        await theirs.getByRole('radio', { name: 'By type' }).check();
+        await theirs.getByRole('checkbox', { name: /^Machines 0$/ }).focus();
+        await theirs.locator('label', { hasText: /^\s*Machines 0/ }).click({ force: true });
+        await expect(other.getByRole('link', { name: 'See the gear page' })).toBeVisible();
+      } finally {
+        await ctx.close();
+      }
+    }
+  },
+  {
+    // A brewer profile saves and restores the mode and the values switched off.
+    name: 'pick-brewer-rules-profile', viewports: 'two',
+    path: () => u('/pick?pick=brewer&game=d20'),
+    act: async (page) => {
+      await stubPickApi(page);
+      const panel = await openRules(page);
+      await panel.getByRole('radio', { name: 'By type' }).check();
+      const chip = panel.getByRole('group', { name: 'Drippers shape' }).getByRole('button', { name: /^Conical/ });
+      await chip.click();
+      await panel.getByRole('button', { name: 'Save as…' }).click();
+      await panel.getByLabel('Profile name').fill('No cones');
+      await panel.locator('input[aria-label="Profile name"] ~ button').first().click();
+      await expect(panel.getByLabel('Profile', { exact: true })).toHaveValue('No cones');
+      await chip.click();
+      await panel.getByLabel('All', { exact: true }).check();
+      await panel.getByRole('button', { name: 'Revert', exact: true }).click();
+      await expect(panel.getByRole('radio', { name: 'By type' })).toBeChecked();
+      await expect(chip).toHaveAttribute('aria-pressed', 'false');
+    }
+  },
+  {
+    // Switching a value or type off and back on, in another order, leaves a loaded profile unchanged: no Save or Revert.
+    name: 'pick-brewer-rules-profile-order', viewports: 'two',
+    path: () => u('/pick?pick=brewer&game=d20'),
+    act: async (page) => {
+      await stubPickApi(page);
+      const panel = await openRules(page);
+      await panel.getByRole('radio', { name: 'By type' }).check();
+      const chip = (row: string, name: RegExp) => panel.getByRole('group', { name: `Drippers ${row}` }).getByRole('button', { name });
+      const [shape, material] = [chip('shape', /^Conical/), chip('material', /^Ceramic/)];
+      const [machines, brewers] = [panel.getByRole('checkbox', { name: /^Machines/ }), panel.getByRole('checkbox', { name: /^Brewers/ })];
+      await shape.click();
+      await material.click();
+      await machines.uncheck();
+      await brewers.uncheck();
+      await panel.getByRole('button', { name: 'Save as…' }).click();
+      await panel.getByLabel('Profile name').fill('Order');
+      await panel.locator('input[aria-label="Profile name"] ~ button').first().click();
+      const profile = panel.getByLabel('Profile', { exact: true });
+      await expect(profile).toHaveValue('Order');
+      await profile.selectOption('');
+      await profile.selectOption('Order');
+      const unchanged = async () => {
+        await expect(panel.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+        await expect(panel.getByRole('button', { name: 'Revert', exact: true })).toBeDisabled();
+      };
+      await unchanged();
+      await shape.click();
+      await shape.click();
+      await unchanged();
+      await machines.check();
+      await brewers.check();
+      await brewers.uncheck();
+      await machines.uncheck();
+      await unchanged();
+      // Hand-picked brewers too: untick and tick again.
+      await panel.getByRole('radiogroup', { name: 'Which brewers are in play' }).getByLabel('Specific brewers').check();
+      const picks = panel.getByRole('group', { name: 'Brewers in play' }).getByRole('checkbox');
+      await picks.nth(0).check();
+      await picks.nth(1).check();
+      await panel.getByRole('button', { name: 'Save', exact: true }).click();
+      await unchanged();
+      for (const i of [0, 1]) {
+        await picks.nth(i).uncheck();
+        await picks.nth(i).check();
+        await unchanged();
+      }
     }
   },
   {
