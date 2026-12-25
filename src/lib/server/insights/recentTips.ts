@@ -32,12 +32,12 @@ export function recentExtra(db: DatabaseSync, brewIds: number[], bagIds: number[
        LEFT JOIN brew_recipe_matches x ON x.brew_id = b.id LEFT JOIN recipes rec ON rec.id = x.recipe_id WHERE b.id IN (${marks(brewIds)})`
     ).all(...brewIds) as { id: number; notes: string | null; recipe: string | null; how: string | null }[])
       out.brews.set(r.id, { notes: r.notes?.trim() || undefined, recipe: r.recipe ? r.recipe + (r.how === 'modified' ? ' (modified)' : '') : undefined });
-  if (bagIds.length)
-    for (const r of db.prepare(
-      `SELECT c.id, c.farm, (SELECT group_concat(trim(notes), char(10)) FROM beanconqueror_beans WHERE coffee_id = c.id AND trim(COALESCE(notes, '')) <> '') notes
-       FROM coffees c WHERE c.id IN (${marks(bagIds)})`
-    ).all(...bagIds) as { id: number; farm: string | null; notes: string | null }[])
-      out.bags.set(r.id, { farm: r.farm?.trim() || undefined, notes: r.notes || undefined });
+  if (bagIds.length) {
+    // DISTINCT: the portions of a frozen bag carry copies of the same note.
+    const notesOf = db.prepare(`SELECT DISTINCT trim(notes) n FROM beanconqueror_beans WHERE coffee_id = ? AND trim(COALESCE(notes, '')) <> ''`);
+    for (const r of db.prepare(`SELECT id, farm FROM coffees WHERE id IN (${marks(bagIds)})`).all(...bagIds) as { id: number; farm: string | null }[])
+      out.bags.set(r.id, { farm: r.farm?.trim() || undefined, notes: (notesOf.all(r.id) as { n: string }[]).map((x) => x.n).join('\n') || undefined });
+  }
   return out;
 }
 

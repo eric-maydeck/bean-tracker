@@ -455,6 +455,15 @@ describe('grams_left', () => {
     return getCoffeeBySlug(db, slug)?.grams_left;
   }
 
+  it('subtracts the brews of every portion of the bag', () => {
+    const { id, slug } = createCoffee(db, sampleInput({ amount_g: 250, status: 'open' }));
+    for (const bean of ['p1', 'p2']) {
+      db.prepare(`INSERT INTO beanconqueror_beans (id, name, imported_at, coffee_id) VALUES (?, 'x', 'x', ?)`).run(bean, id);
+      db.prepare(`INSERT INTO beanconqueror_brews (bc_created_at, bean_id, ground_coffee_g, imported_at) VALUES (?, ?, 20, 'x')`).run(bean, bean);
+    }
+    expect(getCoffeeBySlug(db, slug)?.grams_left).toBe(210);
+  });
+
   it('is bag size minus brewed grams, rounded, on the coffee and list rows', () => {
     expect(setup({}, [18.2, 18.4])).toBe(213);
     expect(getOpenCoffees(db)[0].grams_left).toBe(213);
