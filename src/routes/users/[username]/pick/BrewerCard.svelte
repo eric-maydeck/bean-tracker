@@ -11,13 +11,17 @@
   // The brewer result: the coffee card's shell with the gear card's facts, and Open brewer, Discard and (in the pop-up) Close.
   // `onback`: a shared result being viewed, which only views.
   // `custom`: a typed brewer (only a name): this sub line, the name on a tile, today's `customStats`, no badges or Open brewer.
-  let { custom, customStats = [], brewer, result, out, brewed, busy, wide = false, ondiscard, onclose, onback }: {
+  // `line` / `note`: the coffee it was paired with (`onbrew` when Brew now can take it); `onpick`: the "Pick a coffee" button.
+  let { custom, customStats = [], brewer, result, out, brewed, busy, wide = false, ondiscard, onclose, onback, line, note, onbrew, onpick }: {
+    line?: string; note?: string; onbrew?: () => void; onpick?: () => void;
     custom?: string; customStats?: { label: string; text: string }[];
     brewer: PickBrewer; result: PickResult; out: boolean; brewed: boolean; busy: boolean; wide?: boolean;
     ondiscard: () => void; onclose?: () => void; onback?: () => void;
   } = $props();
   const home = $derived(page.data.home);
   const toGear = $derived(linkable(page.data.visible, R.gear));
+  const brewable = $derived(!!onbrew && linkable(page.data.visible, R.coffees));
+  const count = $derived((onback ? 1 : (brewable || onpick ? 1 : 0) + 1) + (!custom && toGear ? 1 : 0) + (onclose ? 1 : 0));
   const SECTION = { drippers: 'Dripper', machines: 'Machine', brewers: 'Brewer' };
 
   // Only what has a value.
@@ -67,9 +71,11 @@
 
 {#snippet buttons()}
   {#if onback}<button type="button" class="button button-secondary" class:back={!onclose} disabled={busy} onclick={onback}>Back to my board</button>{/if}
-  {#if !custom && toGear}<a class="button" href={`${home}${KINDS.brewer.href(brewer)}`}>Open brewer</a>{/if}
+  {#if brewable}<button type="button" class="button" disabled={busy || out} onclick={onbrew}>Brew</button>
+  {:else if onpick}<button type="button" class="button button-secondary" data-pick disabled={busy || out} onclick={onpick}>Pick a coffee</button>{/if}
+  {#if !custom && toGear}<a class="button" class:button-secondary={brewable} href={`${home}${KINDS.brewer.href(brewer)}`}>Open brewer</a>{/if}
   {#if !onback}<button type="button" class="button button-secondary" disabled={busy || out} onclick={ondiscard}>Discard</button>{/if}
   {#if onclose}<button type="button" class="button button-secondary" data-close disabled={busy} onclick={onclose}>Close</button>{/if}
 {/snippet}
 
-<ResultFrame name={brewer.name} image={brewer.image} fill={brewer.fill} tile={!!custom} {wide} {result} {out} {brewed} four={false} two={!!custom || !onclose} {sub} stats={grid} {plain} {buttons} />
+<ResultFrame name={brewer.name} image={brewer.image} fill={brewer.fill} tile={!!custom} {wide} {result} {out} {brewed} four={count === 4} two={count <= 2} {line} note={brewable ? note : undefined} {sub} stats={grid} {plain} {buttons} />

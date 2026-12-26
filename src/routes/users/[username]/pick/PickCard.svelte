@@ -15,7 +15,9 @@
   // region, ...) in place of the plain lines, one fixed gap between rows. `onclose` is set only where the card can be dismissed
   // (the result pop-up).
   // `onback`: a shared result being viewed, which only views: no Brew or Discard, a Back to my board button instead.
-  let { custom, customStats = [], coffee, result, out, brewed, busy, wide = false, onbrew, ondiscard, onopen, onclose, onback }: {
+  // `line` / `note`: the brewer it was paired with; `onpick`: the "Pick a brewer" button.
+  let { custom, customStats = [], coffee, result, out, brewed, busy, wide = false, onbrew, ondiscard, onopen, onclose, onback, line, note, onpick }: {
+    line?: string; note?: string; onpick?: () => void;
     onback?: () => void;
     custom?: string; // a custom coffee (only a name): this sub line in place of the roaster, the name on a tile in the thumbnail's place, no Brew or Open
     customStats?: { label: string; text: string }[]; // a custom coffee's detail (today's game), in place of the coffee page's
@@ -25,11 +27,15 @@
   const toCoffee = $derived(linkable(page.data.visible, R.coffees)); // Brew and Open coffee go into the Coffees section
 
   const locked = $derived(busy || out);
+  const brewable = $derived(!custom && toCoffee);
+  const count = $derived((brewable ? 2 : 0) + (onpick ? 1 : 0) + 1 + (onclose ? 1 : 0));
   const info = $derived(coffee.info);
 
   // Most useful first; only what has a value; the first 10 (5 rows of 2) fit the card with the head, the tasting notes line and one fixed gap between all of them.
   // The coffee page's labels (COFFEE_ORIGIN_LABELS) and stat styles.
   type Stat = { label: string; text?: string; cost?: number; kind?: 'origin' | 'roast' };
+  // The pair lines take rows from the fixed-height card.
+  const room = $derived(10 - (line ? 2 : 0) - (note && brewable ? 2 : 0));
   const stats = $derived.by((): Stat[] => {
     if (custom) return customStats;
     const rest = info?.drinkAfter && info.drinkBefore ? `${formatDate(info.drinkAfter)} – ${formatDate(info.drinkBefore)}` : '';
@@ -48,7 +54,7 @@
       info?.harvestTime && { label: 'Harvest', text: info.harvestTime },
       info?.certification && { label: 'Certification', text: info.certification }
     ];
-    return all.filter((s): s is Stat => !!s).slice(0, 10);
+    return all.filter((s): s is Stat => !!s).slice(0, room);
   });
 </script>
 
@@ -115,12 +121,13 @@
 {#snippet buttons()}
   {#if onback}<button type="button" class="button button-secondary" class:back={!(custom && onclose)} disabled={busy} onclick={onback}>Back to my board</button>
   {:else}
-    {#if !custom && toCoffee}<button type="button" class="button" disabled={locked} onclick={onbrew}>Brew</button>{/if}
-    <button type="button" class="button button-secondary" disabled={locked} onclick={ondiscard}>Discard</button>
+    {#if brewable}<button type="button" class="button" disabled={locked} onclick={onbrew}>Brew</button>{/if}
+    {#if onpick}<button type="button" class="button button-secondary" data-pick disabled={locked} onclick={onpick}>Pick a brewer</button>{/if}
   {/if}
-  {#if !custom && toCoffee}<button type="button" class="button button-secondary" disabled={busy} onclick={onopen}>Open coffee</button>{/if}
+  {#if brewable}<button type="button" class="button button-secondary" disabled={busy} onclick={onopen}>Open coffee</button>{/if}
+  {#if !onback}<button type="button" class="button button-secondary" disabled={locked} onclick={ondiscard}>Discard</button>{/if}
   {#if onclose}<button type="button" class="button button-secondary" data-close disabled={busy} onclick={onclose}>Close</button>{/if}
 {/snippet}
 
 <ResultFrame name={coffee.name} image={coffee.image} fill={coffee.fill} tile={!!custom} {wide} {result} {out} {brewed}
-  four={!!onclose} pair={!!(custom && onback && onclose)} {sub} stats={grid} {plain} {buttons} />
+  four={onpick ? count === 4 : !!onclose} two={!!onpick && count === 2} pair={!!(custom && onback && onclose)} {line} note={brewable ? note : undefined} {sub} stats={grid} {plain} {buttons} />

@@ -22,8 +22,8 @@ const DAY = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().s
 // The whole Out for today row, on screen without scrolling (the wheel shrinks to leave room; the D20's entry row is kept tight).
 // The worst-case horizontal card: a long name, all 10 stats with long values and long tasting notes, written into the rendered card (layout is CSS, so this
 // is the densest coffee without seeding one). Every row must end inside the body with a little margin; the grid is put back afterwards.
-async function expectDenseCardFits(card: Locator, what: string, grows = false) { // grows: the pop-up is as tall as its content (#136)
-  const m = await card.locator('.card-body').evaluate((body) => {
+async function expectDenseCardFits(card: Locator, what: string, grows = false, rows = 10) { // grows: the pop-up is as tall as its content (#136); a paired card has fewer rows
+  const m = await card.locator('.card-body').evaluate((body, rows) => {
     const grid = body.querySelector<HTMLElement>('.stat-grid')!;
     const saved = grid.innerHTML;
     const cardEl = body.closest('.pick-card')!;
@@ -32,7 +32,7 @@ async function expectDenseCardFits(card: Locator, what: string, grows = false) {
     grid.querySelector('.name')!.textContent = long;
     const stats = [...grid.querySelectorAll<HTMLElement>('.stat:not(.full)')];
     const notesRow = () => grid.querySelector<HTMLElement>('.stat.full');
-    while (grid.querySelectorAll('.stat:not(.full)').length < 10) { const c = stats[0].cloneNode(true) as HTMLElement; grid.insertBefore(c, notesRow()); }
+    while (grid.querySelectorAll('.stat:not(.full)').length < rows) { const c = stats[0].cloneNode(true) as HTMLElement; grid.insertBefore(c, notesRow()); }
     grid.querySelectorAll('.stat-value').forEach((v) => { v.textContent = long; });
     let notes = notesRow();
     if (!notes) { notes = stats[0].cloneNode(true) as HTMLElement; notes.classList.add('full'); grid.appendChild(notes); }
@@ -41,8 +41,8 @@ async function expectDenseCardFits(card: Locator, what: string, grows = false) {
     const r = { slack: body.nextElementSibling!.getBoundingClientRect().top - bottom, grew: cardEl.getBoundingClientRect().height - h0, rows: grid.querySelectorAll('.stat:not(.full)').length, fits: body.scrollHeight <= body.clientHeight + 1 };
     grid.innerHTML = saved;
     return r;
-  });
-  expect(m.rows, `${what}: ten stats`).toBe(10);
+  }, rows);
+  expect(m.rows, `${what}: ${rows} stats`).toBe(rows);
   expect(m.fits, `${what}: the densest detail fits the body`).toBe(true);
   if (!grows) expect(m.grew, `${what}: the card keeps its height`).toBeLessThanOrEqual(1);
   expect(m.slack, `${what}: the last row ends at least 4px above the buttons`).toBeGreaterThanOrEqual(4);
@@ -178,6 +178,24 @@ const rewritePickData = (page: Page, from: string, to: string) => page.route((ur
   await route.fulfill({ response, body: (await response.text()).replaceAll(from, to) });
 });
 const expectNoSideScroll = async (panel: Locator) => expect(await panel.evaluate((e) => e.scrollWidth - e.clientWidth), 'sideways scroll in the panel').toBeLessThanOrEqual(0);
+
+// Most seed coffees have no picture: give the card one the way the template does.
+const givePicture = (card: Locator) => card.evaluate((el) => {
+  if (el.querySelector('img')) return;
+  el.classList.remove('noimg');
+  const img = document.createElement('img'); img.className = 'card-thumb ' + [...el.classList].find((c) => c.startsWith('svelte-')); img.alt = ''; img.style.backgroundColor = '#885';
+    img.src = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="%23885"/></svg>';
+  el.prepend(img);
+});
+// Pairing (#307). The pop-up and the inline card share the card; the held line sits above the game.
+const pickModal = (page: Page) => page.getByRole('dialog', { name: 'Pick result' });
+const heldLine = (page: Page) => page.locator('.held');
+const pickSide = (page: Page, name: string) => page.getByRole('group', { name: 'Pick' }).getByRole('button', { name });
+async function spin(page: Page): Promise<string> {
+  await page.getByRole('button', { name: 'Spin', exact: true }).click();
+  await expect(pickModal(page)).toBeVisible({ timeout: 20_000 });
+  return (await pickModal(page).locator('.name').textContent())!;
+}
 
 interface State {
   name: string;
@@ -7322,6 +7340,62 @@ export const STATES: State[] = [
       await expect(page).toHaveURL(/\/pick\?pick=brewer$/);
       await expect(page.getByRole('dialog', { name: 'Pick result' })).toHaveCount(0);
       await expect(page.locator('table.board tbody tr')).toHaveCount(20);
+    }
+  },
+  {
+    // A brewer first, then a coffee: the held line, then a card naming both, with Brew. An earlier coffee result is not paired.
+    name: 'pick-pair-brewer-first', viewports: 'two',
+    path: () => u('/pick?game=wheel'),
+    act: async (page) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await spin(page);
+      await dismissPickOverlay(page);
+      await pickSide(page, 'Brewer').click();
+      const brewer = await spin(page);
+      await checkLayout(page);
+      await pickModal(page).getByRole('button', { name: 'Pick a coffee' }).click();
+      await expect(pickSide(page, 'Coffee')).toHaveAttribute('aria-pressed', 'true');
+      await expect(pickSide(page, 'Coffee')).toBeFocused();
+      await expect(pickModal(page), 'nothing rolls on its own').toHaveCount(0);
+      await expect(heldLine(page)).toContainText(`Brewing with ${brewer}`);
+      await expect(page).toHaveURL(/\/pick\?pick=coffee&game=wheel&with=dripper-/);
+      const card = page.locator('.result .pick-card');
+      await expect(card.getByText(`Brewing with ${brewer}`)).toHaveCount(0);
+      await expect(card.getByRole('button', { name: 'Pick a brewer' })).toBeVisible();
+      await expectPickRow(page);
+      await checkLayout(page);
+      await spin(page);
+      await expect(pickModal(page).locator('.paired-line')).toHaveText(`Brewing with ${brewer}`);
+      await expect(pickModal(page).getByRole('button', { name: 'Brew', exact: true })).toBeVisible();
+      await expect(pickModal(page).getByRole('button', { name: 'Pick a brewer' })).toHaveCount(0);
+      await checkLayout(page);
+      await dismissPickOverlay(page);
+      await expect(card.locator('.paired-line')).toHaveText(`Brewing with ${brewer}`);
+      await givePicture(card);
+      await expectDenseCardFits(card, 'paired card', isPhone(page), 8); // stacked, it is as tall as its content
+    }
+  },
+  {
+    // The mirror on the D20: a coffee held, then the brewer's card offers Brew.
+    name: 'pick-pair-coffee-first', viewports: 'two',
+    path: () => u('/pick?game=d20'),
+    act: async (page) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await typeRoll(page, 5);
+      const coffee = (await pickModal(page).locator('.name').textContent())!;
+      await checkLayout(page);
+      await pickModal(page).getByRole('button', { name: 'Pick a brewer' }).click();
+      await expect(heldLine(page)).toContainText(`Brewing ${coffee}`);
+      await expect(page).toHaveURL(/\/pick\?pick=brewer&game=d20&with=\d+$/);
+      await expectPickRow(page);
+      await checkLayout(page);
+      await typeRoll(page, 5);
+      await expect(pickModal(page).locator('.paired-line')).toHaveText(`Brewing ${coffee}`);
+      await expect(pickModal(page).getByRole('button', { name: 'Brew', exact: true })).toBeVisible();
+      await expect(pickModal(page).getByRole('link', { name: 'Open brewer' })).toBeVisible();
+      await checkLayout(page);
+      await dismissPickOverlay(page);
+      await expect(page.locator('.result .paired-line')).toHaveText(`Brewing ${coffee}`);
     }
   },
   {
@@ -15691,13 +15765,7 @@ for (const width of [1280, 1440]) {
     await expect(page.getByRole('dialog', { name: 'Pick result' }).getByRole('button', { name: 'Close' })).toBeVisible();
     await dismissPickOverlay(page);
     await expect(page.locator('.result .pick-card')).toBeVisible();
-    await page.locator('.result .pick-card').evaluate((el) => { // most seed coffees have no picture: give the card one the way the template does
-      if (el.querySelector('img')) return;
-      el.classList.remove('noimg');
-      const img = document.createElement('img'); img.className = 'card-thumb ' + [...el.classList].find((c) => c.startsWith('svelte-')); img.alt = '';
-      img.src = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="%23885"/></svg>';
-      el.prepend(img);
-    });
+    await givePicture(page.locator('.result .pick-card'));
     await expect(page.locator('.result img').first()).toBeVisible();
     // With a picture (the 360px card): beside the game, as tall as the tray, its detail inside, Out for today and the Game row inside their columns.
     const [card, game, out] = await Promise.all(['.result', '.game', '.out-row'].map((q) => page.locator(q).boundingBox().then((b) => b!)));
@@ -16010,6 +16078,153 @@ test.describe('signed out', () => {
       await expect(modal.getByText(place)).toBeVisible();
       await expect(modal.getByRole('button', { name: 'Back to my board' })).toBeVisible();
     }
+  });
+  // Pairing as a visitor, whose today is kept in this browser.
+  const stored = (page: Page, key: string) => page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? 'null'), key);
+  const openWheel = async (page: Page, q = '') => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await gotoReady(page, u(`/pick?game=wheel${q}`));
+  };
+  const spinAndPick = async (page: Page, button: 'Pick a brewer' | 'Pick a coffee') => {
+    const name = await spin(page);
+    await pickModal(page).getByRole('button', { name: button }).click();
+    await expect(heldLine(page)).toBeVisible();
+    return name;
+  };
+  const rx = (s: string) => new RegExp(`^${s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`);
+  for (const first of ['brewer', 'coffee'] as const) {
+    test(`pick-pair-brew-${first}-first`, { tag: ['@pick', '@two'] }, async ({ page }) => {
+      await openWheel(page, `&pick=${first}`);
+      const a = await spinAndPick(page, first === 'brewer' ? 'Pick a coffee' : 'Pick a brewer');
+      const b = await spin(page);
+      const [coffee, brewer] = first === 'brewer' ? [b, a] : [a, b];
+      await pickModal(page).getByRole('button', { name: 'Brew', exact: true }).click();
+      await expect(page).toHaveURL(/\/coffees\/[^/]+\/brew\?dripper=/);
+      expect(new URL(page.url()).searchParams.get('dripper')).toBe(brewer);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      await expect(page.getByRole('button', { name: rx(brewer) }).first()).toHaveAttribute('aria-pressed', 'true');
+      expect(coffee).toBeTruthy();
+      // Both are marked brewed today; with the default rules the brewer stays in play and the coffee goes out.
+      const [c, m] = [await stored(page, 'pick.today'), await stored(page, 'pick.brewer.today')];
+      expect([c.brewed.length, c.out.length, m.brewed.length, m.out.length]).toEqual([1, 1, 1, 0]);
+    });
+  }
+  test('pick-pair-brewer-repeats-off', { tag: ['@pick', '@two'] }, async ({ page }) => {
+    await openWheel(page);
+    await page.evaluate(() => localStorage.setItem('pick.brewer.rules.last', JSON.stringify({ v: 1, repeats: false })));
+    await spinAndPick(page, 'Pick a brewer');
+    await spin(page);
+    await pickModal(page).getByRole('button', { name: 'Brew', exact: true }).click();
+    await expect(page).toHaveURL(/\/brew\?dripper=/);
+    expect((await stored(page, 'pick.brewer.today')).out).toHaveLength(1);
+  });
+  test('pick-pair-held', { tag: ['@pick', '@two'] }, async ({ page }) => {
+    await openWheel(page, '&pick=brewer');
+    const brewer = await spinAndPick(page, 'Pick a coffee');
+    await spin(page);
+    await dismissPickOverlay(page);
+    const line = page.locator('.result .paired-line');
+    await expect(line).toHaveText(`Brewing with ${brewer}`);
+    // A refresh keeps the pair.
+    await reloadReady(page);
+    await expect(heldLine(page)).toContainText(brewer);
+    await expect(line).toHaveText(`Brewing with ${brewer}`);
+    // Rolling again and discarding replace only the second pick.
+    await spin(page);
+    await expect(pickModal(page).locator('.paired-line')).toHaveText(`Brewing with ${brewer}`);
+    await pickModal(page).getByRole('button', { name: 'Discard' }).click();
+    await dismissPickOverlay(page);
+    await expect(heldLine(page)).toContainText(brewer);
+    // A share link never carries the held pick.
+    await page.evaluate(() => { navigator.share = async (d) => { (window as unknown as { __url: string }).__url = d!.url!; }; });
+    await page.locator('.toolbar').getByRole('button', { name: 'Share' }).click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __url?: string }).__url ?? '')).toContain('/pick');
+    expect(await page.evaluate(() => (window as unknown as { __url: string }).__url)).not.toMatch(/with|\/s\//);
+    // Remove drops the line and the pair, for good.
+    await heldLine(page).getByRole('button', { name: `Remove ${brewer}` }).click();
+    await expect(heldLine(page)).toHaveCount(0);
+    await expect(line).toHaveCount(0);
+    await expect(page).not.toHaveURL(/with=/);
+    await expect(pickSide(page, 'Coffee')).toBeFocused();
+    await reloadReady(page);
+    await expect(line).toHaveCount(0);
+    // The Pick switch drops the held pick, and holding it again does not bring an old pair back.
+    await spinAndPick(page, 'Pick a brewer');
+    await pickSide(page, 'Coffee').click();
+    await expect(heldLine(page)).toHaveCount(0);
+    await pickSide(page, 'Brewer').click();
+    await expect(heldLine(page)).toHaveCount(0);
+  });
+  test('pick-pair-old-result-unpaired', { tag: ['@pick', '@two'] }, async ({ page }) => {
+    await openWheel(page, '&pick=brewer');
+    await spinAndPick(page, 'Pick a coffee');
+    await spin(page);
+    await dismissPickOverlay(page);
+    await pickSide(page, 'Brewer').click();
+    // The same brewer held again (its card is still there): the coffee rolled before is not part of this hold.
+    await page.locator('.result').getByRole('button', { name: 'Pick a coffee' }).click();
+    await expect(heldLine(page)).toBeVisible();
+    await expect(page.locator('.result .pick-card')).toBeVisible();
+    await expect(page.locator('.result .paired-line')).toHaveCount(0);
+  });
+  test('pick-pair-links', { tag: ['@pick', '@two'] }, async ({ page }) => {
+    await openWheel(page, '&pick=coffee&with=dripper-nope');
+    await expect(page).toHaveURL(/\/pick\?game=wheel$/);
+    await expect(heldLine(page)).toHaveCount(0);
+    // A held name from a link is text, never markup.
+    await openWheel(page, `&withname=${encodeURIComponent('<img src=x onerror=alert(1)>')}`);
+    await expect(heldLine(page)).toContainText('Brewing with <img src=x onerror=alert(1)>');
+    await expect(heldLine(page).locator('img')).toHaveCount(0);
+    // A shared result is view only: no "Pick a ..." button, and no pair.
+    await openWheel(page, '&c=1&withname=Moka');
+    await expect(pickModal(page).getByRole('button', { name: 'Back to my board' })).toBeVisible({ timeout: 20_000 });
+    await expect(pickModal(page).getByRole('button', { name: /^Pick a/ })).toHaveCount(0);
+    await expect(pickModal(page).locator('.paired-line')).toHaveCount(0);
+  });
+  // Custom entries pair too; Brew needs a site coffee, and can't fill in a typed brewer.
+  test('pick-pair-custom', { tag: ['@pick', '@two'] }, async ({ page }) => {
+    await openWheel(page);
+    await page.evaluate(() => {
+      localStorage.setItem('pick.brewer.custom.list', JSON.stringify(['Moka pot']));
+      localStorage.setItem('pick.custom.list', JSON.stringify(['Kenya AA']));
+    });
+    await openWheel(page, '&pick=brewer&brewers=custom');
+    await spinAndPick(page, 'Pick a coffee');
+    await expect(page).toHaveURL(/withname=Moka\+pot/);
+    await spin(page);
+    await expect(pickModal(page).locator('.paired')).toContainText("Brew now won't have Moka pot filled in.");
+    await checkLayout(page);
+    await pickModal(page).getByRole('button', { name: 'Brew', exact: true }).click();
+    await expect(page).toHaveURL(/\/coffees\/[^/]+\/brew$/);
+    expect((await stored(page, 'pick.brewer.custom.today')).brewed).toHaveLength(1);
+    // The other way round: the site coffee held, the typed brewer's card says the same.
+    await page.evaluate(() => localStorage.removeItem('pick.today'));
+    await openWheel(page, '&pick=coffee');
+    await spinAndPick(page, 'Pick a brewer');
+    await expect(page.getByRole('button', { name: 'Use custom brewers' })).toHaveAttribute('aria-pressed', 'true');
+    await spin(page);
+    await expect(pickModal(page).locator('.paired')).toContainText("Brew now won't have Moka pot filled in.");
+    await expect(pickModal(page).getByRole('button', { name: 'Brew', exact: true })).toBeVisible();
+    // A typed coffee has no Brew.
+    await openWheel(page, '&pick=coffee&coffees=custom');
+    await spinAndPick(page, 'Pick a brewer');
+    await spin(page);
+    await expect(pickModal(page).locator('.paired-line')).toHaveText('Brewing Kenya AA');
+    await expect(pickModal(page).getByRole('button', { name: 'Brew', exact: true })).toHaveCount(0);
+    await checkLayout(page);
+  });
+  test('pick-pair-private-gear', { tag: ['@pick', '@two'] }, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await gotoReady(page, '/users/otheruser/pick?game=wheel&with=dripper-hushbrewer');
+    await expect(heldLine(page)).toHaveCount(0);
+    expect(await (await page.request.get('/users/otheruser/pick?with=dripper-hushbrewer')).text()).not.toContain('>Brewing with');
+    await spin(page);
+    await expect(pickModal(page).getByRole('button', { name: 'Pick a brewer' })).toHaveCount(0);
+    // With a list of their own there are brewers to pick.
+    await page.evaluate(() => localStorage.setItem('pick.brewer.custom.list', JSON.stringify(['Moka pot'])));
+    await reloadReady(page);
+    await spinAndPick(page, 'Pick a brewer');
+    await expect(page.getByRole('button', { name: 'Use custom brewers' })).toHaveAttribute('aria-pressed', 'true');
   });
   test('account-signed-out', async ({ page }) => {
     await page.goto(u('/account'));

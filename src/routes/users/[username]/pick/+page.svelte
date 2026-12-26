@@ -4,7 +4,11 @@
 
 <script lang="ts">
   import { at } from '#lib/paths.ts';
-  import type { Game, GameRules, Kind } from '#lib/pick/types.ts';
+  import type { Game, GameRules, Held, Kind, PickCoffee, PickItem, PickToday } from '#lib/pick/types.ts';
+  import type { PickBrewer } from '#lib/pick/brewers.ts';
+  import { brewHref } from '#lib/pick/pair.ts';
+  import { customId } from '#lib/pick/custom.ts';
+  import { markBrewed } from '#lib/pick/today.ts';
   import { resolveKind } from '#lib/pick/kindMemory.ts';
   import type { SharedLink } from '#lib/pick/shared.ts';
   import { afterNavigate } from '$app/navigation';
@@ -18,7 +22,8 @@
   import { pickPreview } from '#lib/linkPreview.ts';
   import PickForMe from './PickForMe.svelte';
   import { createPickStore, type PickStore } from './store';
-  import { pickParams, shareHref, parseBrewerKey, parseKind, parseBrewers, parseCoffees, parseDefaultRules, parseGame, parseProfile, parseRoll, parseCoffeeParam, parseCrit, parseName, parseRulesCode, parseSelect } from './pickUrl';
+  import { KINDS, type KindDef } from './kinds';
+  import { pickParams, shareHref, parseBrewerKey, parseHeld, parseKind, parseBrewers, parseCoffees, parseDefaultRules, parseGame, parseProfile, parseRoll, parseCoffeeParam, parseCrit, parseName, parseRulesCode, parseSelect } from './pickUrl';
   const home = $derived(page.data.home);
 
   let { data } = $props();
@@ -83,6 +88,14 @@
   let explicitLink = $state<SharedLink | undefined>(parseLink(currentParams(page.url), untrack(() => kind)));
   const leaveRoll = () => { explicitLink = undefined; };
   let enterList = $state(false); // the switch was just turned on: PickForMe may open the Enter pop-up
+  // The pick held from the other side (`with=` / `withname=`). A ref resolves only against what this viewer was sent.
+  function readHeld(k: Kind): Held | undefined {
+    const h = parseHeld(currentParams(page.url), k);
+    if (!h || 'name' in h) return h;
+    const item = k === 'brewer' ? data.pick.coffees.find((c) => String(c.id) === h.ref) : data.pick.brewer.items.find((b) => b.key === h.ref);
+    return item && { ref: h.ref, name: item.name };
+  }
+  let held = $state<Held | undefined>(untrack(() => readHeld(kind)));
   const custom = $derived(listChoice[kind] === 'custom');
   const listParam = $derived(custom ? { [LISTS[kind].param]: 'custom' as const } : {});
   function setCustom(on: boolean) {
@@ -95,14 +108,15 @@
   function setKind(k: Kind) {
     if (k === kind) return;
     explicitGame ??= 'd20';
-    explicitProfile = explicitCode = explicitSelect = explicitLink = undefined;
+    explicitProfile = explicitCode = explicitSelect = explicitLink = held = undefined;
     explicitDefaults = enterList = false;
     shareRules = undefined;
     kind = k;
     rememberKind(k); // choosing Coffee ends the brewer hour
-    // The view remounts and takes the pressed button with it: put keyboard focus back on it.
-    tick().then(() => document.querySelector<HTMLElement>('[aria-label="Pick"] [aria-pressed="true"]')?.focus());
+    focusSwitch(); // the view remounts and takes the pressed button with it
   }
+  // Keyboard focus, when the pressed button is gone: the Pick switch.
+  const focusSwitch = () => tick().then(() => document.querySelector<HTMLElement>('[aria-label="Pick"] [aria-pressed="true"]')?.focus());
   // Each kind's saved state, both kept for the life of one load, so switching sides keeps what each had.
   const stores = $derived.by(() => {
     const admin = page.data.canEdit;
@@ -120,6 +134,47 @@
     document.addEventListener('visibilitychange', vis);
     return () => { removeEventListener('pagehide', flush); document.removeEventListener('visibilitychange', vis); flush(); };
   });
+  // Pairing (#307). Brewers can be picked where this viewer has some: the account's (gear visible), or a typed list of their own.
+  const siteBrewers = $derived(!data.pick.brewer.hidden && data.pick.brewer.items.length > 0);
+  const canHold = $derived.by(() => {
+    if (kind === 'brewer') return true;
+    const typed = () => stores.brewer.loadList().length > 0;
+    return listChoice.brewer === 'custom' ? typed() : siteBrewers || typed();
+  });
+  // A new hold starts unpaired: an older result of that side never joins it.
+  function dropPair(k: Kind) {
+    const s = stores[k] as unknown as PickStore<GameRules>;
+    const drop = (t: PickToday, save: (t: PickToday) => void) => {
+      if (!t.result?.pair) return;
+      const { pair, ...result } = t.result;
+      save({ ...t, result });
+    };
+    drop(s.loadToday(data.pick.today), s.saveToday);
+    drop(s.loadCustomToday(data.pick.today), s.saveCustomToday);
+  }
+  // "Pick a brewer" / "Pick a coffee": the other side, holding this pick. Nothing rolls.
+  function hold(h: Held) {
+    const k: Kind = kind === 'brewer' ? 'coffee' : 'brewer';
+    dropPair(k);
+    if (k === 'brewer' && !siteBrewers) listChoice.brewer = 'custom';
+    setKind(k);
+    held = h;
+  }
+  // Brew a pair: mark the held side as brewed under its own Repeats rule, and say where Brew now is. No `ref` = a typed entry.
+  function brewPair(own: PickItem, pair: Held): string {
+    const k: Kind = kind === 'brewer' ? 'coffee' : 'brewer';
+    const s = stores[k] as unknown as PickStore<GameRules>;
+    const def = KINDS[k] as unknown as KindDef;
+    const typed = !pair.ref;
+    const rules = (typed ? s.loadCustomRules() : s.loadRules()) ?? def.defaults(0); // only `repeats` matters here
+    const today = typed ? s.loadCustomToday(data.pick.today) : s.loadToday(data.pick.today);
+    const next = markBrewed(today, k === 'coffee' && pair.ref ? Number(pair.ref) : customId(pair.name), rules);
+    if (typed) s.saveCustomToday(next);
+    else s.saveToday(next);
+    s.flushToday();
+    if (kind === 'brewer') return brewHref(data.pick.coffees.find((c) => String(c.id) === pair.ref)!.slug, (own as PickBrewer).key ? own.name : undefined);
+    return brewHref((own as PickCoffee).slug, typed ? undefined : pair.name);
+  }
   // What the Share button adds: the loaded profile, or the default rules (set by PickForMe once it is ready).
   let shareRules = $state<{ profile?: string; rulesCode?: string; defaultRules?: boolean }>();
   const sharePath = $derived(shareRules || custom ? at(home, shareHref(pickParams({ kind, game: explicitGame, ...(custom ? {} : shareRules) }))) : undefined);
@@ -132,6 +187,7 @@
     if (shallow && type === 'goto') return;
     kind = currentKind();
     listChoice = resolveLists();
+    held = readHeld(kind);
     // Only within /pick (back/forward, the nav link): arriving, the mount already read it, and today's restored game may have landed since.
     if (from?.url.pathname === page.url.pathname) explicitGame = parseGame(currentParams(page.url));
     explicitProfile = parseProfile(currentParams(page.url));
@@ -144,7 +200,7 @@
 
   $effect(() => {
     if (!loaded) return;
-    writeUrlParams(pickParams({ kind, game: explicitGame, select: explicitSelect, profile: explicitProfile, rulesCode: explicitCode, defaultRules: explicitDefaults, ...listParam, ...explicitLink }));
+    writeUrlParams(pickParams({ kind, game: explicitGame, select: explicitSelect, profile: explicitProfile, rulesCode: explicitCode, defaultRules: explicitDefaults, ...listParam, ...explicitLink, ...(held?.ref ? { with: held.ref } : held ? { withname: held.name } : {}) }));
     rememberKind(kind); // showing the coffee side ends the brewer hour, so a refresh of a coffee link stays on Coffee
     try {
       const choice = listChoice[kind];
@@ -169,7 +225,7 @@
   {#if loaded || !holdFirst}
   {#key `${kind}:${custom}:${page.params.username}`}
   <!-- keyed on the account: another account's /pick is the same route, and the old one's rules and profiles must not carry over -->
-  <PickForMe {kind} items={kind === 'brewer' ? data.pick.brewer.items : data.pick.coffees} store={stores[kind] as unknown as PickStore<GameRules>} date={data.pick.today} hidden={kind === 'brewer' && data.pick.brewer.hidden} onkind={setKind} onplay={() => kind === 'brewer' && rememberKind(kind)} select={explicitSelect} onselected={() => (explicitSelect = undefined)} admin={page.data.canEdit} {custom} oncustom={setCustom} enter={enterList} shared={!custom && (explicitProfile || explicitCode || explicitDefaults) ? data.pick.shared : null} onunshare={() => { explicitProfile = undefined; explicitCode = undefined; explicitDefaults = false; }} bind:shareRules link={explicitLink} onleaveroll={leaveRoll} pathFor={resultPath} game={explicitGame} ongame={(g) => (explicitGame = g)} />
+  <PickForMe {kind} items={kind === 'brewer' ? data.pick.brewer.items : data.pick.coffees} store={stores[kind] as unknown as PickStore<GameRules>} date={data.pick.today} hidden={kind === 'brewer' && data.pick.brewer.hidden} onkind={setKind} {held} {canHold} onhold={hold} onunhold={() => (held = undefined)} onrelease={() => { held = undefined; focusSwitch(); }} {brewPair} onplay={() => kind === 'brewer' && rememberKind(kind)} select={explicitSelect} onselected={() => (explicitSelect = undefined)} admin={page.data.canEdit} {custom} oncustom={setCustom} enter={enterList} shared={!custom && (explicitProfile || explicitCode || explicitDefaults) ? data.pick.shared : null} onunshare={() => { explicitProfile = undefined; explicitCode = undefined; explicitDefaults = false; }} bind:shareRules link={explicitLink} onleaveroll={leaveRoll} pathFor={resultPath} game={explicitGame} ongame={(g) => (explicitGame = g)} />
   {/key}
   {/if}
 </section>

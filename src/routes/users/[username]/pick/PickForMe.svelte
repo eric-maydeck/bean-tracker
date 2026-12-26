@@ -2,7 +2,6 @@
   import { page } from '$app/state';
   import { onMount, tick, untrack } from 'svelte';
   import { goto } from '$app/navigation';
-  import { labelTip } from '#lib/components/labelTip.ts';
   import { originWithFlag } from '#lib/countryFlags.ts';
   import { showToast } from '#lib/toast.svelte.ts';
   import { buildPool } from '#lib/pick/pool.ts';
@@ -13,7 +12,9 @@
   import { discard, freshToday, markBrewed, resetDay } from '#lib/pick/today.ts';
   import { sliceAt, wheelSlices } from '#lib/pick/wheel.ts';
   import { linkFor, resolveShared, type SharedLink } from '#lib/pick/shared.ts';
-  import type { Game, GameRules, Kind, PickCoffee, PickItem, PickResult, PickRules, PickToday, Slot, WheelSlice } from '#lib/pick/types.ts';
+  import { pairFor } from '#lib/pick/pair.ts';
+  import { labelTip, truncTip } from '#lib/components/labelTip.ts';
+  import type { Game, GameRules, Held, Kind, PickCoffee, PickItem, PickResult, PickRules, PickToday, Slot, WheelSlice } from '#lib/pick/types.ts';
   import { encodeRulesLink } from './pickUrl';
   import { R, linkable } from '#lib/paths.ts';
   import BrewerCard from './BrewerCard.svelte';
@@ -38,7 +39,10 @@
   // `link`: a share link's result, replayed once as a view-only result; `onleaveroll` drops it from the URL;
   // `pathFor` builds the link that replays a result (the page knows the rest of the view's params).
   // `onkind`: the Pick switch; `onplay`: a roll or a spin of the visitor's own.
-  let { kind, items: siteItems, store, date, hidden = false, onkind, onplay, select, onselected, admin, custom, oncustom, enter, game: urlGame, ongame, shared, onunshare, shareRules = $bindable(), link, onleaveroll, pathFor }: {
+  // Pairing: `held` is the other side's pick (`onhold` holds this one and switches sides, offered when `canHold`); `onrelease` is its ×,
+  // `onunhold` drops it on Brew, and `brewPair` marks it brewed and gives the Brew now address.
+  let { held, canHold, onhold, onrelease, onunhold, brewPair, kind, items: siteItems, store, date, hidden = false, onkind, onplay, select, onselected, admin, custom, oncustom, enter, game: urlGame, ongame, shared, onunshare, shareRules = $bindable(), link, onleaveroll, pathFor }: {
+    held?: Held; canHold: boolean; onhold: (h: Held) => void; onrelease: () => void; onunhold: () => void; brewPair: (own: PickItem, pair: Held) => string;
     kind: Kind; items: PickItem[]; store: PickStore<GameRules>; date: string; hidden?: boolean; onkind: (k: Kind) => void; onplay: () => void;
     select?: string; onselected: () => void; // `select`: a profile to load and show in the Rules panel on arrival
     link?: SharedLink; onleaveroll: () => void; pathFor: (game: Game, link: SharedLink) => string | undefined;
@@ -303,7 +307,8 @@
   }
   function land(r: PickResult) {
     busy = false;
-    if (replaying) { replaying = null; replayN = undefined; viewing = r; } else today.result = r;
+    if (replaying) { replaying = null; replayN = undefined; viewing = r; }
+    else today.result = held ? { ...r, pair: { ...held } } : r; // only a roll or spin made with a pick held is a pair
     shown = false;
     landing = true;
     clearTimeout(showTimer);
@@ -386,12 +391,25 @@
     showToast(`Saved ${names.length} ${names.length === 1 ? def.one : def.many}.${cut ? ' (first 100 kept)' : ''}`);
   }
 
-  function brew() {
+  const heldLine = (h: Held) => (brewers ? `Brewing ${h.name}` : `Brewing with ${h.name}`);
+  const holdOf = (item: PickItem): Held => ({ ...(!custom && { ref: brewers ? (item as PickBrewer).key : String(item.id) }), name: item.name });
+  function unhold() {
+    if (today.result?.pair) { const { pair, ...rest } = today.result; today.result = rest; }
+    onrelease();
+  }
+  // Brew: a coffee, or a brewer paired with a site coffee.
+  async function brew() {
     if (!resultItem) return;
+    const pair = pairFor(result, held);
     today = markBrewed(today, resultItem.id, rules);
-    store.saveToday($state.snapshot(today));
+    const snap = $state.snapshot(today);
+    if (custom) store.saveCustomToday(snap);
+    else store.saveToday(snap);
     store.flushToday();
-    goto(`${home}${def.href(resultItem)}/brew`); // coffees only
+    const href = pair ? brewPair(resultItem, pair) : `${def.href(resultItem)}/brew`; // unpaired: coffees only
+    onunhold();
+    await tick(); // the address drops `with=` before leaving
+    goto(`${home}${href}`);
   }
   const doDiscard = () => resultItem && (today = discard(today, resultItem.id));
   const openPage = () => resultItem && goto(`${home}${def.href(resultItem)}`);
@@ -468,11 +486,15 @@
 <svelte:window onresize={measure} onkeydown={onKey} />
 
 {#snippet card(item: PickItem, r: PickResult, wide: boolean, onclose?: () => void, onback?: () => void)}
+  {@const pair = viewing ? undefined : pairFor(r, held)}
+  {@const onpick = !viewing && !pair && canHold ? () => onhold(holdOf(item)) : undefined}
   {#if brewers}
-    <BrewerCard custom={listPlace} {customStats} {wide} brewer={item as PickBrewer} result={r} out={out.has(item.id)} brewed={today.brewed.includes(item.id)} {busy} ondiscard={doDiscard} {onclose} {onback} />
+    <BrewerCard custom={listPlace} {customStats} {wide} brewer={item as PickBrewer} result={r} out={out.has(item.id)} brewed={today.brewed.includes(item.id)} {busy} ondiscard={doDiscard} {onclose} {onback}
+      line={pair && heldLine(pair)} note={custom ? `Brew now won't have ${item.name} filled in.` : undefined} onbrew={pair?.ref ? brew : undefined} {onpick} />
   {:else}
     <PickCard custom={listPlace} {customStats} {wide} coffee={item as PickCoffee} result={r} out={out.has(item.id)} brewed={today.brewed.includes(item.id)} {busy}
-      onbrew={brew} ondiscard={doDiscard} onopen={openPage} {onclose} {onback} />
+      onbrew={brew} ondiscard={doDiscard} onopen={openPage} {onclose} {onback}
+      line={pair && heldLine(pair)} note={pair && !pair.ref ? `Brew now won't have ${pair.name} filled in.` : undefined} {onpick} />
   {/if}
 {/snippet}
 
@@ -505,6 +527,12 @@
           ontoggle={(o) => (panelOpen = o)} onchange={edit} onpick={pickProfile} onsave={saveProfile} onsaveas={saveProfileAs} ondelete={deleteProfile} onreset={resetRules} onrevert={revertProfile} />
         {/key}
       </div>
+      {/if}
+      {#if held}
+        <p class="held">
+          <span use:truncTip>{heldLine(held)}</span>
+          <button type="button" class="button button-secondary" aria-label={`Remove ${held.name}`} use:labelTip={`Remove ${held.name}`} onclick={unhold}>×</button>
+        </p>
       {/if}
       {#if !blocked}
       {#if custom}
@@ -689,7 +717,12 @@
   /* align-items: app.css does this for a row with a direct `.group-field`; ours sits inside .controls */
   .game-row { align-items: end; margin-bottom: var(--space-2); }
   /* beside the game (976px of row, see below) the controls keep to the game column, clear of the card's heading; the calc is a very large number below that width */
-  .controls { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); max-width: min(620px, max(100% - 590px - var(--space-4), (976px - 100%) * 999)); }
+  .controls { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); max-width: min(620px, max(100% - 590px - var(--space-4), (976px - 100%) * 999)); min-width: 0; }
+  /* the held pick: its own line, the name cut with "…" before it pushes the × away */
+  .held { flex: 1 1 100%; min-width: 0; display: flex; align-items: center; gap: var(--space-2); margin: 0; font-weight: 600; }
+  .held span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .held .button { flex: none; margin: 0; padding: 0; min-width: 36px; min-height: 36px; font-size: 1.25rem; line-height: 1; justify-content: center; }
+  @media (max-width: 640px) { .held .button { min-width: 44px; min-height: 44px; } }
   .game-set { display: flex; align-items: end; gap: var(--space-2); }
   /* the callout look (a tinted panel); the button sits right of the text and wraps below it on a narrow screen */
   .shared-note { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin: 0; padding: 0 0 0 var(--space-3); min-width: 0; border: 1px solid var(--color-warm); border-radius: var(--radius); background: color-mix(in srgb, var(--color-warm) 12%, transparent); }
