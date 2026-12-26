@@ -109,7 +109,8 @@ describe('a brewer picked in Pick for me', () => {
       INSERT INTO beanconqueror_brews (bc_created_at, bean_id, preparation_id, imported_at) VALUES ('2026-01-01T08:00:09.000Z', 'loose2', 's1', 'x')`);
     const d = await run(brewed.slug, '?dripper=syphon');
     expect([d.gear.dripper, d.gear.filter, d.defaults.filter]).toEqual(['Syphon', null, null]);
-    expect((await run(brewed.slug, '?dripper=syphon&filter=cafec+abaca')).gear.filter).toBe('Cafec Abaca'); // still pickable
+    expect([...d.options.filters, ...d.options.otherFilters]).toEqual([]); // nothing on file fits it, so a filter in the URL is dropped too
+    expect((await run(brewed.slug, '?dripper=syphon&filter=cafec+abaca')).gear.filter).toBeNull();
     db.exec(`DELETE FROM beanconqueror_brews WHERE preparation_id = 's1'; DELETE FROM beanconqueror_methods WHERE id = 's1'; DELETE FROM beanconqueror_beans WHERE id = 'loose2'`);
   });
 });
