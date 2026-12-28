@@ -13,6 +13,7 @@ import { autoCreate, commitBags, type BagRow } from './bagBatch';
 import { createCoffee, deleteCoffee } from './coffees';
 import { linkBeanConquerorBean, unlinkBeanConquerorBean } from './beanConquerorLinks';
 import { saveGearDetails } from './gearDetails';
+import { linkMarks } from './brewNow/outcome';
 import { saveShot } from './visualizerUpload';
 import { parseBeanConquerorJson, readBeanConquerorZip } from './beanConquerorJson';
 import { mockEspressoExport } from './fixtures/beanconqueror/mockEspresso';
@@ -25,7 +26,7 @@ const changes: ImportChanges = {
   autoLinked: 0, untracked: { total: 1, added: 1 }
 };
 const data = { added: { beans: ['b1'], brews: [], methods: [], grinders: [], waters: [] }, changes };
-const coffees = { created: [1, 2], linked: [{ coffeeId: 3, bagId: 'b1' }] };
+const coffees = { created: [{ coffeeId: 1, bagId: 'b2' }, { coffeeId: 2, bagId: 'b3' }], linked: [{ coffeeId: 3, bagId: 'b1' }] };
 
 describe('bq batches', () => {
   it('an older database gains the columns and the table', () => {
@@ -180,6 +181,17 @@ describe('undoCoffees', () => {
     expect(coffeeOf(db, 'b')).toBe(hand);
   });
 
+  it('keeps and counts a made coffee moved to another bag', () => {
+    const db = fresh();
+    imp(db, full());
+    const { batchId } = make(db, 'a');
+    const made = coffeeOf(db, 'a')!;
+    unlinkBeanConquerorBean(db, made);
+    linkBeanConquerorBean(db, 'b', made);
+    expect(undoCoffees(db, batchId)).toEqual({ removed: 0, unlinked: 0, kept: 1 });
+    expect(coffeeOf(db, 'b')).toBe(made);
+  });
+
   it('a linked coffee id reused by a newer coffee keeps its link', () => {
     const db = fresh();
     imp(db, full());
@@ -233,7 +245,7 @@ describe('undoImport', () => {
     reading(db, `a-${AT}`);
     saveShot(db, { uuid: `a-${AT}`, flow: { v: 1, stepMs: 100, w: [1, 2] } as never });
     const { batchId } = make(db, 'a', 'b');
-    expect(undoImport(db, id)).toEqual({ beans: 2, brews: 2, coffees: 2, kept: 0 });
+    expect(undoImport(db, id)).toEqual({ beans: 2, brews: 2, coffees: 2, keptBags: 0, keptGear: 0 });
     expect(counts(db)).toEqual(Object.fromEntries(TABLES.map((t) => [t, 0])));
     expect(count(db, 'beanconqueror_brew_flows')).toBe(1);
     expect(q(db, `SELECT undone_at IS NOT NULL AS u FROM bq_batches WHERE id IN (${id}, ${batchId})`)).toEqual([{ u: 1 }, { u: 1 }]);
@@ -250,8 +262,7 @@ describe('undoImport', () => {
     const kept = coffeeOf(db, 'a')!;
     edit(db, kept);
     reading(db, `a-${AT}`);
-    // 1 bag + its method, grinder and water
-    expect(undoImport(db, id)).toEqual({ beans: 1, brews: 1, coffees: 1, kept: 4 });
+    expect(undoImport(db, id)).toEqual({ beans: 1, brews: 1, coffees: 1, keptBags: 1, keptGear: 3 });
     expect(counts(db)).toEqual({
       coffees: 1, beanconqueror_beans: 1, beanconqueror_bean_origins: 1, beanconqueror_brews: 1, beanconqueror_brew_tools: 1,
       beanconqueror_methods: 1, beanconqueror_method_tools: 1, beanconqueror_grinders: 1, beanconqueror_waters: 1, brew_pour_readings: 1
@@ -276,7 +287,7 @@ describe('undoImport', () => {
     const older = coffee(db, 'a', '2020-01-01T00:00:00.000Z');
     const id = imp(db, full());
     linkBeanConquerorBean(db, 'a', older);
-    expect(undoImport(db, id)).toEqual({ beans: 2, brews: 2, coffees: 0, kept: 0 });
+    expect(undoImport(db, id)).toEqual({ beans: 2, brews: 2, coffees: 0, keptBags: 0, keptGear: 0 });
     expect(q(db, `SELECT id FROM coffees`)).toEqual([{ id: older }]);
     fkClean(db);
   });
@@ -289,9 +300,9 @@ describe('undoImport', () => {
     const made = coffeeOf(db, 'p1')!;
     const second = imp(db, file({ beans: [part('p1'), part('p2')] }), Date.now() + 1);
     expect(coffeeOf(db, 'p2')).toBe(made);
-    expect(undoImport(db, second)).toEqual({ beans: 1, brews: 0, coffees: 0, kept: 0 });
+    expect(undoImport(db, second)).toEqual({ beans: 1, brews: 0, coffees: 0, keptBags: 0, keptGear: 0 });
     expect(coffeeOf(db, 'p1')).toBe(made);
-    expect(undoImport(db, first)).toEqual({ beans: 1, brews: 0, coffees: 1, kept: 0 });
+    expect(undoImport(db, first)).toEqual({ beans: 1, brews: 0, coffees: 1, keptBags: 0, keptGear: 0 });
     fkClean(db);
   });
 
@@ -300,7 +311,7 @@ describe('undoImport', () => {
     const first = imp(db, full());
     make(db, 'a', 'b');
     imp(db, file({ ...full(), brews: [...full().brews, gearBrew('a', '2026-03-09T08:00:00.000Z')] }));
-    expect(undoImport(db, first)).toEqual({ beans: 1, brews: 1, coffees: 1, kept: 4 });
+    expect(undoImport(db, first)).toEqual({ beans: 1, brews: 1, coffees: 1, keptBags: 1, keptGear: 3 });
     expect(q(db, `SELECT bean_id FROM beanconqueror_brews`)).toEqual([{ bean_id: 'a' }, { bean_id: 'a' }]);
     fkClean(db);
   });
@@ -316,7 +327,7 @@ describe('undoImport', () => {
     const db = fresh();
     const id = imp(db, full());
     use(db);
-    expect(undoImport(db, id)).toMatchObject({ beans: 2, kept: 1 });
+    expect(undoImport(db, id)).toMatchObject({ beans: 2, keptBags: 0, keptGear: 1 });
     expect(count(db, table)).toBe(1);
     fkClean(db);
   });
@@ -327,7 +338,7 @@ describe('undoImport', () => {
       const db = getDb();
       const id = imp(db, full());
       saveGearDetails(getSharedDb(), { kind: 'grinder', name: 'K6', values: { notes: 'x' } as never, imageUrl: null });
-      expect(undoImport(db, id)).toMatchObject({ beans: 2, kept: 1 });
+      expect(undoImport(db, id)).toMatchObject({ beans: 2, keptBags: 0, keptGear: 1 });
       expect(count(db, 'beanconqueror_grinders')).toBe(1);
     });
   });
@@ -336,7 +347,7 @@ describe('undoImport', () => {
     const db = fresh();
     imp(db, full());
     const second = imp(db, file({ ...full(), beans: [bean('a', { name: 'Renamed' }), bean('b'), bean('c')] }));
-    expect(undoImport(db, second)).toEqual({ beans: 1, brews: 0, coffees: 0, kept: 0 });
+    expect(undoImport(db, second)).toEqual({ beans: 1, brews: 0, coffees: 0, keptBags: 0, keptGear: 0 });
     expect(q(db, `SELECT id, name FROM beanconqueror_beans ORDER BY id`)).toEqual([{ id: 'a', name: 'Renamed' }, { id: 'b', name: 'b' }]);
     expect(count(db, 'beanconqueror_brews')).toBe(2);
     fkClean(db);
@@ -373,6 +384,86 @@ describe('undoImport', () => {
     expect(listImports(db)).toHaveLength(1);
   });
 
+  const part = (id: string) => bean(id, { name: 'Split', frozenGroupId: 'f' });
+
+  it.each([
+    ['with a brew', [brew('p2', AT)]],
+    ['without brews', []]
+  ])("keeps a bag that a later import added a part to, %s", (_, brews) => {
+    const db = fresh();
+    const first = imp(db, file({ beans: [part('p1')] }));
+    make(db, 'p1');
+    const made = coffeeOf(db, 'p1');
+    imp(db, file({ beans: [part('p1'), part('p2')], brews }));
+    expect(undoImport(db, first)).toEqual({ beans: 0, brews: 0, coffees: 0, keptBags: 1, keptGear: 0 });
+    expect([coffeeOf(db, 'p1'), coffeeOf(db, 'p2')]).toEqual([made, made]);
+    fkClean(db);
+  });
+
+  it('keeps a bag that a later import added brews to, on a part neither import added', () => {
+    const db = fresh();
+    imp(db, file({ beans: [part('p1')] }));
+    const second = imp(db, file({ beans: [part('p1'), part('p2')] }));
+    imp(db, file({ beans: [part('p1'), part('p2')], brews: [brew('p1', AT)] }));
+    expect(undoImport(db, second)).toMatchObject({ beans: 0, keptBags: 1 });
+    fkClean(db);
+  });
+
+  it.each([['an older coffee', true], ['no coffee', false]])("undoing a later import removes only its part and brews: %s", (_, linked) => {
+    const db = fresh();
+    imp(db, file({ beans: [part('p1')], brews: [brew('p1', AT)] }));
+    if (linked) make(db, 'p1');
+    const made = coffeeOf(db, 'p1');
+    const second = imp(db, file({ beans: [part('p1'), part('p2')], brews: [brew('p1', AT), brew('p2', AT)] }), Date.now() + 1);
+    expect(undoImport(db, second)).toEqual({ beans: 1, brews: 1, coffees: 0, keptBags: 0, keptGear: 0 });
+    expect(q(db, `SELECT id, coffee_id FROM beanconqueror_beans`)).toEqual([{ id: 'p1', coffee_id: made }]);
+    expect(q(db, `SELECT bean_id FROM beanconqueror_brews`)).toEqual([{ bean_id: 'p1' }]);
+    fkClean(db);
+  });
+
+  it.each([
+    // the bag moved to is added by the same import: that bag stays with the coffee
+    ['moved to another added bag', 'b', { beans: 1, coffees: 0, keptBags: 1 }],
+    // moved to a bag from before the import: the coffee stays there
+    ['moved to an older bag', 'old', { beans: 2, coffees: 0, keptBags: 1 }],
+    ['unlinked', null, { beans: 2, coffees: 0, keptBags: 1 }]
+  ])('keeps and counts a made coffee the person %s', (_, to, want) => {
+    const db = fresh();
+    imp(db, file({ beans: [bean('old')] }));
+    const id = imp(db, full(), Date.now() - 1);
+    make(db, 'a');
+    const made = coffeeOf(db, 'a')!;
+    unlinkBeanConquerorBean(db, made);
+    if (to) linkBeanConquerorBean(db, to, made);
+    expect(undoImport(db, id)).toMatchObject(want);
+    expect(q(db, `SELECT id FROM coffees`)).toEqual([{ id: made }]);
+    if (to) expect(coffeeOf(db, to)).toBe(made);
+    fkClean(db);
+  });
+
+  it('matches gear names with stray spaces on either side', () => {
+    const db = fresh();
+    const id = imp(db, { ...full(), grinders: [grinder('g', 'K6 ')] });
+    db.exec(`INSERT INTO locked_drippers VALUES (' V60')`);
+    saveGearDetails(db, { kind: 'grinder', name: ' K6', values: { notes: 'x' } as never, imageUrl: null });
+    expect(undoImport(db, id)).toMatchObject({ keptGear: 2 });
+  });
+
+  it('a brew-now mark whose brew goes waits again and re-links on the next import', () => {
+    const db = fresh();
+    const older = coffee(db, 'a', '2020-01-01T00:00:00.000Z');
+    imp(db, file({ beans: [bean('a')] }));
+    linkBeanConquerorBean(db, 'a', older);
+    const second = imp(db, file({ beans: [bean('a')], brews: [brew('a', AT)] }));
+    db.prepare(`INSERT INTO brew_now_marks (coffee_id, marked_at, marked_local, suggestion) VALUES (?, ?, '2026-03-04T23:00', '{}')`)
+      .run(older, new Date().toISOString());
+    expect(linkMarks(db)).toBe(1);
+    undoImport(db, second);
+    expect(q(db, `SELECT status, brew_id FROM brew_now_marks`)).toEqual([{ status: 'pending', brew_id: null }]);
+    imp(db, file({ beans: [bean('a')], brews: [brew('a', AT)] }));
+    expect(linkMarks(db)).toBe(1);
+  });
+
   it('full mock import undoes', async () => {
     const { zipFiles } = mockEspressoExport({ size: 'full' });
     const db = fresh();
@@ -382,7 +473,7 @@ describe('undoImport', () => {
     const start = performance.now();
     const out = undoImport(db, id);
     process.stdout.write(`full mock undoImport: ${Math.round(performance.now() - start)} ms (${beans} beans, ${brews} brews, ${coffees} coffees)\n`);
-    expect(out).toEqual({ beans, brews, coffees, kept: 0 });
+    expect(out).toEqual({ beans, brews, coffees, keptBags: 0, keptGear: 0 });
     expect(counts(db)).toEqual(Object.fromEntries(TABLES.map((t) => [t, 0])));
     fkClean(db);
   }, 60_000);

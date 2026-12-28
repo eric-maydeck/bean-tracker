@@ -8,7 +8,8 @@ import { currentAccount, isOwner } from './db';
 import { parseMethod } from './insights/facts';
 
 export type ImportData = { added: ImportAdded; changes: ImportChanges };
-export type CoffeeData = { created: number[]; linked: { coffeeId: number; bagId: string }[] };
+// bagId: the bag each created coffee was made from, so Undo can tell it has been moved.
+export type CoffeeData = { created: { coffeeId: number; bagId: string }[]; linked: { coffeeId: number; bagId: string }[] };
 
 export const PERSON_MS = 7 * 86_400_000; // the person can undo the latest coffee batch
 export const KEEP_MS = 180 * 86_400_000; // admins and the owner can undo any import
@@ -81,12 +82,11 @@ const markUndone = (db: DatabaseSync, id: number, now: number) => db.prepare(`UP
 // doesn't say the batch made it.
 const stampOf = (batch: { at: number }) => new Date(batch.at).toISOString();
 
-// `untouched`: nothing was saved on the coffee since it was created, and it still has its bag. Marks and old slugs
-// don't move updated_at but would be deleted with the coffee.
+// `untouched`: nothing was saved on the coffee since it was created. Marks and old slugs don't move updated_at but
+// would be deleted with the coffee.
 function coffeeFacts(db: DatabaseSync, id: number) {
   return db.prepare(
     `SELECT c.created_at, (c.updated_at = c.created_at AND c.subscription_id IS NULL
-       AND EXISTS (SELECT 1 FROM beanconqueror_beans x WHERE x.coffee_id = c.id)
        AND NOT EXISTS (SELECT 1 FROM brew_now_marks x WHERE x.coffee_id = c.id)
        AND NOT EXISTS (SELECT 1 FROM slug_redirects x WHERE x.coffee_id = c.id)) AS untouched
      FROM coffees c WHERE c.id = ?`
@@ -108,11 +108,11 @@ export function undoCoffees(db: DatabaseSync, batchId: number, now = Date.now())
     if (lastCoffeeBatch(db, now)?.id !== batchId) throw new UndoError(TOO_LATE);
     const data = JSON.parse(batch.data) as CoffeeData;
     const out = { removed: 0, unlinked: 0, kept: 0 };
-    for (const id of data.created) {
-      const c = coffeeFacts(db, id);
+    for (const { coffeeId, bagId } of data.created) {
+      const c = coffeeFacts(db, coffeeId);
       if (c?.created_at !== stampOf(batch)) continue; // already deleted
-      if (c.untouched) {
-        removeCoffee(db, id);
+      if (c.untouched && coffeeOfBean(db, bagId) === coffeeId) {
+        removeCoffee(db, coffeeId);
         out.removed++;
       } else out.kept++;
     }
@@ -132,38 +132,69 @@ export function undoCoffees(db: DatabaseSync, batchId: number, now = Date.now())
 
 const coffeeBatches = (db: DatabaseSync) => db.prepare(`SELECT * FROM bq_batches WHERE kind = 'coffees'`).all() as Row[];
 
-// Every bag (bagKey) with a part this import added is kept or removed as a whole. Returns the bags kept.
-function undoBags(db: DatabaseSync, since: string, added: ImportAdded) {
+// Bags a later import added a bean or a brew to.
+function bagsAddedToSince(db: DatabaseSync, importId: number): string[] {
+  const later = (db.prepare(`SELECT * FROM bq_batches WHERE kind = 'import' AND id > ?`).all(importId) as Row[])
+    .map((r) => (JSON.parse(r.data) as ImportData).added);
+  return (db.prepare(
+    `SELECT ${bagKey('b')} AS bag FROM beanconqueror_beans b WHERE b.id IN (SELECT value FROM json_each(?1))
+     UNION SELECT ${bagKey('b')} FROM beanconqueror_brews r JOIN beanconqueror_beans b ON b.id = r.bean_id
+       WHERE r.id IN (SELECT value FROM json_each(?2))`
+  ).all(JSON.stringify(later.flatMap((a) => a.beans)), JSON.stringify(later.flatMap((a) => a.brews))) as { bag: string }[])
+    .map((r) => r.bag);
+}
+
+// Every bag (bagKey) with a part this import added is kept or removed as a whole. `keptBags` also counts the coffees made
+// from a removed bag that stay because the person moved or unlinked them.
+function undoBags(db: DatabaseSync, row: Row, added: ImportAdded) {
+  const since = stampOf(row);
   const beans = JSON.stringify(added.beans);
-  const made = new Set(coffeeBatches(db).flatMap((b) => (JSON.parse(b.data) as CoffeeData).created.map((id) => `${id} ${stampOf(b)}`)));
+  // Coffees a batch made since the import, with the bag each was made from.
+  const made = new Map<number, string>();
+  for (const batch of coffeeBatches(db)) {
+    if (stampOf(batch) < since) continue;
+    for (const { coffeeId, bagId } of (JSON.parse(batch.data) as CoffeeData).created) {
+      if (coffeeFacts(db, coffeeId)?.created_at === stampOf(batch)) made.set(coffeeId, bagId);
+    }
+  }
   const parts = db.prepare(
     `SELECT b.id, ${bagKey('b')} AS bag, b.coffee_id FROM beanconqueror_beans b WHERE b.id IN (SELECT value FROM json_each(?))`
   ).all(beans) as { id: string; bag: string; coffee_id: number | null }[];
-  // Bags with brews a later import added: deleting their beans would take those along.
-  const brewedSince = new Set((db.prepare(
-    `SELECT DISTINCT ${bagKey('b')} AS bag FROM beanconqueror_brews r JOIN beanconqueror_beans b ON b.id = r.bean_id
+  // A later import's parts and brews must survive, and so must any brew this one didn't add (its bean can't go).
+  const grown = new Set(bagsAddedToSince(db, row.id));
+  for (const r of db.prepare(
+    `SELECT ${bagKey('b')} AS bag FROM beanconqueror_brews r JOIN beanconqueror_beans b ON b.id = r.bean_id
      WHERE b.id IN (SELECT value FROM json_each(?)) AND r.id NOT IN (SELECT value FROM json_each(?))`
-  ).all(beans, JSON.stringify(added.brews)) as { bag: string }[]).map((r) => r.bag));
+  ).all(beans, JSON.stringify(added.brews)) as { bag: string }[]) grown.add(r.bag);
+  // Decided before anything is deleted: removing a coffee unlinks its bag.
+  const bagOf = db.prepare(`SELECT ${bagKey('b')} AS bag FROM beanconqueror_beans b WHERE b.id = ?`);
+  const moved = new Map([...made].filter(([id, bagId]) => coffeeOfBean(db, bagId) !== id)
+    .map(([id, bagId]) => [id, (bagOf.get(bagId) as { bag: string } | undefined)?.bag]));
   const kept: string[] = [];
+  const keptCoffees = new Set<number>();
   const doomed: string[] = [];
   let coffees = 0;
   for (const [bag, mine] of Map.groupBy(parts, (p) => p.bag)) {
-    let keep = brewedSince.has(bag);
+    let keep = grown.has(bag);
+    const linked = [...new Set(mine.flatMap((p) => p.coffee_id ?? []))];
     const remove: number[] = [];
-    for (const id of new Set(mine.flatMap((p) => p.coffee_id ?? []))) {
+    for (const id of linked) {
       const c = coffeeFacts(db, id);
       if (!c || c.created_at < since) continue; // older than the import: only loses its link
-      if (c.untouched && made.has(`${id} ${c.created_at}`)) remove.push(id);
+      if (c.untouched && made.has(id) && !moved.has(id)) remove.push(id);
       else keep = true;
     }
-    if (keep) kept.push(bag);
-    else {
+    if (keep) {
+      kept.push(bag);
+      for (const id of linked) keptCoffees.add(id);
+    } else {
       for (const id of remove) removeCoffee(db, id);
       coffees += remove.length;
       doomed.push(...mine.map((p) => p.id));
     }
   }
-  return { kept, doomed, coffees };
+  const left = [...moved].filter(([id, bag]) => !keptCoffees.has(id) && !kept.includes(bag!) && parts.some((p) => p.bag === bag));
+  return { kept, doomed, coffees, keptBags: kept.length + left.length };
 }
 
 // The added brews, except on kept bags. Uploaded flows (beanconqueror_brew_flows) stay: a later import of the brew
@@ -178,7 +209,10 @@ function deleteBrews(db: DatabaseSync, ids: number[], keptBags: string[]): numbe
   for (const t of ['beanconqueror_brew_tools WHERE brew_uuid', 'brew_pour_readings WHERE bc_uuid']) {
     db.prepare(`DELETE FROM ${t} IN (SELECT value FROM json_each(?))`).run(uuids);
   }
-  db.prepare(`DELETE FROM beanconqueror_brews WHERE id IN (SELECT value FROM json_each(?))`).run(JSON.stringify(rows.map((r) => r.id)));
+  const gone = JSON.stringify(rows.map((r) => r.id));
+  // A brew-now mark goes back to waiting (brewNow/outcome.ts), so a later import of the brew links it again.
+  db.prepare(`UPDATE brew_now_marks SET status = 'pending', brew_id = NULL WHERE brew_id IN (SELECT value FROM json_each(?))`).run(gone);
+  db.prepare(`DELETE FROM beanconqueror_brews WHERE id IN (SELECT value FROM json_each(?))`).run(gone);
   return rows.length;
 }
 
@@ -194,7 +228,7 @@ function usedGearNames(db: DatabaseSync): Set<string> {
      UNION SELECT j.value FROM recipes, json_each(recipes.definition, '$.drippers') j
      UNION SELECT grinder FROM brew_now_marks UNION SELECT dripper FROM brew_now_marks UNION SELECT filter FROM brew_now_marks`
   ).all() as { name: string | null }[];
-  return new Set(rows.flatMap((r) => r.name ?? []));
+  return new Set(rows.flatMap((r) => r.name?.trim() ?? []));
 }
 
 // Added methods, grinders and waters that no remaining brew or saved setting uses. Returns how many were kept.
@@ -231,26 +265,28 @@ function closeEmptyBatches(db: DatabaseSync, now: number): void {
   for (const batch of coffeeBatches(db)) {
     if (batch.undone_at !== null) continue;
     const { created, linked } = JSON.parse(batch.data) as CoffeeData;
-    const left = created.some((id) => coffeeFacts(db, id)?.created_at === stampOf(batch))
+    const left = created.some((x) => coffeeFacts(db, x.coffeeId)?.created_at === stampOf(batch))
       || linked.some((l) => coffeeOfBean(db, l.bagId) === l.coffeeId);
     if (!left) markUndone(db, batch.id, now);
   }
 }
 
-// Removes what the import added; rows it only updated stay. `kept` counts bags and gear rows left in place.
-export function undoImport(db: DatabaseSync, importId: number, now = Date.now()): { beans: number; brews: number; coffees: number; kept: number } {
+// Removes what the import added; rows it only updated stay.
+export function undoImport(
+  db: DatabaseSync, importId: number, now = Date.now()
+): { beans: number; brews: number; coffees: number; keptBags: number; keptGear: number } {
   return transaction(db, () => {
     const row = undoable(db, importId, 'import');
     if (now - row.at > KEEP_MS) throw new UndoError(TOO_LATE);
     const { added } = JSON.parse(row.data) as ImportData;
-    const bags = undoBags(db, stampOf(row), added);
+    const bags = undoBags(db, row, added);
     const brews = deleteBrews(db, added.brews, bags.kept);
     const beans = JSON.stringify(bags.doomed);
     db.prepare(`DELETE FROM beanconqueror_bean_origins WHERE bean_id IN (SELECT value FROM json_each(?))`).run(beans);
     db.prepare(`DELETE FROM beanconqueror_beans WHERE id IN (SELECT value FROM json_each(?))`).run(beans);
-    const gear = deleteGear(db, added);
+    const keptGear = deleteGear(db, added);
     closeEmptyBatches(db, now);
     markUndone(db, importId, now);
-    return { beans: bags.doomed.length, brews, coffees: bags.coffees, kept: bags.kept.length + gear };
+    return { beans: bags.doomed.length, brews, coffees: bags.coffees, keptBags: bags.keptBags, keptGear };
   });
 }

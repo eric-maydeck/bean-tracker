@@ -77,11 +77,11 @@ function write(db: DatabaseSync, rows: BagRow[], importId: number | null) {
       const input = bagToCoffee(db, first.id, { stage: row.stage!, roaster, gift: !!row.gift }, now, ctx);
       const { id } = createCoffee(db, input, now);
       linkBeanConquerorBean(db, first.id, id);
-      data.created.push(id);
+      data.created.push({ coffeeId: id, bagId: first.id });
       usedCoffees.add(id);
     }
   }
-  fillBlankCoffeeFields(db, data.created);
+  fillBlankCoffeeFields(db, data.created.map((c) => c.coffeeId));
   markReviewed(db, now, [...usedCoffees]);
   const batchId = recordCoffees(db, data, importId, Date.parse(now));
   return { batchId, created: data.created.length, linked: data.linked.length };

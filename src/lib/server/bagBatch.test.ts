@@ -54,7 +54,7 @@ describe('commitBags', () => {
     expect(made.updated_at).toBe(made.created_at);
     const [batch] = rows(db, `SELECT * FROM bq_batches`);
     expect(batch).toMatchObject({ id: out.batchId, kind: 'coffees', import_id: null, at: Date.parse(made.created_at as string) });
-    expect(JSON.parse(batch.data as string)).toEqual({ created: [made.id], linked: [{ coffeeId: halo, bagId: 'b' }] });
+    expect(JSON.parse(batch.data as string)).toEqual({ created: [{ coffeeId: made.id, bagId: 'a' }], linked: [{ coffeeId: halo, bagId: 'b' }] });
     expect(lastCoffeeBatch(db)).toMatchObject({ created: 1, linked: 1 });
   });
 
