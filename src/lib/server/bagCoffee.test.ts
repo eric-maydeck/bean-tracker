@@ -39,6 +39,17 @@ describe('getReviewBags', () => {
     expect(ids[0]).toBe('b29');
   });
 
+  it('shows the weight and cost the coffee would get', () => {
+    const db = make([
+      portion('p1', { weightG: 100.04, cost: 8.111 }), portion('p2', { cost: 8.222 }),
+      bean('m1', { frozenGroupId: 'h', cost: 8 }), bean('m2', { frozenGroupId: 'h', cost: 0 }),
+      bean('zero', { weightG: 0, cost: 0 })
+    ]);
+    const by = Object.fromEntries(getReviewBags(db).map((b) => [b.id, [b.weightG, b.cost]]));
+    expect(by).toEqual({ p1: [200, 16.33], m1: [500, null], zero: [null, null] });
+    for (const [id, [weightG, cost]] of Object.entries(by)) expect(convert(db, id)).toMatchObject({ amount_g: weightG, cost });
+  });
+
   it('noCost and reviewed look at the whole bag', () => {
     const db = make([
       bean('free', { cost: 0 }), bean('paid'),

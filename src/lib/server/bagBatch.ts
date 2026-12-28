@@ -4,9 +4,8 @@ import { classifyBags } from '../bagMatch.ts';
 import { bagContext, bagToCoffee, loadBags, type Stage } from './bagCoffee';
 import { countUnmatchedBeanConquerorBeans, fillBlankCoffeeFields } from './beanconqueror';
 import { BeanLinkError, linkBeanConquerorBean } from './beanConquerorLinks';
-import { createCoffee, getDistinctFieldValues, getMatchCoffees } from './coffees';
+import { createCoffee, getMatchCoffees } from './coffees';
 import { recordCoffees, type CoffeeData } from './importBatches';
-import { normalizeRoaster } from './productFill';
 
 export type BagRow = { bagId: string; stage?: Stage; coffeeId?: number; roaster?: string; gift?: boolean }; // stage or coffeeId
 
@@ -32,26 +31,6 @@ export function parseBagRows(raw: unknown): BagRow[] {
   });
 }
 
-// The account's spelling of a roaster, else the first one this batch used.
-function roasterSpeller(db: DatabaseSync): (typed: string) => string {
-  // normalizeRoaster keeps only a-z: a name in another script is compared as typed.
-  const key = (name: string) => (/[^\P{L}\p{Script=Latin}]/u.test(name) ? '' : normalizeRoaster(name)) || `=${name.trim().toLowerCase()}`;
-  const exact = new Set(getDistinctFieldValues(db, 'roaster'));
-  const byKey = new Map<string, string>();
-  const add = (name: string) => {
-    exact.add(name);
-    if (!byKey.has(key(name))) byKey.set(key(name), name);
-  };
-  for (const name of exact) add(name);
-  return (typed) => {
-    if (exact.has(typed)) return typed;
-    const known = byKey.get(key(typed));
-    if (known !== undefined) return known;
-    add(typed);
-    return typed;
-  };
-}
-
 // Every bag still waiting has now been listed once, so it starts unticked next time.
 function markReviewed(db: DatabaseSync, now: string, usedCoffeeIds: number[] = []): void {
   db.prepare(
@@ -64,7 +43,6 @@ function write(db: DatabaseSync, rows: BagRow[], importId: number | null) {
   // One instant for the coffees and the batch: Undo knows the batch's coffees by it.
   const now = new Date().toISOString();
   const ctx = bagContext(db);
-  const spell = roasterSpeller(db);
   const data: CoffeeData = { created: [], linked: [] };
   const usedBags = new Set<unknown>();
   const usedCoffees = new Set<number>();
@@ -93,9 +71,10 @@ function write(db: DatabaseSync, rows: BagRow[], importId: number | null) {
       }
       data.linked.push({ coffeeId: row.coffeeId, bagId: first.id });
     } else {
-      const roaster = row.roaster?.trim() || first.roaster?.trim();
+      const typed = row.roaster?.trim();
+      const roaster = typed ? ctx.spell(typed) : bag.roaster;
       if (!roaster) throw refuse('it needs a roaster');
-      const input = bagToCoffee(db, first.id, { stage: row.stage!, roaster: spell(roaster), gift: !!row.gift }, now, ctx);
+      const input = bagToCoffee(db, first.id, { stage: row.stage!, roaster, gift: !!row.gift }, now, ctx);
       const { id } = createCoffee(db, input, now);
       linkBeanConquerorBean(db, first.id, id);
       data.created.push(id);
@@ -126,12 +105,12 @@ export function commitBags(db: DatabaseSync, rows: BagRow[], importId: number | 
 export function autoCreate(db: DatabaseSync, newBeanIds: string[], importId: number): { batchId: number | null; created: number; waiting: number } {
   const bags = [...new Set(loadBags(db).values())];
   const matches = classifyBags(
-    bags.map(({ parts: [p] }) => ({ id: p.id, name: p.name, roaster: p.roaster?.trim() || null, roastDate: p.roast_date, bcCreatedAt: p.bc_created_at })),
+    bags.map(({ roaster, parts: [p] }) => ({ id: p.id, name: p.name, roaster, roastDate: p.roast_date, bcCreatedAt: p.bc_created_at })),
     getMatchCoffees(db)
   );
   const fresh = new Set(newBeanIds);
   const rows: BagRow[] = bags
-    .filter(({ parts }) => parts.every((p) => fresh.has(p.id)) && parts[0].roaster?.trim() && matches.get(parts[0].id)!.kind === 'new')
+    .filter(({ parts, roaster }) => parts.every((p) => fresh.has(p.id)) && roaster && matches.get(parts[0].id)!.kind === 'new')
     .map((bag) => ({ bagId: bag.parts[0].id, stage: bag.stage }));
   const done = rows.length ? commitBags(db, rows, importId) : null;
   if (!done) markReviewed(db, new Date().toISOString());

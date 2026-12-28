@@ -4,7 +4,8 @@ import { wallToInstant } from '../localDate.ts';
 import { suggestRest } from '../coffeeFormFill';
 import { getUnmatchedBeanConquerorBeans, UNMATCHED_BEAN_WHERE, type UnmatchedBean } from './beanconqueror';
 import { bagKey } from './beanConquerorLinks';
-import { getFillHistory, type FillHistoryRow, type NewCoffeeInput } from './coffees';
+import { getDistinctFieldValues, getFillHistory, type FillHistoryRow, type NewCoffeeInput } from './coffees';
+import { normalizeRoaster } from './productFill';
 import { getRoastLevels } from './roastLevels';
 import { standardizeField } from './standards';
 
@@ -38,6 +39,7 @@ interface Part {
 
 export interface Bag {
   parts: Part[]; // oldest first: parts[0] stands for the bag, and its id is the bag's
+  roaster: string | null; // as it will be stored (roasterSpeller)
   stage: Stage;
   firstBrew: string | null;
   lastBrew: string | null;
@@ -47,7 +49,7 @@ export interface Bag {
 }
 
 // Weight 0 marks a folded original (beanConquerorLinks.ts): it doesn't decide stage or freeze.
-function toBag(parts: Part[]): Bag {
+function toBag(parts: Part[], spell: (typed: string) => string): Bag {
   const weighted = parts.filter((p) => p.weight_g !== 0);
   const live = weighted.length ? weighted : parts;
   const brewed = parts.flatMap((p) => (p.first_brew ? [p.first_brew, p.last_brew!] : [])).sort();
@@ -56,8 +58,10 @@ function toBag(parts: Part[]): Bag {
   const stage = live.every((p) => p.bc_archived) ? 'archive' : brewed.length ? 'open' : 'backlog';
   const [one] = live;
   const earliest = live.every((p) => p.frozen_date && !p.unfrozen_date) ? live.map((p) => p.frozen_date!).sort()[0] : null;
+  const roaster = parts[0].roaster?.trim();
   return {
     parts,
+    roaster: roaster ? spell(roaster) : null,
     stage,
     firstBrew: brewed[0] ?? null,
     lastBrew: brewed.at(-1) ?? null,
@@ -67,8 +71,31 @@ function toBag(parts: Part[]): Bag {
   };
 }
 
-// Every waiting bag, keyed by each of its parts' ids.
-export function loadBags(db: DatabaseSync): Map<string, Bag> {
+// The account's spelling of a roaster, else the first one seen here.
+function roasterSpeller(db: DatabaseSync): (typed: string) => string {
+  const key = (name: string) => {
+    // Accents don't tell roasters apart. normalizeRoaster keeps only a-z, so a name with any other letter is compared as typed.
+    const plain = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    return (/[^\P{L}a-z]/u.test(plain) ? '' : normalizeRoaster(plain)) || `=${name.trim().toLowerCase()}`;
+  };
+  const exact = new Set(getDistinctFieldValues(db, 'roaster'));
+  const byKey = new Map<string, string>();
+  const add = (name: string) => {
+    exact.add(name);
+    if (!byKey.has(key(name))) byKey.set(key(name), name);
+  };
+  for (const name of exact) add(name);
+  return (typed) => {
+    if (exact.has(typed)) return typed;
+    const known = byKey.get(key(typed));
+    if (known !== undefined) return known;
+    add(typed);
+    return typed;
+  };
+}
+
+// Every waiting bag, oldest first (so the oldest names a new roaster), keyed by each of its parts' ids.
+export function loadBags(db: DatabaseSync, spell = roasterSpeller(db)): Map<string, Bag> {
   const rows = db
     .prepare(
       `SELECT b.*, ${bagKey('b')} AS bag, r.first_brew, r.last_brew FROM beanconqueror_beans b
@@ -80,7 +107,7 @@ export function loadBags(db: DatabaseSync): Map<string, Bag> {
     .all() as unknown as Part[];
   const byId = new Map<string, Bag>();
   for (const parts of Map.groupBy(rows, (p) => p.bag).values()) {
-    const bag = toBag(parts);
+    const bag = toBag(parts, spell);
     for (const p of parts) byId.set(p.id, bag);
   }
   return byId;
@@ -91,18 +118,19 @@ export interface BagContext {
   bags: Map<string, Bag>;
   levels: Set<string>;
   history: FillHistoryRow[];
+  spell: (typed: string) => string;
 }
-export const bagContext = (db: DatabaseSync): BagContext => ({
-  bags: loadBags(db),
-  levels: new Set(getRoastLevels(db).map((l) => l.roast_level)),
-  history: getFillHistory(db)
-});
+export function bagContext(db: DatabaseSync): BagContext {
+  const spell = roasterSpeller(db);
+  return { bags: loadBags(db, spell), levels: new Set(getRoastLevels(db).map((l) => l.roast_level)), history: getFillHistory(db), spell };
+}
 
 export function getReviewBags(db: DatabaseSync): ReviewBag[] {
   const bags = loadBags(db);
   return getUnmatchedBeanConquerorBeans(db).map((b) => {
     const bag = bags.get(b.id)!;
-    return { ...b, stage: bag.stage, noCost: bag.cost === null, reviewed: bag.parts.some((p) => p.reviewed_at !== null) };
+    const { roaster, stage, weightG, cost } = bag;
+    return { ...b, roaster, weightG, cost, stage, noCost: bag.cost === null, reviewed: bag.parts.some((p) => p.reviewed_at !== null) };
   });
 }
 

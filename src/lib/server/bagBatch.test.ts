@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { createDb } from './db';
-import { createCoffee } from './coffees';
+import { createCoffee, getMatchCoffees } from './coffees';
+import { classifyBags } from '../bagMatch';
 import { countUnmatchedBeanConquerorBeans, dismissBeanConquerorBean, importBeanConquerorData } from './beanconqueror';
 import { getReviewBags } from './bagCoffee';
 import { autoCreate, BagBatchError, commitBags, parseBagRows, type BagRow } from './bagBatch';
@@ -91,6 +92,26 @@ describe('commitBags', () => {
     commitBags(db, [...create('a', 'b', 'c'), { bagId: 'd', stage: 'backlog', roaster: ' acme ' }, ...create('e', 'f', 'g')]);
     expect(rows(db, `SELECT coffee_name n, roaster FROM coffees WHERE coffee_name <> 'Halo' ORDER BY id`).map((r) => r.roaster))
       .toEqual(['Acme', 'Fennel Roasters', 'Fennel Roasters', 'Acme', 'Кофе', 'Чай', 'Кофе']);
+  });
+
+  it('accents alone do not make another roaster; other letters are compared as typed', () => {
+    const db = make([
+      bean('a', { roaster: 'Cafe X' }), bean('b', { roaster: 'Żółw' }), bean('c', { roaster: 'W' }),
+      bean('d', { roaster: 'Кофе 1' }), bean('e', { roaster: 'Чай 1' }), bean('f', { roaster: 'Bønne' }), bean('g', { roaster: 'Bnne' })
+    ]);
+    coffee(db, { roaster: 'Café X' });
+    commitBags(db, create('a', 'b', 'c', 'd', 'e', 'f', 'g'));
+    expect(rows(db, `SELECT roaster FROM coffees WHERE coffee_name <> 'Halo' ORDER BY id`).map((r) => r.roaster))
+      .toEqual(['Café X', 'Żółw', 'W', 'Кофе 1', 'Чай 1', 'Bønne', 'Bnne']);
+  });
+
+  it('stores the spelling the list shows, whatever order the rows come in', () => {
+    const db = make([
+      bean('a', { roaster: 'Fennel Roasters', bcCreatedAt: '2026-01-01' }), bean('b', { roaster: 'fennel', bcCreatedAt: '2026-02-01' })
+    ]);
+    expect(getReviewBags(db).map((r) => r.roaster)).toEqual(['Fennel Roasters', 'Fennel Roasters']);
+    commitBags(db, create('b', 'a'));
+    expect(rows(db, `SELECT DISTINCT roaster FROM coffees`)).toEqual([{ roaster: 'Fennel Roasters' }]);
   });
 
   it.each<[string, (db: Db) => BagRow[], RegExp]>([
@@ -209,6 +230,21 @@ describe('autoCreate', () => {
     expect(rows(db, `SELECT import_id FROM bq_batches WHERE id = ${out.batchId}`)).toEqual([{ import_id: 7 }]);
     // `older` was already linked, so it is not waiting.
     expect(rows(db, `SELECT id FROM beanconqueror_beans WHERE reviewed_at IS NULL`)).toEqual([{ id: 'older' }]);
+  });
+
+  it('matches under the account spelling of the roaster, so a tracked coffee is not doubled', () => {
+    const db = make([bean('a', { name: 'Halo', roaster: 'Fennel' })]);
+    const halo = coffee(db, { roaster: 'Fennel Roasters' });
+    const [shown] = getReviewBags(db);
+    expect(shown.roaster).toBe('Fennel Roasters');
+    expect(classifyBags([shown], getMatchCoffees(db)).get('a')).toMatchObject({ kind: 'link', coffeeId: halo });
+    expect(autoCreate(db, ['a'], 1)).toEqual({ batchId: null, created: 0, waiting: 1 });
+    expect(count(db, 'coffees')).toBe(1);
+  });
+
+  it('two new bags of one roast under two spellings are twins', () => {
+    const db = make([bean('a', { name: 'Halo', roaster: 'Fennel' }), bean('b', { name: 'Halo', roaster: 'Fennel Roasters' })]);
+    expect(autoCreate(db, ['a', 'b'], 1)).toMatchObject({ created: 1, waiting: 1 });
   });
 
   it('records no batch when there is nothing to create', () => {
