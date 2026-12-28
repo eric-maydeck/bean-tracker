@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
 	defaultOn,
+	periods,
+	withFrom,
+	withoutPeriod,
 	stockListed,
 	withDefault,
 	withoutSet,
@@ -89,5 +92,26 @@ describe('burr history', () => {
 		withoutStock(history);
 		withStockNamed(g, 'A');
 		expect(g).toEqual(before);
+	});
+});
+
+describe('burr history periods', () => {
+	const late: BurrDefault[] = [{ burrs: 'A', from: '2026-03-10' }];
+
+	it('shows the stock days before the first dated entry', () => {
+		expect(periods(late)).toEqual([{ burrs: null, from: null }, ...late]);
+		expect(periods(aba)).toEqual(aba);
+		expect(periods([])).toEqual([{ burrs: null, from: null }]);
+	});
+
+	it('moves the day a period starts', () => {
+		expect(withFrom(late, 1, '2026-04-01')).toEqual([{ burrs: 'A', from: '2026-04-01' }]);
+		expect(withFrom(h, 1, '2026-04-01')).toEqual([{ burrs: 'A', from: null }, { burrs: 'B', from: '2026-04-01' }]);
+	});
+
+	it('gives a removed period to the one after it', () => {
+		expect(withoutPeriod(late, 0)).toEqual([{ burrs: 'A', from: null }]); // the stock days
+		expect(withoutPeriod(aba, 1)).toEqual([{ burrs: 'A', from: null }]); // A either side merges
+		expect(withoutPeriod(aba, 0)).toEqual([{ burrs: 'B', from: null }, { burrs: 'A', from: '2026-05-01' }]);
 	});
 });

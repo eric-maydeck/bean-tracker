@@ -50,10 +50,23 @@
   // The admin edit form replaces the detail body; Esc and the backdrop leave it alone (Cancel/Save only).
   let editing = $state(false);
   let form: ReturnType<typeof GearForm> | undefined = $state(); // the edit form (its changes, for the leave panel)
-  let leaving = $state<string[] | null>(null); // the leave panel: the unsaved changes it lists
+  // The panel over the dialog: the unsaved changes on the way out, or a warning before an edit goes ahead.
+  let leaving = $state<{ title: string; list?: string[]; text?: string; keep: string; go: string; run: () => void } | null>(null);
+  const leave = (list: string[], run: () => void) => (leaving = { title: 'Unsaved changes', list, keep: 'Keep editing', go: 'Discard changes', run });
+  const ask = (title: string, text: string, go: string, run: () => void) => (leaving = { title, text, keep: 'Keep editing', go, run });
+  function confirmed() {
+    const run = leaving!.run;
+    leaving = null;
+    run();
+  }
+  // Another card from inside the edit form: its staged edits are named first.
+  function openCard(key: string) {
+    const c = form?.changes() ?? [];
+    if (c.length) leave(c, () => open(key));
+    else open(key);
+  }
   let keepBtn: HTMLButtonElement | undefined = $state();
   $effect(() => { if (leaving) keepBtn?.focus(); });
-  const discard = () => { leaving = null; dlg?.close(); };
   let preview = $state<{ src: string; fill?: string } | null>(null); // the edit form's previewed photo
   $effect(() => { if (!editing) preview = null; });
   const curKey = $derived(current?.key); // a key, not `current`: a list refresh mid-edit must not close the form
@@ -63,18 +76,21 @@
   function cardClick(e: MouseEvent, key: string) {
     if (!(e.target as Element).closest('a, button, .sample-note')) open(key);
   }
-  const reason = (t: Trophy) => (!t.owned ? 'No longer owned' : t.archived ? 'Archived in Bean Conqueror' : `No brew since ${formatDate(t.lastUsed!)}` /* retired by age, so it has brews */);
+  const reason = (t: Trophy) => (!t.owned ? 'No longer owned' : t.archived ? 'Archived in Bean Conqueror' : t.lastUsed ? `No brew since ${formatDate(t.lastUsed)}` : 'No brews yet');
+  // A burr set's grinders, each linked when it has a card.
+  const grinderKey = (name: string) => list.find((t) => t.kind === 'grinder' && t.name === name)?.key;
   // Every field and select the edit form has, in its order and two to a row; blanks show a dash. Gear with nothing filled in shows a note instead.
   const specs = (t: Trophy) => cardFields(t.kind, { tool: t.tool, adjustableSpeed: t.adjustableSpeed, brewType: t.brewType ?? undefined }).filter((f) => !(page.data.hideCosts && f.type === 'money')); // costs hidden: the Cost spec is gone (the edit form keeps its input)
   const head = (t: Trophy) => specs(t).filter((f) => COMMON_FIELDS.some((c) => c.key === f.key)).length; // 4, or 3 with costs hidden
   const hasSpecs = (t: Trophy) => specs(t).some((f) => t.values[f.key] !== undefined);
-  const withLabel = (t: Trophy) => (t.kind === 'dripper' ? (t.favoriteKind === 'basket' ? 'Favorite basket' : 'Favorite filter') : `Favorite ${(page.data.brewer.byName[t.favorite?.name ?? ''] ?? page.data.brewer.label).toLowerCase()}`);
+  const withLabel = (t: Trophy) => (t.favoriteKind === 'grinder' ? 'Favorite grinder' : t.kind === 'dripper' ? (t.favoriteKind === 'basket' ? 'Favorite basket' : 'Favorite filter') : `Favorite ${(page.data.brewer.byName[t.favorite?.name ?? ''] ?? page.data.brewer.label).toLowerCase()}`);
 </script>
 
 <!-- Focus is on the body once the Edit button is gone, so Esc is caught on the window (an open help tip still closes on Esc). -->
 <svelte:window onkeydown={(e) => { if (!editing || e.key !== 'Escape' || document.querySelector(':popover-open, .suggest-dialog[open]')) return; e.preventDefault(); leaving = null; }} />
 
 {#snippet figs(t: Trophy)}
+  {#if !t.brews}<p class="no-brews">No brews yet</p>{:else}
   <div class="trophy-figs">
     <span class="fig fig-avg">
       {#if t.rating === null}<b class="none">No ratings</b>{:else}<b class="hl-value">{t.rating.toFixed(1)}</b><i>avg</i>{/if}
@@ -85,6 +101,7 @@
       <span class="fig"><b>{formatGrams(t.grams)}</b><i>brewed</i></span>
     </span>
   </div>
+  {/if}
 {/snippet}
 
 {#snippet img(t: Trophy, shown: { src: string; fill?: string } | null = t.image, flag = false)}
@@ -100,6 +117,12 @@
   {@const v = t.values[f.key]}
   <div class="stat"><span class="stat-label">{f.label}</span>
     <span class="stat-value">{#if v === undefined}—{:else if f.type === 'url'}<a href={String(v)} target="_blank" rel="noopener">{hostOf(String(v))}</a>{:else}{specText(f, v)}{/if}</span></div>
+{/snippet}
+
+{#snippet burrsStat(t: Trophy)}
+  {@const b = t.burrs!}
+  <div class="stat wide"><span class="stat-label">Burrs</span>
+    <span class="stat-value"><a class="gear-link" href="{home}/gear?card={b.key}" onclick={(e) => { e.preventDefault(); choose({ card: b.key }); }}>{b.name}</a></span></div>
 {/snippet}
 
 {#snippet heading(t: Trophy)}
@@ -139,7 +162,7 @@
     {#if page.data.canEdit && !editing}
       <button type="button" class="button button-secondary" onclick={() => (editing = true)}><Icon name="edit" /> Edit</button>
     {/if}
-    <button type="button" class="trophy-close" aria-label="Close" onclick={() => { const c = editing ? form?.changes() ?? [] : []; if (c.length) leaving = c; else dlg?.close(); }}>✕</button>
+    <button type="button" class="trophy-close" aria-label="Close" onclick={() => { const c = editing ? form?.changes() ?? [] : []; if (c.length) leave(c, () => dlg?.close()); else dlg?.close(); }}>✕</button>
   </div>
 {/snippet}
 
@@ -153,6 +176,8 @@
           <span class="trophy-kind">{kindOf(t)}</span>
           <button type="button" class="trophy-toggle hl-holder" aria-haspopup="dialog" onclick={() => open(t.key)}>{t.name}</button>
           {@render figs(t)}
+          {#if t.burrs}<span class="burr-line">Burrs: {t.burrs.name}</span>{/if}
+          {#if t.usedOn.length}<span class="burr-line">Used on: {t.usedOn.join(', ')}</span>{/if}
         </div>
       </div>
     {/each}
@@ -201,7 +226,7 @@
           {#if editing}
             <!-- The edit form replaces the whole article: the photo (showing the preview), the fields and the image row share one grid. -->
             {#key t.key}
-              <GearForm bind:this={form} trophy={t} bind:preview onclose={() => (editing = false)} top={topbar}>
+              <GearForm bind:this={form} trophy={t} bind:preview onclose={() => (editing = false)} top={topbar} {ask} opencard={openCard}>
                 {#snippet head()}{@render heading(t)}{/snippet}
                 {#snippet photo()}{@render img(t, preview ?? t.image)}{/snippet}
               </GearForm>
@@ -219,30 +244,48 @@
             <div class="detail-body">
               {@render heading(t)}
               {#if hasSpecs(t)}
-                <div class="stat-grid specs">
+                <!-- "Burrs" takes a row of its own, after an even number of facts, so no row is left half empty. -->
+                {@const at = head(t) % 2 ? 0 : 1}
+                <div class="stat-grid specs" class:has-burrs={t.burrs}>
                   {#each specs(t).slice(0, head(t)) as f (f.key)}{@render spec(t, f)}{/each}
                   {#if t.tool}<div class="stat"><span class="stat-label">Kind</span><span class="stat-value">{KIND_LABEL[t.kind]}</span></div>{/if}
                   <div class="stat"><span class="stat-label">Ownership</span><span class="stat-value">{t.owned ? 'Owned' : 'No longer owned'}</span></div>
-                  {#each specs(t).slice(head(t)) as f (f.key)}{@render spec(t, f)}{/each}
+                  {#each specs(t).slice(head(t)) as f, i (f.key)}
+                    {#if t.burrs && i === at}{@render burrsStat(t)}{/if}
+                    {@render spec(t, f)}
+                  {/each}
                 </div>
               {:else}
+                {#if t.burrs}<div class="stat-grid">{@render burrsStat(t)}</div>{/if}
                 <p class="text-muted no-specs">No details yet.{#if page.data.canEdit}{' '}Use Edit to add specs, cost and a photo.{/if}</p>
+              {/if}
+              <!-- A burr set's grinders (edited on each grinder); with no brews there is no Usage section to say why it is retired. -->
+              {#if t.usedOn.length || (!t.brews && t.retired)}
+                <div class="stat-grid used-on">
+                  {#if t.usedOn.length}
+                    <div class="stat"><span class="stat-label">Used on</span>
+                      <span class="stat-value used-links">{#each t.usedOn as name (name)}{@const key = grinderKey(name)}
+                        {#if key}<a class="gear-link" href="{home}/gear?card={key}" onclick={(e) => { e.preventDefault(); choose({ card: key }); }}>{name}</a>{:else}<span>{name}</span>{/if}{/each}</span></div>
+                  {/if}
+                  {#if !t.brews && t.retired}<div class="stat"><span class="stat-label">Retired</span><span class="stat-value">{reason(t)}</span></div>{/if}
+                </div>
               {/if}
             </div>
           </article>
           {/if}
-            {@render usage(t)}
+            {#if t.brews}{@render usage(t)}{/if}
           {#if !editing && links[t.key] && t.kind !== 'accessory' && linkable(page.data.visible, links[t.key])}<a class="stats-link" href={at(home, links[t.key])}>See stats for this gear</a>{/if}
         </div>
         {#if leaving}
           <!-- Inside the dialog, so in the top layer; Escape = Keep editing (window keydown above). -->
           <div class="leave-overlay">
             <div class="leave-panel" role="alertdialog" aria-labelledby="leave-title">
-              <h3 id="leave-title">Unsaved changes</h3>
-              <ul>{#each leaving as c (c)}<li>{c}</li>{/each}</ul>
+              <h3 id="leave-title">{leaving.title}</h3>
+              {#if leaving.list}<ul>{#each leaving.list as c (c)}<li>{c}</li>{/each}</ul>{/if}
+              {#if leaving.text}<p>{leaving.text}</p>{/if}
               <div class="leave-actions" data-button-row>
-                <button type="button" class="button" bind:this={keepBtn} onclick={() => (leaving = null)}>Keep editing</button>
-                <button type="button" class="button button-danger" onclick={discard}>Discard changes</button>
+                <button type="button" class="button" bind:this={keepBtn} onclick={() => (leaving = null)}>{leaving.keep}</button>
+                <button type="button" class="button button-danger" onclick={confirmed}>{leaving.go}</button>
               </div>
             </div>
           </div>
@@ -338,6 +381,22 @@
   .trophy-close:focus-visible {
     outline: 2px solid var(--color-accent);
     outline-offset: 2px;
+  }
+  .no-brews {
+    margin: var(--space-2) 0 0;
+    padding-top: var(--space-2);
+    width: 100%;
+    border-top: 1px solid var(--color-border);
+    text-align: center;
+    color: var(--color-text-muted);
+    font-size: 0.85rem;
+  }
+  .burr-line {
+    max-width: 100%;
+    text-align: center;
+    font-size: 0.8rem;
+    color: var(--color-text-muted);
+    overflow-wrap: anywhere;
   }
   .trophy-figs {
     display: flex;
@@ -518,6 +577,10 @@
   .leave-panel h3 {
     margin: 0 0 var(--space-2);
   }
+  .leave-panel p {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
   .leave-panel ul {
     margin: 0;
     padding-left: 1.2rem;
@@ -656,8 +719,26 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   /* An odd last fact takes the whole row, so no row has an empty cell. */
-  .trophy-dialog .stat-grid.specs .stat:last-child:nth-child(odd) {
+  .trophy-dialog .stat-grid.specs:not(.has-burrs) .stat:last-child:nth-child(odd),
+  .trophy-dialog .stat-grid.specs.has-burrs .stat:last-child:nth-child(even),
+  .trophy-dialog .stat-grid .stat.wide {
     grid-column: 1 / -1;
+    flex-basis: 100%;
+  }
+  .used-on {
+    margin-top: var(--space-3);
+  }
+  .used-links {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: var(--space-4);
+  }
+  @media (max-width: 640px) {
+    .gear-link {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+    }
   }
   .trophy-dialog .stat {
     flex: 1 1 8.5rem;

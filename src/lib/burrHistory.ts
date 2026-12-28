@@ -48,3 +48,19 @@ export function withStockNamed(g: GrinderBurrs, name: string): GrinderBurrs {
 		history: tidy(whole.map((e) => ({ ...e, burrs: e.burrs ?? name })))
 	};
 }
+
+// The history as periods, each running until the next starts: any stock days before the first dated entry included.
+export function periods(history: BurrDefault[]): BurrDefault[] {
+	return history[0]?.from === null ? history : [{ burrs: null, from: null }, ...history];
+}
+
+// Period `i` (of `periods`) starts on another day.
+export function withFrom(history: BurrDefault[], i: number, from: string): BurrDefault[] {
+	return tidy(periods(history).map((e, j) => (j === i ? { ...e, from } : e)));
+}
+
+// Period `i` goes; the one after it takes its days.
+export function withoutPeriod(history: BurrDefault[], i: number): BurrDefault[] {
+	const all = periods(history);
+	return tidy(all.flatMap((e, j) => (j === i ? [] : [j === i + 1 ? { ...e, from: all[i].from } : e])));
+}

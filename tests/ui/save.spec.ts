@@ -3,6 +3,7 @@ import { u } from './fixtures';
 import { gotoReady, reloadReady, waitReady } from './ready';
 import { takeRecoveryCode, uiDbPath, uiSharedDbPath } from './totp';
 import { localToday } from '../../src/lib/server/localToday';
+import { asDateFormat, formatDay } from '../../src/lib/localDate';
 import { DatabaseSync } from 'node:sqlite';
 import { readFile, truncate, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -1462,5 +1463,245 @@ test("brew now: a grinder no longer owned stays in the lists of other grinders' 
     }
   } finally {
     ownAll();
+  }
+});
+
+// Burr sets (#189). Invented names. Each test leaves the DB as it found it.
+const MP = 'Example MP 64';
+const SSP = 'Sample Unimodal 64';
+const LONG_SET = 'Example Multipurpose Cast Steel 64 Second Edition';
+const ZP6_CARD = '/gear?card=grinder-zp6-special';
+function burrDb(sql: (account: DatabaseSync, shared: DatabaseSync) => void) {
+  const account = new DatabaseSync(uiDbPath('main'), { timeout: 5000 }), shared = new DatabaseSync(uiSharedDbPath('main'), { timeout: 5000 });
+  try { sql(account, shared); } finally { account.close(); shared.close(); }
+}
+const burrClean = () => burrDb((db, shared) => {
+  db.exec(`DELETE FROM grinder_burr_sets; DELETE FROM grinder_burr_defaults; DELETE FROM tool_kinds WHERE kind = 'burrs'; DELETE FROM gear_disowned`);
+  shared.exec(`DELETE FROM gear_details WHERE kind = 'burrs'`);
+  shared.prepare(`UPDATE gear_details SET fields = ?, created_at = ?, updated_at = ? WHERE kind = 'grinder' AND name = 'ZP6 Special'`)
+    .run(JSON.stringify({ brand: 'Timemore', burrSize: 64 }), '2026-09-02T12:00:00.000Z', '2026-09-02T12:00:00.000Z');
+});
+const addSet = (name: string, values: object, grinder?: string) => burrDb((db, shared) => {
+  db.prepare(`INSERT INTO tool_kinds (name, kind, updated_at) VALUES (?, 'burrs', 'x')`).run(name);
+  shared.prepare(`INSERT INTO gear_details (kind, name, fields, created_at, updated_at) VALUES ('burrs', ?, ?, ?, ?)`).run(name, JSON.stringify(values), '2026-09-02T12:00:00.000Z', '2026-09-02T12:00:00.000Z');
+  if (grinder) db.prepare(`INSERT INTO grinder_burr_sets (grinder, burrs) VALUES (?, ?)`).run(grinder, name);
+});
+const addDefault = (burrs: string | null, from = '') => burrDb((db) => db.prepare(`INSERT INTO grinder_burr_defaults (grinder, from_date, burrs, saved_at) VALUES ('ZP6 Special', ?, ?, 'x')`).run(from, burrs));
+const burrRows = () => {
+  const out = { sets: [] as unknown[], history: [] as unknown[], cards: [] as unknown[] };
+  burrDb((db, shared) => {
+    out.sets = db.prepare(`SELECT grinder, burrs FROM grinder_burr_sets ORDER BY rowid`).all().map((r) => ({ ...r }));
+    out.history = db.prepare(`SELECT from_date, burrs FROM grinder_burr_defaults ORDER BY from_date`).all().map((r) => ({ ...r }));
+    out.cards = shared.prepare(`SELECT name, fields FROM gear_details WHERE kind = 'burrs' ORDER BY name`).all().map((r) => ({ ...r }));
+  });
+  return out;
+};
+async function editGrinder(page: Page) {
+  await gotoReady(page, u(ZP6_CARD));
+  const dlg = page.locator('dialog.trophy-dialog');
+  await dlg.getByRole('button', { name: 'Edit', exact: true }).click();
+  return { dlg, block: dlg.locator('.burr-sets') };
+}
+const saved = async (dlg: Locator) => {
+  await dlg.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(dlg.locator('form.gear-form')).toHaveCount(0);
+};
+
+test('burr sets: name the stock burrs', { tag: '@gear' }, async ({ page }) => {
+  try {
+    const { dlg, block } = await editGrinder(page);
+    await block.getByRole('button', { name: 'Name these burrs' }).click();
+    await expect(block.getByLabel('Name', { exact: true })).not.toBeFocused();
+    await block.getByLabel('Name', { exact: true }).fill(MP);
+    await block.getByRole('button', { name: 'Name', exact: true }).click();
+    await expect(block.getByText('Stock burrs')).toHaveCount(0);
+    await saved(dlg);
+    await reloadReady(page);
+    await expect(dlg.locator('.specs .stat', { hasText: 'Burrs' }).first().locator('.stat-value')).toHaveText(MP);
+    await expect(page.locator('.trophy-card[data-key="grinder-zp6-special"]')).toContainText(`Burrs: ${MP}`);
+    const card = page.locator('[data-section="gear-burr-sets"] .trophy-card');
+    await expect(card).toContainText(MP);
+    await expect(card).toContainText('Used on: ZP6 Special');
+    await dlg.getByRole('button', { name: 'Edit', exact: true }).click();
+    await expect(dlg.locator('.burr-sets').getByText('Stock burrs')).toHaveCount(0);
+    await expect(dlg.getByLabel('Burr size (mm)')).toHaveValue('64');
+    await expect(dlg.getByLabel('Burr size (mm)')).not.toBeEditable();
+    await dlg.getByRole('link', { name: `See ${MP}` }).click();
+    await expect(dlg.getByRole('heading', { name: MP })).toBeVisible();
+    await expect(dlg.locator('.specs .stat', { hasText: 'Burr size' }).locator('.stat-value')).toHaveText('64mm');
+  } finally { burrClean(); }
+});
+
+test('burr sets: add one, make it the default from a date, Undo takes it all back', { tag: '@gear' }, async ({ page }) => {
+  try {
+    const before = burrRows();
+    const { dlg, block } = await editGrinder(page);
+    await block.getByRole('button', { name: 'Add a burr set…' }).click();
+    await block.getByLabel('Name', { exact: true }).fill(MP);
+    await block.getByRole('button', { name: 'Add', exact: true }).click();
+    const fresh = block.getByRole('group', { name: MP });
+    await expect(fresh.getByLabel('Burr size (mm)')).toHaveValue('64');
+    await fresh.getByLabel('Burr coating').fill('DLC');
+    await block.getByRole('radio', { name: `Default: ${MP}` }).check();
+    await expect(block.getByRole('radio', { name: 'All brews' })).toBeChecked(); // a first change
+    await block.getByRole('radio', { name: 'From' }).check();
+    const date = block.getByLabel('From date');
+    const today = (await date.getAttribute('max'))!;
+    await expect(date).toHaveValue(today);
+    const day = (n: number) => new Date(Date.parse(today) - n * 86_400_000).toISOString().slice(0, 10);
+    // Half-filled pieces name the problem and save nothing.
+    await date.fill('');
+    await dlg.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(dlg.getByRole('alert')).toHaveText('Default needs a real date');
+    await date.fill(day(-1));
+    await dlg.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(dlg.getByRole('alert')).toHaveText("Default can't start in the future");
+    expect(burrRows()).toEqual(before);
+    await date.fill(day(3));
+    await expect(block.locator('.history')).toContainText(`Stock burrs until ${formatDay(day(4), asDateFormat(undefined))}`);
+    // Closing names the burr changes.
+    await dlg.getByRole('button', { name: 'Close' }).click();
+    const leave = page.getByRole('alertdialog');
+    await expect(leave).toContainText(`Burr sets: added ${MP}`);
+    await expect(leave).toContainText(`Default burrs: Stock burrs → ${MP}`);
+    await leave.getByRole('button', { name: 'Keep editing' }).click();
+    await saved(dlg);
+    expect(burrRows()).toEqual({
+      sets: [{ grinder: 'ZP6 Special', burrs: MP }], history: [{ from_date: day(3), burrs: MP }],
+      cards: [{ name: MP, fields: JSON.stringify({ burrSize: 64, burrCoating: 'DLC' }) }]
+    });
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Undone.' })).toBeVisible();
+    expect(burrRows()).toEqual(before);
+    await expect(page.locator('[data-section="gear-burr-sets"]')).toHaveCount(0);
+  } finally { burrClean(); }
+});
+
+test('burr sets: removing a set from its own card asks first, and Undo puts it back', { tag: '@gear' }, async ({ page }) => {
+  try {
+    addSet(MP, { burrSize: 64 }, 'ZP6 Special');
+    addDefault(MP);
+    const before = burrRows();
+    await gotoReady(page, u('/gear?card=burrs-example-mp-64'));
+    const dlg = page.locator('dialog.trophy-dialog');
+    await dlg.getByRole('button', { name: 'Edit', exact: true }).click();
+    await dlg.getByRole('button', { name: 'Remove', exact: true }).click();
+    const ask = page.getByRole('alertdialog');
+    await expect(ask).toContainText(`${MP} is on ZP6 Special. Those brews will count under the default before it.`);
+    await ask.getByRole('button', { name: 'Remove', exact: true }).click();
+    await expect(dlg).toBeHidden();
+    expect(burrRows()).toEqual({ sets: [], history: [], cards: [] });
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Undone.' })).toBeVisible();
+    expect(burrRows()).toEqual(before);
+    // And again, to see the grinder back on stock burrs.
+    await gotoReady(page, u('/gear?card=burrs-example-mp-64'));
+    await dlg.getByRole('button', { name: 'Edit', exact: true }).click();
+    await dlg.getByRole('button', { name: 'Remove', exact: true }).click();
+    await ask.getByRole('button', { name: 'Remove', exact: true }).click();
+    await expect(dlg).toBeHidden();
+    await gotoReady(page, u(ZP6_CARD));
+    await expect(dlg.locator('.specs')).not.toContainText('Burrs');
+    await dlg.getByRole('button', { name: 'Edit', exact: true }).click();
+    await expect(dlg.getByRole('button', { name: 'Name these burrs' })).toBeVisible();
+  } finally { burrClean(); }
+});
+
+test('burr sets: an untouched grinder form has nothing to lose and saves no burrs', { tag: '@gear' }, async ({ page }) => {
+  try {
+    const before = burrRows();
+    const bodies: string[] = [];
+    page.on('request', (r) => r.url().endsWith(u('/api/gear')) && bodies.push(r.postData() ?? ''));
+    let { dlg } = await editGrinder(page);
+    await dlg.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await dlg.getByRole('button', { name: 'Edit', exact: true }).click();
+    await dlg.getByRole('button', { name: 'Close' }).click(); // no leave panel: the dialog just closes
+    await expect(dlg).toBeHidden();
+    ({ dlg } = await editGrinder(page));
+    await saved(dlg);
+    expect(bodies).toHaveLength(1);
+    expect(JSON.parse(bodies[0]).burrs).toBeUndefined();
+    expect(burrRows()).toEqual(before);
+  } finally { burrClean(); }
+});
+
+test('burr sets: a Kind change for a set in use asks first', { tag: '@gear' }, async ({ page }) => {
+  // A BQ tool, so its card has a Kind.
+  const tool = (sql: string) => burrDb((db) => db.exec(sql));
+  try {
+    tool(`INSERT INTO beanconqueror_method_tools (uuid, method_id, name) VALUES ('tool-burr-test', 'm1', '${SSP}')`);
+    addSet(SSP, { burrSize: 64 }, 'ZP6 Special');
+    const before = burrRows();
+    await gotoReady(page, u('/gear?card=burrs-sample-unimodal-64'));
+    const dlg = page.locator('dialog.trophy-dialog');
+    await dlg.getByRole('button', { name: 'Edit', exact: true }).click();
+    await expect(dlg.getByRole('button', { name: 'Remove', exact: true })).toHaveCount(0); // a BQ tool can't be removed
+    await dlg.getByLabel('Kind', { exact: true }).selectOption('accessory');
+    await dlg.getByRole('button', { name: 'Save', exact: true }).click();
+    const ask = page.getByRole('alertdialog');
+    await expect(ask).toContainText(`${SSP} is on ZP6 Special. Those brews will count under the default before it.`);
+    expect(burrRows()).toEqual(before);
+    await ask.getByRole('button', { name: 'Change kind' }).click();
+    await expect.poll(() => burrRows().sets).toEqual([]);
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Undone.' })).toBeVisible();
+    expect(burrRows()).toEqual(before);
+  } finally {
+    burrClean();
+    tool(`DELETE FROM beanconqueror_method_tools WHERE uuid = 'tool-burr-test'; DELETE FROM tool_kinds WHERE name = '${SSP}'; DELETE FROM gear_details WHERE name = '${SSP}'`);
+    burrDb((_, shared) => shared.prepare(`DELETE FROM gear_details WHERE name = ?`).run(SSP));
+  }
+});
+
+// Layout with saved sets: here, not in layout.spec.ts, because it needs rows in the DB that other states must not see.
+test('burr sets: cards and a full grinder form hold their layout', { tag: '@gear' }, async ({ page }) => {
+  try {
+    burrDb((db) => db.exec(`INSERT INTO beanconqueror_method_tools (uuid, method_id, name) VALUES ('tool-burr-test', 'm1', '${SSP}')`));
+    addSet(SSP, { burrType: 'Flat', burrSize: 64 }, 'ZP6 Special');
+    addSet(MP, { burrSize: 64 }, 'ZP6 Special');
+    addSet(LONG_SET, {}, 'ZP6 Special');
+    addSet('Spare Conical 48', { burrType: 'Conical', burrSize: 48, mounting: 'Three screws' });
+    addDefault(SSP, '2026-03-01');
+    addDefault(MP, '2026-05-01');
+    addDefault(LONG_SET, '2026-07-01');
+    burrDb((db) => db.exec(`UPDATE beanconqueror_brews SET bc_uuid = 'brew-burr-test' WHERE id = (SELECT min(id) FROM beanconqueror_brews WHERE mill_id = 'g1' AND bc_uuid IS NULL);
+      INSERT INTO beanconqueror_brew_tools (brew_uuid, tool_uuid) VALUES ('brew-burr-test', 'tool-burr-test')`));
+    for (const { viewport } of VIEWPORTS) {
+      await page.setViewportSize(viewport);
+      await gotoReady(page, u(ZP6_CARD));
+      const dlg = page.locator('dialog.trophy-dialog');
+      await expect(dlg.locator('.specs')).toContainText(LONG_SET);
+      await checkLayout(page);
+      await dlg.getByRole('button', { name: 'Edit', exact: true }).click();
+      const block = dlg.locator('.burr-sets');
+      await expect(block.locator('.history li')).toHaveCount(3);
+      // The ticked set stays: no Remove, and its name says why.
+      const ticked = block.locator('.set-row', { hasText: SSP });
+      await expect(ticked.getByRole('button', { name: 'Remove' })).toHaveCount(0);
+      await ticked.getByText(SSP).click();
+      await expect(page.locator('.cell-tip')).toContainText('Ticked on brews with this grinder in Bean Conqueror');
+      await block.locator('.history li').first().getByRole('button', { name: 'Edit' }).click();
+      await block.getByRole('radio', { name: `Default: ${MP}` }).check();
+      await block.getByRole('radio', { name: 'All brews' }).check();
+      await expect(block).toContainText('This replaces the burr history on this grinder.');
+      await expect(block).toContainText(`Brews on stock burrs will count under ${MP}.`);
+      await checkLayout(page);
+      await gotoReady(page, u('/gear?card=burrs-spare-conical-48'));
+      await expect(dlg.locator('.usage')).toHaveCount(0);
+      await expect(dlg).not.toContainText('NaN');
+      await expect(dlg.getByRole('link', { name: 'See stats for this gear' })).toHaveCount(0);
+      await checkLayout(page);
+      await gotoReady(page, u('/gear'));
+      const section = page.locator('[data-section="gear-burr-sets"]');
+      await expect(section.locator('.retired-toggle')).toHaveCount(0);
+      await expect(section.locator('.trophy-card', { hasText: 'Spare Conical 48' })).toContainText('No brews yet');
+      await expect(section).not.toContainText('NaN');
+      await section.scrollIntoViewIfNeeded();
+      await checkLayout(page);
+    }
+  } finally {
+    burrClean();
+    burrDb((db) => db.exec(`DELETE FROM beanconqueror_brew_tools WHERE brew_uuid = 'brew-burr-test'; UPDATE beanconqueror_brews SET bc_uuid = NULL WHERE bc_uuid = 'brew-burr-test';
+      DELETE FROM beanconqueror_method_tools WHERE uuid = 'tool-burr-test'`));
   }
 });
