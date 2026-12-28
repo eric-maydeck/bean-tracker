@@ -176,3 +176,14 @@ describe('waterWarnings (#198)', () => {
     expect(waterWarnings(db).find((w) => w.id === 'w2')?.accepted).toBe(true);
   });
 });
+
+describe('importWarnings with a burr set (#189)', () => {
+  it('only the burr ticked does not warn "No filter"', () => {
+    const db = createDb(':memory:');
+    db.exec(`INSERT INTO beanconqueror_methods (id, name, preparation_style, preparation_tools, bc_archived, imported_at) VALUES ('mb', 'V60 - House paper', 'POUR OVER', 'House paper, Burr set A', 1, 'x');
+      INSERT INTO beanconqueror_method_tools (uuid, method_id, name) VALUES ('p', 'mb', 'House paper'), ('br', 'mb', 'Burr set A');
+      INSERT INTO beanconqueror_brews (bc_uuid, bc_created_at, preparation_id, ground_coffee_g, water_amount_g, imported_at) VALUES ('u1', '2026-01-01T08:00:01.000Z', 'mb', 15, 250, 'x');
+      INSERT INTO beanconqueror_brew_tools (brew_uuid, tool_uuid) VALUES ('u1', 'br')`);
+    expect(importWarnings(db)).toEqual([]);
+  });
+});

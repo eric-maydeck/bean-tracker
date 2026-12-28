@@ -225,4 +225,23 @@ describe('burr sets (#189)', () => {
     expect(gearOfRow(row('Machine', [BURR], [], 'ESPRESSO'), k).tools).toEqual({});
     expect(gearOfRow(row('V60', ['House paper', BURR], []), new Map(k).set('House paper', 'filter'))).toMatchObject({ filter: 'House paper', tools: {} });
   });
+
+  // A burr belongs to the grinder: ticked or listed, the rest of the brew reads as if the method had none.
+  describe('never changes the rest of the gear', () => {
+    const k = new Map<string, ToolKind>([['B', 'basket'], ['Burr set A', 'burrs'], ['House paper', 'filter']]);
+    const read = (method: string, mtools: string[], ticked: string[], style = 'POUR OVER') => gearOfRow({ ...row(method, mtools, ticked, style), tools: mtools.join(', ') || null }, k);
+    it('espresso: only the burr ticked keeps the method\'s basket', () => {
+      expect(read('Machine', ['B', 'Burr set A'], ['Burr set A'], 'ESPRESSO')).toMatchObject({ dripper: 'Machine', tools: { basket: ['B'], burrs: ['Burr set A'] } });
+    });
+    it.each(['V60 - House paper', 'V60'])('pour-over "%s": only the burr ticked, or nothing, reads as without the burr', (method) => {
+      const without = read(method, ['House paper'], []);
+      expect(without).toMatchObject({ dripper: 'V60', filter: 'House paper', tools: {} });
+      expect(read(method, ['House paper', 'Burr set A'], [])).toEqual(without);
+      expect(read(method, ['House paper', 'Burr set A'], ['Burr set A'])).toEqual({ ...without, tools: { burrs: ['Burr set A'] } });
+    });
+    it('paper and burr both ticked', () => {
+      expect(read('V60 - House paper', ['House paper', 'Burr set A'], ['House paper', 'Burr set A']))
+        .toEqual({ dripper: 'V60 - House paper', filter: 'House paper', filters: ['House paper'], tools: { burrs: ['Burr set A'] } });
+    });
+  });
 });

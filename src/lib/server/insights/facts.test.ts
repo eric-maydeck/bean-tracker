@@ -520,3 +520,13 @@ describe('a brew\'s burrs (#189)', () => {
     expect(loadFacts(db).brews.map((b) => b.burrs)).toEqual([['A'], ['B'], ['C'], []]);
   });
 });
+
+describe('brewer words with a listed burr (#189)', () => {
+  it('a listed or ticked burr does not rename the dripper', () => {
+    const db = createDb(':memory:');
+    db.exec(`INSERT INTO beanconqueror_methods (id, name, preparation_style, preparation_tools, bc_archived, imported_at) VALUES ('mb', 'V60 - House paper', 'POUR OVER', 'House paper, Burr set A', 1, 'x');
+      INSERT INTO beanconqueror_method_tools (uuid, method_id, name) VALUES ('p', 'mb', 'House paper'), ('br', 'mb', 'Burr set A');
+      INSERT INTO beanconqueror_brews (bc_uuid, bc_created_at, preparation_id, imported_at) VALUES ('u1', '2026-01-01T08:00:01.000Z', 'mb', 'x'), ('u2', '2026-01-02T08:00:01.000Z', 'mb', 'x')`);
+    expect(accountBrewerFacts(db).map((b) => b.dripper)).toEqual(['V60']);
+  });
+});

@@ -280,3 +280,15 @@ describe('espresso tools', () => {
     expect(gearArchive(db).guessed!.has('VST 18g basket')).toBe(false);
   });
 });
+
+describe('gearArchive with a listed burr (#189)', () => {
+  it('a listed burr does not rename the dripper or add a filter', () => {
+    const db = createDb(':memory:');
+    db.exec(`INSERT INTO beanconqueror_methods (id, name, preparation_style, preparation_tools, bc_archived, imported_at) VALUES ('mb', 'V60 - House paper', 'POUR OVER', 'House paper, Burr set A', 1, 'x');
+      INSERT INTO beanconqueror_method_tools (uuid, method_id, name) VALUES ('p', 'mb', 'House paper'), ('br', 'mb', 'Burr set A')`);
+    db.exec('UPDATE beanconqueror_method_tools SET archived = 1');
+    const a = gearArchive(db);
+    expect([...a.dripper]).toEqual(['V60']);
+    expect([...a.filter]).toEqual(['House paper']);
+  });
+});

@@ -41,12 +41,14 @@ function resolveToolKinds(db: DatabaseSync): { kinds: Map<string, ToolKind>; gue
   for (const m of db.prepare(`SELECT id, name, preparation_style AS style, preparation_tools AS tools FROM beanconqueror_methods`).all() as { id: string; name: string | null; style: string | null; tools: string | null }[])
     group.set(m.id, methodGroup(m.style, m.name, m.tools, overrides));
   type Tool = { name: string; group: BrewGroup };
-  const burrs = new Set<string>();
-  const isBurr = (name: string) => (isCatalogBurr(name) || hasBurrWord(name)) && !!burrs.add(name);
+  // every ticked tool is a method tool, so these are all the names
+  const tools = (db.prepare(`SELECT name, method_id AS method FROM beanconqueror_method_tools`).all() as { name: string; method: string }[])
+    .map((r): Tool => ({ name: stripName(r.name), group: group.get(r.method) ?? 'filter' }));
+  const burrs = new Set(tools.map((x) => x.name).filter((n) => isCatalogBurr(n) || hasBurrWord(n)));
   const byBrew = new Map<string, Tool[]>();
   for (const r of db.prepare(`SELECT bt.brew_uuid AS brew, t.name, t.method_id AS method FROM beanconqueror_brew_tools bt JOIN beanconqueror_method_tools t ON t.uuid = bt.tool_uuid`).all() as { brew: string; name: string; method: string }[]) {
     const name = stripName(r.name);
-    if (!isBurr(name)) byBrew.set(r.brew, [...(byBrew.get(r.brew) ?? []), { name, group: group.get(r.method) ?? 'filter' }]);
+    if (!burrs.has(name)) byBrew.set(r.brew, [...(byBrew.get(r.brew) ?? []), { name, group: group.get(r.method) ?? 'filter' }]);
   }
   const kinds = new Map<string, ToolKind>();
   const onFilter = (all: Tool[]) => all.filter((x) => x.group === 'filter').map((x) => x.name);
@@ -60,9 +62,7 @@ function resolveToolKinds(db: DatabaseSync): { kinds: Map<string, ToolKind>; gue
   const guessed = new Set<string>();
   // A name with a card under a tool kind keeps that kind; a catalog filter is a filter; only the rest is guessed from the name.
   const stored = new Map((db.prepare(`SELECT name, kind FROM gear_details WHERE kind IN (${TOOL_KINDS.map(() => '?').join(',')}) ORDER BY updated_at`).all(...TOOL_KINDS) as { name: string; kind: ToolKind }[]).map((r) => [r.name, r.kind]));
-  const listed = (db.prepare(`SELECT name, method_id AS method FROM beanconqueror_method_tools`).all() as { name: string; method: string }[])
-    .map((r): Tool => ({ name: stripName(r.name), group: group.get(r.method) ?? 'filter' }))
-    .filter((x) => !isBurr(x.name));
+  const listed = tools.filter((x) => !burrs.has(x.name));
   for (const x of [...byBrew.values()].flat().concat(listed))
     if (x.group !== 'filter' && !kinds.has(x.name)) {
       const known = stored.get(x.name) ?? (isCatalogFilter(x.name) ? 'filter' : null);
@@ -92,7 +92,18 @@ const byKind = (kinds: Map<string, ToolKind>, names: string[]): BrewGear['tools'
   return out;
 };
 
+// Burrs belong to the grinder: ticked or only listed, one never changes how the rest of the gear is read.
 export function readGear(method: string | null, methodTools: string[], ticked: string[], kinds: Map<string, ToolKind>, legacyTools: string | null, group: BrewGroup = 'filter'): BrewGear {
+  const isBurr = (n: string) => kindOf(kinds, n) === 'burrs';
+  const rest = methodTools.filter((n) => !isBurr(n)), burrs = ticked.filter(isBurr);
+  // the method's tool text names every tool, so it is rebuilt when a burr comes out
+  const text = rest.length < methodTools.length ? rest.join(', ') || null : legacyTools;
+  const gear = readRest(method, rest, ticked.filter((n) => !isBurr(n)), kinds, text, group);
+  if (burrs.length) gear.tools.burrs = burrs;
+  return gear;
+}
+
+function readRest(method: string | null, methodTools: string[], ticked: string[], kinds: Map<string, ToolKind>, legacyTools: string | null, group: BrewGroup): BrewGear {
   const pick = (dripper: string | null, fs: string[], rest: string[]): BrewGear => ({ dripper, filter: fs.length === 1 ? fs[0] : null, filters: fs, tools: byKind(kinds, rest) });
   if (!method) return pick(null, [], []);
   if (ticked.length) return pick(method.trim(), ticked.filter((n) => isFilter(kinds, n)), ticked.filter((n) => !isFilter(kinds, n)));
