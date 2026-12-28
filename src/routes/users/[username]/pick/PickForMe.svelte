@@ -42,7 +42,7 @@
   // Pairing: `held` is the other side's pick (`onhold` holds this one and switches sides, offered when `canHold`); `onrelease` is its ×,
   // `onunhold` drops it on Brew, and `brewPair` marks it brewed and gives the Brew now address.
   let { held, canHold, onhold, onrelease, onunhold, brewPair, kind, items: siteItems, store, date, hidden = false, onkind, onplay, select, onselected, admin, custom, oncustom, enter, game: urlGame, ongame, shared, onunshare, shareRules = $bindable(), link, onleaveroll, pathFor }: {
-    held?: Held; canHold: boolean; onhold: (h: Held) => void; onrelease: () => void; onunhold: () => void; brewPair: (own: PickItem, pair: Held) => string;
+    held?: Held; canHold: boolean; onhold: (h: Held) => void; onrelease: () => void; onunhold: () => void; brewPair: (own: PickItem, pair: Held) => string | undefined;
     kind: Kind; items: PickItem[]; store: PickStore<GameRules>; date: string; hidden?: boolean; onkind: (k: Kind) => void; onplay: () => void;
     select?: string; onselected: () => void; // `select`: a profile to load and show in the Rules panel on arrival
     link?: SharedLink; onleaveroll: () => void; pathFor: (game: Game, link: SharedLink) => string | undefined;
@@ -399,14 +399,16 @@
   }
   // Brew: a coffee, or a brewer paired with a site coffee.
   async function brew() {
-    if (!resultItem) return;
+    if (!resultItem || busy) return;
     const pair = pairFor(result, held);
+    const href = pair ? brewPair(resultItem, pair) : `${def.href(resultItem)}/brew`; // unpaired: coffees only
+    if (!href) return unhold(); // the held coffee is gone
+    busy = true; // until Brew now loads, a second tap lands on "Pick a …", which takes Brew's place
     today = markBrewed(today, resultItem.id, rules);
     const snap = $state.snapshot(today);
     if (custom) store.saveCustomToday(snap);
     else store.saveToday(snap);
     store.flushToday();
-    const href = pair ? brewPair(resultItem, pair) : `${def.href(resultItem)}/brew`; // unpaired: coffees only
     onunhold();
     await tick(); // the address drops `with=` before leaving
     goto(`${home}${href}`);

@@ -134,13 +134,11 @@
     document.addEventListener('visibilitychange', vis);
     return () => { removeEventListener('pagehide', flush); document.removeEventListener('visibilitychange', vis); flush(); };
   });
-  // Pairing (#307). Brewers can be picked where this viewer has some: the account's (gear visible), or a typed list of their own.
-  const siteBrewers = $derived(!data.pick.brewer.hidden && data.pick.brewer.items.length > 0);
-  const canHold = $derived.by(() => {
-    if (kind === 'brewer') return true;
-    const typed = () => stores.brewer.loadList().length > 0;
-    return listChoice.brewer === 'custom' ? typed() : siteBrewers || typed();
-  });
+  // Pairing (#307). The other side is offered where this viewer has something to pick: the account's, or a typed list of their own.
+  const other = $derived<Kind>(kind === 'brewer' ? 'coffee' : 'brewer');
+  const has = (k: Kind, list: ListChoice) =>
+    list === 'custom' ? stores[k].loadList().length > 0 : k === 'brewer' ? !data.pick.brewer.hidden && data.pick.brewer.items.length > 0 : data.pick.coffees.length > 0;
+  const canHold = $derived(has(other, 'site') || has(other, 'custom'));
   // A new hold starts unpaired: an older result of that side never joins it.
   function dropPair(k: Kind) {
     const s = stores[k] as unknown as PickStore<GameRules>;
@@ -154,15 +152,19 @@
   }
   // "Pick a brewer" / "Pick a coffee": the other side, holding this pick. Nothing rolls.
   function hold(h: Held) {
-    const k: Kind = kind === 'brewer' ? 'coffee' : 'brewer';
+    const k = other;
     dropPair(k);
-    if (k === 'brewer' && !siteBrewers) listChoice.brewer = 'custom';
+    // A remembered list with nothing on it gives way to the one that has something.
+    if (!has(k, listChoice[k])) listChoice[k] = listChoice[k] === 'custom' ? 'site' : 'custom';
     setKind(k);
     held = h;
   }
   // Brew a pair: mark the held side as brewed under its own Repeats rule, and say where Brew now is. No `ref` = a typed entry.
-  function brewPair(own: PickItem, pair: Held): string {
-    const k: Kind = kind === 'brewer' ? 'coffee' : 'brewer';
+  function brewPair(own: PickItem, pair: Held): string | undefined {
+    // The held coffee can have left the data since it was picked: then nothing is marked.
+    const coffee = kind === 'brewer' ? data.pick.coffees.find((c) => String(c.id) === pair.ref) : (own as PickCoffee);
+    if (!coffee) return;
+    const k = other;
     const s = stores[k] as unknown as PickStore<GameRules>;
     const def = KINDS[k] as unknown as KindDef;
     const typed = !pair.ref;
@@ -172,8 +174,8 @@
     if (typed) s.saveCustomToday(next);
     else s.saveToday(next);
     s.flushToday();
-    if (kind === 'brewer') return brewHref(data.pick.coffees.find((c) => String(c.id) === pair.ref)!.slug, (own as PickBrewer).key ? own.name : undefined);
-    return brewHref((own as PickCoffee).slug, typed ? undefined : pair.name);
+    const brewer = kind === 'brewer' ? (own as PickBrewer).key && own.name : typed ? undefined : pair.name; // a typed one has no key
+    return brewHref(coffee.slug, brewer);
   }
   // What the Share button adds: the loaded profile, or the default rules (set by PickForMe once it is ready).
   let shareRules = $state<{ profile?: string; rulesCode?: string; defaultRules?: boolean }>();

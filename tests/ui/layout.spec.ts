@@ -16213,11 +16213,34 @@ test.describe('signed out', () => {
     await expect(pickModal(page).getByRole('button', { name: 'Brew', exact: true })).toHaveCount(0);
     await checkLayout(page);
   });
+  test('pick-pair-back-after-brew', { tag: ['@pick', '@two'] }, async ({ page }) => {
+    await openWheel(page);
+    await spinAndPick(page, 'Pick a brewer');
+    await spin(page);
+    await pickModal(page).getByRole('button', { name: 'Brew', exact: true }).click();
+    await expect(page).toHaveURL(/\/brew\?dripper=/);
+    await page.goBack();
+    await expect(page.getByRole('group', { name: 'Pick' })).toBeVisible();
+    await expect(page).toHaveURL(/\/pick\?/);
+    await expect(page).not.toHaveURL(/[?&]with(name)?=/);
+    await expect(heldLine(page)).toHaveCount(0);
+  });
+  // A remembered custom list with nothing on it never hides "Pick a …": the other side opens on the account's own.
+  for (const [side, other, key] of [['coffee', 'brewer', 'bean-tracker-pick-brewers'], ['brewer', 'coffee', 'bean-tracker-on-deck-coffees']] as const) {
+    test(`pick-pair-empty-remembered-${other}s`, { tag: ['@pick', '@two'] }, async ({ page }) => {
+      await openWheel(page);
+      await page.evaluate((k) => localStorage.setItem(k, JSON.stringify({ value: 'custom', lastUsed: Date.now() })), key);
+      await openWheel(page, `&pick=${side}`);
+      await spinAndPick(page, `Pick a ${other}`);
+      await expect(pickSide(page, other === 'brewer' ? 'Brewer' : 'Coffee')).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.getByRole('button', { name: `Use custom ${other}s` })).toHaveAttribute('aria-pressed', 'false');
+    });
+  }
   test('pick-pair-private-gear', { tag: ['@pick', '@two'] }, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await gotoReady(page, '/users/otheruser/pick?game=wheel&with=dripper-hushbrewer');
     await expect(heldLine(page)).toHaveCount(0);
-    expect(await (await page.request.get('/users/otheruser/pick?with=dripper-hushbrewer')).text()).not.toContain('>Brewing with');
+    expect(await (await page.request.get('/users/otheruser/pick?with=dripper-hushbrewer')).text()).not.toContain('Hushbrewer');
     await spin(page);
     await expect(pickModal(page).getByRole('button', { name: 'Pick a brewer' })).toHaveCount(0);
     // With a list of their own there are brewers to pick.
