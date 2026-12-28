@@ -226,6 +226,8 @@ function usedGearNames(db: DatabaseSync): Set<string> {
   const rows = db.prepare(
     `SELECT name FROM ${cards}
      UNION SELECT name FROM gear_disowned
+     UNION SELECT grinder FROM grinder_burr_sets UNION SELECT burrs FROM grinder_burr_sets
+     UNION SELECT grinder FROM grinder_burr_defaults UNION SELECT burrs FROM grinder_burr_defaults
      UNION SELECT name FROM brewer_types UNION SELECT name FROM locked_drippers UNION SELECT name FROM tool_kinds
      UNION SELECT j.value FROM recipes, json_each(recipes.definition, '$.drippers') j
      UNION SELECT grinder FROM brew_now_marks UNION SELECT dripper FROM brew_now_marks UNION SELECT filter FROM brew_now_marks`
