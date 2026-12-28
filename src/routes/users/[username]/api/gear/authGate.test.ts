@@ -259,13 +259,33 @@ describe('burr sets (#189)', () => {
     expect(card('burrs', 'Unmoved set')).toMatchObject({ values: { brand: 'Acme', burrSize: 64 }, imageUrl: image });
   });
 
-  it('a burrs card that exists is left as it is, and no other card moves over it', async () => {
-    saveGearDetails(getDb(), { kind: 'burrs', name: 'Carded', values: { burrSize: 98 }, imageUrl: null });
+  it('a set new to the account puts the typed values on its burrs card, and no other card moves over it', async () => {
+    saveGearDetails(getDb(), { kind: 'burrs', name: 'Carded', values: { brand: 'Kept', burrSize: 98 }, imageUrl: null });
     old('Carded');
     await add('Carded', { burrSize: 64 });
-    expect(card('burrs', 'Carded')?.values).toEqual({ burrSize: 98 });
+    expect(card('burrs', 'Carded')?.values).toEqual({ brand: 'Kept', burrSize: 64 });
     expect(card('accessory', 'Carded')?.imageUrl).toBe(image);
     expect(loadToolKinds(getDb()).get('Carded')).toBe('burrs');
+  });
+
+  it('a set the account already has keeps its card as it is', async () => {
+    getDb().prepare(`INSERT INTO tool_kinds (name, kind, updated_at) VALUES ('Had', 'burrs', 'x')`).run();
+    saveGearDetails(getDb(), { kind: 'burrs', name: 'Had', values: { burrSize: 98 }, imageUrl: null });
+    await add('Had', { burrSize: 64 });
+    expect(card('burrs', 'Had')?.values).toEqual({ burrSize: 98 });
+  });
+
+  // The card is written before the kind, so a failed save can be run again.
+  it.each(['gear_details', 'tool_kinds'])('a retry after a failed write to %s stores the typed values', async (table) => {
+    const name = `Retry ${table}`;
+    old(name);
+    const what = table === 'gear_details' ? 'UPDATE OF fields' : 'INSERT';
+    if (table === 'gear_details') saveGearDetails(getDb(), { kind: 'burrs', name, values: { brand: 'Acme' }, imageUrl: image });
+    getDb().exec(`CREATE TEMP TRIGGER fail BEFORE ${what} ON main.${table} BEGIN SELECT RAISE(ABORT, 'no'); END`);
+    await expect(add(name, { burrSize: 64 })).rejects.toThrow('no');
+    getDb().exec(`DROP TRIGGER fail`);
+    await add(name, { burrSize: 64 });
+    expect(card('burrs', name)).toMatchObject({ values: { brand: 'Acme', burrSize: 64 }, imageUrl: image });
   });
 
   // A set with its own card and another under Accessory, each with a photo.
@@ -318,8 +338,8 @@ describe('burr sets (#189)', () => {
   it('a non-owner adding and removing a set over a shared card touches only their own db', async () => {
     saveGearDetails(getSharedDb(), { kind: 'burrs', name: 'Shared set', values: { burrSize: 98 }, imageUrl: image });
     const shared = sharedCards('Shared set');
-    await add('Shared set', { burrSize: 64 });
-    expect(ownCards('Shared set')).toEqual([]);
+    await add('Shared set', {});
+    expect(ownCards('Shared set')).toEqual([]); // nothing typed, nothing written
     expect(card('burrs', 'Shared set')?.values).toEqual({ burrSize: 98 });
     expect(loadGrinderBurrs(getDb()).get('Adder')?.sets).toEqual(['Shared set']);
     expect((await del({ kind: 'burrs', name: 'Shared set' })).status).toBe(200);
@@ -375,10 +395,10 @@ describe('burr sets (#189)', () => {
       gone();
       expect((await zed()).status).toBe(200);
       expect(burrSetNames(getDb())).toContain('Zed');
-      expect(sharedCards('Zed')).toEqual(shared);
       await del({ kind: 'burrs', name: 'Zed' });
     });
-    expect(card('burrs', 'Zed')).toMatchObject({ values: theirs!.values, imageUrl: image }); // Undo restamps updatedAt
+    // The re-add's typed size went on top of the owner's card.
+    expect(card('burrs', 'Zed')).toMatchObject({ values: { ...theirs!.values, burrSize: 64 }, imageUrl: image });
   });
 
   it('a non-owner removing a set with their own card over a shared one deletes only their own', async () => {
@@ -390,6 +410,25 @@ describe('burr sets (#189)', () => {
     expect((await del({ kind: 'burrs', name: 'Both' })).status).toBe(200);
     expect(ownCards('Both')).toEqual([]);
     expect(sharedCards('Both')).toEqual(shared);
+  });
+
+  it('a member adding a name with a shared card gets their own copy with the typed values', async () => {
+    saveGearDetails(getSharedDb(), { kind: 'burrs', name: 'Copy', values: { brand: 'Theirs', burrSize: 102 }, imageUrl: image });
+    const shared = sharedCards('Copy');
+    await add('Copy', { burrSize: 98 });
+    expect(card('burrs', 'Copy')).toMatchObject({ own: 1, values: { brand: 'Theirs', burrSize: 98 }, imageUrl: image });
+    expect(sharedCards('Copy')).toEqual(shared);
+  });
+
+  it('the owner removing a set and adding it again with new details updates its card, photo and brand kept', async () => {
+    await withAccount(99, async () => {
+      const x = (burrSize: number) => grinder('X mill', { burrs: { sets: ['X'], history: hist('X') }, newSets: [{ name: 'X', values: { burrSize } }] });
+      await x(102);
+      await call({ kind: 'burrs', name: 'X', values: { brand: 'Acme', burrSize: 102 }, image_url: image });
+      expect((await del({ kind: 'burrs', name: 'X' })).status).toBe(200);
+      expect((await x(98)).status).toBe(200);
+      expect(card('burrs', 'X')).toMatchObject({ values: { brand: 'Acme', burrSize: 98 }, imageUrl: image });
+    });
   });
 
   // The member's own card under Filter (from before burr sets), then the owner saves a burr card of that name.

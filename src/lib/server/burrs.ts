@@ -3,7 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { defaultOn, tidy, withoutSet, type BurrDefault, type GrinderBurrs } from '#lib/burrHistory.ts';
 import { KIND_LABEL, parseGearValues, TOOL_KINDS, type GearKind, type GearValues } from '#lib/gear.ts';
 import { bqToolNames, loadToolKinds, splitTools, type ToolKind } from './brewGear.ts';
-import { burrCard, getGearDetails, saveGearDetails, setOwned, setToolKind, storeToolKind } from './gearDetails.ts';
+import { burrCard, getGearDetails, moveToolCard, saveGearDetails, setOwned, setToolKind, storeToolKind } from './gearDetails.ts';
 
 const rowsOf = (db: DatabaseSync, grinder: string) => ({
   sets: db.prepare(`SELECT burrs FROM grinder_burr_sets WHERE grinder = ? ORDER BY rowid`).all(grinder) as { burrs: string }[],
@@ -204,14 +204,18 @@ export function saveCard(db: DatabaseSync, cur: DatabaseSync, card: Parameters<t
   if (to) setToolKind(db, name, to, new Date(), cur);
 }
 
-// A set added by name keeps whatever card it has: a burrs card stays as it is, else the new values go on top of the one moved
-// from another tool kind. Nothing is ever deleted, and each step can be run again after a failure.
+// A set added by name. One new to this account (no stored kind) puts the typed values on top of whatever card it has, photo
+// kept: its own, one moved from another tool kind, or a copy of a shared one in `cur` (a member's override). One already
+// stored keeps its burrs card untouched. The kind is stored last, so each step can be run again after a failure.
 function addBurrSet(db: DatabaseSync, cur: DatabaseSync, name: string, values: GearValues, now: Date): void {
-  const carded = burrCard(getGearDetails(db), name)?.kind === 'burrs'; // not when their own card is under another kind
-  if (!db.prepare(`SELECT 1 FROM tool_kinds WHERE name = ? AND kind = 'burrs'`).get(name)) setKindKeepingCards(db, cur, name, 'burrs', now);
-  if (carded || !Object.keys(values).length) return; // an empty save would delete the card
-  const card = burrCard(getGearDetails(db), name);
-  saveGearDetails(cur, { kind: 'burrs', name, values: { ...card?.values, ...values }, imageUrl: card?.imageUrl ?? null }, now);
+  const stored = db.prepare(`SELECT 1 FROM tool_kinds WHERE name = ? AND kind = 'burrs'`).get(name) !== undefined;
+  if (stored && burrCard(getGearDetails(db), name)?.kind === 'burrs') return;
+  if (!stored && !cur.prepare(`SELECT 1 FROM main.gear_details WHERE kind = 'burrs' AND name = ?`).get(name)) moveToolCard(cur, name, 'burrs');
+  if (Object.keys(values).length) { // an empty save would delete the card
+    const card = burrCard(getGearDetails(db), name);
+    saveGearDetails(cur, { kind: 'burrs', name, values: { ...card?.values, ...values }, imageUrl: card?.imageUrl ?? null }, now);
+  }
+  if (!stored) storeToolKind(db, name, 'burrs', now);
 }
 
 // Writes a parsed edit. `cur` holds the cards (curationDb()). `drop` is a set that is no longer one; returns what its grinders had.

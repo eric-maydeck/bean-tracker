@@ -74,6 +74,16 @@ export function storeToolKind(db: DatabaseSync, name: string, kind: ToolKind, no
               ON CONFLICT(name) DO UPDATE SET kind = excluded.kind, updated_at = excluded.updated_at`).run(name, kind, now.toISOString());
 }
 
+// Moves the newest card `name` has under another tool kind (and its image) onto `kind`, replacing any row already there.
+export function moveToolCard(gearDb: DatabaseSync, name: string, kind: ToolKind): void {
+  const others = TOOL_KINDS.filter((k) => k !== kind);
+  const from = gearDb.prepare(`SELECT kind FROM main.gear_details WHERE name = ? AND kind IN (${others.map(() => '?').join(',')}) ORDER BY updated_at DESC LIMIT 1`)
+    .get(name, ...others) as { kind: string } | undefined;
+  if (!from) return;
+  gearDb.prepare(`DELETE FROM main.gear_details WHERE kind = ? AND name = ?`).run(kind, name);
+  gearDb.prepare(`UPDATE main.gear_details SET kind = ? WHERE kind = ? AND name = ?`).run(kind, from.kind, name);
+}
+
 // Switches a Bean Conqueror tool between any two tool kinds: stores the choice, then moves the gear row (and its image) to the
 // new kind, replacing any row already there. A rerun changes nothing.
 // gearDb is where the gear row lives: the account db, or shared.db when the owner edits the shared default.
@@ -88,14 +98,7 @@ export function setToolKind(db: DatabaseSync, name: string, kind: ToolKind, now 
       throw err;
     }
   };
-  const moveGear = () => {
-    const others = TOOL_KINDS.filter((k) => k !== kind);
-    const from = gearDb.prepare(`SELECT kind FROM main.gear_details WHERE name = ? AND kind IN (${others.map(() => '?').join(',')}) ORDER BY updated_at DESC LIMIT 1`)
-      .get(name, ...others) as { kind: string } | undefined;
-    if (!from) return;
-    gearDb.prepare(`DELETE FROM main.gear_details WHERE kind = ? AND name = ?`).run(kind, name);
-    gearDb.prepare(`UPDATE main.gear_details SET kind = ? WHERE kind = ? AND name = ?`).run(kind, from.kind, name);
-  };
+  const moveGear = () => moveToolCard(gearDb, name, kind);
   const store = () => storeToolKind(db, name, kind, now);
   if (gearDb === db) return tx(db, () => { store(); moveGear(); });
   // ponytail: two transactions (two files), so a crash between them leaves the kind stored and the shared row unmoved; a rerun fixes it.
