@@ -352,3 +352,12 @@ describe('burr set cards (#189)', () => {
     expect(c).toMatchObject({ removable: false, usedOn: [] });
   });
 });
+
+describe('gearArchive burr set names (#189)', () => {
+  it('lists every burr set, typed in or only on a grinder', () => {
+    const db = createDb(':memory:');
+    db.exec(`INSERT INTO tool_kinds (name, kind, updated_at) VALUES ('Typed set', 'burrs', 'x');
+      INSERT INTO grinder_burr_sets (grinder, burrs) VALUES ('Mill', 'Held set')`);
+    expect(gearArchive(db).burrSetNames).toEqual(['Typed set', 'Held set']);
+  });
+});

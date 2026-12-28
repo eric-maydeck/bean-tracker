@@ -2,7 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { createDb } from '#lib/server/db.ts';
 import type { GrinderBurrs } from '#lib/burrHistory.ts';
 import { loadFacts } from './insights/facts.ts';
-import { brewBurrs, dropBurrSet, loadGrinderBurrs, parseGrinderBurrs, saveGrinderBurrs } from './burrs';
+import { brewBurrs, dropBurrSet, loadGrinderBurrs, parseGrinderBurrs, removeBurrSet, saveGrinderBurrs } from './burrs';
+import { getGearDetails, loadDisowned, saveGearDetails, setOwned } from './gearDetails';
 
 const g: GrinderBurrs = { sets: ['A', 'B'], history: [{ burrs: 'A', from: null }, { burrs: 'B', from: '2026-03-10' }] };
 const version = (db: ReturnType<typeof createDb>) => (db.prepare(`SELECT n FROM main.facts_version`).get() as { n: number }).n;
@@ -90,6 +91,23 @@ describe('grinder burr storage', () => {
     expect(loadGrinderBurrs(db).has('H')).toBe(false);
     for (const [grinder, was] of Object.entries(before)) saveGrinderBurrs(db, grinder, was);
     expect(loadGrinderBurrs(db)).toEqual(all);
+  });
+});
+
+describe('removeBurrSet', () => {
+  // A failure part way through can be tried again, and Undo still gets what the grinders had.
+  it.each(['gear_details', 'gear_disowned'])('retries after a failed delete from %s', (table) => {
+    const db = createDb(':memory:');
+    db.prepare(`INSERT INTO tool_kinds (name, kind, updated_at) VALUES ('A', 'burrs', 'x')`).run();
+    saveGearDetails(db, { kind: 'burrs', name: 'A', values: { burrSize: 64 }, imageUrl: null });
+    setOwned(db, 'burrs', 'A', false);
+    saveGrinderBurrs(db, 'G', { sets: ['A'], history: [] });
+    db.exec(`CREATE TEMP TRIGGER fail BEFORE DELETE ON main.${table} BEGIN SELECT RAISE(ABORT, 'no'); END`);
+    expect(() => removeBurrSet(db, db, 'A')).toThrow('no');
+    db.exec(`DROP TRIGGER fail`);
+    expect(removeBurrSet(db, db, 'A')).toEqual({ G: { sets: ['A'], history: [] } });
+    expect(getGearDetails(db)).toEqual([]);
+    expect(loadDisowned(db).size).toBe(0);
   });
 });
 

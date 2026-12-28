@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { TOOL_KINDS, type GearKind, type GearValues } from '#lib/gear.ts';
+import { COMMON_FIELDS, KIND_FIELDS, TOOL_KINDS, type GearKind, type GearValues } from '#lib/gear.ts';
 import { imgBase } from './db.ts';
 import { BREWER_LABEL } from '../insightsUrl.ts';
 import { loadBrewTypeOverrides, type ToolKind } from './brewGear.ts';
@@ -32,6 +32,14 @@ export function getGearDetails(db: DatabaseSync): GearDetail[] {
   return out;
 }
 
+// A burr set's card: its own, else the newest it has under another tool kind, cut to the fields a burr set has.
+export function burrCard(details: readonly GearDetail[], name: string): GearDetail | undefined {
+  const fields = new Set([...COMMON_FIELDS, ...KIND_FIELDS.burrs].map((f) => f.key));
+  const cards = details.filter((d) => d.name === name && (TOOL_KINDS as readonly string[]).includes(d.kind));
+  const card = cards.find((d) => d.kind === 'burrs') ?? cards.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+  return card && { ...card, values: Object.fromEntries(Object.entries(card.values).filter(([k]) => fields.has(k))) };
+}
+
 // Upsert; nothing to store (no values, no image) removes the row. created_at is set once, updated_at on every save.
 export function saveGearDetails(
   db: DatabaseSync, d: { kind: GearKind; name: string; values: GearValues; imageUrl: string | null }, now = new Date()
@@ -59,6 +67,11 @@ export function setOwned(db: DatabaseSync, kind: GearKind, name: string, owned: 
   else db.prepare(`INSERT OR IGNORE INTO gear_disowned (kind, name, updated_at) VALUES (?, ?, ?)`).run(ownKind(kind), name, now.toISOString());
 }
 
+export function storeToolKind(db: DatabaseSync, name: string, kind: ToolKind, now = new Date()): void {
+  db.prepare(`INSERT INTO tool_kinds (name, kind, updated_at) VALUES (?, ?, ?)
+              ON CONFLICT(name) DO UPDATE SET kind = excluded.kind, updated_at = excluded.updated_at`).run(name, kind, now.toISOString());
+}
+
 // Switches a Bean Conqueror tool between any two tool kinds: stores the choice, then moves the gear row (and its image) to the
 // new kind, replacing any row already there. A rerun changes nothing.
 // gearDb is where the gear row lives: the account db, or shared.db when the owner edits the shared default.
@@ -81,10 +94,7 @@ export function setToolKind(db: DatabaseSync, name: string, kind: ToolKind, now 
     gearDb.prepare(`DELETE FROM main.gear_details WHERE kind = ? AND name = ?`).run(kind, name);
     gearDb.prepare(`UPDATE main.gear_details SET kind = ? WHERE kind = ? AND name = ?`).run(kind, from.kind, name);
   };
-  const store = () => {
-    db.prepare(`INSERT INTO tool_kinds (name, kind, updated_at) VALUES (?, ?, ?)
-                ON CONFLICT(name) DO UPDATE SET kind = excluded.kind, updated_at = excluded.updated_at`).run(name, kind, now.toISOString());
-  };
+  const store = () => storeToolKind(db, name, kind, now);
   if (gearDb === db) return tx(db, () => { store(); moveGear(); });
   // ponytail: two transactions (two files), so a crash between them leaves the kind stored and the shared row unmoved; a rerun fixes it.
   tx(db, store);

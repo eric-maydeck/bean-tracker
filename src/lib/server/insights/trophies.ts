@@ -1,15 +1,15 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { BURR_KEYS, COMMON_FIELDS, GEAR_KINDS, isEspressoTool, KIND_FIELDS, TOOL_KINDS, topSpecs, type GearKind, type GearValues, type ToolKind } from '#lib/gear.ts';
+import { BURR_KEYS, GEAR_KINDS, isEspressoTool, TOOL_KINDS, topSpecs, type GearKind, type GearValues, type ToolKind } from '#lib/gear.ts';
 import { backdrop } from '#lib/imageBackdrop.ts';
 import { wallToInstant } from '#lib/localDate.ts';
-import { loadDisowned, ownKey, type GearDetail } from '#lib/server/gearDetails.ts';
+import { burrCard, loadDisowned, ownKey, type GearDetail } from '#lib/server/gearDetails.ts';
 import { pooled, type Sample } from '#lib/sample.ts';
 import { gearSlugs } from '#lib/slugify.ts';
 import { brewerType, cached, type BrewFact } from './facts';
 import { bqToolNames, guessedTools, loadBrewTypeOverrides, loadToolKinds, methodGroup, readGear, splitTools } from '../brewGear';
 import { brewGroup, type BrewerType } from '#lib/insightsUrl.ts';
 import { defaultOn, type GrinderBurrs } from '#lib/burrHistory.ts';
-import { loadGrinderBurrs } from '../burrs';
+import { burrSetNames, loadGrinderBurrs } from '../burrs';
 import { countsForRating, onScale } from './ratings';
 import { daysBetween, inPeriod, type Period } from './time';
 import type { Ratings } from '#lib/insightsUrl.ts';
@@ -20,7 +20,7 @@ export const RETIRED_AFTER_DAYS = 90;
 
 // Archived names per kind (Bean Conqueror's archive flag), plus `added`: `${kind}\0${name}` -> the earliest Bean Conqueror
 // created date (a wall-time 'YYYY-MM-DD...') of the gear's rows, the day we added that gear (a brew can predate it).
-export type GearArchive = Record<GearKind, Set<string>> & { added?: Map<string, string>; adjustable?: Set<string>; tools?: Set<string>; guessed?: Set<string>; espressoTools?: Set<string>; disowned?: Set<string>; grinderBurrs?: Map<string, GrinderBurrs & { ticked: string[] }> };
+export type GearArchive = Record<GearKind, Set<string>> & { added?: Map<string, string>; adjustable?: Set<string>; tools?: Set<string>; guessed?: Set<string>; espressoTools?: Set<string>; disowned?: Set<string>; grinderBurrs?: Map<string, GrinderBurrs & { ticked: string[] }>; burrSetNames?: string[] };
 // tools: names Bean Conqueror holds as tools. adjustable: grinder names where any row has Bean Conqueror's adjustable-speed flag. guessed: tool names whose kind is only a guess;
 // espressoTools: tool names listed or ticked on an espresso/soup method. disowned: ownKeys the account no longer owns.
 
@@ -59,7 +59,8 @@ function loadGearArchive(db: DatabaseSync): GearArchive {
     note(kinds.get(name) ?? 'filter', name, !!r.a, r.c);
     if (espressoMethods.has(r.method)) espressoTools.add(name);
   }
-  const out = { added, adjustable, tools: bqToolNames(db), grinderBurrs: loadGrinderBurrs(db, kinds), disowned: loadDisowned(db), guessed: guessedTools(db), espressoTools, ...Object.fromEntries(GEAR_KINDS.map((k) => [k, new Set<string>()])) } as GearArchive;
+  const grinderBurrs = loadGrinderBurrs(db, kinds);
+  const out = { added, adjustable, tools: bqToolNames(db), grinderBurrs, burrSetNames: burrSetNames(db, kinds, grinderBurrs), disowned: loadDisowned(db), guessed: guessedTools(db), espressoTools, ...Object.fromEntries(GEAR_KINDS.map((k) => [k, new Set<string>()])) } as GearArchive;
   for (const [k, v] of all) if (v) { const [kind, name] = k.split('\0'); out[kind as GearKind].add(name); }
   return out;
 }
@@ -99,14 +100,7 @@ export interface TrophyScope { period?: Period; ratings?: Ratings; scored?: read
 // One card per piece of gear with a brew in the Period, plus `unused` burr sets.
 export function trophyCase(brews: readonly BrewFact[], archive: GearArchive, today: string, scope: TrophyScope = {}, details: readonly GearDetail[] = []): Trophy[] {
   const stored = new Map(details.map((d) => [`${d.kind}\0${d.name}`, d] as const));
-  const burrFields = new Set([...COMMON_FIELDS, ...KIND_FIELDS.burrs].map((f) => f.key));
-  // A burr set with no card of its own borrows the newest card it has under another tool kind: the image and the shared fields.
-  const cardOf = (kind: GearKind, name: string): GearDetail | undefined => {
-    const own = stored.get(`${kind}\0${name}`);
-    if (own || kind !== 'burrs') return own;
-    const other = TOOL_KINDS.flatMap((k) => stored.get(`${k}\0${name}`) ?? []).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
-    return other && { ...other, values: Object.fromEntries(Object.entries(other.values).filter(([k]) => burrFields.has(k))) };
-  };
+  const cardOf = (kind: GearKind, name: string) => (kind === 'burrs' ? burrCard(details, name) : stored.get(`${kind}\0${name}`));
   const unused = new Set(scope.unused);
   const grinders = [...(archive.grinderBurrs ?? [])];
   const defaultSet = (grinder: string) => defaultOn(archive.grinderBurrs?.get(grinder)?.history ?? [], today);

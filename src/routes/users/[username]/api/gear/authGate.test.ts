@@ -3,7 +3,7 @@ import { DELETE, POST } from './+server';
 import { getDb, withAccount } from '#lib/server/db.ts';
 import { loadFacts } from '#lib/server/insights/facts.ts';
 import { loadBrewTypeOverrides, loadToolKinds } from '#lib/server/brewGear.ts';
-import { getGearDetails, loadDisowned } from '#lib/server/gearDetails.ts';
+import { getGearDetails, loadDisowned, saveGearDetails } from '#lib/server/gearDetails.ts';
 import { loadGrinderBurrs } from '#lib/server/burrs.ts';
 import { getSharedDb } from '#lib/server/sharedDb.ts';
 
@@ -203,12 +203,16 @@ describe('burr sets (#189)', () => {
   });
 
   it('a set switched to another kind comes off its grinders; restore puts it back', async () => {
+    const image = 'https://x.test/hand.png';
+    await call({ kind: 'burrs', name: 'Hand set', values: { burrSize: 64 }, image_url: image });
     const had = loadGrinderBurrs(getDb());
-    const res = await (await call({ kind: 'burrs', name: 'Hand set', values: {}, image_url: '', toolKind: 'accessory' })).json();
+    const res = await (await call({ kind: 'burrs', name: 'Hand set', values: { burrSize: 64 }, image_url: image, toolKind: 'accessory' })).json();
     expect(res).toEqual({ ok: true, restore: { 'Mill 1': { sets: ['Hand set'], history: hist('Hand set') }, 'Mill 2': { sets: ['Hand set'], history: [] } } });
     expect(loadGrinderBurrs(getDb()).has('Mill 1')).toBe(false);
-    await call({ kind: 'accessory', name: 'Hand set', values: {}, image_url: '', toolKind: 'burrs', restore: res.restore });
+    await call({ kind: 'burrs', name: 'Hand set', toolKind: 'burrs', values: { burrSize: 64 }, image_url: image, restore: res.restore });
     expect(loadGrinderBurrs(getDb())).toEqual(had);
+    expect(card('burrs', 'Hand set')).toMatchObject({ values: { burrSize: 64 }, imageUrl: image });
+    expect(card('accessory', 'Hand set')).toBeUndefined();
   });
 
   it('DELETE: owner only, removable only; clears kind, card, grinder rows and ownership; restore undoes it', async () => {
@@ -225,5 +229,71 @@ describe('burr sets (#189)', () => {
     await call({ kind: 'burrs', name: 'Hand set', values: { brand: 'Acme' }, image_url: '', restore: res.restore });
     expect(loadGrinderBurrs(getDb())).toEqual(had);
     expect(loadToolKinds(getDb()).get('Hand set')).toBe('burrs');
+  });
+
+  // A card already under `kind`, then the same name added as a burr set.
+  const image = 'https://x.test/old.png';
+  const old = (name: string, kind = 'accessory') => saveGearDetails(getDb(), { kind: kind as 'accessory', name, values: { brand: 'Acme', type: 'Scale' }, imageUrl: image });
+  const add = (name: string, values: Record<string, unknown>) =>
+    grinder('Adder', { burrs: { sets: [name], history: [] }, newSets: [{ name, values }] });
+
+  it('adding a set keeps the card it has under another kind, image included', async () => {
+    old('Was accessory');
+    await add('Was accessory', {});
+    expect(card('burrs', 'Was accessory')).toMatchObject({ values: { brand: 'Acme' }, imageUrl: image });
+    expect(card('accessory', 'Was accessory')).toBeUndefined();
+    old('Also accessory');
+    await add('Also accessory', { burrSize: 64 });
+    expect(card('burrs', 'Also accessory')).toMatchObject({ values: { brand: 'Acme', burrSize: 64 }, imageUrl: image });
+    expect(card('burrs', 'Also accessory')?.values).not.toHaveProperty('type');
+  });
+
+  it('a retry after the kind was stored but not the card stores the values', async () => {
+    const kind = (name: string) => getDb().prepare(`INSERT INTO tool_kinds (name, kind, updated_at) VALUES (?, 'burrs', 'x')`).run(name);
+    kind('Half set');
+    await add('Half set', { burrSize: 64 });
+    expect(card('burrs', 'Half set')?.values).toEqual({ burrSize: 64 });
+    kind('Unmoved set');
+    old('Unmoved set');
+    await add('Unmoved set', { burrSize: 64 });
+    expect(card('burrs', 'Unmoved set')).toMatchObject({ values: { brand: 'Acme', burrSize: 64 }, imageUrl: image });
+  });
+
+  it('a burrs card that exists is left as it is, and no other card moves over it', async () => {
+    saveGearDetails(getDb(), { kind: 'burrs', name: 'Carded', values: { burrSize: 98 }, imageUrl: null });
+    old('Carded');
+    await add('Carded', { burrSize: 64 });
+    expect(card('burrs', 'Carded')?.values).toEqual({ burrSize: 98 });
+    expect(card('accessory', 'Carded')?.imageUrl).toBe(image);
+    expect(loadToolKinds(getDb()).get('Carded')).toBe('burrs');
+  });
+
+  // Account 1 is a non-owner here; 99 is the owner.
+  const sharedCards = (name: string) => getSharedDb().prepare(`SELECT kind, fields, image_url AS image FROM gear_details WHERE name = ?`).all(name).map((r) => ({ ...r }));
+  const ownCards = (name: string) => getDb().prepare(`SELECT kind FROM main.gear_details WHERE name = ?`).all(name);
+
+  it('a non-owner adding and removing a set over a shared card touches only their own db', async () => {
+    saveGearDetails(getSharedDb(), { kind: 'burrs', name: 'Shared set', values: { burrSize: 98 }, imageUrl: image });
+    const shared = sharedCards('Shared set');
+    await add('Shared set', { burrSize: 64 });
+    expect(ownCards('Shared set')).toEqual([]);
+    expect(card('burrs', 'Shared set')?.values).toEqual({ burrSize: 98 });
+    expect(loadGrinderBurrs(getDb()).get('Adder')?.sets).toEqual(['Shared set']);
+    expect((await del({ kind: 'burrs', name: 'Shared set' })).status).toBe(200);
+    expect(loadToolKinds(getDb()).get('Shared set')).toBeUndefined();
+    expect(sharedCards('Shared set')).toEqual(shared);
+  });
+
+  it('the owner\'s set goes to the shared card; its kind, sets and default stay in their own db', async () => {
+    await withAccount(99, async () => {
+      await grinder('Owner mill', { burrs: { sets: ['Owner set'], history: hist('Owner set') }, newSets: [{ name: 'Owner set', values: { burrSize: 64 } }] });
+      await call({ kind: 'burrs', name: 'Owner set', values: { burrSize: 80 }, image_url: '' });
+      expect(sharedCards('Owner set')).toEqual([{ kind: 'burrs', fields: '{"burrSize":80}', image: null }]);
+      expect(ownCards('Owner set')).toEqual([]);
+      expect(loadToolKinds(getDb()).get('Owner set')).toBe('burrs');
+      expect(loadGrinderBurrs(getDb()).get('Owner mill')).toEqual({ sets: ['Owner set'], history: hist('Owner set'), ticked: [] });
+    });
+    expect(loadToolKinds(getDb()).get('Owner set')).toBeUndefined();
+    expect(loadGrinderBurrs(getDb()).has('Owner mill')).toBe(false);
   });
 });
