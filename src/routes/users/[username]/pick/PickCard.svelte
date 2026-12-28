@@ -47,8 +47,8 @@
       info?.roastDate && { label: 'Roasted', text: `${formatDate(info.roastDate)}${info.daysSinceRoast != null ? ` (${info.daysSinceRoast}d ago)` : ''}` },
       rest && { label: 'Rest window', text: rest },
       info?.producer && { label: 'Producer', text: info.producer },
+      info?.variety && { label: 'Variety', text: info.variety }, // before Region: a paired card has room for 8
       info?.region && { label: 'Region', text: info.region },
-      info?.variety && { label: 'Variety', text: info.variety },
       info?.elevation && { label: 'Elevation', text: info.elevation },
       info?.farm && { label: 'Farm', text: info.farm },
       info?.harvestTime && { label: 'Harvest', text: info.harvestTime },

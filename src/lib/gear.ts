@@ -79,7 +79,7 @@ const POUR_FIELDS: readonly GearField[] = [
       "The dripper's bed shape. Conical (V60, Origami): one drain point. Flat bottom (Kalita Wave, Orea): an even bed. Wave/hybrid: between."),
     num('coneAngle', 'Cone angle', '°', 0, 180, ['cone angle', 'angle']),
     text('material', 'Material', ['Plastic', 'Tritan', 'Ceramic', 'Glass', 'Metal'], ['material', 'materials'],
-      'What the dripper is made of. Plastic and Tritan hold little heat; ceramic and glass need preheating; metal heats fast.'),
+      'What the brewer is made of. Plastic and Tritan hold little heat; ceramic and glass need preheating; metal heats fast.'),
     text('flow', 'Flow', ['Open', 'Restricted', 'Valve / immersion'], ['flow', 'flow rate'],
       'How fast it drains on its own. Open: grind and pour set the speed (V60). Restricted: small holes slow it (Kalita, Melitta). Valve / immersion: a valve holds the water until released (Hario Switch, Clever).'),
     text('size', 'Size', ['01', '02', '03'], undefined,
@@ -101,7 +101,8 @@ const MACHINE_FIELDS: readonly GearField[] = [
   sel('flowControl', 'Flow control', YES_NO, 'Whether you can change the water flow during a shot, e.g. with a paddle or valve.'),
   num('pumpPressure', 'Pump pressure setting', 'bar', 0, 20, ['pump pressure', 'pump pressure setting', 'pressure']),
 ];
-const SOUP_FIELDS: readonly GearField[] = [num('basketDiameter', 'Basket diameter', 'mm', 20, 120, ['basket diameter'])];
+const MATERIAL_FIELD = POUR_FIELDS.find((f) => f.key === 'material')!;
+const SOUP_FIELDS: readonly GearField[] = [num('basketDiameter', 'Basket diameter', 'mm', 20, 120, ['basket diameter']), MATERIAL_FIELD];
 const DIAMETER = num('diameter', 'Diameter', 'mm', 40, 70);
 const unionByKey = (...lists: (readonly GearField[])[]): GearField[] => [...new Map(lists.flat().map((f) => [f.key, f])).values()];
 
@@ -168,9 +169,9 @@ export const KIND_FIELDS: Record<GearKind, readonly GearField[]> = {
 };
 export const CONVERT_KEYS = ['rpmConvert', 'dialMin', 'dialMax', 'rpmMin', 'rpmMax'];
 // A grinder shows `rpm` or the dial conversion set, by whether BQ marks its speed adjustable.
-// A brewer shows Brew type and Learn-from-similar first, then the set for its brew type (machine for espresso / batch, soup, nothing for immersion / other, pour-over otherwise).
+// A brewer shows Brew type and Learn-from-similar first, then the set for its brew type (machine for espresso / batch, soup, only Material for immersion / other, pour-over otherwise).
 const brewerFields = (t?: BrewerType): readonly GearField[] =>
-  [...BREW_HEAD, ...(t === 'espresso' || t === 'batch' ? MACHINE_FIELDS : t === 'soup' ? SOUP_FIELDS : t === 'immersion' || t === 'other' ? [] : POUR_FIELDS)];
+  [...BREW_HEAD, ...(t === 'espresso' || t === 'batch' ? MACHINE_FIELDS : t === 'soup' ? SOUP_FIELDS : t === 'immersion' || t === 'other' ? [MATERIAL_FIELD] : POUR_FIELDS)];
 export const fieldsFor = (kind: GearKind, opts: { adjustableSpeed?: boolean; brewType?: BrewerType } = {}): GearField[] =>
   [...COMMON_FIELDS, ...(kind === 'dripper' ? brewerFields(opts.brewType) : KIND_FIELDS[kind])].filter((f) => f.key === 'rpm' ? !opts.adjustableSpeed : !CONVERT_KEYS.includes(f.key) || !!opts.adjustableSpeed);
 

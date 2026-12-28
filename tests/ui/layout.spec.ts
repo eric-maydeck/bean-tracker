@@ -7288,6 +7288,10 @@ export const STATES: State[] = [
       // Wrapped onto two rows, the Pick and Game buttons line up in columns.
       const boxes = (group: string) => page.getByRole('group', { name: group }).getByRole('button').evaluateAll((bs) => bs.map((b) => { const r = b.getBoundingClientRect(); return { x: Math.round(r.x), w: Math.round(r.width), y: Math.round(r.y) }; }));
       const [picks, games] = [await boxes('Pick'), await boxes('Game')];
+      const rules = (await page.getByRole('button', { name: 'Rules', exact: true }).boundingBox())!;
+      const wheel = (await page.getByRole('group', { name: 'Game' }).getByRole('button', { name: 'Wheel' }).boundingBox())!;
+      for (const k of ['y', 'width', 'height'] as const) expect(Math.abs(rules[k] - wheel[k]), `Rules matches the Game buttons (${k})`).toBeLessThanOrEqual(1);
+      expect(Math.abs(rules.x - wheel.x - wheel.width - 8), 'the same gap').toBeLessThanOrEqual(1);
       if (picks[0].y !== games[0].y) expect(games.map(({ x, w }) => ({ x, w }))).toEqual(picks.map(({ x, w }) => ({ x, w })));
       const last = page.locator('.result .name');
       await typeRoll(page, 5);
@@ -7435,6 +7439,8 @@ export const STATES: State[] = [
       await expect(count).not.toHaveText(`${all} of ${all} in play`);
       const narrowed = (await count.textContent())!;
       const drippers = panel.getByRole('checkbox', { name: /^Drippers/ });
+      await expect(panel.getByRole('group', { name: 'Material', exact: true }), 'one row for every checked type').toHaveCount(1);
+      await expect(panel.getByRole('group', { name: 'Drippers material' })).toHaveCount(0);
       await drippers.uncheck();
       await expect(panel.getByRole('group', { name: 'Drippers shape' })).toHaveCount(0);
       await drippers.check();
@@ -7557,8 +7563,8 @@ export const STATES: State[] = [
       await stubPickApi(page);
       const panel = await openRules(page);
       await panel.getByRole('radio', { name: 'By type' }).check();
-      const chip = (row: string, name: RegExp) => panel.getByRole('group', { name: `Drippers ${row}` }).getByRole('button', { name });
-      const [shape, material] = [chip('shape', /^Conical/), chip('material', /^Ceramic/)];
+      const chip = (group: string, name: RegExp) => panel.getByRole('group', { name: group, exact: true }).getByRole('button', { name });
+      const [shape, material] = [chip('Drippers shape', /^Conical/), chip('Material', /^Ceramic/)];
       const [machines, brewers] = [panel.getByRole('checkbox', { name: /^Machines/ }), panel.getByRole('checkbox', { name: /^Brewers/ })];
       await shape.click();
       await material.click();

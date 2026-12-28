@@ -9,10 +9,11 @@ export type BrewerSection = (typeof BREWER_SECTIONS)[number];
 export type GroupKey = 'shape' | 'material' | 'flow' | 'machineStyle' | 'brewType';
 
 export const SECTION_ROWS: Record<BrewerSection, { key: GroupKey; label: string }[]> = {
-  drippers: [{ key: 'shape', label: 'Shape' }, { key: 'material', label: 'Material' }, { key: 'flow', label: 'Flow' }],
+  drippers: [{ key: 'shape', label: 'Shape' }, { key: 'flow', label: 'Flow' }],
   machines: [{ key: 'machineStyle', label: 'Style' }],
   brewers: [{ key: 'brewType', label: 'Brew type' }]
 };
+const GROUP_KEYS: GroupKey[] = ['shape', 'material', 'flow', 'machineStyle', 'brewType']; // material is one row across types, see materialRow
 
 export interface PickBrewer extends PickItem { // sub = brand
   key: string; brand: string | null; section: BrewerSection; typeLabel: string; archived: boolean;
@@ -54,7 +55,7 @@ export function parseBrewerRules(raw: unknown): BrewerRules {
   const list = (x: unknown): unknown[] => (Array.isArray(x) ? x : []);
   const off = (r.valuesOff && typeof r.valuesOff === 'object' ? r.valuesOff : {}) as Record<string, unknown>;
   const valuesOff: BrewerRules['valuesOff'] = {};
-  for (const { key } of Object.values(SECTION_ROWS).flat()) {
+  for (const key of GROUP_KEYS) {
     const values = list(off[key]).filter((v): v is string => typeof v === 'string');
     if (values.length) valuesOff[key] = [...new Set(values.map(normValue))];
   }
@@ -69,29 +70,36 @@ export function parseBrewerRules(raw: unknown): BrewerRules {
   };
 }
 
-export interface TypeView {
-  section: BrewerSection; count: number; on: boolean;
-  rows: { key: GroupKey; label: string; values: { value: string; label: string; count: number; on: boolean }[] }[];
-}
+export interface ValueRow { key: GroupKey; label: string; values: { value: string; label: string; count: number; on: boolean }[] }
+export interface TypeView { section: BrewerSection; count: number; on: boolean; rows: ValueRow[] }
 
 const allowed = (brewers: PickBrewer[], rules: BrewerRules) => brewers.filter((b) => rules.archived || !b.archived);
+
+function valueRow(mine: PickBrewer[], rules: BrewerRules, key: GroupKey, label: string): ValueRow {
+  const found = new Map<string, ValueRow['values'][number]>();
+  for (const b of mine) {
+    const value = normValue(b.groups[key]);
+    const v = found.get(value) ?? { value, label: value ? b.groups[key]!.trim() : 'Not set', count: 0, on: !rules.valuesOff[key]?.includes(value) };
+    v.count++;
+    found.set(value, v);
+  }
+  return { key, label, values: [...found.values()].sort((a, b) => +!a.value - +!b.value || b.count - a.count || a.label.localeCompare(b.label)) };
+}
+
+const hasMaterial = (b: PickBrewer) => b.section !== 'machines'; // a machine has no Material field
+
+/** One Material row for every checked type; null (and no filter) with fewer than 2 materials. */
+export function materialRow(brewers: PickBrewer[], rules: BrewerRules): ValueRow | null {
+  const row = valueRow(allowed(brewers, rules).filter((b) => hasMaterial(b) && !rules.typesOff.includes(b.section)), rules, 'material', 'Material');
+  return row.values.length > 1 ? row : null;
+}
 
 /** All 3 sections with their value rows. A row with fewer than 2 values is left out (and so never filters). */
 export function brewerTypes(brewers: PickBrewer[], rules: BrewerRules): TypeView[] {
   const list = allowed(brewers, rules);
   return BREWER_SECTIONS.map((section) => {
     const mine = list.filter((b) => b.section === section);
-    const rows = SECTION_ROWS[section].map(({ key, label }) => {
-      const found = new Map<string, TypeView['rows'][number]['values'][number]>();
-      for (const b of mine) {
-        const value = normValue(b.groups[key]);
-        const v = found.get(value) ?? { value, label: value ? b.groups[key]!.trim() : 'Not set', count: 0, on: !rules.valuesOff[key]?.includes(value) };
-        v.count++;
-        found.set(value, v);
-      }
-      const values = [...found.values()].sort((a, b) => +!a.value - +!b.value || b.count - a.count || a.label.localeCompare(b.label));
-      return { key, label, values };
-    });
+    const rows = SECTION_ROWS[section].map(({ key, label }) => valueRow(mine, rules, key, label));
     return { section, count: mine.length, on: mine.length > 0 && !rules.typesOff.includes(section), rows: rows.filter((r) => r.values.length > 1) };
   });
 }
@@ -115,11 +123,13 @@ export function resolveBrewers(brewers: PickBrewer[], rules: BrewerRules, out: S
     ...(rules.critFailOn && rules.critFailMode === 'specific' ? rules.critFail : [])
   ]);
   const views = rules.mode === 'type' ? brewerTypes(brewers, rules) : [];
+  const material = rules.mode === 'type' ? materialRow(brewers, rules) : null;
+  const allows = (r: ValueRow, b: PickBrewer) => r.values.find((v) => v.value === normValue(b.groups[r.key]))!.on;
   const inPlay = (b: PickBrewer) => {
     if (rules.mode === 'specific') return rules.specific.includes(b.id);
     if (rules.mode === 'all') return true;
     const view = views.find((t) => t.section === b.section)!;
-    return view.on && view.rows.every((r) => r.values.find((v) => v.value === normValue(b.groups[r.key]))!.on);
+    return view.on && view.rows.every((r) => allows(r, b)) && (!material || !hasMaterial(b) || allows(material, b));
   };
   const list = live.filter((b) => !chosen.has(b.id) && inPlay(b)).sort((a, b) => SORTERS[rules.sort](a, b) || byName(a, b));
   const byId = new Map(live.map((b) => [b.id, b]));

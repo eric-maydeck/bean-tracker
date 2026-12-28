@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BREWER_DEFAULTS, brewerDefaults, brewerTypes, customBrewerRules, customBrewers, normValue, parseBrewerRules, resolveBrewers, type BrewerRules, type BrewerSection, type PickBrewer } from './brewers';
+import { BREWER_DEFAULTS, brewerDefaults, brewerTypes, materialRow, customBrewerRules, customBrewers, normValue, parseBrewerRules, resolveBrewers, type BrewerRules, type BrewerSection, type PickBrewer } from './brewers';
 import { customId } from './custom';
 
 let next = 1;
@@ -130,9 +130,18 @@ describe('brewerTypes', () => {
     const got = brewerTypes([...kit(), b('x', 'drippers', { material: 'Brass' })], rules({ typesOff: ['machines'], valuesOff: { material: ['ceramic'] } }));
     expect(got.map((t) => [t.section, t.count, t.on])).toEqual([['drippers', 4, true], ['machines', 1, false], ['brewers', 1, true]]);
     expect(got[0].rows.map((r) => [r.label, r.values.map((v) => `${v.label} ${v.count} ${v.on}`)])).toEqual([
-      ['Shape', ['Conical 2 true', 'Flat bottom 1 true', 'Not set 1 true']],
-      ['Material', ['Ceramic 2 false', 'Brass 1 true', 'Plastic 1 true']]
+      ['Shape', ['Conical 2 true', 'Flat bottom 1 true', 'Not set 1 true']]
     ]);
+  });
+
+  it('one material row covers every checked type but machines, and filters them all', () => {
+    const list = [b('graycano', 'drippers', { material: 'Metal' }), b('v60', 'drippers', { material: 'Tritan' }), b('oxo', 'brewers', { brewType: 'Soup', material: 'Tritan' }), b('press', 'brewers', { brewType: 'Immersion' }), b('linea', 'machines')];
+    const show = (r: Partial<BrewerRules>) => materialRow(list, rules(r))?.values.map((v) => `${v.label} ${v.count} ${v.on}`);
+    expect(show({ valuesOff: { material: ['tritan'] } })).toEqual(['Tritan 2 false', 'Metal 1 true', 'Not set 1 true']);
+    expect(show({ typesOff: ['drippers'] })).toEqual(['Tritan 1 true', 'Not set 1 true']);
+    expect(pool(list, { mode: 'type', valuesOff: { material: ['tritan', ''] } })).toEqual(['graycano', 'linea']);
+    expect(materialRow(list.slice(0, 1), rules())).toBeNull();
+    expect(pool(list.slice(0, 1), { mode: 'type', valuesOff: { material: ['metal'] } }), 'no row, no filter').toEqual(['graycano']);
   });
 
   it('a section with no brewers is not on', () => {

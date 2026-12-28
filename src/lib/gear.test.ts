@@ -127,6 +127,7 @@ describe('espresso kinds', () => {
     expect(keys('immersion')).not.toContain('basketDiameter');
     expect(keys('soup')).toContain('basketDiameter');
     expect(keys('pourover')).toContain('shape');
+    expect((['pourover', 'soup', 'immersion', 'espresso'] as const).map((t) => keys(t).filter((k) => k === 'material').length)).toEqual([1, 1, 1, 0]);
   });
   it('a brewer keeps every type\'s values', () => {
     const r = parseGearValues('dripper', { shape: 'Conical', heating: 'Dual boiler' });

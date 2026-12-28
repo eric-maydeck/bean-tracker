@@ -281,7 +281,7 @@
 
 <style>
   /* Desktop: a left side bar over the page (no backdrop, the game stays usable). Phone: the shared centred modal. */
-  .toggle { padding-block: 0.4rem; } /* the Game buttons' height (.tab-group button) */
+  .toggle { padding-block: 0.4rem; min-width: 5.25rem; margin: 0; } /* the Game buttons' size (.tab-group button, .group-field in PickForMe) */
   .bar { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); }
   .bar h3 { margin: 0; }
   @media (min-width: 641px) {

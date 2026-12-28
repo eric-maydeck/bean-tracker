@@ -44,7 +44,7 @@ For coffees, choose which stages are in the pool (Open and Backlog by default, p
 For brewers, choose one of:
 
 - **All**: every brewer. This is the default.
-- **By type**: tick Drippers, Machines and Brewers, then switch off the shapes, materials, flows, styles or brew types you do not want.
+- **By type**: tick Drippers, Machines and Brewers, then switch off the shapes, flows, styles or brew types you do not want. **Material** covers every type you ticked, except Machines.
 - **Specific brewers**: tick the brewers you want. Gear you add later is not added to this list.
 
 **Include archived brewers** adds the ones you archived in BQ; it is off by default. Brewers can be sorted by when you last brewed with them (the default), how often, name or type. With more than 20 in play, the first 20 in that order are used.
