@@ -115,6 +115,7 @@ export function applySchema(db: DatabaseSync): void {
     );
     if (bcLinkJustAdded) backfillBeanConquerorLinks(db);
     ensureColumn(db, 'beanconqueror_beans', 'frozen_group_id', 'TEXT');
+    for (const c of ['frozen_date', 'unfrozen_date', 'reviewed_at']) ensureColumn(db, 'beanconqueror_beans', c, 'TEXT');
     // Was UNIQUE (one bean per coffee). The name stays on purpose: an older release runs
     // CREATE UNIQUE INDEX IF NOT EXISTS with it, finds it, skips, and still starts after a rollback.
     const linkIndex = db.prepare(`SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'beanconqueror_beans_coffee'`).get() as

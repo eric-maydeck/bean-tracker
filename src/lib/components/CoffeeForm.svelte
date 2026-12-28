@@ -33,6 +33,7 @@
     subscriptions = null,
     formError = null,
     beanConquerorId = null,
+    stage = null,
     oncancel = null,
     onsuccess = null,
     onstage = null,
@@ -55,8 +56,10 @@
     // Admin edit, Add and Clone (not the list's inline edit): the plans this bag can be linked to.
     subscriptions?: SubscriptionOption[] | null;
     formError?: string | null;
-    // Stats "Not yet tracked" → Create: the bean to link once the coffee exists.
+    // The BQ review page's Create: the bean to link once the coffee exists.
     beanConquerorId?: string | null;
+    // Creating from a bag on the review page: the stage it starts in.
+    stage?: 'backlog' | 'open' | 'archive' | null;
     oncancel?: (() => void) | null;
     onsuccess?: (() => void) | null;
     onstage?: ((fields: Record<string, string>) => void) | null;
@@ -844,14 +847,24 @@
 
   <fieldset class="form-group">
     <legend>Timeline</legend>
+    {#if stage}
+      <div class="form-field">
+        <label for="stage">Create as</label>
+        <select id="stage" name="stage">
+          <option value="backlog" selected={stage === 'backlog'}>Backlog</option>
+          <option value="open" selected={stage === 'open'}>Open</option>
+          <option value="archive" selected={stage === 'archive'}>Archive</option>
+        </select>
+      </div>
+    {/if}
     <div class="form-field field-frozenstart">
       <label for="frozen_start_date">Frozen start date</label>
-      <input id="frozen_start_date" name="frozen_start_date" type="date" value={coffee?.frozen_start_date ?? ''} />
+      <input id="frozen_start_date" name="frozen_start_date" type="date" value={(coffee?.frozen_start_date ?? prefill?.frozen_start_date) ?? ''} />
     </div>
 
     <div class="form-field field-frozenend">
       <label for="frozen_end_date">Frozen end date</label>
-      <input id="frozen_end_date" name="frozen_end_date" type="date" value={coffee?.frozen_end_date ?? ''} />
+      <input id="frozen_end_date" name="frozen_end_date" type="date" value={(coffee?.frozen_end_date ?? prefill?.frozen_end_date) ?? ''} />
     </div>
   </fieldset>
 

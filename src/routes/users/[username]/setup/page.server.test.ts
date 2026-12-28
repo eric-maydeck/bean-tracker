@@ -5,6 +5,9 @@ import { getSharedDb } from '#lib/server/sharedDb.ts';
 import { createAccount, getAccount, heldBy, renameAccount, updateAccount } from '#lib/server/accounts.ts';
 import { setVisibility } from '#lib/server/visibility.ts';
 import { markStep, setupDone, startSetup } from '#lib/server/setup.ts';
+import { getReviewFirst, setReviewFirst } from '#lib/server/bqUpload.ts';
+import { bagZip } from '#lib/server/fixtures/beanconqueror/zipBags.ts';
+import { listImports } from '#lib/server/importBatches.ts';
 import { actions, load } from './+page.server';
 
 vi.mock('#lib/server/brewNow/outcome.ts', () => ({ linkMarks: vi.fn(() => 0) }));
@@ -219,5 +222,38 @@ describe('setup actions', () => {
     const r = await actions.import(ev());
     expect(isActionFailure(r) && r.status).toBe(400);
     expect(setupDone(getDb())).toEqual([]);
+  });
+});
+
+describe('setup import: review or automatic', () => {
+  const importEvent = async (review: boolean, id = `bag-${review}`) => {
+    const body = new FormData();
+    body.set('file', await bagZip([{ id }]));
+    if (review) body.set('review', 'on');
+    return { params: { username: 'wiz' }, locals: { canEdit: true, account: acct }, request: new Request('http://x/users/wiz/setup', { method: 'POST', body }) } as never;
+  };
+
+  it('ticked: saves the choice and goes to the review page with from=setup', async () => {
+    reset(); startSetup(getDb());
+    expect(load(ev())).toMatchObject({ reviewFirst: true });
+    const e = await redirected(actions.import(await importEvent(true)));
+    expect(e).toMatchObject({ status: 303, location: '/users/wiz/account/bean-conqueror/review?from=setup' });
+    expect(setupDone(getDb())).toEqual(['import']);
+  });
+
+  it('under "view as" the import records the admin, not the account', async () => {
+    reset(); startSetup(getDb());
+    const admin = createAccount(getSharedDb(), { username: 'viewer', role: 'admin' });
+    const event = (await importEvent(false, 'viewed')) as unknown as { locals: App.Locals };
+    event.locals.actingAdmin = admin;
+    await actions.import(event as never);
+    expect(listImports(getDb())[0].actor).toBe('viewer');
+  });
+
+  it('unticked: creates, stays and returns the next step', async () => {
+    reset(); startSetup(getDb());
+    setReviewFirst(getDb(), true);
+    expect(await actions.import(await importEvent(false))).toMatchObject({ auto: { created: 1 }, next: '/users/wiz/setup?step=coffee' });
+    expect(getReviewFirst(getDb())).toBe(false);
   });
 });

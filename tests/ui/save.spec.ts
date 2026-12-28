@@ -738,7 +738,7 @@ test('rename form: fits each viewport, Save waits for a changed name', { tag: '@
 
 // Kit 3's enhance navigates to the action URL minus `?/name`, which drops the page's own query: every form passes navigate: false.
 test('enhanced form on a URL with a query stays put: same URL, no history entry', { tag: '@stats' }, async ({ page }) => {
-  await gotoReady(page, u('/account/brewing?untracked=all'));
+  await gotoReady(page, u('/account/brewing?from=test'));
   const panel = page.locator('#household');
   const input = panel.getByLabel('Household size');
   const size = await input.inputValue();
@@ -749,7 +749,7 @@ test('enhanced form on a URL with a query stays put: same URL, no history entry'
   await expect(toast).toBeVisible();
   await toast.getByRole('button', { name: 'Undo' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Undone.' })).toBeVisible();
-  await expect(page).toHaveURL(/\/account\/brewing\?untracked=all$/);
+  await expect(page).toHaveURL(/\/account\/brewing\?from=test$/);
   expect(await page.evaluate(() => history.length)).toBe(entries);
 });
 
@@ -906,6 +906,152 @@ test.describe('signed out', () => {
   });
 });
 
+// Ends with nothing created or linked (both Undos), so the seed's waiting bags stay as they were.
+test('bag review: submit creates and links, and both Undos restore', { tag: '@account' }, async ({ page }) => {
+  const waiting = read(`SELECT COUNT(*) n FROM beanconqueror_beans WHERE coffee_id IS NULL AND dismissed_at IS NULL`);
+  const coffees = read(`SELECT COUNT(*) n FROM coffees`);
+  const before = [waiting(), coffees()];
+  await gotoReady(page, u('/account/bean-conqueror/review'));
+  const submit = async () => {
+    await page.getByRole('button', { name: 'Deselect all' }).click();
+    for (const name of ['Rwanda Gitega', 'Finca El']) await page.locator('.bag').filter({ hasText: name }).getByRole('checkbox').first().check();
+    await page.getByRole('button', { name: 'Create 1 coffee, link 1' }).click();
+    await expect(page.locator('.toast', { hasText: '1 coffee created, 1 linked.' })).toBeVisible();
+    await expect(page.locator('.bag')).toHaveCount(4);
+    expect(coffees()).toEqual({ n: (before[1] as { n: number }).n + 1 });
+  };
+  const restored = async () => {
+    await expect(page.locator('.bag')).toHaveCount(6);
+    expect([waiting(), coffees()]).toEqual(before);
+  };
+  await submit();
+  // Undone in the same visit, the two bags come back ticked, as chosen.
+  const boxes = ['Rwanda Gitega', 'Finca El'].map((name) => page.locator('.bag').filter({ hasText: name }).getByRole('checkbox').first());
+  await page.locator('.toast').getByRole('button', { name: 'Undo' }).click();
+  await restored();
+  for (const box of boxes) await expect(box).toBeChecked();
+  await submit();
+  await reloadReady(page);
+  await expect(page.getByText(/^Last created: 1 coffee, 1 linked/)).toBeVisible();
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await restored();
+  for (const box of boxes) await expect(box).not.toBeChecked(); // after a reload a passed-by bag starts unticked
+  await expect(page.getByText(/^Last created/)).toHaveCount(0);
+  // The account page offers the same Undo, beside the waiting count.
+  await submit();
+  await gotoReady(page, u('/account/bean-conqueror'));
+  await expect(page.getByRole('heading', { name: 'Not yet tracked (4)' })).toBeVisible();
+  await expect(page.getByText(/^Last created: 1 coffee, 1 linked · [^:]+:\d\d(?!:)/)).toBeVisible();
+  for (const theme of ['dark', 'light']) {
+    await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
+    await checkLayout(page);
+  }
+  await page.locator('#bean-matching').getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByRole('heading', { name: 'Not yet tracked (6)' })).toBeVisible();
+  await expect(page.getByText(/^Last created/)).toHaveCount(0);
+  expect([waiting(), coffees()]).toEqual(before);
+});
+
+// A bag of its own for a coffee with no bag, so typing its roaster suggests it. Ends with nothing changed.
+test('bag review: typed roaster, a failed submit, Dismiss then Undo', { tag: '@account' }, async ({ page }) => {
+  const sql = (q: string, ...args: (string | null)[]) => {
+    const db = new DatabaseSync(uiDbPath('main'), { timeout: 5000 });
+    try { db.prepare(q).run(...args); } finally { db.close(); }
+  };
+  const target = read(`SELECT roast_date FROM coffees WHERE coffee_name = 'Colombia Pink Bourbon'`)() as { roast_date: string };
+  sql(`INSERT INTO beanconqueror_beans (id, name, roast_date, imported_at) VALUES ('rev-typed', 'Colombia Pink Bourbon', ?, ?)`, target.roast_date, new Date().toISOString());
+  const gone = () => read(`SELECT COUNT(*) n FROM beanconqueror_beans WHERE dismissed_at IS NOT NULL`)();
+  const before = gone();
+  try {
+    await gotoReady(page, u('/account/bean-conqueror/review'));
+    const row = page.locator('#bag-rev-typed');
+    const box = row.getByRole('checkbox', { name: /^Colombia Pink Bourbon/ });
+    const select = row.getByRole('combobox', { name: /^What to do with/ });
+    await expect(box).not.toBeChecked();
+    const roaster = row.getByRole('combobox', { name: /^Roaster for/ });
+    await roaster.fill('hydrangea coffee');
+    await roaster.press('Enter');
+    await expect(box).toBeChecked();
+    await expect(select).toHaveValue(/^link:\d+$/);
+    await expect(select).toBeFocused(); // the field went with the row turning into a link
+    await expect(roaster).toHaveCount(0);
+    await checkLayout(page);
+
+    // A bag that went while the page was open: the message names it, and what was chosen stays.
+    const other = page.locator('.bag').filter({ hasText: 'Finca El' });
+    await other.getByRole('combobox', { name: /^What to do with/ }).selectOption('archive');
+    await other.getByRole('checkbox').first().check();
+    sql(`UPDATE beanconqueror_beans SET dismissed_at = 'x' WHERE id = 'rev-typed'`);
+    await page.getByRole('button', { name: /^Create \d+ coffees?, link/ }).click();
+    await expect(page.getByRole('alert')).toContainText('Colombia Pink Bourbon');
+    await expect(row).toHaveCount(0);
+    await expect(other.getByRole('combobox', { name: /^What to do with/ })).toHaveValue('archive');
+    await expect(other.getByRole('checkbox').first()).toBeChecked();
+    await checkLayout(page);
+    sql(`UPDATE beanconqueror_beans SET dismissed_at = NULL WHERE id = 'rev-typed'`);
+
+    // Undo brings a dismissed row back as it was: unticked here, with its stage.
+    await reloadReady(page);
+    await other.getByRole('combobox', { name: /^What to do with/ }).selectOption('archive');
+    await other.getByRole('checkbox').first().uncheck();
+    await other.getByRole('button', { name: 'Dismiss' }).click();
+    await expect(other).toHaveCount(0);
+    await page.locator('.toast').getByRole('button', { name: 'Undo' }).click();
+    await expect(other.getByRole('combobox', { name: /^What to do with/ })).toHaveValue('archive');
+    await expect(other.getByRole('checkbox').first()).not.toBeChecked();
+
+    // And the toast's Undo still works from another page.
+    await other.getByRole('button', { name: 'Dismiss' }).click();
+    await expect(other).toHaveCount(0);
+    await page.getByRole('link', { name: 'Coffees', exact: true }).first().click();
+    await page.waitForURL('**/coffees**');
+    await page.locator('.toast', { hasText: 'Dismissed' }).last().getByRole('button', { name: 'Undo' }).click();
+    await expect.poll(gone).toEqual(before);
+  } finally {
+    sql(`UPDATE beanconqueror_beans SET dismissed_at = NULL WHERE name LIKE 'Finca El%' OR id = 'rev-typed'`);
+    sql(`DELETE FROM beanconqueror_beans WHERE id = 'rev-typed'`);
+  }
+});
+
+// The same bag, created by a batch and by an unchanged "Edit first" save, through the real form.
+test('bag review: Edit first creates what a batch would', { tag: '@account' }, async ({ page }) => {
+  const sql = (q: string) => {
+    const db = new DatabaseSync(uiDbPath('main'), { timeout: 5000 });
+    try { db.exec(q); } finally { db.close(); }
+  };
+  sql(`INSERT INTO beanconqueror_beans (id, name, roaster, roast_date, custom_degree_of_roast, weight_g, cost, aromatics, url, frozen_date, unfrozen_date, imported_at)
+       VALUES ('rev-full', 'Full Detail Lot', 'Heart', '2026-05-01', 'Light', 250, 22.5, 'peach, jasmine', 'https://example.com/full', '2026-05-03', '2026-05-10', 'x');
+       INSERT INTO beanconqueror_bean_origins (bean_id, component_number, country, region, farm, farmer, elevation, variety, processing, certification, harvested)
+       VALUES ('rev-full', 1, 'colombia', 'Huila', 'La Loma', 'A. Perez', '1800', 'gesha', 'washed', 'Organic', '2025')`);
+  const made = () => {
+    const { id, slug, created_at, updated_at, ...rest } = read(`SELECT * FROM coffees WHERE coffee_name = 'Full Detail Lot'`)() as Record<string, unknown>;
+    return rest;
+  };
+  try {
+    await gotoReady(page, u('/account/bean-conqueror/review'));
+    const row = page.locator('#bag-rev-full');
+    await page.getByRole('button', { name: 'Deselect all' }).click();
+    await row.getByRole('checkbox').first().check();
+    await page.getByRole('button', { name: 'Create 1 coffee', exact: true }).click();
+    await expect(row).toHaveCount(0);
+    const batch = made();
+    await page.locator('.toast').getByRole('button', { name: 'Undo' }).click();
+
+    await row.getByRole('button', { name: 'Edit first: Full Detail Lot' }).click();
+    const dlg = page.locator('.modal');
+    await expect(dlg.getByLabel('Frozen start date')).toHaveValue('2026-05-03');
+    await dlg.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(row).toHaveCount(0);
+    expect(made()).toEqual(batch);
+    expect(batch).toMatchObject({ farm: 'La Loma', frozen_end_date: '2026-05-10' });
+  } finally {
+    sql(`UPDATE beanconqueror_beans SET coffee_id = NULL WHERE id = 'rev-full';
+         DELETE FROM coffees WHERE coffee_name = 'Full Detail Lot';
+         DELETE FROM beanconqueror_bean_origins WHERE bean_id = 'rev-full';
+         DELETE FROM beanconqueror_beans WHERE id = 'rev-full'`);
+  }
+});
+
 // Last (it adds a water): after the over-20 MB message, the next good file really imports on the first try.
 test('account upload: a good file imports on the first try after a too-big one', { tag: '@stats' }, async ({ page }) => {
   await gotoReady(page, u('/account/bean-conqueror'));
@@ -920,11 +1066,10 @@ test('account upload: a good file imports on the first try after a too-big one',
     await expect(page.locator('.bq-upload + .badge-urgent')).toBeVisible();
     await pick('tests/ui/fixtures/bq-tiny.zip');
     await expect(page.locator('.bq-upload + .badge-urgent')).toHaveCount(0);
+    await expect(page.getByRole('checkbox', { name: 'Review before creating coffees' })).toBeChecked();
     await page.getByRole('button', { name: 'Import', exact: true }).click();
-    const res = page.locator('.bq-result');
-    await expect(res).toContainText(/1 new water|Nothing changed\./);
-    await expect(res.getByRole('link', { name: 'See your stats' })).toHaveAttribute('href', u('/stats'));
-    await expect(page.getByRole('button', { name: 'Import', exact: true })).toBeDisabled(); // form reset
+    await page.waitForURL('**/account/bean-conqueror/review'); // the seed has bags waiting, so a reviewed import goes there
+    await expect(page.getByRole('heading', { level: 1, name: 'Review your beans' })).toBeVisible();
   } finally { await rm(big, { force: true }); }
 });
 
@@ -1192,15 +1337,15 @@ test.describe('coffee form data standards', { tag: '@coffees' }, () => {
     });
   }
 
-  test('bean triage Create checks every prefilled value (a plain add, not a clone)', async ({ page }) => {
+  test('bag review Create checks every prefilled value (a plain add, not a clone)', async ({ page }) => {
     const sent: string[][] = [];
     await page.route('**/api/coffees/standardize', (route) => {
       sent.push(route.request().postDataJSON().fields);
       return route.fulfill({ json: { rows: [] } });
     });
     await page.route(/\?\/(create|createCoffee)$/, (route) => route.fulfill({ json: { type: 'failure', status: 400, data: '[{"error":1},"stubbed"]' } })); // nothing saves
-    await gotoReady(page, u('/account/bean-conqueror'));
-    await page.locator('.triage-row').filter({ hasText: 'Rwanda Gitega' }).first().getByRole('button', { name: 'Create', exact: true }).click();
+    await gotoReady(page, u('/account/bean-conqueror/review'));
+    await page.locator('.bag').filter({ hasText: 'Rwanda Gitega' }).first().getByRole('button', { name: /^Edit first: / }).click();
     await page.locator('.modal').getByRole('button', { name: 'Save', exact: true }).click();
     await expect.poll(() => sent.length).toBe(1);
     expect(sent[0]).toEqual(expect.arrayContaining(['roaster', 'coffee_name', 'cost']));
