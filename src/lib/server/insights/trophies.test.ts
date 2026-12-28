@@ -34,7 +34,7 @@ describe('trophyCase', () => {
     expect(gearPanel(cards)!.map((c) => c.kind)).not.toContain('accessory');
   });
   it('burr sets get their own card; no Stats gear panel entry or stats link (#189)', () => {
-    const cards = trophyCase([brew({ dripper: 'V60', tools: { burrs: ['Burr set A'] } })], { ...none, tools: new Set(['Burr set A']) }, T);
+    const cards = trophyCase([brew({ dripper: 'V60', burrs: ['Burr set A'], tools: { burrs: ['Burr set A'] } })], { ...none, tools: new Set(['Burr set A']) }, T);
     expect(cards.find((t) => t.kind === 'burrs')).toMatchObject({ key: 'burrs-burr-set-a', tool: true, kindOptions: ['filter', 'burrs', 'accessory'] });
     expect(gearPanel(cards)!.map((c) => c.kind)).toEqual(['dripper']);
     expect(statsLinks(cards, { grinders: [], machines: [], soupbrewers: [], baskets: [] } as never)['burrs-burr-set-a']).toBeUndefined();
@@ -290,5 +290,65 @@ describe('gearArchive with a listed burr (#189)', () => {
     const a = gearArchive(db);
     expect([...a.dripper]).toEqual(['V60']);
     expect([...a.filter]).toEqual(['House paper']);
+  });
+});
+
+describe('burr set cards (#189)', () => {
+  const g = (sets: string[], history: { burrs: string | null; from: string | null }[] = [], ticked: string[] = []) => ({ sets, history, ticked });
+  const det = (kind: string, name: string, values: Record<string, string | number>, imageUrl: string | null = null): GearDetail =>
+    ({ kind: kind as GearDetail['kind'], name, values, imageUrl, imageCopy: null, imageFill: null, createdAt: '2026-05-01T00:00:00.000Z', updatedAt: '2026-05-02T00:00:00.000Z' });
+  const arch = (o: Partial<GearArchive>): GearArchive => ({ ...none, ...o });
+
+  it('counts ticked and default brews; the favorite is its most used grinder', () => {
+    const xs = [
+      ...[1, 2].map(() => brew({ grinder: 'Mill A', burrs: ['Set A'], tools: { burrs: ['Set A'] } })),
+      ...[1, 2, 3].map(() => brew({ grinder: 'Mill B', burrs: ['Set A'] }))
+    ];
+    const c = trophyCase(xs, none, T).find((t) => t.kind === 'burrs')!;
+    expect(c).toMatchObject({ name: 'Set A', key: 'burrs-set-a', brews: 5, favorite: { name: 'Mill B', brews: 3 }, favoriteKind: 'grinder' });
+  });
+  it('two sets on one brew both count it', () => {
+    const cards = trophyCase([brew({ burrs: ['Set A', 'Set B'] })], none, T);
+    expect(cards.map((c) => [c.name, c.brews])).toEqual([['Set A', 1], ['Set B', 1]]);
+  });
+  it('an unused set gets a card only when asked for', () => {
+    const a = arch({ grinderBurrs: new Map([['Mill B', g(['Set A'])], ['Mill A', g(['Set A'])]]) });
+    expect(trophyCase([], a, T)).toEqual([]);
+    const [c] = trophyCase([], a, T, { unused: ['Set A'] });
+    expect(c).toMatchObject({ kind: 'burrs', brews: 0, rating: null, best: null, favorite: null, favoriteKind: null, firstUsed: null,
+      lastUsed: null, added: null, retired: false, tool: false, removable: true, usedOn: ['Mill A', 'Mill B'] });
+    expect(c.kindOptions).toEqual([]);
+    expect(statsLinks([c], { grinders: [], machines: [], soupbrewers: [], baskets: [] } as never)).toEqual({});
+    expect(gearPanel([c])).toBeNull();
+  });
+  it('an unused set: added from BQ, else its details row; retired when archived or no longer owned', () => {
+    const one = (a: GearArchive, d: GearDetail[] = []) => trophyCase([], a, T, { unused: ['Set A'] }, d)[0];
+    expect(one(none, [det('burrs', 'Set A', { brand: 'Acme' })]).added).toBe('2026-05-01T00:00:00.000Z');
+    const bq = arch({ added: new Map([['burrs\0Set A', '2026-01-02T10:00']]), tools: new Set(['Set A']), burrs: new Set(['Set A']) });
+    const c = one(bq, [det('burrs', 'Set A', { brand: 'Acme' })]);
+    expect(c.added!.startsWith('2026-01-0')).toBe(true);
+    expect(c).toMatchObject({ retired: true, tool: true, removable: false, kindOptions: ['filter', 'burrs', 'accessory'] });
+    expect(one(arch({ disowned: new Set(['tool\0Set A']) })).retired).toBe(true);
+  });
+  it('a set with brews only outside the period has no card, unless unused', () => {
+    const xs = [brew({ burrs: ['Set A'], localDate: ago(200), localTime: `${ago(200)}T08:00` })];
+    const period = { start: ago(10), end: T };
+    expect(trophyCase(xs, none, T, { period })).toEqual([]);
+    expect(trophyCase(xs, none, T, { period, unused: ['Set A'] })[0]).toMatchObject({ brews: 0, firstUsed: ago(200), retired: true });
+  });
+  it('with no burrs row, shows another tool kind\'s image and only the fields a burr set has', () => {
+    const c = trophyCase([brew({ burrs: ['Set A'] })], none, T, {}, [det('filter', 'Set A', { brand: 'Acme', material: 'Paper' }, 'https://x.test/a.png')])[0];
+    expect(c).toMatchObject({ imageUrl: 'https://x.test/a.png', values: { brand: 'Acme' }, ownValues: { brand: 'Acme' }, image: { src: 'https://x.test/a.png' } });
+  });
+  it('a grinder shows today\'s default set in its burr fields, all four, and keeps its own in ownValues', () => {
+    const history = [{ burrs: 'Set A', from: null }, { burrs: 'Set B', from: ago(1) }];
+    const a = arch({ grinderBurrs: new Map([['Mill', g(['Set A', 'Set B'], history)]]) });
+    const own = { brand: 'Acme', burrName: 'Stock', burrSize: 64, burrType: 'Flat' };
+    const c = trophyCase([brew({ grinder: 'Mill' })], a, T, {}, [det('grinder', 'Mill', own), det('burrs', 'Set B', { burrName: 'B name', burrCoating: 'DLC', cost: 9 })])
+      .find((t) => t.kind === 'grinder')!;
+    expect(c.values).toEqual({ brand: 'Acme', burrName: 'B name', burrCoating: 'DLC' });
+    expect(c.ownValues).toEqual(own);
+    expect(c.burrs).toEqual({ name: 'Set B', key: 'burrs-set-b' });
+    expect(c).toMatchObject({ removable: false, usedOn: [] });
   });
 });

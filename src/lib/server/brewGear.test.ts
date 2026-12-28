@@ -226,6 +226,10 @@ describe('burr sets (#189)', () => {
     expect(gearOfRow(row('V60', ['House paper', BURR], []), new Map(k).set('House paper', 'filter'))).toMatchObject({ filter: 'House paper', tools: {} });
   });
 
+  it('a method named "V60 - <catalog burr>" with no tool rows: dripper V60, no filter', () => {
+    expect(gearOfRow(row('V60 - ' + BURR, [], []), loadToolKinds(createDb(':memory:')))).toEqual({ dripper: 'V60', filter: null, filters: [], tools: {} });
+  });
+
   // A burr belongs to the grinder: ticked or listed, the rest of the brew reads as if the method had none.
   describe('never changes the rest of the gear', () => {
     const k = new Map<string, ToolKind>([['B', 'basket'], ['Burr set A', 'burrs'], ['House paper', 'filter']]);

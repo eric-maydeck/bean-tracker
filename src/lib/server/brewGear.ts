@@ -16,6 +16,10 @@ export const toolColumns = (brew = 'b', method = 'm') =>
 const stripName = (n: string) => n.replace(/ filters$/i, '').trim();
 export const splitTools = (s: string | null): string[] => (s ?? '').split('\x1f').map(stripName).filter(Boolean);
 
+// The names Bean Conqueror holds as tools: a saved kind alone doesn't make one.
+export const bqToolNames = (db: DatabaseSync): Set<string> =>
+  new Set((db.prepare(`SELECT name FROM beanconqueror_method_tools`).all() as { name: string }[]).flatMap((r) => splitTools(r.name)));
+
 // A tool name's likely kind, first match (a puck paper is a Filter).
 export function guessToolKind(name: string): ToolKind {
   if (/basket|vst|\bims\b|pullman|\b\d{1,2}(\.\d)?\s?g\b/i.test(name)) return 'basket';
@@ -117,8 +121,11 @@ function readRest(method: string | null, methodTools: string[], ticked: string[]
     const fs = methodTools.filter((n) => isFilter(kinds, n));
     return pick(method.trim(), fs.length === 1 ? fs : [], []);
   }
-  if (old.filter && !isFilter(kinds, old.filter)) return pick(old.dripper, [], kindOf(kinds, old.filter) === 'burrs' ? [] : [old.filter]); // an unticked burr counts for nothing
-  return pick(old.dripper, old.filter ? [old.filter] : [], []);
+  if (!old.filter) return pick(old.dripper, [], []);
+  // a filter named only in the method's text has no tool row, so no resolved kind: a catalog burr is still a burr
+  const kind = kinds.get(old.filter) ?? (isCatalogBurr(old.filter) ? 'burrs' : 'filter');
+  if (kind === 'filter') return pick(old.dripper, [old.filter], []);
+  return pick(old.dripper, [], kind === 'burrs' ? [] : [old.filter]); // an unticked burr counts for nothing
 }
 
 // The shared reader step: a query row that selected toolColumns() plus method/tools (and style, for the brew group) -> its gear.

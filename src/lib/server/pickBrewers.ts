@@ -45,7 +45,7 @@ function toBrewer(t: Trophy): PickBrewer {
   }
   return {
     id: customId(t.name), name: t.name, key: t.key, sub: brand ?? '', brand, image: t.image?.src ?? null, fill: t.image?.fill ?? null,
-    section: sectionOf('dripper', type) as BrewerSection, typeLabel, archived: t.archived, groups, brews: t.brews, lastUsed: t.lastUsed,
+    section: sectionOf('dripper', type) as BrewerSection, typeLabel, archived: t.archived, groups, brews: t.brews, lastUsed: t.lastUsed!, // a dripper card always has brews
     info: {
       size: spec('size'), heating: spec('heating'), groupSize: spec('groupSize'), rating: t.rating,
       favorite: t.favorite && { label: t.favoriteKind === 'basket' ? 'Favorite basket' : 'Favorite filter', name: t.favorite.name }

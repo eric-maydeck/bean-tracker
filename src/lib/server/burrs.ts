@@ -1,7 +1,9 @@
 // A grinder's burr sets and dated default, keyed by its raw BQ name. `db` is always the account db, never shared.db.
 import type { DatabaseSync } from 'node:sqlite';
 import { defaultOn, tidy, withoutSet, type BurrDefault, type GrinderBurrs } from '#lib/burrHistory.ts';
-import { loadToolKinds, splitTools } from './brewGear.ts';
+import { KIND_LABEL, parseGearValues, type GearKind, type GearValues } from '#lib/gear.ts';
+import { bqToolNames, loadToolKinds, splitTools } from './brewGear.ts';
+import { saveGearDetails, setOwned, setToolKind } from './gearDetails.ts';
 
 const rowsOf = (db: DatabaseSync, grinder: string) => ({
   sets: db.prepare(`SELECT burrs FROM grinder_burr_sets WHERE grinder = ? ORDER BY rowid`).all(grinder) as { burrs: string }[],
@@ -99,4 +101,106 @@ export function dropBurrSet(db: DatabaseSync, name: string): Record<string, Grin
   const had = [...loadSaved(db)].filter(([, g]) => g.sets.includes(name) || g.history.some((e) => e.burrs === name));
   for (const [grinder, g] of had) saveGrinderBurrs(db, grinder, withoutSet(g, name));
   return Object.fromEntries(had);
+}
+
+// Every burr set there is: a tool of that kind (typed in by hand too), or one a grinder holds.
+export function burrSetNames(db: DatabaseSync, kinds = loadToolKinds(db), grinders = loadGrinderBurrs(db, kinds)): string[] {
+  const tools = [...kinds].filter(([, k]) => k === 'burrs').map(([name]) => name);
+  return [...new Set([...tools, ...[...grinders.values()].flatMap((g) => g.sets)])];
+}
+
+export interface BurrEdit {
+  burrs: GrinderBurrs | null;
+  create: { name: string; values: GearValues }[]; // the new sets that don't exist yet
+  restore: [string, GrinderBurrs][]; // grinder -> what it had (Undo)
+}
+
+const unreadable = { error: "Couldn't read the burr sets" };
+const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+
+// The burr fields of a gear save (`burrs`, `newSets`, `restore`), checked in full before anything is written.
+export function parseBurrEdit(db: DatabaseSync, kind: GearKind, grinder: string, body: Record<string, unknown>, today: string): BurrEdit | { error: string } {
+  if (body.burrs !== undefined && kind !== 'grinder') return { error: 'Only a grinder holds burr sets' };
+  let burrs: GrinderBurrs | null = null;
+  if (body.burrs !== undefined) {
+    const parsed = parseGrinderBurrs(body.burrs, today);
+    if ('error' in parsed) return parsed;
+    burrs = parsed;
+  }
+  const added = new Map<string, GearValues>();
+  if (body.newSets !== undefined) {
+    if (!Array.isArray(body.newSets)) return unreadable;
+    for (const raw of body.newSets as unknown[]) {
+      const { name: rawName, values } = (raw ?? {}) as { name?: unknown; values?: unknown };
+      const name = typeof rawName === 'string' ? rawName.trim() : '';
+      if (!name) return { error: 'Name is required' };
+      if (name.length > 200) return { error: 'Name is too long (200 characters at most)' };
+      const parsed = parseGearValues('burrs', values);
+      if ('error' in parsed) return parsed;
+      if (!burrs?.sets.includes(name)) return unreadable;
+      added.set(name, parsed.values);
+    }
+  }
+  let create: BurrEdit['create'] = [];
+  if (burrs) {
+    const kinds = loadToolKinds(db), grinders = loadGrinderBurrs(db, kinds), tools = bqToolNames(db);
+    const known = new Set(burrSetNames(db, kinds, grinders));
+    for (const s of burrs.sets) {
+      const k = kinds.get(s) ?? 'filter';
+      if (tools.has(s) && k !== 'burrs') return { error: `"${s}" is already a ${KIND_LABEL[k].toLowerCase()}` };
+      if (!known.has(s) && !added.has(s)) return { error: `"${s}" isn't a burr set` };
+    }
+    const dropped = grinders.get(grinder)?.ticked.find((s) => !burrs.sets.includes(s));
+    if (dropped !== undefined) return { error: `"${dropped}" is ticked on brews with this grinder` };
+    create = [...added].filter(([name]) => !known.has(name)).map(([name, values]) => ({ name, values }));
+  }
+  const restore: BurrEdit['restore'] = [];
+  if (body.restore !== undefined) {
+    if (!isObject(body.restore)) return unreadable;
+    for (const [name, raw] of Object.entries(body.restore)) {
+      if (!name.trim() || name.length > 200) return unreadable;
+      const parsed = parseGrinderBurrs(raw, today);
+      if ('error' in parsed) return parsed;
+      restore.push([name, parsed]);
+    }
+  }
+  return { burrs, create, restore };
+}
+
+function inTransaction<T>(db: DatabaseSync, fn: () => T): T {
+  db.exec('BEGIN');
+  try {
+    const out = fn();
+    db.exec('COMMIT');
+    return out;
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+}
+
+// Writes a parsed edit. `cur` holds the cards (curationDb()). `drop` is a set that is no longer one; returns what its grinders had.
+export function applyBurrEdit(db: DatabaseSync, cur: DatabaseSync, grinder: string, edit: BurrEdit, drop: string | null, now = new Date()) {
+  // setToolKind has its own transaction, so it stays outside the one below.
+  for (const { name, values } of edit.create) {
+    setToolKind(db, name, 'burrs', now, cur);
+    saveGearDetails(cur, { kind: 'burrs', name, values, imageUrl: null }, now);
+  }
+  return inTransaction(db, () => {
+    for (const [name, g] of edit.restore) saveGrinderBurrs(db, name, g, now);
+    if (edit.burrs) saveGrinderBurrs(db, grinder, edit.burrs, now);
+    return drop === null ? undefined : dropBurrSet(db, drop);
+  });
+}
+
+// Removes a set added by hand (one Bean Conqueror holds no tool for, so no brew ticks it). Null: it can't be removed.
+export function removeBurrSet(db: DatabaseSync, cur: DatabaseSync, name: string): Record<string, GrinderBurrs> | null {
+  if (bqToolNames(db).has(name) || !burrSetNames(db).includes(name)) return null;
+  const restore = inTransaction(db, () => {
+    db.prepare(`DELETE FROM tool_kinds WHERE name = ?`).run(name);
+    return dropBurrSet(db, name);
+  });
+  saveGearDetails(cur, { kind: 'burrs', name, values: {}, imageUrl: null });
+  setOwned(db, 'burrs', name, true);
+  return restore;
 }

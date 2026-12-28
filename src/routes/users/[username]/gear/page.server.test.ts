@@ -9,6 +9,7 @@ import { trophyCase, gearArchive } from '#lib/server/insights/trophies.ts';
 import { setCostHiding } from '#lib/server/costHiding.ts';
 import { saveGearDetails } from '#lib/server/gearDetails.ts';
 import { setBrewerType } from '#lib/server/brewGear.ts';
+import { saveGrinderBurrs } from '#lib/server/burrs.ts';
 import { load } from './+page.server';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -113,5 +114,34 @@ describe('/gear with stats costs hidden', () => {
     expect(cost(run(true))).toBe(42);
     setCostHiding(db, { all: false, backlog: false, stats: true });
     expect(cost(run())).toBe(42);
+  });
+});
+
+describe('/gear burr sets (#189)', () => {
+  it('cards for unused sets, grinderBurrs and burrSets; hidden costs stay hidden from visitors', () => {
+    const db = getDb();
+    db.exec(`INSERT INTO beanconqueror_grinders (id, name, imported_at) VALUES ('gb', 'Burr Mill', 'x');
+      INSERT OR REPLACE INTO beanconqueror_methods (id, name, imported_at) VALUES ('mbm', 'Burr Cone', 'x');
+      INSERT INTO beanconqueror_brews (bc_created_at, mill_id, preparation_id, imported_at) VALUES ('2026-01-02T15:00:00.000Z', 'gb', 'mbm', 'x');
+      INSERT INTO tool_kinds (name, kind, updated_at) VALUES ('Spare set', 'burrs', 'x')`);
+    const history = [{ burrs: 'Daily set', from: null }];
+    saveGrinderBurrs(db, 'Burr Mill', { sets: ['Daily set'], history });
+    saveGearDetails(db, { kind: 'burrs', name: 'Daily set', values: { burrName: 'Daily', cost: 80 }, imageUrl: null });
+    saveGearDetails(db, { kind: 'grinder', name: 'Burr Mill', values: { burrName: 'Stock', cost: 300 }, imageUrl: null });
+    const d = run();
+    expect(d.grinderBurrs['Burr Mill']).toEqual({ sets: ['Daily set'], history, ticked: [] });
+    expect(d.burrSets).toEqual([
+      { name: 'Daily set', key: 'burrs-daily-set', values: { burrName: 'Daily', cost: 80 } },
+      { name: 'Spare set', key: 'burrs-spare-set', values: {} }
+    ]);
+    const mill = (v: any) => v.trophies.find((t: any) => t.name === 'Burr Mill');
+    expect(mill(d)).toMatchObject({ values: { burrName: 'Daily', cost: 300 }, ownValues: { burrName: 'Stock', cost: 300 }, burrs: { name: 'Daily set' } });
+    setCostHiding(db, { all: true, backlog: false, stats: true });
+    const v = run();
+    expect(mill(v).values).toEqual({ burrName: 'Daily' });
+    expect(mill(v).ownValues).toEqual({ burrName: 'Stock' });
+    expect(v.burrSets[0].values).toEqual({ burrName: 'Daily' });
+    expect(JSON.stringify(v)).not.toContain('"cost":');
+    setCostHiding(db, { all: false, backlog: false, stats: true });
   });
 });

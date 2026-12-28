@@ -63,7 +63,7 @@
   function cardClick(e: MouseEvent, key: string) {
     if (!(e.target as Element).closest('a, button, .sample-note')) open(key);
   }
-  const reason = (t: Trophy) => (!t.owned ? 'No longer owned' : t.archived ? 'Archived in Bean Conqueror' : `No brew since ${formatDate(t.lastUsed)}`);
+  const reason = (t: Trophy) => (!t.owned ? 'No longer owned' : t.archived ? 'Archived in Bean Conqueror' : `No brew since ${formatDate(t.lastUsed!)}` /* retired by age, so it has brews */);
   // Every field and select the edit form has, in its order and two to a row; blanks show a dash. Gear with nothing filled in shows a note instead.
   const specs = (t: Trophy) => cardFields(t.kind, { tool: t.tool, adjustableSpeed: t.adjustableSpeed, brewType: t.brewType ?? undefined }).filter((f) => !(page.data.hideCosts && f.type === 'money')); // costs hidden: the Cost spec is gone (the edit form keeps its input)
   const head = (t: Trophy) => specs(t).filter((f) => COMMON_FIELDS.some((c) => c.key === f.key)).length; // 4, or 3 with costs hidden
@@ -118,8 +118,8 @@
     <!-- One grid, so the brews/rating row lines up under the dates row (it starts its own row; gaps are fine). -->
     <div class="stat-grid usage-grid" style="--n:{4 + (t.favorite ? 1 : 0) + (t.retired ? 1 : 0)}">
       {#if t.favorite}<div class="stat"><span class="stat-label">{withLabel(t)}</span><span class="stat-value">{t.favorite.name} ({t.favorite.brews})</span></div>{/if}
-      <div class="stat"><span class="stat-label">First used</span><span class="stat-value">{formatDate(t.firstUsed)}</span></div>
-      <div class="stat"><span class="stat-label">Last used</span><span class="stat-value">{formatDate(t.lastUsed)}</span></div>
+      <div class="stat"><span class="stat-label">First used</span><span class="stat-value">{t.firstUsed ? formatDate(t.firstUsed) : '—'}</span></div>
+      <div class="stat"><span class="stat-label">Last used</span><span class="stat-value">{t.lastUsed ? formatDate(t.lastUsed) : '—'}</span></div>
       <div class="stat"><span class="stat-label">Bags</span><span class="stat-value">{t.bags}</span></div>
       <div class="stat"><span class="stat-label">Days brewed</span><span class="stat-value">{t.days}</span></div>
       {#if t.retired}<div class="stat"><span class="stat-label">Retired</span><span class="stat-value">{reason(t)}</span></div>{/if}
@@ -212,7 +212,7 @@
               {@render img(t, preview ?? t.image)}
               <!-- Under the photo: when the gear was added (BQ created / first brew, with time) and last updated. -->
               <div class="media-meta">
-                <span>Added {@render stamp(t.added)}</span>
+                {#if t.added}<span>Added {@render stamp(t.added)}</span>{/if}
                 {#if t.updatedAt}<span>Updated {@render stamp(t.updatedAt)}</span>{/if}
               </div>
             </div>

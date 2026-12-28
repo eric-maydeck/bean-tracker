@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { createDb } from '#lib/server/db.ts';
 import type { GrinderBurrs } from '#lib/burrHistory.ts';
+import { loadFacts } from './insights/facts.ts';
 import { brewBurrs, dropBurrSet, loadGrinderBurrs, parseGrinderBurrs, saveGrinderBurrs } from './burrs';
 
 const g: GrinderBurrs = { sets: ['A', 'B'], history: [{ burrs: 'A', from: null }, { burrs: 'B', from: '2026-03-10' }] };
@@ -63,6 +64,18 @@ describe('grinder burr storage', () => {
     expect(loadGrinderBurrs(db).get(' G ')).toEqual({ sets: ['A', 'X burrs', 'Y burrs'], history: [], ticked: ['A', 'X burrs', 'Y burrs'] });
     saveGrinderBurrs(db, ' G ', { sets: ['Y burrs', 'B'], history: [] });
     expect(loadGrinderBurrs(db).get(' G ')!.sets).toEqual(['Y burrs', 'B', 'A', 'X burrs']);
+  });
+
+  it('a catalog burr ticked with no saved kind is in the grinder\'s sets and ticked', () => {
+    const db = createDb(':memory:');
+    tick(db, ['SSP High Uniformity']);
+    expect(loadGrinderBurrs(db).get(' G ')).toEqual({ sets: ['SSP High Uniformity'], history: [], ticked: ['SSP High Uniformity'] });
+  });
+
+  it('two ticked sets are both on the brew fact', () => {
+    const db = createDb(':memory:');
+    tick(db, ['X burrs', 'Y burrs']);
+    expect(loadFacts(db).brews[0].burrs).toEqual(['X burrs', 'Y burrs']);
   });
 
   it('dropBurrSet takes a set off every grinder and returns what they had', () => {

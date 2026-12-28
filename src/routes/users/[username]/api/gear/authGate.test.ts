@@ -1,9 +1,10 @@
 import { describe, it, expect, beforeAll } from 'vitest';
-import { POST } from './+server';
+import { DELETE, POST } from './+server';
 import { getDb, withAccount } from '#lib/server/db.ts';
 import { loadFacts } from '#lib/server/insights/facts.ts';
-import { loadBrewTypeOverrides } from '#lib/server/brewGear.ts';
+import { loadBrewTypeOverrides, loadToolKinds } from '#lib/server/brewGear.ts';
 import { getGearDetails, loadDisowned } from '#lib/server/gearDetails.ts';
+import { loadGrinderBurrs } from '#lib/server/burrs.ts';
 import { getSharedDb } from '#lib/server/sharedDb.ts';
 
 // Account 1 (the test account) is a non-owner here, so its gear edits land in its own db.
@@ -120,5 +121,109 @@ describe('POST /api/gear', () => {
       await save('');
       expect(loadBrewTypeOverrides(getDb()).size).toBe(0);
     });
+  });
+});
+
+describe('burr sets (#189)', () => {
+  const hist = (burrs: string) => [{ burrs, from: null }];
+  const grinder = (name: string, extra: Record<string, unknown>) => call({ kind: 'grinder', name, values: {}, image_url: '', ...extra });
+  const del = async (body: unknown, canEdit = true) => DELETE({
+    request: new Request('http://localhost/api/gear', { method: 'DELETE', body: JSON.stringify(body) }), locals: { canEdit }
+  } as Parameters<typeof DELETE>[0]);
+  const rows = () => {
+    const db = getDb();
+    return JSON.stringify([
+      db.prepare(`SELECT * FROM tool_kinds ORDER BY name`).all(), db.prepare(`SELECT * FROM main.gear_details ORDER BY kind, name`).all(),
+      db.prepare(`SELECT * FROM grinder_burr_sets ORDER BY grinder, burrs`).all(), db.prepare(`SELECT * FROM grinder_burr_defaults ORDER BY grinder, from_date`).all()
+    ]);
+  };
+  const card = (kind: string, name: string) => getGearDetails(getDb()).find((d) => d.kind === kind && d.name === name);
+  // Grinder 'Ticker' has 'Ticked burrs' ticked on a brew; 'Paper X' is a ticked filter; 'Listed X' is only listed.
+  beforeAll(() => {
+    getDb().exec(`INSERT INTO beanconqueror_methods (id, name, imported_at) VALUES ('mb', 'Cone', 'x');
+      INSERT INTO beanconqueror_grinders (id, name, imported_at) VALUES ('gt', 'Ticker', 'x');
+      INSERT INTO beanconqueror_method_tools (uuid, method_id, name) VALUES ('tb', 'mb', 'Ticked burrs'), ('px', 'mb', 'Paper X'), ('lx', 'mb', 'Listed X');
+      INSERT INTO beanconqueror_brews (bc_created_at, bc_uuid, mill_id, preparation_id, imported_at) VALUES ('2026-01-01T00:00:00Z', 'bt', 'gt', 'mb', 'x');
+      INSERT INTO beanconqueror_brew_tools (brew_uuid, tool_uuid) VALUES ('bt', 'tb'), ('bt', 'px')`);
+  });
+
+  it('newSets creates the kind, the card and the grinder rows; the same POST again changes nothing', async () => {
+    const body = { burrs: { sets: ['Hand set'], history: hist('Hand set') }, newSets: [{ name: ' Hand set ', values: { burrSize: '64' } }] };
+    expect(await (await grinder('Mill 1', body)).json()).toEqual({ ok: true });
+    expect(loadToolKinds(getDb()).get('Hand set')).toBe('burrs');
+    expect(card('burrs', 'Hand set')?.values).toEqual({ burrSize: 64 });
+    expect(loadGrinderBurrs(getDb()).get('Mill 1')).toEqual({ sets: ['Hand set'], history: hist('Hand set'), ticked: [] });
+    const before = rows().replace(/"updated_at":"[^"]*"/g, '');
+    await grinder('Mill 1', body);
+    expect(rows().replace(/"updated_at":"[^"]*"/g, '')).toBe(before);
+    await grinder('Mill 2', { burrs: { sets: ['Hand set'], history: [] }, newSets: [{ name: 'Hand set', values: {} }] });
+    expect(card('burrs', 'Hand set')?.values).toEqual({ burrSize: 64 });
+  });
+
+  it('400s without writing: another kind of tool, an unknown set, a dropped tick, bad shapes', async () => {
+    const before = rows();
+    const none = { sets: [], history: [] };
+    const set = (name: string) => ({ burrs: { sets: [name], history: [] }, newSets: [{ name, values: {} }] });
+    for (const [extra, error] of [
+      [set('Paper X'), '"Paper X" is already a filter'],
+      [set('Listed X'), '"Listed X" is already a filter'],
+      [{ burrs: { sets: ['Paper X'], history: [] } }, '"Paper X" is already a filter'],
+      [{ burrs: { sets: ['Nope'], history: [] } }, '"Nope" isn\'t a burr set'],
+      [{ burrs: 'x' }, "Couldn't read the burr sets"],
+      [{ burrs: none, newSets: 'x' }, "Couldn't read the burr sets"],
+      [{ burrs: none, newSets: [{ name: 'Loose', values: {} }] }, "Couldn't read the burr sets"],
+      [{ burrs: set('x').burrs, newSets: [null] }, 'Name is required'],
+      [set('x'.repeat(201)), "Couldn't read the burr sets"],
+      [{ burrs: { sets: ['Fresh'], history: [] }, newSets: [{ name: 'Fresh', values: { burrSize: 1 } }] }, 'Burr size must be 10–150mm'],
+      [{ restore: [] }, "Couldn't read the burr sets"],
+      [{ restore: { 'Mill 1': { sets: 'x' } } }, "Couldn't read the burr sets"],
+      [{ restore: { ' ': none } }, "Couldn't read the burr sets"]
+    ] as const) {
+      const res = await grinder('Mill 1', extra);
+      expect([res.status, await res.json()]).toEqual([400, { error }]);
+    }
+    const dropped = await grinder('Ticker', { burrs: none });
+    expect(await dropped.json()).toEqual({ error: '"Ticked burrs" is ticked on brews with this grinder' });
+    const filter = await call({ kind: 'filter', name: 'F', values: {}, burrs: none });
+    expect([filter.status, (await filter.json()).error]).toEqual([400, 'Only a grinder holds burr sets']);
+    expect(rows()).toBe(before);
+  });
+
+  it('a grinder saved without burrs keeps its rows', async () => {
+    await grinder('Mill 1', { values: { brand: 'Acme' } });
+    expect(loadGrinderBurrs(getDb()).get('Mill 1')?.sets).toEqual(['Hand set']);
+  });
+
+  it('saving a guessed burr stores its kind, and its Filter card moves with it', async () => {
+    getDb().prepare(`INSERT INTO main.gear_details (kind, name, fields, created_at, updated_at) VALUES ('filter', 'Ticked burrs', '{"brand":"Old"}', 'x', 'x')`).run();
+    await call({ kind: 'burrs', name: 'Ticked burrs', values: { brand: 'Acme' }, image_url: '', toolKind: 'burrs' });
+    expect(getDb().prepare(`SELECT kind FROM tool_kinds WHERE name = 'Ticked burrs'`).get()).toEqual({ kind: 'burrs' });
+    expect(card('filter', 'Ticked burrs')).toBeUndefined();
+    expect(card('burrs', 'Ticked burrs')?.values).toEqual({ brand: 'Acme' });
+  });
+
+  it('a set switched to another kind comes off its grinders; restore puts it back', async () => {
+    const had = loadGrinderBurrs(getDb());
+    const res = await (await call({ kind: 'burrs', name: 'Hand set', values: {}, image_url: '', toolKind: 'accessory' })).json();
+    expect(res).toEqual({ ok: true, restore: { 'Mill 1': { sets: ['Hand set'], history: hist('Hand set') }, 'Mill 2': { sets: ['Hand set'], history: [] } } });
+    expect(loadGrinderBurrs(getDb()).has('Mill 1')).toBe(false);
+    await call({ kind: 'accessory', name: 'Hand set', values: {}, image_url: '', toolKind: 'burrs', restore: res.restore });
+    expect(loadGrinderBurrs(getDb())).toEqual(had);
+  });
+
+  it('DELETE: owner only, removable only; clears kind, card, grinder rows and ownership; restore undoes it', async () => {
+    await expect(del({ kind: 'burrs', name: 'Hand set' }, false)).rejects.toMatchObject({ status: 401 });
+    for (const body of [null, { kind: 'filter', name: 'Hand set' }, { kind: 'burrs', name: 'Ticked burrs' }, { kind: 'burrs', name: 'Nope' }]) {
+      expect((await del(body)).status).toBe(400);
+    }
+    await call({ kind: 'burrs', name: 'Hand set', values: { brand: 'Acme' }, image_url: '', owned: false });
+    const had = loadGrinderBurrs(getDb());
+    const res = await (await del({ kind: 'burrs', name: 'Hand set' })).json();
+    expect(res.ok).toBe(true);
+    expect(rows()).not.toContain('Hand set');
+    expect([...loadDisowned(getDb())]).not.toContain('tool\0Hand set');
+    await call({ kind: 'burrs', name: 'Hand set', values: { brand: 'Acme' }, image_url: '', restore: res.restore });
+    expect(loadGrinderBurrs(getDb())).toEqual(had);
+    expect(loadToolKinds(getDb()).get('Hand set')).toBe('burrs');
   });
 });
