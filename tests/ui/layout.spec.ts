@@ -4234,10 +4234,10 @@ export const STATES: State[] = [
         if (!calls++) await new Promise<void>((done) => (release = done));
         await route.continue();
       });
-      await page.getByRole('button', { name: /^Edit Burundi Kayanza.* before creating$/ }).click();
+      await page.getByRole('button', { name: /^Edit first: .*Burundi Kayanza/ }).click();
       const row = page.locator('.bag').filter({ hasText: 'Rwanda Gitega' });
       await row.getByRole('combobox', { name: /^What to do with/ }).selectOption('open');
-      await row.getByRole('button', { name: /^Edit Rwanda Gitega.* before creating$/ }).click();
+      await row.getByRole('button', { name: /^Edit first: .*Rwanda Gitega/ }).click();
       const dlg = page.locator('.modal');
       await expect(dlg.getByLabel('Create as')).toHaveValue('open');
       await expect(dlg.getByRole('heading', { name: /Create coffee from/ })).toBeVisible();

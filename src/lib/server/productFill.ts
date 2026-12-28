@@ -12,7 +12,6 @@ import { beanBaseCreditUrl } from './beanBase';
 import type { DatabaseSync } from 'node:sqlite';
 import { accentsFrom, buildVocab, standardizeField, useVocab, type StdField } from './standards';
 
-
 export interface UsdRates {
   date: string;
   rates: Record<string, number>;

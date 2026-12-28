@@ -1037,7 +1037,7 @@ test('bag review: Edit first creates what a batch would', { tag: '@account' }, a
     const batch = made();
     await page.locator('.toast').getByRole('button', { name: 'Undo' }).click();
 
-    await row.getByRole('button', { name: 'Edit Full Detail Lot before creating' }).click();
+    await row.getByRole('button', { name: 'Edit first: Full Detail Lot' }).click();
     const dlg = page.locator('.modal');
     await expect(dlg.getByLabel('Frozen start date')).toHaveValue('2026-05-03');
     await dlg.getByRole('button', { name: 'Save', exact: true }).click();
@@ -1345,7 +1345,7 @@ test.describe('coffee form data standards', { tag: '@coffees' }, () => {
     });
     await page.route(/\?\/(create|createCoffee)$/, (route) => route.fulfill({ json: { type: 'failure', status: 400, data: '[{"error":1},"stubbed"]' } })); // nothing saves
     await gotoReady(page, u('/account/bean-conqueror/review'));
-    await page.locator('.bag').filter({ hasText: 'Rwanda Gitega' }).first().getByRole('button', { name: /before creating$/ }).click();
+    await page.locator('.bag').filter({ hasText: 'Rwanda Gitega' }).first().getByRole('button', { name: /^Edit first: / }).click();
     await page.locator('.modal').getByRole('button', { name: 'Save', exact: true }).click();
     await expect.poll(() => sent.length).toBe(1);
     expect(sent[0]).toEqual(expect.arrayContaining(['roaster', 'coffee_name', 'cost']));

@@ -142,7 +142,7 @@
         <option value="pick" disabled={!linkable.length}>Link to another coffee…</option>
       </select>
       <div class="buttons">
-        <button class="button button-secondary" type="button" aria-label="Edit {bag.name} before creating" onclick={() => oncreate(bag.id)}>Edit first</button>
+        <button class="button button-secondary" type="button" aria-label="Edit first: {bag.name}" onclick={() => oncreate(bag.id)}>Edit first</button>
         <button class="button button-danger" type="button" onclick={() => ondismiss(bag.id)}>Dismiss</button>
       </div>
     {/if}
