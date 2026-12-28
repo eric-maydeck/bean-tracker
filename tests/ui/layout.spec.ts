@@ -7285,6 +7285,10 @@ export const STATES: State[] = [
         await expect(button).toBeFocused();
       };
       await expect(page.getByRole('group', { name: 'Pick' }).getByRole('button', { name: 'Coffee' })).not.toBeFocused();
+      // Wrapped onto two rows, the Pick and Game buttons line up in columns.
+      const boxes = (group: string) => page.getByRole('group', { name: group }).getByRole('button').evaluateAll((bs) => bs.map((b) => { const r = b.getBoundingClientRect(); return { x: Math.round(r.x), w: Math.round(r.width), y: Math.round(r.y) }; }));
+      const [picks, games] = [await boxes('Pick'), await boxes('Game')];
+      if (picks[0].y !== games[0].y) expect(games.map(({ x, w }) => ({ x, w }))).toEqual(picks.map(({ x, w }) => ({ x, w })));
       const last = page.locator('.result .name');
       await typeRoll(page, 5);
       await dismissPickOverlay(page);
@@ -7386,6 +7390,17 @@ export const STATES: State[] = [
       await typeRoll(page, 5);
       const coffee = (await pickModal(page).locator('.name').textContent())!;
       await checkLayout(page);
+      // Five buttons: Brew and Pick a brewer share the first row, the other three the second; both rows are full, labels fit, Discard is red.
+      const five = await pickModal(page).locator('.buttons').evaluate((g) => {
+        const r = g.getBoundingClientRect();
+        return [...g.children].map((b) => { const x = b.getBoundingClientRect(); return { text: b.textContent, top: Math.round(x.top - r.top), left: Math.round(x.left - r.left), right: Math.round(r.right - x.right), cut: b.scrollWidth > b.clientWidth, red: b.classList.contains('button-danger') }; });
+      });
+      expect(five.map((b) => b.text)).toEqual(['Brew', 'Pick a brewer', 'Open coffee', 'Discard', 'Close']);
+      expect(five.map((b) => b.top === 0), 'two buttons, then three').toEqual([true, true, false, false, false]);
+      expect(new Set(five.slice(2).map((b) => b.top)).size, 'the last three on one row').toBe(1);
+      expect([five[0].left, five[2].left, five[1].right, five[4].right].every((n) => Math.abs(n) <= 1), 'both rows span the card').toBe(true);
+      expect(five.filter((b) => b.cut)).toEqual([]);
+      expect(five.filter((b) => b.red).map((b) => b.text)).toEqual(['Discard']);
       await pickModal(page).getByRole('button', { name: 'Pick a brewer' }).click();
       await expect(heldLine(page)).toContainText(`Brewing ${coffee}`);
       await expect(page).toHaveURL(/\/pick\?pick=brewer&game=d20&with=\d+$/);

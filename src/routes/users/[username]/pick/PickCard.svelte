@@ -125,7 +125,7 @@
     {#if onpick}<button type="button" class="button button-secondary" data-pick disabled={locked} onclick={onpick}>Pick a brewer</button>{/if}
   {/if}
   {#if brewable}<button type="button" class="button button-secondary" disabled={busy} onclick={onopen}>Open coffee</button>{/if}
-  {#if !onback}<button type="button" class="button button-secondary" disabled={locked} onclick={ondiscard}>Discard</button>{/if}
+  {#if !onback}<button type="button" class="button button-danger" disabled={locked} onclick={ondiscard}>Discard</button>{/if}
   {#if onclose}<button type="button" class="button button-secondary" data-close disabled={busy} onclick={onclose}>Close</button>{/if}
 {/snippet}
 

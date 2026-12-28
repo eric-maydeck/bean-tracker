@@ -716,6 +716,9 @@
   .out-row .badge s { display: block; overflow: hidden; text-overflow: ellipsis; }
   /* compact: the Game label beside its buttons, tight gaps, so Out for today stays on screen */
   .game-row .group-field { flex-direction: row; align-items: center; gap: var(--space-2); }
+  /* one label width and one button width, so Pick and Game line up when they wrap onto two rows */
+  .group-field > span { min-width: 2.75rem; }
+  .group-field .tab-group button { min-width: 5.25rem; }
   /* align-items: app.css does this for a row with a direct `.group-field`; ours sits inside .controls */
   .game-row { align-items: end; margin-bottom: var(--space-2); }
   /* beside the game (976px of row, see below) the controls keep to the game column, clear of the card's heading; the calc is a very large number below that width */

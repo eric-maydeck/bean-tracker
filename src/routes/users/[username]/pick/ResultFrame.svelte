@@ -86,6 +86,10 @@
   /* with "Pick a …" in the row, the narrow pop-up's cells are too small for 3 across */
   .pick-card:not(.wide) .buttons:has(> :global([data-pick])) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pick-card:not(.wide) .buttons:has(> :global([data-pick])) > :global(:last-child:nth-child(odd)) { grid-column: span 2; }
+  /* five (Brew, Pick a brewer, Open coffee, Discard, Close): the two next steps on a row of halves, the rest on a row of thirds */
+  .pick-card .buttons.buttons:has(> :global(:nth-child(5))) { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .buttons:has(> :global(:nth-child(5))) > :global(*) { grid-column: span 2; }
+  .buttons:has(> :global(:nth-child(5))) > :global(:nth-child(-n + 2)) { grid-column: span 3; }
   .buttons :global(.button) { margin: 0; padding: 0.35rem 0.25rem; min-height: 36px; font-size: 0.85rem; justify-content: center; white-space: nowrap; box-sizing: border-box; }
   .buttons :global(a.button) { display: flex; align-items: center; text-decoration: none; }
   @media (max-width: 640px) { .buttons :global(.button) { min-height: 44px; } }

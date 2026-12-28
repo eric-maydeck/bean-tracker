@@ -74,7 +74,7 @@
   {#if brewable}<button type="button" class="button" disabled={busy || out} onclick={onbrew}>Brew</button>
   {:else if onpick}<button type="button" class="button button-secondary" data-pick disabled={busy || out} onclick={onpick}>Pick a coffee</button>{/if}
   {#if !custom && toGear}<a class="button" class:button-secondary={brewable} href={`${home}${KINDS.brewer.href(brewer)}`}>Open brewer</a>{/if}
-  {#if !onback}<button type="button" class="button button-secondary" disabled={busy || out} onclick={ondiscard}>Discard</button>{/if}
+  {#if !onback}<button type="button" class="button button-danger" disabled={busy || out} onclick={ondiscard}>Discard</button>{/if}
   {#if onclose}<button type="button" class="button button-secondary" data-close disabled={busy} onclick={onclose}>Close</button>{/if}
 {/snippet}
 
