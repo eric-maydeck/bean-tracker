@@ -122,7 +122,7 @@
 
 {#snippet burrsStat(t: Trophy)}
   {@const b = t.burrs!}
-  <div class="stat wide"><span class="stat-label">Burrs</span>
+  <div class="stat"><span class="stat-label">Burrs</span>
     <span class="stat-value"><a class="gear-link" href="{home}/gear?card={b.key}" onclick={(e) => { e.preventDefault(); choose({ card: b.key }); }}>{b.name}</a></span></div>
 {/snippet}
 
@@ -245,15 +245,13 @@
             <div class="detail-body">
               {@render heading(t)}
               {#if hasSpecs(t)}
-                <!-- "Burrs" takes a row of its own, after an even number of facts, so no row is left half empty. -->
-                {@const at = head(t) % 2 ? 0 : 1}
-                <div class="stat-grid specs" class:has-burrs={t.burrs}>
+                <div class="stat-grid specs">
                   {#each specs(t).slice(0, head(t)) as f (f.key)}{@render spec(t, f)}{/each}
                   {#if t.tool}<div class="stat"><span class="stat-label">Kind</span><span class="stat-value">{KIND_LABEL[t.kind]}</span></div>{/if}
                   <div class="stat"><span class="stat-label">Ownership</span><span class="stat-value">{t.owned ? 'Owned' : 'No longer owned'}</span></div>
-                  {#each specs(t).slice(head(t)) as f, i (f.key)}
-                    {#if t.burrs && i === at}{@render burrsStat(t)}{/if}
-                    {@render spec(t, f)}
+                  <!-- With a burr set as the default, "Burrs" (its name) stands where Burr name was. -->
+                  {#each specs(t).slice(head(t)) as f (f.key)}
+                    {#if t.burrs && f.key === 'burrName'}{@render burrsStat(t)}{:else}{@render spec(t, f)}{/if}
                   {/each}
                 </div>
               {:else}
@@ -720,9 +718,7 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   /* An odd last fact takes the whole row, so no row has an empty cell. */
-  .trophy-dialog .stat-grid.specs:not(.has-burrs) .stat:last-child:nth-child(odd),
-  .trophy-dialog .stat-grid.specs.has-burrs .stat:last-child:nth-child(even),
-  .trophy-dialog .stat-grid .stat.wide {
+  .trophy-dialog .stat-grid.specs .stat:last-child:nth-child(odd) {
     grid-column: 1 / -1;
     flex-basis: 100%;
   }
