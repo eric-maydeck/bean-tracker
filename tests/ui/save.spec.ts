@@ -4,7 +4,7 @@ import { gotoReady, reloadReady, waitReady } from './ready';
 import { takeRecoveryCode, uiDbPath, uiSharedDbPath } from './totp';
 import { localToday } from '../../src/lib/server/localToday';
 import { DatabaseSync } from 'node:sqlite';
-import { truncate, writeFile, rm } from 'node:fs/promises';
+import { readFile, truncate, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ALL_VIEWPORTS, TWO_VIEWPORTS, VIEWPORTS } from './viewports';
@@ -323,6 +323,48 @@ test('trophy card: the save toast shows over the open dialog and its Undo works'
   await expect(dlg).toBeVisible();
   await toast.getByRole('button', { name: 'Undo' }).click({ timeout: 3000 });
   await expect(page.getByRole('status').filter({ hasText: 'Undone.' })).toBeVisible();
+});
+
+test('trophy card: mark gear no longer owned: badges, Retired shelf, then Undo', { tag: '@gear' }, async ({ page }) => {
+  const mine = () => read(`SELECT count(*) AS n FROM gear_disowned`)() as { n: number };
+  try {
+    for (const size of [{ width: 480, height: 909 }, { width: 1280, height: 800 }]) {
+      await page.setViewportSize(size);
+      await gotoReady(page, u('/gear?card=grinder-zp6-special'));
+      const dlg = page.locator('dialog.trophy-dialog');
+      await dlg.getByRole('button', { name: 'Edit' }).click();
+      await dlg.getByLabel('Ownership', { exact: true }).selectOption({ label: 'No longer owned' });
+      await checkLayout(page);
+      await dlg.getByRole('button', { name: 'Save' }).click();
+      await expect(dlg.locator('.trophy-name .badge', { hasText: 'No longer owned' })).toBeVisible();
+      await expect(dlg.locator('.trophy-name .badge', { hasText: 'Retired' })).toHaveCount(0);
+      await expect(dlg.locator('.usage .stat', { hasText: 'Retired' }).locator('.stat-value')).toHaveText('No longer owned');
+      await checkLayout(page);
+      expect(mine().n).toBe(1);
+      await page.getByRole('button', { name: 'Undo' }).click();
+      await expect(dlg.locator('.trophy-name .badge', { hasText: 'No longer owned' })).toHaveCount(0);
+      await expect.poll(() => mine().n).toBe(0);
+      // The collapsed card, on its shelf: the flag sits inside the picture, so the card is no taller for it.
+      await dlg.getByRole('button', { name: 'Edit' }).click();
+      await dlg.getByLabel('Ownership', { exact: true }).selectOption({ label: 'No longer owned' });
+      await dlg.getByRole('button', { name: 'Save' }).click();
+      await expect(dlg.locator('form.gear-form')).toHaveCount(0);
+      await gotoReady(page, u('/gear?retired=grinders'));
+      const card = page.locator('.trophy-grid.retired .trophy-card[data-key="grinder-zp6-special"]');
+      const [flag, img] = [(await card.locator('.disowned-flag').boundingBox())!, (await card.locator('.trophy-img').boundingBox())!];
+      expect(flag.x).toBeGreaterThanOrEqual(img.x);
+      expect(flag.x + flag.width).toBeLessThanOrEqual(img.x + img.width);
+      expect(flag.y - img.y, 'at the top of the picture').toBeLessThan(12);
+      await checkLayout(page);
+      const db = new DatabaseSync(uiDbPath('main'), { timeout: 5000 });
+      db.prepare(`DELETE FROM gear_disowned`).run();
+      db.close();
+    }
+  } finally {
+    const db = new DatabaseSync(uiDbPath('main'), { timeout: 5000 });
+    db.prepare(`DELETE FROM gear_disowned`).run();
+    db.close();
+  }
 });
 
 // Favorite grind's other-bag link: a twin of El Dorado (same roaster + name) with a
@@ -1361,4 +1403,64 @@ test('pick: the selected profile is remembered', { tag: '@pick' }, async ({ page
   await opener.click();
   await expect(profile).toHaveValue('');
   await expect(panel.getByLabel('Sort')).toHaveValue('urgency-desc');
+});
+
+// What is no longer owned can still be looked at: an old Pick for me link, and the Brew now lists of other grinders' settings.
+const disown = (kind: string, name: string) => {
+  const db = new DatabaseSync(uiDbPath('main'), { timeout: 5000 });
+  db.prepare(`INSERT INTO gear_disowned (kind, name, updated_at) VALUES (?, ?, 'x')`).run(kind, name);
+  db.close();
+};
+const ownAll = () => {
+  const db = new DatabaseSync(uiDbPath('main'), { timeout: 5000 });
+  db.prepare(`DELETE FROM gear_disowned`).run();
+  db.close();
+};
+const PHONE_AND_DESKTOP = [{ width: 390, height: 844 }, { width: 1280, height: 800 }];
+
+test('pick: a shared link to a brewer no longer owned only shows it', { tag: '@pick' }, async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  try {
+    disown('dripper', 'V60');
+    for (const size of PHONE_AND_DESKTOP) {
+      await page.setViewportSize(size);
+      for (const link of ['game=d20&roll=12', 'game=wheel', 'game=d20&roll=20&crit=success']) {
+        await gotoReady(page, u(`/pick?pick=brewer&b=dripper-v60&${link}`));
+        const modal = page.getByRole('dialog', { name: 'Pick result' });
+        await expect(modal.getByRole('heading', { name: 'V60' })).toBeVisible();
+        await expect(modal.locator('.badge-urgent', { hasText: 'No longer owned' })).toBeVisible();
+        await expect(modal.getByText("No longer owned, so it can't be picked or brewed with.")).toBeInViewport({ ratio: 1 });
+        for (const name of ['Back to my board', 'Close']) await expect(modal.getByRole('button', { name })).toBeInViewport({ ratio: 1 });
+        await expect(modal.getByRole('link', { name: 'Open brewer' })).toBeInViewport({ ratio: 1 });
+        for (const name of ['Brew', 'Pick a coffee', 'Discard']) await expect(modal.getByRole('button', { name, exact: true })).toHaveCount(0);
+        await expect(modal.getByRole('link', { name: 'Brew', exact: true })).toHaveCount(0);
+        // Nothing of the card is cut off by its fixed height.
+        for (const body of await modal.locator('.card-body').all()) expect(await body.evaluate((e) => e.scrollHeight - e.clientHeight)).toBeLessThanOrEqual(1);
+        await checkLayout(page);
+        await modal.getByRole('button', { name: 'Back to my board' }).click();
+        await expect(modal).toHaveCount(0);
+        await expect(page.getByText('No longer owned')).toHaveCount(0);
+      }
+    }
+  } finally {
+    ownAll();
+  }
+});
+
+test("brew now: a grinder no longer owned stays in the lists of other grinders' settings, labelled", { tag: '@brew' }, async ({ page }) => {
+  const { slugs } = JSON.parse(await readFile('.ui-test/seed.json', 'utf8')) as { slugs: { brew: string } };
+  try {
+    disown('grinder', 'A4Z (Femobook)');
+    for (const size of PHONE_AND_DESKTOP) {
+      await page.setViewportSize(size);
+      for (const [query, list] of [['', '.others + .ref li'], ['?grinder=Comandante%20C40%20MK4', '.rowhead + .ref li']]) {
+        await gotoReady(page, u(`/coffees/${slugs.brew}/brew${query}`));
+        await expect(page.locator(list, { hasText: 'A4Z' })).toContainText('No longer owned, for reference only');
+        await expect(page.locator(list, { hasText: 'No longer owned' })).toHaveCount(1);
+        await checkLayout(page);
+      }
+    }
+  } finally {
+    ownAll();
+  }
 });

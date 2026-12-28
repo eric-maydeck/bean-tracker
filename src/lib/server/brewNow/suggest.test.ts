@@ -7,7 +7,7 @@ const brew = (o: Partial<BrewRow> = {}): BrewRow => ({
   id: ++id, coffeeId: 1, slug: 's1', roaster: 'Sey', coffeeName: 'Kiambu', origin: 'Kenya', processGroup: 'Washed', roastLevel: 'Light',
   localTime: '2026-10-01T08:00', restDays: 10, grinder: 'ZP6', grind: '5.5', grindNum: 5.005, dripper: 'V60', filter: 'Cafec Abaca',
   tempC: 94, dose: 15, waterG: 250, water: 'Third Wave', recipeId: 1, recipeName: 'Rec One', rating: 7, best: false, notes: null,
-  decaf: false, grinderArchived: false, methodArchived: false, ...o
+  decaf: false, grinderArchived: false, grinderGone: false, dripperArchived: false, filterArchived: false, ...o
 });
 const target: CoffeeDetails = { id: 1, slug: 's1', roaster: 'Sey', coffeeName: 'Kiambu', roastDate: null, restDays: 10, gramsLeft: 100,
   processing: 'Washed', origin: 'Kenya', roastLevel: 'Light', decaf: false, status: 'open' };
@@ -65,11 +65,18 @@ describe('tiers', () => {
 });
 
 describe('grind', () => {
+  it('both lists of other grinders keep one no longer owned, flagged; one only archived stays out of On your other grinders', () => {
+    const rows = [brew(), brew({ grinder: 'A4Z', grind: '1.4.5' }), brew({ grinder: 'Old', grind: '20', grinderArchived: true }),
+      brew({ grinder: 'Sold', grind: '30', grinderArchived: true, grinderGone: true })];
+    const flags = (l: { grinder: string; gone?: boolean }[]) => Object.fromEntries(l.map((x) => [x.grinder, !!x.gone]));
+    expect(flags(run(rows).otherGrinders)).toEqual({ A4Z: false, Sold: true });
+    expect(flags(get(run(rows, { ...gear, grinder: 'Nope' }), 'grind').reference!)).toEqual({ ZP6: false, A4Z: false, Old: false, Sold: true });
+  });
   it('uses only the chosen grinder; no rows → null with reference, other rows filled', () => {
     const s = run([brew({ grinder: 'A4Z', grind: '1.4.5' }), brew({ grinder: 'A4Z', grind: '1.5.0', rating: 9 })]);
     const g = get(s, 'grind');
     expect(g).toMatchObject({ value: null, reason: 'No data on this grinder yet', tier: null });
-    expect(g.reference).toEqual([{ grinder: 'A4Z', grind: expect.stringMatching(/^1\.\d\.\d$/) }]);
+    expect(g.reference).toEqual([{ grinder: 'A4Z', grind: expect.stringMatching(/^1\.\d\.\d$/), gone: false }]);
     expect(get(s, 'temp').value).toBe('94°C');
   });
   it('a grinder with brews but none on this dripper says so; no brews at all keeps the old copy', () => {

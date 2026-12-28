@@ -4,7 +4,7 @@
   import Icon from '#lib/components/Icon.svelte';
   import CollapsibleBar from '#lib/components/CollapsibleBar.svelte';
   import SampleNote from '#lib/components/SampleNote.svelte';
-  import { GEAR_SECTIONS, SECTION_LABEL, sectionOf, kindLine, kindParts, fieldsFor, specText, shownTrophies, type GearSection } from '#lib/gear.ts';
+  import { GEAR_SECTIONS, SECTION_LABEL, sectionOf, kindLine, kindParts, cardFields, specText, shownTrophies, COMMON_FIELDS, KIND_LABEL, type GearField, type GearSection } from '#lib/gear.ts';
   import { formatDate } from '#lib/formatDate.ts';
   import Stamp from '#lib/components/Stamp.svelte';
   import { formatGrams } from '#lib/grams.ts';
@@ -63,9 +63,10 @@
   function cardClick(e: MouseEvent, key: string) {
     if (!(e.target as Element).closest('a, button, .sample-note')) open(key);
   }
-  const reason = (t: Trophy) => (t.archived ? 'Archived in Bean Conqueror' : `No brew since ${formatDate(t.lastUsed)}`);
-  // Every field the edit form has, in its order and two to a row; blanks show a dash. Gear with nothing filled in shows a note instead.
-  const specs = (t: Trophy) => fieldsFor(t.kind, { adjustableSpeed: t.adjustableSpeed, brewType: t.brewType ?? undefined }).filter((f) => !(page.data.hideCosts && f.type === 'money')); // costs hidden: the Cost spec is gone (the edit form keeps its input)
+  const reason = (t: Trophy) => (!t.owned ? 'No longer owned' : t.archived ? 'Archived in Bean Conqueror' : `No brew since ${formatDate(t.lastUsed)}`);
+  // Every field and select the edit form has, in its order and two to a row; blanks show a dash. Gear with nothing filled in shows a note instead.
+  const specs = (t: Trophy) => cardFields(t.kind, { tool: t.tool, adjustableSpeed: t.adjustableSpeed, brewType: t.brewType ?? undefined }).filter((f) => !(page.data.hideCosts && f.type === 'money')); // costs hidden: the Cost spec is gone (the edit form keeps its input)
+  const head = (t: Trophy) => specs(t).filter((f) => COMMON_FIELDS.some((c) => c.key === f.key)).length; // 4, or 3 with costs hidden
   const hasSpecs = (t: Trophy) => specs(t).some((f) => t.values[f.key] !== undefined);
   const withLabel = (t: Trophy) => (t.kind === 'dripper' ? (t.favoriteKind === 'basket' ? 'Favorite basket' : 'Favorite filter') : `Favorite ${(page.data.brewer.byName[t.favorite?.name ?? ''] ?? page.data.brewer.label).toLowerCase()}`);
 </script>
@@ -86,19 +87,26 @@
   </div>
 {/snippet}
 
-{#snippet img(t: Trophy, shown: { src: string; fill?: string } | null = t.image)}
+{#snippet img(t: Trophy, shown: { src: string; fill?: string } | null = t.image, flag = false)}
   <div class="trophy-img" style:--fill={shown?.fill ?? backdrop(null)}>
     {#if shown}<img src={shown.src} alt="" loading="lazy" />{:else}<Icon name="gear" />{/if}
+    {#if flag && !t.owned}<span class="badge badge-warm disowned-flag">No longer owned</span>{/if}
   </div>
 {/snippet}
 
 {#snippet stamp(iso: string)}<b><Stamp {iso} /></b>{/snippet}
 
+{#snippet spec(t: Trophy, f: GearField)}
+  {@const v = t.values[f.key]}
+  <div class="stat"><span class="stat-label">{f.label}</span>
+    <span class="stat-value">{#if v === undefined}—{:else if f.type === 'url'}<a href={String(v)} target="_blank" rel="noopener">{hostOf(String(v))}</a>{:else}{specText(f, v)}{/if}</span></div>
+{/snippet}
+
 {#snippet heading(t: Trophy)}
   <div class="detail-header">
     <h2 id="trophy-title" class="trophy-name" class:admin={page.data.canEdit} class:editing>{t.name}
       <span class="kind-badges">{#each kindBadges(t) as b (b)}<span class="badge badge-neutral">{b}</span>{/each}</span>
-      {#if t.retired}<span class="badge badge-warm">Retired</span>{/if}
+      {#if !t.owned}<span class="badge badge-warm">No longer owned</span>{:else if t.retired}<span class="badge badge-warm">Retired</span>{/if}
     </h2>
   </div>
 {/snippet}
@@ -140,7 +148,7 @@
     {#each items as t, i (t.key)}
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
       <div class="hl-card trophy-card" data-key={t.key} style={kindVars(t)} onclick={(e) => cardClick(e, t.key)}>
-        {@render img(t)}
+        {@render img(t, t.image, true)}
         <div class="trophy-main">
           <span class="trophy-kind">{kindOf(t)}</span>
           <button type="button" class="trophy-toggle hl-holder" aria-haspopup="dialog" onclick={() => open(t.key)}>{t.name}</button>
@@ -212,11 +220,10 @@
               {@render heading(t)}
               {#if hasSpecs(t)}
                 <div class="stat-grid specs">
-                  {#each specs(t) as f (f.key)}
-                    {@const v = t.values[f.key]}
-                    <div class="stat"><span class="stat-label">{f.label}</span>
-                      <span class="stat-value">{#if v === undefined}—{:else if f.type === 'url'}<a href={String(v)} target="_blank" rel="noopener">{hostOf(String(v))}</a>{:else}{specText(f, v)}{/if}</span></div>
-                  {/each}
+                  {#each specs(t).slice(0, head(t)) as f (f.key)}{@render spec(t, f)}{/each}
+                  {#if t.tool}<div class="stat"><span class="stat-label">Kind</span><span class="stat-value">{KIND_LABEL[t.kind]}</span></div>{/if}
+                  <div class="stat"><span class="stat-label">Ownership</span><span class="stat-value">{t.owned ? 'Owned' : 'No longer owned'}</span></div>
+                  {#each specs(t).slice(head(t)) as f (f.key)}{@render spec(t, f)}{/each}
                 </div>
               {:else}
                 <p class="text-muted no-specs">No details yet.{#if page.data.canEdit}{' '}Use Edit to add specs, cost and a photo.{/if}</p>
@@ -279,6 +286,13 @@
   .trophy-card .trophy-img {
     flex: 0 0 auto;
     aspect-ratio: 1;
+  }
+  /* Over the picture, so a card is no taller for it; opaque, to read on any photo. */
+  .disowned-flag {
+    position: absolute;
+    top: var(--space-1);
+    background: color-mix(in srgb, var(--color-warm) 20%, var(--color-surface));
+    font-size: 0.72rem;
   }
   .trophy-img :global(svg) {
     width: 2.5rem;

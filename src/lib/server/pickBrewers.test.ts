@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { createDb } from './db';
 import { pickBrewers } from './pickBrewers';
 import { setBrewerType } from './brewGear';
-import { saveGearDetails } from './gearDetails';
+import { saveGearDetails, setOwned } from './gearDetails';
 import { customId } from '#lib/pick/custom.ts';
 
 const db = () => {
@@ -40,6 +40,12 @@ describe('pickBrewers', () => {
   });
   it('a Brew type override moves the card to its section', () => {
     expect(one('Robot')).toMatchObject({ section: 'machines', typeLabel: 'Espresso', groups: { machineStyle: 'Manual lever' }, info: { heating: 'Single boiler', groupSize: '58mm' } });
+  });
+  it('leaves out a brewer no longer owned, archived in BQ or not', () => {
+    const d = db();
+    setOwned(d, 'dripper', 'V60', false);
+    setOwned(d, 'dripper', 'Old Orea', false);
+    expect(pickBrewers(d).map((b) => b.name)).toEqual(['Robot']);
   });
   it('carries no cost', () => {
     expect(JSON.stringify(items())).not.toContain('"cost"');

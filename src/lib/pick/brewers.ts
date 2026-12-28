@@ -17,6 +17,7 @@ const GROUP_KEYS: GroupKey[] = ['shape', 'material', 'flow', 'machineStyle', 'br
 
 export interface PickBrewer extends PickItem { // sub = brand
   key: string; brand: string | null; section: BrewerSection; typeLabel: string; archived: boolean;
+  gone?: boolean; // no longer owned: only ever a shared link's own view
   groups: Partial<Record<GroupKey, string>>; brews: number; lastUsed: string;
   info: { size: string | null; heating: string | null; groupSize: string | null; rating: number | null; favorite: { label: string; name: string } | null };
 }

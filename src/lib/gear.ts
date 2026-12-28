@@ -175,6 +175,15 @@ const brewerFields = (t?: BrewerType): readonly GearField[] =>
 export const fieldsFor = (kind: GearKind, opts: { adjustableSpeed?: boolean; brewType?: BrewerType } = {}): GearField[] =>
   [...COMMON_FIELDS, ...(kind === 'dripper' ? brewerFields(opts.brewType) : KIND_FIELDS[kind])].filter((f) => f.key === 'rpm' ? !opts.adjustableSpeed : !CONVERT_KEYS.includes(f.key) || !!opts.adjustableSpeed);
 
+// The gear card's order, shared by the edit form and the read-only card. Rows are pairs: after Brand | Website and Model | Cost comes
+// Ownership | one field pulled up from below, so the pairs after it stay as they are. A tool card's row is Kind | Ownership instead.
+const BESIDE_OWNERSHIP = ['size', 'fits', 'groupSize', 'basketDiameter', 'settingFormat', 'material'];
+export function cardFields(kind: GearKind, { tool = false, ...opts }: Parameters<typeof fieldsFor>[1] & { tool?: boolean } = {}): GearField[] {
+  const fields = fieldsFor(kind, opts);
+  const beside = tool ? undefined : BESIDE_OWNERSHIP.map((k) => fields.find((f) => f.key === k)).find(Boolean);
+  return beside ? [...fields.slice(0, 4), beside, ...fields.slice(4).filter((f) => f !== beside)] : fields;
+}
+
 export type GearValues = Record<string, string | number>;
 export const specText = (f: GearField, v: string | number) => (f.type === 'money' ? usd(+v) : f.unit ? withUnit(v, f.unit) : String(v));
 // The first n filled-in specs as [label, text], in the form's order, so the brand comes first (links and the model skipped: the name carries it): a tip's short list.
