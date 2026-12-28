@@ -413,7 +413,7 @@ export function similarCoffees(target: CoffeeDetails, rows: BrewRow[], gear: Gea
   for (const r of rows) if (tierOf(target, r) >= 2 && tierOf(target, r) <= 4) if (compat(r, gear, gc)) by.set(r.coffeeId, [...(by.get(r.coffeeId) ?? []), r]);
   return [...by.values()].map((bs): SimilarCoffee => {
     const r0 = bs[0], rs = bs.flatMap((b) => b.rating ?? []);
-    const g = bs.filter((b) => b.grinder === gear.grinder && lin(b.grind) !== null).sort((a, b) => lin(a.grind)! - lin(b.grind)!);
+    const g = bs.filter((b) => b.grinder !== null && b.grinder === gear.grinder && lin(b.grind) !== null).sort((a, b) => lin(a.grind)! - lin(b.grind)!);
     const t = bs.flatMap((b) => b.tempC ?? []);
     const rc = new Map<string, number>();
     for (const b of bs) if (b.recipeName) rc.set(b.recipeName, (rc.get(b.recipeName) ?? 0) + 1);

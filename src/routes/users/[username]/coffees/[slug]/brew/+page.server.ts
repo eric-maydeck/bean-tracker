@@ -4,11 +4,12 @@ import { requireOwner } from '#lib/server/auth.ts';
 import { addMark, deleteMark, marksFor, biasLine } from '#lib/server/brewNow/outcome.ts';
 import { getRoasterWebsite } from '#lib/server/roasterWebsites.ts';
 import { getDb } from '#lib/server/db.ts';
+import { gearHidden } from '#lib/server/visibility.ts';
 import { accountBrewerWords } from '#lib/server/insights/facts.ts';
 import { getRedirectSlug, getCoffeeBySlug, openCoffee, unopenCoffee } from '#lib/server/coffees.ts';
 import { coffeeImage } from '#lib/coffeeImage.ts';
 import { localToday } from '#lib/server/localToday.ts';
-import { loadBrewRows, loadGearClass, gearOptions, coffeeGearDefaults, coffeeDetails } from '#lib/server/brewNow/load.ts';
+import { loadBrewRows, loadGearClass, gearOptions, onlyGearOf, coffeeGearDefaults, coffeeDetails } from '#lib/server/brewNow/load.ts';
 import { suggest, similarCoffees, thisCoffeeSummary, tierOf } from '#lib/server/brewNow/suggest.ts';
 import { findRoasterRecipe, getRoasterRecipe } from '#lib/server/brewNow/roasterRecipe.ts';
 import { getBrewDoses, getBrewRatios } from '#lib/server/brewNow/prefs.ts';
@@ -16,18 +17,22 @@ import { loadBrewRecipes, orderRecipes, suggestedRecipe, fitsDripper, brewSteps 
 import { parseBrewNowView } from './brewNowUrl';
 
 // The chosen gear and its suggestion, from the view params only: the page and ?/brewThis both derive them here.
-function derive(db: ReturnType<typeof getDb>, coffee: NonNullable<ReturnType<typeof coffeeDetails>>, url: URL, today: string) {
-  const rows = loadBrewRows(db);
-  const recipes = loadBrewRecipes(db);
+// `hideGear`: a visitor of an account whose Gear is private gets this coffee's own gear only, in the lists and in the URL.
+function derive(db: ReturnType<typeof getDb>, coffee: NonNullable<ReturnType<typeof coffeeDetails>>, url: URL, today: string, hideGear = false) {
+  const every = loadBrewRows(db), own = every.filter((r) => tierOf(coffee, r) === 1);
+  const rows = hideGear ? onlyGearOf(own, every) : every;
+  const named = hideGear ? new Set(own.map((r) => r.dripper)) : undefined; // the brewers this viewer may see named; undefined = all
+  const brewer = accountBrewerWords(db, named);
+  const recipes = loadBrewRecipes(db, named);
   const base = gearOptions(rows, today);
   const doses = getBrewDoses(db), ratios = getBrewRatios(db).ratios;
   // The "other" drippers / filters are valid picks too (E6); dose and ratio must be on the user's lists (R19).
   // Pick for me can send any brewer the account has used (archived, or only on a bean with no coffee here).
   const view = parseBrewNowView(url, { grinders: base.grinders,
-    drippers: [...base.drippers, ...base.otherDrippers, ...Object.keys(accountBrewerWords(db).byName)],
+    drippers: [...base.drippers, ...base.otherDrippers, ...Object.keys(brewer.byName)],
     filters: [...base.filters, ...base.otherFilters], doses, ratios, recipes: recipes.map((r) => r.slug) });
   // E8: this coffee's own most used gear first; the filter is the chosen dripper's own most used.
-  const gearDefaults = coffeeGearDefaults(rows, rows.filter((r) => tierOf(coffee, r) === 1), view.dripper);
+  const gearDefaults = coffeeGearDefaults(rows, own, view.dripper);
   // A picked brewer with no brews here has no filter of its own: default to none, not another brewer's paper.
   if (view.dripper && !rows.some((r) => r.dripper === view.dripper)) gearDefaults.filter = null;
   // E9: the filter lists follow the dripper.
@@ -47,7 +52,7 @@ function derive(db: ReturnType<typeof getDb>, coffee: NonNullable<ReturnType<typ
   const from = view.from === 'recipe' && sug.switchable ? ('recipe' as const) : null; // ignored when the switch is not shown
   if (from) sug = pass(true);
   const defaults = { ...gearDefaults, dose: sug.suggestedDose, ratio: sug.suggestedRatio, recipe: suggested?.slug ?? null }; // what the URL omits
-  return { rows, options, defaults, view, gear, gc, sug, recipes, recipe, from, sug0, suggested };
+  return { rows, own, named, brewer, options, defaults, view, gear, gc, sug, recipes, recipe, from, sug0, suggested };
 }
 
 // The roaster's own site as a bare host (what the search was restricted to), or null when none is on file.
@@ -75,19 +80,21 @@ export const load: PageServerLoad = ({ params, url, setHeaders, locals }) => {
     }
     error(404, 'Coffee not found');
   }
-  const { rows, options, defaults, view, gear, gc, sug, sug0, recipes, recipe, from, suggested } = derive(db, coffee, url, today);
+  const hideGear = gearHidden(locals);
+  const { rows, own, named, brewer, options, defaults, view, gear, gc, sug, sug0, recipes, recipe, from, suggested } = derive(db, coffee, url, today, hideGear);
   const amounts = view.amounts ?? null;
   const water = sug.dose && sug.ratio ? { total: Math.round(sug.dose * sug.ratio), mode: amounts === 'pour' ? ('pour' as const) : ('total' as const) } : null;
+  const savedFor = recipe?.drippers.filter((d) => !named || named.has(d)).join(' or ');
   const fitNote = recipe && !fitsDripper(recipe, gear.dripper)
-    ? `Saved for the ${recipe.drippers.join(' or ')}${gear.dripper ? `; you picked the ${gear.dripper}` : ''}.` : null;
-  const marks = marksFor(db, coffee.id);
+    ? `Saved for ${savedFor ? `the ${savedFor}` : 'another brewer'}${gear.dripper ? `; you picked the ${gear.dripper}` : ''}.` : null;
+  const marks = marksFor(db, coffee.id).map((m) => (hideGear ? { ...m, gear: { grinder: null, dripper: null, filter: null } } : m)); // a mark can be on gear this coffee never used
   const roaster = coffee.roaster.trim().toLowerCase();
-  const mine = rows.filter((r) => tierOf(coffee, r) === 1).reverse(); // rows are oldest first
+  const mine = [...own].reverse(); // rows are oldest first
   // R9: brew notes are private; strip them server-side for anyone not signed in.
   const strip = <T extends { notes: string | null }>(b: T): T => (locals.canSeePrivate ? b : { ...b, notes: null });
   return {
     image: coffeeImage(getCoffeeBySlug(db, params.slug)!, ''),
-    brewer: accountBrewerWords(db),
+    brewer, gearHidden: hideGear,
     coffee, gear, defaults, options, why: view.why, from, amounts, chosenRecipe: view.recipe ?? null, // the URL's own pick (null = following the suggestion)
     suggestedRecipe: suggested && { slug: suggested.slug, name: suggested.name },
     recipes: orderRecipes(recipes, sug0.recipeRank, rows, gear.dripper).map((r) => ({ slug: r.slug, name: r.name, fits: fitsDripper(r, gear.dripper) })),

@@ -250,3 +250,23 @@ describe('coffee page best brew free text', () => {
     expect(owner.rows).toContain('Recipe');
   });
 });
+
+describe('coffee page brewer words when Gear is private', () => {
+  it('names only the brewers of this coffee to a visitor; all of them with Gear public and for the owner', () => {
+    const db = getDb();
+    db.exec(`INSERT INTO beanconqueror_methods (id, name, imported_at) VALUES ('own', 'Own Cone', 'x'), ('sec', 'Secret Cone', 'x');
+      INSERT INTO beanconqueror_grinders (id, name, imported_at) VALUES ('gw', 'Own Mill', 'x')`);
+    const [mine, other] = ['Gear Words', 'Gear Words Elsewhere'].map((n) => createCoffee(db, sampleInput({ coffee_name: n, roaster: 'Roaster G' })));
+    for (const [c, m] of [[mine, 'own'], [other, 'sec']] as const) {
+      db.prepare(`INSERT INTO beanconqueror_beans (id, name, imported_at, coffee_id) VALUES (?, 'C', 'x', ?)`).run(`gw${c.id}`, c.id);
+      db.prepare(`INSERT INTO beanconqueror_brews (bc_created_at, bean_id, preparation_id, mill_id, rating, imported_at) VALUES ('2026-09-01T08:00:00', ?, ?, 'gw', 9, 'x')`).run(`gw${c.id}`, m);
+    }
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const at = (canSeePrivate: boolean, visible: string[]) => load({ params: { slug: mine.slug }, url: new URL('http://x/'), setHeaders: () => {}, locals: { canEdit: canSeePrivate, canSeePrivate, target: { id: 1, visible: new Set(visible) } } } as never) as any;
+    const hidden = at(false, ['coffees']);
+    expect(JSON.stringify(hidden)).not.toContain('Secret Cone');
+    expect(Object.keys(hidden.brewer.byName)).toEqual(['Own Cone']);
+    expect(hidden.favoriteGrind[0]).toMatchObject({ grinder: 'Own Mill', best: { dripper: 'Own Cone' } });
+    for (const d of [at(false, ['coffees', 'gear']), at(true, ['coffees', 'gear'])]) expect(d.brewer.byName).toHaveProperty('Secret Cone');
+  });
+});

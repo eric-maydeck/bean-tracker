@@ -2,6 +2,7 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb, getDateFormat, isOwner } from '#lib/server/db.ts';
 import { leavingLink } from '#lib/server/goLink.ts';
+import { gearHidden } from '#lib/server/visibility.ts';
 import { accountBrewerWords } from '#lib/server/insights/facts.ts';
 import { localToday, localTodayDate } from '#lib/server/localToday.ts';
 import { getCoffeeBySlug, getDistinctFieldValues, getFillHistory, getRedirectSlug } from '#lib/server/coffees.ts';
@@ -47,10 +48,13 @@ export const load: PageServerLoad = ({ params, url, setHeaders, locals }) => {
   const computed = withComputedFields(coffee, localTodayDate());
   const credit = creditFor(coffee, getRoasterWebsite(db, coffee.roaster), coffee.roaster_image_url ?? null);
   const ownerPage = !!locals.target && isOwner(locals.target.id);
+  const favorites = favoriteGrind(db, coffee.id);
+  // Gear private: only the brewers this page names anyway.
+  const named = gearHidden(locals) ? new Set(favorites.flatMap((g) => [g.best?.dripper ?? null, g.other?.dripper ?? null])) : undefined;
   return {
     // #242: links that open the "You're leaving" dialog instead of going straight out (null = straight out).
     leaving: { product: leavingLink(db, ownerPage, coffee.product_url), credit: leavingLink(db, ownerPage, credit?.href) },
-    brewer: accountBrewerWords(db), // the Dripper / Machine / Brewer words the favorite-grind tips use
+    brewer: accountBrewerWords(db, named), // the Dripper / Machine / Brewer words the favorite-grind tips use
     hideCosts,
     today: localToday(), // the server's day: the freshness words match between the render and the browser
     coffee: hideCosts ? withoutCoffeeCosts(computed, locals.canEdit) : computed,
@@ -63,7 +67,7 @@ export const load: PageServerLoad = ({ params, url, setHeaders, locals }) => {
     processingMethods: getDistinctFieldValues(db, 'processing'),
     roasterImages: getRoasterImages(db),
     beanConqueror: linked,
-    favoriteGrind: favoriteGrind(db, coffee.id),
+    favoriteGrind: favorites,
     bestBrew: !linked ? null : bestBrew(db, coffee.id, coffee.coffee_name, hideCosts && !locals.canEdit, (d) => formatDay(d, locals.canEdit ? getDateFormat(db) : DEFAULT_DATE_FORMAT), {
       notes: locals.canSeePrivate || !!locals.target?.visible.has('stats'),
       recipe: locals.canSeePrivate || !!locals.target?.visible.has('recipes')

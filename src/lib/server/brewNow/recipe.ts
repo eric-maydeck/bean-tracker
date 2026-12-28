@@ -12,11 +12,12 @@ export interface BrewRecipe {
   tempC: number | null; ratios: number[]; drippers: string[]; hasAmounts: boolean;
 }
 
-export function loadBrewRecipes(db: DatabaseSync): BrewRecipe[] {
+// `named`: the only drippers a description may name (a visitor who may not see the account's gear); `drippers` stays whole, for fitsDripper.
+export function loadBrewRecipes(db: DatabaseSync, named?: ReadonlySet<string | null>): BrewRecipe[] {
   const all = listRecipes(db);
   const slugs = recipeSlugs(all);
   return all.map(({ id, name, def }) => ({
-    id, slug: slugs.get(id)!, name, description: describeRecipe(def), notes: def.notes, timeline: recipeTimeline(def),
+    id, slug: slugs.get(id)!, name, description: describeRecipe(named ? { ...def, drippers: def.drippers.filter((d) => named.has(d)) } : def), notes: def.notes, timeline: recipeTimeline(def),
     tempC: def.tempC, ratios: def.ratio.targets, drippers: def.drippers, hasAmounts: hasStepAmounts(def)
   }));
 }

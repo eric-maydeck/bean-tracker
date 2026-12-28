@@ -1,5 +1,6 @@
 import type { PageServerLoad } from './$types';
 import { getDb } from '#lib/server/db.ts';
+import { gearHidden } from '#lib/server/visibility.ts';
 import { localToday, localTodayDate } from '#lib/server/localToday.ts';
 import { getNonArchivedCoffees } from '#lib/server/coffees.ts';
 import { hiddenCosts } from '#lib/server/costHiding.ts';
@@ -20,7 +21,7 @@ export const load: PageServerLoad = ({ locals, url, params }) => {
   // A shared link names one of the owner's profiles ('admin' until there are per-user paths; anyone may read that one) or asks for the default rules.
   const asked = parseProfile(url.searchParams);
   const kind = parseKind(url.searchParams) ?? 'coffee';
-  const noGear = !locals.target?.visible.has('gear'); // then nothing about brewers is sent, their profiles included
+  const noGear = gearHidden(locals); // then nothing about brewers is sent, their profiles included
   const hiddenProfile = kind === 'brewer' && noGear;
   const found: { name: string; rules: GameRules } | null = asked && !hiddenProfile ? getSharedProfile(db, 'admin', asked, kind) : null; // PickRules or BrewerRules, by kind
   const code = asked ? undefined : parseRulesCode(url.searchParams);

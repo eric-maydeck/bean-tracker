@@ -49,6 +49,8 @@
     { key: 'filter', label: 'Filter', main: data.options.filters, other: data.options.otherFilters, cur: data.gear.filter },
     { key: 'recipe', label: 'Recipe', main: data.recipes.filter((r: { fits: boolean }) => r.fits).map((r: { slug: string }) => r.slug), other: [] as string[], cur: data.recipe?.slug ?? null }
   ] as const);
+  // A visitor who may not see the gear gets no empty gear rows (a coffee with no brews has none to offer).
+  const shownPicks = $derived(picks.filter((p) => !data.gearHidden || p.key === 'recipe' || p.cur || p.main.length || p.other.length));
   const nameOf = (key: string, o: string) => (key === 'recipe' ? data.recipes.find((r: { slug: string }) => r.slug === o)?.name ?? data.recipe?.name ?? o : o); // recipe options are slugs
   const pick = (key: string, o: string) => (key === 'recipe' ? { recipe: o } : { [key]: o, ...dripperFirst(key) });
   const CHIP_MAX = 3, CHIP_LEN = 22;
@@ -120,8 +122,8 @@
   <div class="ev-scroll">
     <ul class="ev">
       {#each list as b (b.id)}
-        {@const grinder = [b.grind, b.grinder].filter(Boolean).join(' · ') || 'No grinder'} <!-- setting first: a cut cell hides the grinder name, not the setting -->
-        {@const gear = gearText(b) || `No ${data.brewer.label.toLowerCase()}`}
+        {@const grinder = [b.grind, b.grinder].filter(Boolean).join(' · ') || (b.gearHidden ? 'Private gear' : 'No grinder')} <!-- setting first: a cut cell hides the grinder name, not the setting -->
+        {@const gear = gearText(b) || (b.gearHidden ? 'Private gear' : `No ${data.brewer.label.toLowerCase()}`)}
         <li>
           <div class="ev-line">
             <span class="c date">{formatDate(b.localTime)}</span>
@@ -204,7 +206,8 @@
   </section>
 
   <section class="bn-card pk2" aria-label="Gear, dose and ratio">
-    {#each picks as p (p.key)}
+    {#if data.gearHidden}<p class="muted pk2-private">{shownPicks.length > 1 ? "This account's gear list is private, so only the gear used for this coffee is shown." : "This account's gear list is private."}</p>{/if}
+    {#each shownPicks as p (p.key)}
       {@const sp = split(p)}
       {@const restPick = !!p.cur && sp.rest.includes(p.cur)}
       <div class="pk2-row">
@@ -285,7 +288,7 @@
               {#if r.source === 'recipe'}<span class="badge badge-neutral rowconf">From the recipe</span>
               {:else}<span class="badge rowconf {BADGE[r.confidence]}">{CONFIDENCE_LABEL[r.confidence]}</span>{/if}
             {:else}
-              <span class="none">{r.reason}</span>
+              <span class="none">{r.setting === 'grind' && data.gearHidden && !data.gear.grinder ? 'Depends on the grinder, and the gear list is private' : r.reason}</span>
             {/if}
           </div>
           {#if r.value !== null}
@@ -536,6 +539,7 @@
   .pk2-sug { max-width: 100%; white-space: normal; text-align: left; font-weight: 700; }
   .rsteps li > span:last-child::first-letter { text-transform: uppercase; } /* sentences; display only, the stored text stays as written */
   .pk2-none { align-self: center; }
+  .pk2-private { margin: 0; }
   #bn-open-title .line { display: block; }
   #bn-open-title .line + .line { margin-top: 1.25rem; }
   .facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-1) var(--space-4); margin: 0; }
