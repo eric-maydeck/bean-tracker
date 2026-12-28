@@ -18,6 +18,10 @@
   --color-frozen: #2e6f9e;
   --color-decaf: #8f456b;
   --color-skip: #845eb6;
+  --visiting: #c4a1ff; /* the "You're on Sam's pages" bar and its button, both themes (ViewAsBar.svelte) */
+  --visiting-ink: #2e1065;
+  --visiting-button: #f1e8ff;
+  --visiting-button-ink: #2e1065;
   --color-sunflower: #f5c518;
   --color-sunflower-text: #2b211b;
   --color-urgency-low: #16a34a;

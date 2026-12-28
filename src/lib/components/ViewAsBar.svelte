@@ -23,9 +23,14 @@
     display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: 0 var(--space-4);
     background: color-mix(in srgb, var(--tint) 22%, var(--color-surface)); color: var(--color-text); border-bottom: 1px solid var(--tint);
   }
-  .visiting { --tint: var(--color-frozen); } /* blue, so it never reads as the admin bar */
   .who { min-width: 0; line-height: 1.25; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
   form { margin: 0; flex: none; }
   .button { flex: none; margin: 0; min-height: 44px; padding-block: 0; padding-inline: var(--space-5); display: inline-flex; align-items: center; }
+  /* Bright and the same in both themes, never the admin bar's amber. Its button is a light fill; hover drops the fill and keeps an outline. */
+  .visiting { background: var(--visiting); color: var(--visiting-ink); border-bottom-color: var(--visiting-ink); }
+  .visiting .button {
+    --button-color: var(--visiting-ink); --button-hover-bg: var(--visiting); --button-hover-fg: var(--visiting-ink);
+    background: var(--visiting-button); color: var(--visiting-button-ink); border-color: var(--visiting-button); font-weight: 600;
+  }
   :global(html:has(.viewas-bar)) { scroll-padding-top: 56px; } /* jump links land below it; CollapsibleBar adds its own height */
 </style>
