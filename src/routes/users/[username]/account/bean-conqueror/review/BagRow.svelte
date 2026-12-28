@@ -1,5 +1,6 @@
 <!-- One waiting bag: tick it, and say what the tick will do (create with a stage, or link). -->
 <script lang="ts">
+  import { tick } from 'svelte';
   import { page } from '$app/state';
   import CoffeeName from '#lib/components/CoffeeName.svelte';
   import LinkPicker from '#lib/components/LinkPicker.svelte';
@@ -34,6 +35,29 @@
   const uid = $props.id();
   let picking = $state(false);
   let picked = $state<number | null>(null);
+  // The select and the picker replace each other: focus follows.
+  let select = $state<HTMLSelectElement>();
+  let picker = $state<HTMLDivElement>();
+
+  async function openPicker() {
+    picked = choice.coffeeId;
+    picking = true;
+    await tick();
+    picker?.querySelector('button')?.focus();
+  }
+  async function closePicker() {
+    picking = false;
+    await tick();
+    select?.focus();
+  }
+
+  // A typed roaster can turn the row into a link, which takes the field away.
+  function typed(text: string) {
+    onroaster(bag.id, text);
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body) select?.focus();
+    });
+  }
 
   const suggested = $derived(match.kind === 'link' ? match.coffeeId : null);
   // The suggestion, and a coffee picked by hand when it is another one.
@@ -52,8 +76,7 @@
     const v = e.currentTarget.value;
     if (v === 'pick') {
       e.currentTarget.value = value;
-      picked = choice.coffeeId;
-      picking = true;
+      openPicker();
     } else if (v.startsWith('link:')) onpatch(bag.id, { coffeeId: Number(v.slice(5)) });
     else onpatch(bag.id, { coffeeId: null, stage: v as Stage });
   }
@@ -70,7 +93,7 @@
       {#if bag.decaffeinated}<span class="badge badge-decaf">Decaf</span>{/if}
     </label>
     <div class="text-muted" id="{uid}-facts">{facts}</div>
-    {#if !bag.roaster}
+    {#if !bag.roaster && choice.coffeeId === null}
       <div class="form-field roaster">
         <input
           type="text"
@@ -79,7 +102,7 @@
           placeholder="Roaster"
           aria-label="Roaster for {bag.name}"
           value={choice.roaster}
-          onchange={(e) => onroaster(bag.id, e.currentTarget.value)}
+          onchange={(e) => typed(e.currentTarget.value)}
         />
       </div>
     {/if}
@@ -93,32 +116,32 @@
     {#if bag.noCost && choice.coffeeId === null}
       <div class="gift">
         <span class="text-muted">No cost in BQ</span>
-        <label><input type="checkbox" checked={choice.gift} onchange={(e) => onpatch(bag.id, { gift: e.currentTarget.checked })} /> Gift (free)</label>
+        <label><input type="checkbox" aria-label="Gift (free): {bag.name}" checked={choice.gift} onchange={(e) => onpatch(bag.id, { gift: e.currentTarget.checked })} /> Gift (free)</label>
       </div>
     {/if}
   </div>
 
   <div class="do">
     {#if picking}
-      <div class="link-picker">
+      <div class="link-picker" bind:this={picker}>
         <LinkPicker
           groups={linkPickerGroups({ roaster, likelyMatchId: suggested }, linkable, asDateFormat(page.data.dateFormat))}
           label={`Coffee to link ${bag.name} to`}
           bind:value={picked}
         />
         <div class="buttons">
-          <button class="button" type="button" disabled={picked == null} onclick={() => { onpatch(bag.id, { coffeeId: picked, ticked: true }); picking = false; }}>Link</button>
-          <button class="button button-ghost" type="button" onclick={() => (picking = false)}>Cancel</button>
+          <button class="button" type="button" disabled={picked == null} onclick={() => { onpatch(bag.id, { coffeeId: picked, ticked: true }); closePicker(); }}>Link</button>
+          <button class="button button-ghost" type="button" onclick={closePicker}>Cancel</button>
         </div>
       </div>
     {:else}
-      <select class="ctl-select" aria-label="What to do with {bag.name}" {value} onchange={choose}>
+      <select bind:this={select} class="ctl-select" aria-label="What to do with {bag.name}" {value} onchange={choose}>
         {#each STAGES as [stage, label] (stage)}<option value={stage}>Create as {label}</option>{/each}
         {#each links as c (c.id)}<option value="link:{c.id}">Link to “{c.coffee_name}”</option>{/each}
         <option value="pick" disabled={!linkable.length}>Link to another coffee…</option>
       </select>
       <div class="buttons">
-        <button class="button button-secondary" type="button" onclick={() => oncreate(bag.id)}>Create</button>
+        <button class="button button-secondary" type="button" aria-label="Edit {bag.name} before creating" onclick={() => oncreate(bag.id)}>Edit first</button>
         <button class="button button-danger" type="button" onclick={() => ondismiss(bag.id)}>Dismiss</button>
       </div>
     {/if}
@@ -137,7 +160,7 @@
   }
   .bag[hidden] { display: none; }
   .bag:last-child { border-bottom: 0; }
-  .tick { display: flex; justify-content: center; align-items: center; min-height: 44px; margin: 0; cursor: pointer; }
+  .tick { display: flex; justify-content: center; align-items: center; min-height: 44px; margin: calc((1.75rem - 44px) / 2) 0 0; cursor: pointer; }
   .tick input, .gift input { width: 1.15rem; height: 1.15rem; margin: 0; flex: none; accent-color: var(--color-accent); }
   .what { min-width: 0; }
   .name { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); min-height: 1.75rem; margin: 0; cursor: pointer; }

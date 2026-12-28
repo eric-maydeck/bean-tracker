@@ -84,6 +84,21 @@ describe('handleCoffeeCreateAndLink', () => {
     handleCoffeeCreateAndLink(db, formData(validFields));
     expect(link(db)).toBeNull();
   });
+
+  it('creates in the stage the review row had, dated as a batch would', () => {
+    const db = dbWithBean();
+    db.prepare(`UPDATE beanconqueror_beans SET bc_archived = 1, bc_created_at = '2026-05-01T10:00:00.000Z' WHERE id = 'b1'`).run();
+    const result = handleCoffeeCreateAndLink(db, formData({ ...validFields, beanconqueror_id: 'b1', stage: 'archive' }));
+    const id = (result as { id: number }).id;
+    expect(db.prepare(`SELECT status, drank, moved_date FROM coffees WHERE id = ?`).get(id)).toMatchObject({ status: 'archive', drank: 1 });
+    expect((db.prepare(`SELECT moved_date FROM coffees WHERE id = ?`).get(id) as { moved_date: string }).moved_date).toContain('2026-05-01');
+  });
+
+  it('ignores a stage it does not know', () => {
+    const db = dbWithBean();
+    const result = handleCoffeeCreateAndLink(db, formData({ ...validFields, beanconqueror_id: 'b1', stage: 'gone' }));
+    expect(db.prepare(`SELECT status FROM coffees WHERE id = ?`).get((result as { id: number }).id)).toEqual({ status: 'backlog' });
+  });
 });
 
 describe('handleCoffeeCreate: set_roaster_default', () => {

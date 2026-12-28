@@ -5,6 +5,8 @@ import { currentAccountId, curationDb } from './db';
 import { setRoasterImage } from './roasterImages';
 import { setRoasterWebsite } from './roasterWebsites';
 import { parseCoffeeForm, CoffeeFormError } from './coffeeFormValidation';
+import { bagContext, bagToCoffee } from './bagCoffee';
+import type { NewCoffeeInput } from './coffees';
 import { linkBeanConquerorBean, BeanLinkError } from './beanConquerorLinks';
 import { forgetSize } from './accountSize';
 import { undoCoffees, UndoError } from './importBatches';
@@ -13,9 +15,9 @@ import { undoCoffees, UndoError } from './importBatches';
 // and an await there would let another request interleave. A SAVEPOINT (not
 // BEGIN) so it nests inside that transaction: the roaster default and the
 // coffee land together or not at all.
-export function handleCoffeeCreate(db: DatabaseSync, formData: FormData) {
+export function handleCoffeeCreate(db: DatabaseSync, formData: FormData, extra?: Partial<NewCoffeeInput>) {
   try {
-    const input = parseCoffeeForm(formData);
+    const input = { ...parseCoffeeForm(formData), ...extra };
     db.exec('SAVEPOINT coffee_create');
     try {
       // Before createCoffee, so its dedupe sees the new default and the coffee inherits it. The owner's shared writes are
@@ -39,13 +41,21 @@ export function handleCoffeeCreate(db: DatabaseSync, formData: FormData) {
   }
 }
 
+// The review page's "Create as" choice: the status and dates a batch would give this bag.
+function stageFields(db: DatabaseSync, bagId: string, stage: FormDataEntryValue | null): Partial<NewCoffeeInput> {
+  const ctx = bagContext(db);
+  if ((stage !== 'backlog' && stage !== 'open' && stage !== 'archive') || !ctx.bags.has(bagId)) return {};
+  const { status, opened_date, moved_date } = bagToCoffee(db, bagId, { stage, roaster: '', gift: false }, new Date().toISOString(), ctx);
+  return { status, opened_date, moved_date };
+}
+
 // Stats → Not yet tracked → Create: the coffee and its bean link land together or not at all.
 export function handleCoffeeCreateAndLink(db: DatabaseSync, formData: FormData) {
   const beanId = formData.get('beanconqueror_id');
   if (typeof beanId !== 'string' || !beanId) return handleCoffeeCreate(db, formData);
   db.exec('BEGIN');
   try {
-    const result = handleCoffeeCreate(db, formData);
+    const result = handleCoffeeCreate(db, formData, stageFields(db, beanId, formData.get('stage')));
     if (!('id' in result)) {
       db.exec('ROLLBACK');
       return result;

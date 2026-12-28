@@ -33,6 +33,7 @@
     subscriptions = null,
     formError = null,
     beanConquerorId = null,
+    stage = null,
     createAction = '?/create',
     oncancel = null,
     onsuccess = null,
@@ -58,6 +59,8 @@
     formError?: string | null;
     // Stats "Not yet tracked" → Create: the bean to link once the coffee exists.
     beanConquerorId?: string | null;
+    // Creating from a bag on the review page: the stage it starts in.
+    stage?: 'backlog' | 'open' | 'archive' | null;
     createAction?: string; // where a new coffee posts, when the page's own `?/create` isn't it
     oncancel?: (() => void) | null;
     onsuccess?: (() => void) | null;
@@ -846,6 +849,16 @@
 
   <fieldset class="form-group">
     <legend>Timeline</legend>
+    {#if stage}
+      <div class="form-field">
+        <label for="stage">Create as</label>
+        <select id="stage" name="stage">
+          <option value="backlog" selected={stage === 'backlog'}>Backlog</option>
+          <option value="open" selected={stage === 'open'}>Open</option>
+          <option value="archive" selected={stage === 'archive'}>Archive</option>
+        </select>
+      </div>
+    {/if}
     <div class="form-field field-frozenstart">
       <label for="frozen_start_date">Frozen start date</label>
       <input id="frozen_start_date" name="frozen_start_date" type="date" value={coffee?.frozen_start_date ?? ''} />

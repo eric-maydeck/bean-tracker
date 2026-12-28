@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 import { checkLayout } from './checkLayout';
 import { waitReady } from './ready';
+import { VIEWPORTS } from './viewports';
 import { uiSharedDbPath } from './totp';
 
 // The setup wizard (steps 3-6) for a brand-new account on the empty-DB server (its own server; see playwright.config.ts).
@@ -260,6 +261,17 @@ test("jump links: a non-owner account's product link opens the leaving dialog", 
 });
 
 test('bq-review-empty, then bq-review-from-setup: the review page offers Next back into the wizard', async ({ page }, info) => {
+  // This project runs at two viewports; the review page's states are checked at every width from here.
+  const checkAll = async () => {
+    const was = page.viewportSize()!;
+    for (const v of VIEWPORTS) {
+      await page.setViewportSize(v.viewport);
+      await page.reload(); // the nav measures itself on load
+      await waitReady(page);
+      await checkLayout(page);
+    }
+    await page.setViewportSize(was);
+  };
   const NAME = `rev-${info.project.name.replace('empty-', '').replace(/\W/g, '')}${info.retry}`.toLowerCase();
   const path = await signInAsWizard(page, NAME);
   await page.goto(`/users/${NAME}/account/bean-conqueror/review`);
@@ -268,11 +280,16 @@ test('bq-review-empty, then bq-review-from-setup: the review page offers Next ba
   await expect(page.getByRole('main').getByRole('link', { name: 'Coffees', exact: true })).toHaveAttribute('href', `/users/${NAME}/coffees`);
   await expect(page.getByRole('main').getByRole('link', { name: 'Stats', exact: true })).toHaveAttribute('href', `/users/${NAME}/stats`);
   await expect(page.getByRole('link', { name: /^(Next|Finish)$/ })).toHaveCount(0);
-  await checkLayout(page);
+  await checkAll();
 
   const db = new DatabaseSync(path, { timeout: 5000 });
   try {
     db.prepare(`INSERT INTO beanconqueror_beans (id, name, roaster, imported_at) VALUES ('rev-1', 'First Bag', 'Fennel', ?)`).run(new Date().toISOString());
+    // An import and a batch of coffees, for the "Last import" and "Last created" lines.
+    const batch = db.prepare(`INSERT INTO bq_batches (at, kind, data) VALUES (?, ?, ?)`);
+    const n = (added: number) => ({ new: added, updated: 0 });
+    batch.run(Date.now(), 'import', JSON.stringify({ added: {}, changes: { beans: n(284), brews: n(2300), waters: n(2), autoLinked: 3, untracked: { total: 1, added: 1 } } }));
+    batch.run(Date.now(), 'coffees', JSON.stringify({ created: Array.from({ length: 283 }, () => ({})), linked: [{}, {}] }));
   } finally {
     db.close();
   }
@@ -280,5 +297,8 @@ test('bq-review-empty, then bq-review-from-setup: the review page offers Next ba
   await waitReady(page);
   await expect(page.getByRole('button', { name: 'Create 1 coffee' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Next', exact: true })).toHaveAttribute('href', new RegExp(`/users/${NAME}/setup\\?step=`));
-  await checkLayout(page);
+  await expect(page.getByText(/^Last import, .*284 new beans/)).toBeVisible();
+  await expect(page.getByText(/^Last created: 283 coffees created, 2 linked/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
+  await checkAll();
 });

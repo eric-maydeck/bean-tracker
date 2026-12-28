@@ -893,6 +893,67 @@ test('bag review: submit creates and links, and both Undos restore', { tag: '@ac
   await expect(page.getByText(/^Last created/)).toHaveCount(0);
 });
 
+// A bag of its own for a coffee with no bag, so typing its roaster suggests it. Ends with nothing changed.
+test('bag review: typed roaster, a failed submit, Dismiss then Undo', { tag: '@account' }, async ({ page }) => {
+  const sql = (q: string, ...args: (string | null)[]) => {
+    const db = new DatabaseSync(uiDbPath('main'), { timeout: 5000 });
+    try { db.prepare(q).run(...args); } finally { db.close(); }
+  };
+  const target = read(`SELECT roast_date FROM coffees WHERE coffee_name = 'Colombia Pink Bourbon'`)() as { roast_date: string };
+  sql(`INSERT INTO beanconqueror_beans (id, name, roast_date, imported_at) VALUES ('rev-typed', 'Colombia Pink Bourbon', ?, ?)`, target.roast_date, new Date().toISOString());
+  const gone = () => read(`SELECT COUNT(*) n FROM beanconqueror_beans WHERE dismissed_at IS NOT NULL`)();
+  const before = gone();
+  try {
+    await gotoReady(page, u('/account/bean-conqueror/review'));
+    const row = page.locator('#bag-rev-typed');
+    const box = row.getByRole('checkbox', { name: /^Colombia Pink Bourbon/ });
+    const select = row.getByRole('combobox', { name: /^What to do with/ });
+    await expect(box).not.toBeChecked();
+    const roaster = row.getByRole('combobox', { name: /^Roaster for/ });
+    await roaster.fill('hydrangea coffee');
+    await roaster.press('Enter');
+    await expect(box).toBeChecked();
+    await expect(select).toHaveValue(/^link:\d+$/);
+    await expect(select).toBeFocused(); // the field went with the row turning into a link
+    await expect(roaster).toHaveCount(0);
+    await checkLayout(page);
+
+    // A bag that went while the page was open: the message names it, and what was chosen stays.
+    const other = page.locator('.bag').filter({ hasText: 'Finca El' });
+    await other.getByRole('combobox', { name: /^What to do with/ }).selectOption('archive');
+    await other.getByRole('checkbox').first().check();
+    sql(`UPDATE beanconqueror_beans SET dismissed_at = 'x' WHERE id = 'rev-typed'`);
+    await page.getByRole('button', { name: /^Create \d+ coffees?, link/ }).click();
+    await expect(page.getByRole('alert')).toContainText('Colombia Pink Bourbon');
+    await expect(row).toHaveCount(0);
+    await expect(other.getByRole('combobox', { name: /^What to do with/ })).toHaveValue('archive');
+    await expect(other.getByRole('checkbox').first()).toBeChecked();
+    await checkLayout(page);
+    sql(`UPDATE beanconqueror_beans SET dismissed_at = NULL WHERE id = 'rev-typed'`);
+
+    // Undo brings a dismissed row back as it was: unticked here, with its stage.
+    await reloadReady(page);
+    await other.getByRole('combobox', { name: /^What to do with/ }).selectOption('archive');
+    await other.getByRole('checkbox').first().uncheck();
+    await other.getByRole('button', { name: 'Dismiss' }).click();
+    await expect(other).toHaveCount(0);
+    await page.locator('.toast').getByRole('button', { name: 'Undo' }).click();
+    await expect(other.getByRole('combobox', { name: /^What to do with/ })).toHaveValue('archive');
+    await expect(other.getByRole('checkbox').first()).not.toBeChecked();
+
+    // And the toast's Undo still works from another page.
+    await other.getByRole('button', { name: 'Dismiss' }).click();
+    await expect(other).toHaveCount(0);
+    await page.getByRole('link', { name: 'Coffees', exact: true }).first().click();
+    await page.waitForURL('**/coffees**');
+    await page.locator('.toast', { hasText: 'Dismissed' }).last().getByRole('button', { name: 'Undo' }).click();
+    await expect.poll(gone).toEqual(before);
+  } finally {
+    sql(`UPDATE beanconqueror_beans SET dismissed_at = NULL WHERE name LIKE 'Finca El%' OR id = 'rev-typed'`);
+    sql(`DELETE FROM beanconqueror_beans WHERE id = 'rev-typed'`);
+  }
+});
+
 // Last (it adds a water): after the over-20 MB message, the next good file really imports on the first try.
 test('account upload: a good file imports on the first try after a too-big one', { tag: '@stats' }, async ({ page }) => {
   await gotoReady(page, u('/account/bean-conqueror'));

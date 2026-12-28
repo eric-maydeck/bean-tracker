@@ -4179,7 +4179,7 @@ export const STATES: State[] = [
       await expect(page.locator('.found')).toContainText('6 bags found · 4 of 6 selected');
       const decaf = page.locator('.bag').filter({ hasText: 'Mountain Water' });
       await expect(decaf.getByRole('combobox', { name: /^Roaster for Mountain Water/ })).toBeVisible();
-      await expect(decaf.getByRole('checkbox', { name: 'Gift (free)' })).not.toBeChecked();
+      await expect(decaf.getByRole('checkbox', { name: /^Gift \(free\): Mountain Water/ })).not.toBeChecked();
       await expect(decaf.getByRole('checkbox', { name: /^Mountain Water/ })).not.toBeChecked();
       await expect(page.locator('.bag').filter({ hasText: 'Burundi Kayanza' })).toContainText('Split into 3 for freezing · 140.1g · $30.00');
       await expect(page.getByRole('button', { name: 'Create 2 coffees, link 2' })).toBeInViewport();
@@ -4237,8 +4237,14 @@ export const STATES: State[] = [
     path: () => u('/account/bean-conqueror/review'),
     act: async (page) => {
       const row = page.locator('.bag').filter({ hasText: 'Kenya Kiambu' }).first();
-      await row.getByRole('combobox', { name: /^What to do with/ }).selectOption('pick');
-      await row.getByRole('button', { name: /^Coffee to link/ }).click();
+      const select = row.getByRole('combobox', { name: /^What to do with/ });
+      const open = row.getByRole('button', { name: /^Coffee to link/ });
+      await select.selectOption('pick');
+      await expect(open).toBeFocused();
+      await row.getByRole('button', { name: 'Cancel' }).click();
+      await expect(select).toBeFocused();
+      await select.selectOption('pick');
+      await open.click();
       await expect(row.getByRole('listbox')).toBeVisible();
       await expect(row.getByRole('option').first()).toBeVisible();
     }
@@ -4247,8 +4253,11 @@ export const STATES: State[] = [
     name: 'bq-review-create-form',
     path: () => u('/account/bean-conqueror/review'),
     act: async (page) => {
-      await page.locator('.bag').filter({ hasText: 'Rwanda Gitega' }).getByRole('button', { name: 'Create', exact: true }).click();
+      const row = page.locator('.bag').filter({ hasText: 'Rwanda Gitega' });
+      await row.getByRole('combobox', { name: /^What to do with/ }).selectOption('open');
+      await row.getByRole('button', { name: /^Edit Rwanda Gitega.* before creating$/ }).click();
       const dlg = page.locator('.modal');
+      await expect(dlg.getByLabel('Create as')).toHaveValue('open');
       await expect(dlg.getByRole('heading', { name: /Create coffee from/ })).toBeVisible();
       await expect(dlg.getByLabel('Coffee', { exact: true })).toHaveValue(/Rwanda Gitega/);
     }

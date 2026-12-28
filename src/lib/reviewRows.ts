@@ -5,7 +5,8 @@ import type { BagRow } from './server/bagBatch';
 import type { Stage } from './server/bagCoffee';
 
 export type ReviewRow = MatchBag & { origin: string | null; stage: Stage; reviewed: boolean };
-export type RowChoice = { ticked: boolean; stage: Stage; coffeeId: number | null; roaster: string; gift: boolean };
+// `match`: the row's match when the choice was last reconciled, to see when new data changes it.
+export type RowChoice = { ticked: boolean; stage: Stage; coffeeId: number | null; roaster: string; gift: boolean; match: BagMatch };
 export type Choices = Map<string, RowChoice>;
 type Matches = ReturnType<typeof classifyBags>;
 
@@ -14,18 +15,24 @@ export function initialChoices(bags: ReviewRow[], matches: Matches): Choices {
     const m = matches.get(b.id)!;
     return [b.id, {
       ticked: !b.reviewed && !needsDecision(m, b.roaster), stage: b.stage, coffeeId: m.kind === 'link' ? m.coffeeId : null,
-      roaster: '', gift: false
+      roaster: '', gift: false, match: m
     }];
   }));
 }
 
 // After the page data reloads: the person's choices stay, bags new to the list get their initial one.
+// A row is unticked when its link is gone, or its match changed into one that needs a decision.
+// `old` may hold rows no longer listed, so one that comes back (Dismiss, then Undo) is as it was.
 // `linkable`: the coffees that can still take a bag.
 export function keepChoices(bags: ReviewRow[], matches: Matches, old: Choices, linkable: Set<number>): Choices {
   const next = initialChoices(bags, matches);
-  for (const id of next.keys()) {
-    const had = old.get(id);
-    if (had) next.set(id, had.coffeeId === null || linkable.has(had.coffeeId) ? had : { ...had, coffeeId: null, ticked: false });
+  for (const b of bags) {
+    const had = old.get(b.id);
+    if (!had) continue;
+    const { match } = next.get(b.id)!;
+    let c = had.coffeeId === null || linkable.has(had.coffeeId) ? had : { ...had, coffeeId: null, ticked: false };
+    if (JSON.stringify(had.match) !== JSON.stringify(match) && needsDecision(match, b.roaster)) c = { ...c, ticked: false };
+    next.set(b.id, { ...c, match });
   }
   return next;
 }
@@ -64,11 +71,14 @@ export function withRoasters<T extends ReviewRow>(bags: T[], typed: Map<string, 
 }
 
 // A row's choice once its roaster is typed: matched again, and ticked unless that needs a decision
-// or the suggested coffee is already another ticked row's.
+// or the suggested coffee is already another ticked row's. A coffee linked by hand stays.
 export function roasterChoice(bag: ReviewRow, text: string, match: BagMatch, choices: Choices): RowChoice {
+  const had = choices.get(bag.id)!;
+  const suggestedBefore = had.match.kind === 'link' ? had.match.coffeeId : null;
+  if (had.coffeeId !== null && had.coffeeId !== suggestedBefore) return { ...had, roaster: text, match };
   const coffeeId = match.kind === 'link' ? match.coffeeId : null;
   const taken = coffeeId !== null && [...choices].some(([id, c]) => id !== bag.id && c.ticked && c.coffeeId === coffeeId);
-  return { ...choices.get(bag.id)!, roaster: text, coffeeId, ticked: !needsDecision(match, bag.roaster) && !taken };
+  return { ...had, roaster: text, match, coffeeId, ticked: !needsDecision(match, bag.roaster) && !taken };
 }
 
 // Oldest first, as automatic mode creates them (the list is newest first).

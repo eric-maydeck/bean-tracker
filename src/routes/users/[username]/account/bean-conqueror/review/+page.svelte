@@ -35,10 +35,16 @@
   // Filled here for the server render, then again whenever the data reloads.
   const start = () => (choices = initialChoices(bags, matches));
   start();
+  // Every choice made here, rows now gone too: Undo brings a dismissed bag back as it was.
+  let seen = new Map<string, RowChoice>();
   $effect.pre(() => {
     data.bags;
     data.linkableCoffees;
-    untrack(() => (choices = keepChoices(bags, matches, choices, linkableIds)));
+    untrack(() => {
+      seen = new Map([...seen, ...choices]);
+      choices = seen; // first, so a returning row's typed roaster is matched
+      choices = keepChoices(bags, matches, seen, linkableIds);
+    });
   });
 
   const url = parseReview(page.url.searchParams);
@@ -69,7 +75,7 @@
     choices = new Map(choices).set(id, { ...choices.get(id)!, ...p });
   }
   function typeRoaster(id: string, text: string) {
-    patch(id, { roaster: text, coffeeId: null, ticked: false }); // bags and matches follow this
+    patch(id, { roaster: text }); // bags and matches follow this
     patch(id, roasterChoice(byId.get(id)!, text, matches.get(id)!, choices));
   }
   function setAll(on: boolean) {
@@ -78,12 +84,15 @@
     skipped = r.skipped;
   }
 
+  // The toasts' Undo can run after the person has left, so these posts name the page.
+  const actions = `${page.data.home}/account/bean-conqueror/review?/`;
+
   // A failure reloads too: the bag it names may be gone by now. The choices stay.
   let busy = $state(false);
   let submitError = $state<string | null>(null);
 
   async function undo(id: number) {
-    await postAction('?/undoBatch', { id }, async (out) => {
+    await postAction(`${actions}undoBatch`, { id }, async (out) => {
       await refreshTracked();
       const kept = keptText(out as { removed: number; unlinked: number; kept: number });
       if (kept) showToast(kept);
@@ -102,8 +111,8 @@
   async function dismiss(id: string) {
     const name = nameOf(id);
     try {
-      await postAction('?/dismissBeanConqueror', { id });
-      showToast(`Dismissed "${name}".`, { undo: () => postAction('?/undismissBeanConqueror', { id }) });
+      await postAction(`${actions}dismissBeanConqueror`, { id });
+      showToast(`Dismissed "${name}".`, { undo: () => postAction(`${actions}undismissBeanConqueror`, { id }) });
     } catch {
       showToast('Could not dismiss that.');
     }
@@ -112,6 +121,12 @@
   // The full form, for someone who wants to edit before creating.
   let createId = $state<string | null>(null);
   const createBag = $derived(createId === null ? undefined : byId.get(createId));
+  // `form` as it was when the modal opened: an error from another bag's try isn't this one's.
+  let staleForm = $state.raw<unknown>(null);
+  function openCreate(id: string) {
+    staleForm = form;
+    createId = id;
+  }
   function prefill(b: (typeof bags)[number]): Partial<CoffeeRow> {
     return {
       roaster: b.roaster ?? '',
@@ -208,7 +223,7 @@
               linkable={data.linkableCoffees}
               onpatch={patch}
               onroaster={typeRoaster}
-              oncreate={(id) => (createId = id)}
+              oncreate={openCreate}
               ondismiss={dismiss}
             />
           {/if}
@@ -272,8 +287,9 @@
         processingMethods={data.processingMethods}
         restHistory={data.restHistory}
         subscriptions={data.subscriptions}
-        formError={form && 'error' in form && form.error ? String(form.error) : null}
+        formError={form !== staleForm && form && 'error' in form && form.error ? String(form.error) : null}
         beanConquerorId={createBag.id}
+        stage={choices.get(createBag.id)?.stage}
         oncancel={() => (createId = null)}
         onsuccess={closeCreate}
       />
@@ -292,7 +308,7 @@
     .pair { flex: 1 1 100%; }
     .pair .button { flex: 1; }
   }
-  .group { container-type: inline-size; margin-top: var(--space-4); }
+  .group { container-type: inline-size; margin-top: var(--space-6); }
   .bags { list-style: none; margin: 0; padding: 0 var(--space-3); }
   /* Sticky like the site's Save all island, so the button stays on screen however long the list is. */
   .submit { position: sticky; z-index: 40; bottom: calc(var(--bar-h, env(safe-area-inset-bottom, 0px)) + var(--space-3)); margin-top: var(--space-5); text-align: center; pointer-events: none; }

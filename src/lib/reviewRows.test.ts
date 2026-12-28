@@ -32,7 +32,7 @@ describe('initialChoices', () => {
     expect(ticked(c)).toEqual(['a', 'b']);
     expect(c.get('b')!.coffeeId).toBe(1);
     expect(c.get('c')).toMatchObject({ coffeeId: 2, ticked: false });
-    expect(c.get('a')).toEqual({ ticked: true, stage: 'backlog', coffeeId: null, roaster: '', gift: false });
+    expect(c.get('a')).toEqual({ ticked: true, stage: 'backlog', coffeeId: null, roaster: '', gift: false, match: { kind: 'new' } });
   });
 });
 
@@ -94,6 +94,13 @@ describe('typed roasters', () => {
     expect(withRoasters(list, new Map([['d', 'moss']]), [])[1].roaster).toBe('Moss Coffee Co');
     expect(withRoasters(list, new Map([['d', '  ']]), [])[1].roaster).toBeNull();
   });
+  it('keeps a coffee linked by hand', () => {
+    const choices = initialChoices(waiting, classifyBags(waiting, site));
+    choices.set('d', { ...choices.get('d')!, ticked: true, coffeeId: 9 });
+    const typed = withRoasters(waiting, new Map([['d', 'Fennel']]), ['Fennel Roasters']);
+    const m = classifyBags(typed, site).get('d')!;
+    expect(roasterChoice(typed[0], 'Fennel', m, choices)).toMatchObject({ roaster: 'Fennel', coffeeId: 9, ticked: true });
+  });
   it('ticks the row unless the match needs a decision or another ticked row has that coffee', () => {
     const choices = initialChoices(waiting, classifyBags(waiting, site));
     const typed = withRoasters(waiting, new Map([['d', 'Fennel']]), ['Fennel Roasters']);
@@ -115,6 +122,26 @@ describe('keepChoices', () => {
     expect(kept.get('a')).toMatchObject({ ticked: false, stage: 'archive' });
     expect(kept.get('new')!.ticked).toBe(true);
   });
+  it('brings a row that left the list back with the choice it had', () => {
+    const old = start();
+    old.set('a', { ...old.get('a')!, ticked: false, stage: 'archive' });
+    // The page passes every choice it has seen, rows that are gone too.
+    const without = keepChoices(bags.slice(1), classifyBags(bags.slice(1), coffees), old, new Set([1, 2]));
+    const back = keepChoices(bags, matches, new Map([...old, ...without]), new Set([1, 2]));
+    expect(back.get('a')).toMatchObject({ ticked: false, stage: 'archive' });
+  });
+  it('unticks a row whose new match needs a decision', () => {
+    const old = start();
+    const have = [...coffees, coffee(3, { coffee_name: 'Coffee a', has_bag: true })];
+    const kept = keepChoices(bags, classifyBags(bags, have), old, new Set([1, 2]));
+    expect(kept.get('a')).toMatchObject({ ticked: false, match: { kind: 'have', coffeeId: 3 } });
+    expect(kept.get('b')!.ticked).toBe(true);
+  });
+  it('leaves a row ticked by hand when its match is the same', () => {
+    const old = start();
+    old.set('c', { ...old.get('c')!, ticked: true });
+    expect(keepChoices(bags, matches, old, new Set([1, 2])).get('c')!.ticked).toBe(true);
+  });
   it('drops a link to a coffee that is taken or gone', () => {
     const kept = keepChoices(bags, matches, start(), new Set([2]));
     expect(kept.get('b')).toMatchObject({ coffeeId: null, ticked: false });
@@ -122,7 +149,7 @@ describe('keepChoices', () => {
 });
 
 describe('toRows and labels', () => {
-  const choice = { ticked: true, stage: 'open' as const, coffeeId: null, roaster: '', gift: false };
+  const choice = { ticked: true, stage: 'open' as const, coffeeId: null, roaster: '', gift: false, match: { kind: 'new' as const } };
 
   it('sends ticked rows only, oldest first, with a stage or a coffee', () => {
     const c = new Map([
