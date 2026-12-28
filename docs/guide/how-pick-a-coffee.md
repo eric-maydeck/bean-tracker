@@ -21,7 +21,7 @@ Coffees and brewers each keep their own rules, profiles and out-for-today list.
 
 ## Which brewers are offered
 
-Pick for me offers the brewers on your [Gear page](gear.md): drippers, machines and other brewers. Gear shows up once a brew uses it. A brewer you have not used in a long time is still offered. Brewers you archived in BQ are left out unless the rules include them.
+Pick for me offers the brewers on your [Gear page](gear.md): drippers, machines and other brewers. Gear shows up once a brew uses it. A brewer you have not used in a long time is still offered. Brewers you archived in BQ are left out unless the rules include them. Brewers marked **No longer owned** on the Gear page are never offered.
 
 ## Read a brewer result
 
