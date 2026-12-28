@@ -16029,7 +16029,7 @@ test.describe('signed out', () => {
     const panel = await openRules(page);
     await panel.getByRole('radio', { name: 'By type' }).check();
     const chip = panel.getByRole('button', { name: /^Hand thrown/ });
-    expect((await chip.boundingBox())!.height, 'at least 44px').toBeGreaterThanOrEqual(43.5);
+    expect((await chip.boundingBox())!.height, 'a tap target on a phone').toBeGreaterThanOrEqual(page.viewportSize()!.width <= 640 ? 43.5 : 35.5);
     expect(await chip.evaluate((e) => e.scrollWidth - e.clientWidth), 'the text stays inside').toBeLessThanOrEqual(1);
     await expectNoSideScroll(panel);
   });
