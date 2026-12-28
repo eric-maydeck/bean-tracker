@@ -26,8 +26,8 @@ export const BURR_CATALOG: readonly CatalogBurr[] = [
 	{ brand: "Mazzer", name: "151A", aliases: ["T151A"], sizes: [83] },
 	{ brand: "Mazzer", name: "151B", aliases: ["T151B","k151B"], sizes: [83] },
 	{ brand: "Mazzer", name: "k151F", aliases: ["151F"], sizes: [83] },
-	{ brand: "Mazzer", name: "k151G", aliases: ["151G"], sizes: [83] },
-	{ brand: "Mazzer", name: "k151I", aliases: ["151I"], sizes: [83] },
+	{ brand: "Mazzer", name: "k151G", aliases: ["151G"], sizes: [] },
+	{ brand: "Mazzer", name: "k151I", aliases: ["151I"], sizes: [] },
 	{ brand: "Italmill", name: "Italmill Stainless Steel", aliases: [], sizes: [64,83] },
 	{ brand: "Gorilla Gear", name: "Black Flat", aliases: ["Gorilla Gear Black","Gorilla Black"], sizes: [64] },
 	{ brand: "Gorilla Gear", name: "RoBlack", aliases: [], sizes: [63] },
@@ -44,7 +44,7 @@ export const BURR_CATALOG: readonly CatalogBurr[] = [
 	{ brand: "Baliou", name: "Baliou Ghost", aliases: [], sizes: [98] },
 ];
 
-// Bare names that could be something else: like any name of 3 characters or fewer, they need the brand or a size.
+// Bare names that could be something else: like any name of 3 characters or fewer, they need the brand or one of their sizes.
 const ORDINARY = new Set(
 	["brew", "brewing", "cast", "multipurpose", "unimodal", "black flat"].map(toolKey),
 );
@@ -55,22 +55,24 @@ const SIZE = /(?<![a-z\d.])(3[89]|[4-9]\d|1[01]\d|120)(?!\d|\.\d)(\s*mm)?(?!\s*g
 const burrKey = (s: string) => toolKey(s.replace(/\b(burrs?|set)\b/gi, " "));
 
 const branded = new Set<string>();
-const bare = new Map<string, boolean>(); // key -> needs a brand or size
+// key -> null when the name stands alone, else the sizes that can vouch for it without the brand
+const bare = new Map<string, Set<number> | null>();
 for (const b of BURR_CATALOG) {
 	for (const n of [b.name, ...b.aliases]) {
 		const key = burrKey(n);
 		branded.add(burrKey(`${b.brand} ${n}`));
-		bare.set(key, key.length <= 3 || ORDINARY.has(key));
+		const weak = key.length <= 3 || ORDINARY.has(key);
+		bare.set(key, weak ? new Set([...(bare.get(key) ?? []), ...b.sizes]) : null);
 	}
 }
 
 export function isCatalogBurr(name: string): boolean {
 	if (isCatalogFilter(name)) return false;
-	const hasSize = SIZE.test(name);
+	const size = SIZE.exec(name)?.[1];
 	const key = burrKey(name.replace(SIZE, " "));
 	if (branded.has(key)) return true;
-	const needsMore = bare.get(key);
-	return needsMore === false || (needsMore === true && hasSize);
+	const sizes = bare.get(key);
+	return sizes === null || (size !== undefined && sizes?.has(Number(size)) === true);
 }
 
 export function hasBurrWord(name: string): boolean {

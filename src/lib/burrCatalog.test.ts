@@ -21,6 +21,14 @@ describe("burrCatalog", () => {
 		expect(isCatalogBurr(n)).toBe(false),
 	);
 
+	it.each(["58mm Brew", "54mm Cast", "58mm HU"])("%s is not: no entry of that name has the size", (n) =>
+		expect(isCatalogBurr(n)).toBe(false),
+	);
+
+	it.each(["98mm HU", "64 MP burrs", "SSP 58 Brew"])("%s is a burr: listed size, or the brand", (n) =>
+		expect(isCatalogBurr(n)).toBe(true),
+	);
+
 	it("no filter-catalog name or alias is a burr", () => {
 		const names = FILTER_CATALOG.flatMap((f) => [f.name, ...f.aliases].flatMap((n) => [n, `${f.brand} ${n}`]));
 		expect(names.filter(isCatalogBurr)).toEqual([]);
