@@ -92,6 +92,18 @@ describe('classifyBags', () => {
     expect(kinds({ roaster }, { roaster: '喫茶店' })).toEqual(['new', 'new']);
   });
 
+  it('letters of every script count, accents do not', () => {
+    for (const has_bag of [false, true]) {
+      const out = classifyBags([bag('a', { roaster: '珈琲店' })], [coffee(1, { roaster: '喫茶店', has_bag })]);
+      expect(out.get('a')).toEqual(isNew);
+    }
+    const same = { roaster: '珈琲店', coffee_name: 'エチオピア' };
+    expect(classifyBags([bag('a', { roaster: '珈琲店', name: 'エチオピア' })], [coffee(1, same)]).get('a')).toEqual(link(1));
+    expect(classifyBags([bag('a', { name: 'Corazón' })], [coffee(1, { coffee_name: 'Corazon' })]).get('a')).toEqual(link(1));
+    const emoji = classifyBags([bag('a', { name: '☕️' }), bag('b', { name: '🍒' })], []);
+    expect([emoji.get('a'), emoji.get('b')]).toEqual([isNew, isNew]);
+  });
+
   it('no roaster is new and needs a decision', () => {
     const out = classifyBags([bag('a', { roaster: null }), bag('b', { roaster: null })], [coffee(1)]);
     expect(out.get('a')).toEqual(isNew);

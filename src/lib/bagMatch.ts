@@ -14,8 +14,9 @@ function normalizeForMatch(value: string): string {
   return value
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '') // strip diacritics: "Corazón" -> "Corazon"
+    .normalize('NFC') // recompose what was not stripped (kana voicing marks, Hangul)
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim();
 }
 
@@ -127,9 +128,6 @@ export type BagMatch =
 
 const older = (a: MatchBag, b: MatchBag) => (a.bcCreatedAt ?? '').localeCompare(b.bcCreatedAt ?? '') || a.id.localeCompare(b.id);
 
-// A name with no a-z or 0-9 normalizes to nothing: compare it as written instead.
-const twinPart = (raw: string) => normalizeForMatch(raw) || raw.trim().toLowerCase();
-
 export function classifyBags(bags: MatchBag[], coffees: MatchCoffee[]): Map<string, BagMatch> {
   // ponytail: quadratic within one roaster (about 350 ms for 1,327 bags and coffees
   // all under one); index by name if that ever matters.
@@ -177,7 +175,8 @@ export function classifyBags(bags: MatchBag[], coffees: MatchCoffee[]): Map<stri
       continue;
     }
 
-    const twinKey = bag.roastDate && JSON.stringify([twinPart(bag.roaster), twinPart(bag.name), bag.roastDate]);
+    // Only emoji or punctuation normalizes to nothing, which says nothing about sameness.
+    const twinKey = roaster && name && bag.roastDate ? JSON.stringify([roaster, name, bag.roastDate]) : null;
     if (twinKey && newBags.has(twinKey)) {
       out.set(bag.id, { kind: 'have', coffeeId: null });
       continue;
