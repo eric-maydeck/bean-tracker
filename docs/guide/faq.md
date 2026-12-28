@@ -25,6 +25,10 @@ It is a number from -100 (still resting) to 100 (use it soon), worked out from t
 
 Only to change things. Anyone can browse the coffees, stats and guide; signing in unlocks adding, editing, importing from BQ and the alerts bell. See [Guide](index.md).
 
+## Whose pages am I on?
+
+When you are signed in and open someone else's pages, a bar across the top says "You're on Sam's pages". The menu keeps you on their pages; press **Back to mine** in the bar to go to the same section of your own, such as from their Stats to yours.
+
 ## Does the site track me?
 
 No. There are no analytics, ads or third-party cookies, only the cookies that keep you signed in. See [Privacy](privacy.md).

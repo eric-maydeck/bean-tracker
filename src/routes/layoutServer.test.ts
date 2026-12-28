@@ -44,6 +44,20 @@ describe('root layout load: signedIn', () => {
     expect(await run({ canEdit: false, account: acct, actingAdmin: { id: 1, username: 'boss', role: 'owner' } })).toMatchObject({ viewingAs: { name: 'Sam S', username: 'sam' } });
     expect(await run({ canEdit: false, account: acct, actingAdmin: null })).toMatchObject({ viewingAs: null });
   });
+  it('visiting names the page\'s account only for someone signed in as another one (#272)', async () => {
+    const { createAccount } = await import('#lib/server/accounts.ts');
+    const { getSharedDb } = await import('#lib/server/sharedDb.ts');
+    const { id } = createAccount(getSharedDb(), { username: 'vera', displayName: 'Vera V', role: 'user' });
+    const target = { id, username: 'vera', visible: new Set(['stats']) };
+    const me = { id: id + 1, username: 'sam', displayName: null, role: 'user' };
+    const visiting = async (l: object) => ((await run({ canEdit: false, target, account: me, actingAdmin: null, ...l })) as unknown as { visiting: unknown }).visiting;
+    expect(await visiting({})).toEqual({ name: 'Vera V' });
+    expect(await visiting({ sectionBlocked: true })).toEqual({ name: 'vera' }); // hidden: nothing beyond the url
+    expect(await visiting({ account: null })).toBeNull();
+    expect(await visiting({ account: { ...me, id } })).toBeNull();
+    expect(await visiting({ target: null })).toBeNull();
+    expect(await visiting({ actingAdmin: { id: 99, username: 'boss', role: 'owner' } })).toBeNull();
+  });
   it('signed out is not signedIn', async () => expect(await run({ canEdit: false, account: null })).toMatchObject({ signedIn: false }));
 });
 
