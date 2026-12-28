@@ -21,7 +21,6 @@
   import PourTimeline from '#lib/components/PourTimeline.svelte';
   import { labelTip } from '#lib/components/labelTip.ts';
   import TipBody from '#lib/components/TipBody.svelte';
-  const GONE_NOTE = ' · No longer owned, for reference only'; // a grinder's setting that is history, not something to dial in
   const home = $derived(page.data.home);
 
   let { data, form } = $props();
@@ -96,6 +95,11 @@
   const lowTip = { title: 'Water low', lines: ['Start this pour when the water is low, close to the bed.'] };
   const gearText = (b: BrewRow) => [b.dripper, b.filter].filter(Boolean).join(' · ');
 </script>
+
+<!-- One line per grinder. No longer owned: its setting is history, not something to dial in. -->
+{#snippet grinderLine(g: { grinder: string; grind: string; gone: boolean })}
+  <li><span>{g.grinder}:</span> <strong>{g.grind}</strong>{#if g.gone}<span class="badge badge-warm">No longer owned, for reference only</span>{/if}</li>
+{/snippet}
 
 <svelte:document onclick={(e) => { const t = e.target as Element; if (pop && !t.closest('.bn-trig, .bn-tip')) pop = null; if (menu && !t.closest('.pk2-menu-wrap')) menu = null; }} onkeydown={(e) => e.key === 'Escape' && ((pop = null), (menu = null), (confirmOpen = false))} />
 <svelte:head><title>Brew now - {c.coffeeName}</title></svelte:head>
@@ -296,13 +300,14 @@
           {/if}
           {#if r.reference?.length}
             <ul class="ref">
-              {#each r.reference as x (x.grinder)}<li>{x.grinder}: {x.grind}{#if x.gone}{GONE_NOTE}{/if}</li>{/each}
+              {#each r.reference as x (x.grinder)}{@render grinderLine(x)}{/each}
             </ul>
           {/if}
           {#if r.setting === 'grind' && data.suggestion.otherGrinders.length}
-            <p class="others"><strong>On your other grinders</strong>
-              {#each data.suggestion.otherGrinders as g (g.grinder)}<span>{g.grinder} {g.grind}{#if g.gone}{GONE_NOTE}{/if}</span>{/each}
-            </p>
+            <p class="others">On your other grinders</p>
+            <ul class="ref">
+              {#each data.suggestion.otherGrinders as g (g.grinder)}{@render grinderLine(g)}{/each}
+            </ul>
           {/if}
           {#if open}
             <div class="evidence">
@@ -463,6 +468,8 @@
     font: inherit; font-size: 0.9rem; white-space: nowrap; text-decoration: underline; cursor: pointer; }
   .why-plain { margin: 0; color: var(--color-text-muted); font-size: 0.9rem; padding: var(--space-1) 0; }
   .ref { color: var(--color-text-muted); font-size: 0.9rem; }
+  .ref li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); padding: var(--space-1) 0; }
+  .ref strong { color: var(--color-text); }
   .evidence { margin-top: var(--space-2); background: var(--color-bg); border-radius: var(--radius); padding: var(--space-2) var(--space-3); }
   .brews li.best { font-weight: 600; }
   .date { color: var(--color-text-muted); }
@@ -479,8 +486,7 @@
   @media (min-width: 700px) { .split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; } }
   .muted { color: var(--color-text-muted); }
   .rowconf { margin-left: auto; }
-  .others { margin: var(--space-1) 0 0; font-size: 0.9rem; color: var(--color-text-muted); display: flex; flex-wrap: wrap; gap: 0 var(--space-3); }
-  .others strong { color: var(--color-text); font-weight: 600; }
+  .others { margin: var(--space-2) 0 0; font-size: 0.9rem; font-weight: 600; }
   .basis { background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit; text-decoration: underline dotted; text-underline-offset: 2px; cursor: pointer; min-height: 44px; }
   .bn-tip { pointer-events: auto; display: flex; flex-direction: column; gap: var(--space-2); }
   .bn-tip :global(a.tip-link), .bn-tip button.tip-link { align-self: flex-start; color: var(--color-accent); }

@@ -1308,7 +1308,7 @@ test("brew now: a grinder no longer owned stays in the lists of other grinders' 
     disown('grinder', 'A4Z (Femobook)');
     for (const size of PHONE_AND_DESKTOP) {
       await page.setViewportSize(size);
-      for (const [query, list] of [['', '.others span'], ['?grinder=Comandante%20C40%20MK4', '.ref li']]) {
+      for (const [query, list] of [['', '.others + .ref li'], ['?grinder=Comandante%20C40%20MK4', '.rowhead + .ref li']]) {
         await gotoReady(page, u(`/coffees/${slugs.brew}/brew${query}`));
         await expect(page.locator(list, { hasText: 'A4Z' })).toContainText('No longer owned, for reference only');
         await expect(page.locator(list, { hasText: 'No longer owned' })).toHaveCount(1);
