@@ -4,7 +4,7 @@ import { gearOfRow, loadToolKinds, toolColumns } from '../brewGear';
 import { grindValue, restDays, normalizeRoastLevel } from '../insights/facts';
 import { bcLocalTime, addDays } from '../insights/time';
 import { localToday } from '../localToday';
-import { getGearDetails } from '../gearDetails';
+import { getGearDetails, loadDisowned, ownKey } from '../gearDetails';
 import { OWN_DATA_ONLY } from '#lib/gear.ts';
 import { recipeSlugs } from '#lib/recipeSlug.ts';
 import { listRecipes } from '../recipes';
@@ -16,7 +16,9 @@ export interface BrewRow {
   grinder: string | null; grind: string | null; grindNum: number | null; dripper: string | null; filter: string | null;
   tempC: number | null; dose: number | null; waterG: number | null; water: string | null;
   recipeId: number | null; recipeName: string | null; recipeSlug?: string | null; rating: number | null; best: boolean; notes: string | null;
-  decaf: boolean; grinderArchived: boolean; methodArchived: boolean; // archived in BQ: still evidence, never offered
+  // Archived in BQ, or that piece no longer owned: still evidence, never offered.
+  decaf: boolean; grinderArchived: boolean; dripperArchived: boolean; filterArchived: boolean;
+  grinderGone: boolean; // no longer owned: its settings are still listed, labelled as reference only
 }
 // Pool key: 'cone' / 'any' or the name itself (own-data gear, or a dripper with no shape on file).
 export interface GearClass {
@@ -42,7 +44,7 @@ interface Raw {
 
 const pos = (n: number | null) => (n && n > 0 ? n : null);
 
-// Every brew on a linked coffee, once. Archived gear stays: its brews are evidence (R1 only hides it from lists).
+// Every brew on a linked coffee, once. Archived and no-longer-owned gear stays: its brews are evidence (R1 only hides it from lists).
 export function loadBrewRows(db: DatabaseSync): BrewRow[] {
   const rows = db.prepare(
     `SELECT b.id, b.bc_created_at AS at, c.id AS coffee_id, c.slug, c.roaster, c.coffee_name, c.origin, c.processing, c.roast_level,
@@ -62,17 +64,21 @@ export function loadBrewRows(db: DatabaseSync): BrewRow[] {
   ).all() as unknown as Raw[];
   const slugs = recipeSlugs(listRecipes(db));
   const kinds = loadToolKinds(db);
+  const disowned = loadDisowned(db);
+  const gone = (kind: string, name: string | null) => !!name && disowned.has(ownKey(kind, name));
   return rows.map((r) => {
+    const gear = gearOfRow(r, kinds);
     const localTime = bcLocalTime(r.at);
     const grind = r.grind?.trim() || null;
     return {
       id: r.id, coffeeId: r.coffee_id, slug: r.slug ?? '', roaster: r.roaster, coffeeName: r.coffee_name, origin: r.origin,
       processGroup: processGroup(r.processing), roastLevel: normalizeRoastLevel(r.roast_level), localTime,
       restDays: restDays(r.roast_date, r.fs, r.fe, localTime.slice(0, 10)),
-      grinder: r.grinder, grind, grindNum: grindValue(grind), ...gearOfRow(r, kinds),
+      grinder: r.grinder, grind, grindNum: grindValue(grind), ...gear,
       tempC: pos(r.temp), dose: pos(r.dose), waterG: pos(r.water_g), water: r.water,
       recipeId: r.recipe_id, recipeName: r.recipe_name, recipeSlug: r.recipe_id === null ? null : slugs.get(r.recipe_id) ?? null, rating: pos(r.rating), best: r.best === 1, notes: r.notes?.trim() || null,
-      decaf: r.decaf === 1, grinderArchived: r.grinder_archived === 1, methodArchived: r.method_archived === 1
+      decaf: r.decaf === 1, grinderArchived: r.grinder_archived === 1 || gone('grinder', r.grinder), grinderGone: gone('grinder', r.grinder),
+      dripperArchived: r.method_archived === 1 || gone('dripper', gear.dripper), filterArchived: r.method_archived === 1 || gone('filter', gear.filter)
     };
   });
 }
@@ -100,7 +106,7 @@ export function loadGearClass(db: DatabaseSync): GearClass {
   };
 }
 
-// Gear for the pickers, archived (R1) left out. Rows arrive oldest first. Grinders: used in the last 365 days, newest first.
+// Gear for the pickers, archived (R1) and no longer owned left out. Rows arrive oldest first. Grinders: used in the last 365 days, newest first.
 // Drippers: the last 365 days by use, the rest of the non-archived ones as `otherDrippers`.
 // Filters for a `dripper` (round 7): chips = the ones used with it in the last 365 days, ignoring one-offs (>= 2 brews, or
 // any in the last 90 days); `otherFilters` = the other non-archived filters whose gear-detail shape fits the
@@ -113,13 +119,13 @@ export function gearOptions(rows: BrewRow[], today = localToday(), dripper?: str
     [...new Set(src.filter((r) => !skip(r)).flatMap((r) => pick(r) ?? []))];
   const byUse = (src: BrewRow[], pick: (r: BrewRow) => string | null) => {
     const n = new Map<string, number>();
-    for (const r of src) if (!r.methodArchived && pick(r)) n.set(pick(r)!, (n.get(pick(r)!) ?? 0) + 1);
+    for (const r of src) if (!r.dripperArchived && pick(r)) n.set(pick(r)!, (n.get(pick(r)!) ?? 0) + 1);
     return [...n].sort((a, b) => b[1] - a[1]).map(([k]) => k); // stable: newest first among ties
   };
   const drippers = byUse(recent, (r) => r.dripper);
   // Filters of `src` (newest first) that are not one-offs.
-  const real = (src: BrewRow[]) => list(src, (r) => r.filter, (r) => r.methodArchived).filter((f) => {
-    const fs = src.filter((r) => r.filter === f && !r.methodArchived);
+  const real = (src: BrewRow[]) => list(src, (r) => r.filter, (r) => r.filterArchived).filter((f) => {
+    const fs = src.filter((r) => r.filter === f && !r.filterArchived);
     return fs.length >= 2 || fs.some((r) => r.localTime.slice(0, 10) >= recentDay);
   });
   let filters: string[], otherFilters: string[];
@@ -127,18 +133,18 @@ export function gearOptions(rows: BrewRow[], today = localToday(), dripper?: str
     filters = real(recent.filter((r) => r.dripper === dripper));
     const kin = gc ? all.filter((r) => r.dripper && r.dripper !== dripper && gc.dripper(r.dripper) === gc.dripper(dripper)) : [];
     // the class's own filters: used with at least 2 different drippers of the class (one dripper's odd filter doesn't count)
-    const siblings = (f: string) => real(kin).includes(f) && new Set(kin.filter((r) => r.filter === f && !r.methodArchived).map((r) => r.dripper)).size >= 2;
+    const siblings = (f: string) => real(kin).includes(f) && new Set(kin.filter((r) => r.filter === f && !r.filterArchived).map((r) => r.dripper)).size >= 2;
     // Every filter that could fit this dripper by the gear details; without a shape on file, the class's own filters.
     // A dripper that only takes its device's own paper (all chips device filters) gets no Other.
     const deviceOnly = filters.length > 0 && filters.every((f) => gc?.deviceFilter?.(f));
-    otherFilters = deviceOnly ? [] : list(all, (r) => r.filter, (r) => r.methodArchived).filter((f) => !filters.includes(f) && (gc?.filterFits?.(dripper, f) ?? siblings(f)));
+    otherFilters = deviceOnly ? [] : list(all, (r) => r.filter, (r) => r.filterArchived).filter((f) => !filters.includes(f) && (gc?.filterFits?.(dripper, f) ?? siblings(f)));
   } else {
-    filters = list(recent, (r) => r.filter, (r) => r.methodArchived);
-    otherFilters = list(all, (r) => r.filter, (r) => r.methodArchived).filter((f) => !filters.includes(f));
+    filters = list(recent, (r) => r.filter, (r) => r.filterArchived);
+    otherFilters = list(all, (r) => r.filter, (r) => r.filterArchived).filter((f) => !filters.includes(f));
   }
   return {
     grinders: list(recent, (r) => r.grinder, (r) => r.grinderArchived),
-    drippers, otherDrippers: list(all, (r) => r.dripper, (r) => r.methodArchived).filter((d) => !drippers.includes(d)),
+    drippers, otherDrippers: list(all, (r) => r.dripper, (r) => r.dripperArchived).filter((d) => !drippers.includes(d)),
     filters, otherFilters
   };
 }
@@ -151,9 +157,9 @@ export function gearDefaults(rows: BrewRow[], dripper?: string | null): { grinde
     for (const r of rows.filter((r) => !skip(r) && only(r) && pick(r)).slice(-30).reverse()) c.set(pick(r)!, (c.get(pick(r)!) ?? 0) + 1);
     return [...c].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null; // stable sort: first-seen (most recent) wins ties
   };
-  const d = top((r) => r.dripper, (r) => r.methodArchived);
-  const filter = (dripper ?? d) ? top((r) => r.filter, (r) => r.methodArchived, (r) => r.dripper === (dripper ?? d)) : null;
-  return { grinder: top((r) => r.grinder, (r) => r.grinderArchived), dripper: d, filter: filter ?? top((r) => r.filter, (r) => r.methodArchived) };
+  const d = top((r) => r.dripper, (r) => r.dripperArchived);
+  const filter = (dripper ?? d) ? top((r) => r.filter, (r) => r.filterArchived, (r) => r.dripper === (dripper ?? d)) : null;
+  return { grinder: top((r) => r.grinder, (r) => r.grinderArchived), dripper: d, filter: filter ?? top((r) => r.filter, (r) => r.filterArchived) };
 }
 
 // E8: this coffee's own most used gear first (`mine` = its brews), the global defaults where it has none. The default
@@ -161,7 +167,7 @@ export function gearDefaults(rows: BrewRow[], dripper?: string | null): { grinde
 // filter pick drop the dripper. Only the default filter follows the dripper.
 export function coffeeGearDefaults(rows: BrewRow[], mine: BrewRow[], dripper?: string | null) {
   const own = gearDefaults(mine, dripper), all = gearDefaults(rows, dripper), d = dripper ?? own.dripper ?? all.dripper;
-  const ownFilter = mine.some((r) => r.dripper === d && !r.methodArchived && r.filter);
+  const ownFilter = mine.some((r) => r.dripper === d && !r.filterArchived && r.filter);
   return { grinder: own.grinder ?? all.grinder, dripper: own.dripper ?? all.dripper, filter: ownFilter ? own.filter : gearDefaults(rows, d).filter };
 }
 

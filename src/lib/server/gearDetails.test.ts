@@ -3,7 +3,8 @@ import { createDb, getDb, withAccount } from '#lib/server/db.ts';
 import { createAccount } from './accounts';
 import { getSharedDb } from './sharedDb';
 import { parseGearValues } from '#lib/gear.ts';
-import { getGearDetails, saveGearDetails, setToolKind } from './gearDetails';
+import { importBeanConquerorData } from './beanconqueror';
+import { getGearDetails, loadDisowned, ownKey, saveGearDetails, setOwned, setToolKind } from './gearDetails';
 
 const d = { kind: 'dripper' as const, name: 'V60', values: { brand: 'Hario', coneAngle: 60 }, imageUrl: 'https://x/v60.png' };
 
@@ -75,5 +76,46 @@ describe('gear details', () => {
     const stored = getGearDetails(db)[0];
     const r = parseGearValues('tamper', stored.values);
     expect('values' in r && r.values).toEqual({});
+  });
+});
+
+describe('gear ownership', () => {
+  const rows = (db: ReturnType<typeof createDb>) => [...loadDisowned(db)];
+  it('is owned by default; set and unset', () => {
+    const db = createDb(':memory:');
+    expect(rows(db)).toEqual([]);
+    setOwned(db, 'dripper', 'V60', false);
+    setOwned(db, 'dripper', 'V60', false);
+    expect(rows(db)).toEqual(['dripper\0V60']);
+    setOwned(db, 'dripper', 'V60', true);
+    expect(rows(db)).toEqual([]);
+  });
+  it('survives a BQ re-import', () => {
+    const db = createDb(':memory:');
+    const run = () => importBeanConquerorData(db, { beans: [], beanOrigins: [], brews: [],
+      methods: [], grinders: [{ id: 'g1', name: 'ZP6', notes: null, bcArchived: false, bcCreatedAt: null, hasAdjustableSpeed: false }] });
+    run();
+    setOwned(db, 'grinder', 'ZP6', false);
+    run();
+    expect(rows(db)).toEqual(['grinder\0ZP6']);
+  });
+  it('is one mark for every tool kind, so a kind worked out differently later keeps it; other kinds stay apart', () => {
+    const db = createDb(':memory:');
+    setOwned(db, 'filter', 'Switch base', false); // no gear card at all
+    expect(loadDisowned(db).has(ownKey('accessory', 'Switch base'))).toBe(true);
+    expect(loadDisowned(db).has(ownKey('dripper', 'Switch base'))).toBe(false);
+    setToolKind(db, 'Switch base', 'accessory');
+    expect(rows(db)).toEqual(['tool\0Switch base']);
+    setOwned(db, 'accessory', 'Switch base', true);
+    expect(rows(db)).toEqual([]);
+  });
+  it('stays in the account db when the gear card lives in another db', () => {
+    const db = createDb(':memory:'), gearDb = createDb(':memory:');
+    saveGearDetails(gearDb, { kind: 'filter', name: 'Switch base', values: { brand: 'Hario' }, imageUrl: null });
+    setOwned(db, 'filter', 'Switch base', false);
+    setToolKind(db, 'Switch base', 'accessory', new Date(), gearDb);
+    expect(rows(db)).toEqual(['tool\0Switch base']);
+    expect(rows(gearDb)).toEqual([]);
+    expect(getGearDetails(gearDb).map((d) => d.kind)).toEqual(['accessory']);
   });
 });

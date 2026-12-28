@@ -6,10 +6,11 @@
 
   // The result card's shell: thumbnail (or a name tile), name row with its badges, the body and the button row.
   // `wide` (the inline card, and the result pop-up where the layout is wide): the head and every detail are rows of one grid.
-  let { name, image, fill, tile = false, wide, result, out, brewed, four, pair = false, two = false, line, note, sub, stats, plain, buttons }: {
+  let { name, image, fill, tile = false, wide, result, out, brewed, four, pair = false, two = false, line, note, warn, sub, stats, plain, buttons }: {
     name: string; image: string | null; fill: string | null; tile?: boolean; wide: boolean; result: PickResult; out: boolean; brewed: boolean;
     four: boolean; pair?: boolean; two?: boolean; // the button grid: 2x2 (a row of 4 where wide), or 2 columns; else 3
     line?: string; note?: string; // the pair it was picked into, and what Brew now will leave out
+    warn?: string; // why it can only be looked at
     sub: Snippet; stats: Snippet; plain: Snippet; buttons: Snippet;
   } = $props();
 </script>
@@ -50,6 +51,7 @@
         {#if note}<p class="text-muted">{note}</p>{/if}
       </div>
     {/if}
+    {#if warn}<p class="viewas-note warn">{warn}</p>{/if}
     <div class="buttons" class:four class:pair class:two>{@render buttons()}</div>
   </div>
 </article>
@@ -80,6 +82,9 @@
   .buttons { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); margin-top: auto; }
   .buttons.four, .buttons.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .buttons :global(.back) { grid-column: span 2; }
+  .warn { margin: 0 0 var(--space-2); font-size: 0.85rem; line-height: 1.3; }
+  /* the warning takes its room from the photo (contained), so the phone pop-up never has to scroll to its buttons */
+  .pick-card:not(.wide):has(.warn) .card-thumb { aspect-ratio: auto; height: 12rem; object-fit: contain; }
   .paired { margin: 0 0 var(--space-2); font-size: 0.85rem; line-height: 1.3; min-width: 0; }
   .paired p { margin: 0; overflow-wrap: anywhere; }
   .paired .paired-line { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

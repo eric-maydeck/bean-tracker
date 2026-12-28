@@ -47,6 +47,7 @@
   <span class="badge badge-neutral">{SECTION[brewer.section]}</span>
   {#if brewer.typeLabel !== SECTION[brewer.section]}<span class="badge badge-neutral">{brewer.typeLabel}</span>{/if}
   {#if brewer.archived}<span class="badge badge-fresh">Archived</span>{/if}
+  {#if brewer.gone}<span class="badge badge-urgent">No longer owned</span>{/if}
   {/if}
 {/snippet}
 
@@ -70,7 +71,7 @@
 {/snippet}
 
 {#snippet buttons()}
-  {#if onback}<button type="button" class="button button-secondary" class:back={!onclose} disabled={busy} onclick={onback}>Back to my board</button>{/if}
+  {#if onback}<button type="button" class="button button-secondary" class:back={brewer.gone ? !!onclose : !onclose} disabled={busy} onclick={onback}>Back to my board</button>{/if}
   {#if brewable}<button type="button" class="button" disabled={busy || out} onclick={onbrew}>Brew</button>
   {:else if onpick}<button type="button" class="button button-secondary" data-pick disabled={busy || out} onclick={onpick}>Pick a coffee</button>{/if}
   {#if !custom && toGear}<a class="button" class:button-secondary={brewable} href={`${home}${KINDS.brewer.href(brewer)}`}>Open brewer</a>{/if}
@@ -78,4 +79,4 @@
   {#if onclose}<button type="button" class="button button-secondary" data-close disabled={busy} onclick={onclose}>Close</button>{/if}
 {/snippet}
 
-<ResultFrame name={brewer.name} image={brewer.image} fill={brewer.fill} tile={!!custom} {wide} {result} {out} {brewed} four={count === 4} two={count <= 2} {line} note={brewable ? note : undefined} {sub} stats={grid} {plain} {buttons} />
+<ResultFrame name={brewer.name} image={brewer.image} fill={brewer.fill} tile={!!custom} {wide} {result} {out} {brewed} four={count === 4} two={count <= 2 || !!brewer.gone} {line} note={brewable ? note : undefined} warn={brewer.gone ? "No longer owned, so it can't be picked or brewed with." : undefined} {sub} stats={grid} {plain} {buttons} />
