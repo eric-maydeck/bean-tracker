@@ -28,7 +28,7 @@ export function bean(id: string, over: Partial<BeanInput> = {}): BeanInput {
     id, name: 'Kiambu', roaster: 'Sey', roastDate: '2026-09-01', roastType: null, degreeOfRoast: null,
     customDegreeOfRoast: null, blend: null, weightG: 250, cost: 20, aromatics: null, cuppingPoints: null,
     decaffeinated: false, url: null, eanArticleNumber: null, notes: null, rating: null,
-    bcCreatedAt: `2026-09-0${id.slice(-1)}T00:00:00.000Z`, bcArchived: false, frozenGroupId: null, ...over
+    bcCreatedAt: `2026-09-0${id.slice(-1)}T00:00:00.000Z`, bcArchived: false, frozenGroupId: null, frozenDate: null, unfrozenDate: null, ...over
   };
 }
 
@@ -530,7 +530,7 @@ describe('frozen portions of one bag', () => {
   it('importing the same export twice changes nothing the second time', () => {
     const db = createDb(':memory:');
     addCoffee(db);
-    run(db, [bean('b9', { name: 'Kiambu', roastDate: '2026-09-01', frozenGroupId: null })]);
+    run(db, [bean('b9', { name: 'Kiambu', roastDate: '2026-09-01', frozenGroupId: null, frozenDate: null, unfrozenDate: null })]);
     run(db, bag(), ['p1']);
     const before = rows(db);
     const changes = run(db, bag(), ['p1']);

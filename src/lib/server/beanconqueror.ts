@@ -26,6 +26,8 @@ export interface ParsedBean {
   bcCreatedAt: string | null;
   bcArchived: boolean;
   frozenGroupId: string | null; // BQ: the portions of one frozen bag share it
+  frozenDate: string | null;
+  unfrozenDate: string | null;
 }
 
 export interface ParsedBeanOrigin {
@@ -160,6 +162,15 @@ export interface ImportChanges {
   untracked: { total: number; added: number };
 }
 
+// The ids of the rows an import inserted, for Undo (importBatches.ts).
+export interface ImportAdded {
+  beans: string[];
+  brews: number[];
+  methods: string[];
+  grinders: string[];
+  waters: string[];
+}
+
 // id -> JSON of every column except imported_at (which changes on every import).
 function snapshot(db: DatabaseSync, table: string, key: string): Map<string, string> {
   const m = new Map<string, string>();
@@ -179,15 +190,25 @@ function diff(before: Map<string, string>, after: Map<string, string>) {
   return { new: n, updated };
 }
 
-export function importBeanConquerorData(db: DatabaseSync, parsed: ParsedBeanConquerorData): ImportChanges {
+const newIds = (before: Map<string, string>, after: Map<string, string>) => [...after.keys()].filter((id) => !before.has(id));
+
+export function importBeanConquerorData(
+  db: DatabaseSync,
+  parsed: ParsedBeanConquerorData,
+  // beforeCommit runs inside the transaction, after linking; a throw rolls the whole import back.
+  opts: { beforeCommit?: (added: ImportAdded, changes: ImportChanges) => void } = {}
+): ImportChanges {
   const now = new Date().toISOString();
   db.exec('BEGIN');
   try {
-    const before = {
+    const snapshots = () => ({
       beans: snapshot(db, 'beanconqueror_beans', 'id'),
       waters: snapshot(db, 'beanconqueror_waters', 'id'),
-      brews: snapshot(db, 'beanconqueror_brews', 'id')
-    };
+      brews: snapshot(db, 'beanconqueror_brews', 'id'),
+      methods: snapshot(db, 'beanconqueror_methods', 'id'),
+      grinders: snapshot(db, 'beanconqueror_grinders', 'id')
+    });
+    const before = snapshots();
     // Auto-link only considers beans that are new in this import.
     const existingBeanIds = new Set(
       (db.prepare(`SELECT id FROM beanconqueror_beans`).all() as { id: string }[]).map((r) => r.id)
@@ -197,8 +218,9 @@ export function importBeanConquerorData(db: DatabaseSync, parsed: ParsedBeanConq
         `INSERT INTO beanconqueror_beans (
            id, name, roaster, roast_date, roast_type, degree_of_roast, custom_degree_of_roast,
            blend, weight_g, cost, aromatics, cupping_points, decaffeinated, url,
-           ean_article_number, notes, rating, bc_created_at, bc_archived, imported_at, frozen_group_id
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ean_article_number, notes, rating, bc_created_at, bc_archived, imported_at, frozen_group_id,
+           frozen_date, unfrozen_date
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            name = excluded.name, roaster = excluded.roaster, roast_date = excluded.roast_date,
            roast_type = excluded.roast_type, degree_of_roast = excluded.degree_of_roast,
@@ -207,11 +229,13 @@ export function importBeanConquerorData(db: DatabaseSync, parsed: ParsedBeanConq
            cupping_points = excluded.cupping_points, decaffeinated = excluded.decaffeinated,
            url = excluded.url, ean_article_number = excluded.ean_article_number,
            notes = excluded.notes, rating = excluded.rating, bc_created_at = excluded.bc_created_at,
-           bc_archived = excluded.bc_archived, imported_at = excluded.imported_at, frozen_group_id = excluded.frozen_group_id`
+           bc_archived = excluded.bc_archived, imported_at = excluded.imported_at, frozen_group_id = excluded.frozen_group_id,
+           frozen_date = excluded.frozen_date, unfrozen_date = excluded.unfrozen_date`
       ).run(
         b.id, b.name, b.roaster, b.roastDate, b.roastType, b.degreeOfRoast, b.customDegreeOfRoast,
         b.blend, b.weightG, b.cost, b.aromatics, b.cuppingPoints, b.decaffeinated ? 1 : 0, b.url,
-        b.eanArticleNumber, b.notes, b.rating || null, b.bcCreatedAt, b.bcArchived ? 1 : 0, now, b.frozenGroupId
+        b.eanArticleNumber, b.notes, b.rating || null, b.bcCreatedAt, b.bcArchived ? 1 : 0, now, b.frozenGroupId,
+        b.frozenDate, b.unfrozenDate
       );
     }
 
@@ -307,10 +331,18 @@ export function importBeanConquerorData(db: DatabaseSync, parsed: ParsedBeanConq
     }
 
     // Counted before linking, so coffee_id writes from auto-link aren't "updates".
+    const after = snapshots();
     const changes = {
-      beans: diff(before.beans, snapshot(db, 'beanconqueror_beans', 'id')),
-      brews: diff(before.brews, snapshot(db, 'beanconqueror_brews', 'id')),
-      waters: diff(before.waters, snapshot(db, 'beanconqueror_waters', 'id'))
+      beans: diff(before.beans, after.beans),
+      brews: diff(before.brews, after.brews),
+      waters: diff(before.waters, after.waters)
+    };
+    const added: ImportAdded = {
+      beans: newIds(before.beans, after.beans),
+      brews: newIds(before.brews, after.brews).map(Number),
+      methods: newIds(before.methods, after.methods),
+      grinders: newIds(before.grinders, after.grinders),
+      waters: newIds(before.waters, after.waters)
     };
 
     // The bean upsert above never writes coffee_id, so existing links survive.
@@ -332,12 +364,14 @@ export function importBeanConquerorData(db: DatabaseSync, parsed: ParsedBeanConq
     for (const r of db.prepare(`SELECT b.id, ${bagKey('b')} AS bag FROM beanconqueror_beans b ${UNMATCHED_BEAN_WHERE}`).all() as { id: string; bag: string }[]) {
       untracked.set(r.bag, (untracked.get(r.bag) ?? true) && fresh.has(r.id));
     }
-    db.exec('COMMIT');
-    return {
+    const result: ImportChanges = {
       ...changes,
       autoLinked,
       untracked: { total: untracked.size, added: [...untracked.values()].filter(Boolean).length }
     };
+    opts.beforeCommit?.(added, result);
+    db.exec('COMMIT');
+    return result;
   } catch (err) {
     db.exec('ROLLBACK');
     throw err;
@@ -553,6 +587,8 @@ export function getUnmatchedBeanConquerorBeans(db: DatabaseSync, limit: number):
     rating: number | null;
     bc_created_at: string | null;
     frozen_group_id: string | null;
+    frozen_date: string | null;
+    unfrozen_date: string | null;
     members: number;
     portions: number;
     bag_weight_g: number | null;
@@ -594,6 +630,8 @@ export function getUnmatchedBeanConquerorBeans(db: DatabaseSync, limit: number):
       bcCreatedAt: r.bc_created_at,
       bcArchived: r.bag_archived === 1,
       frozenGroupId: r.frozen_group_id,
+      frozenDate: r.frozen_date,
+      unfrozenDate: r.unfrozen_date,
       portions: r.portions,
       origin: origin?.country ?? null,
       processing: origin?.processing ?? null,

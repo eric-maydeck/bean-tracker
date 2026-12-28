@@ -5,11 +5,16 @@ import {
   countUnmatchedBeanConquerorBeans,
   dismissBeanConquerorBean,
   undismissBeanConquerorBean,
-  fillBlankCoffeeFields
+  fillBlankCoffeeFields,
+  type ImportAdded,
+  type ParsedBeanConquerorData
 } from './beanconqueror';
 import { createCoffee, getBacklogCoffees } from './coffees';
 import { coffeeBeanUuid } from './bqBeanUuid';
 import { createDb } from './db';
+import { parseBeanConquerorJson } from './beanConquerorJson';
+import { fixtureFiles } from './fixtures/beanconqueror/fixture';
+import { recordImport } from './importBatches';
 
 const BASE_BREW = { bcCreatedAt: '2026-06-01T12:00:00.000Z', beanId: null, preparationId: null, millId: null, grindSetting: null, groundCoffeeG: 20, brewTemperature: null, beanType: null, grindSpeedRpm: null, grindTime: null, profile: null, preparationTools: null, toolUuids: [], temperatureTime: null, brewTime: null, bloomTime: null, firstDripTime: null, waterAmountG: null, coffeeType: null, coffeeConcentration: null, rating: 7, notes: null, beverageQuantity: null, tdsPercent: null, extractionYieldPercent: null, brewRatio: null, beanAgeDays: null, bcArchived: false, water: null };
 describe('fillBlankCoffeeFields over several portions', () => {
@@ -44,7 +49,7 @@ describe('importBeanConquerorData', () => {
   it('inserts new rows across all 5 tables in one call', () => {
     const db = createDb(':memory:');
     importBeanConquerorData(db, {
-      beans: [{ id: 'b1', name: 'Bean', roaster: 'R', roastDate: '2026-06-01', roastType: 'Filter', degreeOfRoast: 2, customDegreeOfRoast: null, blend: 'Single Origin', weightG: 200, cost: 18, aromatics: null, cuppingPoints: null, decaffeinated: false, url: null, eanArticleNumber: null, notes: null, rating: 7, bcCreatedAt: '2026-06-01T00:00:00.000Z', bcArchived: false, frozenGroupId: null }],
+      beans: [{ id: 'b1', name: 'Bean', roaster: 'R', roastDate: '2026-06-01', roastType: 'Filter', degreeOfRoast: 2, customDegreeOfRoast: null, blend: 'Single Origin', weightG: 200, cost: 18, aromatics: null, cuppingPoints: null, decaffeinated: false, url: null, eanArticleNumber: null, notes: null, rating: 7, bcCreatedAt: '2026-06-01T00:00:00.000Z', bcArchived: false, frozenGroupId: null, frozenDate: null, unfrozenDate: null }],
       beanOrigins: [{ beanId: 'b1', componentNumber: 1, country: 'Ethiopia', region: null, farm: null, farmer: null, elevation: null, variety: null, processing: 'Washed', certification: null, harvested: null, percentage: null }],
       methods: [{ id: 'm1', preparationMethod: 'V60', name: 'V60', preparationStyle: null, preparationTools: null, tools: [], notes: null, bcArchived: false, bcCreatedAt: null }],
       grinders: [{ id: 'g1', name: 'Grinder', notes: null, bcArchived: false, bcCreatedAt: null, hasAdjustableSpeed: false }],
@@ -61,7 +66,7 @@ describe('importBeanConquerorData', () => {
 
   it('updates a changed bean on re-import (same id) rather than duplicating it, without touching dismissed_at', () => {
     const db = createDb(':memory:');
-    const bean = { id: 'b1', name: 'Bean v1', roaster: 'R', roastDate: '2026-06-01', roastType: null, degreeOfRoast: null, customDegreeOfRoast: null, blend: null, weightG: 200, cost: 18, aromatics: null, cuppingPoints: null, decaffeinated: false, url: null, eanArticleNumber: null, notes: null, rating: null, bcCreatedAt: null, bcArchived: false, frozenGroupId: null };
+    const bean = { id: 'b1', name: 'Bean v1', roaster: 'R', roastDate: '2026-06-01', roastType: null, degreeOfRoast: null, customDegreeOfRoast: null, blend: null, weightG: 200, cost: 18, aromatics: null, cuppingPoints: null, decaffeinated: false, url: null, eanArticleNumber: null, notes: null, rating: null, bcCreatedAt: null, bcArchived: false, frozenGroupId: null, frozenDate: null, unfrozenDate: null };
     importBeanConquerorData(db, { beans: [bean], beanOrigins: [], methods: [], grinders: [], brews: [] });
     db.prepare(`UPDATE beanconqueror_beans SET dismissed_at = ? WHERE id = ?`).run('2026-06-05T00:00:00.000Z', 'b1');
     importBeanConquerorData(db, { beans: [{ ...bean, name: 'Bean v2', rating: 9 }], beanOrigins: [], methods: [], grinders: [], brews: [] });
@@ -72,7 +77,7 @@ describe('importBeanConquerorData', () => {
 
   it('never deletes a row that a later import omits', () => {
     const db = createDb(':memory:');
-    const bean = { id: 'b1', name: 'Bean', roaster: null, roastDate: null, roastType: null, degreeOfRoast: null, customDegreeOfRoast: null, blend: null, weightG: null, cost: null, aromatics: null, cuppingPoints: null, decaffeinated: false, url: null, eanArticleNumber: null, notes: null, rating: null, bcCreatedAt: null, bcArchived: false, frozenGroupId: null };
+    const bean = { id: 'b1', name: 'Bean', roaster: null, roastDate: null, roastType: null, degreeOfRoast: null, customDegreeOfRoast: null, blend: null, weightG: null, cost: null, aromatics: null, cuppingPoints: null, decaffeinated: false, url: null, eanArticleNumber: null, notes: null, rating: null, bcCreatedAt: null, bcArchived: false, frozenGroupId: null, frozenDate: null, unfrozenDate: null };
     importBeanConquerorData(db, { beans: [bean], beanOrigins: [], methods: [], grinders: [], brews: [] });
     importBeanConquerorData(db, { beans: [], beanOrigins: [], methods: [], grinders: [], brews: [] });
     expect((db.prepare('SELECT COUNT(*) c FROM beanconqueror_beans').get() as { c: number }).c).toBe(1);
@@ -90,7 +95,7 @@ describe('importBeanConquerorData', () => {
 
   it('stores a 0 rating as unrated (Bean Conqueror\'s default, shown as no rating there)', () => {
     const db = createDb(':memory:');
-    const bean = { id: 'b1', name: 'Bean', roaster: null, roastDate: null, roastType: null, degreeOfRoast: null, customDegreeOfRoast: null, blend: null, weightG: null, cost: null, aromatics: null, cuppingPoints: null, decaffeinated: false, url: null, eanArticleNumber: null, notes: null, rating: 0, bcCreatedAt: null, bcArchived: false, frozenGroupId: null };
+    const bean = { id: 'b1', name: 'Bean', roaster: null, roastDate: null, roastType: null, degreeOfRoast: null, customDegreeOfRoast: null, blend: null, weightG: null, cost: null, aromatics: null, cuppingPoints: null, decaffeinated: false, url: null, eanArticleNumber: null, notes: null, rating: 0, bcCreatedAt: null, bcArchived: false, frozenGroupId: null, frozenDate: null, unfrozenDate: null };
     const brew = { ...BASE_BREW, beanId: 'b1', rating: 0 };
     importBeanConquerorData(db, { beans: [bean], beanOrigins: [], methods: [], grinders: [], brews: [brew] });
     expect(db.prepare('SELECT rating FROM beanconqueror_beans').get()).toEqual({ rating: null });
@@ -117,7 +122,7 @@ describe('getUnmatchedBeanConquerorBeans', () => {
       image_url: null
     });
     importBeanConquerorData(db, {
-      beans: [{ id: 'b1', name: 'Bean X', roaster: 'Roaster A', roastDate: '2026-06-01', roastType: null, degreeOfRoast: null, customDegreeOfRoast: null, blend: null, weightG: null, cost: null, aromatics: null, cuppingPoints: null, decaffeinated: false, url: null, eanArticleNumber: null, notes: null, rating: null, bcCreatedAt: null, bcArchived: false, frozenGroupId: null }],
+      beans: [{ id: 'b1', name: 'Bean X', roaster: 'Roaster A', roastDate: '2026-06-01', roastType: null, degreeOfRoast: null, customDegreeOfRoast: null, blend: null, weightG: null, cost: null, aromatics: null, cuppingPoints: null, decaffeinated: false, url: null, eanArticleNumber: null, notes: null, rating: null, bcCreatedAt: null, bcArchived: false, frozenGroupId: null, frozenDate: null, unfrozenDate: null }],
       beanOrigins: [],
       methods: [],
       grinders: [],
@@ -129,7 +134,7 @@ describe('getUnmatchedBeanConquerorBeans', () => {
   it('includes a bean with no matching coffee, with its first origin component attached', () => {
     const db = createDb(':memory:');
     importBeanConquerorData(db, {
-      beans: [{ id: 'b1', name: 'New Bean', roaster: 'Roaster A', roastDate: '2026-06-01', roastType: null, degreeOfRoast: null, customDegreeOfRoast: null, blend: null, weightG: 200, cost: 18, aromatics: null, cuppingPoints: null, decaffeinated: false, url: null, eanArticleNumber: null, notes: null, rating: null, bcCreatedAt: null, bcArchived: false, frozenGroupId: null }],
+      beans: [{ id: 'b1', name: 'New Bean', roaster: 'Roaster A', roastDate: '2026-06-01', roastType: null, degreeOfRoast: null, customDegreeOfRoast: null, blend: null, weightG: 200, cost: 18, aromatics: null, cuppingPoints: null, decaffeinated: false, url: null, eanArticleNumber: null, notes: null, rating: null, bcCreatedAt: null, bcArchived: false, frozenGroupId: null, frozenDate: null, unfrozenDate: null }],
       beanOrigins: [{ beanId: 'b1', componentNumber: 1, country: 'Ethiopia', region: null, farm: null, farmer: null, elevation: null, variety: null, processing: 'Washed', certification: null, harvested: null, percentage: null }],
       methods: [],
       grinders: [],
@@ -142,7 +147,7 @@ describe('getUnmatchedBeanConquerorBeans', () => {
 
   it('orders candidates newest-bean-first by their Bean Conqueror creation date', () => {
     const db = createDb(':memory:');
-    const base = { roaster: 'Roaster A', roastDate: null, roastType: null, degreeOfRoast: null, customDegreeOfRoast: null, blend: null, weightG: null, cost: null, aromatics: null, cuppingPoints: null, decaffeinated: false, url: null, eanArticleNumber: null, notes: null, rating: null, bcArchived: false, frozenGroupId: null };
+    const base = { roaster: 'Roaster A', roastDate: null, roastType: null, degreeOfRoast: null, customDegreeOfRoast: null, blend: null, weightG: null, cost: null, aromatics: null, cuppingPoints: null, decaffeinated: false, url: null, eanArticleNumber: null, notes: null, rating: null, bcArchived: false, frozenGroupId: null, frozenDate: null, unfrozenDate: null };
     // All three arrive in one import, so they share an identical
     // imported_at — only bc_created_at can order them.
     importBeanConquerorData(db, {
@@ -161,7 +166,7 @@ describe('getUnmatchedBeanConquerorBeans', () => {
 
   it('caps results at the given limit while countUnmatchedBeanConquerorBeans reports the true total', () => {
     const db = createDb(':memory:');
-    const base = { roaster: null, roastDate: null, roastType: null, degreeOfRoast: null, customDegreeOfRoast: null, blend: null, weightG: null, cost: null, aromatics: null, cuppingPoints: null, decaffeinated: false, url: null, eanArticleNumber: null, notes: null, rating: null, bcCreatedAt: null, bcArchived: false, frozenGroupId: null };
+    const base = { roaster: null, roastDate: null, roastType: null, degreeOfRoast: null, customDegreeOfRoast: null, blend: null, weightG: null, cost: null, aromatics: null, cuppingPoints: null, decaffeinated: false, url: null, eanArticleNumber: null, notes: null, rating: null, bcCreatedAt: null, bcArchived: false, frozenGroupId: null, frozenDate: null, unfrozenDate: null };
     importBeanConquerorData(db, {
       beans: [
         { ...base, id: 'b1', name: 'Bean 1' },
@@ -180,7 +185,7 @@ describe('getUnmatchedBeanConquerorBeans', () => {
   it('excludes a dismissed bean even though it has no matching coffee', () => {
     const db = createDb(':memory:');
     importBeanConquerorData(db, {
-      beans: [{ id: 'b1', name: 'Dismissed Bean', roaster: null, roastDate: null, roastType: null, degreeOfRoast: null, customDegreeOfRoast: null, blend: null, weightG: null, cost: null, aromatics: null, cuppingPoints: null, decaffeinated: false, url: null, eanArticleNumber: null, notes: null, rating: null, bcCreatedAt: null, bcArchived: false, frozenGroupId: null }],
+      beans: [{ id: 'b1', name: 'Dismissed Bean', roaster: null, roastDate: null, roastType: null, degreeOfRoast: null, customDegreeOfRoast: null, blend: null, weightG: null, cost: null, aromatics: null, cuppingPoints: null, decaffeinated: false, url: null, eanArticleNumber: null, notes: null, rating: null, bcCreatedAt: null, bcArchived: false, frozenGroupId: null, frozenDate: null, unfrozenDate: null }],
       beanOrigins: [],
       methods: [],
       grinders: [],
@@ -218,7 +223,7 @@ describe('getUnmatchedBeanConquerorBeans', () => {
             rating: null,
             bcCreatedAt: null,
             bcArchived: false,
-            frozenGroupId: null,
+            frozenGroupId: null, frozenDate: null, unfrozenDate: null,
             ...overrides
           }
         ],
@@ -438,7 +443,7 @@ describe('dismissBeanConquerorBean', () => {
   it('sets dismissed_at without touching other fields', () => {
     const db = createDb(':memory:');
     importBeanConquerorData(db, {
-      beans: [{ id: 'b1', name: 'Bean', roaster: null, roastDate: null, roastType: null, degreeOfRoast: null, customDegreeOfRoast: null, blend: null, weightG: null, cost: null, aromatics: null, cuppingPoints: null, decaffeinated: false, url: null, eanArticleNumber: null, notes: null, rating: null, bcCreatedAt: null, bcArchived: false, frozenGroupId: null }],
+      beans: [{ id: 'b1', name: 'Bean', roaster: null, roastDate: null, roastType: null, degreeOfRoast: null, customDegreeOfRoast: null, blend: null, weightG: null, cost: null, aromatics: null, cuppingPoints: null, decaffeinated: false, url: null, eanArticleNumber: null, notes: null, rating: null, bcCreatedAt: null, bcArchived: false, frozenGroupId: null, frozenDate: null, unfrozenDate: null }],
       beanOrigins: [],
       methods: [],
       grinders: [],
@@ -501,7 +506,7 @@ describe('importBeanConquerorData: waters and new brew fields', () => {
 });
 
 describe('derived bean uuid and blank filling', () => {
-  const bean = (o: Record<string, unknown>) => ({ id: 'x', name: 'Bean', roaster: 'R', roastDate: '2026-06-01', roastType: null, degreeOfRoast: null, customDegreeOfRoast: null, blend: null, weightG: null, cost: null, aromatics: null, cuppingPoints: null, decaffeinated: false, url: null, eanArticleNumber: null, notes: null, rating: null, bcCreatedAt: null, bcArchived: false, frozenGroupId: null, ...o });
+  const bean = (o: Record<string, unknown>) => ({ id: 'x', name: 'Bean', roaster: 'R', roastDate: '2026-06-01', roastType: null, degreeOfRoast: null, customDegreeOfRoast: null, blend: null, weightG: null, cost: null, aromatics: null, cuppingPoints: null, decaffeinated: false, url: null, eanArticleNumber: null, notes: null, rating: null, bcCreatedAt: null, bcArchived: false, frozenGroupId: null, frozenDate: null, unfrozenDate: null, ...o });
   const origin = (o: Record<string, unknown>) => ({ beanId: 'x', componentNumber: 0, country: null, region: null, farm: null, farmer: null, elevation: null, variety: null, processing: null, certification: null, harvested: null, percentage: null, ...o });
   const input = { roaster: 'R', coffee_name: 'Same', origin: null, roast_level: null, processing: null, amount_g: null, cost: null, roast_date: '2026-06-01', frozen_start_date: null, frozen_end_date: null, rest_days_low: null, rest_days_high: null, image_url: null };
   const empty = { methods: [], grinders: [], brews: [] };
@@ -582,7 +587,7 @@ describe('fillBlankCoffeeFields origin format', () => {
     const db = createDb(':memory:');
     const { id } = createCoffee(db, { roaster: 'R', coffee_name: 'C', origin: null, roast_level: null, processing: null, amount_g: null, cost: null, roast_date: null, frozen_start_date: null, frozen_end_date: null, rest_days_low: null, rest_days_high: null, image_url: null });
     importBeanConquerorData(db, {
-      beans: [{ id: 'b1', name: 'Bean', roaster: 'R', roastDate: null, roastType: null, degreeOfRoast: 2, customDegreeOfRoast: null, blend: 'Single Origin', weightG: 200, cost: 18, aromatics: null, cuppingPoints: null, decaffeinated: false, url: null, eanArticleNumber: null, notes: null, rating: 7, bcCreatedAt: '2026-06-01T00:00:00.000Z', bcArchived: false, frozenGroupId: null }],
+      beans: [{ id: 'b1', name: 'Bean', roaster: 'R', roastDate: null, roastType: null, degreeOfRoast: 2, customDegreeOfRoast: null, blend: 'Single Origin', weightG: 200, cost: 18, aromatics: null, cuppingPoints: null, decaffeinated: false, url: null, eanArticleNumber: null, notes: null, rating: 7, bcCreatedAt: '2026-06-01T00:00:00.000Z', bcArchived: false, frozenGroupId: null, frozenDate: null, unfrozenDate: null }],
       beanOrigins: [{ beanId: 'b1', componentNumber: 1, country: 'Ethiopia', region: 'Bench Maji \u2013 Oma', farm: null, farmer: null, elevation: '1500masl', variety: 'Geisha & SL-28', processing: null, certification: null, harvested: 'Sept 2025', percentage: null }],
       methods: [], grinders: [], brews: []
     });
@@ -600,7 +605,7 @@ describe('fillBlankCoffeeFields standards', () => {
     const db = createDb(':memory:');
     const { id } = createCoffee(db, { roaster: 'R', coffee_name: 'C', origin: null, roast_level: null, processing: null, amount_g: null, cost: null, roast_date: null, frozen_start_date: null, frozen_end_date: null, rest_days_low: null, rest_days_high: null, image_url: null });
     importBeanConquerorData(db, {
-      beans: [{ id: 'b1', name: 'Bean', roaster: 'R', roastDate: null, roastType: null, degreeOfRoast: 2, customDegreeOfRoast: null, blend: 'Single Origin', weightG: 200, cost: 18, aromatics: null, cuppingPoints: null, decaffeinated: false, url: null, eanArticleNumber: null, notes: null, rating: 7, bcCreatedAt: '2026-06-01T00:00:00.000Z', bcArchived: false, frozenGroupId: null }],
+      beans: [{ id: 'b1', name: 'Bean', roaster: 'R', roastDate: null, roastType: null, degreeOfRoast: 2, customDegreeOfRoast: null, blend: 'Single Origin', weightG: 200, cost: 18, aromatics: null, cuppingPoints: null, decaffeinated: false, url: null, eanArticleNumber: null, notes: null, rating: 7, bcCreatedAt: '2026-06-01T00:00:00.000Z', bcArchived: false, frozenGroupId: null, frozenDate: null, unfrozenDate: null }],
       beanOrigins: [{ beanId: 'b1', componentNumber: 1, country: 'Kenya', region: null, farm: null, farmer: null, elevation: null, variety: null, processing: null, certification: null, harvested: null, percentage: null, ...origin }],
       methods: [], grinders: [], brews: []
     });
@@ -618,7 +623,7 @@ describe('fillBlankCoffeeFields standards', () => {
 
 describe('importBeanConquerorData changes', () => {
   const E = { beanOrigins: [], methods: [], grinders: [] };
-  const bean = (id: string, over = {}) => ({ id, name: id, roaster: 'R', roastDate: '2026-06-01', roastType: null, degreeOfRoast: null, customDegreeOfRoast: null, blend: null, weightG: 200, cost: 18, aromatics: null, cuppingPoints: null, decaffeinated: false, url: null, eanArticleNumber: null, notes: null, rating: null, bcCreatedAt: null, bcArchived: false, frozenGroupId: null, ...over });
+  const bean = (id: string, over = {}) => ({ id, name: id, roaster: 'R', roastDate: '2026-06-01', roastType: null, degreeOfRoast: null, customDegreeOfRoast: null, blend: null, weightG: 200, cost: 18, aromatics: null, cuppingPoints: null, decaffeinated: false, url: null, eanArticleNumber: null, notes: null, rating: null, bcCreatedAt: null, bcArchived: false, frozenGroupId: null, frozenDate: null, unfrozenDate: null, ...over });
   const water = { id: 'w1', name: 'W', calcium: null, magnesium: null, sodium: null, potassium: null, chloride: null, sulfate: null, tds: null, storedGh: null, storedGhType: null, storedKh: null, storedKhType: null, type: null, note: null, bcArchived: false };
   const brews = (n: number, over = {}) => Array.from({ length: n }, (_, i) => ({ ...BASE_BREW, bcCreatedAt: `2026-06-0${i + 1}T12:00:00.000Z`, bcUuid: `u${i}`, ...over }));
   const data = (rating = 7) => ({ ...E, beans: [bean('b1'), bean('b2')], waters: [water], brews: brews(3).map((b, i) => (i === 0 ? { ...b, rating } : b)) });
@@ -683,5 +688,40 @@ describe('importBeanConquerorData: method tools and brew ticks', () => {
       { uuid: 't1', name: 'Paper B' }, { uuid: 't2', name: 'Mesh' }
     ]);
     expect(rows(db, `SELECT brew_uuid, tool_uuid FROM beanconqueror_brew_tools`)).toEqual([{ brew_uuid: 'u1', tool_uuid: 't2' }]);
+  });
+});
+
+describe('beforeCommit', () => {
+  const fixture = () => parseBeanConquerorJson(fixtureFiles());
+  const run = (db: ReturnType<typeof createDb>, parsed: ParsedBeanConquerorData) => {
+    let got: ImportAdded | undefined;
+    importBeanConquerorData(db, parsed, { beforeCommit: (added) => { got = added; } });
+    return got!;
+  };
+
+  it('beforeCommit gets only new ids', () => {
+    const db = createDb(':memory:');
+    const parsed = fixture();
+    const first = run(db, parsed);
+    expect(first.beans.sort()).toEqual(parsed.beans.map((b) => b.id).sort());
+    expect(first.brews).toHaveLength(parsed.brews.length);
+    expect(first.methods.sort()).toEqual(parsed.methods.map((m) => m.id).sort());
+    expect(first.grinders.sort()).toEqual(parsed.grinders.map((g) => g.id).sort());
+    expect(first.waters.sort()).toEqual(parsed.waters!.map((w) => w.id).sort());
+    const second = run(db, { ...parsed, beans: [...parsed.beans, { ...parsed.beans[0], id: 'one-more' }] });
+    expect(second).toEqual({ beans: ['one-more'], brews: [], methods: [], grinders: [], waters: [] });
+  });
+
+  it('a throwing beforeCommit leaves nothing behind', () => {
+    const db = createDb(':memory:');
+    expect(() => importBeanConquerorData(db, fixture(), {
+      beforeCommit: (added, changes) => {
+        recordImport(db, { added, changes }, null);
+        throw new Error('boom');
+      }
+    })).toThrow('boom');
+    for (const t of ['beanconqueror_beans', 'beanconqueror_brews', 'bq_batches']) {
+      expect(db.prepare(`SELECT COUNT(*) c FROM ${t}`).get()).toEqual({ c: 0 });
+    }
   });
 });

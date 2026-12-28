@@ -76,7 +76,7 @@ describe('account overview load', () => {
   it('bean conqueror: no upload yet and no stat; then beans to match, or all matched', () => {
     expect(tile('bean-conqueror')).toMatchObject({ caption: ['No upload yet'], stat: [] });
     importBeanConquerorData(getDb(), {
-      beans: [{ id: 'b1', name: 'New Bean', roaster: 'Roaster A', roastDate: '2026-06-01', roastType: null, degreeOfRoast: null, customDegreeOfRoast: null, blend: null, weightG: 200, cost: 18, aromatics: null, cuppingPoints: null, decaffeinated: false, url: null, eanArticleNumber: null, notes: null, rating: null, bcCreatedAt: null, bcArchived: false, frozenGroupId: null }],
+      beans: [{ id: 'b1', name: 'New Bean', roaster: 'Roaster A', roastDate: '2026-06-01', roastType: null, degreeOfRoast: null, customDegreeOfRoast: null, blend: null, weightG: 200, cost: 18, aromatics: null, cuppingPoints: null, decaffeinated: false, url: null, eanArticleNumber: null, notes: null, rating: null, bcCreatedAt: null, bcArchived: false, frozenGroupId: null, frozenDate: null, unfrozenDate: null }],
       beanOrigins: [], methods: [], grinders: [], brews: []
     });
     expect(tile('bean-conqueror').stat).toEqual(['1 bean to match']);
