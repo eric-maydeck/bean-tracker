@@ -61,6 +61,14 @@ It shows an error under the box, leaves the fields blank, and offers to save you
 
 Freezer days do not count toward a coffee's age, so its rest clock pauses until you thaw it. See [Coffee stages](stages.md).
 
+## Why is a brewer missing from Pick for me?
+
+A brewer shows up once a brew uses it. One you archived in BQ is left out unless you tick **Include archived brewers** under **Rules**. Your rules may also leave it out by type or by name, and only 20 can be in play at once. See [Spin or roll for a coffee or a brewer](how-pick-a-coffee.md).
+
+## Why is a brewer type greyed out in the Pick for me rules?
+
+There are no brewers of that type to choose from. Gear shows up once a brew uses it, and archived brewers count only when they are included. See [Spin or roll for a coffee or a brewer](how-pick-a-coffee.md).
+
 ## How do I find a coffee quickly?
 
 Use the search box and filters at the top of the Coffees list. See [Search and filters](search.md).
