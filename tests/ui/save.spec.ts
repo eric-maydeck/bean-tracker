@@ -325,6 +325,47 @@ test('trophy card: the save toast shows over the open dialog and its Undo works'
   await expect(page.getByRole('status').filter({ hasText: 'Undone.' })).toBeVisible();
 });
 
+test('trophy card: mark gear no longer owned: badges, Retired shelf, then Undo', { tag: '@gear' }, async ({ page }) => {
+  const mine = () => read(`SELECT count(*) AS n FROM gear_disowned`)() as { n: number };
+  try {
+    for (const size of [{ width: 480, height: 909 }, { width: 1280, height: 800 }]) {
+      await page.setViewportSize(size);
+      await gotoReady(page, u('/gear?card=grinder-zp6-special'));
+      const dlg = page.locator('dialog.trophy-dialog');
+      await dlg.getByRole('button', { name: 'Edit' }).click();
+      await dlg.getByLabel('Ownership', { exact: true }).selectOption({ label: 'No longer owned' });
+      await checkLayout(page);
+      await dlg.getByRole('button', { name: 'Save' }).click();
+      await expect(dlg.locator('.trophy-name .badge', { hasText: 'No longer owned' })).toBeVisible();
+      await expect(dlg.locator('.trophy-name .badge', { hasText: 'Retired' })).toHaveCount(0);
+      await expect(dlg.locator('.usage .stat', { hasText: 'Retired' }).locator('.stat-value')).toHaveText('No longer owned');
+      await checkLayout(page);
+      expect(mine().n).toBe(1);
+      await page.getByRole('button', { name: 'Undo' }).click();
+      await expect(dlg.locator('.trophy-name .badge', { hasText: 'No longer owned' })).toHaveCount(0);
+      await expect.poll(() => mine().n).toBe(0);
+      // The collapsed card, on its shelf: the flag sits inside the picture, so the card is no taller for it.
+      await dlg.getByRole('button', { name: 'Edit' }).click();
+      await dlg.getByLabel('Ownership', { exact: true }).selectOption({ label: 'No longer owned' });
+      await dlg.getByRole('button', { name: 'Save' }).click();
+      await expect(dlg.locator('form.gear-form')).toHaveCount(0);
+      await gotoReady(page, u('/gear?retired=grinders'));
+      const card = page.locator('.trophy-grid.retired .trophy-card[data-key="grinder-zp6-special"]');
+      const [flag, img] = [(await card.locator('.disowned-flag').boundingBox())!, (await card.locator('.trophy-img').boundingBox())!];
+      expect(flag.x).toBeGreaterThanOrEqual(img.x);
+      expect(flag.x + flag.width).toBeLessThanOrEqual(img.x + img.width);
+      await checkLayout(page);
+      const db = new DatabaseSync(uiDbPath('main'), { timeout: 5000 });
+      db.prepare(`DELETE FROM gear_disowned`).run();
+      db.close();
+    }
+  } finally {
+    const db = new DatabaseSync(uiDbPath('main'), { timeout: 5000 });
+    db.prepare(`DELETE FROM gear_disowned`).run();
+    db.close();
+  }
+});
+
 // Favorite grind's other-bag link: a twin of El Dorado (same roaster + name) with a
 // 9.8 on the ZP6, added here and removed after (the seed has no same-name pair). The tip is sticky (ui-rules 54).
 test.describe('favorite grind: other bag', () => {

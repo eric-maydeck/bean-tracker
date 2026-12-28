@@ -12656,6 +12656,8 @@ export const STATES: State[] = [
       await edit.click();
       const form = dlg.locator('form.gear-form');
       for (const f of fieldsFor('dripper')) await expect(form.getByLabel(f.label + (f.unit ? ` (${f.unit})` : f.type === 'money' ? ' ($)' : ''), { exact: true })).toBeVisible();
+      // Ownership leads the fields; the field pairs below keep their rows.
+      await expect(form.getByLabel('Ownership', { exact: true }).locator('option')).toHaveText(['Owned', 'No longer owned']);
       await expect(form.getByLabel('Cone angle (°)')).toHaveValue('60');
       await expect(form.getByLabel('Brand')).toHaveValue('Hario');
       await expect(form.getByLabel('Cone angle (°)')).toHaveAttribute('inputmode', 'decimal');

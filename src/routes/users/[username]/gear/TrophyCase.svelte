@@ -63,7 +63,7 @@
   function cardClick(e: MouseEvent, key: string) {
     if (!(e.target as Element).closest('a, button, .sample-note')) open(key);
   }
-  const reason = (t: Trophy) => (t.archived ? 'Archived in Bean Conqueror' : `No brew since ${formatDate(t.lastUsed)}`);
+  const reason = (t: Trophy) => (!t.owned ? 'No longer owned' : t.archived ? 'Archived in Bean Conqueror' : `No brew since ${formatDate(t.lastUsed)}`);
   // Every field the edit form has, in its order and two to a row; blanks show a dash. Gear with nothing filled in shows a note instead.
   const specs = (t: Trophy) => fieldsFor(t.kind, { adjustableSpeed: t.adjustableSpeed, brewType: t.brewType ?? undefined }).filter((f) => !(page.data.hideCosts && f.type === 'money')); // costs hidden: the Cost spec is gone (the edit form keeps its input)
   const hasSpecs = (t: Trophy) => specs(t).some((f) => t.values[f.key] !== undefined);
@@ -86,9 +86,10 @@
   </div>
 {/snippet}
 
-{#snippet img(t: Trophy, shown: { src: string; fill?: string } | null = t.image)}
+{#snippet img(t: Trophy, shown: { src: string; fill?: string } | null = t.image, flag = false)}
   <div class="trophy-img" style:--fill={shown?.fill ?? backdrop(null)}>
     {#if shown}<img src={shown.src} alt="" loading="lazy" />{:else}<Icon name="gear" />{/if}
+    {#if flag && !t.owned}<span class="badge badge-warm disowned-flag">No longer owned</span>{/if}
   </div>
 {/snippet}
 
@@ -98,7 +99,7 @@
   <div class="detail-header">
     <h2 id="trophy-title" class="trophy-name" class:admin={page.data.canEdit} class:editing>{t.name}
       <span class="kind-badges">{#each kindBadges(t) as b (b)}<span class="badge badge-neutral">{b}</span>{/each}</span>
-      {#if t.retired}<span class="badge badge-warm">Retired</span>{/if}
+      {#if !t.owned}<span class="badge badge-warm">No longer owned</span>{:else if t.retired}<span class="badge badge-warm">Retired</span>{/if}
     </h2>
   </div>
 {/snippet}
@@ -140,7 +141,7 @@
     {#each items as t, i (t.key)}
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
       <div class="hl-card trophy-card" data-key={t.key} style={kindVars(t)} onclick={(e) => cardClick(e, t.key)}>
-        {@render img(t)}
+        {@render img(t, t.image, true)}
         <div class="trophy-main">
           <span class="trophy-kind">{kindOf(t)}</span>
           <button type="button" class="trophy-toggle hl-holder" aria-haspopup="dialog" onclick={() => open(t.key)}>{t.name}</button>
@@ -279,6 +280,13 @@
   .trophy-card .trophy-img {
     flex: 0 0 auto;
     aspect-ratio: 1;
+  }
+  /* Over the picture, so a card is no taller for it; opaque, to read on any photo. */
+  .disowned-flag {
+    position: absolute;
+    bottom: var(--space-1);
+    background: color-mix(in srgb, var(--color-warm) 20%, var(--color-surface));
+    font-size: 0.72rem;
   }
   .trophy-img :global(svg) {
     width: 2.5rem;

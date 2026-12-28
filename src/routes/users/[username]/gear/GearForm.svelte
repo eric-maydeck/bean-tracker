@@ -27,8 +27,8 @@
   let values = $state<Record<string, string | number | null>>(Object.fromEntries(Object.entries(trophy.values).map(([k, v]) => [k, shown(k, v)])));
   const formType = $derived(BREWER_TYPES.find((x) => BREWER_LABEL[x] === values.brewType) ?? trophy.brewType ?? undefined);
   const fields = $derived(fieldsFor(trophy.kind, { adjustableSpeed: trophy.adjustableSpeed, brewType: formType }));
-  // A tool card's Kind select is the first field, so the grid counts one more.
-  const count = $derived(fields.length + (trophy.tool ? 1 : 0)), at = $derived(trophy.tool ? 1 : 0);
+  // Row 1 is the Ownership select (after a tool card's Kind), so the fields start on row 2 and keep their pairs; it counts as two.
+  const count = $derived(fields.length + 2);
   const last = $derived(Math.ceil(count / 2)); // the last field row
   // The row Preview/Discard and Save/Cancel share (the one after a full last row); Image URL is the row above.
   const act = $derived(count % 2 ? last : last + 1);
@@ -38,6 +38,9 @@
   let imageUrl = $state(trophy.imageUrl ?? '');
   // svelte-ignore state_referenced_locally
   let toolKind = $state<string>(trophy.kind);
+  // svelte-ignore state_referenced_locally
+  let owned = $state(trophy.owned);
+  const ownedLabel = (o: boolean) => (o ? 'Owned' : 'No longer owned');
   let error = $state('');
   let notes = $state<string[]>([]); // what Fill from URL reports, in the message spot
   let filling = $state(false);
@@ -95,6 +98,7 @@
       return off(f.key) && was !== '' && was === norm(f, values[f.key]) ? [`${f.label}: ${was} → empty`] : [];
     }),
     ...(toolKind !== trophy.kind ? [`Kind: ${KIND_LABEL[trophy.kind]} → ${KIND_LABEL[toolKind as GearKind]}`] : []),
+    ...(owned !== trophy.owned ? [`Ownership: ${ownedLabel(trophy.owned)} → ${ownedLabel(owned)}`] : []),
     ...(imageUrl.trim() !== (trophy.imageUrl ?? '') ? ['Image URL changed'] : [])
   ]; }
   // The dialog's ✕ asks for these: the changes to leave behind, named (empty = nothing to lose).
@@ -107,17 +111,17 @@
     if (badField) { error = `${badField.label} must be a number`; return; }
     saving = true; error = '';
     // Saved under the card's kind, then moved to `to` when it differs (Undo saves under the new kind and moves back).
-    const post = (v: unknown, image_url: string, kind = trophy.kind, to = toolKind) => fetch(`${home}/api/gear`, {
+    const post = (v: unknown, image_url: string, own = owned, kind = trophy.kind, to = toolKind) => fetch(`${home}/api/gear`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ kind, name: trophy.name, values: v, image_url, ...(trophy.tool ? { toolKind: to } : {}) })
+      body: JSON.stringify({ kind, name: trophy.name, values: v, image_url, owned: own, ...(trophy.tool ? { toolKind: to } : {}) })
     });
     const res = await post(values, imageUrl).catch(() => null);
     if (res?.ok) {
-      const [kind, name, was, wasImage] = [trophy.kind, trophy.name, { ...trophy.values }, trophy.imageUrl ?? ''];
+      const [kind, name, was, wasImage, wasOwned] = [trophy.kind, trophy.name, { ...trophy.values }, trophy.imageUrl ?? '', trophy.owned];
       await refreshTracked(); onclose();
       // Undo posts the details and photo URL this form opened with.
       showToast(`${kind === 'dripper' ? brewerKindLabel(formType ?? 'pourover') : KIND_LABEL[kind]} "${name}" saved.`, {
-        undo: async () => { if (!(await post(was, wasImage, toolKind as GearKind, kind)).ok) throw new Error('Could not undo that.'); await refreshTracked(); }
+        undo: async () => { if (!(await post(was, wasImage, wasOwned, toolKind as GearKind, kind)).ok) throw new Error('Could not undo that.'); await refreshTracked(); }
       });
       return;
     }
@@ -150,8 +154,14 @@
         </select>
       </div>
     {/if}
+    <div class="form-field" class:alone={!trophy.tool} style="--r:1;--c:{trophy.tool ? 3 : 2}">
+      <div class="label-row"><label for="gear-owned">Ownership</label></div>
+      <select id="gear-owned" bind:value={owned}>
+        {#each [true, false] as o (o)}<option value={o}>{ownedLabel(o)}</option>{/each}
+      </select>
+    </div>
     {#each fields as f, i (f.key)}
-      <div class="form-field" style="--r:{Math.floor((i + at) / 2) + 1};--c:{2 + ((i + at) % 2)}">
+      <div class="form-field" style="--r:{Math.floor(i / 2) + 2};--c:{2 + (i % 2)}">
         <div class="label-row">
           <label for="gear-{f.key}">{f.label}{f.unit ? ` (${f.unit})` : f.type === 'money' ? ' ($)' : ''}</label>
           {#if f.help}
@@ -303,6 +313,10 @@
     .photo {
       grid-column: 1 / -1;
       grid-row: auto;
+    }
+    /* Ownership without a Kind beside it takes its own row, so the field pairs under it stay together. */
+    .grid > .alone {
+      grid-column: 1 / -1;
     }
     .photo :global(.trophy-img) {
       height: auto;
