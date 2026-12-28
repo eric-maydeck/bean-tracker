@@ -16,17 +16,17 @@ export const KEEP_MS = 180 * 86_400_000; // admins and the owner can undo any im
 
 type Row = { id: number; at: number; actor: string | null; data: string; undone_at: number | null };
 
-const insert = (db: DatabaseSync, kind: 'import' | 'coffees', data: unknown, actor: string | null, importId: number | null, at: number) =>
-  Number(db.prepare(`INSERT INTO bq_batches (at, kind, actor, import_id, data) VALUES (?, ?, ?, ?, ?)`)
-    .run(at, kind, actor, importId, JSON.stringify(data)).lastInsertRowid);
+const insert = (db: DatabaseSync, kind: 'import' | 'coffees', data: unknown, actor: string | null, at: number) =>
+  Number(db.prepare(`INSERT INTO bq_batches (at, kind, actor, data) VALUES (?, ?, ?, ?)`)
+    .run(at, kind, actor, JSON.stringify(data)).lastInsertRowid);
 
 export function recordImport(db: DatabaseSync, data: ImportData, actor: string | null, at = Date.now()): number {
   db.prepare(`DELETE FROM bq_batches WHERE at < ?`).run(at - KEEP_MS);
-  return insert(db, 'import', data, actor, null, at);
+  return insert(db, 'import', data, actor, at);
 }
 
-export function recordCoffees(db: DatabaseSync, data: CoffeeData, importId: number | null, at = Date.now()): number {
-  return insert(db, 'coffees', data, null, importId, at);
+export function recordCoffees(db: DatabaseSync, data: CoffeeData, at = Date.now()): number {
+  return insert(db, 'coffees', data, null, at);
 }
 
 const changesOf = (r: Row) => (JSON.parse(r.data) as ImportData).changes;

@@ -375,7 +375,6 @@ CREATE TABLE IF NOT EXISTS bq_batches (
   at INTEGER NOT NULL,
   kind TEXT NOT NULL CHECK (kind IN ('import','coffees')),
   actor TEXT,
-  import_id INTEGER,
   data TEXT NOT NULL,
   undone_at INTEGER
 );

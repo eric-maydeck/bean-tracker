@@ -443,13 +443,7 @@ export function fillBlankCoffeeFields(db: DatabaseSync, coffeeIds?: number[], sk
   return filled;
 }
 
-export interface UnmatchedBean extends ParsedBean {
-  origin: string | null;
-  processing: string | null;
-  portions: number; // portions of the bag that carry weight
-}
-
-// Shared by getUnmatchedBeanConquerorBeans and countUnmatchedBeanConquerorBeans.
+// Shared by countUnmatchedBeanConquerorBeans and loadBags (bagCoffee.ts).
 // Tracked means linked (beanconqueror_beans.coffee_id); the exact text match
 // only feeds the backfill and auto-link (beanConquerorLinks.ts).
 export const UNMATCHED_BEAN_WHERE = `WHERE b.dismissed_at IS NULL AND b.coffee_id IS NULL`;
@@ -457,97 +451,6 @@ export const UNMATCHED_BEAN_WHERE = `WHERE b.dismissed_at IS NULL AND b.coffee_i
 export function countUnmatchedBeanConquerorBeans(db: DatabaseSync): number {
   const row = db.prepare(`SELECT COUNT(DISTINCT ${bagKey('b')}) c FROM beanconqueror_beans b ${UNMATCHED_BEAN_WHERE}`).get() as { c: number };
   return row.c;
-}
-
-export function getUnmatchedBeanConquerorBeans(db: DatabaseSync): UnmatchedBean[] {
-  const rows = db
-    .prepare(
-      // One row per bag: its oldest portion, with the bag's totals over the
-      // listed portions. Ordered by the bean's own Bean Conqueror creation
-      // timestamp, not by imported_at: every row from a single import shares one
-      // imported_at value, so ordering by it falls back to arbitrary rowid order.
-      `SELECT * FROM (
-         SELECT b.*,
-           ROW_NUMBER() OVER (PARTITION BY ${bagKey('b')} ORDER BY b.bc_created_at, b.id) AS n,
-           COUNT(*) OVER bag AS members,
-           SUM(b.weight_g IS NOT 0) OVER bag AS portions,
-           SUM(b.weight_g) OVER bag AS bag_weight_g,
-           SUM(b.cost) OVER bag AS bag_cost,
-           MAX(b.rating) OVER bag AS bag_rating,
-           MIN(b.bc_archived) OVER bag AS bag_archived
-         FROM beanconqueror_beans b
-         ${UNMATCHED_BEAN_WHERE}
-         WINDOW bag AS (PARTITION BY ${bagKey('b')})
-       )
-       WHERE n = 1
-       ORDER BY bc_created_at DESC`
-    )
-    .all() as Array<{
-    id: string;
-    name: string;
-    roaster: string | null;
-    roast_date: string | null;
-    roast_type: string | null;
-    degree_of_roast: number | null;
-    custom_degree_of_roast: string | null;
-    blend: string | null;
-    weight_g: number | null;
-    cost: number | null;
-    aromatics: string | null;
-    cupping_points: string | null;
-    decaffeinated: number;
-    url: string | null;
-    ean_article_number: string | null;
-    notes: string | null;
-    rating: number | null;
-    bc_created_at: string | null;
-    frozen_group_id: string | null;
-    frozen_date: string | null;
-    unfrozen_date: string | null;
-    members: number;
-    portions: number;
-    bag_weight_g: number | null;
-    bag_cost: number | null;
-    bag_rating: number | null;
-    bag_archived: number;
-  }>;
-  // Float sums are rounded; a lone bean stays as stored.
-  const total = (members: number, v: number | null, places: number) => (v === null || members === 1 ? v : Number(v.toFixed(places)));
-
-  return rows.map((r) => {
-    const origin = db
-      .prepare(
-        `SELECT country, processing FROM beanconqueror_bean_origins WHERE bean_id = ? ORDER BY component_number ASC LIMIT 1`
-      )
-      .get(r.id) as { country: string | null; processing: string | null } | undefined;
-    return {
-      id: r.id,
-      name: r.name,
-      roaster: r.roaster,
-      roastDate: r.roast_date,
-      roastType: r.roast_type,
-      degreeOfRoast: r.degree_of_roast,
-      customDegreeOfRoast: r.custom_degree_of_roast,
-      blend: r.blend,
-      weightG: total(r.members, r.bag_weight_g, 1),
-      cost: total(r.members, r.bag_cost, 2),
-      aromatics: r.aromatics,
-      cuppingPoints: r.cupping_points,
-      decaffeinated: r.decaffeinated === 1,
-      url: r.url,
-      eanArticleNumber: r.ean_article_number,
-      notes: r.notes,
-      rating: r.bag_rating,
-      bcCreatedAt: r.bc_created_at,
-      bcArchived: r.bag_archived === 1,
-      frozenGroupId: r.frozen_group_id,
-      frozenDate: r.frozen_date,
-      unfrozenDate: r.unfrozen_date,
-      portions: r.portions,
-      origin: origin?.country ?? null,
-      processing: origin?.processing ?? null
-    };
-  });
 }
 
 // Every portion of the bean's bag.

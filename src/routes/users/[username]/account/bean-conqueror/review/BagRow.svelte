@@ -1,5 +1,6 @@
 <!-- One waiting bag: tick it, and say what the tick will do (create with a stage, or link). -->
 <script lang="ts">
+  import { suggestionOf } from '#lib/bagMatch.ts';
   import { tick } from 'svelte';
   import { page } from '$app/state';
   import CoffeeName from '#lib/components/CoffeeName.svelte';
@@ -59,7 +60,7 @@
     });
   }
 
-  const suggested = $derived(match.kind === 'link' ? match.coffeeId : null);
+  const suggested = $derived(suggestionOf(match));
   // The suggestion, and a coffee picked by hand when it is another one.
   const links = $derived([...new Set([suggested, choice.coffeeId])].flatMap((id) => {
     const c = id === null ? undefined : coffees.get(id);
@@ -175,7 +176,8 @@
   select { flex: 1; min-width: 0; width: 100%; text-overflow: ellipsis; }
   .buttons { display: flex; gap: var(--space-2); }
   .buttons .button { margin: 0; min-width: 5.5rem; }
-  .link-picker { flex: 1; min-width: 0; display: grid; gap: var(--space-2); }
+  /* minmax(0, 1fr) keeps a long coffee name from widening its row. */
+  .link-picker { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
 
   /* The list is the container: the actions drop under the name when it is narrow. */
   @container (max-width: 46rem) {

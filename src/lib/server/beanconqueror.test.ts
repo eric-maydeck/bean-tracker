@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
   importBeanConquerorData,
-  getUnmatchedBeanConquerorBeans,
   countUnmatchedBeanConquerorBeans,
   dismissBeanConquerorBean,
   undismissBeanConquerorBean,
@@ -9,6 +8,7 @@ import {
   type ImportAdded,
   type ParsedBeanConquerorData
 } from './beanconqueror';
+import { getReviewBags } from './bagCoffee';
 import { createCoffee, getBacklogCoffees } from './coffees';
 import { findLikelyMatch } from '../bagMatch';
 import { getLinkableCoffees } from './beanConquerorLinks';
@@ -105,7 +105,7 @@ describe('importBeanConquerorData', () => {
   });
 });
 
-describe('getUnmatchedBeanConquerorBeans', () => {
+describe('getReviewBags: which beans wait', () => {
   it('excludes a bean that matches an existing coffee by roaster, name, and roast date', () => {
     const db = createDb(':memory:');
     createCoffee(db, {
@@ -130,7 +130,7 @@ describe('getUnmatchedBeanConquerorBeans', () => {
       grinders: [],
       brews: []
     });
-    expect(getUnmatchedBeanConquerorBeans(db)).toHaveLength(0);
+    expect(getReviewBags(db)).toHaveLength(0);
   });
 
   it('includes a bean with no matching coffee, with its first origin component attached', () => {
@@ -142,9 +142,9 @@ describe('getUnmatchedBeanConquerorBeans', () => {
       grinders: [],
       brews: []
     });
-    const unmatched = getUnmatchedBeanConquerorBeans(db);
+    const unmatched = getReviewBags(db);
     expect(unmatched).toHaveLength(1);
-    expect(unmatched[0]).toMatchObject({ id: 'b1', name: 'New Bean', origin: 'Ethiopia', processing: 'Washed' });
+    expect(unmatched[0]).toMatchObject({ id: 'b1', name: 'New Bean', origin: 'Ethiopia' });
   });
 
   it('orders candidates newest-bean-first by their Bean Conqueror creation date', () => {
@@ -163,7 +163,7 @@ describe('getUnmatchedBeanConquerorBeans', () => {
       grinders: [],
       brews: []
     });
-    expect(getUnmatchedBeanConquerorBeans(db).map((b) => b.name)).toEqual(['Newest', 'Middle', 'Oldest']);
+    expect(getReviewBags(db).map((b) => b.name)).toEqual(['Newest', 'Middle', 'Oldest']);
   });
 
   it('lists as many bags as countUnmatchedBeanConquerorBeans reports', () => {
@@ -180,7 +180,7 @@ describe('getUnmatchedBeanConquerorBeans', () => {
       grinders: [],
       brews: []
     });
-    expect(getUnmatchedBeanConquerorBeans(db)).toHaveLength(3);
+    expect(getReviewBags(db)).toHaveLength(3);
     expect(countUnmatchedBeanConquerorBeans(db)).toBe(3);
   });
 
@@ -194,7 +194,7 @@ describe('getUnmatchedBeanConquerorBeans', () => {
       brews: []
     });
     dismissBeanConquerorBean(db, 'b1');
-    expect(getUnmatchedBeanConquerorBeans(db)).toHaveLength(0);
+    expect(getReviewBags(db)).toHaveLength(0);
   });
 
   // Real examples pulled from this user's own production data (2026-09-23),
@@ -202,7 +202,7 @@ describe('getUnmatchedBeanConquerorBeans', () => {
   // modes rather than invented ones.
   describe('likelyMatch', () => {
     const likely = (db: ReturnType<typeof createDb>) =>
-      findLikelyMatch(getUnmatchedBeanConquerorBeans(db)[0], getLinkableCoffees(db));
+      findLikelyMatch(getReviewBags(db)[0], getLinkableCoffees(db));
 
     function importBean(
       db: ReturnType<typeof createDb>,

@@ -57,8 +57,8 @@ describe('bq batches', () => {
     expect(lastImport(db)).toEqual({ id: second, at: 181 * DAY, changes });
 
     const at = 182 * DAY;
-    recordCoffees(db, coffees, second, at);
-    const newest = recordCoffees(db, coffees, null, at + 1);
+    recordCoffees(db, coffees, at);
+    const newest = recordCoffees(db, coffees, at + 1);
     expect(lastCoffeeBatch(db, at + 1 + PERSON_MS)).toEqual({ id: newest, at: at + 1, created: 2, linked: 1 });
     expect(lastCoffeeBatch(db, at + 2 + PERSON_MS)).toBeNull();
     db.prepare(`UPDATE bq_batches SET undone_at = ? WHERE id IN (?, ?)`).run(at + 2, newest, second);
@@ -360,7 +360,7 @@ describe('undoImport', () => {
     const before = counts(db);
     undoImport(db, id);
     const again = imp(db, full());
-    autoCreate(db, ['a', 'b'], again);
+    autoCreate(db, ['a', 'b']);
     expect(counts(db)).toEqual(before);
     fkClean(db);
   });
@@ -468,7 +468,7 @@ describe('undoImport', () => {
     const { zipFiles } = mockEspressoExport({ size: 'full' });
     const db = fresh();
     const id = imp(db, parseBeanConquerorJson(await readBeanConquerorZip(await zipOf(zipFiles))));
-    autoCreate(db, q(db, `SELECT id FROM beanconqueror_beans`).map((r) => r.id as string), id);
+    autoCreate(db, q(db, `SELECT id FROM beanconqueror_beans`).map((r) => r.id as string));
     const [beans, brews, coffees] = [count(db, 'beanconqueror_beans'), count(db, 'beanconqueror_brews'), count(db, 'coffees')];
     const gear = ['methods', 'grinders', 'waters'].reduce((n, t) => n + count(db, `beanconqueror_${t}`), 0);
     const start = performance.now();

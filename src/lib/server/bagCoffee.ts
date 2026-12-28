@@ -2,7 +2,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { wallToInstant } from '../localDate.ts';
 import { suggestRest } from '../coffeeFormFill';
-import { getUnmatchedBeanConquerorBeans, UNMATCHED_BEAN_WHERE, type UnmatchedBean } from './beanconqueror';
+import { UNMATCHED_BEAN_WHERE } from './beanconqueror';
 import { bagKey } from './beanConquerorLinks';
 import { getDistinctFieldValues, getFillHistory, type FillHistoryRow, type NewCoffeeInput } from './coffees';
 import { roasterSpeller } from '../roaster.ts';
@@ -10,7 +10,18 @@ import { getRoastLevels } from './roastLevels';
 import { standardizeField } from './standards';
 
 export type Stage = 'backlog' | 'open' | 'archive';
-export interface ReviewBag extends UnmatchedBean {
+// One waiting bag as the review page lists it.
+export interface ReviewBag {
+  id: string;
+  name: string;
+  roaster: string | null;
+  roastDate: string | null;
+  bcCreatedAt: string | null;
+  decaffeinated: boolean;
+  origin: string | null; // the first component's
+  portions: number; // portions of the bag that carry weight
+  weightG: number | null;
+  cost: number | null;
   stage: Stage;
   noCost: boolean;
   reviewed: boolean;
@@ -104,13 +115,29 @@ export function bagContext(db: DatabaseSync): BagContext {
   return { bags: loadBags(db, spell), levels: new Set(getRoastLevels(db).map((l) => l.roast_level)), history: getFillHistory(db), spell };
 }
 
+// Newest bag first, by Bean Conqueror's own creation time (one import shares one imported_at).
 export function getReviewBags(db: DatabaseSync): ReviewBag[] {
-  const bags = loadBags(db);
-  return getUnmatchedBeanConquerorBeans(db).map((b) => {
-    const bag = bags.get(b.id)!;
-    const { roaster, stage, weightG, cost } = bag;
-    return { ...b, roaster, weightG, cost, stage, noCost: bag.cost === null, reviewed: bag.parts.some((p) => p.reviewed_at !== null) };
-  });
+  const origin = db.prepare(`SELECT country FROM beanconqueror_bean_origins WHERE bean_id = ? ORDER BY component_number LIMIT 1`);
+  return [...new Set(loadBags(db).values())]
+    .map((bag) => {
+      const [first] = bag.parts;
+      return {
+        id: first.id,
+        name: first.name,
+        roaster: bag.roaster,
+        roastDate: first.roast_date,
+        bcCreatedAt: first.bc_created_at,
+        decaffeinated: first.decaffeinated === 1,
+        origin: (origin.get(first.id) as { country: string | null } | undefined)?.country ?? null,
+        portions: bag.parts.filter((p) => p.weight_g !== 0).length,
+        weightG: bag.weightG,
+        cost: bag.cost,
+        stage: bag.stage,
+        noCost: bag.cost === null,
+        reviewed: bag.parts.some((p) => p.reviewed_at !== null)
+      };
+    })
+    .sort((a, b) => ((a.bcCreatedAt ?? '') < (b.bcCreatedAt ?? '') ? 1 : (a.bcCreatedAt ?? '') > (b.bcCreatedAt ?? '') ? -1 : 0));
 }
 
 // Origin, processing and the rest of the bean's details stay blank here: fillBlankCoffeeFields writes them after linking.

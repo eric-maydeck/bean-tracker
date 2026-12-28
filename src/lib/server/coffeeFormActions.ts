@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { fail } from '@sveltejs/kit';
 import { createCoffee } from './coffees';
+import { STATUSES } from '../coffeeViewState';
 import { currentAccountId, curationDb } from './db';
 import { setRoasterImage } from './roasterImages';
 import { setRoasterWebsite } from './roasterWebsites';
@@ -42,7 +43,7 @@ export function handleCoffeeCreate(db: DatabaseSync, formData: FormData, extra?:
   }
 }
 
-const isStage = (v: unknown): v is Stage => v === 'backlog' || v === 'open' || v === 'archive';
+const isStage = (v: unknown): v is Stage => (STATUSES as readonly unknown[]).includes(v);
 
 // "Edit first" on the review page: the form filled with what a batch would create from this bag, as the row has it.
 export function bagPrefill(db: DatabaseSync, formData: FormData) {

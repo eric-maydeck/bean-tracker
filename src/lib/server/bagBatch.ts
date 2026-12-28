@@ -1,6 +1,7 @@
 // Turn chosen BQ bags into coffees and links, all or nothing: the review page's submit and automatic mode.
 import type { DatabaseSync } from 'node:sqlite';
 import { classifyBags } from '../bagMatch.ts';
+import { STATUSES } from '../coffeeViewState';
 import { bagContext, bagToCoffee, loadBags, type Stage } from './bagCoffee';
 import { countUnmatchedBeanConquerorBeans, fillBlankCoffeeFields } from './beanconqueror';
 import { BeanLinkError, linkBeanConquerorBean } from './beanConquerorLinks';
@@ -12,7 +13,7 @@ export type BagRow = { bagId: string; stage?: Stage; coffeeId?: number; roaster?
 // Message is shown to the user as-is.
 export class BagBatchError extends Error {}
 
-const STAGES: unknown[] = ['backlog', 'open', 'archive'] satisfies Stage[];
+const STAGES: readonly unknown[] = STATUSES;
 
 export function parseBagRows(raw: unknown): BagRow[] {
   const bad = () => new BagBatchError('That list of bags could not be read');
@@ -39,7 +40,7 @@ function markReviewed(db: DatabaseSync, now: string, usedCoffeeIds: number[] = [
   ).run(now, JSON.stringify(usedCoffeeIds));
 }
 
-function write(db: DatabaseSync, rows: BagRow[], importId: number | null) {
+function write(db: DatabaseSync, rows: BagRow[]) {
   // One instant for the coffees and the batch: Undo knows the batch's coffees by it.
   const now = new Date().toISOString();
   const ctx = bagContext(db);
@@ -83,16 +84,16 @@ function write(db: DatabaseSync, rows: BagRow[], importId: number | null) {
   }
   fillBlankCoffeeFields(db, data.created.map((c) => c.coffeeId));
   markReviewed(db, now, [...usedCoffees]);
-  const batchId = recordCoffees(db, data, importId, Date.parse(now));
+  const batchId = recordCoffees(db, data, Date.parse(now));
   return { batchId, created: data.created.length, linked: data.linked.length };
 }
 
-export function commitBags(db: DatabaseSync, rows: BagRow[], importId: number | null = null): { batchId: number; created: number; linked: number } {
+export function commitBags(db: DatabaseSync, rows: BagRow[]): { batchId: number; created: number; linked: number } {
   if (!rows.length) throw new BagBatchError('No bags were selected');
   // A savepoint, not BEGIN: automatic mode runs inside the import's transaction.
   db.exec('SAVEPOINT commit_bags');
   try {
-    const out = write(db, rows, importId);
+    const out = write(db, rows);
     db.exec('RELEASE commit_bags');
     return out;
   } catch (err) {
@@ -102,7 +103,7 @@ export function commitBags(db: DatabaseSync, rows: BagRow[], importId: number | 
 }
 
 // Automatic mode: only bags new in this import, with a roaster and nothing to decide.
-export function autoCreate(db: DatabaseSync, newBeanIds: string[], importId: number): { batchId: number | null; created: number; waiting: number } {
+export function autoCreate(db: DatabaseSync, newBeanIds: string[]): { batchId: number | null; created: number; waiting: number } {
   const bags = [...new Set(loadBags(db).values())];
   const matches = classifyBags(
     bags.map(({ roaster, parts: [p] }) => ({ id: p.id, name: p.name, roaster, roastDate: p.roast_date, bcCreatedAt: p.bc_created_at })),
@@ -112,7 +113,7 @@ export function autoCreate(db: DatabaseSync, newBeanIds: string[], importId: num
   const rows: BagRow[] = bags
     .filter(({ parts, roaster }) => parts.every((p) => fresh.has(p.id)) && roaster && matches.get(parts[0].id)!.kind === 'new')
     .map((bag) => ({ bagId: bag.parts[0].id, stage: bag.stage }));
-  const done = rows.length ? commitBags(db, rows, importId) : null;
+  const done = rows.length ? commitBags(db, rows) : null;
   if (!done) markReviewed(db, new Date().toISOString());
   return { batchId: done?.batchId ?? null, created: done?.created ?? 0, waiting: countUnmatchedBeanConquerorBeans(db) };
 }

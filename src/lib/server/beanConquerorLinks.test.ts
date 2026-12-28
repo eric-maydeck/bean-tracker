@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { getReviewBags } from './bagCoffee';
 import { DatabaseSync } from 'node:sqlite';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -6,7 +7,7 @@ import { join } from 'node:path';
 import { createDb, applySchema } from './db';
 import { schema, sharedTablesSchema } from './schema';
 import { createCoffee, type NewCoffeeInput } from './coffees';
-import { importBeanConquerorData, getUnmatchedBeanConquerorBeans, countUnmatchedBeanConquerorBeans, dismissBeanConquerorBean, undismissBeanConquerorBean } from './beanconqueror';
+import { importBeanConquerorData, countUnmatchedBeanConquerorBeans, dismissBeanConquerorBean, undismissBeanConquerorBean } from './beanconqueror';
 import { parseBeanConquerorJson, readBeanConquerorZip } from './beanConquerorJson';
 import { mockEspressoExport } from './fixtures/beanconqueror/mockEspresso';
 import { classifyBags } from '../bagMatch';
@@ -235,7 +236,7 @@ describe('tracked means linked', () => {
     addCoffee(db);
     addCoffee(db);
     importBeans(db, [bean('b1')]); // exact text match exists, but ambiguous → unlinked
-    expect(getUnmatchedBeanConquerorBeans(db).map((b) => b.id)).toEqual(['b1']);
+    expect(getReviewBags(db).map((b) => b.id)).toEqual(['b1']);
     expect(countUnmatchedBeanConquerorBeans(db)).toBe(1);
   });
 });
@@ -253,7 +254,7 @@ describe('linkBeanConquerorBean / unlinkBeanConquerorBean', () => {
     const { db, c1 } = twins();
     linkBeanConquerorBean(db, 'b1', c1);
     expect(linkOf(db, 'b1')).toBe(c1);
-    expect(getUnmatchedBeanConquerorBeans(db).map((b) => b.id)).toEqual(['b2']);
+    expect(getReviewBags(db).map((b) => b.id)).toEqual(['b2']);
   });
 
   it('relinking to the same coffee is a no-op', () => {
@@ -286,7 +287,7 @@ describe('linkBeanConquerorBean / unlinkBeanConquerorBean', () => {
     linkBeanConquerorBean(db, 'b1', c1);
     db.exec(`UPDATE beanconqueror_beans SET dismissed_at = '2026-09-05' WHERE id = 'b1'`);
     expect(unlinkBeanConquerorBean(db, c1)).toBe(true);
-    expect(getUnmatchedBeanConquerorBeans(db).map((b) => b.id).sort()).toEqual(['b1', 'b2']);
+    expect(getReviewBags(db).map((b) => b.id).sort()).toEqual(['b1', 'b2']);
     expect(unlinkBeanConquerorBean(db, c1)).toBe(false);
   });
 });
@@ -324,7 +325,7 @@ describe('getLinkedBean / getLinkableCoffees', () => {
     const free = addCoffee(db, { coffee_name: 'Kiambu AA', roast_date: '2026-09-03' });
     importBeans(db, [bean('b1', { name: 'Kiambu AA' }), bean('b2', { name: 'Kiambu', roastDate: '2026-09-02' })]);
     expect(linkOf(db, 'b1')).toBe(taken);
-    const [b2] = getUnmatchedBeanConquerorBeans(db);
+    const [b2] = getReviewBags(db);
     expect(classifyBags([b2], getMatchCoffees(db)).get('b2')).toMatchObject({ kind: 'link', coffeeId: free });
   });
 });
@@ -555,17 +556,17 @@ describe('frozen portions of one bag', () => {
         portion('p3', { weightG: 0, cost: 0 }),
         bean('b4', { name: 'Other' })
       ]);
-      const list = getUnmatchedBeanConquerorBeans(db);
+      const list = getReviewBags(db);
       expect(countUnmatchedBeanConquerorBeans(db)).toBe(2);
       expect(list.map((b) => b.id)).toEqual(['b4', 'p1']);
-      expect(list[1]).toMatchObject({ name: 'First', weightG: 100.5, cost: 8.22, rating: 8, bcArchived: false, portions: 2 });
+      expect(list[1]).toMatchObject({ name: 'First', weightG: 100.5, cost: 8.22, stage: expect.not.stringMatching('archive'), portions: 2 });
       expect(list[0]).toMatchObject({ weightG: 250, cost: 20, portions: 1 });
     });
 
     it('is archived only when every portion is, and keeps unknown sums null', () => {
       const db = createDb(':memory:');
       run(db, [portion('p1', { weightG: null, cost: null, bcArchived: true }), portion('p2', { weightG: null, cost: null, bcArchived: true })]);
-      expect(getUnmatchedBeanConquerorBeans(db)[0]).toMatchObject({ weightG: null, cost: null, bcArchived: true });
+      expect(getReviewBags(db)[0]).toMatchObject({ weightG: null, cost: null, stage: 'archive' });
     });
   });
 
@@ -604,7 +605,7 @@ describe('frozen portions of one bag', () => {
       const db = createDb(':memory:');
       run(db, [original()]);
       const changes = run(db, [portion('p1'), portion('p2')]);
-      expect(getUnmatchedBeanConquerorBeans(db)).toMatchObject([{ id: 'o1', weightG: 100, cost: 8, portions: 2 }]);
+      expect(getReviewBags(db)).toMatchObject([{ id: 'o1', weightG: 100, cost: 8, portions: 2 }]);
       expect(changes.untracked).toEqual({ total: 1, added: 0 });
     });
 
@@ -640,12 +641,13 @@ describe('frozen portions of one bag', () => {
     expect(keys.size).toBeLessThan(parsed.beans.length);
     const db = createDb(':memory:');
     expect(importBeanConquerorData(db, parsed).untracked.total).toBe(keys.size);
-    const list = getUnmatchedBeanConquerorBeans(db);
+    const list = getReviewBags(db);
     expect(list).toHaveLength(keys.size);
     const big = list.find((b) => b.portions > 1)!;
     const c = addCoffee(db);
     linkBeanConquerorBean(db, big.id, c);
-    const members = parsed.beans.filter((b) => b.frozenGroupId === big.frozenGroupId);
+    const group = parsed.beans.find((b) => b.id === big.id)!.frozenGroupId;
+    const members = parsed.beans.filter((b) => b.frozenGroupId === group);
     const ids = new Set(members.map((b) => b.id));
     expect(getLinkedBean(db, c)!.brewCount).toBe(parsed.brews.filter((b) => b.beanId && ids.has(b.beanId)).length);
     expect(countUnmatchedBeanConquerorBeans(db)).toBe(keys.size - 1);

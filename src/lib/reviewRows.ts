@@ -1,5 +1,5 @@
 // The bag review page's rows: what is ticked, what each ticked row will do, and what is sent. Pure; the page holds the state.
-import { classifyBags, needsDecision, type BagMatch, type MatchBag } from './bagMatch.ts';
+import { classifyBags, needsDecision, suggestionOf, type BagMatch, type MatchBag } from './bagMatch.ts';
 import { roasterSpeller } from './roaster.ts';
 import type { BagRow } from './server/bagBatch';
 import type { Stage } from './server/bagCoffee';
@@ -14,7 +14,7 @@ export function initialChoices(bags: ReviewRow[], matches: Matches): Choices {
   return new Map(bags.map((b) => {
     const m = matches.get(b.id)!;
     return [b.id, {
-      ticked: !b.reviewed && !needsDecision(m, b.roaster), stage: b.stage, coffeeId: m.kind === 'link' ? m.coffeeId : null,
+      ticked: !b.reviewed && !needsDecision(m, b.roaster), stage: b.stage, coffeeId: suggestionOf(m),
       roaster: '', gift: false, match: m
     }];
   }));
@@ -42,8 +42,8 @@ export function reconcile(bags: ReviewRow[], matches: Matches, choices: Choices)
     const had = next.get(b.id);
     const match = matches.get(b.id)!;
     if (!had || JSON.stringify(had.match) === JSON.stringify(match)) continue;
-    const suggestion = match.kind === 'link' ? match.coffeeId : null;
-    const before = had.match.kind === 'link' ? had.match.coffeeId : null;
+    const suggestion = suggestionOf(match);
+    const before = suggestionOf(had.match);
     const byHand = had.coffeeId !== null && had.coffeeId !== before;
     next.set(b.id, had.coffeeId === null && suggestion !== null && suggestion !== before
       ? { ...had, match, coffeeId: suggestion, ticked: false }
@@ -89,9 +89,9 @@ export function withRoasters<T extends ReviewRow>(bags: T[], typed: Map<string, 
 // or the suggested coffee is already another ticked row's. A coffee linked by hand stays.
 export function roasterChoice(bag: ReviewRow, text: string, match: BagMatch, choices: Choices): RowChoice {
   const had = choices.get(bag.id)!;
-  const suggestedBefore = had.match.kind === 'link' ? had.match.coffeeId : null;
+  const suggestedBefore = suggestionOf(had.match);
   if (had.coffeeId !== null && had.coffeeId !== suggestedBefore) return { ...had, roaster: text, match };
-  const coffeeId = match.kind === 'link' ? match.coffeeId : null;
+  const coffeeId = suggestionOf(match);
   const taken = coffeeId !== null && [...choices].some(([id, c]) => id !== bag.id && c.ticked && c.coffeeId === coffeeId);
   return { ...had, roaster: text, match, coffeeId, ticked: !needsDecision(match, bag.roaster) && !taken };
 }

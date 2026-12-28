@@ -53,7 +53,7 @@ describe('commitBags', () => {
     expect(made).toMatchObject({ coffee_name: 'a', status: 'open', origin: 'Kenya', processing: 'Washed' });
     expect(made.updated_at).toBe(made.created_at);
     const [batch] = rows(db, `SELECT * FROM bq_batches`);
-    expect(batch).toMatchObject({ id: out.batchId, kind: 'coffees', import_id: null, at: Date.parse(made.created_at as string) });
+    expect(batch).toMatchObject({ id: out.batchId, kind: 'coffees', at: Date.parse(made.created_at as string) });
     expect(JSON.parse(batch.data as string)).toEqual({ created: [{ coffeeId: made.id, bagId: 'a' }], linked: [{ coffeeId: halo, bagId: 'b' }] });
     expect(lastCoffeeBatch(db)).toMatchObject({ created: 1, linked: 1 });
   });
@@ -232,10 +232,9 @@ describe('autoCreate', () => {
     load(db, [bean('part2', { name: 'Old bag', frozenGroupId: 'g' })]);
     const fresh = ids(db).filter((id) => !before.includes(id) && id !== 'part1');
     const coffees = count(db, 'coffees');
-    const out = autoCreate(db, fresh, 7);
+    const out = autoCreate(db, fresh);
     expect(out).toMatchObject({ created: 2, waiting: 6 });
     expect(rows(db, `SELECT coffee_name FROM coffees ORDER BY id`).slice(coffees).map((r) => r.coffee_name).sort()).toEqual(['Fresh one', 'Pair']);
-    expect(rows(db, `SELECT import_id FROM bq_batches WHERE id = ${out.batchId}`)).toEqual([{ import_id: 7 }]);
     // `older` was already linked, so it is not waiting.
     expect(rows(db, `SELECT id FROM beanconqueror_beans WHERE reviewed_at IS NULL`)).toEqual([{ id: 'older' }]);
   });
@@ -246,18 +245,18 @@ describe('autoCreate', () => {
     const [shown] = getReviewBags(db);
     expect(shown.roaster).toBe('Fennel Roasters');
     expect(classifyBags([shown], getMatchCoffees(db)).get('a')).toMatchObject({ kind: 'link', coffeeId: halo });
-    expect(autoCreate(db, ['a'], 1)).toEqual({ batchId: null, created: 0, waiting: 1 });
+    expect(autoCreate(db, ['a'])).toEqual({ batchId: null, created: 0, waiting: 1 });
     expect(count(db, 'coffees')).toBe(1);
   });
 
   it('two new bags of one roast under two spellings are twins', () => {
     const db = make([bean('a', { name: 'Halo', roaster: 'Fennel' }), bean('b', { name: 'Halo', roaster: 'Fennel Roasters' })]);
-    expect(autoCreate(db, ['a', 'b'], 1)).toMatchObject({ created: 1, waiting: 1 });
+    expect(autoCreate(db, ['a', 'b'])).toMatchObject({ created: 1, waiting: 1 });
   });
 
   it('records no batch when there is nothing to create', () => {
     const db = make([bean('a', { roaster: null })]);
-    expect(autoCreate(db, ['a'], 1)).toEqual({ batchId: null, created: 0, waiting: 1 });
+    expect(autoCreate(db, ['a'])).toEqual({ batchId: null, created: 0, waiting: 1 });
     expect(count(db, 'bq_batches')).toBe(0);
     expect(getReviewBags(db)[0].reviewed).toBe(true);
   });

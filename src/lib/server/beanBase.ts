@@ -1,7 +1,8 @@
 import { formatOriginField } from '../originFormat.ts';
 import { conciseProcess } from '../processGroups';
 import { words } from './imageSuggest/rankImages';
-import { canonical, normalizeRoaster, type FillFields } from './productFill';
+import { canonical, type FillFields } from './productFill';
+import { normalizeRoaster } from '../roaster.ts';
 
 // /beans lists only a roaster's current beans unless historical=true; both callers share this (limit 1000 is the plan cap).
 const ALL_BEANS = '&limit=1000&historical=true';

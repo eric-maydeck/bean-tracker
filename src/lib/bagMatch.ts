@@ -128,6 +128,8 @@ export type BagMatch =
 
 const older = (a: MatchBag, b: MatchBag) => (a.bcCreatedAt ?? '').localeCompare(b.bcCreatedAt ?? '') || a.id.localeCompare(b.id);
 
+export const suggestionOf = (match: BagMatch): number | null => (match.kind === 'link' ? match.coffeeId : null);
+
 export function classifyBags(bags: MatchBag[], coffees: MatchCoffee[]): Map<string, BagMatch> {
   // ponytail: quadratic within one roaster (about 350 ms for 1,327 bags and coffees
   // all under one); index by name if that ever matters.

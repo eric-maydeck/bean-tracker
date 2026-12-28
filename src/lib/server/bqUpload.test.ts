@@ -86,7 +86,6 @@ describe('bqUpload: review or automatic', () => {
     ]), false);
     expect(made(db).slice(before)).toEqual(['Fresh one']);
     expect(r.auto).toMatchObject({ created: 1, waiting: 5, batchId: expect.any(Number) });
-    expect(all(db, `SELECT import_id FROM bq_batches WHERE kind = 'coffees'`)).toEqual([{ import_id: r.importId }]);
   });
 
   it('a second import of the same file creates nothing', async () => {

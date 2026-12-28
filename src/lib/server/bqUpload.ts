@@ -53,7 +53,7 @@ export async function bqUpload(db: DatabaseSync, file: FormDataEntryValue | null
     changes = importBeanConquerorData(db, parsed, {
       beforeCommit: (added, result) => {
         done.importId = recordImport(db, { added, changes: result }, o.actor);
-        if (!review) done.auto = autoCreate(db, added.beans, done.importId);
+        if (!review) done.auto = autoCreate(db, added.beans);
       }
     });
   } catch (err) {
