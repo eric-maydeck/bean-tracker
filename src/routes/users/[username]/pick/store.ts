@@ -112,9 +112,7 @@ export function createPickStore({ kind, admin, home, data }: Options & { kind: K
     /** Named rule profiles. The old single saved coffee copy shows up as a profile named "Saved" until profiles are first saved. */
     loadProfiles() {
       const raw = get('profiles', data.profiles);
-      const found = parseProfiles(raw, coffee ? get('rules.saved', data.savedRules) : null);
-      // parseProfiles checks the names but reads coffee rules: brewer rules are read again from the stored value.
-      return coffee ? found : Object.fromEntries(Object.keys(found).map((n) => [n, parse((raw as Record<string, unknown>)[n])]));
+      return parseProfiles(raw, coffee ? get('rules.saved', data.savedRules) : null, parse);
     },
     /** Writes the whole map; rejects when the server refuses, and then nothing is remembered. */
     async saveProfiles(profiles) {

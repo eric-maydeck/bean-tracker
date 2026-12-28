@@ -9,11 +9,12 @@ import { R } from '#lib/paths.ts';
 export interface KindDef<T extends PickItem = PickItem, Rules extends GameRules = GameRules> {
   kind: Kind; one: string; many: string; subLabel: string;
   /** `n`: how many items there are to play with. */
-  defaults: (n: number) => Rules; customDefaults: (n: number) => Rules; parse: (raw: unknown) => Rules;
-  resolve: (items: T[], rules: Rules, out: Set<number>) => { pool: T[]; sittingOut: T[]; success: T[]; fail: T[] };
-  customItems: (names: string[]) => T[];
-  customRules: (r: Rules) => Rules; // what a typed list cannot play by
-  href: (item: T) => string; // account-relative
+  // Method syntax, so either kind's definition reads as a plain `KindDef`.
+  defaults(n: number): Rules; customDefaults(n: number): Rules; parse(raw: unknown): Rules;
+  resolve(items: T[], rules: Rules, out: Set<number>): { pool: T[]; sittingOut: T[]; success: T[]; fail: T[] };
+  customItems(names: string[]): T[];
+  customRules(r: Rules): Rules; // what a typed list cannot play by
+  href(item: T): string; // account-relative
 }
 
 export const KINDS: { coffee: KindDef<PickCoffee, PickRules>; brewer: KindDef<PickBrewer, BrewerRules> } = {

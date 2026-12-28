@@ -84,6 +84,6 @@ export function parseRules(raw: unknown): PickRules {
 }
 
 /** Every rule field changes the pool or the board. */
-export function rulesDiffer(a: PickRules, b: PickRules): boolean {
+export function rulesDiffer<R extends GameRules>(a: R, b: R): boolean {
   return JSON.stringify(a) !== JSON.stringify(b);
 }

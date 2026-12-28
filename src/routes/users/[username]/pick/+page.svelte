@@ -4,7 +4,7 @@
 
 <script lang="ts">
   import { at } from '#lib/paths.ts';
-  import type { Game, GameRules, Held, Kind, PickCoffee, PickItem, PickToday } from '#lib/pick/types.ts';
+  import type { Game, Held, Kind, PickCoffee, PickItem, PickToday } from '#lib/pick/types.ts';
   import type { PickBrewer } from '#lib/pick/brewers.ts';
   import { brewHref } from '#lib/pick/pair.ts';
   import { customId } from '#lib/pick/custom.ts';
@@ -21,8 +21,8 @@
   import PreviewMeta from '#lib/components/PreviewMeta.svelte';
   import { pickPreview } from '#lib/linkPreview.ts';
   import PickForMe from './PickForMe.svelte';
-  import { createPickStore, type PickStore } from './store';
-  import { KINDS, type KindDef } from './kinds';
+  import { createPickStore } from './store';
+  import { KINDS } from './kinds';
   import { pickParams, shareHref, parseBrewerKey, parseHeld, parseKind, parseBrewers, parseCoffees, parseDefaultRules, parseGame, parseProfile, parseRoll, parseCoffeeParam, parseCrit, parseName, parseRulesCode, parseSelect } from './pickUrl';
   const home = $derived(page.data.home);
 
@@ -141,7 +141,7 @@
   const canHold = $derived(has(other, 'site') || has(other, 'custom'));
   // A new hold starts unpaired: an older result of that side never joins it.
   function dropPair(k: Kind) {
-    const s = stores[k] as unknown as PickStore<GameRules>;
+    const s = stores[k];
     const drop = (t: PickToday, save: (t: PickToday) => void) => {
       if (!t.result?.pair) return;
       const { pair, ...result } = t.result;
@@ -165,10 +165,9 @@
     const coffee = kind === 'brewer' ? data.pick.coffees.find((c) => String(c.id) === pair.ref) : (own as PickCoffee);
     if (!coffee) return;
     const k = other;
-    const s = stores[k] as unknown as PickStore<GameRules>;
-    const def = KINDS[k] as unknown as KindDef;
+    const s = stores[k];
     const typed = !pair.ref;
-    const rules = (typed ? s.loadCustomRules() : s.loadRules()) ?? def.defaults(0); // only `repeats` matters here
+    const rules = (typed ? s.loadCustomRules() : s.loadRules()) ?? KINDS[k].defaults(0); // only `repeats` matters here
     const today = typed ? s.loadCustomToday(data.pick.today) : s.loadToday(data.pick.today);
     const next = markBrewed(today, k === 'coffee' && pair.ref ? Number(pair.ref) : customId(pair.name), rules);
     if (typed) s.saveCustomToday(next);
@@ -227,7 +226,7 @@
   {#if loaded || !holdFirst}
   {#key `${kind}:${custom}:${page.params.username}`}
   <!-- keyed on the account: another account's /pick is the same route, and the old one's rules and profiles must not carry over -->
-  <PickForMe {kind} items={kind === 'brewer' ? data.pick.brewer.items : data.pick.coffees} store={stores[kind] as unknown as PickStore<GameRules>} date={data.pick.today} hidden={kind === 'brewer' && data.pick.brewer.hidden} onkind={setKind} {held} {canHold} onhold={hold} onunhold={() => (held = undefined)} onrelease={() => { held = undefined; focusSwitch(); }} {brewPair} onplay={() => kind === 'brewer' && rememberKind(kind)} select={explicitSelect} onselected={() => (explicitSelect = undefined)} admin={page.data.canEdit} {custom} oncustom={setCustom} enter={enterList} shared={!custom && (explicitProfile || explicitCode || explicitDefaults) ? data.pick.shared : null} onunshare={() => { explicitProfile = undefined; explicitCode = undefined; explicitDefaults = false; }} bind:shareRules link={explicitLink} onleaveroll={leaveRoll} pathFor={resultPath} game={explicitGame} ongame={(g) => (explicitGame = g)} />
+  <PickForMe {kind} items={kind === 'brewer' ? data.pick.brewer.items : data.pick.coffees} store={stores[kind]} date={data.pick.today} hidden={kind === 'brewer' && data.pick.brewer.hidden} onkind={setKind} {held} {canHold} onhold={hold} onunhold={() => (held = undefined)} onrelease={() => { held = undefined; focusSwitch(); }} {brewPair} onplay={() => kind === 'brewer' && rememberKind(kind)} select={explicitSelect} onselected={() => (explicitSelect = undefined)} admin={page.data.canEdit} {custom} oncustom={setCustom} enter={enterList} shared={!custom && (explicitProfile || explicitCode || explicitDefaults) ? data.pick.shared : null} onunshare={() => { explicitProfile = undefined; explicitCode = undefined; explicitDefaults = false; }} bind:shareRules link={explicitLink} onleaveroll={leaveRoll} pathFor={resultPath} game={explicitGame} ongame={(g) => (explicitGame = g)} />
   {/key}
   {/if}
 </section>

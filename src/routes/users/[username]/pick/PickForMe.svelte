@@ -48,7 +48,7 @@
     link?: SharedLink; onleaveroll: () => void; pathFor: (game: Game, link: SharedLink) => string | undefined;
     admin: boolean; custom: boolean; oncustom: (on: boolean) => void; enter: boolean; game: Game | undefined; ongame: (g: Game) => void; shared: Shared; onunshare: () => void; shareRules?: { profile?: string; rulesCode?: string; defaultRules?: boolean };
   } = $props();
-  const def = untrack(() => KINDS[kind]) as unknown as KindDef;
+  const def = untrack((): KindDef => KINDS[kind]);
   const brewers = untrack(() => kind === 'brewer');
   // Brewer defaults follow how many there are to play with (archived ones are off by default).
   const count = () => (brewers ? (siteItems as PickBrewer[]).filter((b) => !b.archived).length : siteItems.length);
@@ -180,7 +180,7 @@
     if (!ready || sharedKey) return;
     untrack(() => { if (sel !== storedSel) { storedSel = sel; store.saveSelected(sel).catch(() => {}); } });
   });
-  const visitorCode = (name: string) => { const code = encodeRulesLink(name, profiles[name] as PickRules, kind); return code ? { rulesCode: code } : { defaultRules: true }; }; // too many picks for a link: the defaults
+  const visitorCode = (name: string) => { const code = encodeRulesLink(name, profiles[name], kind); return code ? { rulesCode: code } : { defaultRules: true }; }; // too many picks for a link: the defaults
   // Share carries the loaded profile (its saved version), else the default rules; visitors have no saved profiles of the owner's.
   $effect(() => {
     shareRules = !ready || custom || hidden ? undefined
@@ -254,7 +254,7 @@
   // Where a board name leads (a custom entry has no page).
   const boardHref = (c: PickItem) => (linkable(page.data.visible, brewers ? R.gear : R.coffees) ? `${home}${def.href(c)}` : undefined);
   // Save is for a loaded profile whose rules have changed since.
-  const canSave = $derived(!!selected && !!profiles[selected] && rulesDiffer(profiles[selected] as PickRules, rules as PickRules));
+  const canSave = $derived(!!selected && !!profiles[selected] && rulesDiffer(profiles[selected], rules));
   const TAU = Math.PI * 2;
   const critFor = (n: number) => {
     const shared = replaying ?? viewing; // a shared roll's lens follows the link's crit, not this board's face
@@ -424,7 +424,7 @@
     else if (!sharedRules || leftShared) store.saveRules(next).catch(() => {});
   }
   function edit(next: GameRules) {
-    if (!rulesDiffer(rules as PickRules, next as PickRules)) { if (leaving) { leaving = false; leaveShared(); } return; }
+    if (!rulesDiffer(rules, next)) { if (leaving) { leaving = false; leaveShared(); } return; }
     if (today.out.length === 0) return apply(next, false);
     pendingRules = next;
     chosen = false;

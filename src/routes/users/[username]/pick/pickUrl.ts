@@ -6,7 +6,7 @@ import { cleanName } from '#lib/pick/profiles.ts';
 import { MAX_NAME } from '#lib/pick/custom.ts';
 import { BREWER_DEFAULTS, parseBrewerRules, type BrewerRules } from '#lib/pick/brewers.ts';
 import { DEFAULT_RULES, parseRules } from '#lib/pick/rules.ts';
-import type { Game, Kind, PickRules } from '#lib/pick/types.ts';
+import type { Game, Kind, PickRules, GameRules } from '#lib/pick/types.ts';
 
 // /pick state: `pick` (the kind), `game` (wheel or d20; none = the visitor's last game today), the rules, the list choice, a held pick and a shared result.
 export { parseKind };
@@ -74,9 +74,9 @@ export function parseRulesCode(p: URLSearchParams): string | undefined {
   return v && v.length <= MAX_RULES_CODE && v.toLowerCase() !== 'default' && /^[A-Za-z0-9_-]+$/.test(v) ? v : undefined;
 }
 /** The code for a link, or null when it would be longer than the decoder accepts (the share then falls back to the default rules). */
-export function encodeRulesLink(name: string, rules: PickRules | BrewerRules, kind: Kind = 'coffee'): string | null {
-  const defaults = (kind === 'brewer' ? BREWER_DEFAULTS : DEFAULT_RULES) as unknown as Record<string, unknown>;
-  const diff = Object.fromEntries(Object.entries(rules).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(defaults[k])));
+export function encodeRulesLink<R extends GameRules>(name: string, rules: R, kind: Kind = 'coffee'): string | null {
+  const defaults = new Map<string, unknown>(Object.entries(kind === 'brewer' ? BREWER_DEFAULTS : DEFAULT_RULES));
+  const diff = Object.fromEntries(Object.entries(rules).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(defaults.get(k))));
   let bin = '';
   new TextEncoder().encode(JSON.stringify({ n: name, r: diff })).forEach((b) => (bin += String.fromCharCode(b)));
   const code = btoa(bin).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
