@@ -3,8 +3,8 @@ import { DELETE, POST } from './+server';
 import { getDb, withAccount } from '#lib/server/db.ts';
 import { loadFacts } from '#lib/server/insights/facts.ts';
 import { loadBrewTypeOverrides, loadToolKinds } from '#lib/server/brewGear.ts';
-import { getGearDetails, loadDisowned, saveGearDetails } from '#lib/server/gearDetails.ts';
-import { loadGrinderBurrs } from '#lib/server/burrs.ts';
+import { burrCard, getGearDetails, loadDisowned, saveGearDetails } from '#lib/server/gearDetails.ts';
+import { burrSetNames, loadGrinderBurrs } from '#lib/server/burrs.ts';
 import { getSharedDb } from '#lib/server/sharedDb.ts';
 
 // Account 1 (the test account) is a non-owner here, so its gear edits land in its own db.
@@ -349,5 +349,75 @@ describe('burr sets (#189)', () => {
     });
     expect(loadToolKinds(getDb()).get('Owner set')).toBeUndefined();
     expect(loadGrinderBurrs(getDb()).has('Owner mill')).toBe(false);
+  });
+
+  it('the owner removing a set leaves the shared card other accounts see; Undo and adding it again work', async () => {
+    getDb().prepare(`INSERT INTO tool_kinds (name, kind, updated_at) VALUES ('Zed', 'burrs', 'x')`).run();
+    const zed = () => grinder('Zed mill', { burrs: { sets: ['Zed'], history: hist('Zed') }, newSets: [{ name: 'Zed', values: { burrSize: 64 } }] });
+    await withAccount(99, async () => {
+      await zed();
+      await call({ kind: 'burrs', name: 'Zed', values: { brand: 'Acme' }, image_url: image });
+    });
+    const shared = sharedCards('Zed'), theirs = card('burrs', 'Zed');
+    expect(theirs).toMatchObject({ values: { brand: 'Acme' }, imageUrl: image });
+    await withAccount(99, async () => {
+      const gone = () => {
+        expect(burrSetNames(getDb())).not.toContain('Zed');
+        expect(loadGrinderBurrs(getDb()).has('Zed mill')).toBe(false);
+        expect(loadToolKinds(getDb()).has('Zed')).toBe(false);
+      };
+      const { restore } = await (await del({ kind: 'burrs', name: 'Zed' })).json();
+      gone();
+      expect(sharedCards('Zed')).toEqual(shared);
+      expect((await call({ kind: 'burrs', name: 'Zed', values: { brand: 'Acme' }, image_url: image, restore })).status).toBe(200);
+      expect(loadGrinderBurrs(getDb()).get('Zed mill')?.sets).toEqual(['Zed']);
+      await del({ kind: 'burrs', name: 'Zed' });
+      gone();
+      expect((await zed()).status).toBe(200);
+      expect(burrSetNames(getDb())).toContain('Zed');
+      expect(sharedCards('Zed')).toEqual(shared);
+      await del({ kind: 'burrs', name: 'Zed' });
+    });
+    expect(card('burrs', 'Zed')).toMatchObject({ values: theirs!.values, imageUrl: image }); // Undo restamps updatedAt
+  });
+
+  it('a non-owner removing a set with their own card over a shared one deletes only their own', async () => {
+    saveGearDetails(getSharedDb(), { kind: 'burrs', name: 'Both', values: { burrSize: 98 }, imageUrl: image });
+    const shared = sharedCards('Both');
+    await add('Both', {});
+    await call({ kind: 'burrs', name: 'Both', values: { brand: 'Mine' }, image_url: '' });
+    expect(ownCards('Both')).toHaveLength(1);
+    expect((await del({ kind: 'burrs', name: 'Both' })).status).toBe(200);
+    expect(ownCards('Both')).toEqual([]);
+    expect(sharedCards('Both')).toEqual(shared);
+  });
+
+  // The member's own card under Filter (from before burr sets), then the owner saves a burr card of that name.
+  const mine = 'https://x.test/mine.png';
+  const filterUnderShared = (name: string) => {
+    saveGearDetails(getDb(), { kind: 'filter', name, values: { brand: 'Mine' }, imageUrl: mine });
+    saveGearDetails(getSharedDb(), { kind: 'burrs', name, values: { brand: 'Theirs', burrSize: 98 }, imageUrl: image });
+    return sharedCards(name);
+  };
+  const shown = (name: string) => burrCard(getGearDetails(getDb()), name);
+
+  it('a member\'s Filter card beats the owner\'s burr card, shown and after a save', async () => {
+    const shared = filterUnderShared('SSP 64 MP');
+    expect(shown('SSP 64 MP')).toMatchObject({ values: { brand: 'Mine' }, imageUrl: mine });
+    await call({ kind: 'burrs', name: 'SSP 64 MP', values: { brand: 'Mine', burrSize: 64 }, image_url: mine, toolKind: 'burrs' });
+    expect(shown('SSP 64 MP')).toMatchObject({ values: { brand: 'Mine', burrSize: 64 }, imageUrl: mine });
+    expect(ownCards('SSP 64 MP').map((r) => ({ ...r }))).toEqual([{ kind: 'burrs' }]);
+    expect(sharedCards('SSP 64 MP')).toEqual(shared);
+  });
+
+  it.each([
+    ['Named bare', {}, { brand: 'Mine' }],
+    ['Named typed', { burrSize: 64 }, { brand: 'Mine', burrSize: 64 }]
+  ])('adding by name keeps a member\'s Filter card over the owner\'s burr card (%s)', async (name, typed, values) => {
+    const shared = filterUnderShared(name);
+    expect((await add(name, typed)).status).toBe(200);
+    expect(shown(name)).toMatchObject({ kind: 'burrs', values, imageUrl: mine });
+    expect(ownCards(name)).toHaveLength(1);
+    expect(sharedCards(name)).toEqual(shared);
   });
 });

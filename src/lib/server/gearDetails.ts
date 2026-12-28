@@ -7,11 +7,12 @@ import { loadBrewTypeOverrides, type ToolKind } from './brewGear.ts';
 export interface GearDetail {
   kind: GearKind; name: string; values: GearValues; imageUrl: string | null;
   imageCopy: string | null; imageFill: string | null; createdAt: string; updatedAt: string;
+  own?: number; // 1: the account's own row, not a shared default
 }
 
 export function getGearDetails(db: DatabaseSync): GearDetail[] {
   const rows = db.prepare(
-    `SELECT g.kind, g.name, g.fields, g.image_url AS imageUrl, g.created_at AS createdAt, g.updated_at AS updatedAt,
+    `SELECT EXISTS (SELECT 1 FROM main.gear_details m WHERE m.kind = g.kind AND m.name = g.name) AS own, g.kind, g.name, g.fields, g.image_url AS imageUrl, g.created_at AS createdAt, g.updated_at AS updatedAt,
             (SELECT '${imgBase()}/gear/' || ic.file FROM image_copies ic WHERE ic.url = g.image_url AND ic.kind = 'gear') AS imageCopy,
             (SELECT fill FROM image_fills f WHERE f.url = g.image_url) AS imageFill
      FROM gear_details g`
@@ -32,11 +33,12 @@ export function getGearDetails(db: DatabaseSync): GearDetail[] {
   return out;
 }
 
-// A burr set's card: its own, else the newest it has under another tool kind, cut to the fields a burr set has.
+// A burr set's card: the account's own before a shared one; within each, the burrs card, else the newest under another tool
+// kind. Cut to the fields a burr set has.
 export function burrCard(details: readonly GearDetail[], name: string): GearDetail | undefined {
   const fields = new Set([...COMMON_FIELDS, ...KIND_FIELDS.burrs].map((f) => f.key));
   const cards = details.filter((d) => d.name === name && (TOOL_KINDS as readonly string[]).includes(d.kind));
-  const card = cards.find((d) => d.kind === 'burrs') ?? cards.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+  const card = cards.sort((a, b) => Number(b.own) - Number(a.own) || Number(b.kind === 'burrs') - Number(a.kind === 'burrs') || b.updatedAt.localeCompare(a.updatedAt))[0];
   return card && { ...card, values: Object.fromEntries(Object.entries(card.values).filter(([k]) => fields.has(k))) };
 }
 

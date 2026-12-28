@@ -177,12 +177,10 @@ function inTransaction<T>(db: DatabaseSync, fn: () => T): T {
   }
 }
 
-const hasCard = (db: DatabaseSync, kind: ToolKind, name: string) =>
-  db.prepare(`SELECT 1 FROM gear_details WHERE kind = ? AND name = ?`).get(kind, name) !== undefined;
-
-// setToolKind to Burr set without moving a card over one already there (the account's or the shared one): then only the kind.
+// setToolKind to Burr set without moving a card over one already in `cur`: then only the kind. A shared card is not in a
+// member's `cur`, so their own card under another kind still moves (over it, not onto it).
 export function setKindKeepingCards(db: DatabaseSync, cur: DatabaseSync, name: string, kind: ToolKind, now = new Date()): void {
-  if (hasCard(db, kind, name)) storeToolKind(db, name, kind, now);
+  if (cur.prepare(`SELECT 1 FROM main.gear_details WHERE kind = ? AND name = ?`).get(kind, name)) storeToolKind(db, name, kind, now);
   else setToolKind(db, name, kind, now, cur);
 }
 
@@ -209,7 +207,7 @@ export function saveCard(db: DatabaseSync, cur: DatabaseSync, card: Parameters<t
 // A set added by name keeps whatever card it has: a burrs card stays as it is, else the new values go on top of the one moved
 // from another tool kind. Nothing is ever deleted, and each step can be run again after a failure.
 function addBurrSet(db: DatabaseSync, cur: DatabaseSync, name: string, values: GearValues, now: Date): void {
-  const carded = hasCard(db, 'burrs', name);
+  const carded = burrCard(getGearDetails(db), name)?.kind === 'burrs'; // not when their own card is under another kind
   if (!db.prepare(`SELECT 1 FROM tool_kinds WHERE name = ? AND kind = 'burrs'`).get(name)) setKindKeepingCards(db, cur, name, 'burrs', now);
   if (carded || !Object.keys(values).length) return; // an empty save would delete the card
   const card = burrCard(getGearDetails(db), name);
@@ -231,7 +229,8 @@ export function applyBurrEdit(db: DatabaseSync, cur: DatabaseSync, grinder: stri
 export function removeBurrSet(db: DatabaseSync, cur: DatabaseSync, name: string): Record<string, GrinderBurrs> | null {
   if (bqToolNames(db).has(name) || !burrSetNames(db).includes(name)) return null;
   // The card first: until the rest commits, the set still exists and the removal can be tried again.
-  saveGearDetails(cur, { kind: 'burrs', name, values: {}, imageUrl: null });
+  // The owner's card is the shared default other accounts see: it stays.
+  if (cur === db) saveGearDetails(cur, { kind: 'burrs', name, values: {}, imageUrl: null });
   return inTransaction(db, () => {
     db.prepare(`DELETE FROM tool_kinds WHERE name = ?`).run(name);
     setOwned(db, 'burrs', name, true);

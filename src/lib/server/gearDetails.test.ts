@@ -13,7 +13,7 @@ describe('gear details', () => {
     const db = createDb(':memory:');
     saveGearDetails(db, d, new Date('2026-10-01T10:00:00Z'));
     saveGearDetails(db, { ...d, values: { brand: 'Hario' } }, new Date('2026-10-05T10:00:00Z'));
-    expect(getGearDetails(db)).toEqual([{ kind: 'dripper', name: 'V60', values: { brand: 'Hario' }, imageUrl: 'https://x/v60.png',
+    expect(getGearDetails(db)).toEqual([{ own: 1, kind: 'dripper', name: 'V60', values: { brand: 'Hario' }, imageUrl: 'https://x/v60.png',
       imageCopy: null, imageFill: null, createdAt: '2026-10-01T10:00:00.000Z', updatedAt: '2026-10-05T10:00:00.000Z' }]);
   });
   it('image copy URL is /users/<name>/img for a named account, /img when it has no username', () => {
