@@ -12,7 +12,7 @@ import {
 import { autoCreate, commitBags, type BagRow } from './bagBatch';
 import { createCoffee, deleteCoffee } from './coffees';
 import { linkBeanConquerorBean, unlinkBeanConquerorBean } from './beanConquerorLinks';
-import { saveGearDetails } from './gearDetails';
+import { saveGearDetails, setOwned } from './gearDetails';
 import { linkMarks } from './brewNow/outcome';
 import { saveShot } from './visualizerUpload';
 import { parseBeanConquerorJson, readBeanConquerorZip } from './beanConquerorJson';
@@ -322,6 +322,8 @@ describe('undoImport', () => {
     ['locked dripper', (db: Db) => db.exec(`INSERT INTO locked_drippers VALUES ('V60')`), 'beanconqueror_methods'],
     ['tool kind', (db: Db) => db.exec(`INSERT INTO tool_kinds VALUES ('Paper', 'filter', 'x')`), 'beanconqueror_methods'],
     ['recipe', (db: Db) => db.exec(`INSERT INTO recipes (name, definition, created_at, updated_at) VALUES ('r', '{"drippers":["V60"]}', 'x', 'x')`), 'beanconqueror_methods'],
+    ['grinder marked not owned', (db: Db) => setOwned(db, 'grinder', 'K6', false), 'beanconqueror_grinders'],
+    ['tool marked not owned', (db: Db) => setOwned(db, 'filter', 'Paper', false), 'beanconqueror_methods'],
     ['accepted water warning', (db: Db) => db.exec(`UPDATE beanconqueror_waters SET warning_accepted = '[]'`), 'beanconqueror_waters']
   ])('keeps gear the account uses: %s', (_, use, table) => {
     const db = fresh();

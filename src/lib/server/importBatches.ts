@@ -216,7 +216,8 @@ function deleteBrews(db: DatabaseSync, ids: number[], keptBags: string[]): numbe
   return rows.length;
 }
 
-// Gear names the account saved something under. The owner's gear cards are the shared ones, so theirs count too.
+// Gear names the account saved something under, or marked no longer owned. The owner's gear cards are the shared ones, so
+// theirs count too.
 // ponytail: an admin undoing the owner's import from outside the owner's request misses the shared cards. Cards are
 // keyed by name and outlive the row, so nothing typed is lost.
 function usedGearNames(db: DatabaseSync): Set<string> {
@@ -224,6 +225,7 @@ function usedGearNames(db: DatabaseSync): Set<string> {
   const cards = e?.db === db && isOwner(e.id) ? 'gear_details' : 'main.gear_details';
   const rows = db.prepare(
     `SELECT name FROM ${cards}
+     UNION SELECT name FROM gear_disowned
      UNION SELECT name FROM brewer_types UNION SELECT name FROM locked_drippers UNION SELECT name FROM tool_kinds
      UNION SELECT j.value FROM recipes, json_each(recipes.definition, '$.drippers') j
      UNION SELECT grinder FROM brew_now_marks UNION SELECT dripper FROM brew_now_marks UNION SELECT filter FROM brew_now_marks`
