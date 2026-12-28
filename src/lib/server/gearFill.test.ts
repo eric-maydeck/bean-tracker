@@ -129,3 +129,10 @@ describe('buildGearFill, espresso gear', () => {
     expect(buildGearFill(p, { url: URL_, kind: 'basket', rates: null }).values).toMatchObject({ dose: 18 });
   });
 });
+
+describe('buildGearFill, burr sets (#189)', () => {
+  it('reads size, type and coating off the title', () => {
+    const p = { ...shopify(), title: '64mm Flat Burrs, Red Speed', description: '', attributes: {} };
+    expect(buildGearFill(p, { url: URL_, kind: 'burrs', rates: null }).values).toMatchObject({ burrSize: 64, burrType: 'Flat', burrCoating: 'Red Speed' });
+  });
+});

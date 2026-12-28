@@ -819,7 +819,7 @@ describe('brew filters', () => {
     expect(to('?tab=gear&card=x')).toMatchObject({ status: 308, location: '/users/tester/gear' }); // a junk card key is dropped, the address still moved
     expect(to('?tab=gear&gear=grinder')).toMatchObject({ status: 308, location: '/users/tester/gear' }); // the old kind filter is dropped
     expect(to('?tab=gear&card=dripper-v60&range=1w')).toMatchObject({ status: 308, location: '/users/tester/gear?card=dripper-v60' });
-    expect(to('?tab=gear&gear=grinder&retired=open&range=all')).toMatchObject({ status: 308, location: '/users/tester/gear?retired=grinders%2Cmachines%2Cdrippers%2Cbrewers%2Cbaskets%2Cportafilters%2Ctampers%2Cpuck-screens%2Cfilters%2Caccessories' });
+    expect(to('?tab=gear&gear=grinder&retired=open&range=all')).toMatchObject({ status: 308, location: '/users/tester/gear?retired=grinders%2Cburr-sets%2Cmachines%2Cdrippers%2Cbrewers%2Cbaskets%2Cportafilters%2Ctampers%2Cpuck-screens%2Cfilters%2Caccessories' });
     expect(to('?tab=gear')).toBeUndefined();
     expect(to('?tab=overview&gear=dripper')).toBeUndefined();
   });

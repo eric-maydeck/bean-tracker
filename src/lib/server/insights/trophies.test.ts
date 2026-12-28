@@ -11,7 +11,7 @@ const brew = (o: Partial<BrewFact>): BrewFact => ({
   grind: null, dripper: null, filter: null, water: null, waterProfile: null, restDays: null, costPerBrew: null, brewTimeSeconds: null,
   bloomSeconds: null, grinder: null, hasNote: false, brewIndex: 0, tempC: null, ...o
 });
-const none: GearArchive = Object.fromEntries(['dripper', 'filter', 'basket', 'portafilter', 'tamper', 'puckscreen', 'grinder', 'accessory'].map((k) => [k, new Set()])) as unknown as GearArchive;
+const none: GearArchive = Object.fromEntries(['dripper', 'filter', 'basket', 'portafilter', 'tamper', 'puckscreen', 'grinder', 'accessory', 'burrs'].map((k) => [k, new Set()])) as unknown as GearArchive;
 const T = '2026-10-22';
 const ago = (d: number) => new Date(Date.parse(T) - d * 864e5).toISOString().slice(0, 10);
 
@@ -32,6 +32,12 @@ describe('trophyCase', () => {
     const cards = trophyCase(xs, { ...none, tools: new Set(['Switch base']) }, T);
     expect(cards.find((t) => t.kind === 'accessory')).toMatchObject({ key: 'accessory-switch-base', name: 'Switch base', brews: 1, tool: true });
     expect(gearPanel(cards)!.map((c) => c.kind)).not.toContain('accessory');
+  });
+  it('burr sets get their own card; no Stats gear panel entry or stats link (#189)', () => {
+    const cards = trophyCase([brew({ dripper: 'V60', tools: { burrs: ['Burr set A'] } })], { ...none, tools: new Set(['Burr set A']) }, T);
+    expect(cards.find((t) => t.kind === 'burrs')).toMatchObject({ key: 'burrs-burr-set-a', tool: true, kindOptions: ['filter', 'burrs', 'accessory'] });
+    expect(gearPanel(cards)!.map((c) => c.kind)).toEqual(['dripper']);
+    expect(statsLinks(cards, { grinders: [], machines: [], soupbrewers: [], baskets: [] } as never)['burrs-burr-set-a']).toBeUndefined();
   });
   it('gear names that slug alike still get unique keys (a duplicate key crashes the Gear tab)', () => {
     const xs = ['Cafec Abaca', 'Cafec Abaca+', 'cafec abaca', 'Cafec-Abaca'].map((filter) => brew({ dripper: 'V60', filter }));
@@ -222,8 +228,8 @@ describe('espresso tools', () => {
   it('kindOptions: every tool kind for an espresso-used name, else filter/accessory; none for non-tools', () => {
     const a = { ...none, tools: new Set(['VST 18g', 'Abaca']), espressoTools: new Set(['VST 18g']) };
     const cards = trophyCase([shot(), brew({ dripper: 'V60', filter: 'Abaca' })], a, T);
-    expect(cards.find((c) => c.key === 'basket-vst-18g')!.kindOptions).toEqual(['basket', 'portafilter', 'tamper', 'puckscreen', 'filter', 'accessory']);
-    expect(cards.find((c) => c.key === 'filter-abaca')!.kindOptions).toEqual(['filter', 'accessory']);
+    expect(cards.find((c) => c.key === 'basket-vst-18g')!.kindOptions).toEqual(['basket', 'portafilter', 'tamper', 'puckscreen', 'filter', 'burrs', 'accessory']);
+    expect(cards.find((c) => c.key === 'filter-abaca')!.kindOptions).toEqual(['filter', 'burrs', 'accessory']);
     expect(cards.find((c) => c.key === 'dripper-v60')!.kindOptions).toEqual([]);
   });
   it('kindOptions keeps the card own kind: a saved espresso kind, or a brew on an espresso brewer, offers every tool kind', () => {

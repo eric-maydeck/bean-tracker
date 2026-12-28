@@ -162,3 +162,67 @@ describe('espresso tool kinds', () => {
     expect(gearOfRow({ ...r, style: 'POUR OVER' }, kinds, new Map([['Gaggia', 'espresso']])).tools).toEqual({ basket: ['B'] });
   });
 });
+
+// "SSP High Uniformity" is a catalog burr; the rest are invented.
+describe('burr sets (#189)', () => {
+  const BURR = 'SSP High Uniformity';
+  // Methods 'v' (pour-over) and 'e' (espresso): each lists its tools; ticks are on one brew of that method.
+  const setup = (listed: { v?: string[]; e?: string[] }, ticks: ['v' | 'e', string][] = []) => {
+    const db = createDb(':memory:');
+    db.exec(`INSERT INTO beanconqueror_methods (id, name, preparation_style, imported_at) VALUES ('v', 'V60', 'POUR OVER', 'x'), ('e', 'Machine', 'ESPRESSO', 'x')`);
+    const tool = db.prepare(`INSERT OR IGNORE INTO beanconqueror_method_tools (uuid, method_id, name) VALUES (?, ?, ?)`);
+    for (const m of ['v', 'e'] as const) for (const n of listed[m] ?? []) tool.run(`${m}-${n}`, m, n);
+    for (const [m, n] of ticks) {
+      tool.run(`${m}-${n}`, m, n);
+      db.prepare(`INSERT INTO beanconqueror_brew_tools (brew_uuid, tool_uuid) VALUES (?, ?)`).run(`b-${m}`, `${m}-${n}`);
+    }
+    return db;
+  };
+  const save = (db: ReturnType<typeof createDb>, name: string, kind: string) =>
+    db.prepare(`INSERT INTO tool_kinds (name, kind, updated_at) VALUES (?, ?, 'x')`).run(name, kind);
+  const row = (method: string, mtools: string[], ticked: string[], style = 'POUR OVER') =>
+    ({ method, tools: null, ticked: ticked.join('\x1f') || null, mtools: mtools.join('\x1f'), style });
+
+  it('a catalog burr alone on a pour-over brew: a burr set, not guessed, no filter', () => {
+    const db = setup({}, [['v', BURR]]);
+    const k = loadToolKinds(db);
+    expect(k.get(BURR)).toBe('burrs');
+    expect(guessedTools(db).has(BURR)).toBe(false);
+    expect(gearOfRow(row('V60', [BURR], [BURR]), k)).toMatchObject({ filter: null, filters: [], tools: { burrs: [BURR] } });
+  });
+  it('a catalog burr beside a non-catalog paper: the paper is the filter', () => {
+    const db = setup({}, [['v', 'House paper'], ['v', BURR]]);
+    const k = loadToolKinds(db);
+    expect(k.get('House paper')).toBe('filter');
+    expect(gearOfRow(row('V60', ['House paper', BURR], ['House paper', BURR]), k)).toMatchObject({ filter: 'House paper', tools: { burrs: [BURR] } });
+  });
+  it('the word burr, burrs or SSP is a guess until the kind is saved', () => {
+    const names = ['Burr set A', 'Odd burrs', 'SSP Oddity'];
+    const db = setup({}, names.map((n) => ['v', n]));
+    for (const n of names) expect(loadToolKinds(db).get(n)).toBe('burrs');
+    expect([...guessedTools(db)].sort()).toEqual([...names].sort());
+    save(db, 'Burr set A', 'burrs');
+    expect(loadToolKinds(db).get('Burr set A')).toBe('burrs');
+    expect(guessedTools(db).has('Burr set A')).toBe(false);
+  });
+  it('a saved kind wins over a catalog burr name', () => {
+    const db = setup({ e: [BURR] });
+    save(db, BURR, 'basket');
+    expect(loadToolKinds(db).get(BURR)).toBe('basket');
+    expect([...guessedTools(db)]).toEqual([]);
+  });
+  it('a catalog burr beats a stored filter card', () => {
+    const db = setup({ e: [BURR] }, [['v', BURR]]);
+    db.prepare(`INSERT INTO main.gear_details (kind, name, fields, created_at, updated_at) VALUES ('filter', ?, '{}', 'x', 'x')`).run(BURR);
+    expect(loadToolKinds(db).get(BURR)).toBe('burrs');
+  });
+  it('a burr as a pour-over method\'s only tool, never ticked, is not its filter', () => {
+    const k = loadToolKinds(setup({ v: [BURR] }));
+    expect(gearOfRow({ ...row('V60', [BURR], []), tools: BURR }, k)).toMatchObject({ dripper: 'V60', filter: null, filters: [], tools: {} });
+  });
+  it('a method listing a burr the brew did not tick counts for nothing', () => {
+    const k = loadToolKinds(setup({ e: [BURR] }));
+    expect(gearOfRow(row('Machine', [BURR], [], 'ESPRESSO'), k).tools).toEqual({});
+    expect(gearOfRow(row('V60', ['House paper', BURR], []), new Map(k).set('House paper', 'filter'))).toMatchObject({ filter: 'House paper', tools: {} });
+  });
+});

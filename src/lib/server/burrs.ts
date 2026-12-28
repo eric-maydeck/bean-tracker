@@ -1,7 +1,7 @@
 // A grinder's burr sets and dated default, keyed by its raw BQ name. `db` is always the account db, never shared.db.
 import type { DatabaseSync } from 'node:sqlite';
 import { defaultOn, tidy, withoutSet, type BurrDefault, type GrinderBurrs } from '#lib/burrHistory.ts';
-import { splitTools } from './brewGear.ts';
+import { loadToolKinds, splitTools } from './brewGear.ts';
 
 const rowsOf = (db: DatabaseSync, grinder: string) => ({
   sets: db.prepare(`SELECT burrs FROM grinder_burr_sets WHERE grinder = ? ORDER BY rowid`).all(grinder) as { burrs: string }[],
@@ -19,7 +19,7 @@ function loadSaved(db: DatabaseSync): Map<string, GrinderBurrs> {
   }));
 }
 
-export function loadGrinderBurrs(db: DatabaseSync): Map<string, GrinderBurrs & { ticked: string[] }> {
+export function loadGrinderBurrs(db: DatabaseSync, kinds = loadToolKinds(db)): Map<string, GrinderBurrs & { ticked: string[] }> {
   const out = new Map([...loadSaved(db)].map(([name, g]) => [name, { ...g, ticked: [] as string[] }]));
   const rows = db.prepare(
     `SELECT DISTINCT g.name AS grinder, t.name AS tool FROM beanconqueror_brews b
@@ -28,9 +28,8 @@ export function loadGrinderBurrs(db: DatabaseSync): Map<string, GrinderBurrs & {
      JOIN beanconqueror_method_tools t ON t.uuid = bt.tool_uuid
      WHERE g.name IS NOT NULL`
   ).all() as { grinder: string; tool: string }[];
-  const burrs = new Set((db.prepare(`SELECT name FROM tool_kinds WHERE kind = 'burrs'`).all() as { name: string }[]).map((r) => r.name));
   for (const r of rows) for (const name of splitTools(r.tool)) {
-    if (!burrs.has(name)) continue;
+    if (kinds.get(name) !== 'burrs') continue;
     const g = out.get(r.grinder) ?? { sets: [], history: [], ticked: [] };
     out.set(r.grinder, g);
     if (!g.ticked.includes(name)) g.ticked.push(name);

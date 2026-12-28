@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { GEAR_KINDS, GEAR_SECTIONS, SECTION_LABEL, sectionOf, TOOL_KINDS, ESPRESSO_TOOL_KINDS, fieldsFor, kindLine, kindParts, parseGearValues, OWN_DATA_ONLY, shownTrophies, topSpecs, cardFields, type GearKind } from './gear';
+import { GEAR_KINDS, GEAR_SECTIONS, SECTION_LABEL, sectionOf, TOOL_KINDS, ESPRESSO_TOOL_KINDS, fieldsFor, kindLine, kindParts, parseGearValues, OWN_DATA_ONLY, shownTrophies, topSpecs, cardFields, type GearKind, BURR_KEYS, KIND_FIELDS, KIND_LABEL, KIND_PLURAL } from './gear';
 
 describe('kindParts', () => {
   it('splits a brewer into its word and its brew type, one badge each', () => {
@@ -114,11 +114,17 @@ describe('espresso kinds', () => {
     expect(SECTION_LABEL.machines).toBe('Machines');
   });
   it('lists the tool kinds', () => {
-    expect(TOOL_KINDS).toEqual(['basket', 'portafilter', 'tamper', 'puckscreen', 'filter', 'accessory']); // the Kind select's order
+    expect(TOOL_KINDS).toEqual(['basket', 'portafilter', 'tamper', 'puckscreen', 'filter', 'burrs', 'accessory']); // the Kind select's order
     expect([...ESPRESSO_TOOL_KINDS]).toEqual(['basket', 'portafilter', 'tamper', 'puckscreen']);
-    expect([...GEAR_KINDS]).toEqual(['grinder', 'dripper', 'basket', 'portafilter', 'tamper', 'puckscreen', 'filter', 'accessory']);
+    expect([...GEAR_KINDS]).toEqual(['grinder', 'burrs', 'dripper', 'basket', 'portafilter', 'tamper', 'puckscreen', 'filter', 'accessory']);
     // The /gear panel order, top to bottom (no Puck papers: they are Filters).
-    expect([...GEAR_SECTIONS]).toEqual(['grinders', 'machines', 'drippers', 'brewers', 'baskets', 'portafilters', 'tampers', 'puck-screens', 'filters', 'accessories']);
+    expect([...GEAR_SECTIONS]).toEqual(['grinders', 'burr-sets', 'machines', 'drippers', 'brewers', 'baskets', 'portafilters', 'tampers', 'puck-screens', 'filters', 'accessories']);
+  });
+  it('a burr set: the grinder\'s burr fields and Mounting, in its own section (#189)', () => {
+    expect(KIND_FIELDS.burrs.map((f) => f.key)).toEqual([...BURR_KEYS, 'mounting']);
+    for (const k of BURR_KEYS) expect(KIND_FIELDS.burrs).toContain(KIND_FIELDS.grinder.find((f) => f.key === k));
+    expect(sectionOf('burrs')).toBe('burr-sets');
+    expect([KIND_LABEL.burrs, KIND_PLURAL.burrs, SECTION_LABEL['burr-sets']]).toEqual(['Burr set', 'Burr sets', 'Burr sets']);
   });
   it('a brewer shows the fields of its brew type', () => {
     const keys = (brewType: 'espresso' | 'immersion' | 'soup' | 'pourover') => fieldsFor('dripper', { brewType }).map((f) => f.key);

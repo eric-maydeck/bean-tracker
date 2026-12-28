@@ -37,7 +37,7 @@
   // Tools whose kind is only a guess (the owner's edit prompt: same gate as the Edit button).
   const guessed = $derived(page.data.canEdit ? list.filter((t) => t.guessed) : []);
   let current = $derived(list.find((t) => t.key === s.card));
-  const KIND_COLOR = { dripper: 1, grinder: 4, filter: 6, accessory: 2, basket: 3, portafilter: 5, tamper: 7, puckscreen: 8 } as const;
+  const KIND_COLOR = { dripper: 1, grinder: 4, filter: 6, accessory: 2, basket: 3, portafilter: 5, tamper: 7, puckscreen: 8, burrs: 11 } as const;
   const kindVars = (t: Trophy) => `--kc:var(--series-${KIND_COLOR[t.kind]});--kc-ink:var(--series-${KIND_COLOR[t.kind]}-ink)`;
 
   let dlg: HTMLDialogElement | undefined = $state();

@@ -160,7 +160,7 @@ export function trophyCase(brews: readonly BrewFact[], archive: GearArchive, tod
       values: det?.values ?? {}, imageUrl: det?.imageUrl ?? null, image: src ? { src, fill: backdrop(det!.imageFill) } : null,
       added: [archive.added?.get(`${kind}\0${name}`), firstBrew].filter((d): d is string => !!d).map(wallToInstant).sort()[0], updatedAt: det?.updatedAt ?? null,
       owned, archived, tool, brewType: kind === 'dripper' ? all.at(-1)!.brewerType : null, guessed: tool && !!archive.guessed?.has(name),
-      kindOptions: !tool ? [] : archive.espressoTools?.has(name) || isEspressoTool(kind) || all.some((b) => brewGroup(b.brewerType) !== 'filter') ? [...TOOL_KINDS] : ['filter', 'accessory'], adjustableSpeed: kind === 'grinder' && !!archive.adjustable?.has(name), retired: !owned || archived || daysBetween(lastUsed, today) > RETIRED_AFTER_DAYS
+      kindOptions: !tool ? [] : archive.espressoTools?.has(name) || isEspressoTool(kind) || all.some((b) => brewGroup(b.brewerType) !== 'filter') ? [...TOOL_KINDS] : ['filter', 'burrs', 'accessory'], adjustableSpeed: kind === 'grinder' && !!archive.adjustable?.has(name), retired: !owned || archived || daysBetween(lastUsed, today) > RETIRED_AFTER_DAYS
     };
   });
   const order = (k: GearKind) => GEAR_KINDS.indexOf(k);
@@ -174,7 +174,7 @@ export interface GearPanelCard {
   rating: number | null; brews: number; grams: number; specs: [string, string][];
 }
 export function gearPanel(trophies: readonly Trophy[]): GearPanelCard[] | null {
-  const cards = trophies.filter((t) => !t.retired && t.kind !== 'accessory' && !isEspressoTool(t.kind)).map((t) => ({
+  const cards = trophies.filter((t) => !t.retired && t.kind !== 'accessory' && t.kind !== 'burrs' && !isEspressoTool(t.kind)).map((t) => ({
     key: t.key, name: t.name, kind: t.kind, image: t.image, rating: t.rating, brews: t.brews, grams: t.grams, specs: topSpecs(t, 2)
   }));
   return cards.length ? cards : null;
@@ -183,11 +183,11 @@ export function gearPanel(trophies: readonly Trophy[]): GearPanelCard[] | null {
 // The Stats link of every card, keyed by trophy key. A card exists only for gear with brews, and Stats' pickers list every brewed
 // dripper, filter and grinder, plus its machines, soup brewers and baskets. A grinder, machine, soup brewer or basket
 // links by the lab's own slug, found by NAME (the card key's slug can differ: machines are slugged with the drippers here, apart there);
-// one the lab lacks gets no link (a grinder keeps its key slug). Portafilters, tampers and puck screens have none.
+// one the lab lacks gets no link (a grinder keeps its key slug). Portafilters, tampers, puck screens and burr sets have none.
 export function statsLinks(trophies: readonly Trophy[], lab: LabOptions): Record<string, string> {
   const list = (t: Trophy) => t.kind === 'grinder' ? lab.grinders : t.kind === 'basket' ? lab.baskets
     : t.kind !== 'dripper' ? null : t.brewType === 'espresso' || t.brewType === 'batch' ? lab.machines : t.brewType === 'soup' ? lab.soupbrewers : null;
-  return Object.fromEntries(trophies.filter((t) => !isEspressoTool(t.kind) || t.kind === 'basket').flatMap((t) => {
+  return Object.fromEntries(trophies.filter((t) => t.kind !== 'burrs' && (!isEspressoTool(t.kind) || t.kind === 'basket')).flatMap((t) => {
     const l = list(t), slug = l?.find((x) => x.name === t.name)?.slug;
     return l && !slug && t.kind !== 'grinder' ? [] : [[t.key, statsLink(t, slug)] as const];
   }));
