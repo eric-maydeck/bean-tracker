@@ -1,5 +1,7 @@
 import type { LayoutServerLoad } from './$types';
 import { getDb, getLastDeployed, getDisplayZone, getDateFormat } from '#lib/server/db.ts';
+import { getSharedDb } from '#lib/server/sharedDb.ts';
+import { getAccount } from '#lib/server/accounts.ts';
 import { getActiveAlerts } from '#lib/server/alerts.ts';
 import { nameColor } from '#lib/nameColor.ts';
 import { siteFor } from '#lib/server/siteConfig.ts';
@@ -27,6 +29,9 @@ export const load: LayoutServerLoad = ({ locals, url, cookies, params }) => {
     helpNav: helpGroups(guides), // the Help panel's page list
     // Set while an admin views as another account: the bar and the hidden controls read it.
     viewingAs: locals.actingAdmin && locals.account ? { name: locals.account.displayName ?? locals.account.username, username: locals.account.username } : null,
+    // Set while signed in on someone else's pages (#272); viewing as someone has its own bar. A section they hide shows only the username already in the url.
+    visiting: locals.account && locals.target && !locals.actingAdmin && locals.account.id !== locals.target.id
+      ? { name: (!locals.sectionBlocked && getAccount(getSharedDb(), locals.target.id)?.displayName) || locals.target.username } : null,
     // Where "home" goes: the page's account, else the signed-in account's, else the owner's.
     home: homeOf(locals),
     // The signed-in account's own page (the Account link), whatever account the page shows.

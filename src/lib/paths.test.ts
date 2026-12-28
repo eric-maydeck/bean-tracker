@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { sectionOf } from './server/accountRoute';
-import { alertHref, at, inAccount, linkable } from './paths';
+import { alertHref, at, inAccount, linkable, mineHref } from './paths';
 
 describe('at', () => {
   it('joins home and path', () => expect(at('/users/a', '/stats')).toBe('/users/a/stats'));
@@ -22,6 +22,14 @@ describe('inAccount', () => {
     expect(inAccount('/users/a')).toBe('/');
     expect(inAccount('/help')).toBe('/help');
   });
+});
+
+describe('mineHref', () => {
+  it.each([
+    ['/users/a/stats', '/users/me/stats'], ['/users/a/coffees/some-bag/brew', '/users/me/coffees'], ['/users/a/recaps/2025', '/users/me/recaps'],
+    ['/users/a/on-deck', '/users/me/on-deck'], ['/users/a/shots/12', '/users/me/coffees'], ['/users/a/account/profile', '/users/me/coffees'],
+    ['/users/a', '/users/me/coffees'], ['/users/a/constructor', '/users/me/coffees']
+  ])('%s -> %s', (from, to) => expect(mineHref('/users/me', from)).toBe(to));
 });
 
 describe('linkable', () => {

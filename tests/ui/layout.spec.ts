@@ -1612,6 +1612,22 @@ export const STATES: State[] = [
       await box.fill('guji');
       await expect(page.getByText('No coffees match "guji".')).toBeVisible(); // the owner's coffee is not here
     } },
+  // Signed in on someone else's pages (#272): the bar says whose, stays pinned, and leads to the same section of yours.
+  { name: 'visiting-bar', path: () => '/users/otheruser/coffees',
+    act: async (page: Page) => {
+      const bar = page.getByRole('region', { name: "Someone else's pages" });
+      await expect(bar).toContainText("You're on otheruser's pages");
+      const back = bar.getByRole('link', { name: 'Back to mine' });
+      const [b, a, h1] = [(await bar.boundingBox())!, (await back.boundingBox())!, (await page.locator('h1').first().boundingBox())!];
+      expect(a.height, '44px Back to mine').toBeGreaterThanOrEqual(44);
+      expect(Math.abs(b.x + b.width - (a.x + a.width) - 16), 'the button sits on the page margin').toBeLessThanOrEqual(1);
+      expect(h1.y, 'the title starts below the bar').toBeGreaterThanOrEqual(b.y + b.height - 1);
+      expect(await page.evaluate(() => parseFloat(document.documentElement.style.scrollPaddingTop || getComputedStyle(document.documentElement).scrollPaddingTop)), 'jumps clear the bar').toBeGreaterThanOrEqual(b.height);
+      await checkLayout(page);
+      await back.click();
+      await expect(page).toHaveURL(/\/users\/tester\/coffees/);
+      await expect(bar).toHaveCount(0);
+    } },
   // The page's own box after a client-side hop between accounts (the component is reused): it must search the new account.
   { name: 'coffee-page-search-account-switch', viewports: 'two', path: (s: Seed) => u(`/coffees/${s.slugs.frozen}`),
     act: async (page: Page) => {
