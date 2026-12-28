@@ -1,3 +1,29 @@
+# [3.15.0](https://github.com/eric-maydeck/bean-tracker/compare/v3.14.0...v3.15.0) (2026-12-28)
+
+
+### Bug Fixes
+
+* bq patch scripts handle exports with more than 500 beans ([fdf9704](https://github.com/eric-maydeck/bean-tracker/commit/fdf9704b56ba54c4737ab4a25013b58525107ed1))
+* brewer rules compare equal after off and on again, value chips as toggle chips ([1f57bec](https://github.com/eric-maydeck/bean-tracker/commit/1f57becd93d9533374e3ecf7cae180e155356f17))
+* give a brewer with no brews no default filter on brew now ([3abe808](https://github.com/eric-maydeck/bean-tracker/commit/3abe8089212afdfb4eb65f09959bf4cffe1f6469))
+* keep brewer profiles private when gear is hidden ([52e5c5c](https://github.com/eric-maydeck/bean-tracker/commit/52e5c5c35d3661245b094c0d83afbe1a385d59b2))
+* keep pick a coffee or brewer safe on second taps, gone coffees and empty lists ([364d375](https://github.com/eric-maydeck/bean-tracker/commit/364d3755bfc314b667351f618e568665ff46c8f8))
+* keep pick notes in the game column, wrap long values and cut long out names ([80efa0a](https://github.com/eric-maydeck/bean-tracker/commit/80efa0a0a77ab62cb5214066477b5203db5b2592))
+* keep the coffee side on refresh and focus on the pick switch ([f4e2797](https://github.com/eric-maydeck/bean-tracker/commit/f4e27973070439c74a397281018fbfd01e6cbe81))
+
+
+### Features
+
+* brewer rules and pool for pick for me ([467728f](https://github.com/eric-maydeck/bean-tracker/commit/467728f2cc81a9824e916f7baaa1f0ba341ebc47))
+* choose brewers by type, value or by hand in the rules ([01a44dc](https://github.com/eric-maydeck/bean-tracker/commit/01a44dcbc3f295b3f48eb56d463215d533eabaee))
+* keep pick state per kind ([84a142d](https://github.com/eric-maydeck/bean-tracker/commit/84a142dfd5de9b751c25af471f360fd3cbc1d78d))
+* one material row for all brewer types, and material on soup and immersion gear ([0788346](https://github.com/eric-maydeck/bean-tracker/commit/07883462a78a77f5836e5542ea5de759e6359786))
+* pair a brewer pick with a coffee pick ([a9f0a50](https://github.com/eric-maydeck/bean-tracker/commit/a9f0a50461c976ff36822d2823e8dec90e98eb76))
+* pick a brewer with the wheel or d20 ([f6442f4](https://github.com/eric-maydeck/bean-tracker/commit/f6442f48a103e96e8b4a25e6da4e8880db5c7743))
+* serve brewers and their saved rules to pick for me ([e437b3c](https://github.com/eric-maydeck/bean-tracker/commit/e437b3c95d1ab5490fcf438d460d2564c720b793))
+* type your own list of brewers ([b4e179e](https://github.com/eric-maydeck/bean-tracker/commit/b4e179eadd05c4441e698f37734d17f872ce4370))
+* url params for picking a brewer ([89f295b](https://github.com/eric-maydeck/bean-tracker/commit/89f295b093720ad5f24f51cf51653ecb83e9688a))
+
 # [3.14.0](https://github.com/eric-maydeck/bean-tracker/compare/v3.13.2...v3.14.0) (2026-12-28)
 
 
