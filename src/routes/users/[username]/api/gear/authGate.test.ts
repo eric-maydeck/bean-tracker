@@ -268,6 +268,37 @@ describe('burr sets (#189)', () => {
     expect(loadToolKinds(getDb()).get('Carded')).toBe('burrs');
   });
 
+  // A set with its own card and another under Accessory, each with a photo.
+  const twoCards = (name: string) => {
+    saveGearDetails(getDb(), { kind: 'burrs', name, values: { burrSize: 98 }, imageUrl: 'https://x.test/burr.png' });
+    old(name);
+  };
+  const burrCardNow = (name: string) => expect(card('burrs', name)).toMatchObject({ values: { burrSize: 98 }, imageUrl: 'https://x.test/burr.png' });
+  const otherCardNow = (name: string) => expect(card('accessory', name)).toMatchObject({ values: { brand: 'Acme', type: 'Scale' }, imageUrl: image });
+  const saveSet = (name: string, extra: Record<string, unknown> = {}) =>
+    call({ kind: 'burrs', name, values: { burrSize: 98 }, image_url: 'https://x.test/burr.png', ...extra });
+
+  it.each([{}, { toolKind: 'burrs' }])('saving a set with both cards keeps both (%j)', async (extra) => {
+    const name = `Two cards ${JSON.stringify(extra)}`;
+    twoCards(name);
+    expect((await saveSet(name, extra)).status).toBe(200);
+    burrCardNow(name);
+    otherCardNow(name);
+    expect(loadToolKinds(getDb()).get(name)).toBe('burrs');
+  });
+
+  it('switching between Burr set and a kind that already has a card keeps both cards', async () => {
+    twoCards('Switcher');
+    await saveSet('Switcher', { toolKind: 'accessory' });
+    expect(loadToolKinds(getDb()).get('Switcher')).toBe('accessory');
+    burrCardNow('Switcher');
+    otherCardNow('Switcher');
+    await call({ kind: 'accessory', name: 'Switcher', values: { brand: 'Acme', type: 'Scale' }, image_url: image, toolKind: 'burrs' });
+    expect(loadToolKinds(getDb()).get('Switcher')).toBe('burrs');
+    burrCardNow('Switcher');
+    otherCardNow('Switcher');
+  });
+
   // Account 1 is a non-owner here; 99 is the owner.
   const sharedCards = (name: string) => getSharedDb().prepare(`SELECT kind, fields, image_url AS image FROM gear_details WHERE name = ?`).all(name).map((r) => ({ ...r }));
   const ownCards = (name: string) => getDb().prepare(`SELECT kind FROM main.gear_details WHERE name = ?`).all(name);

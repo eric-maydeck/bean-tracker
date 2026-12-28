@@ -2,7 +2,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { defaultOn, tidy, withoutSet, type BurrDefault, type GrinderBurrs } from '#lib/burrHistory.ts';
 import { KIND_LABEL, parseGearValues, type GearKind, type GearValues } from '#lib/gear.ts';
-import { bqToolNames, loadToolKinds, splitTools } from './brewGear.ts';
+import { bqToolNames, loadToolKinds, splitTools, type ToolKind } from './brewGear.ts';
 import { burrCard, getGearDetails, saveGearDetails, setOwned, setToolKind, storeToolKind } from './gearDetails.ts';
 
 const rowsOf = (db: DatabaseSync, grinder: string) => ({
@@ -177,14 +177,20 @@ function inTransaction<T>(db: DatabaseSync, fn: () => T): T {
   }
 }
 
+const hasCard = (db: DatabaseSync, kind: ToolKind, name: string) =>
+  db.prepare(`SELECT 1 FROM gear_details WHERE kind = ? AND name = ?`).get(kind, name) !== undefined;
+
+// setToolKind for a switch to or from a burr set: it never moves a card over one already under `kind`, then only the kind is stored.
+export function setKindKeepingCards(db: DatabaseSync, cur: DatabaseSync, name: string, kind: ToolKind, now = new Date()): void {
+  if (hasCard(db, kind, name)) storeToolKind(db, name, kind, now);
+  else setToolKind(db, name, kind, now, cur);
+}
+
 // A set added by name keeps whatever card it has: a burrs card stays as it is, else the new values go on top of the one moved
 // from another tool kind. Nothing is ever deleted, and each step can be run again after a failure.
 function addBurrSet(db: DatabaseSync, cur: DatabaseSync, name: string, values: GearValues, now: Date): void {
-  const carded = db.prepare(`SELECT 1 FROM gear_details WHERE kind = 'burrs' AND name = ?`).get(name) !== undefined;
-  if (!db.prepare(`SELECT 1 FROM tool_kinds WHERE name = ? AND kind = 'burrs'`).get(name)) {
-    if (carded) storeToolKind(db, name, 'burrs', now); // setToolKind would move another card over this one
-    else setToolKind(db, name, 'burrs', now, cur);
-  }
+  const carded = hasCard(db, 'burrs', name);
+  if (!db.prepare(`SELECT 1 FROM tool_kinds WHERE name = ? AND kind = 'burrs'`).get(name)) setKindKeepingCards(db, cur, name, 'burrs', now);
   if (carded || !Object.keys(values).length) return; // an empty save would delete the card
   const card = burrCard(getGearDetails(db), name);
   saveGearDetails(cur, { kind: 'burrs', name, values: { ...card?.values, ...values }, imageUrl: card?.imageUrl ?? null }, now);

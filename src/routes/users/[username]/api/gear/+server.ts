@@ -6,7 +6,7 @@ import { saveGearDetails, setOwned, setToolKind } from '#lib/server/gearDetails.
 import { brewTypeOfLabel, loadBrewTypeOverrides, setBrewerType } from '#lib/server/brewGear.ts';
 import { queueReadings } from '#lib/server/pourReadings.ts';
 import { queueFillMissing } from '#lib/server/imageFills.ts';
-import { applyBurrEdit, parseBurrEdit, removeBurrSet } from '#lib/server/burrs.ts';
+import { applyBurrEdit, parseBurrEdit, removeBurrSet, setKindKeepingCards } from '#lib/server/burrs.ts';
 import { localToday } from '#lib/server/insights/time.ts';
 
 const bad = (error: string) => Response.json({ error }, { status: 400 });
@@ -34,8 +34,8 @@ export const POST: RequestHandler = async ({ request, locals }) => {
   const cur = curationDb(); // the owner edits the shared default, others their own override
   const edit = parseBurrEdit(db, kind, name, body, localToday());
   if ('error' in edit) return bad(edit.error);
-  // A burr set card always stores its kind (first: it moves a card still kept under Filter or another kind).
-  if (kind === 'burrs' && (!toolKind || toolKind === kind)) setToolKind(db, name, kind, new Date(), cur);
+  // A burr set card always stores its kind (first: with no card of its own, one kept under Filter or another kind moves).
+  if (kind === 'burrs' && (!toolKind || toolKind === kind)) setKindKeepingCards(db, cur, name, kind);
   // Brew type is per person: it goes to this account's own db, never into the (possibly shared) card.
   const { brewType, ...values } = parsed.values;
   saveGearDetails(cur, { kind, name, values, imageUrl: url || null });
@@ -45,7 +45,10 @@ export const POST: RequestHandler = async ({ request, locals }) => {
     if (loadBrewTypeOverrides(db).get(name) !== before) void queueReadings(db); // re-reads brews whose type changed
   }
   if (owned !== undefined) setOwned(db, kind, name, owned); // per account
-  if (toolKind && toolKind !== kind && (TOOL_KINDS as readonly string[]).includes(kind)) setToolKind(db, name, toolKind, new Date(), cur);
+  if (toolKind && toolKind !== kind && (TOOL_KINDS as readonly string[]).includes(kind)) {
+    if (kind === 'burrs' || toolKind === 'burrs') setKindKeepingCards(db, cur, name, toolKind);
+    else setToolKind(db, name, toolKind, new Date(), cur);
+  }
   // A set switched to another kind comes off its grinders.
   const restore = applyBurrEdit(db, cur, name, edit, kind === 'burrs' && toolKind && toolKind !== kind ? name : null);
   void queueFillMissing(db);
