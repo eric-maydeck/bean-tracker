@@ -164,8 +164,14 @@
     const plain = (b: GrinderBurrs) => JSON.stringify([b.sets, b.history.map((h) => [h.burrs, h.from])]);
     const changed = isGrinder && plain(g) !== plain(savedBurrs);
     const added = changed ? newSets.filter((s) => g.sets.includes(s.name)) : [];
+    // Fields left as prefilled are posted apart from the typed ones.
+    const split = ({ name, values: v, prefill = {} }: NewSet) => {
+      const kept = (k: string) => k in prefill && String(v[k] ?? '') === String(prefill[k] ?? '');
+      const pick = (keep: boolean) => Object.fromEntries(Object.entries(v).filter(([k]) => kept(k) === keep));
+      return { name, values: pick(false), prefill: pick(true) };
+    };
     const created = added.map((s) => s.name).filter((n) => !allSets.some((s) => s.name === n));
-    const res = await post(values, imageUrl, owned, trophy.kind, toolKind, changed ? { burrs: g, newSets: added } : {}).catch(() => null);
+    const res = await post(values, imageUrl, owned, trophy.kind, toolKind, changed ? { burrs: g, newSets: added.map(split) } : {}).catch(() => null);
     if (res?.ok) {
       const [kind, name, was, wasImage, wasOwned, now] = [trophy.kind, trophy.name, { ...trophy.ownValues }, trophy.imageUrl ?? '', trophy.owned, toolKind as GearKind];
       const { restore } = (await res.json().catch(() => ({}))) as { restore?: unknown };

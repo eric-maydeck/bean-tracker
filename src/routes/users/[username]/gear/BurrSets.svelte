@@ -1,7 +1,8 @@
 <!-- A grinder's burr sets and dated default, inside the gear edit form. It saves nothing: the form's Save posts `g` and `newSets`.
      Every history rule is in burrHistory.ts. -->
 <script lang="ts" module>
-  export type NewSet = { name: string; values: Record<string, string | number | null> };
+  // `prefill`: what an added set's fields started as (the grinder's), so untouched ones aren't saved as typed.
+  export type NewSet = { name: string; values: Record<string, string | number | null>; prefill?: Record<string, string | number | null> };
 </script>
 
 <script lang="ts">
@@ -151,7 +152,9 @@
     const name = [...staged.sets, ...all.map((s) => s.name), ...newSets.map((s) => s.name)].find((n) => n.trim().toLowerCase() === raw.toLowerCase()) ?? raw;
     if (mode === 'add' && !choice && staged.sets.includes(name)) { issue = `"${name}" is already on this grinder`; return; }
     if (mode === 'name' && (blocked() || !settle())) return;
-    if (!all.some((s) => s.name === name) && !newSets.some((s) => s.name === name)) newSets.push({ name, values: { ...(mode === 'name' ? own() : shown()) } });
+    // Naming: the fields describe these very burrs. Adding: they are only a starting point.
+    if (!all.some((s) => s.name === name) && !newSets.some((s) => s.name === name))
+      newSets.push(mode === 'name' ? { name, values: { ...own() } } : { name, values: { ...shown() }, prefill: shown() });
     if (mode === 'name') {
       base = withStockNamed(base, name);
       if (change && change.burrs === null) change.burrs = name;

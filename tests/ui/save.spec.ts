@@ -1608,6 +1608,8 @@ test('burr sets: add one, make it the default from a date, Undo takes it all bac
     await expect(dlg.getByRole('alert')).toHaveText("Default can't start in the future");
     expect(burrRows()).toEqual(before);
     await date.fill(day(3));
+    const bodies: string[] = [];
+    page.on('request', (r) => r.method() === 'POST' && r.url().endsWith(u('/api/gear')) && bodies.push(r.postData()!));
     await expect(block.locator('.history')).toContainText(`Stock burrs until ${formatDay(day(4), asDateFormat(undefined))}`);
     // Closing names the burr changes.
     await dlg.getByRole('button', { name: 'Close' }).click();
@@ -1616,6 +1618,10 @@ test('burr sets: add one, make it the default from a date, Undo takes it all bac
     await expect(leave).toContainText(`Default burrs: Stock burrs → ${MP}`);
     await leave.getByRole('button', { name: 'Keep editing' }).click();
     await saved(dlg);
+    // Only the edited field is sent as typed; the grinder's untouched prefills go apart.
+    const [sent] = JSON.parse(bodies[0]).newSets;
+    expect(sent.values).toEqual({ burrCoating: 'DLC' });
+    expect(String(sent.prefill.burrSize)).toBe('64');
     expect(burrRows()).toEqual({
       sets: [{ grinder: 'ZP6 Special', burrs: MP }], history: [{ from_date: day(3), burrs: MP }],
       cards: [{ name: MP, fields: JSON.stringify({ burrSize: 64, burrCoating: 'DLC' }) }]

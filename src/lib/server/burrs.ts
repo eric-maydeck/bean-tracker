@@ -111,7 +111,7 @@ export function burrSetNames(db: DatabaseSync, kinds = loadToolKinds(db), grinde
 
 export interface BurrEdit {
   burrs: GrinderBurrs | null;
-  added: { name: string; values: GearValues }[]; // `newSets`
+  added: { name: string; values: GearValues; prefill: GearValues }[]; // `newSets`
   restore: [string, GrinderBurrs][]; // grinder -> what it had (Undo)
 }
 
@@ -127,18 +127,20 @@ export function parseBurrEdit(db: DatabaseSync, kind: GearKind, grinder: string,
     if ('error' in parsed) return parsed;
     burrs = parsed;
   }
-  const added = new Map<string, GearValues>();
+  const added = new Map<string, { values: GearValues; prefill: GearValues }>();
   if (body.newSets !== undefined) {
     if (!Array.isArray(body.newSets)) return unreadable;
     for (const raw of body.newSets as unknown[]) {
-      const { name: rawName, values } = (raw ?? {}) as { name?: unknown; values?: unknown };
+      const { name: rawName, values, prefill = {} } = (raw ?? {}) as { name?: unknown; values?: unknown; prefill?: unknown };
       const name = typeof rawName === 'string' ? rawName.trim() : '';
       if (!name) return { error: 'Name is required' };
       if (name.length > 200) return { error: 'Name is too long (200 characters at most)' };
       const parsed = parseGearValues('burrs', values);
       if ('error' in parsed) return parsed;
+      const filled = parseGearValues('burrs', prefill);
+      if ('error' in filled) return filled;
       if (!burrs?.sets.includes(name)) return unreadable;
-      added.set(name, parsed.values);
+      added.set(name, { values: parsed.values, prefill: filled.values });
     }
   }
   if (burrs) {
@@ -162,7 +164,7 @@ export function parseBurrEdit(db: DatabaseSync, kind: GearKind, grinder: string,
       restore.push([name, parsed]);
     }
   }
-  return { burrs, added: [...added].map(([name, values]) => ({ name, values })), restore };
+  return { burrs, added: [...added].map(([name, set]) => ({ name, ...set })), restore };
 }
 
 function inTransaction<T>(db: DatabaseSync, fn: () => T): T {
@@ -205,15 +207,17 @@ export function saveCard(db: DatabaseSync, cur: DatabaseSync, card: Parameters<t
 }
 
 // A set added by name. One new to this account (no stored kind) puts the typed values on top of whatever card it has, photo
-// kept: its own, one moved from another tool kind, or a copy of a shared one in `cur` (a member's override). One already
+// kept, and the untouched prefills (the grinder's fields) only into its gaps: its own, one moved from another tool kind, or a copy of a shared one in `cur` (a member's override). One already
 // stored keeps its burrs card untouched. The kind is stored last, so each step can be run again after a failure.
-function addBurrSet(db: DatabaseSync, cur: DatabaseSync, name: string, values: GearValues, now: Date): void {
+function addBurrSet(db: DatabaseSync, cur: DatabaseSync, name: string, values: GearValues, prefill: GearValues, now: Date): void {
   const stored = db.prepare(`SELECT 1 FROM tool_kinds WHERE name = ? AND kind = 'burrs'`).get(name) !== undefined;
   if (stored && burrCard(getGearDetails(db), name)?.kind === 'burrs') return;
   if (!stored && !cur.prepare(`SELECT 1 FROM main.gear_details WHERE kind = 'burrs' AND name = ?`).get(name)) moveToolCard(cur, name, 'burrs');
-  if (Object.keys(values).length) { // an empty save would delete the card
-    const card = burrCard(getGearDetails(db), name);
-    saveGearDetails(cur, { kind: 'burrs', name, values: { ...card?.values, ...values }, imageUrl: card?.imageUrl ?? null }, now);
+  const card = burrCard(getGearDetails(db), name);
+  const next: GearValues = { ...prefill, ...card?.values, ...values };
+  // Only a change is written: an empty save would delete the card, and a member's unchanged copy would hide later shared edits.
+  if (Object.entries(next).some(([k, v]) => card?.values[k as keyof GearValues] !== v)) {
+    saveGearDetails(cur, { kind: 'burrs', name, values: next, imageUrl: card?.imageUrl ?? null }, now);
   }
   if (!stored) storeToolKind(db, name, 'burrs', now);
 }
@@ -221,7 +225,7 @@ function addBurrSet(db: DatabaseSync, cur: DatabaseSync, name: string, values: G
 // Writes a parsed edit. `cur` holds the cards (curationDb()). `drop` is a set that is no longer one; returns what its grinders had.
 export function applyBurrEdit(db: DatabaseSync, cur: DatabaseSync, grinder: string, edit: BurrEdit, drop: string | null, now = new Date()) {
   // setToolKind has its own transaction, so it stays outside the one below.
-  for (const { name, values } of edit.added) addBurrSet(db, cur, name, values, now);
+  for (const { name, values, prefill } of edit.added) addBurrSet(db, cur, name, values, prefill, now);
   return inTransaction(db, () => {
     for (const [name, g] of edit.restore) saveGrinderBurrs(db, name, g, now);
     if (edit.burrs) saveGrinderBurrs(db, grinder, edit.burrs, now);

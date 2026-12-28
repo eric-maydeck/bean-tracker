@@ -431,6 +431,43 @@ describe('burr sets (#189)', () => {
     });
   });
 
+  // What the form posts for a set whose fields were prefilled from the grinder.
+  const readd = (name: string, prefill: unknown, values: Record<string, unknown> = {}) =>
+    grinder('P mill', { burrs: { sets: [name], history: [] }, newSets: [{ name, values, prefill }] });
+  const grinders48 = { burrSize: 48, burrType: 'Conical' };
+
+  it('the owner re-adding a set changes only the fields they edited, not the untouched prefills', async () => {
+    await withAccount(99, async () => {
+      await grinder('P mill', { burrs: { sets: ['Pre'], history: [] }, newSets: [{ name: 'Pre', values: {} }] });
+      await call({ kind: 'burrs', name: 'Pre', values: { brand: 'Acme', burrSize: 98, burrType: 'Flat' }, image_url: image });
+      const shared = sharedCards('Pre');
+      await del({ kind: 'burrs', name: 'Pre' });
+      expect((await readd('Pre', grinders48)).status).toBe(200);
+      expect(sharedCards('Pre')).toEqual(shared);
+      await del({ kind: 'burrs', name: 'Pre' });
+      await readd('Pre', { burrType: 'Conical' }, { burrSize: 80 });
+      expect(card('burrs', 'Pre')).toMatchObject({ values: { brand: 'Acme', burrSize: 80, burrType: 'Flat' }, imageUrl: image });
+    });
+  });
+
+  it('a member adding a shared set with only prefills sees the shared values and writes no card', async () => {
+    saveGearDetails(getSharedDb(), { kind: 'burrs', name: 'Pre shared', values: { burrSize: 98, burrType: 'Flat' }, imageUrl: image });
+    const shared = sharedCards('Pre shared');
+    expect((await readd('Pre shared', grinders48)).status).toBe(200);
+    expect(card('burrs', 'Pre shared')?.values).toEqual({ burrSize: 98, burrType: 'Flat' });
+    expect(ownCards('Pre shared')).toEqual([]);
+    expect(sharedCards('Pre shared')).toEqual(shared);
+  });
+
+  it('a set with no card gets the prefilled fields, and a bad prefill is refused', async () => {
+    const bad = await readd('Pre new', { burrSize: 'x' });
+    const badValues = await readd('Pre new', {}, { burrSize: 'x' });
+    expect([bad.status, await bad.json()]).toEqual([400, await badValues.json()]);
+    expect(card('burrs', 'Pre new')).toBeUndefined();
+    await readd('Pre new', grinders48);
+    expect(card('burrs', 'Pre new')?.values).toEqual(grinders48);
+  });
+
   // The member's own card under Filter (from before burr sets), then the owner saves a burr card of that name.
   const mine = 'https://x.test/mine.png';
   const filterUnderShared = (name: string) => {
