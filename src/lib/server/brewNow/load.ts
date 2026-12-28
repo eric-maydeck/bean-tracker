@@ -4,7 +4,7 @@ import { gearOfRow, loadToolKinds, toolColumns } from '../brewGear';
 import { grindValue, restDays, normalizeRoastLevel } from '../insights/facts';
 import { bcLocalTime, addDays } from '../insights/time';
 import { localToday } from '../localToday';
-import { getGearDetails, loadDisowned } from '../gearDetails';
+import { getGearDetails, loadDisowned, ownKey } from '../gearDetails';
 import { OWN_DATA_ONLY } from '#lib/gear.ts';
 import { recipeSlugs } from '#lib/recipeSlug.ts';
 import { listRecipes } from '../recipes';
@@ -65,7 +65,7 @@ export function loadBrewRows(db: DatabaseSync): BrewRow[] {
   const slugs = recipeSlugs(listRecipes(db));
   const kinds = loadToolKinds(db);
   const disowned = loadDisowned(db);
-  const gone = (kind: string, name: string | null) => !!name && disowned.has(`${kind}\0${name}`);
+  const gone = (kind: string, name: string | null) => !!name && disowned.has(ownKey(kind, name));
   return rows.map((r) => {
     const gear = gearOfRow(r, kinds);
     const localTime = bcLocalTime(r.at);

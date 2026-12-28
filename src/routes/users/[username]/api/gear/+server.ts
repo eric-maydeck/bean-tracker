@@ -37,7 +37,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
     setBrewerType(db, name, brewTypeOfLabel(brewType));
     if (loadBrewTypeOverrides(db).get(name) !== before) void queueReadings(db); // re-reads brews whose type changed
   }
-  if (owned !== undefined) setOwned(db, kind, name, owned); // per account, under the card's kind: setToolKind moves it
+  if (owned !== undefined) setOwned(db, kind, name, owned); // per account
   if (toolKind && toolKind !== kind && (TOOL_KINDS as readonly string[]).includes(kind)) setToolKind(db, name, toolKind, new Date(), cur);
   void queueFillMissing(db);
   return Response.json({ ok: true });

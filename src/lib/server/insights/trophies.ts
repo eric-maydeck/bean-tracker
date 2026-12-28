@@ -2,7 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { GEAR_KINDS, isEspressoTool, TOOL_KINDS, topSpecs, type GearKind, type GearValues, type ToolKind } from '#lib/gear.ts';
 import { backdrop } from '#lib/imageBackdrop.ts';
 import { wallToInstant } from '#lib/localDate.ts';
-import { loadDisowned, type GearDetail } from '#lib/server/gearDetails.ts';
+import { loadDisowned, ownKey, type GearDetail } from '#lib/server/gearDetails.ts';
 import { pooled, type Sample } from '#lib/sample.ts';
 import { gearSlugs } from '#lib/slugify.ts';
 import { brewerType, cached, type BrewFact } from './facts';
@@ -20,7 +20,7 @@ export const RETIRED_AFTER_DAYS = 90;
 // created date (a wall-time 'YYYY-MM-DD...') of the gear's rows, the day we added that gear (a brew can predate it).
 export type GearArchive = Record<GearKind, Set<string>> & { added?: Map<string, string>; adjustable?: Set<string>; tools?: Set<string>; guessed?: Set<string>; espressoTools?: Set<string>; disowned?: Set<string> };
 // adjustable: grinder names where any row has Bean Conqueror's adjustable-speed flag. guessed: tool names whose kind is only a guess;
-// espressoTools: tool names listed or ticked on an espresso/soup method. disowned: `${kind}\0${name}` the account no longer owns.
+// espressoTools: tool names listed or ticked on an espresso/soup method. disowned: ownKeys the account no longer owns.
 
 // A grinder is archived when every row of that name is; a dripper/filter when every method parsing to it is.
 // Cached with the facts: shared between requests, never mutate it.
@@ -142,7 +142,7 @@ export function trophyCase(brews: readonly BrewFact[], archive: GearArchive, tod
       }
     const fav = [...count].sort(([an, ac], [bn, bc]) =>
       bc - ac || (mean(partners.get(bn)!) ?? -1) - (mean(partners.get(an)!) ?? -1) || an.localeCompare(bn))[0];
-    const archived = archive[kind].has(name), owned = !archive.disowned?.has(`${kind}\0${name}`), lastUsed = life.at(-1)!;
+    const archived = archive[kind].has(name), owned = !archive.disowned?.has(ownKey(kind, name)), lastUsed = life.at(-1)!;
     const rs = ratedXs.map((b) => ratingOf(b)!);
     const sizedXs = xs.filter(sized);
     const ratedBags = new Set(sizedXs.map((b) => b.coffeeId).filter((c) => c != null)).size;

@@ -58,18 +58,18 @@ describe('POST /api/gear', () => {
     expect(getGearDetails(getDb()).map((d) => [d.kind, d.name])).toEqual([['accessory', 'Switch base']]);
   });
 
-  it('owned: absent leaves it, false and true set it (following a Kind switch), a non-boolean is a 400', async () => {
+  it('owned: absent leaves it, false and true set it (kept through a Kind switch), a non-boolean is a 400', async () => {
     const ok = { kind: 'filter', name: 'Own test', values: {}, image_url: '' };
     const mine = () => [...loadDisowned(getDb())];
     const bad = await call({ ...ok, owned: 'no' });
     expect(bad.status).toBe(400);
     expect(await bad.json()).toEqual({ error: 'Owned must be true or false' });
     expect((await call({ ...ok, owned: false })).status).toBe(200);
-    expect(mine()).toEqual(['filter\0Own test']);
+    expect(mine()).toEqual(['tool\0Own test']);
     await call(ok);
-    expect(mine()).toEqual(['filter\0Own test']);
+    expect(mine()).toEqual(['tool\0Own test']);
     await call({ ...ok, owned: false, toolKind: 'accessory' });
-    expect(mine()).toEqual(['accessory\0Own test']);
+    expect(mine()).toEqual(['tool\0Own test']);
     await call({ ...ok, kind: 'accessory', owned: true });
     expect(mine()).toEqual([]);
   });

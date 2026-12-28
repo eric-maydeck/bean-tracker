@@ -205,7 +205,7 @@ CREATE TABLE IF NOT EXISTS brewer_types (
   updated_at TEXT NOT NULL
 );
 
--- Gear this account no longer owns; no row = owned. Per person, never shared; BQ imports never touch it.
+-- Gear this account no longer owns; no row = owned. kind is 'tool' for every tool kind. Per person, never shared; BQ imports never touch it.
 CREATE TABLE IF NOT EXISTS gear_disowned (
   kind TEXT NOT NULL,
   name TEXT NOT NULL,

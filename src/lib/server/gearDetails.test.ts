@@ -4,7 +4,7 @@ import { createAccount } from './accounts';
 import { getSharedDb } from './sharedDb';
 import { parseGearValues } from '#lib/gear.ts';
 import { importBeanConquerorData } from './beanconqueror';
-import { getGearDetails, loadDisowned, saveGearDetails, setOwned, setToolKind } from './gearDetails';
+import { getGearDetails, loadDisowned, ownKey, saveGearDetails, setOwned, setToolKind } from './gearDetails';
 
 const d = { kind: 'dripper' as const, name: 'V60', values: { brand: 'Hario', coneAngle: 60 }, imageUrl: 'https://x/v60.png' };
 
@@ -99,18 +99,22 @@ describe('gear ownership', () => {
     run();
     expect(rows(db)).toEqual(['grinder\0ZP6']);
   });
-  it('moves with setToolKind', () => {
+  it('is one mark for every tool kind, so a kind worked out differently later keeps it; other kinds stay apart', () => {
     const db = createDb(':memory:');
     setOwned(db, 'filter', 'Switch base', false); // no gear card at all
+    expect(loadDisowned(db).has(ownKey('accessory', 'Switch base'))).toBe(true);
+    expect(loadDisowned(db).has(ownKey('dripper', 'Switch base'))).toBe(false);
     setToolKind(db, 'Switch base', 'accessory');
-    expect(rows(db)).toEqual(['accessory\0Switch base']);
+    expect(rows(db)).toEqual(['tool\0Switch base']);
+    setOwned(db, 'accessory', 'Switch base', true);
+    expect(rows(db)).toEqual([]);
   });
   it('stays in the account db when the gear card lives in another db', () => {
     const db = createDb(':memory:'), gearDb = createDb(':memory:');
     saveGearDetails(gearDb, { kind: 'filter', name: 'Switch base', values: { brand: 'Hario' }, imageUrl: null });
     setOwned(db, 'filter', 'Switch base', false);
     setToolKind(db, 'Switch base', 'accessory', new Date(), gearDb);
-    expect(rows(db)).toEqual(['accessory\0Switch base']);
+    expect(rows(db)).toEqual(['tool\0Switch base']);
     expect(rows(gearDb)).toEqual([]);
     expect(getGearDetails(gearDb).map((d) => d.kind)).toEqual(['accessory']);
   });
