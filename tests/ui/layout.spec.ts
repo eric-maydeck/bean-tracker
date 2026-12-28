@@ -4169,6 +4169,91 @@ export const STATES: State[] = [
     }
   },
   {
+    // The bag review (#44): both groups, a no-roaster row with the gift tick, a split bag; light and dark.
+    name: 'bq-review',
+    path: () => u('/account/bean-conqueror/review'),
+    act: async (page) => {
+      await expect(page.getByRole('heading', { level: 1, name: 'Review your beans' })).toBeVisible();
+      for (const name of [/^Maybe already on your site \(\d+\)$/, /^New coffees \(\d+\)$/]) await expect(page.getByRole('heading', { level: 2, name })).toBeVisible();
+      await expect(page.locator('.bag')).toHaveCount(6);
+      await expect(page.locator('.found')).toContainText('6 bags found · 4 of 6 selected');
+      const decaf = page.locator('.bag').filter({ hasText: 'Mountain Water' });
+      await expect(decaf.getByRole('combobox', { name: /^Roaster for Mountain Water/ })).toBeVisible();
+      await expect(decaf.getByRole('checkbox', { name: 'Gift (free)' })).not.toBeChecked();
+      await expect(decaf.getByRole('checkbox', { name: /^Mountain Water/ })).not.toBeChecked();
+      await expect(page.locator('.bag').filter({ hasText: 'Burundi Kayanza' })).toContainText('Split into 3 for freezing · 140.1g · $30.00');
+      await expect(page.getByRole('button', { name: 'Create 2 coffees, link 2' })).toBeInViewport();
+      for (const theme of ['dark', 'light']) {
+        await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
+        await checkLayout(page);
+      }
+    }
+  },
+  {
+    // `q` is in the URL and survives a reload; Select all acts on the found rows only and says what it left.
+    name: 'bq-review-search',
+    path: () => u('/account/bean-conqueror/review'),
+    act: async (page) => {
+      await page.getByRole('button', { name: 'Deselect all' }).click();
+      await page.getByRole('searchbox', { name: 'Search bags' }).fill('kenya');
+      await expect(page).toHaveURL(/[?&]q=kenya$/);
+      await expect(page.locator('.bag:visible')).toHaveCount(2);
+      await page.getByRole('button', { name: 'Select all', exact: true }).click();
+      await expect(page.locator('.found')).toContainText('1 of 6 selected · 1 needs a look');
+      await reloadReady(page);
+      await expect(page.getByRole('searchbox', { name: 'Search bags' })).toHaveValue('kenya');
+      await expect(page.locator('.bag:visible')).toHaveCount(2);
+    }
+  },
+  {
+    name: 'bq-review-none-selected',
+    path: () => u('/account/bean-conqueror/review'),
+    act: async (page) => {
+      await page.getByRole('button', { name: 'Deselect all' }).click();
+      await expect(page.locator('.found')).toContainText('0 of 6 selected');
+      await expect(page.getByRole('button', { name: 'Create coffees' })).toBeDisabled();
+    }
+  },
+  {
+    // A second row linked by hand to the coffee a ticked row already has: both say so and submit is blocked.
+    name: 'bq-review-conflict',
+    path: () => u('/account/bean-conqueror/review'),
+    act: async (page) => {
+      const row = page.locator('.bag').filter({ hasText: 'Finca El' });
+      await row.getByRole('combobox', { name: /^What to do with/ }).selectOption('pick');
+      await row.getByRole('button', { name: /^Coffee to link/ }).click();
+      await row.getByRole('searchbox', { name: 'Search coffees' }).fill('Rwanda Gitega');
+      await row.getByRole('option').first().click();
+      await row.getByRole('button', { name: 'Link', exact: true }).click();
+      await expect(page.getByText('Another selected bag links to this coffee')).toHaveCount(2);
+      await expect(page.getByText('Two selected bags link to the same coffee.')).toBeVisible();
+      await expect(page.getByRole('button', { name: /^Create .*link/ })).toBeDisabled();
+      await page.getByRole('button', { name: 'Show it' }).click();
+      await expect(page.locator('.bag').filter({ hasText: 'Another selected bag' }).first()).toBeInViewport();
+    }
+  },
+  {
+    name: 'bq-review-link-picker',
+    path: () => u('/account/bean-conqueror/review'),
+    act: async (page) => {
+      const row = page.locator('.bag').filter({ hasText: 'Kenya Kiambu' }).first();
+      await row.getByRole('combobox', { name: /^What to do with/ }).selectOption('pick');
+      await row.getByRole('button', { name: /^Coffee to link/ }).click();
+      await expect(row.getByRole('listbox')).toBeVisible();
+      await expect(row.getByRole('option').first()).toBeVisible();
+    }
+  },
+  {
+    name: 'bq-review-create-form',
+    path: () => u('/account/bean-conqueror/review'),
+    act: async (page) => {
+      await page.locator('.bag').filter({ hasText: 'Rwanda Gitega' }).getByRole('button', { name: 'Create', exact: true }).click();
+      const dlg = page.locator('.modal');
+      await expect(dlg.getByRole('heading', { name: /Create coffee from/ })).toBeVisible();
+      await expect(dlg.getByLabel('Coffee', { exact: true })).toHaveValue(/Rwanda Gitega/);
+    }
+  },
+  {
     // The triage list sits in the Bean Conqueror panel under the upload; the import result links to it.
     name: 'account-not-tracked',
     path: () => u('/account/bean-conqueror?untracked=all'),

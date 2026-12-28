@@ -864,6 +864,35 @@ test.describe('signed out', () => {
   });
 });
 
+// Ends with nothing created or linked (both Undos), so the seed's waiting bags stay as they were.
+test('bag review: submit creates and links, and both Undos restore', { tag: '@account' }, async ({ page }) => {
+  const waiting = read(`SELECT COUNT(*) n FROM beanconqueror_beans WHERE coffee_id IS NULL AND dismissed_at IS NULL`);
+  const coffees = read(`SELECT COUNT(*) n FROM coffees`);
+  const before = [waiting(), coffees()];
+  await gotoReady(page, u('/account/bean-conqueror/review'));
+  const submit = async () => {
+    await page.getByRole('button', { name: 'Deselect all' }).click();
+    for (const name of ['Rwanda Gitega', 'Finca El']) await page.locator('.bag').filter({ hasText: name }).getByRole('checkbox').first().check();
+    await page.getByRole('button', { name: 'Create 1 coffee, link 1' }).click();
+    await expect(page.locator('.toast', { hasText: '1 coffee created, 1 linked.' })).toBeVisible();
+    await expect(page.locator('.bag')).toHaveCount(4);
+    expect(coffees()).toEqual({ n: (before[1] as { n: number }).n + 1 });
+  };
+  const restored = async () => {
+    await expect(page.locator('.bag')).toHaveCount(6);
+    expect([waiting(), coffees()]).toEqual(before);
+  };
+  await submit();
+  await page.locator('.toast').getByRole('button', { name: 'Undo' }).click();
+  await restored();
+  await submit();
+  await reloadReady(page);
+  await expect(page.getByText(/^Last created: 1 coffee created, 1 linked/)).toBeVisible();
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await restored();
+  await expect(page.getByText(/^Last created/)).toHaveCount(0);
+});
+
 // Last (it adds a water): after the over-20 MB message, the next good file really imports on the first try.
 test('account upload: a good file imports on the first try after a too-big one', { tag: '@stats' }, async ({ page }) => {
   await gotoReady(page, u('/account/bean-conqueror'));
@@ -881,7 +910,7 @@ test('account upload: a good file imports on the first try after a too-big one',
     await expect(page.getByRole('checkbox', { name: 'Review before creating coffees' })).toBeChecked();
     await page.getByRole('button', { name: 'Import', exact: true }).click();
     await page.waitForURL('**/account/bean-conqueror/review'); // the seed has bags waiting, so a reviewed import goes there
-    await expect(page.getByRole('heading', { level: 1, name: 'Review bags' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Review your beans' })).toBeVisible();
   } finally { await rm(big, { force: true }); }
 });
 

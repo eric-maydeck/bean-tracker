@@ -5,7 +5,7 @@ import { suggestRest } from '../coffeeFormFill';
 import { getUnmatchedBeanConquerorBeans, UNMATCHED_BEAN_WHERE, type UnmatchedBean } from './beanconqueror';
 import { bagKey } from './beanConquerorLinks';
 import { getDistinctFieldValues, getFillHistory, type FillHistoryRow, type NewCoffeeInput } from './coffees';
-import { normalizeRoaster } from './productFill';
+import { roasterSpeller } from '../roaster.ts';
 import { getRoastLevels } from './roastLevels';
 import { standardizeField } from './standards';
 
@@ -71,31 +71,10 @@ function toBag(parts: Part[], spell: (typed: string) => string): Bag {
   };
 }
 
-// The account's spelling of a roaster, else the first one seen here.
-function roasterSpeller(db: DatabaseSync): (typed: string) => string {
-  const key = (name: string) => {
-    // Accents don't tell roasters apart. normalizeRoaster keeps only a-z, so a name with any other letter is compared as typed.
-    const plain = name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-    return (/[^\P{L}a-z]/u.test(plain) ? '' : normalizeRoaster(plain)) || `=${name.trim().toLowerCase()}`;
-  };
-  const exact = new Set(getDistinctFieldValues(db, 'roaster'));
-  const byKey = new Map<string, string>();
-  const add = (name: string) => {
-    exact.add(name);
-    if (!byKey.has(key(name))) byKey.set(key(name), name);
-  };
-  for (const name of exact) add(name);
-  return (typed) => {
-    if (exact.has(typed)) return typed;
-    const known = byKey.get(key(typed));
-    if (known !== undefined) return known;
-    add(typed);
-    return typed;
-  };
-}
+const accountSpeller = (db: DatabaseSync) => roasterSpeller(getDistinctFieldValues(db, 'roaster'));
 
 // Every waiting bag, oldest first (so the oldest names a new roaster), keyed by each of its parts' ids.
-export function loadBags(db: DatabaseSync, spell = roasterSpeller(db)): Map<string, Bag> {
+export function loadBags(db: DatabaseSync, spell = accountSpeller(db)): Map<string, Bag> {
   const rows = db
     .prepare(
       `SELECT b.*, ${bagKey('b')} AS bag, r.first_brew, r.last_brew FROM beanconqueror_beans b
@@ -121,7 +100,7 @@ export interface BagContext {
   spell: (typed: string) => string;
 }
 export function bagContext(db: DatabaseSync): BagContext {
-  const spell = roasterSpeller(db);
+  const spell = accountSpeller(db);
   return { bags: loadBags(db, spell), levels: new Set(getRoastLevels(db).map((l) => l.roast_level)), history: getFillHistory(db), spell };
 }
 

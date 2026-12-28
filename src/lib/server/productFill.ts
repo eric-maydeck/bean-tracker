@@ -6,10 +6,13 @@ import { COFFEE_ORIGIN_FIELDS, COFFEE_ORIGIN_LABELS, type CoffeeOriginField } fr
 import { LOCKED_FIELDS } from '../standardsDialog.ts';
 import { conciseProcess } from '../processGroups';
 import { formatOriginField } from '../originFormat.ts';
+import { normalizeRoaster } from '../roaster.ts';
 import { suggestRest } from '../coffeeFormFill';
 import { beanBaseCreditUrl } from './beanBase';
 import type { DatabaseSync } from 'node:sqlite';
 import { accentsFrom, buildVocab, standardizeField, useVocab, type StdField } from './standards';
+
+export { normalizeRoaster };
 
 export interface UsdRates {
   date: string;
@@ -140,13 +143,6 @@ const hostOf = (u: string) => {
     return null;
   }
 };
-
-export function normalizeRoaster(name: string): string {
-  return name
-    .toLowerCase()
-    .replace(/\b(the|coffees?|roasters?|roastery|roasting|co|company)\b/g, '')
-    .replace(/[^a-z0-9]/g, '');
-}
 
 export function findRoaster(p: ProductData, url: string, history: Pick<FillHistoryRow, 'roaster' | 'product_url'>[]): string | null {
   const host = hostOf(url);

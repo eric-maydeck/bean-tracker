@@ -32,6 +32,7 @@ async function signInAsWizard(page: Page, NAME: string) {
   } finally {
     db.close();
   }
+  return `.ui-test/empty/users/${id}/account.db`;
 }
 
 const box = async (page: Page, name: string) => (await page.getByRole('button', { name }).or(page.getByRole('link', { name, exact: true })).first().boundingBox())!;
@@ -256,4 +257,28 @@ test("jump links: a non-owner account's product link opens the leaving dialog", 
   await page.getByRole('link', { name: 'Product page ↗' }).click(); // a plain click opens the dialog in place
   await expect(dlg).toBeVisible();
   await expect(page).toHaveURL(/\?leave=product$/);
+});
+
+test('bq-review-empty, then bq-review-from-setup: the review page offers Next back into the wizard', async ({ page }, info) => {
+  const NAME = `rev-${info.project.name.replace('empty-', '').replace(/\W/g, '')}${info.retry}`.toLowerCase();
+  const path = await signInAsWizard(page, NAME);
+  await page.goto(`/users/${NAME}/account/bean-conqueror/review`);
+  await waitReady(page);
+  await expect(page.getByText('No bags are waiting.')).toBeVisible();
+  await expect(page.getByRole('main').getByRole('link', { name: 'Coffees', exact: true })).toHaveAttribute('href', `/users/${NAME}/coffees`);
+  await expect(page.getByRole('main').getByRole('link', { name: 'Stats', exact: true })).toHaveAttribute('href', `/users/${NAME}/stats`);
+  await expect(page.getByRole('link', { name: /^(Next|Finish)$/ })).toHaveCount(0);
+  await checkLayout(page);
+
+  const db = new DatabaseSync(path, { timeout: 5000 });
+  try {
+    db.prepare(`INSERT INTO beanconqueror_beans (id, name, roaster, imported_at) VALUES ('rev-1', 'First Bag', 'Fennel', ?)`).run(new Date().toISOString());
+  } finally {
+    db.close();
+  }
+  await page.goto(`/users/${NAME}/account/bean-conqueror/review?from=setup`);
+  await waitReady(page);
+  await expect(page.getByRole('button', { name: 'Create 1 coffee' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Next', exact: true })).toHaveAttribute('href', new RegExp(`/users/${NAME}/setup\\?step=`));
+  await checkLayout(page);
 });
