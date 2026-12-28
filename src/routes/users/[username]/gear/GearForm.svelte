@@ -181,7 +181,10 @@
             await refreshTracked(); // the Kind is already back: show that
             throw new Error('Could not undo that.');
           }
-          for (const n of created) if (!(await gear('DELETE', { kind: 'burrs', name: n })).ok) throw new Error('Could not undo that.');
+          for (const n of created) if (!(await gear('DELETE', { kind: 'burrs', name: n })).ok) {
+            await refreshTracked(); // the grinder is already back: show that
+            throw new Error('Could not undo that.');
+          }
           await refreshTracked();
         }
       });

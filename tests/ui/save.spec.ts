@@ -1544,7 +1544,7 @@ test('burr sets: naming the stock burrs as a set already on the grinder gives it
         await block.getByLabel('Name', { exact: true }).fill(MP);
         await block.getByRole('button', { name: 'Add', exact: true }).click();
       }
-      await block.getByRole('button', { name: 'Name', exact: true }).click(); // the Stock burrs row
+      await block.getByRole('button', { name: 'Name Stock burrs', exact: true }).click();
       if (!savedFirst) await expect.soft(block.getByLabel('Burr set', { exact: true })).toBeFocused();
       await block.getByLabel('Burr set', { exact: true }).selectOption(MP);
       await block.locator('.picker').getByRole('button', { name: 'Name', exact: true }).click();
@@ -1568,10 +1568,14 @@ test('burr sets: unreadable Burr size stops the stock burrs being named or remov
       await expect(size).toBeVisible();
       await expect(block.getByText('Stock burrs', { exact: true })).toBeVisible();
     };
-    await block.getByRole('button', { name: 'Remove', exact: true }).first().click(); // the Stock burrs row
+    await block.getByRole('button', { name: 'Remove Stock burrs', exact: true }).click();
     await expect(page.getByRole('alertdialog')).toHaveCount(0);
     await refused();
-    await block.getByRole('button', { name: 'Name', exact: true }).click();
+    await size.fill('2'); // the alert goes with the field it is about
+    await expect(block.getByRole('alert')).toHaveCount(0);
+    await size.fill('');
+    await size.pressSequentially('2e');
+    await block.getByRole('button', { name: 'Name Stock burrs', exact: true }).click();
     await block.getByLabel('Burr set', { exact: true }).selectOption(MP);
     await block.locator('.picker').getByRole('button', { name: 'Name', exact: true }).click();
     await refused();
@@ -1618,7 +1622,8 @@ test('burr sets: add one, make it the default from a date, Undo takes it all bac
     });
     await page.getByRole('button', { name: 'Undo' }).click();
     await expect(page.getByRole('status').filter({ hasText: 'Undone.' })).toBeVisible();
-    expect(burrRows()).toEqual(before);
+    // The owner's card is the shared default, so it stays; the set itself is gone.
+    expect(burrRows()).toEqual({ ...before, cards: [{ name: MP, fields: JSON.stringify({ burrSize: 64, burrCoating: 'DLC' }) }] });
     await expect(page.locator('[data-section="gear-burr-sets"]')).toHaveCount(0);
   } finally { burrClean(); }
 });
@@ -1636,7 +1641,7 @@ test('burr sets: removing a set from its own card asks first, and Undo puts it b
     await expect(ask).toContainText(`${MP} is on ZP6 Special. Those brews will count under the default before it.`);
     await ask.getByRole('button', { name: 'Remove', exact: true }).click();
     await expect(dlg).toBeHidden();
-    expect(burrRows()).toEqual({ sets: [], history: [], cards: [] });
+    expect(burrRows()).toEqual({ sets: [], history: [], cards: before.cards }); // the shared card stays
     await page.getByRole('button', { name: 'Undo' }).click();
     await expect(page.getByRole('status').filter({ hasText: 'Undone.' })).toBeVisible();
     expect(burrRows()).toEqual(before);
@@ -1664,6 +1669,7 @@ test('burr sets: an untouched grinder form has nothing to lose and saves no burr
     await dlg.getByRole('button', { name: 'Close' }).click(); // no leave panel: the dialog just closes
     await expect(dlg).toBeHidden();
     ({ dlg } = await editGrinder(page));
+    await dlg.getByRole('button', { name: 'Name these burrs' }).click(); // a picker nothing was typed in blocks nothing
     await saved(dlg);
     expect(bodies).toHaveLength(1);
     expect(JSON.parse(bodies[0]).burrs).toBeUndefined();
@@ -1817,8 +1823,11 @@ test('burr sets: the history editor is about its own row', { tag: '@gear' }, asy
     const { dlg, block } = await editGrinder(page);
     const day = (d: string) => formatDay(d, asDateFormat(undefined));
     const rows = block.locator('.history li');
+    // Repeated buttons are told apart by name.
+    for (const name of [`Remove ${SSP}`, `Remove ${MP}`, `Edit Stock burrs until ${day('2026-02-28')}`, `Edit ${SSP} from ${day('2026-03-01')} until ${day('2026-04-30')}`])
+      await expect(block.getByRole('button', { name, exact: true })).toBeVisible();
     await rows.nth(0).getByRole('button', { name: 'Edit' }).click();
-    const until = rows.nth(0).getByLabel('Until');
+    const until = rows.nth(0).getByLabel('Until', { exact: true }); // the row's buttons name their period
     await expect(until).toHaveValue('2026-02-28');
     await expect(until).toHaveAttribute('max', '2026-04-29');
     const [done, remove] = [await rows.nth(0).getByRole('button', { name: 'Done' }).boundingBox(), await rows.nth(0).getByRole('button', { name: 'Remove' }).boundingBox()];
@@ -1882,17 +1891,21 @@ test('burr sets: a typed name finds the existing set, and focus stays in the for
   } finally { burrClean(); }
 });
 
-test('burr sets: letters typed as a burr size are still caught once a set is the default', { tag: '@gear' }, async ({ page }) => {
+test('burr sets: letters typed as a burr size keep a set from becoming the default', { tag: '@gear' }, async ({ page }) => {
   try {
     const before = burrRows();
     const { dlg, block } = await editGrinder(page);
-    const size = dlg.getByLabel('Burr size (mm)');
+    const size = dlg.locator('#gear-burrSize'); // the added set has its own Burr size field
     await size.fill('');
     await size.pressSequentially('e');
     await addByName(block, MP);
-    await radio(block, MP).check();
+    await radio(block, MP).click(); // refused: it would hide the field with the letters
+    await expect(block.getByRole('alert')).toHaveText('Burr size must be a number');
+    await expect(radio(block, MP)).not.toBeChecked();
+    await expect(radio(block, 'Stock burrs')).toBeChecked();
+    await expect(size).toBeVisible();
     await save(dlg);
-    await expect(dlg.getByRole('alert')).toHaveText('Burr size must be a number');
+    await expect(dlg.getByRole('alert').last()).toHaveText('Burr size must be a number');
     expect(burrRows()).toEqual(before);
   } finally { burrClean(); }
 });

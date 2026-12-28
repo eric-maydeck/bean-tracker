@@ -80,7 +80,8 @@
 
   const chosen = $derived(change ? change.burrs : defaultOn(staged.history, today));
   function choose(burrs: string | null, input: HTMLInputElement) {
-    if (!settle()) {
+    // A set as the default hides the grinder's own fields, so it is refused too while they are unreadable.
+    if ((burrs !== null && blocked()) || !settle()) {
       // Put the checked radio back where it was.
       input.checked = false;
       for (const r of root!.querySelectorAll<HTMLInputElement>('input[name="burr-default"]')) if (r.getAttribute('aria-label') === `Default: ${label(chosen)}`) r.checked = true;
@@ -183,7 +184,7 @@
   let root: HTMLElement | undefined = $state();
   // What Save can't take yet, for the form's error spot.
   export function problem(): string | null {
-    if (picking) return typed() ? `Add or cancel "${typed()}" first` : 'Name is required';
+    if (picking && typed()) return `Add or cancel "${typed()}" first`;
     const bad = [...(root?.querySelectorAll<HTMLInputElement>('input[type="number"]') ?? [])].some((i) => i.validity.badInput);
     return (bad ? BAD_SIZE : null) ?? changeProblem() ?? editProblem();
   }
@@ -209,6 +210,9 @@
   {#if issue}<p class="badge badge-urgent" role="alert">{issue}</p>{/if}
 {/snippet}
 
+<!-- The size field is the form's, outside this block: the alert about it goes when it changes. -->
+<svelte:document oninput={(e) => { if ((e.target as Element).id === 'gear-burrSize') issue = ''; }} />
+
 <div class="burr-sets" bind:this={root} oninput={() => (issue = '')}>
   {#if staged.sets.length}
     <div class="head">
@@ -226,11 +230,11 @@
         <li class="set-row">
           <span class="set-name">{STOCK}</span>
           <span class="set-actions">
-            <button type="button" class="button button-secondary" data-pick="name" onclick={() => open('name')}>Name</button>
+            <button type="button" class="button button-secondary" data-pick="name" aria-label="Name {STOCK}" onclick={() => open('name')}>Name</button>
             {#if first}
-              <button type="button" class="button button-danger" onclick={removeStock}>Remove</button>
+              <button type="button" class="button button-danger" aria-label="Remove {STOCK}" onclick={removeStock}>Remove</button>
             {:else}
-              <button type="button" class="button button-danger" aria-disabled="true" use:labelTip={'Make a burr set the default first'}>Remove</button>
+              <button type="button" class="button button-danger" aria-disabled="true" aria-label="Remove {STOCK}" use:labelTip={'Make a burr set the default first'}>Remove</button>
             {/if}
           </span>
           {@render radio(null)}
@@ -248,7 +252,7 @@
           {/if}
           <span class="set-actions">
             {#if card}<a class="button button-secondary" href="{home}/gear?card={card.key}" onclick={(e) => { e.preventDefault(); opencard(card.key); }}>Open card</a>{/if}
-            {#if !ticked.includes(name)}<button type="button" class="button button-danger remove" onclick={() => remove(name)}>Remove</button>{/if}
+            {#if !ticked.includes(name)}<button type="button" class="button button-danger remove" aria-label="Remove {name}" onclick={() => remove(name)}>Remove</button>{/if}
           </span>
           {@render radio(name)}
           {#if fresh >= 0}
@@ -321,7 +325,7 @@
         {#each past as p, i (i)}
           <li>
             <span class="period">{periodLine(p)}</span>
-            <button type="button" class="button button-secondary" aria-expanded={edit?.i === i} onclick={() => toggleEdit(i)}>{edit?.i === i ? 'Done' : 'Edit'}</button>
+            <button type="button" class="button button-secondary" aria-expanded={edit?.i === i} aria-label="{edit?.i === i ? 'Done' : 'Edit'} {periodLine(p)}" onclick={() => toggleEdit(i)}>{edit?.i === i ? 'Done' : 'Edit'}</button>
             {#if edit?.i === i}
               {@const b = bounds(edit.i)}
               <div class="period-edit">
@@ -329,7 +333,7 @@
                   <label for="gear-burr-until">Until</label>
                   <input id="gear-burr-until" class="ctl-select" type="date" min={b.min} max={b.max} value={edit.until} oninput={(e) => (edit!.until = e.currentTarget.value)} />
                 </span>
-                <button type="button" class="button button-danger" onclick={() => removePeriod(i)}>Remove</button>
+                <button type="button" class="button button-danger" aria-label="Remove {periodLine(p)}" onclick={() => removePeriod(i)}>Remove</button>
               </div>
             {/if}
           </li>
