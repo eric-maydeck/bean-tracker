@@ -127,7 +127,12 @@ export type BagMatch =
 
 const older = (a: MatchBag, b: MatchBag) => (a.bcCreatedAt ?? '').localeCompare(b.bcCreatedAt ?? '') || a.id.localeCompare(b.id);
 
+// A name with no a-z or 0-9 normalizes to nothing: compare it as written instead.
+const twinPart = (raw: string) => normalizeForMatch(raw) || raw.trim().toLowerCase();
+
 export function classifyBags(bags: MatchBag[], coffees: MatchCoffee[]): Map<string, BagMatch> {
+  // ponytail: quadratic within one roaster (about 350 ms for 1,327 bags and coffees
+  // all under one); index by name if that ever matters.
   const byRoaster = new Map<string, { free: Named<MatchCoffee>[]; taken: Named<MatchCoffee>[] }>();
   for (const coffee of coffees) {
     const roaster = normalizeForMatch(coffee.roaster);
@@ -172,7 +177,7 @@ export function classifyBags(bags: MatchBag[], coffees: MatchCoffee[]): Map<stri
       continue;
     }
 
-    const twinKey = bag.roastDate && JSON.stringify([roaster, name, bag.roastDate]);
+    const twinKey = bag.roastDate && JSON.stringify([twinPart(bag.roaster), twinPart(bag.name), bag.roastDate]);
     if (twinKey && newBags.has(twinKey)) {
       out.set(bag.id, { kind: 'have', coffeeId: null });
       continue;

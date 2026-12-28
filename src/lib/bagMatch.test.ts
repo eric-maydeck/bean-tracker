@@ -81,6 +81,17 @@ describe('classifyBags', () => {
     for (const id of ['d', 'e', 'f']) expect(out.get(id)).toEqual(isNew);
   });
 
+  it('twins: names and roasters with no Latin letters compare as written', () => {
+    const kinds = (a: Partial<MatchBag>, b: Partial<MatchBag>) => {
+      const out = classifyBags([bag('a', a), bag('b', b)], []);
+      return [out.get('a')!.kind, out.get('b')!.kind];
+    };
+    const roaster = '珈琲店';
+    expect(kinds({ roaster, name: 'エチオピア' }, { roaster, name: 'ケニア' })).toEqual(['new', 'new']);
+    expect(kinds({ roaster, name: 'Эфиопия' }, { roaster, name: ' эфиопия ' })).toEqual(['new', 'have']);
+    expect(kinds({ roaster }, { roaster: '喫茶店' })).toEqual(['new', 'new']);
+  });
+
   it('no roaster is new and needs a decision', () => {
     const out = classifyBags([bag('a', { roaster: null }), bag('b', { roaster: null })], [coffee(1)]);
     expect(out.get('a')).toEqual(isNew);
