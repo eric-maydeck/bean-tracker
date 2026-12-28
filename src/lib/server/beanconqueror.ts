@@ -1,9 +1,8 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { conciseProcess } from '../processGroups';
-import { findLikelyMatch } from '../bagMatch.ts';
 import { buildVocab, standardizeCoffee } from './standards.ts';
 import {
-  autoLinkBeanConquerorBeans, bagKey, foldDeletedOriginals, getLinkableCoffees, linkBeanConquerorBags, linkDerivedBeans
+  autoLinkBeanConquerorBeans, bagKey, foldDeletedOriginals, linkBeanConquerorBags, linkDerivedBeans
 } from './beanConquerorLinks';
 
 export interface ParsedBean {
@@ -210,10 +209,6 @@ export function importBeanConquerorData(
       grinders: snapshot(db, 'beanconqueror_grinders', 'id')
     });
     const before = snapshots();
-    // Auto-link only considers beans that are new in this import.
-    const existingBeanIds = new Set(
-      (db.prepare(`SELECT id FROM beanconqueror_beans`).all() as { id: string }[]).map((r) => r.id)
-    );
     for (const b of parsed.beans) {
       db.prepare(
         `INSERT INTO beanconqueror_beans (
@@ -347,7 +342,8 @@ export function importBeanConquerorData(
     };
 
     // The bean upsert above never writes coffee_id, so existing links survive.
-    const newBeanIds = parsed.beans.map((b) => b.id).filter((id) => !existingBeanIds.has(id));
+    // Auto-link only considers beans that are new in this import.
+    const newBeanIds = parsed.beans.map((b) => b.id).filter((id) => !before.beans.has(id));
     foldDeletedOriginals(db, parsed.beans.map((b) => b.id), newBeanIds);
     // Counts bags: each of these links one portion, linkBeanConquerorBags the rest.
     const autoLinked = linkDerivedBeans(db, newBeanIds) + autoLinkBeanConquerorBeans(db, newBeanIds);
@@ -381,16 +377,18 @@ export function importBeanConquerorData(
 
 // Fill empty coffee fields from the linked bean (component 0 for origin
 // details); never replaces or blanks a value the site already has.
-export function fillBlankCoffeeFields(db: DatabaseSync): number {
+export function fillBlankCoffeeFields(db: DatabaseSync, coffeeIds?: number[]): number {
+  const only = coffeeIds ? JSON.stringify(coffeeIds) : null;
   const rows = db
     .prepare(
       `SELECT o.*, c.id AS coffee_id, b.url AS b_url
        FROM coffees c JOIN beanconqueror_beans b ON b.coffee_id = c.id
        LEFT JOIN beanconqueror_bean_origins o ON o.bean_id = b.id AND o.component_number = (
          SELECT MIN(component_number) FROM beanconqueror_bean_origins WHERE bean_id = b.id)
+       WHERE ?1 IS NULL OR c.id IN (SELECT value FROM json_each(?1))
        ORDER BY b.bc_created_at, b.id` // a bag's oldest portion fills first
     )
-    .all() as Record<string, string | number | null>[];
+    .all(only) as Record<string, string | number | null>[];
   const blank = (v: unknown) => v == null || v === '';
   const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
   const cols = (r: Record<string, unknown>): Record<string, string | null> => ({
@@ -423,32 +421,23 @@ export function fillBlankCoffeeFields(db: DatabaseSync): number {
   return filled;
 }
 
-export interface LikelyMatch {
-  id: number;
-  slug: string;
-  coffeeName: string;
-  roastDate: string | null;
-  status: string;
-}
-
 export interface UnmatchedBean extends ParsedBean {
   origin: string | null;
   processing: string | null;
-  likelyMatch: LikelyMatch | null;
   portions: number; // portions of the bag that carry weight
 }
 
 // Shared by getUnmatchedBeanConquerorBeans and countUnmatchedBeanConquerorBeans.
 // Tracked means linked (beanconqueror_beans.coffee_id); the exact text match
 // only feeds the backfill and auto-link (beanConquerorLinks.ts).
-const UNMATCHED_BEAN_WHERE = `WHERE b.dismissed_at IS NULL AND b.coffee_id IS NULL`;
+export const UNMATCHED_BEAN_WHERE = `WHERE b.dismissed_at IS NULL AND b.coffee_id IS NULL`;
 
 export function countUnmatchedBeanConquerorBeans(db: DatabaseSync): number {
   const row = db.prepare(`SELECT COUNT(DISTINCT ${bagKey('b')}) c FROM beanconqueror_beans b ${UNMATCHED_BEAN_WHERE}`).get() as { c: number };
   return row.c;
 }
 
-export function getUnmatchedBeanConquerorBeans(db: DatabaseSync, limit: number): UnmatchedBean[] {
+export function getUnmatchedBeanConquerorBeans(db: DatabaseSync): UnmatchedBean[] {
   const rows = db
     .prepare(
       // One row per bag: its oldest portion, with the bag's totals over the
@@ -469,10 +458,9 @@ export function getUnmatchedBeanConquerorBeans(db: DatabaseSync, limit: number):
          WINDOW bag AS (PARTITION BY ${bagKey('b')})
        )
        WHERE n = 1
-       ORDER BY bc_created_at DESC
-       LIMIT ?`
+       ORDER BY bc_created_at DESC`
     )
-    .all(limit) as Array<{
+    .all() as Array<{
     id: string;
     name: string;
     roaster: string | null;
@@ -504,16 +492,12 @@ export function getUnmatchedBeanConquerorBeans(db: DatabaseSync, limit: number):
   // Float sums are rounded; a lone bean stays as stored.
   const total = (members: number, v: number | null, places: number) => (v === null || members === 1 ? v : Number(v.toFixed(places)));
 
-  // Only coffees without a bean can be linked, so only they can be suggested.
-  const coffees = getLinkableCoffees(db);
-
   return rows.map((r) => {
     const origin = db
       .prepare(
         `SELECT country, processing FROM beanconqueror_bean_origins WHERE bean_id = ? ORDER BY component_number ASC LIMIT 1`
       )
       .get(r.id) as { country: string | null; processing: string | null } | undefined;
-    const likelyMatch = findLikelyMatch({ name: r.name, roaster: r.roaster, roastDate: r.roast_date }, coffees);
     return {
       id: r.id,
       name: r.name,
@@ -539,16 +523,7 @@ export function getUnmatchedBeanConquerorBeans(db: DatabaseSync, limit: number):
       unfrozenDate: r.unfrozen_date,
       portions: r.portions,
       origin: origin?.country ?? null,
-      processing: origin?.processing ?? null,
-      likelyMatch: likelyMatch
-        ? {
-            id: likelyMatch.id,
-            slug: likelyMatch.slug,
-            coffeeName: likelyMatch.coffee_name,
-            roastDate: likelyMatch.roast_date,
-            status: likelyMatch.status
-          }
-        : null
+      processing: origin?.processing ?? null
     };
   });
 }

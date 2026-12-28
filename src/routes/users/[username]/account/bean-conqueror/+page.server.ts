@@ -34,7 +34,7 @@ export const load: PageServerLoad = ({ locals, url, params }) => {
   // Without ORIGIN, adapter-node builds url.origin from the Host header, so each domain shows its own URL.
   return {
     status: uploadStatus(db), lastImportedAt: lastImportedAt(db), uploadUrl: url.origin + '/', username: owner?.username ?? null, hasUploadKey: !!owner?.uploadKeyHash,
-    unmatchedBeans: { beans: getUnmatchedBeanConquerorBeans(db, UNMATCHED_BEAN_LIMIT), total: countUnmatchedBeanConquerorBeans(db) },
+    unmatchedBeans: { beans: getUnmatchedBeanConquerorBeans(db).slice(0, UNMATCHED_BEAN_LIMIT), total: countUnmatchedBeanConquerorBeans(db) },
     warnings: importWarnings(db),
     waterWarnings: waterWarnings(db),
     linkableCoffees: getLinkableCoffees(db),

@@ -10,6 +10,8 @@ import {
   type ParsedBeanConquerorData
 } from './beanconqueror';
 import { createCoffee, getBacklogCoffees } from './coffees';
+import { findLikelyMatch } from '../bagMatch';
+import { getLinkableCoffees } from './beanConquerorLinks';
 import { coffeeBeanUuid } from './bqBeanUuid';
 import { createDb } from './db';
 import { parseBeanConquerorJson } from './beanConquerorJson';
@@ -128,7 +130,7 @@ describe('getUnmatchedBeanConquerorBeans', () => {
       grinders: [],
       brews: []
     });
-    expect(getUnmatchedBeanConquerorBeans(db, 20)).toHaveLength(0);
+    expect(getUnmatchedBeanConquerorBeans(db)).toHaveLength(0);
   });
 
   it('includes a bean with no matching coffee, with its first origin component attached', () => {
@@ -140,7 +142,7 @@ describe('getUnmatchedBeanConquerorBeans', () => {
       grinders: [],
       brews: []
     });
-    const unmatched = getUnmatchedBeanConquerorBeans(db, 20);
+    const unmatched = getUnmatchedBeanConquerorBeans(db);
     expect(unmatched).toHaveLength(1);
     expect(unmatched[0]).toMatchObject({ id: 'b1', name: 'New Bean', origin: 'Ethiopia', processing: 'Washed' });
   });
@@ -161,10 +163,10 @@ describe('getUnmatchedBeanConquerorBeans', () => {
       grinders: [],
       brews: []
     });
-    expect(getUnmatchedBeanConquerorBeans(db, 20).map((b) => b.name)).toEqual(['Newest', 'Middle', 'Oldest']);
+    expect(getUnmatchedBeanConquerorBeans(db).map((b) => b.name)).toEqual(['Newest', 'Middle', 'Oldest']);
   });
 
-  it('caps results at the given limit while countUnmatchedBeanConquerorBeans reports the true total', () => {
+  it('lists as many bags as countUnmatchedBeanConquerorBeans reports', () => {
     const db = createDb(':memory:');
     const base = { roaster: null, roastDate: null, roastType: null, degreeOfRoast: null, customDegreeOfRoast: null, blend: null, weightG: null, cost: null, aromatics: null, cuppingPoints: null, decaffeinated: false, url: null, eanArticleNumber: null, notes: null, rating: null, bcCreatedAt: null, bcArchived: false, frozenGroupId: null, frozenDate: null, unfrozenDate: null };
     importBeanConquerorData(db, {
@@ -178,7 +180,7 @@ describe('getUnmatchedBeanConquerorBeans', () => {
       grinders: [],
       brews: []
     });
-    expect(getUnmatchedBeanConquerorBeans(db, 2)).toHaveLength(2);
+    expect(getUnmatchedBeanConquerorBeans(db)).toHaveLength(3);
     expect(countUnmatchedBeanConquerorBeans(db)).toBe(3);
   });
 
@@ -192,13 +194,16 @@ describe('getUnmatchedBeanConquerorBeans', () => {
       brews: []
     });
     dismissBeanConquerorBean(db, 'b1');
-    expect(getUnmatchedBeanConquerorBeans(db, 20)).toHaveLength(0);
+    expect(getUnmatchedBeanConquerorBeans(db)).toHaveLength(0);
   });
 
   // Real examples pulled from this user's own production data (2026-09-23),
   // used to calibrate the likely-match heuristic against actual failure
   // modes rather than invented ones.
   describe('likelyMatch', () => {
+    const likely = (db: ReturnType<typeof createDb>) =>
+      findLikelyMatch(getUnmatchedBeanConquerorBeans(db)[0], getLinkableCoffees(db));
+
     function importBean(
       db: ReturnType<typeof createDb>,
       overrides: Partial<Parameters<typeof importBeanConquerorData>[1]['beans'][0]> & { id: string; name: string }
@@ -257,8 +262,7 @@ describe('getUnmatchedBeanConquerorBeans', () => {
         roaster: 'H&S',
         roastDate: '2026-03-22'
       });
-      const [bean] = getUnmatchedBeanConquerorBeans(db, 20);
-      expect(bean.likelyMatch).toMatchObject({ coffeeName: 'Yulisa Carhuallocllo: Corazon de Chirinos' });
+      expect(likely(db)).toMatchObject({ coffee_name: 'Yulisa Carhuallocllo: Corazon de Chirinos' });
     });
 
     it('flags a country-prefix-only name difference within the date window', () => {
@@ -279,8 +283,7 @@ describe('getUnmatchedBeanConquerorBeans', () => {
         image_url: null
       });
       importBean(db, { id: 'b1', name: 'Kebena Natural Decaf', roaster: 'Scenery', roastDate: '2026-06-11' });
-      const [bean] = getUnmatchedBeanConquerorBeans(db, 20);
-      expect(bean.likelyMatch).toMatchObject({ coffeeName: 'Ethiopia - Kebena Natural Decaf' });
+      expect(likely(db)).toMatchObject({ coffee_name: 'Ethiopia - Kebena Natural Decaf' });
     });
 
     it('flags a single-character typo within the date window', () => {
@@ -306,8 +309,7 @@ describe('getUnmatchedBeanConquerorBeans', () => {
         roaster: 'Ordinary',
         roastDate: '2026-07-11'
       });
-      const [bean] = getUnmatchedBeanConquerorBeans(db, 20);
-      expect(bean.likelyMatch).toMatchObject({ coffeeName: 'Burundi Gakenke Washing Station' });
+      expect(likely(db)).toMatchObject({ coffee_name: 'Burundi Gakenke Washing Station' });
     });
 
     it('flags a same-name match a couple of days off, not requiring an exact date', () => {
@@ -328,8 +330,7 @@ describe('getUnmatchedBeanConquerorBeans', () => {
         image_url: null
       });
       importBean(db, { id: 'b1', name: '023 - Shibru Dube', roaster: 'Aviary', roastDate: '2026-02-09' });
-      const [bean] = getUnmatchedBeanConquerorBeans(db, 20);
-      expect(bean.likelyMatch).toMatchObject({ coffeeName: '023 - Shibru Dube' });
+      expect(likely(db)).toMatchObject({ coffee_name: '023 - Shibru Dube' });
     });
 
     it('flags a matching name with no roast date on either side', () => {
@@ -350,8 +351,7 @@ describe('getUnmatchedBeanConquerorBeans', () => {
         image_url: null
       });
       importBean(db, { id: 'b1', name: 'Rwanda Gitega 861', roaster: 'H&S', roastDate: null });
-      const [bean] = getUnmatchedBeanConquerorBeans(db, 20);
-      expect(bean.likelyMatch).toMatchObject({ coffeeName: 'Rwanda Gitega 861' });
+      expect(likely(db)).toMatchObject({ coffee_name: 'Rwanda Gitega 861' });
     });
 
     // The core safety case this whole feature is built around: this exact
@@ -381,8 +381,7 @@ describe('getUnmatchedBeanConquerorBeans', () => {
         roaster: 'The Picky Chemist',
         roastDate: '2026-06-13'
       });
-      const [bean] = getUnmatchedBeanConquerorBeans(db, 20);
-      expect(bean.likelyMatch).toBeNull();
+      expect(likely(db)).toBeNull();
     });
 
     // The other real failure mode this heuristic must avoid: two genuinely
@@ -411,8 +410,7 @@ describe('getUnmatchedBeanConquerorBeans', () => {
         roaster: 'Shoebox',
         roastDate: '2026-06-08'
       });
-      const [bean] = getUnmatchedBeanConquerorBeans(db, 20);
-      expect(bean.likelyMatch).toBeNull();
+      expect(likely(db)).toBeNull();
     });
 
     it('does NOT flag a different roaster even with an identical name and roast date', () => {
@@ -433,8 +431,7 @@ describe('getUnmatchedBeanConquerorBeans', () => {
         image_url: null
       });
       importBean(db, { id: 'b1', name: 'Same Name', roaster: 'Roaster B', roastDate: '2026-06-01' });
-      const [bean] = getUnmatchedBeanConquerorBeans(db, 20);
-      expect(bean.likelyMatch).toBeNull();
+      expect(likely(db)).toBeNull();
     });
   });
 });
@@ -708,7 +705,16 @@ describe('beforeCommit', () => {
     expect(first.methods.sort()).toEqual(parsed.methods.map((m) => m.id).sort());
     expect(first.grinders.sort()).toEqual(parsed.grinders.map((g) => g.id).sort());
     expect(first.waters.sort()).toEqual(parsed.waters!.map((w) => w.id).sort());
-    const second = run(db, { ...parsed, beans: [...parsed.beans, { ...parsed.beans[0], id: 'one-more' }] });
+    // An existing bean and brew change too: updated rows are never in `added`.
+    let second: ImportAdded | undefined;
+    const [bean0, ...beans] = parsed.beans;
+    const [brew0, ...brews] = parsed.brews;
+    const changes = importBeanConquerorData(db, {
+      ...parsed,
+      beans: [{ ...bean0, notes: 'edited' }, ...beans, { ...bean0, id: 'one-more' }],
+      brews: [{ ...brew0, notes: 'edited' }, ...brews]
+    }, { beforeCommit: (added) => { second = added; } });
+    expect(changes).toMatchObject({ beans: { updated: 1 }, brews: { updated: 1 } });
     expect(second).toEqual({ beans: ['one-more'], brews: [], methods: [], grinders: [], waters: [] });
   });
 

@@ -100,14 +100,8 @@
           {#if bean.decaffeinated}<span class="badge badge-decaf">Decaf</span>{/if}
         </div>
         <div class="text-muted">{facts(bean)}</div>
-        {#if bean.likelyMatch}
-          <p class="text-muted">
-            Possibly already tracked as <a href={`${home}/coffees/${bean.likelyMatch.slug}`}><CoffeeName name={bean.likelyMatch.coffeeName} /></a>
-            ({bean.likelyMatch.roastDate ? `Roasted ${formatDate(bean.likelyMatch.roastDate)}` : 'No roast date'} · {cap(bean.likelyMatch.status)})
-          </p>
-        {/if}
         {#if linkingId === bean.id}
-          {@const groups = linkPickerGroups({ roaster: bean.roaster, likelyMatchId: bean.likelyMatch?.id ?? null }, linkable, asDateFormat(page.data.dateFormat))}
+          {@const groups = linkPickerGroups({ roaster: bean.roaster, likelyMatchId: null }, linkable, asDateFormat(page.data.dateFormat))}
           <form
             class="link-picker"
             method="POST"

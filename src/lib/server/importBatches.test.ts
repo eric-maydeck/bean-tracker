@@ -55,4 +55,14 @@ describe('bq batches', () => {
     expect(lastImport(db)).toBeNull();
     expect(listImports(db, at + 3)).toEqual([]);
   });
+
+  it('lists newest first, and the last import skips an undone newest one', () => {
+    const db = createDb(':memory:');
+    const newer = recordImport(db, data, null, 2 * DAY);
+    const older = recordImport(db, data, null, DAY);
+    const newest = recordImport(db, data, null, 3 * DAY);
+    expect(listImports(db, 3 * DAY).map((i) => i.id)).toEqual([newest, newer, older]);
+    db.prepare(`UPDATE bq_batches SET undone_at = ? WHERE id = ?`).run(4 * DAY, newest);
+    expect(lastImport(db)?.id).toBe(newer);
+  });
 });

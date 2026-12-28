@@ -143,11 +143,11 @@ export function linkBeanConquerorBean(db: DatabaseSync, beanId: string, coffeeId
   db.prepare(`UPDATE beanconqueror_beans AS b SET coffee_id = ? WHERE coffee_id IS NULL AND ${bagKey('b')} = ?`).run(coffeeId, bean.bag);
 }
 
-// Unlink means "back to Not yet tracked", so a dismissal is cleared too.
+// Unlink means "back to Not yet tracked", so a dismissal is cleared too. reviewed_at: it starts unticked there.
 export function unlinkBeanConquerorBean(db: DatabaseSync, coffeeId: number): boolean {
   const { changes } = db
-    .prepare(`UPDATE beanconqueror_beans SET coffee_id = NULL, dismissed_at = NULL WHERE coffee_id = ?`)
-    .run(coffeeId);
+    .prepare(`UPDATE beanconqueror_beans SET coffee_id = NULL, dismissed_at = NULL, reviewed_at = ? WHERE coffee_id = ?`)
+    .run(new Date().toISOString(), coffeeId);
   return Number(changes) > 0;
 }
 
