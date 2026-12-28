@@ -138,7 +138,8 @@
 <div class="site-content">
 {#if data.recapReady && !recapPage}<RecapBanner year={data.recapReady} tone={data.recapTone!} />{/if}
 <main class={recapPage ? undefined : 'container'}>
-  {@render children()}
+  <!-- Another account on the same route gets a fresh page: a reused component keeps what it seeded once (Recipes' note words), to be saved into the wrong account (#272). -->
+  {#key page.params.username}{@render children()}{/key}
   <Toast />
   {#if !recapPage}
   <footer class="site-footer">
