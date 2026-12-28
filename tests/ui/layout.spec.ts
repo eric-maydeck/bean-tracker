@@ -4408,13 +4408,13 @@ export const STATES: State[] = [
       const start = await page.evaluate(() => scrollY);
       await more.click();
       await expect(page).toHaveURL(/untracked=all/);
-      await expect(page.locator('.triage-row')).toHaveCount(5);
+      await expect(page.locator('.triage-row')).toHaveCount(6);
       const plain = await page.evaluate(() => scrollY);
       await gotoReady(page, u('/account/bean-conqueror#flow-data'));
       await scrollTo(start);
       await more.click();
       await expect(page).toHaveURL(/\?untracked=all#flow-data$/);
-      await expect(page.locator('.triage-row')).toHaveCount(5);
+      await expect(page.locator('.triage-row')).toHaveCount(6);
       expect(Math.abs((await page.evaluate(() => scrollY)) - plain)).toBeLessThanOrEqual(2);
     }
   },
