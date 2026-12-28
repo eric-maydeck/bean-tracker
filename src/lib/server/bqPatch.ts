@@ -206,6 +206,8 @@ const FIELDS: { keep: string; key: string; kind: Kind; get: (c: PatchCoffee) => 
   { keep: 'frozen_start_date', key: 'frozenDate', kind: 'date', get: (c) => c.frozen_start_date },
   { keep: 'frozen_end_date', key: 'unfrozenDate', kind: 'date', get: (c) => c.frozen_end_date }
 ];
+// Per portion in BQ: a frozen bag's totals must never be written onto one of its beans.
+const PER_PORTION = ['amount_g', 'cost', 'status', 'frozen_start_date', 'frozen_end_date'];
 // Site origin field -> bean_information[0] key.
 const ORIGIN: [string, keyof BeanOriginPatch][] = [
   ['origin', 'country'], ['processing', 'processing'], ['producer', 'farmer'],
@@ -236,12 +238,16 @@ export function buildPatchPlan(
   const plan: PatchPlan = { beans: [], newBeans: [] };
   const linked = new Set<string>();
   const newFor: PatchCoffee[] = [];
+  // A frozen bag comes as one row per portion (same coffee, its own bean_uuid).
+  const beansOf = new Map<number, string[]>();
+  for (const c of coffees) if (c.bean_uuid) beansOf.set(c.id, [...(beansOf.get(c.id) ?? []), c.bean_uuid]);
   const now = Math.floor(Date.now() / 1000);
 
   for (const c of coffees) {
     const label = `coffee ${c.id}`;
     if (c.roast_level && c.degrees_of_roast == null) unexpected.push(`${label}: roast level has no degree`);
-    const skip = new Set(keep[String(c.id)] ?? []);
+    const beans = beansOf.get(c.id) ?? [];
+    const skip = new Set([...(keep[String(c.id)] ?? []), ...(beans.length > 1 ? PER_PORTION : [])]);
     const usable = FIELDS.filter((f) => !skip.has(f.keep) && !blank(f.get(c)));
     const originFields = ORIGIN.filter(([site]) => !skip.has(site) && !blank(c[site as keyof PatchCoffee]));
 
@@ -250,6 +256,7 @@ export function buildPatchPlan(
       linked.add(c.bean_uuid);
       const bean = bqBeans.get(c.bean_uuid);
       if (!bean) {
+        if (beans.some((u) => bqBeans.has(u))) continue; // e.g. the original BQ deleted when the bag was frozen
         unexpected.push(`${label}: linked bean ${c.bean_uuid} is not in the export`);
         continue;
       }
@@ -314,7 +321,7 @@ export function buildPatchPlan(
       }
     }
   }
-  return { plan, unexpected, untouchedBeans };
+  return { plan, unexpected: [...new Set(unexpected)], untouchedBeans };
 }
 
 // ---- Filters as tools (#184): one method per dripper, the filter ticked on each brew ----

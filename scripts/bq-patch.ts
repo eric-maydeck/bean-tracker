@@ -203,7 +203,7 @@ async function planFromSite(main: Record<string, unknown>) {
   }
   const newPhotos = new Map<string, string>();
   for (const c of coffees) if (!c.bean_uuid && c.photo) newPhotos.set(coffeeBeanUuid(c.id), c.photo);
-  return { ...built, warnings, newPhotos };
+  return { ...built, warnings: [...new Set(warnings)], newPhotos };
 }
 
 async function verify() {

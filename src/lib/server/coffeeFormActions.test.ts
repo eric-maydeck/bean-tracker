@@ -54,7 +54,7 @@ describe('handleCoffeeCreateAndLink', () => {
   const beanFields = {
     name: 'From BQ', roaster: 'Elsewhere', roastDate: null, roastType: null, degreeOfRoast: null, customDegreeOfRoast: null,
     blend: null, weightG: null, cost: null, aromatics: null, cuppingPoints: null, decaffeinated: false, url: null,
-    eanArticleNumber: null, notes: null, rating: null, bcCreatedAt: null, bcArchived: false
+    eanArticleNumber: null, notes: null, rating: null, bcCreatedAt: null, bcArchived: false, frozenGroupId: null
   };
   function dbWithBean() {
     const db = createDb(':memory:');

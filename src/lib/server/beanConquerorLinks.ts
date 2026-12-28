@@ -1,6 +1,8 @@
-// Bean Conqueror bean ↔ coffee links: one bean per coffee, one coffee per bean
-// (unique index beanconqueror_beans_coffee). db.ts imports this file, so value
-// imports here must use explicit .ts extensions (node scripts load db.ts).
+// Bean Conqueror bean ↔ coffee links: one coffee per bean, one bag per coffee.
+// A bag is one bean, or the several BQ clones when it is frozen in portions
+// (same frozen_group_id); linking, unlinking and dismissing act on the whole bag.
+// db.ts imports this file, so value imports here must use explicit .ts
+// extensions (node scripts load db.ts).
 import type { DatabaseSync } from 'node:sqlite';
 import type { LinkableCoffee } from '../linkPicker';
 import { coffeeBeanUuid } from './bqBeanUuid.ts';
@@ -9,6 +11,8 @@ import { applyCoffeeFix, type CoffeeFix } from './coffees.ts';
 // The old "tracked" test. Now it only drives the backfill, auto-link and suggestions.
 const EXACT_MATCH = `c.roaster = b.roaster AND c.coffee_name = b.name AND c.roast_date = b.roast_date`;
 const COFFEE_HAS_BEAN = `EXISTS (SELECT 1 FROM beanconqueror_beans x WHERE x.coffee_id = c.id)`;
+// The bag a bean row belongs to.
+export const bagKey = (t: string) => `COALESCE(NULLIF(${t}.frozen_group_id, ''), ${t}.id)`;
 
 // One time, when the column is added: link each bean whose exact match is
 // unambiguous (exactly one coffee has its roaster + name + roast date, and no
@@ -36,57 +40,107 @@ export function linkDerivedBeans(db: DatabaseSync, newBeanIds: readonly string[]
   return linked;
 }
 
-// After each import, for the beans that are new in it only (existing beans are
-// never auto-linked, so a manual Unlink sticks). The same "unambiguous both
-// ways" rule as the backfill: exactly one unlinked coffee matches the bean,
-// and that coffee is matched by exactly one of this import's candidates. A new
-// bean is also skipped when an existing unlinked, non-dismissed bean has the
-// same key (a duplicate bag: which one the coffee is, is for the user to say).
+// After each import, for the bags that are entirely new in it only (existing
+// beans are never matched by name, so a manual Unlink sticks). The same
+// "unambiguous both ways" rule as the backfill, with a bag as one candidate:
+// exactly one unlinked coffee matches it (any portion), and that coffee is
+// matched by exactly one of this import's bags. A bag is also skipped when an
+// existing unlinked, non-dismissed bean has the same key (a duplicate bag:
+// which one the coffee is, is for the user to say). Links the matched portion;
+// linkBeanConquerorBags does the rest.
 // (Not shared with the backfill's SQL: that one counts every bean, this one
 // only the new, unlinked ones.)
 export function autoLinkBeanConquerorBeans(db: DatabaseSync, newBeanIds: readonly string[]): number {
-  const matchesOf = db.prepare(
-    `SELECT c.id FROM beanconqueror_beans b JOIN coffees c ON ${EXACT_MATCH}
-     WHERE b.id = ? AND b.coffee_id IS NULL AND b.dismissed_at IS NULL AND NOT ${COFFEE_HAS_BEAN}
+  // One query for every new bean: the id list is parsed once, not once per bean.
+  const matches = db.prepare(
+    `SELECT ${bagKey('b')} AS bag, b.id AS bean_id, c.id FROM beanconqueror_beans b JOIN coffees c ON ${EXACT_MATCH}
+     WHERE b.id IN (SELECT value FROM json_each(?1)) AND b.coffee_id IS NULL AND b.dismissed_at IS NULL AND NOT ${COFFEE_HAS_BEAN}
+       AND NOT EXISTS (SELECT 1 FROM beanconqueror_beans m
+         WHERE ${bagKey('m')} = ${bagKey('b')} AND (m.coffee_id IS NOT NULL OR m.id NOT IN (SELECT value FROM json_each(?1))))
        AND NOT EXISTS (SELECT 1 FROM beanconqueror_beans x
          WHERE x.roaster = b.roaster AND x.name = b.name AND x.roast_date = b.roast_date
            AND x.coffee_id IS NULL AND x.dismissed_at IS NULL
-           AND x.id NOT IN (SELECT value FROM json_each(?)))`
-  );
-  const newIds = JSON.stringify(newBeanIds);
-  const byBean = new Map<string, number[]>();
-  for (const id of newBeanIds) byBean.set(id, (matchesOf.all(id, newIds) as { id: number }[]).map((r) => r.id));
-  const beansPerCoffee = new Map<number, number>();
-  for (const ids of byBean.values()) for (const c of ids) beansPerCoffee.set(c, (beansPerCoffee.get(c) ?? 0) + 1);
+           AND x.id NOT IN (SELECT value FROM json_each(?1)))`
+  ).all(JSON.stringify(newBeanIds)) as { bag: string; bean_id: string; id: number }[];
+  const byBag = new Map<string, Map<number, string>>(); // bag -> matching coffee id -> a portion that matched it
+  for (const r of matches) byBag.set(r.bag, (byBag.get(r.bag) ?? new Map()).set(r.id, r.bean_id));
+  const bagsPerCoffee = new Map<number, number>();
+  for (const m of byBag.values()) for (const c of m.keys()) bagsPerCoffee.set(c, (bagsPerCoffee.get(c) ?? 0) + 1);
   const link = db.prepare(`UPDATE beanconqueror_beans SET coffee_id = ? WHERE id = ?`);
   let linked = 0;
-  for (const [beanId, ids] of byBean) {
-    if (ids.length === 1 && beansPerCoffee.get(ids[0]) === 1) {
-      link.run(ids[0], beanId);
+  for (const m of byBag.values()) {
+    const [[coffeeId, beanId]] = m;
+    if (m.size === 1 && bagsPerCoffee.get(coffeeId) === 1) {
+      link.run(coffeeId, beanId);
       linked++;
     }
   }
   return linked;
 }
 
+// BQ can delete the original when a bag is frozen whole before any brew. A
+// stored bean that left the export, never brewed, and is the only one with the
+// roaster, name and roast date of exactly one all-new bag joins that bag, with
+// no weight or cost (the portions carry them), so its link or dismissal carries
+// over. Run before the linking steps.
+export function foldDeletedOriginals(db: DatabaseSync, exportIds: readonly string[], newBeanIds: readonly string[]): void {
+  // NULL roaster or roast date never equals, so those aren't folded.
+  const pairs = db
+    .prepare(
+      `SELECT DISTINCT o.id, p.frozen_group_id AS bag
+       FROM beanconqueror_beans o JOIN beanconqueror_beans p
+         ON p.roaster = o.roaster AND p.name = o.name AND p.roast_date = o.roast_date
+       WHERE COALESCE(o.frozen_group_id, '') = '' AND o.id NOT IN (SELECT value FROM json_each(?1))
+         AND NOT EXISTS (SELECT 1 FROM beanconqueror_brews r WHERE r.bean_id = o.id)
+         AND p.frozen_group_id <> ''
+         AND NOT EXISTS (SELECT 1 FROM beanconqueror_beans m
+           WHERE m.frozen_group_id = p.frozen_group_id AND m.id NOT IN (SELECT value FROM json_each(?2)))`
+    )
+    .all(JSON.stringify(exportIds), JSON.stringify(newBeanIds)) as { id: string; bag: string }[];
+  const fold = db.prepare(`UPDATE beanconqueror_beans SET frozen_group_id = ?, weight_g = 0, cost = 0 WHERE id = ?`);
+  for (const p of pairs) {
+    if (pairs.filter((x) => x.id === p.id || x.bag === p.bag).length === 1) fold.run(p.bag, p.id);
+  }
+}
+
+// After the auto-link, on every import: a bag whose linked portions all point
+// at one coffee takes the rest with it (new portions, and data from before
+// portions were grouped; Unlink clears the whole bag, so this can't undo it),
+// and a new portion of a dismissed bag is dismissed.
+export function linkBeanConquerorBags(db: DatabaseSync, newBeanIds: readonly string[]): void {
+  db.exec(`
+    UPDATE beanconqueror_beans AS b
+    SET coffee_id = (SELECT MIN(x.coffee_id) FROM beanconqueror_beans x WHERE x.frozen_group_id = b.frozen_group_id),
+        dismissed_at = NULL
+    WHERE b.coffee_id IS NULL AND b.frozen_group_id <> ''
+      AND (SELECT COUNT(DISTINCT x.coffee_id) FROM beanconqueror_beans x WHERE x.frozen_group_id = b.frozen_group_id) = 1`);
+  // Existing members: all dismissed (MIN over 0/1), and at least one.
+  db.prepare(
+    `UPDATE beanconqueror_beans AS b SET dismissed_at = ?1
+     WHERE b.coffee_id IS NULL AND b.frozen_group_id <> '' AND b.id IN (SELECT value FROM json_each(?2))
+       AND (SELECT MIN(x.dismissed_at IS NOT NULL) FROM beanconqueror_beans x
+         WHERE x.frozen_group_id = b.frozen_group_id AND x.id NOT IN (SELECT value FROM json_each(?2))) = 1`
+  ).run(new Date().toISOString(), JSON.stringify(newBeanIds));
+}
+
 // Message is shown to the user as-is.
 export class BeanLinkError extends Error {}
 
+// Links every unlinked portion of the bean's bag.
 export function linkBeanConquerorBean(db: DatabaseSync, beanId: string, coffeeId: number): void {
-  const bean = db.prepare(`SELECT coffee_id FROM beanconqueror_beans WHERE id = ?`).get(beanId) as
-    | { coffee_id: number | null }
+  const bean = db.prepare(`SELECT coffee_id, ${bagKey('b')} AS bag FROM beanconqueror_beans b WHERE id = ?`).get(beanId) as
+    | { coffee_id: number | null; bag: string }
     | undefined;
   if (!bean) throw new BeanLinkError('That Bean Conqueror bean no longer exists');
-  if (bean.coffee_id === coffeeId) return;
-  if (bean.coffee_id !== null) throw new BeanLinkError('That bean is already linked to another coffee');
+  if (bean.coffee_id !== null && bean.coffee_id !== coffeeId) throw new BeanLinkError('That bean is already linked to another coffee');
   const coffee = db.prepare(`SELECT coffee_name FROM coffees WHERE id = ?`).get(coffeeId) as
     | { coffee_name: string }
     | undefined;
   if (!coffee) throw new BeanLinkError('That coffee no longer exists');
-  if (db.prepare(`SELECT 1 FROM beanconqueror_beans WHERE coffee_id = ?`).get(coffeeId)) {
+  if (bean.coffee_id === null && db.prepare(`SELECT 1 FROM beanconqueror_beans b WHERE coffee_id = ? AND ${bagKey('b')} <> ?`).get(coffeeId, bean.bag)) {
     throw new BeanLinkError(`${coffee.coffee_name} is already linked to a Bean Conqueror bean`);
   }
-  db.prepare(`UPDATE beanconqueror_beans SET coffee_id = ? WHERE id = ?`).run(coffeeId, beanId);
+  db.prepare(`UPDATE beanconqueror_beans AS b SET coffee_id = ? WHERE coffee_id IS NULL AND ${bagKey('b')} = ?`).run(coffeeId, bean.bag);
 }
 
 // Unlink means "back to Not yet tracked", so a dismissal is cleared too.
@@ -97,14 +151,18 @@ export function unlinkBeanConquerorBean(db: DatabaseSync, coffeeId: number): boo
   return Number(changes) > 0;
 }
 
-export function getLinkedBean(db: DatabaseSync, coffeeId: number): { id: string; name: string; brewCount: number } | null {
+// The bag behind a coffee: its oldest portion's id and name, every portion's
+// brews, and how many portions carry weight (a folded original carries none).
+export function getLinkedBean(db: DatabaseSync, coffeeId: number): { id: string; name: string; brewCount: number; portions: number } | null {
   const row = db
     .prepare(
-      `SELECT b.id, b.name, (SELECT COUNT(*) FROM beanconqueror_brews r WHERE r.bean_id = b.id) AS brew_count
-       FROM beanconqueror_beans b WHERE b.coffee_id = ?`
+      `SELECT b.id, b.name,
+         (SELECT COUNT(*) FROM beanconqueror_brews r JOIN beanconqueror_beans x ON x.id = r.bean_id WHERE x.coffee_id = ?1) AS brew_count,
+         (SELECT COUNT(*) FROM beanconqueror_beans x WHERE x.coffee_id = ?1 AND x.weight_g IS NOT 0) AS portions
+       FROM beanconqueror_beans b WHERE b.coffee_id = ?1 ORDER BY b.bc_created_at, b.id LIMIT 1`
     )
-    .get(coffeeId) as { id: string; name: string; brew_count: number } | undefined;
-  return row ? { id: row.id, name: row.name, brewCount: row.brew_count } : null;
+    .get(coffeeId) as { id: string; name: string; brew_count: number; portions: number } | undefined;
+  return row ? { id: row.id, name: row.name, brewCount: row.brew_count, portions: row.portions } : null;
 }
 
 export function getLinkableCoffees(db: DatabaseSync): LinkableCoffee[] {

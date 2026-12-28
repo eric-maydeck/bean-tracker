@@ -149,7 +149,8 @@ CREATE TABLE IF NOT EXISTS beanconqueror_beans (
   bc_archived INTEGER NOT NULL DEFAULT 0,
   imported_at TEXT NOT NULL,
   dismissed_at TEXT,
-  coffee_id INTEGER REFERENCES coffees(id) ON DELETE SET NULL
+  coffee_id INTEGER REFERENCES coffees(id) ON DELETE SET NULL,
+  frozen_group_id TEXT
 );
 
 CREATE TABLE IF NOT EXISTS beanconqueror_bean_origins (

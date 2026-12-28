@@ -4150,7 +4150,7 @@ export const STATES: State[] = [
       const before = await more.boundingBox();
       await more.click();
       await expect(page).toHaveURL(/[?&]untracked=all/);
-      await expect(rows).toHaveCount(5);
+      await expect(rows).toHaveCount(6);
       const fewer = page.getByRole('button', { name: 'Show fewer' });
       const after = await fewer.boundingBox();
       expect(Math.abs(after!.width - before!.width)).toBeLessThan(2);
@@ -4165,8 +4165,10 @@ export const STATES: State[] = [
     // Deep link with the list open: every row shows; layout only (no column-ratio check).
     name: 'account-not-tracked-all', path: () => u('/account/bean-conqueror?untracked=all'),
     act: async (page) => {
-      await expect(page.locator('.triage-row')).toHaveCount(5);
+      await expect(page.locator('.triage-row')).toHaveCount(6);
       await expect(page.getByRole('button', { name: 'Show fewer' })).toBeVisible();
+      // A bag split for freezing is one row, with the bag's totals.
+      await expect(page.locator('.triage-row').filter({ hasText: 'Burundi Kayanza' })).toContainText('Split into 3 for freezing · 140.1g · $30.00');
       await checkLayout(page);
     }
   },
@@ -4406,13 +4408,13 @@ export const STATES: State[] = [
       const start = await page.evaluate(() => scrollY);
       await more.click();
       await expect(page).toHaveURL(/untracked=all/);
-      await expect(page.locator('.triage-row')).toHaveCount(5);
+      await expect(page.locator('.triage-row')).toHaveCount(6);
       const plain = await page.evaluate(() => scrollY);
       await gotoReady(page, u('/account/bean-conqueror#flow-data'));
       await scrollTo(start);
       await more.click();
       await expect(page).toHaveURL(/\?untracked=all#flow-data$/);
-      await expect(page.locator('.triage-row')).toHaveCount(5);
+      await expect(page.locator('.triage-row')).toHaveCount(6);
       expect(Math.abs((await page.evaluate(() => scrollY)) - plain)).toBeLessThanOrEqual(2);
     }
   },
@@ -9168,7 +9170,7 @@ export const STATES: State[] = [
       const foot = panel.locator('.top-foot').first();
       const [less, more] = await Promise.all(['Show less', 'Show more'].map((n) => foot.getByRole('button', { name: n }).boundingBox()));
       expect(less!.x).toBeLessThan(more!.x);
-      const li = panel.locator('.board-rows').first().locator('li');
+      const li = panel.locator('.board-rows').first().locator('.board-row'); // not li: an unlinked name's tip has its own
       const [a, b, c] = await Promise.all([0, 1, 2].map((i) => li.nth(i).boundingBox()));
       if (page.viewportSize()!.width > 640) {
         expect(Math.abs(a!.y - b!.y)).toBeLessThanOrEqual(1);

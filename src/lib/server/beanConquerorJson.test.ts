@@ -48,7 +48,7 @@ describe('parseBeanConquerorJson', () => {
       roastDate: '2024-07-24', roastType: 'Filter', degreeOfRoast: 2, customDegreeOfRoast: null,
       blend: 'Single Origin', weightG: 200, cost: 41.8, aromatics: null, cuppingPoints: null,
       decaffeinated: false, url: null, eanArticleNumber: null, notes: null, rating: 7,
-      bcCreatedAt: '2024-08-15T20:36:39.000Z', bcArchived: true
+      bcCreatedAt: '2024-08-15T20:36:39.000Z', bcArchived: true, frozenGroupId: null
     });
     expect(parsed.beanOrigins.find((o) => o.beanId === '03f16a50-741b-442b-acb4-c00e2ab3b622')).toMatchObject({
       componentNumber: 1, country: 'Ethiopia', processing: 'Natural', region: null, percentage: null
@@ -184,6 +184,15 @@ describe('parseBeanConquerorJson', () => {
     const parsed = parseBeanConquerorJson(files);
     expect(parsed.brews.some((b) => !b.bcUuid)).toBe(false);
     expect(parsed.brews).toHaveLength(67);
+  });
+
+  it('reads the frozen group id, "" as none', () => {
+    const files = fixtureFiles();
+    const [a, b] = main(files).BEANS;
+    a.frozenGroupId = 'g1';
+    b.frozenGroupId = '';
+    const beans = parseBeanConquerorJson(files).beans;
+    expect(beans.slice(0, 2).map((x) => x.frozenGroupId)).toEqual(['g1', null]);
   });
 
   it('numbers blend components, skipping empty ones', () => {
