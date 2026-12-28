@@ -65,7 +65,7 @@ function stageFields(db: DatabaseSync, bagId: string, stage: FormDataEntryValue 
   return { status, opened_date, moved_date };
 }
 
-// Stats → Not yet tracked → Create: the coffee and its bean link land together or not at all.
+// The review page's "Edit first" (and a plain add, with no bag): the coffee and its bean link land together or not at all.
 export function handleCoffeeCreateAndLink(db: DatabaseSync, formData: FormData) {
   const beanId = formData.get('beanconqueror_id');
   if (typeof beanId !== 'string' || !beanId) return handleCoffeeCreate(db, formData);
@@ -87,7 +87,7 @@ export function handleCoffeeCreateAndLink(db: DatabaseSync, formData: FormData) 
   }
 }
 
-/** Undo on a batch of coffees created from bags (the Bean Conqueror and review pages): field `id`. */
+/** Undo on a batch of coffees created from bags (the Bean Conqueror page's action, where LastBatch posts): field `id`. */
 export function handleUndoBatch(db: DatabaseSync, formData: FormData) {
   try {
     const out = undoCoffees(db, Number(formData.get('id')));

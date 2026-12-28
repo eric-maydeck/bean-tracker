@@ -162,6 +162,12 @@ describe('reconcile', () => {
     c.set('b', { ...c.get('b')!, coffeeId: null });
     expect(reconcile(bags, matches, c).get('b')).toMatchObject({ ticked: true, coffeeId: null });
   });
+  it('leaves a row linked by hand ticked when its match changes', () => {
+    const c = start();
+    c.set('a', { ...c.get('a')!, ticked: true, coffeeId: 2 });
+    const have = [...coffees, coffee(3, { coffee_name: 'Coffee a', has_bag: true })];
+    expect(reconcile(bags, classifyBags(bags, have), c).get('a')).toMatchObject({ ticked: true, coffeeId: 2, match: { kind: 'have' } });
+  });
   it('does the same after a reload', () => {
     const kept = keepChoices(bags, classifyBags(bags, late), start(), new Set([1, 2, 3]));
     expect(kept.get('a')).toMatchObject({ ticked: false, coffeeId: 3 });

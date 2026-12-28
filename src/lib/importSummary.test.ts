@@ -9,7 +9,7 @@ const zero: ImportChanges = {
 
 describe('importSummary', () => {
   it('says nothing changed when everything is zero', () => {
-    expect(importSummary(zero)).toEqual({ headline: 'Nothing changed.', lines: [] });
+    expect(importSummary(zero)).toEqual({ headline: 'Nothing changed.', lines: [], waiting: null });
   });
   it('omits zero parts and singularizes 1', () => {
     const r = importSummary({ ...zero, brews: { new: 12, updated: 1 }, beans: { new: 2, updated: 0 }, waters: { new: 1, updated: 0 } });
@@ -31,7 +31,7 @@ describe('importSummary', () => {
 
 it('a re-upload with standing untracked beans is still "nothing changed"', () => {
   expect(importSummary({ ...zero, untracked: { total: 3, added: 0 } })).toEqual({
-    headline: 'Nothing changed.', lines: ['3 beans not tracked yet']
+    headline: 'Nothing changed.', lines: ['3 beans not tracked yet'], waiting: null
   });
 });
 
@@ -52,15 +52,15 @@ describe('undoLines', () => {
 describe('auto lines', () => {
   const c: ImportChanges = { ...zero, beans: { new: 287, updated: 0 }, untracked: { total: 287, added: 287 } };
   it.each([
-    [284, 3, ['287 new beans', '284 coffees created', '3 waiting for review']],
-    [1, 0, ['287 new beans', '1 coffee created']],
-    [0, 0, ['287 new beans']]
-  ])('created %i, waiting %i', (created, waiting, lines) => {
-    expect(importSummary(c, { batchId: created ? 1 : null, created, waiting })).toEqual({ headline: null, lines });
+    [284, 3, ['287 new beans', '284 coffees created'], '3 waiting for review'],
+    [1, 0, ['287 new beans', '1 coffee created'], null],
+    [0, 0, ['287 new beans'], null]
+  ])('created %i, waiting %i', (created, waiting, lines, link) => {
+    expect(importSummary(c, { batchId: created ? 1 : null, created, waiting })).toEqual({ headline: null, lines, waiting: link });
   });
   it('a re-upload with bags still waiting changed nothing', () => {
     const again = { ...zero, untracked: { total: 3, added: 0 } };
-    expect(importSummary(again, { batchId: null, created: 0, waiting: 3 })).toEqual({ headline: 'Nothing changed.', lines: ['3 waiting for review'] });
+    expect(importSummary(again, { batchId: null, created: 0, waiting: 3 })).toEqual({ headline: 'Nothing changed.', lines: [], waiting: '3 waiting for review' });
   });
   it('without it the output is unchanged', () => {
     expect(importSummary(c, null)).toEqual(importSummary(c));

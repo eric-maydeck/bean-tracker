@@ -14,6 +14,7 @@ import { getSharedDb, setSetting } from '#lib/server/sharedDb.ts';
 import { createAccount, findByUsername, getAccount, hashToken } from '#lib/server/accounts.ts';
 import { listImports } from '#lib/server/importBatches.ts';
 import { bagZip } from '#lib/server/fixtures/beanconqueror/zipBags.ts';
+import { commitBags } from '#lib/server/bagBatch.ts';
 import { actions, load } from './+page.server';
 
 vi.mock('#lib/server/brewNow/outcome.ts', () => ({ linkMarks: vi.fn(() => 0) }));
@@ -194,6 +195,17 @@ describe('?/undoBatch', () => {
   it('401s signed out and says why it cannot undo', async () => {
     await expect(actions.undoBatch(post({ id: '1' }, false))).rejects.toMatchObject({ status: 401 });
     expect(failure(await actions.undoBatch(post({ id: '999999' })))).toEqual({ status: 400, data: { error: 'It is too late to undo that.' } });
+  });
+});
+
+describe('?/undoBatch on a batch', () => {
+  it('undoes a coffee batch once, and never an import record', async () => {
+    getDb().prepare(`INSERT INTO beanconqueror_beans (id, name, roaster, imported_at) VALUES ('bean-undo', 'Undo me', 'R', 'x')`).run();
+    const { batchId } = commitBags(getDb(), [{ bagId: 'bean-undo', stage: 'backlog' }]);
+    const importId = listImports(getDb())[0].id;
+    expect(failure(await actions.undoBatch(post({ id: String(importId) })))).toEqual({ status: 400, data: { error: 'It is too late to undo that.' } });
+    expect(await actions.undoBatch(post({ id: String(batchId) }))).toEqual({ removed: 1, unlinked: 0, kept: 0 });
+    expect(failure(await actions.undoBatch(post({ id: String(batchId) })))).toEqual({ status: 400, data: { error: 'That was already undone.' } });
   });
 });
 

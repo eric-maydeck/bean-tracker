@@ -4219,12 +4219,24 @@ export const STATES: State[] = [
     name: 'bq-review-create-form',
     path: () => u('/account/bean-conqueror/review'),
     act: async (page) => {
+      // "Edit first" on a second row before the first answers: only the second opens, and nothing swaps under it.
+      let calls = 0;
+      let release = () => {};
+      await page.route('**/review?/bagPrefill', async (route) => {
+        if (!calls++) await new Promise<void>((done) => (release = done));
+        await route.continue();
+      });
+      await page.getByRole('button', { name: /^Edit Burundi Kayanza.* before creating$/ }).click();
       const row = page.locator('.bag').filter({ hasText: 'Rwanda Gitega' });
       await row.getByRole('combobox', { name: /^What to do with/ }).selectOption('open');
       await row.getByRole('button', { name: /^Edit Rwanda Gitega.* before creating$/ }).click();
       const dlg = page.locator('.modal');
       await expect(dlg.getByLabel('Create as')).toHaveValue('open');
       await expect(dlg.getByRole('heading', { name: /Create coffee from/ })).toBeVisible();
+      await expect(dlg.getByLabel('Coffee', { exact: true })).toHaveValue(/Rwanda Gitega/);
+      const late = page.waitForResponse('**/review?/bagPrefill');
+      release();
+      await (await late).finished();
       await expect(dlg.getByLabel('Coffee', { exact: true })).toHaveValue(/Rwanda Gitega/);
     }
   },

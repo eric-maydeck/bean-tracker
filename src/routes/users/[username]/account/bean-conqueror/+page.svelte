@@ -101,7 +101,7 @@
 
 {#if data.untracked || data.lastBatch}
 <SettingCard title="Bean matching" id="bean-matching">
-<div class="body" id="bean-matching-body">
+<div class="body">
   {#if data.untracked}
     <HeadingAnchor id="not-tracked" level={3}>Not yet tracked ({data.untracked})</HeadingAnchor>
     <p class="text-muted">Beans in Bean Conqueror with no coffee here yet. Create them, or link them to coffees you already have.</p>
@@ -159,6 +159,5 @@
   p.badge { white-space: normal; max-width: 100%; border-radius: var(--radius); padding: 0.3rem 0.8rem; }
   .bq-links { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-3) 0 0; }
   .bq-links .button, .review { margin: 0; min-height: 44px; display: inline-flex; align-items: center; }
-  /* Review and the last batch's Undo share a width. */
-  #bean-matching-body :global(.button) { min-width: 7rem; justify-content: center; }
+  .review { min-width: 7rem; justify-content: center; } /* the width LastBatch gives its Undo */
 </style>

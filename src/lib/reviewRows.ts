@@ -34,7 +34,8 @@ export function keepChoices(bags: ReviewRow[], matches: Matches, old: Choices, l
 }
 
 // The rows whose match changed since their choice was made (new data, or a typed roaster). A Create row that gets a
-// suggestion moves to it, unticked, so it can't make a duplicate; a match that now needs a decision unticks its row.
+// suggestion moves to it, unticked, so it can't make a duplicate; a match that now needs a decision unticks its row,
+// unless the person linked it by hand.
 export function reconcile(bags: ReviewRow[], matches: Matches, choices: Choices): Choices {
   const next = new Map(choices);
   for (const b of bags) {
@@ -43,9 +44,10 @@ export function reconcile(bags: ReviewRow[], matches: Matches, choices: Choices)
     if (!had || JSON.stringify(had.match) === JSON.stringify(match)) continue;
     const suggestion = match.kind === 'link' ? match.coffeeId : null;
     const before = had.match.kind === 'link' ? had.match.coffeeId : null;
+    const byHand = had.coffeeId !== null && had.coffeeId !== before;
     next.set(b.id, had.coffeeId === null && suggestion !== null && suggestion !== before
       ? { ...had, match, coffeeId: suggestion, ticked: false }
-      : { ...had, match, ticked: had.ticked && !needsDecision(match, b.roaster) });
+      : { ...had, match, ticked: had.ticked && (byHand || !needsDecision(match, b.roaster)) });
   }
   return next;
 }

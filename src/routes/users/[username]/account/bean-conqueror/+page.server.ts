@@ -6,7 +6,7 @@ import { countUnmatchedBeanConquerorBeans } from '#lib/server/beanconqueror.ts';
 import { handleUndoBatch } from '#lib/server/coffeeFormActions.ts';
 import { lastCoffeeBatch } from '#lib/server/importBatches.ts';
 import { auditActor } from '#lib/server/adminRules.ts';
-import { linkBeanConquerorBean, unlinkBeanConquerorBean, BeanLinkError } from '#lib/server/beanConquerorLinks.ts';
+import { linkBeanConquerorBean, BeanLinkError } from '#lib/server/beanConquerorLinks.ts';
 import { acceptWaterWarning, importWarnings, unacceptWaterWarning, waterWarnings } from '#lib/server/importWarnings.ts';
 import { uploadStatus } from '#lib/server/visualizerUpload.ts';
 import { getSharedDb } from '#lib/server/sharedDb.ts';
@@ -85,12 +85,6 @@ export const actions: Actions = {
     const id = (await request.formData()).get('id');
     if (typeof id !== 'string' || !id) return fail(400, { error: 'Missing water id' });
     unacceptWaterWarning(getDb(), id);
-    return { success: true as const };
-  },
-  unlinkBeanConqueror: async ({ request, locals }) => {
-    requireOwner(locals);
-    const coffeeId = Number((await request.formData()).get('coffeeId'));
-    if (!Number.isInteger(coffeeId) || !unlinkBeanConquerorBean(getDb(), coffeeId)) return fail(400, { error: 'Nothing to unlink' });
     return { success: true as const };
   }
 };

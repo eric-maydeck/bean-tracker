@@ -27,7 +27,7 @@
   const resetUrl = $derived(form && 'resetUrl' in form ? (form.resetUrl as string) : null);
   // The counted part of a staged undo's text; gear isn't counted and waters are worded with it.
   const removes = (changes: Parameters<typeof importAdded>[0]) =>
-    importAdded(changes).filter((l) => !/waters?$/.test(l)).map((l) => `${l.replace(' new ', ' ')}, `).join('');
+    ([[changes.brews.new, 'brew'], [changes.beans.new, 'bean']] as const).map(([n, one]) => (n ? `${n} ${one}${n === 1 ? '' : 's'}, ` : '')).join('');
   const summary = $derived(form && 'changes' in form && form.changes ? importSummary(form.changes, 'auto' in form ? form.auto : null) : null);
   const undone = $derived(form && 'undone' in form ? (form.undone as string[]) : null);
 
@@ -223,7 +223,7 @@
           {#if summary}
             <div class="bq-result" role="status">
               {#if summary.headline}<p>{summary.headline}</p>{/if}
-              {#if summary.lines.length}<ul>{#each summary.lines as line (line)}<li>{line}</li>{/each}</ul>{/if}
+              {#if summary.lines.length || summary.waiting}<ul>{#each summary.lines as line (line)}<li>{line}</li>{/each}{#if summary.waiting}<li>{summary.waiting}</li>{/if}</ul>{/if}
             </div>
           {/if}
           <p class="text-muted">In Bean Conqueror: Settings → Export, then pick Beanconqueror.zip here. The size limit applies.</p>

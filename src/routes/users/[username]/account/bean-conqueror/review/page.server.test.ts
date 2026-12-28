@@ -36,13 +36,13 @@ describe('review: owner only', () => {
     const other = { params: { username: 'rev' }, locals: { canEdit: false, account }, url: new URL('https://x/users/rev/account/bean-conqueror/review') } as never;
     expect(() => load(other)).toThrow(expect.objectContaining({ status: 403 }));
   });
-  it.each(['createBags', 'undoBatch', 'create', 'dismissBeanConqueror', 'undismissBeanConqueror'] as const)('%s 401s', async (name) => {
+  it.each(['createBags', 'bagPrefill', 'create', 'dismissBeanConqueror', 'undismissBeanConqueror'] as const)('%s 401s', async (name) => {
     await expect((async () => actions[name](post({}, false)))()).rejects.toMatchObject({ status: 401 });
   });
 });
 
 describe('review: load and actions', () => {
-  it('lists the waiting bags with the last import, then creates and undoes', async () => {
+  it('lists the waiting bags with the last import, then creates', async () => {
     await bqUpload(getDb(), await bagZip([{ id: 'a' }, { id: 'b' }]), { actor: 'rev', review: true });
     expect(data().bags.map((b) => b.id).sort()).toEqual(['a', 'b']);
     expect(data()).toMatchObject({ lastImport: { id: expect.any(Number) }, lastBatch: null, next: null, roasters: [], linkableCoffees: [] });
@@ -53,9 +53,12 @@ describe('review: load and actions', () => {
     expect(data().coffees.map((c) => c.coffee_name)).toEqual(['a']);
 
     expect(failed(await actions.createBags(post({ rows: rows('a') })))).toEqual({ status: 400, data: { error: 'a: it is already linked to a coffee' } });
-    expect(await actions.undoBatch(post({ id: String(r.batchId) }))).toEqual({ removed: 1, unlinked: 0, kept: 0 });
-    expect(coffeeCount()).toBe(0);
-    expect(failed(await actions.undoBatch(post({ id: String(r.batchId) })))).toEqual({ status: 400, data: { error: 'That was already undone.' } });
+    getDb().prepare(`DELETE FROM coffees`).run(); // back to nothing for the tests below
+  });
+
+  it('bagPrefill answers for a waiting bag only', async () => {
+    expect(await actions.bagPrefill(post({ id: 'b', stage: 'open' }))).toMatchObject({ prefill: { coffee_name: 'b', status: 'open' } });
+    expect(failed(await actions.bagPrefill(post({ id: 'nope', stage: 'open' })))).toEqual({ status: 400, data: { error: 'That bag is no longer waiting' } });
   });
 
   it.each([[''], ['not json'], ['{}']])('rows %j is a 400 that writes nothing', async (raw) => {

@@ -27,7 +27,7 @@ describe('offLimits', () => {
     ['/users/sam/account/privacy', 'GET', ''], ['/users/sam/account/data', 'GET', ''], ['/users/sam/account/data/export', 'GET', ''],
     ['/users/sam/account/bean-conqueror', 'POST', '?/linkBeanConqueror'], ['/users/sam/account/bean-conqueror', 'GET', ''],
     ['/users/sam/account/bean-conqueror', 'POST', '?/undoBatch'], ['/users/sam/account/bean-conqueror/review', 'GET', ''],
-    ['/users/sam/account/bean-conqueror/review', 'POST', '?/createBags'], ['/users/sam/account/bean-conqueror/review', 'POST', '?/undoBatch'],
+    ['/users/sam/account/bean-conqueror/review', 'POST', '?/createBags'], ['/users/sam/account/bean-conqueror/review', 'POST', '?/bagPrefill'],
     ['/users/sam/account/bean-conqueror/review', 'POST', '?/create'], ['/users/sam/account/bean-conqueror/review', 'POST', '?/dismissBeanConqueror'],
     ['/users/sam/account/bean-conqueror/review', 'POST', '?/undismissBeanConqueror'],
     ['/users/sam/setup', 'POST', '?/basics'], ['/users/sam/setup', 'GET', '?step=signin'],

@@ -6,13 +6,14 @@
   import CoffeeForm from '#lib/components/CoffeeForm.svelte';
   import CoffeeName from '#lib/components/CoffeeName.svelte';
   import HeadingAnchor from '#lib/components/HeadingAnchor.svelte';
+  import LastBatch, { undoCoffeeBatch } from '#lib/components/LastBatch.svelte';
   import Stamp from '#lib/components/Stamp.svelte';
   import { classifyBags } from '#lib/bagMatch.ts';
   import { commitChanges } from '#lib/coffeeToast.ts';
   import { importSummary } from '#lib/importSummary.ts';
   import { postAction } from '#lib/postAction.ts';
   import {
-    conflicts, createdText, initialChoices, keepChoices, keptText, lastBatchText, matchesSearch, missingRoaster, reconcile, roasterChoice, selectAll,
+    conflicts, createdText, initialChoices, keepChoices, matchesSearch, missingRoaster, reconcile, roasterChoice, selectAll,
     submitLabel, toRows, withRoasters, type RowChoice
   } from '#lib/reviewRows.ts';
   import { parseReview, reviewQuery } from '#lib/reviewUrl.ts';
@@ -86,27 +87,12 @@
   }
 
   // The toasts' Undo can run after the person has left, so these posts name the page.
-  const actions = `${page.data.home}/account/bean-conqueror/review?/`;
+  const account = page.data.home;
+  const actions = `${account}/account/bean-conqueror/review?/`;
 
   // A failure reloads too: the bag it names may be gone by now. The choices stay.
   let busy = $state(false);
   let submitError = $state<string | null>(null);
-
-  async function undo(id: number) {
-    await postAction(`${actions}undoBatch`, { id }, async (out) => {
-      await refreshTracked();
-      const kept = keptText(out as { removed: number; unlinked: number; kept: number });
-      if (kept) showToast(kept);
-    });
-  }
-  async function undoLast(id: number) {
-    try {
-      await undo(id);
-      showToast('Undone.');
-    } catch {
-      showToast('Could not undo that.');
-    }
-  }
 
   const nameOf = (id: string) => data.bags.find((b) => b.id === id)?.name;
   async function dismiss(id: string) {
@@ -125,10 +111,14 @@
   const createBag = $derived(createId === null ? undefined : byId.get(createId));
   // `form` as it was when the modal opened: an error from another bag's try isn't this one's.
   let staleForm = $state.raw<unknown>(null);
+  // Only the last press opens, and never over a form already open.
+  let asked = 0;
   async function openCreate(id: string) {
     const c = choices.get(id)!;
+    const mine = ++asked;
     try {
       await postAction(`${actions}bagPrefill`, { id, stage: c.stage, roaster: c.roaster, gift: c.gift ? '1' : '' }, (out) => {
+        if (mine !== asked || createId !== null) return;
         prefill = out!.prefill as Partial<CoffeeRow>;
         staleForm = form;
         createId = id;
@@ -174,12 +164,7 @@
     Last import, <Stamp iso={new Date(data.lastImport.at).toISOString()} minute />: {[summary.headline, ...summary.lines].filter(Boolean).join(' · ')}
   </p>
 {/if}
-{#if data.lastBatch}
-  <p class="last">
-    <span>Last created: {lastBatchText(data.lastBatch.created, data.lastBatch.linked)} · <Stamp iso={new Date(data.lastBatch.at).toISOString()} minute /></span>
-    <button class="button button-secondary" type="button" onclick={() => undoLast(data.lastBatch!.id)}>Undo</button>
-  </p>
-{/if}
+{#if data.lastBatch}<LastBatch batch={data.lastBatch} />{/if}
 
 {#if data.bags.length}
   <p class="found" aria-live="polite">
@@ -243,7 +228,7 @@
         skipped = 0;
         await refreshTracked();
         busy = false;
-        if (out) showToast(`${createdText(out.created, out.linked)}.`, { undo: () => undo(out.batchId) });
+        if (out) showToast(`${createdText(out.created, out.linked)}.`, { undo: () => undoCoffeeBatch(account, out.batchId) });
       };
     }}
   >
@@ -294,8 +279,6 @@
 {/if}
 
 <style>
-  .last { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
-  .last .button { margin: 0; min-height: 44px; }
   .tools { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
   .pair { display: flex; gap: var(--space-2); }
   .pair .button { margin: 0; min-height: 44px; }

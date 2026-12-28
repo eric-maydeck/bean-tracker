@@ -899,7 +899,7 @@ test('bag review: submit creates and links, and both Undos restore', { tag: '@ac
   await submit();
   await gotoReady(page, u('/account/bean-conqueror'));
   await expect(page.getByRole('heading', { name: 'Not yet tracked (4)' })).toBeVisible();
-  await expect(page.getByText(/^Last created: 1 coffee created, 1 linked/)).toBeVisible();
+  await expect(page.getByText(/^Last created: 1 coffee, 1 linked · [^:]+:\d\d(?!:)/)).toBeVisible();
   for (const theme of ['dark', 'light']) {
     await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
     await checkLayout(page);
@@ -1303,7 +1303,7 @@ test.describe('coffee form data standards', { tag: '@coffees' }, () => {
     });
     await page.route(/\?\/(create|createCoffee)$/, (route) => route.fulfill({ json: { type: 'failure', status: 400, data: '[{"error":1},"stubbed"]' } })); // nothing saves
     await gotoReady(page, u('/account/bean-conqueror/review'));
-    await page.locator('.bag').filter({ hasText: 'Rwanda Gitega' }).first().getByRole('button', { name: 'Create', exact: true }).click();
+    await page.locator('.bag').filter({ hasText: 'Rwanda Gitega' }).first().getByRole('button', { name: /before creating$/ }).click();
     await page.locator('.modal').getByRole('button', { name: 'Save', exact: true }).click();
     await expect.poll(() => sent.length).toBe(1);
     expect(sent[0]).toEqual(expect.arrayContaining(['roaster', 'coffee_name', 'cost']));

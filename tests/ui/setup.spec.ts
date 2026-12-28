@@ -333,4 +333,8 @@ test('bq-import-auto-result in the wizard: creates, keeps Next, and Undo works',
   await toast.getByRole('button', { name: 'Undo' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Undone.' })).toBeVisible();
   expect(count()).toBe(0);
+  // The result still on screen stops claiming what was undone.
+  await expect(page.getByText('1 coffee created', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: / waiting for review$/ })).toHaveCount(0);
+  await expect(page.locator('.import-result')).toContainText('2 new beans');
 });

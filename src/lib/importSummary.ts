@@ -4,10 +4,10 @@ const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? o
 
 // Short lines for the Account page after a Bean Conqueror upload; zero parts are left out.
 // `auto`: bqUpload's result when it also created coffees; its counts replace the "not tracked yet" line, which was
-// counted before they were created.
+// counted before they were created. `waiting` comes apart from the lines so a result can link it to the review page.
 export function importSummary(
   c: ImportChanges, auto?: { batchId: number | null; created: number; waiting: number } | null
-): { headline: string | null; lines: string[] } {
+): { headline: string | null; lines: string[]; waiting: string | null } {
   const lines: string[] = [];
   for (const [key, one] of [['brews', 'brew'], ['beans', 'bean'], ['waters', 'water']] as const) {
     const { new: n, updated: u } = c[key];
@@ -18,12 +18,12 @@ export function importSummary(
   const changed = lines.length > 0 || c.untracked.added > 0;
   if (auto) {
     if (auto.created) lines.push(`${plural(auto.created, 'coffee')} created`);
-    if (auto.waiting) lines.push(`${auto.waiting} waiting for review`);
   } else if (c.untracked.total) {
     lines.push(`${plural(c.untracked.total, 'bean')} not tracked yet${c.untracked.added ? ` (${c.untracked.added} new)` : ''}`);
   }
   // A re-upload still reports the standing untracked count, after "Nothing changed."
-  return { headline: changed ? null : 'Nothing changed.', lines };
+  const waiting = auto?.waiting ? `${auto.waiting} waiting for review` : null;
+  return { headline: changed ? null : 'Nothing changed.', lines, waiting };
 }
 
 // What an import added, in the labels above (rows it only updated are left out); empty when it added nothing.
