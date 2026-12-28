@@ -59,12 +59,13 @@
     leaving = null;
     run();
   }
-  // Another card from inside the edit form: its staged edits are named first.
-  function openCard(key: string) {
+  // Leaving the edit form's staged edits (another card, removing this one): they are named first.
+  function guard(run: () => void) {
     const c = form?.changes() ?? [];
-    if (c.length) leave(c, () => open(key));
-    else open(key);
+    if (c.length) leave(c, run);
+    else run();
   }
+  const openCard = (key: string) => guard(() => open(key));
   let keepBtn: HTMLButtonElement | undefined = $state();
   $effect(() => { if (leaving) keepBtn?.focus(); });
   let preview = $state<{ src: string; fill?: string } | null>(null); // the edit form's previewed photo
@@ -226,7 +227,7 @@
           {#if editing}
             <!-- The edit form replaces the whole article: the photo (showing the preview), the fields and the image row share one grid. -->
             {#key t.key}
-              <GearForm bind:this={form} trophy={t} bind:preview onclose={() => (editing = false)} top={topbar} {ask} opencard={openCard}>
+              <GearForm bind:this={form} trophy={t} bind:preview onclose={() => (editing = false)} top={topbar} {ask} {guard} opencard={openCard}>
                 {#snippet head()}{@render heading(t)}{/snippet}
                 {#snippet photo()}{@render img(t, preview ?? t.image)}{/snippet}
               </GearForm>

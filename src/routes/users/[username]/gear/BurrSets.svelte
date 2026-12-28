@@ -5,7 +5,7 @@
 </script>
 
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { page } from '$app/state';
   import { BURR_KEYS, KIND_FIELDS } from '#lib/gear.ts';
   import { defaultOn, periods, stockListed, withDefault, withFrom, withoutPeriod, withoutSet, withoutStock, withStockNamed, type BurrDefault, type GrinderBurrs } from '#lib/burrHistory.ts';
@@ -32,38 +32,58 @@
   const fields = KIND_FIELDS.burrs.filter((f) => (BURR_KEYS as readonly string[]).includes(f.key));
   const day = (d: string, n: number) => new Date(Date.parse(d) + n * 86_400_000).toISOString().slice(0, 10);
 
-  // `base` holds the list edits. A default change (`change`) or a history date being typed (`edit`) sits on top until another edit folds it in.
+  // `base` holds the list edits. A pending default (`change`) or a history date being typed (`edit`) sits on top of it.
   let base = $state<GrinderBurrs>(untrack(() => $state.snapshot(saved)));
   let change = $state<{ burrs: string | null; all: boolean; from: string } | null>(null);
-  let edit = $state<{ i: number; from: string } | null>(null);
-  // Why a typed date can't be used yet, else null.
-  const dateProblem = (d: string) => (!/^\d{4}-\d{2}-\d{2}$/.test(d) ? 'Default needs a real date' : d > today ? "Default can't start in the future" : null);
-  // The neighbors a history date must stay between.
+  let edit = $state<{ i: number; until: string } | null>(null); // history row `i` and the last day typed for it
+  let issue = $state(''); // why the last click did nothing
+  const isDate = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d);
+  // Why a typed start date can't be used yet, else null.
+  const dateProblem = (d: string) => (!isDate(d) ? 'Default needs a real date' : d > today ? "Default can't start in the future" : null);
+  const latest = $derived(base.history.at(-1)?.from ?? undefined);
+  const changeProblem = () => (!change || change.all ? null : dateProblem(change.from) ?? (latest && change.from < latest ? 'Default dates must stay in order' : null));
+  // The days a row's last day must stay between: from its own first day to two before the period after next.
   const bounds = (i: number) => {
-    const p = periods(base.history), before = p[i - 1]?.from, after = p[i + 1]?.from;
-    return { min: before ? day(before, 1) : undefined, max: after ? day(after, -1) : today };
+    const p = periods(base.history), after = p[i + 2]?.from;
+    return { min: p[i].from ?? undefined, max: after ? day(after, -2) : day(today, -1) };
   };
   const editProblem = () => {
     if (!edit) return null;
     const { min, max } = bounds(edit.i);
-    return dateProblem(edit.from) ?? ((min && edit.from < min) || edit.from > max ? 'Default dates must stay in order' : null);
+    return dateProblem(isDate(edit.until) ? day(edit.until, 1) : '') ?? ((min && edit.until < min) || edit.until > max ? 'Default dates must stay in order' : null);
   };
+  const edited = (history: BurrDefault[]) => (edit && !editProblem() ? withFrom(history, edit.i + 1, day(edit.until, 1)) : history);
   const staged = $derived.by((): GrinderBurrs => {
-    let history: BurrDefault[] = base.history;
-    if (edit && !editProblem()) history = withFrom(history, edit.i, edit.from);
-    if (change && (change.all || !dateProblem(change.from))) history = withDefault(history, change.burrs, change.all ? null : change.from);
+    let history = edited(base.history);
+    if (change && !changeProblem()) history = withDefault(history, change.burrs, change.all ? null : change.from);
     return { sets: base.sets, history };
   });
   $effect(() => { g = staged; });
-  function fold() {
+  // Puts the history editor's date into `base` and closes it; false, with the reason shown, while the date can't be used.
+  function settle(): boolean {
+    issue = editProblem() ?? '';
+    if (issue) return false;
+    base = { sets: base.sets, history: edited(base.history) };
+    edit = null;
+    return true;
+  }
+  // For history-row edits, which work on the rows as shown: the pending default becomes part of the history.
+  function fold(): boolean {
+    issue = changeProblem() ?? '';
+    if (issue || !settle()) return false;
     base = $state.snapshot(staged);
     change = null;
-    edit = null;
+    return true;
   }
 
   const chosen = $derived(change ? change.burrs : defaultOn(staged.history, today));
-  function choose(burrs: string | null) {
-    if (edit) fold();
+  function choose(burrs: string | null, input: HTMLInputElement) {
+    if (!settle()) {
+      // Put the checked radio back where it was.
+      input.checked = false;
+      for (const r of root!.querySelectorAll<HTMLInputElement>('input[name="burr-default"]')) if (r.getAttribute('aria-label') === `Default: ${label(chosen)}`) r.checked = true;
+      return;
+    }
     change = burrs === defaultOn(base.history, today) ? null
       : { burrs, all: change?.all ?? !base.history.length, from: change?.from ?? today };
   }
@@ -75,13 +95,19 @@
   });
   const periodLine = (p: (typeof past)[number]) => `${label(p.burrs)}${p.from ? ` from ${formatDate(p.from)}` : ''} until ${formatDate(day(p.next.from!, -1))}`;
   function toggleEdit(i: number) {
-    const open = edit?.i === i + 1;
-    fold();
-    if (!open) edit = { i: i + 1, from: periods(base.history)[i + 1].from! };
+    const open = edit?.i === i;
+    if (fold() && !open) edit = { i, until: day(periods(base.history)[i + 1].from!, -1) };
   }
   function removePeriod(i: number) {
-    fold();
-    base = { sets: base.sets, history: withoutPeriod(base.history, i) };
+    const go = () => {
+      issue = changeProblem() ?? '';
+      if (issue) return;
+      edit = null; // its date goes with the period
+      if (fold()) base = { sets: base.sets, history: withoutPeriod(base.history, i) };
+    };
+    const p = periods(staged.history);
+    if (p[i].burrs === null) ask('Remove stock burrs?', `Brews on stock burrs will count under ${p[i + 1].burrs}.`, 'Remove', go);
+    else go();
   }
 
   // Add a burr set, or name the stock burrs: one of the person's sets, or a new name.
@@ -92,23 +118,34 @@
   const typed = () => (choice || draft).trim();
   function pick(mode: typeof picking) {
     picking = mode;
-    choice = draft = '';
+    choice = draft = issue = '';
+  }
+  // Closing the picker puts focus on the new row or the button that opened it, not the page.
+  async function close(to: string) {
+    pick(null);
+    await tick();
+    root?.querySelector<HTMLElement>(to)?.focus();
   }
   function confirmPick() {
-    const name = typed(), mode = picking;
-    if (!name) return;
-    fold();
+    const raw = typed(), mode = picking;
+    if (!raw) return;
+    // A name that differs only in capitals is the set the person already has.
+    const name = [...staged.sets, ...all.map((s) => s.name), ...newSets.map((s) => s.name)].find((n) => n.trim().toLowerCase() === raw.toLowerCase()) ?? raw;
+    if (!choice && staged.sets.includes(name)) { issue = `"${name}" is already on this grinder`; return; }
+    if (mode === 'name' && !settle()) return;
     if (!all.some((s) => s.name === name) && !newSets.some((s) => s.name === name)) newSets.push({ name, values: { ...(mode === 'name' ? own() : shown()) } });
-    if (mode === 'name') base = withStockNamed(base, name);
-    else if (!base.sets.includes(name)) base = { sets: [...base.sets, name], history: base.history };
-    pick(null);
+    if (mode === 'name') {
+      base = withStockNamed(base, name);
+      if (change && change.burrs === null) change.burrs = name;
+    } else if (!base.sets.includes(name)) base = { sets: [...base.sets, name], history: base.history };
+    void close(`input[data-set="${CSS.escape(name)}"]`);
   }
 
   function drop(name: string) {
+    if (!settle()) return;
     base = withoutSet(base, name);
     newSets = newSets.filter((s) => s.name !== name);
     if (change?.burrs === name) change = null;
-    edit = null;
   }
   function remove(name: string) {
     if (!staged.history.some((e) => e.burrs === name)) return drop(name);
@@ -116,8 +153,11 @@
   }
   const first = $derived(staged.history.find((e) => e.burrs !== null)?.burrs ?? null); // the set that takes the stock days
   const removeStock = () => ask('Remove stock burrs?', `Brews on stock burrs will count under ${first}.`, 'Remove', () => {
-    fold();
+    if (!settle()) return;
     base = { sets: base.sets, history: withoutStock(base.history) };
+    if (change?.burrs === null) change = null;
+    // Only the pending default names a set: taking stock off means it covers every brew.
+    else if (change && !base.history.some((e) => e.burrs !== null)) change.all = true;
   });
 
   let root: HTMLElement | undefined = $state();
@@ -125,7 +165,7 @@
   export function problem(): string | null {
     if (picking) return typed() ? `Add or cancel "${typed()}" first` : 'Name is required';
     const bad = [...(root?.querySelectorAll<HTMLInputElement>('input[type="number"]') ?? [])].some((i) => i.validity.badInput);
-    return (bad ? 'Burr size must be a number' : null) ?? (change && !change.all ? dateProblem(change.from) : null) ?? editProblem();
+    return (bad ? 'Burr size must be a number' : null) ?? changeProblem() ?? editProblem();
   }
   // Unsaved changes, named for the leave panel.
   export function changes(): string[] {
@@ -142,10 +182,14 @@
 </script>
 
 {#snippet radio(burrs: string | null)}
-  <label class="set-default"><input type="radio" name="burr-default" aria-label="Default: {label(burrs)}" checked={chosen === burrs} onchange={() => choose(burrs)} /></label>
+  <label class="set-default"><input type="radio" name="burr-default" aria-label="Default: {label(burrs)}" data-set={burrs} checked={chosen === burrs} onchange={(e) => choose(burrs, e.currentTarget)} /></label>
 {/snippet}
 
-<div class="burr-sets" bind:this={root}>
+{#snippet alert()}
+  {#if issue}<p class="badge badge-urgent" role="alert">{issue}</p>{/if}
+{/snippet}
+
+<div class="burr-sets" bind:this={root} oninput={() => (issue = '')}>
   {#if staged.sets.length}
     <div class="head">
       <span class="title">Burr sets
@@ -162,7 +206,7 @@
         <li class="set-row">
           <span class="set-name">{STOCK}</span>
           <span class="set-actions">
-            <button type="button" class="button button-secondary" onclick={() => pick('name')}>Name</button>
+            <button type="button" class="button button-secondary" data-pick="name" onclick={() => pick('name')}>Name</button>
             {#if first}
               <button type="button" class="button button-danger" onclick={removeStock}>Remove</button>
             {:else}
@@ -222,18 +266,19 @@
         <div class="form-field">
           <label for="gear-burr-name">Name</label>
           <!-- Enter adds the set; it never submits the gear form. -->
-          <input id="gear-burr-name" bind:value={draft} autocomplete="off" onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); confirmPick(); } }} />
+          <input id="gear-burr-name" bind:value={draft} autocomplete="off" maxlength="200" onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); confirmPick(); } }} />
         </div>
       {/if}
       <span class="pick-actions">
         <button type="button" class="button button-secondary" onclick={confirmPick}>{picking === 'name' ? 'Name' : 'Add'}</button>
-        <button type="button" class="button button-secondary button-ghost" onclick={() => pick(null)}>Cancel</button>
+        <button type="button" class="button button-secondary button-ghost" onclick={() => close(`[data-pick="${picking}"]`)}>Cancel</button>
       </span>
     </div>
+    {@render alert()}
   {:else}
     <div class="open-buttons" data-button-row>
-      {#if !staged.sets.length}<button type="button" class="button button-secondary" onclick={() => pick('name')}>Name these burrs</button>{/if}
-      <button type="button" class="button button-secondary" onclick={() => pick('add')}>Add a burr set…</button>
+      {#if !staged.sets.length}<button type="button" class="button button-secondary" data-pick="name" onclick={() => pick('name')}>Name these burrs</button>{/if}
+      <button type="button" class="button button-secondary" data-pick="add" onclick={() => pick('add')}>Add a burr set…</button>
     </div>
   {/if}
 
@@ -243,7 +288,7 @@
       <label class="toggle-chip"><input type="radio" name="burr-applies" checked={change.all} onchange={() => (change!.all = true)} />All brews</label>
       <label class="toggle-chip"><input type="radio" name="burr-applies" checked={!change.all} onchange={() => (change!.all = false)} />From</label>
       <!-- Kept in place under All brews, so picking From moves nothing. -->
-      <input class="ctl-select" type="date" aria-label="From date" max={today} value={change.from} style:visibility={change.all ? 'hidden' : null} oninput={(e) => (change!.from = e.currentTarget.value)} />
+      <input class="ctl-select" type="date" aria-label="From date" min={latest} max={today} value={change.from} style:visibility={change.all ? 'hidden' : null} oninput={(e) => (change!.from = e.currentTarget.value)} />
     </div>
     {#if change.all && base.history.some((e) => e.from !== null)}<p class="warn">This replaces the burr history on this grinder.</p>{/if}
     {#if change.all && change.burrs !== null && stockListed(base.history)}<p class="warn">Brews on stock burrs will count under {change.burrs}.</p>{/if}
@@ -256,12 +301,14 @@
         {#each past as p, i (i)}
           <li>
             <span class="period">{periodLine(p)}</span>
-            <button type="button" class="button button-secondary" aria-expanded={edit?.i === i + 1} onclick={() => toggleEdit(i)}>{edit?.i === i + 1 ? 'Done' : 'Edit'}</button>
-            {#if edit?.i === i + 1}
+            <button type="button" class="button button-secondary" aria-expanded={edit?.i === i} onclick={() => toggleEdit(i)}>{edit?.i === i ? 'Done' : 'Edit'}</button>
+            {#if edit?.i === i}
               {@const b = bounds(edit.i)}
               <div class="period-edit">
-                <label for="gear-burr-from">{label(periods(base.history)[edit.i].burrs)} from</label>
-                <input id="gear-burr-from" class="ctl-select" type="date" min={b.min} max={b.max} value={edit.from} oninput={(e) => (edit!.from = e.currentTarget.value)} />
+                <span class="until">
+                  <label for="gear-burr-until">Until</label>
+                  <input id="gear-burr-until" class="ctl-select" type="date" min={b.min} max={b.max} value={edit.until} oninput={(e) => (edit!.until = e.currentTarget.value)} />
+                </span>
                 <button type="button" class="button button-danger" onclick={() => removePeriod(i)}>Remove</button>
               </div>
             {/if}
@@ -270,6 +317,7 @@
       </ul>
     </div>
   {/if}
+  {#if !picking}{@render alert()}{/if}
 </div>
 
 <style>
@@ -351,7 +399,7 @@
     min-width: 0;
     margin-bottom: var(--space-2);
   }
-  .picker, .open-buttons, .applies, .period-edit {
+  .picker, .open-buttons, .applies, .until {
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-2);
@@ -381,7 +429,7 @@
     justify-content: center;
     text-align: center;
   }
-  .applies input[type='date'], .period-edit input {
+  .applies input[type='date'], .until input {
     width: auto;
   }
   .applies .toggle-chip {
@@ -398,11 +446,12 @@
     align-items: center;
     gap: var(--space-2);
   }
+  /* The row's own columns, so Remove is Done's size and sits under it. */
   .period-edit {
     grid-column: 1 / -1;
-  }
-  .period-edit label {
-    overflow-wrap: anywhere;
+    display: grid;
+    grid-template-columns: subgrid;
+    align-items: center;
   }
   /* A narrow block (phones): each row's buttons go under its name. */
   @container (max-width: 25rem) {

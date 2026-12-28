@@ -18,9 +18,10 @@
   const home = $derived(page.data.home);
 
   // Replaces the dialog's article: `head` is the title, `photo` the picture (showing the previewed image, `preview`).
-  let { trophy, onclose, head, photo, top, ask, opencard, preview = $bindable(null) }: {
+  let { trophy, onclose, head, photo, top, ask, guard, opencard, preview = $bindable(null) }: {
     ask: (title: string, text: string, yes: string, run: () => void) => void; // the dialog's confirm panel
-    opencard: (key: string) => void; // another gear card, past unsaved changes only if the person says so
+    guard: (run: () => void) => void; // runs past unsaved changes only if the person says so
+    opencard: (key: string) => void; // another gear card, guarded the same way
     trophy: Trophy; onclose: () => void; head: Snippet; photo: Snippet; top: Snippet<[Snippet]>; preview?: { src: string; fill?: string } | null;
   } = $props();
 
@@ -78,8 +79,12 @@
     const data = await res?.json().catch(() => null);
     filling = false;
     if (!res?.ok || !data?.values) { error = data?.error ?? data?.message ?? "Couldn't reach the server"; return; }
-    for (const [k, v] of Object.entries(data.values as Record<string, string | number>)) values[k] = shown(k, v);
+    // While a set is the default, its burr fields are on screen: the grinder's own are not filled unseen.
+    const all = Object.entries(data.values as Record<string, string | number>);
+    const found = all.filter(([k]) => !(defaultSet !== null && burrKey(k)));
+    for (const [k, v] of found) values[k] = shown(k, v);
     notes = data.notes ?? [];
+    if (found.length < all.length) notes = [`Filled ${found.length} field${found.length === 1 ? '' : 's'}`, ...notes.slice(1)];
     if (data.imageUrl) { imageUrl = data.imageUrl; showPreview(); }
   }
   // Suggest's brand · model line, else the card's name.
@@ -171,6 +176,8 @@
           const undone = kind === 'burrs' && now !== 'burrs' ? await post(was, wasImage, wasOwned, 'burrs', 'burrs', { restore })
             : await post(was, wasImage, wasOwned, now, kind, changed ? { burrs: savedBurrs } : {});
           if (!undone.ok) throw new Error('Could not undo that.');
+          // The move back saved only the new kind's fields: save the old values once more under the old kind.
+          if (now !== kind && kind !== 'burrs' && !(await post(was, wasImage, wasOwned, kind, kind)).ok) throw new Error('Could not undo that.');
           for (const n of created) if (!(await gear('DELETE', { kind: 'burrs', name: n })).ok) throw new Error('Could not undo that.');
           await refreshTracked();
         }
@@ -202,13 +209,14 @@
       }
     });
   }
-  const askRemove = () => (trophy.usedOn.length ? ask(`Remove ${trophy.name}?`, onGrinders(), 'Remove', () => void remove()) : void remove());
+  const askRemove = () => guard(() => (trophy.usedOn.length ? ask(`Remove ${trophy.name}?`, onGrinders(), 'Remove', () => void remove()) : void remove()));
 </script>
 
 {#snippet field(f: GearField, slot: number)}
+    {@const fromSet = defaultSet !== null && burrKey(f.key)}
     <div class="form-field" style={cell(slot)}>
       <div class="label-row">
-        <label for="gear-{f.key}">{f.label}{f.unit ? ` (${f.unit})` : f.type === 'money' ? ' ($)' : ''}</label>
+        <label for="gear-{f.key}{fromSet ? '-set' : ''}">{f.label}{f.unit ? ` (${f.unit})` : f.type === 'money' ? ' ($)' : ''}</label>
         {#if f.help}
           <button type="button" class="mode-tip-button" popovertarget="gear-tip-{f.key}" aria-label="About {f.label}" aria-describedby="gear-tip-{f.key}"><Icon name="question" /></button>
         {/if}
@@ -224,17 +232,19 @@
           </ul>
         </div>
       {:else if f.help}<div class="mode-tip" id="gear-tip-{f.key}" popover onbeforetoggle={placeTip}><TipBody tip={{ title: f.label, lines: f.help.split(/(?<=\.)(?<!e\.g\.) /) }} /></div>{/if}
-      {#if defaultSet !== null && burrKey(f.key)}
+      <!-- The grinder's own input stays, hidden, so what was typed there (and the letters check) survives. -->
+      {#if fromSet}
         {#key defaultSet}
-          <input id="gear-{f.key}" readonly value={setValues[f.key] ?? ''} use:labelTip={`Set on ${defaultSet}`} />
+          <input id="gear-{f.key}-set" readonly value={setValues[f.key] ?? ''} use:labelTip={`Set on ${defaultSet}`} />
         {/key}
-      {:else if f.type === 'select'}
+      {/if}
+      {#if f.type === 'select'}
         <select id="gear-{f.key}" bind:value={values[f.key]}>
           <option value="">Select one</option>
           {#each f.options ?? [] as o (o)}<option value={o}>{o}</option>{/each}
         </select>
       {:else}
-        <input id="gear-{f.key}" bind:value={values[f.key]} list={f.options ? `gear-opts-${f.key}` : undefined} autocomplete="off"
+        <input id="gear-{f.key}" style:display={fromSet ? 'none' : null} bind:value={values[f.key]} list={f.options ? `gear-opts-${f.key}` : undefined} autocomplete="off"
           type={f.type === 'number' || f.type === 'money' ? 'number' : f.type === 'url' ? 'url' : 'text'}
           step={f.type === 'money' ? '0.01' : f.type === 'number' ? 'any' : undefined}
           inputmode={f.type === 'number' || f.type === 'money' ? 'decimal' : undefined} min={f.min} max={f.max}
@@ -258,7 +268,7 @@
   {/snippet}
   {@render top(tools)}
   {@render head()}
-  <div class="grid">
+  <div class="grid" class:grinder={isGrinder}>
     <div class="photo">{@render photo()}</div>
     {#each fields.slice(0, 4) as f, i (f.key)}{@render field(f, i)}{/each}
     {#if trophy.tool}
@@ -363,8 +373,20 @@
   .see-set {
     display: inline-flex;
     align-items: center;
-    min-height: 44px;
     overflow-wrap: anywhere;
+  }
+  @media (max-width: 640px) {
+    .see-set {
+      min-height: 44px;
+    }
+  }
+  /* A long burr list makes the rows tall: the photo keeps about its stock-burrs height and follows the fields down. */
+  @media (min-width: 641px) and (min-height: 501px) {
+    .grid.grinder > .photo {
+      position: sticky;
+      top: var(--space-3);
+      max-height: 33rem; /* the tallest a stock-burrs photo gets (narrowest two-column dialog) */
+    }
   }
   .label-row {
     display: flex;
