@@ -29,6 +29,14 @@ describe("burrCatalog", () => {
 		expect(isCatalogBurr(n)).toBe(true),
 	);
 
+	it.each(["64mm MP filters", "SSP Brew filters", "SSP HU Filters "])("%s is not: it says filters", (n) =>
+		expect(isCatalogBurr(n)).toBe(false),
+	);
+
+	it.each(["HyperBurr Filter", "SSP HU (64mm)", "SSP (64mm) MP"])("%s is a burr: filter model or parentheses", (n) =>
+		expect(isCatalogBurr(n)).toBe(true),
+	);
+
 	it("no filter-catalog name or alias is a burr", () => {
 		const names = FILTER_CATALOG.flatMap((f) => [f.name, ...f.aliases].flatMap((n) => [n, `${f.brand} ${n}`]));
 		expect(names.filter(isCatalogBurr)).toEqual([]);

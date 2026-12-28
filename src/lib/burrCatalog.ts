@@ -28,7 +28,6 @@ export const BURR_CATALOG: readonly CatalogBurr[] = [
 	{ brand: "Mazzer", name: "k151F", aliases: ["151F"], sizes: [83] },
 	{ brand: "Mazzer", name: "k151G", aliases: ["151G"], sizes: [] },
 	{ brand: "Mazzer", name: "k151I", aliases: ["151I"], sizes: [] },
-	{ brand: "Italmill", name: "Italmill Stainless Steel", aliases: [], sizes: [64,83] },
 	{ brand: "Gorilla Gear", name: "Black Flat", aliases: ["Gorilla Gear Black","Gorilla Black"], sizes: [64] },
 	{ brand: "Gorilla Gear", name: "RoBlack", aliases: [], sizes: [63] },
 	{ brand: "Ditting", name: "Lab Sweet", aliases: ["Cast Lab Sweet"], sizes: [80] },
@@ -67,9 +66,10 @@ for (const b of BURR_CATALOG) {
 }
 
 export function isCatalogBurr(name: string): boolean {
-	if (isCatalogFilter(name)) return false;
+	// toolKey drops a trailing " filters", so rule those names out first
+	if (isCatalogFilter(name) || /\bfilters\s*$/i.test(name)) return false;
 	const size = SIZE.exec(name)?.[1];
-	const key = burrKey(name.replace(SIZE, " "));
+	const key = burrKey(name.replace(SIZE, " ").replace(/[()]/g, " "));
 	if (branded.has(key)) return true;
 	const sizes = bare.get(key);
 	return sizes === null || (size !== undefined && sizes?.has(Number(size)) === true);
