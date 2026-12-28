@@ -1,3 +1,22 @@
+# [3.14.0](https://github.com/eric-maydeck/bean-tracker/compare/v3.13.2...v3.14.0) (2026-12-28)
+
+
+### Bug Fixes
+
+* read a coffee's frozen portions together ([0140ffa](https://github.com/eric-maydeck/bean-tracker/commit/0140ffac9682496f596c3238f4ac8fdbd2a02dd1))
+
+
+### Features
+
+* link frozen portions of one bean conqueror bag as one coffee ([fc41bc0](https://github.com/eric-maydeck/bean-tracker/commit/fc41bc0de8ef94d7c35ec1213da9a9dd1b7d9f3f))
+* say a bag was split for freezing instead of portions ([8b6911c](https://github.com/eric-maydeck/bean-tracker/commit/8b6911ce09df4bc5e1f4872e2541f22151b185da))
+* show a frozen bag's portions in not yet tracked and on its coffee ([bef78c7](https://github.com/eric-maydeck/bean-tracker/commit/bef78c7cc8e5a5a58a9fa3f1da7fcb0f305ed314))
+
+
+### Performance Improvements
+
+* match new beans to coffees in one query on import ([1b84c96](https://github.com/eric-maydeck/bean-tracker/commit/1b84c9690024ef3acea3c843afd97ebefa46a7c1))
+
 ## [3.13.2](https://github.com/eric-maydeck/bean-tracker/compare/v3.13.1...v3.13.2) (2026-12-25)
 
 
