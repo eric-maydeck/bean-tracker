@@ -231,10 +231,11 @@ function usedGearNames(db: DatabaseSync): Set<string> {
   return new Set(rows.flatMap((r) => r.name?.trim() ?? []));
 }
 
-// Added methods, grinders and waters that no remaining brew or saved setting uses. Returns how many were kept.
-function deleteGear(db: DatabaseSync, added: ImportAdded): number {
+// Added methods, grinders and waters that no remaining brew or saved setting uses.
+function deleteGear(db: DatabaseSync, added: ImportAdded): { keptGear: number; removedGear: number } {
   const used = usedGearNames(db);
   let kept = 0;
+  let removed = 0;
   const sweep = (table: string, brewColumn: string, ids: string[], saved: (row: Record<string, string | null>) => boolean) => {
     const rows = db.prepare(
       `SELECT t.*, EXISTS (SELECT 1 FROM beanconqueror_brews r WHERE r.${brewColumn} = t.id) AS brewed
@@ -247,6 +248,7 @@ function deleteGear(db: DatabaseSync, added: ImportAdded): number {
       }
       if (table === 'beanconqueror_methods') db.prepare(`DELETE FROM beanconqueror_method_tools WHERE method_id = ?`).run(row.id);
       db.prepare(`DELETE FROM ${table} WHERE id = ?`).run(row.id);
+      removed++;
     }
   };
   const named = (...names: (string | null)[]) => names.some((n) => n !== null && used.has(n.trim()));
@@ -257,7 +259,7 @@ function deleteGear(db: DatabaseSync, added: ImportAdded): number {
   });
   sweep('beanconqueror_grinders', 'mill_id', added.grinders, (g) => named(g.name));
   sweep('beanconqueror_waters', 'water_id', added.waters, (w) => w.warning_accepted !== null || named(w.name));
-  return kept;
+  return { keptGear: kept, removedGear: removed };
 }
 
 // A coffee batch with no coffee and no link left has nothing to undo.
@@ -274,7 +276,7 @@ function closeEmptyBatches(db: DatabaseSync, now: number): void {
 // Removes what the import added; rows it only updated stay.
 export function undoImport(
   db: DatabaseSync, importId: number, now = Date.now()
-): { beans: number; brews: number; coffees: number; keptBags: number; keptGear: number } {
+): { beans: number; brews: number; coffees: number; keptBags: number; keptGear: number; removedGear: number } {
   return transaction(db, () => {
     const row = undoable(db, importId, 'import');
     if (now - row.at > KEEP_MS) throw new UndoError(TOO_LATE);
@@ -284,9 +286,9 @@ export function undoImport(
     const beans = JSON.stringify(bags.doomed);
     db.prepare(`DELETE FROM beanconqueror_bean_origins WHERE bean_id IN (SELECT value FROM json_each(?))`).run(beans);
     db.prepare(`DELETE FROM beanconqueror_beans WHERE id IN (SELECT value FROM json_each(?))`).run(beans);
-    const keptGear = deleteGear(db, added);
+    const gear = deleteGear(db, added);
     closeEmptyBatches(db, now);
     markUndone(db, importId, now);
-    return { beans: bags.doomed.length, brews, coffees: bags.coffees, keptBags: bags.keptBags, keptGear };
+    return { beans: bags.doomed.length, brews, coffees: bags.coffees, keptBags: bags.keptBags, ...gear };
   });
 }

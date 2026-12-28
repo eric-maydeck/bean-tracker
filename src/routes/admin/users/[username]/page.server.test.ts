@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { isActionFailure } from '@sveltejs/kit';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createAccount, getAccount, updateAccount, type Account } from '#lib/server/accounts.ts';
 import { getSharedDb, resetSharedDbForTests } from '#lib/server/sharedDb.ts';
@@ -275,7 +275,7 @@ describe('import mode and undo', () => {
   const put = async (actor: Account, username: string, fields: Fields) => {
     const r = await call('save', actor, username, fields);
     expect(status(r), JSON.stringify(r)).toBeNull();
-    return r as { undone?: string[] };
+    return r as { undone?: string[]; auto?: { created: number; waiting: number } | null };
   };
   // Account databases outlive resetSharedDbForTests (the ids repeat), so each test starts them empty.
   beforeEach(() => {
@@ -294,6 +294,35 @@ describe('import mode and undo', () => {
     await put(admin, 'ursula', { file: await bagZip([{ id: 'c' }]) }); // absent = their setting
     expect(coffees()).toEqual(['a', 'c']);
     expect(rows().map((r) => [r.action, r.detail])).toEqual([['import', { mode: 'automatic' }], ['import', { mode: 'review' }], ['import', { mode: 'automatic' }]]);
+  });
+
+  it('returns what the automatic creation did, or null when reviewing', async () => {
+    expect((await put(admin, 'ursula', { file: await bagZip([{ id: 'a' }, { id: 'b' }]), importMode: 'auto' })).auto).toMatchObject({ created: 2, waiting: 0 });
+    expect((await put(admin, 'ursula', { file: await bagZip([{ id: 'c' }]), importMode: 'review' })).auto).toBeNull();
+  });
+
+  it('looking at an account never creates its database', async () => {
+    const nina = createAccount(getSharedDb(), { username: 'nina', role: 'user' });
+    const file = join(accountDir(nina.id), 'account.db');
+    expect(info(admin, 'nina')).toMatchObject({ imports: [], reviewFirst: true });
+    expect(status(await call('save', admin, 'nina', { undoImport: '1' }))).toBe(400);
+    expect(existsSync(file)).toBe(false);
+  });
+
+  it('a database that will not open leaves the page up', () => {
+    createAccount(getSharedDb(), { username: 'nina', role: 'user' });
+    const bert = createAccount(getSharedDb(), { username: 'bert', role: 'user' });
+    mkdirSync(accountDir(bert.id), { recursive: true });
+    writeFileSync(join(accountDir(bert.id), 'account.db'), 'not a database'.repeat(100));
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {});
+    expect(info(admin, 'bert')).toMatchObject({ username: 'bert', imports: [] });
+  });
+
+  it('an import that only added waters says they were removed', async () => {
+    await put(admin, 'ursula', { file: new File([readFileSync('tests/ui/fixtures/bq-tiny.zip')], 'Beanconqueror.zip') });
+    const r = await put(admin, 'ursula', { undoImport: String(imports()[0]) });
+    expect(r.undone).toEqual(['Removed 1 grinder, method or water.']);
+    expect(rows()[0].detail).toMatchObject({ removed_gear_or_waters: 1 });
   });
 
   it('an unknown mode changes nothing', async () => {
@@ -318,7 +347,7 @@ describe('import mode and undo', () => {
     expect([beans(), coffees(), imports()]).toEqual([[], [], []]);
     expect(rows()[0]).toMatchObject({
       action: 'import_undo', actorId: admin.id, accountId: user.id,
-      detail: { beans: 2, brews: 0, coffees: 2, kept_coffees_or_bags: 0, kept_gear_or_waters: 0 }
+      detail: { beans: 2, brews: 0, coffees: 2, kept_coffees_or_bags: 0, kept_gear_or_waters: 0, removed_gear_or_waters: 0 }
     });
   });
 
@@ -354,6 +383,7 @@ describe('import mode and undo', () => {
     const r = await call('save', admin, 'ursula', { undoImport: String(imports()[0]), file: new File(['x'], 'b.zip'), lifecycle: 'disable' });
     expect(status(r)).toBe(400);
     expect((r as { data: { error: string } }).data.error).toBe('Could not read that file as a .zip. The undo was done; nothing else was saved.');
+    expect((r as { data: { undone: string[] } }).data.undone).toEqual(['Removed 1 bean.']);
     expect(beans()).toEqual([]);
     expect(get(user.id).status).toBe('active');
   });

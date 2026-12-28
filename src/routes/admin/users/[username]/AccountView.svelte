@@ -25,7 +25,7 @@
   const editable = $derived(!view && !deleted); // role, visibility and limits can be staged
   const err = $derived(form && 'error' in form ? (form.error as string) : null);
   const resetUrl = $derived(form && 'resetUrl' in form ? (form.resetUrl as string) : null);
-  const summary = $derived(form && 'changes' in form && form.changes ? importSummary(form.changes) : null);
+  const summary = $derived(form && 'changes' in form && form.changes ? importSummary(form.changes, 'auto' in form ? form.auto : null) : null);
   const undone = $derived(form && 'undone' in form ? (form.undone as string[]) : null);
 
   // Staged edits: nothing is written until "Save changes".
@@ -239,7 +239,7 @@
             {@const staged = undos.includes(i.id)}
             {@const added = importAdded(i.changes).join(', ')}
             <SettingRow label={when(i.at)} help={!staged ? `${i.actor ?? 'Unknown'} · ${added || 'Nothing new'}`
-              : `Will be undone when you save. ${added ? `Removes ${added} and the coffees made from them; coffees changed since are kept.` : 'It added no beans, brews or waters.'}`}>
+              : `Will be undone when you save. ${added ? `Removes ${added.replaceAll(' new ', ' ')} and the coffees made from them; coffees changed since are kept.` : 'It added no beans, brews or waters.'}`}>
               <button class="button imp-toggle {staged ? 'button-secondary' : 'button-danger'}" type="button" aria-label="{staged ? 'Keep' : 'Undo'} the import of {when(i.at)}"
                 onclick={() => toggleUndo(i.id)}>{staged ? 'Keep' : 'Undo'}</button>
             </SettingRow>

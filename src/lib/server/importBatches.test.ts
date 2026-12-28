@@ -245,7 +245,7 @@ describe('undoImport', () => {
     reading(db, `a-${AT}`);
     saveShot(db, { uuid: `a-${AT}`, flow: { v: 1, stepMs: 100, w: [1, 2] } as never });
     const { batchId } = make(db, 'a', 'b');
-    expect(undoImport(db, id)).toEqual({ beans: 2, brews: 2, coffees: 2, keptBags: 0, keptGear: 0 });
+    expect(undoImport(db, id)).toEqual({ beans: 2, brews: 2, coffees: 2, keptBags: 0, keptGear: 0, removedGear: 3 });
     expect(counts(db)).toEqual(Object.fromEntries(TABLES.map((t) => [t, 0])));
     expect(count(db, 'beanconqueror_brew_flows')).toBe(1);
     expect(q(db, `SELECT undone_at IS NOT NULL AS u FROM bq_batches WHERE id IN (${id}, ${batchId})`)).toEqual([{ u: 1 }, { u: 1 }]);
@@ -262,7 +262,7 @@ describe('undoImport', () => {
     const kept = coffeeOf(db, 'a')!;
     edit(db, kept);
     reading(db, `a-${AT}`);
-    expect(undoImport(db, id)).toEqual({ beans: 1, brews: 1, coffees: 1, keptBags: 1, keptGear: 3 });
+    expect(undoImport(db, id)).toEqual({ beans: 1, brews: 1, coffees: 1, keptBags: 1, keptGear: 3, removedGear: 0 });
     expect(counts(db)).toEqual({
       coffees: 1, beanconqueror_beans: 1, beanconqueror_bean_origins: 1, beanconqueror_brews: 1, beanconqueror_brew_tools: 1,
       beanconqueror_methods: 1, beanconqueror_method_tools: 1, beanconqueror_grinders: 1, beanconqueror_waters: 1, brew_pour_readings: 1
@@ -287,7 +287,7 @@ describe('undoImport', () => {
     const older = coffee(db, 'a', '2020-01-01T00:00:00.000Z');
     const id = imp(db, full());
     linkBeanConquerorBean(db, 'a', older);
-    expect(undoImport(db, id)).toEqual({ beans: 2, brews: 2, coffees: 0, keptBags: 0, keptGear: 0 });
+    expect(undoImport(db, id)).toEqual({ beans: 2, brews: 2, coffees: 0, keptBags: 0, keptGear: 0, removedGear: 3 });
     expect(q(db, `SELECT id FROM coffees`)).toEqual([{ id: older }]);
     fkClean(db);
   });
@@ -300,9 +300,9 @@ describe('undoImport', () => {
     const made = coffeeOf(db, 'p1')!;
     const second = imp(db, file({ beans: [part('p1'), part('p2')] }), Date.now() + 1);
     expect(coffeeOf(db, 'p2')).toBe(made);
-    expect(undoImport(db, second)).toEqual({ beans: 1, brews: 0, coffees: 0, keptBags: 0, keptGear: 0 });
+    expect(undoImport(db, second)).toEqual({ beans: 1, brews: 0, coffees: 0, keptBags: 0, keptGear: 0, removedGear: 0 });
     expect(coffeeOf(db, 'p1')).toBe(made);
-    expect(undoImport(db, first)).toEqual({ beans: 1, brews: 0, coffees: 1, keptBags: 0, keptGear: 0 });
+    expect(undoImport(db, first)).toEqual({ beans: 1, brews: 0, coffees: 1, keptBags: 0, keptGear: 0, removedGear: 0 });
     fkClean(db);
   });
 
@@ -311,7 +311,7 @@ describe('undoImport', () => {
     const first = imp(db, full());
     make(db, 'a', 'b');
     imp(db, file({ ...full(), brews: [...full().brews, gearBrew('a', '2026-03-09T08:00:00.000Z')] }));
-    expect(undoImport(db, first)).toEqual({ beans: 1, brews: 1, coffees: 1, keptBags: 1, keptGear: 3 });
+    expect(undoImport(db, first)).toEqual({ beans: 1, brews: 1, coffees: 1, keptBags: 1, keptGear: 3, removedGear: 0 });
     expect(q(db, `SELECT bean_id FROM beanconqueror_brews`)).toEqual([{ bean_id: 'a' }, { bean_id: 'a' }]);
     fkClean(db);
   });
@@ -347,7 +347,7 @@ describe('undoImport', () => {
     const db = fresh();
     imp(db, full());
     const second = imp(db, file({ ...full(), beans: [bean('a', { name: 'Renamed' }), bean('b'), bean('c')] }));
-    expect(undoImport(db, second)).toEqual({ beans: 1, brews: 0, coffees: 0, keptBags: 0, keptGear: 0 });
+    expect(undoImport(db, second)).toEqual({ beans: 1, brews: 0, coffees: 0, keptBags: 0, keptGear: 0, removedGear: 0 });
     expect(q(db, `SELECT id, name FROM beanconqueror_beans ORDER BY id`)).toEqual([{ id: 'a', name: 'Renamed' }, { id: 'b', name: 'b' }]);
     expect(count(db, 'beanconqueror_brews')).toBe(2);
     fkClean(db);
@@ -395,7 +395,7 @@ describe('undoImport', () => {
     make(db, 'p1');
     const made = coffeeOf(db, 'p1');
     imp(db, file({ beans: [part('p1'), part('p2')], brews }));
-    expect(undoImport(db, first)).toEqual({ beans: 0, brews: 0, coffees: 0, keptBags: 1, keptGear: 0 });
+    expect(undoImport(db, first)).toEqual({ beans: 0, brews: 0, coffees: 0, keptBags: 1, keptGear: 0, removedGear: 0 });
     expect([coffeeOf(db, 'p1'), coffeeOf(db, 'p2')]).toEqual([made, made]);
     fkClean(db);
   });
@@ -415,7 +415,7 @@ describe('undoImport', () => {
     if (linked) make(db, 'p1');
     const made = coffeeOf(db, 'p1');
     const second = imp(db, file({ beans: [part('p1'), part('p2')], brews: [brew('p1', AT), brew('p2', AT)] }), Date.now() + 1);
-    expect(undoImport(db, second)).toEqual({ beans: 1, brews: 1, coffees: 0, keptBags: 0, keptGear: 0 });
+    expect(undoImport(db, second)).toEqual({ beans: 1, brews: 1, coffees: 0, keptBags: 0, keptGear: 0, removedGear: 0 });
     expect(q(db, `SELECT id, coffee_id FROM beanconqueror_beans`)).toEqual([{ id: 'p1', coffee_id: made }]);
     expect(q(db, `SELECT bean_id FROM beanconqueror_brews`)).toEqual([{ bean_id: 'p1' }]);
     fkClean(db);
@@ -470,10 +470,11 @@ describe('undoImport', () => {
     const id = imp(db, parseBeanConquerorJson(await readBeanConquerorZip(await zipOf(zipFiles))));
     autoCreate(db, q(db, `SELECT id FROM beanconqueror_beans`).map((r) => r.id as string), id);
     const [beans, brews, coffees] = [count(db, 'beanconqueror_beans'), count(db, 'beanconqueror_brews'), count(db, 'coffees')];
+    const gear = ['methods', 'grinders', 'waters'].reduce((n, t) => n + count(db, `beanconqueror_${t}`), 0);
     const start = performance.now();
     const out = undoImport(db, id);
     process.stdout.write(`full mock undoImport: ${Math.round(performance.now() - start)} ms (${beans} beans, ${brews} brews, ${coffees} coffees)\n`);
-    expect(out).toEqual({ beans, brews, coffees, keptBags: 0, keptGear: 0 });
+    expect(out).toEqual({ beans, brews, coffees, keptBags: 0, keptGear: 0, removedGear: gear });
     expect(counts(db)).toEqual(Object.fromEntries(TABLES.map((t) => [t, 0])));
     fkClean(db);
   }, 60_000);

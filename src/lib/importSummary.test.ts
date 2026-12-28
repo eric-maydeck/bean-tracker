@@ -37,8 +37,32 @@ it('a re-upload with standing untracked beans is still "nothing changed"', () =>
 
 describe('undoLines', () => {
   it('names gear kept only when there is some', () => {
-    expect(undoLines({ beans: 1, brews: 2, coffees: 1, keptBags: 3, keptGear: 1 })).toEqual([
+    expect(undoLines({ beans: 1, brews: 2, coffees: 1, keptBags: 3, keptGear: 1, removedGear: 0 })).toEqual([
       'Removed 1 bean, 2 brews and 1 coffee.', 'Kept 3 coffees or bags changed since.', 'Kept 1 grinder, method or water still in use.'
     ]);
+  });
+  it('never says nothing was removed when gear was', () => {
+    const u = { beans: 0, brews: 0, coffees: 0, keptBags: 0, keptGear: 0, removedGear: 17 };
+    expect(undoLines(u)).toEqual(['Removed 17 grinders, methods or waters.']);
+    expect(undoLines({ ...u, beans: 2, removedGear: 1 })).toEqual(['Removed 2 beans.', 'Removed 1 grinder, method or water.']);
+    expect(undoLines({ ...u, removedGear: 0 })).toEqual(['Nothing was removed.']);
+  });
+});
+
+describe('auto lines', () => {
+  const c: ImportChanges = { ...zero, beans: { new: 287, updated: 0 }, untracked: { total: 287, added: 287 } };
+  it.each([
+    [284, 3, ['287 new beans', '284 coffees created', '3 waiting for review']],
+    [1, 0, ['287 new beans', '1 coffee created']],
+    [0, 0, ['287 new beans']]
+  ])('created %i, waiting %i', (created, waiting, lines) => {
+    expect(importSummary(c, { batchId: created ? 1 : null, created, waiting })).toEqual({ headline: null, lines });
+  });
+  it('a re-upload with bags still waiting changed nothing', () => {
+    const again = { ...zero, untracked: { total: 3, added: 0 } };
+    expect(importSummary(again, { batchId: null, created: 0, waiting: 3 })).toEqual({ headline: 'Nothing changed.', lines: ['3 waiting for review'] });
+  });
+  it('without it the output is unchanged', () => {
+    expect(importSummary(c, null)).toEqual(importSummary(c));
   });
 });

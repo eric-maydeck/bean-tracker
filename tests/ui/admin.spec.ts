@@ -210,7 +210,7 @@ test('admin-import-undo-staged', { tag: ['@admin'] }, async ({ page }) => {
     const undo = card.getByRole('button', { name: /^Undo the import/ });
     const size = (await undo.boundingBox())!;
     await undo.click();
-    await expect(card).toContainText('Will be undone when you save. Removes 68 new brews, 10 new beans');
+    await expect(card).toContainText('Will be undone when you save. Removes 68 brews, 10 beans, 17 waters and the coffees made from them');
     await expect(bar).toContainText('1 unsaved change');
     const keep = card.getByRole('button', { name: /^Keep the import/ });
     expect((await keep.boundingBox())!.height).toBe(size.height);
@@ -221,6 +221,7 @@ test('admin-import-undo-staged', { tag: ['@admin'] }, async ({ page }) => {
     await undo.click();
     await bar.getByRole('button', { name: 'Save all' }).click();
     await expect(page.locator('#data [role="status"]')).toContainText('Removed 10 beans and 68 brews.');
+    await expect(page.locator('#data [role="status"]')).toContainText('Removed 34 grinders, methods or waters.');
     await expect(card).toHaveCount(0);
     await checkLayout(page);
   });

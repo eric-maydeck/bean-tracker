@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { updateAccount } from '#lib/server/accounts.ts';
@@ -11,7 +13,7 @@ import { rotateSessionToken } from '#lib/server/sessions.ts';
 import { bqUpload, getReviewFirst } from '#lib/server/bqUpload.ts';
 import { listImports, undoImport, UndoError } from '#lib/server/importBatches.ts';
 import { undoLines } from '#lib/importSummary.ts';
-import { getDb, withAccount } from '#lib/server/db.ts';
+import { accountDir, getDb, withAccount } from '#lib/server/db.ts';
 import { createLink } from '#lib/server/links.ts';
 import { disableTotp } from '#lib/server/mfa.ts';
 import { siteFor } from '#lib/server/siteConfig.ts';
@@ -23,12 +25,25 @@ import { adminTarget, viewTarget } from './target.ts';
 const inRange = (n: number, lo: number, hi: number) => Number.isInteger(n) && n >= lo && n <= hi;
 const GONE = 'Restore the account first';
 
+// Opening an account creates its database, so looking for imports must not open one that was never made.
+const hasDb = (id: number) => existsSync(join(accountDir(id), 'account.db'));
+
+// The Data section's import list and select. A database that won't open leaves them empty, not the page down.
+function bqData(id: number) {
+  const none = { imports: [] as ReturnType<typeof listImports>, reviewFirst: true };
+  if (!hasDb(id)) return none;
+  try {
+    return withAccount(id, () => ({ imports: listImports(getDb()), reviewFirst: getReviewFirst(getDb()) }));
+  } catch (err) {
+    console.error('admin: could not read imports of account', id, err);
+    return none;
+  }
+}
+
 export const load: PageServerLoad = ({ locals, params }) => {
   const { actor, target: t, mode } = viewTarget(locals, params.username);
   const db = getSharedDb();
-  // The Data section's import list and select: only where they can be changed (the account's own database).
-  const bq = mode === 'view' || t.deletedAt ? { imports: [] as ReturnType<typeof listImports>, reviewFirst: true }
-    : withAccount(t.id, () => ({ imports: listImports(getDb()), reviewFirst: getReviewFirst(getDb()) }));
+  const bq = mode === 'view' || t.deletedAt ? { imports: [], reviewFirst: true } : bqData(t.id);
   return {
     mode, ...bq,
     id: t.id, username: t.username, displayName: t.displayName, role: t.role,
@@ -98,33 +113,36 @@ export const actions: Actions = {
     if (hasLimits && !inRange(searchCap, 0, 10_000)) return fail(400, { error: 'Monthly searches must be 0 to 10000' });
 
     // Every id must be on the list before anything is written. The list is newest first, which is the order to undo in.
-    const undos = undoIds.length ? withAccount(target.id, () => listImports(getDb())).map((i) => i.id).filter((id) => undoIds.includes(String(id))) : [];
+    const undos = undoIds.length && hasDb(target.id) ? withAccount(target.id, () => listImports(getDb())).map((i) => i.id).filter((id) => undoIds.includes(String(id))) : [];
     if (undos.length !== undoIds.length) return fail(400, { error: 'That import can no longer be undone. Reload the page.' });
 
     // Undos and the import can still be refused (already undone, over the size limit, a bad zip), so they run before the rest.
     // ponytail: each commits on its own, so a later failure leaves the earlier ones applied; wrap them in one transaction if that ever bites.
-    const undone = { beans: 0, brews: 0, coffees: 0, keptBags: 0, keptGear: 0 };
+    const undone = { beans: 0, brews: 0, coffees: 0, keptBags: 0, keptGear: 0, removedGear: 0 };
+    let ran = 0;
+    const undoneSoFar = () => (ran ? { undone: undoLines(undone) } : {});
     for (const id of undos) {
       let r: typeof undone;
       try {
         r = withAccount(target.id, () => undoImport(getDb(), id));
       } catch (err) {
-        if (err instanceof UndoError) return fail(400, { error: err.message });
+        if (err instanceof UndoError) return fail(400, { error: err.message, ...undoneSoFar() });
         throw err;
       }
       forgetSize(target.id);
       logAudit(db, {
         actor, account: target, action: 'import_undo',
-        detail: { beans: r.beans, brews: r.brews, coffees: r.coffees, kept_coffees_or_bags: r.keptBags, kept_gear_or_waters: r.keptGear }
+        detail: { beans: r.beans, brews: r.brews, coffees: r.coffees, kept_coffees_or_bags: r.keptBags, kept_gear_or_waters: r.keptGear, removed_gear_or_waters: r.removedGear }
       });
       for (const k of Object.keys(undone) as (keyof typeof undone)[]) undone[k] += r[k];
+      ran++;
     }
-    let changes: unknown;
+    let imported: object = {};
     if (upload) {
       const review = importMode === 'own' ? undefined : importMode === 'review';
       const r = await withAccount(target.id, () => bqUpload(getDb(), upload, { actor: actor.username, review }));
-      if (!r.ok) return fail(400, { error: undos.length ? `${r.error.replace(/\.$/, '')}. The undo was done; nothing else was saved.` : r.error });
-      changes = r.changes;
+      if (!r.ok) return fail(400, { error: ran ? `${r.error.replace(/\.$/, '')}. The undo was done; nothing else was saved.` : r.error, ...undoneSoFar() });
+      imported = { changes: r.changes, auto: r.auto };
       logAudit(db, { actor, account: target, action: 'import', detail: { mode: r.auto ? 'automatic' : 'review' } });
     }
     if (role !== null && role !== target.role) {
@@ -155,7 +173,7 @@ export const actions: Actions = {
       purgeAccount(db, actor, target);
       redirect(303, '/admin');
     }
-    return { done: 'Changes saved.', ...(changes ? { changes } : {}), ...(undos.length ? { undone: undoLines(undone) } : {}) };
+    return { done: 'Changes saved.', ...imported, ...undoneSoFar() };
   },
   // Navigation, not a staged setting: starts the view and goes to the person's page.
   viewAs: async ({ locals, params, cookies }) => {
