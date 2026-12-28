@@ -33,6 +33,8 @@
   const BAD_SIZE = 'Burr size must be a number';
   const label = (n: string | null) => n ?? STOCK;
   const fields = KIND_FIELDS.burrs.filter((f) => (BURR_KEYS as readonly string[]).includes(f.key));
+  // What a new set takes from the grinder's four: a set has no Burr name of its own.
+  const ofSet = (v: NewSet['values']) => Object.fromEntries(fields.map((f) => [f.key, v[f.key] ?? null]));
   const day = (d: string, n: number) => new Date(Date.parse(d) + n * 86_400_000).toISOString().slice(0, 10);
 
   // `base` holds the list edits. A pending default (`change`) or a history date being typed (`edit`) sits on top of it.
@@ -136,6 +138,7 @@
   // The button that opened the picker is gone: focus its select, or itself (never the text box: phone keyboards).
   async function open(mode: 'add' | 'name') {
     pick(mode);
+    if (mode === 'name') draft = String(own().burrName ?? ''); // the grinder's Burr name, as a start
     await tick();
     (root?.querySelector<HTMLElement>('.picker select') ?? root?.querySelector<HTMLElement>('.picker'))?.focus();
   }
@@ -154,7 +157,7 @@
     if (mode === 'name' && (blocked() || !settle())) return;
     // Naming: the fields describe these very burrs. Adding: they are only a starting point.
     if (!all.some((s) => s.name === name) && !newSets.some((s) => s.name === name))
-      newSets.push(mode === 'name' ? { name, values: { ...own() } } : { name, values: { ...shown() }, prefill: shown() });
+      newSets.push(mode === 'name' ? { name, values: ofSet(own()) } : { name, values: ofSet(shown()), prefill: ofSet(shown()) });
     if (mode === 'name') {
       base = withStockNamed(base, name);
       if (change && change.burrs === null) change.burrs = name;
@@ -416,7 +419,7 @@
   .new-fields {
     grid-area: fields;
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     column-gap: var(--space-3);
     margin-top: var(--space-1);
     padding-left: var(--space-3);
@@ -504,6 +507,13 @@
     }
     .open-buttons .button {
       flex: 1 1 0;
+    }
+    /* Phones: type | size, then coating across. */
+    .new-fields {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .new-fields .form-field:last-child {
+      grid-column: 1 / -1;
     }
   }
 </style>

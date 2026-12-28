@@ -131,16 +131,16 @@ describe('/gear burr sets (#189)', () => {
     const d = run();
     expect(d.grinderBurrs['Burr Mill']).toEqual({ sets: ['Daily set'], history, ticked: [] });
     expect(d.burrSets).toEqual([
-      { name: 'Daily set', key: 'burrs-daily-set', values: { burrName: 'Daily', cost: 80 } },
+      { name: 'Daily set', key: 'burrs-daily-set', values: { cost: 80 } }, // a stored burrName is not a burr set field
       { name: 'Spare set', key: 'burrs-spare-set', values: {} }
     ]);
     const mill = (v: any) => v.trophies.find((t: any) => t.name === 'Burr Mill');
-    expect(mill(d)).toMatchObject({ values: { burrName: 'Daily', cost: 300 }, ownValues: { burrName: 'Stock', cost: 300 }, burrs: { name: 'Daily set' } });
+    expect(mill(d)).toMatchObject({ values: { burrName: 'Daily set', cost: 300 }, ownValues: { burrName: 'Stock', cost: 300 }, burrs: { name: 'Daily set' } });
     setCostHiding(db, { all: true, backlog: false, stats: true });
     const v = run();
-    expect(mill(v).values).toEqual({ burrName: 'Daily' });
+    expect(mill(v).values).toEqual({ burrName: 'Daily set' });
     expect(mill(v).ownValues).toEqual({ burrName: 'Stock' });
-    expect(v.burrSets[0].values).toEqual({ burrName: 'Daily' });
+    expect(v.burrSets[0].values).toEqual({});
     expect(JSON.stringify(v)).not.toContain('"cost":');
     setCostHiding(db, { all: false, backlog: false, stats: true });
   });

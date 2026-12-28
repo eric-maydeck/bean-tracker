@@ -108,8 +108,7 @@
   const allSets = $derived((page.data.burrSets ?? []) as { name: string; key: string; values: GearValues }[]);
   // A set as the default shows its own four burr fields, read-only; the grinder's stay in `values`.
   const defaultSet = $derived(isGrinder ? defaultOn(g.history, today) : null);
-  const setValues = $derived<Record<string, string | number | null>>(defaultSet === null ? {} : (newSets.find((s) => s.name === defaultSet) ?? allSets.find((s) => s.name === defaultSet))?.values ?? {});
-  const setCard = $derived(allSets.find((s) => s.name === defaultSet));
+  const setValues = $derived<Record<string, string | number | null>>(defaultSet === null ? {} : { ...(newSets.find((s) => s.name === defaultSet) ?? allSets.find((s) => s.name === defaultSet))?.values, burrName: defaultSet });
   const burrKey = (key: string) => (BURR_KEYS as readonly string[]).includes(key);
   const four = (from: Record<string, string | number | null>) => Object.fromEntries(BURR_KEYS.map((k) => [k, from[k] ?? null]));
   // Unsaved changes, named for the leave panel: "Burr size: 64 → 54", "Image URL changed".
@@ -304,9 +303,6 @@
           <BurrSets bind:this={burrs} bind:g bind:newSets saved={savedBurrs} grinder={trophy.name} ticked={page.data.grinderBurrs?.[trophy.name]?.ticked ?? []}
             all={allSets} {today} own={() => four(values)} shown={() => four(defaultSet === null ? values : setValues)} {ask} {opencard}
             unreadable={() => (document.getElementById('gear-burrSize') as HTMLInputElement | null)?.validity.badInput ?? false} />
-          {#if defaultSet !== null && setCard}
-            <a class="see-set" href="{home}/gear?card={setCard.key}" onclick={(e) => { e.preventDefault(); opencard(setCard.key); }}>See {defaultSet}</a>
-          {/if}
         </div>
       {/if}
     {/each}
@@ -383,19 +379,10 @@
   .burr-row {
     margin-bottom: 0.65rem;
   }
-  .see-set {
-    display: inline-flex;
-    align-items: center;
-    overflow-wrap: anywhere;
-  }
-  @media (max-width: 640px) {
-    .see-set {
-      min-height: 44px;
-    }
-  }
-  /* A long burr list makes the rows tall: the photo keeps about its stock-burrs height and follows the fields down. */
+  /* A long burr list makes the rows tall: the photo keeps about its stock-burrs height and follows the fields down. The picture
+     sticks inside its cell, so it stops where the cell does (above Image URL). */
   @media (min-width: 641px) and (min-height: 501px) {
-    .grid.grinder > .photo {
+    .grid.grinder > .photo :global(.trophy-img) {
       position: sticky;
       top: var(--space-3);
       max-height: 33rem; /* the tallest a stock-burrs photo gets (narrowest two-column dialog) */

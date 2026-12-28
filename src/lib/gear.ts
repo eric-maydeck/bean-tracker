@@ -157,7 +157,8 @@ export const KIND_FIELDS: Record<GearKind, readonly GearField[]> = {
     text('type', 'Type', ['WDT tool', 'Dosing funnel', 'Distributor', 'Scale', 'Flow control', 'Refractometer', 'Thermometer', 'Knock box', 'Other'])
   ],
   grinder: GRINDER_FIELDS,
-  burrs: [...GRINDER_FIELDS.filter((f) => (BURR_KEYS as readonly string[]).includes(f.key)), text('mounting', 'Mounting')],
+  // No Burr name: the set's own name says it.
+  burrs: [...GRINDER_FIELDS.filter((f) => f.key !== 'burrName' && (BURR_KEYS as readonly string[]).includes(f.key)), text('mounting', 'Mounting')],
   filter: [
     text('material', 'Material', ['Paper', 'Cloth', 'Metal'], ['material', 'materials'],
       'Paper is the norm (bleached or natural/unbleached); cloth gives more body; metal lets oils and fines through.'),

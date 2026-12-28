@@ -346,7 +346,7 @@ describe('burr set cards (#189)', () => {
     const own = { brand: 'Acme', burrName: 'Stock', burrSize: 64, burrType: 'Flat' };
     const c = trophyCase([brew({ grinder: 'Mill' })], a, T, {}, [det('grinder', 'Mill', own), det('burrs', 'Set B', { burrName: 'B name', burrCoating: 'DLC', cost: 9 })])
       .find((t) => t.kind === 'grinder')!;
-    expect(c.values).toEqual({ brand: 'Acme', burrName: 'B name', burrCoating: 'DLC' });
+    expect(c.values).toEqual({ brand: 'Acme', burrName: 'Set B', burrCoating: 'DLC' }); // the set's name is its burr name
     expect(c.ownValues).toEqual(own);
     expect(c.burrs).toEqual({ name: 'Set B', key: 'burrs-set-b' });
     expect(c).toMatchObject({ removable: false, usedOn: [] });

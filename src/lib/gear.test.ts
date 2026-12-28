@@ -120,9 +120,13 @@ describe('espresso kinds', () => {
     // The /gear panel order, top to bottom (no Puck papers: they are Filters).
     expect([...GEAR_SECTIONS]).toEqual(['grinders', 'burr-sets', 'machines', 'drippers', 'brewers', 'baskets', 'portafilters', 'tampers', 'puck-screens', 'filters', 'accessories']);
   });
-  it('a burr set: the grinder\'s burr fields and Mounting, in its own section (#189)', () => {
-    expect(KIND_FIELDS.burrs.map((f) => f.key)).toEqual([...BURR_KEYS, 'mounting']);
-    for (const k of BURR_KEYS) expect(KIND_FIELDS.burrs).toContain(KIND_FIELDS.grinder.find((f) => f.key === k));
+  it('a burr set: the grinder\'s burr fields (not Burr name: the set is named) and Mounting, in its own section (#189)', () => {
+    const shared = BURR_KEYS.filter((k) => k !== 'burrName');
+    expect(KIND_FIELDS.burrs.map((f) => f.key)).toEqual([...shared, 'mounting']);
+    for (const k of shared) expect(KIND_FIELDS.burrs).toContain(KIND_FIELDS.grinder.find((f) => f.key === k));
+    expect(KIND_FIELDS.grinder.map((f) => f.key)).toContain('burrName');
+    // An older payload or stored card that still has it: dropped without an error, as any unknown key.
+    expect(parseGearValues('burrs', { burrName: 'x', burrSize: 64 })).toEqual({ values: { burrSize: 64 } });
     expect(sectionOf('burrs')).toBe('burr-sets');
     expect([KIND_LABEL.burrs, KIND_PLURAL.burrs, SECTION_LABEL['burr-sets']]).toEqual(['Burr set', 'Burr sets', 'Burr sets']);
   });

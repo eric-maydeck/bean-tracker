@@ -135,4 +135,8 @@ describe('buildGearFill, burr sets (#189)', () => {
     const p = { ...shopify(), title: '64mm Flat Burrs, Red Speed', description: '', attributes: {} };
     expect(buildGearFill(p, { url: URL_, kind: 'burrs', rates: null }).values).toMatchObject({ burrSize: 64, burrType: 'Flat', burrCoating: 'Red Speed' });
   });
+  it('fills no Burr name: a set is named by its card', () => {
+    const p = { ...shopify(), attributes: { 'burr name': 'Anything goes' } };
+    expect(buildGearFill(p, { url: URL_, kind: 'burrs', rates: null }).values).not.toHaveProperty('burrName');
+  });
 });

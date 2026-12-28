@@ -1509,8 +1509,11 @@ const saved = async (dlg: Locator) => {
 
 test('burr sets: name the stock burrs', { tag: '@gear' }, async ({ page }) => {
   try {
+    burrDb((_, shared) => shared.prepare(`UPDATE gear_details SET fields = ? WHERE kind = 'grinder' AND name = 'ZP6 Special'`)
+      .run(JSON.stringify({ brand: 'Timemore', burrSize: 64, burrName: 'Stock 48' })));
     const { dlg, block } = await editGrinder(page);
     await block.getByRole('button', { name: 'Name these burrs' }).click();
+    await expect(block.getByLabel('Name', { exact: true })).toHaveValue('Stock 48');
     await expect(block.getByLabel('Name', { exact: true })).not.toBeFocused();
     await block.getByLabel('Name', { exact: true }).fill(MP);
     await block.getByRole('button', { name: 'Name', exact: true }).click();
@@ -1526,9 +1529,12 @@ test('burr sets: name the stock burrs', { tag: '@gear' }, async ({ page }) => {
     await expect(dlg.locator('.burr-sets').getByText('Stock burrs')).toHaveCount(0);
     await expect(dlg.getByLabel('Burr size (mm)')).toHaveValue('64');
     await expect(dlg.getByLabel('Burr size (mm)')).not.toBeEditable();
-    await dlg.getByRole('link', { name: `See ${MP}` }).click();
+    await expect(dlg.getByLabel('Burr name')).toHaveValue(MP); // the set's name is its burr name
+    await expect(dlg.getByRole('link', { name: `See ${MP}` })).toHaveCount(0);
+    await dlg.locator('.burr-sets').getByRole('link', { name: 'Open card' }).click();
     await expect(dlg.getByRole('heading', { name: MP })).toBeVisible();
     await expect(dlg.locator('.specs .stat', { hasText: 'Burr size' }).locator('.stat-value')).toHaveText('64mm');
+    await expect(dlg.locator('.specs')).not.toContainText('Burr name');
   } finally { burrClean(); }
 });
 
@@ -1591,6 +1597,7 @@ test('burr sets: add one, make it the default from a date, Undo takes it all bac
     await block.getByRole('button', { name: 'Add', exact: true }).click();
     const fresh = block.getByRole('group', { name: MP });
     await expect(fresh.getByLabel('Burr size (mm)')).toHaveValue('64');
+    await expect(fresh.getByLabel('Burr name')).toHaveCount(0);
     await fresh.getByLabel('Burr coating').fill('DLC');
     await block.getByRole('radio', { name: `Default: ${MP}` }).check();
     await expect(block.getByRole('radio', { name: 'All brews' })).toBeChecked(); // a first change
@@ -1735,7 +1742,7 @@ test('burr sets: cards and a full grinder form hold their layout', { tag: '@gear
       await expect(block.locator('.history li')).toHaveCount(3);
       // Wide and tall enough: the photo stays about its stock-burrs height and follows the fields down.
       if (viewport.width > 640 && viewport.height > 500) {
-        const photo = dlg.locator('.gear-form .photo');
+        const photo = dlg.locator('.gear-form .photo .trophy-img'); // its cell is as tall as the rows
         expect((await photo.boundingBox())!.height).toBeLessThanOrEqual(529);
         await block.locator('.history li').last().scrollIntoViewIfNeeded();
         await expect(photo).toBeInViewport({ ratio: 0.9 });
