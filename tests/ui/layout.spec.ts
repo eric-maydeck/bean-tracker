@@ -9170,7 +9170,7 @@ export const STATES: State[] = [
       const foot = panel.locator('.top-foot').first();
       const [less, more] = await Promise.all(['Show less', 'Show more'].map((n) => foot.getByRole('button', { name: n }).boundingBox()));
       expect(less!.x).toBeLessThan(more!.x);
-      const li = panel.locator('.board-rows').first().locator('li');
+      const li = panel.locator('.board-rows').first().locator('.board-row'); // not li: an unlinked name's tip has its own
       const [a, b, c] = await Promise.all([0, 1, 2].map((i) => li.nth(i).boundingBox()));
       if (page.viewportSize()!.width > 640) {
         expect(Math.abs(a!.y - b!.y)).toBeLessThanOrEqual(1);

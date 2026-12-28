@@ -147,12 +147,13 @@ const brew = db.prepare(
   `INSERT INTO beanconqueror_brews (bc_created_at, bean_id, preparation_id, mill_id, ground_coffee_g, brew_temperature,
      water_amount_g, rating, bean_age_days, imported_at) VALUES (?, ?, 'm1', 'g1', 15, 93, 250, ?, ?, ?)`
 );
-for (let i = 0; i < 8; i++) brew.run(isoDaysAgo(i + 1), 'bean-linked', 6 + (i % 4), 14 - i, now);
-for (let i = 0; i < 3; i++) brew.run(isoDaysAgo(i + 2), 'bean-twin-1', 7, 18 + i, now);
-for (let i = 0; i < 2; i++) brew.run(isoDaysAgo(i + 1), 'bean-likely', 8, 7 + i, now);
-// Ratings 7-10 (one 10); the first brew is at 05:40 and the second at 23:10 local, for the clock records.
 // bc_created_at is read as wall time (its digits), so write the clock time as-is, whatever the machine's zone.
 const atLocal = (n: number, h: number, m: number) => `${daysAgo(n)}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00.000Z`;
+for (let i = 0; i < 8; i++) brew.run(isoDaysAgo(i + 1), 'bean-linked', 6 + (i % 4), 14 - i, now);
+// The last is at 04:01, just past the clock records' day start (on the hour counts as typed in later): an unlinked bean always holds Early bird, whatever time the seed runs.
+for (let i = 0; i < 3; i++) brew.run(i === 2 ? atLocal(4, 4, 1) : isoDaysAgo(i + 2), 'bean-twin-1', 7, 18 + i, now);
+for (let i = 0; i < 2; i++) brew.run(isoDaysAgo(i + 1), 'bean-likely', 8, 7 + i, now);
+// Ratings 7-10 (one 10); the first brew is at 05:40 and the second at 23:10 local, for the clock records.
 for (let i = 0; i < 20; i++) {
   brew.run(i === 0 ? atLocal(1, 5, 40) : i === 1 ? atLocal(2, 23, 10) : isoDaysAgo(i + 1), 'bean-part', i === 2 ? 10 : 7 + (i % 3), 9, now);
 } // 20 × 15g = 300g, plus 60g of soup below; brews 1-24 then get flow-brew dose/water (~378g), see the recipes seed
