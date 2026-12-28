@@ -26,10 +26,10 @@ Each type has its own panel: Grinders, Burr sets, Machines, Drippers, Brewers, B
 
 If you swap burrs, or want the ones in your grinder to have their own card, list them on the grinder: open its card and press **Edit**. Changes take effect when you press **Save**.
 
-- **Name the burrs it came with:** they start as **Stock burrs**. Press **Name these burrs** (or **Name** on the Stock burrs row), type what they are and press **Name**. They become a burr set with its own card, using the grinder's burr details.
+- **Name the burrs it came with:** they start as **Stock burrs**. Press **Name these burrs** (or **Name** on the Stock burrs row), type what they are (the box starts with the grinder's Burr name, if it has one) and press **Name**. They become a burr set with its own card, using the grinder's burr type, size and coating; the set's name is its burr name.
 - **Add more:** press **Add a burr set…** and pick one you have or type a new name, then press **Add**. One set can be on several grinders.
 - **Pick the default:** select a set in the **Default** column. A brew with no burr set ticked in BQ counts under the default on its date. When you change it, **Default applies** appears: choose **All brews** (replaces the grinder's burr history) or **From** and the date you swapped.
 - **Fix a date:** **History** lists earlier defaults once there is a dated change. Press **Edit** on one to change its **Until** date or remove it.
-- **Take one off:** **Remove** takes a set off the grinder, and its brews count under the default before it. A set ticked on this grinder's brews can't be removed. While a set is the default, the grinder's burr fields show that set's details, which you edit on its own card.
+- **Take one off:** **Remove** takes a set off the grinder, and its brews count under the default before it. A set ticked on this grinder's brews can't be removed. While a set is the default, the grinder's burr fields show that set's details (Burr name is the set's name), which you edit on its own card: press **Open card** on its row.
 
-**Swap often?** Make your most-used set the default, and in BQ tick the other sets only on the brews that use them. To tick a set, add it in BQ as a tool on the brewer. Many common burr sets, and names containing "burr" or "SSP", are recognized; for any other, set the tool's **Kind** to **Burr set**.
+**Swap often?** Make your most-used set the default, and in BQ tick the other sets only on the brews that use them. To tick a set, add it in BQ as a tool on the brewer. Many common burr sets, and names containing "burr" or "SSP" (unless they also say "brush" or "clean"), are recognized; for any other, set the tool's **Kind** to **Burr set**.
