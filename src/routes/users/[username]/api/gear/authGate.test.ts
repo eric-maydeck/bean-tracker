@@ -3,7 +3,7 @@ import { POST } from './+server';
 import { getDb, withAccount } from '#lib/server/db.ts';
 import { loadFacts } from '#lib/server/insights/facts.ts';
 import { loadBrewTypeOverrides } from '#lib/server/brewGear.ts';
-import { getGearDetails } from '#lib/server/gearDetails.ts';
+import { getGearDetails, loadDisowned } from '#lib/server/gearDetails.ts';
 import { getSharedDb } from '#lib/server/sharedDb.ts';
 
 // Account 1 (the test account) is a non-owner here, so its gear edits land in its own db.
@@ -56,6 +56,22 @@ describe('POST /api/gear', () => {
     expect(await bad.json()).toEqual({ error: 'Unknown tool kind' });
     expect((await call({ ...ok, toolKind: 'accessory' })).status).toBe(200);
     expect(getGearDetails(getDb()).map((d) => [d.kind, d.name])).toEqual([['accessory', 'Switch base']]);
+  });
+
+  it('owned: absent leaves it, false and true set it (following a Kind switch), a non-boolean is a 400', async () => {
+    const ok = { kind: 'filter', name: 'Own test', values: {}, image_url: '' };
+    const mine = () => [...loadDisowned(getDb())];
+    const bad = await call({ ...ok, owned: 'no' });
+    expect(bad.status).toBe(400);
+    expect(await bad.json()).toEqual({ error: 'Owned must be true or false' });
+    expect((await call({ ...ok, owned: false })).status).toBe(200);
+    expect(mine()).toEqual(['filter\0Own test']);
+    await call(ok);
+    expect(mine()).toEqual(['filter\0Own test']);
+    await call({ ...ok, owned: false, toolKind: 'accessory' });
+    expect(mine()).toEqual(['accessory\0Own test']);
+    await call({ ...ok, kind: 'accessory', owned: true });
+    expect(mine()).toEqual([]);
   });
 
   it('a changed Brew type on a dripper clears its readings; an unchanged one keeps them', async () => {

@@ -13,11 +13,12 @@ import { gearArchive, trophyCase } from './insights/trophies.ts';
 /**
  * Pick for me's brewers: the gear page's dripper cards, with its arguments. Fields are copied one by one, so a card's cost
  * never comes along. The gear page's 90-day "retired" is ignored: only BQ's archive flag counts.
+ * A brewer no longer owned is left out altogether.
  */
 export function pickBrewers(db: DatabaseSync): PickBrewer[] {
   const brews = loadFacts(db, hiddenCosts(db).stats).brews;
   const cards = trophyCase(brews, gearArchive(db), localToday(), { ratings: 'current', scored: onceDialed(brews, dialInIds(brews)) }, getGearDetails(db));
-  return cards.filter((t) => t.kind === 'dripper').map((t) => {
+  return cards.filter((t) => t.kind === 'dripper' && t.owned).map((t) => {
     const type = t.brewType!; // every dripper card has one
     const typeLabel = BREWER_LABEL[type];
     const fields = fieldsFor('dripper', { brewType: type }); // only the fields its brew type shows, as on its card

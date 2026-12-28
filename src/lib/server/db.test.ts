@@ -38,6 +38,7 @@ describe('createDb', () => {
       'dismissed_structures',
       'facts_version',
       'gear_details',
+      'gear_disowned',
       'image_copies',
       'locked_drippers',
       'recipes',

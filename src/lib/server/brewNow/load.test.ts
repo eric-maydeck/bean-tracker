@@ -3,7 +3,7 @@ import { setBrewingZone } from '#lib/localDate.ts';
 import { OWN_DATA_ONLY } from '#lib/gear.ts';
 import { createDb } from '../db';
 import { createCoffee } from '../coffees';
-import { saveGearDetails } from '../gearDetails';
+import { saveGearDetails, setOwned } from '../gearDetails';
 import { loadBrewRows, loadGearClass, gearOptions, gearDefaults, coffeeGearDefaults, coffeeDetails, type BrewRow } from './load';
 
 const db = createDb(':memory:');
@@ -47,7 +47,7 @@ describe('loadBrewRows', () => {
     expect(rows[0]).toMatchObject({ id: 1, coffeeId: a, roaster: 'Sey', coffeeName: 'Kiambu', origin: 'Kenya', processGroup: 'Washed',
       roastLevel: 'Light', localTime: '2026-09-11T08:00', restDays: 10, grinder: 'ZP6', grind: '5.5', grindNum: 5.005, dripper: 'V60',
       filter: 'Cafec Abaca', tempC: 94, dose: 15, waterG: 250, water: 'Third Wave', recipeId: 1, recipeName: 'Rec One', rating: 9, best: true,
-      decaf: false, grinderArchived: false, methodArchived: false });
+      decaf: false, grinderArchived: false, dripperArchived: false, filterArchived: false });
     expect(rows[1]).toMatchObject({ rating: null, best: false, recipeId: null, recipeName: null, water: null });
   });
   it('resolves the recipe slug server-side, with the id suffix on a clash', () => {
@@ -69,6 +69,32 @@ describe('loadBrewRows', () => {
   });
 });
 
+describe('gear no longer owned', () => {
+  // its own db: the shared one above must stay fully owned
+  const seeded = (...off: ['grinder' | 'dripper' | 'filter', string][]) => {
+    const d = createDb(':memory:');
+    d.exec(`INSERT INTO coffees (id, roaster, coffee_name, slug, created_at, updated_at) VALUES (1, 'r', 'c', 's', 'x', 'x');
+      INSERT INTO beanconqueror_beans (id, name, imported_at, coffee_id) VALUES ('b', 'c', 'x', 1);
+      INSERT INTO beanconqueror_grinders (id, name, imported_at) VALUES ('g', 'ZP6', 'x');
+      INSERT INTO beanconqueror_methods (id, name, imported_at) VALUES ('v60', 'V60 - Cafec Abaca', 'x');
+      INSERT INTO beanconqueror_brews (bc_created_at, bean_id, preparation_id, mill_id, imported_at) VALUES ('2026-10-01T15:00:00.000Z', 'b', 'v60', 'g', 'x');`);
+    for (const [kind, name] of off) setOwned(d, kind, name, false);
+    const rows = loadBrewRows(d), o = gearOptions(rows, '2026-10-28'), one = gearOptions(rows, '2026-10-28', 'V60');
+    return { rows: rows.length, grinders: o.grinders, drippers: [...o.drippers, ...o.otherDrippers], filters: [...o.filters, ...o.otherFilters],
+      forDripper: [...one.filters, ...one.otherFilters], defaults: gearDefaults(rows), coffee: coffeeGearDefaults(rows, rows) };
+  };
+  const all = { grinder: 'ZP6', dripper: 'V60', filter: 'Cafec Abaca' };
+  it.each([
+    ['grinder', 'ZP6'], ['dripper', 'V60'], ['filter', 'Cafec Abaca']
+  ] as const)('a %s leaves its own lists and defaults only; the brew stays as evidence', (kind, name) => {
+    const want = { ...all, [kind]: null };
+    expect(seeded([kind, name])).toEqual({
+      rows: 1, grinders: kind === 'grinder' ? [] : ['ZP6'], drippers: kind === 'dripper' ? [] : ['V60'],
+      filters: kind === 'filter' ? [] : ['Cafec Abaca'], forDripper: kind === 'filter' ? [] : ['Cafec Abaca'], defaults: want, coffee: want
+    });
+  });
+});
+
 describe('loadGearClass', () => {
   const g = loadGearClass(db);
   it('pools conical drippers, keeps others by name', () => {
@@ -86,13 +112,13 @@ describe('loadGearClass', () => {
 const row = (o: Partial<BrewRow>): BrewRow => ({ id: 0, coffeeId: 1, slug: 's', roaster: 'r', coffeeName: 'c', origin: null, processGroup: 'Washed',
   roastLevel: null, localTime: '2026-10-01T08:00', restDays: null, grinder: null, grind: null, grindNum: null, dripper: null, filter: null,
   tempC: null, dose: null, waterG: null, water: null, recipeId: null, recipeName: null, rating: null, best: false, notes: null, decaf: false,
-  grinderArchived: false, methodArchived: false, ...o });
+  grinderArchived: false, dripperArchived: false, filterArchived: false, ...o });
 
 describe('gearOptions / gearDefaults', () => {
   const rows = [
     row({ localTime: '2024-01-01T08:00', grinder: 'Ancient', dripper: 'Ancient' }),
     row({ localTime: '2026-06-01T08:00', grinder: 'A', dripper: 'D1', filter: 'F1' }),
-    row({ localTime: '2026-09-01T08:00', grinder: 'B', dripper: 'D2', filter: 'F1', methodArchived: true }),
+    row({ localTime: '2026-09-01T08:00', grinder: 'B', dripper: 'D2', filter: 'F1', dripperArchived: true, filterArchived: true }),
     row({ localTime: '2026-10-01T08:00', grinder: 'B', dripper: 'D1', filter: 'F2', grinderArchived: true }),
     row({ localTime: '2026-10-02T08:00', grinder: 'A', dripper: 'D1', filter: 'F2' })
   ];
@@ -111,7 +137,7 @@ describe('gearDefaults filter follows the dripper', () => {
   const rows = [
     ...[1, 2, 3].map((i) => row({ localTime: `2026-09-0${i}T08:00`, dripper: 'CT62', filter: 'Abaca' })),
     ...[1, 2].map((i) => row({ localTime: `2026-10-0${i}T08:00`, dripper: 'Graycano', filter: 'Sibarist' })),
-    row({ localTime: '2026-10-03T08:00', dripper: 'Graycano', filter: 'Abaca', methodArchived: true }),
+    row({ localTime: '2026-10-03T08:00', dripper: 'Graycano', filter: 'Abaca', dripperArchived: true, filterArchived: true }),
     row({ localTime: '2026-10-04T08:00', dripper: 'Other', filter: null })
   ];
   it('uses the chosen dripper\'s most used filter, else the global one', () => {
@@ -151,7 +177,7 @@ describe('filters per dripper (round 7)', () => {
     row({ localTime: '2026-04-05T08:00', dripper: 'C2', filter: 'Odd' }),
     ...[1, 2].map((i) => row({ localTime: `2026-05-0${i}T08:00`, dripper: 'Flat', filter: 'Mixed' })),
     ...[1, 2].map((i) => row({ localTime: `2026-04-1${i}T08:00`, dripper: 'C3', filter: 'Thin' })),
-    row({ localTime: '2026-06-01T08:00', dripper: 'Old', filter: 'Gone', methodArchived: true })
+    row({ localTime: '2026-06-01T08:00', dripper: 'Old', filter: 'Gone', dripperArchived: true, filterArchived: true })
   ];
   it('chips drop one-offs; other = same-class drippers\' filters only, never the whole list', () => {
     expect(gearOptions(rows, '2026-10-28', 'C1', gcs)).toMatchObject({ filters: ['Fresh', 'Paper'], otherFilters: ['Thin'] }); // Thin: C2 and C3; Odd is C2 alone and a one-off

@@ -47,8 +47,17 @@ export function saveGearDetails(
   ).run(d.kind, d.name, JSON.stringify(d.values), d.imageUrl, at, at);
 }
 
+// `${kind}\0${name}` of the gear this account no longer owns. `db` is always the account db, never shared.db.
+export const loadDisowned = (db: DatabaseSync): Set<string> =>
+  new Set((db.prepare(`SELECT kind, name FROM gear_disowned`).all() as { kind: string; name: string }[]).map((r) => `${r.kind}\0${r.name}`));
+
+export function setOwned(db: DatabaseSync, kind: GearKind, name: string, owned: boolean, now = new Date()): void {
+  if (owned) db.prepare(`DELETE FROM gear_disowned WHERE kind = ? AND name = ?`).run(kind, name);
+  else db.prepare(`INSERT OR IGNORE INTO gear_disowned (kind, name, updated_at) VALUES (?, ?, ?)`).run(kind, name, now.toISOString());
+}
+
 // Switches a Bean Conqueror tool between any two tool kinds: stores the choice, then moves the gear row (and its image) to the
-// new kind, replacing any row already there. A rerun changes nothing.
+// new kind, replacing any row already there. The account's ownership row follows (always in `db`). A rerun changes nothing.
 // gearDb is where the gear row lives: the account db, or shared.db when the owner edits the shared default.
 export function setToolKind(db: DatabaseSync, name: string, kind: ToolKind, now = new Date(), gearDb: DatabaseSync = db): void {
   const tx = (d: DatabaseSync, fn: () => void) => {
@@ -69,8 +78,11 @@ export function setToolKind(db: DatabaseSync, name: string, kind: ToolKind, now 
     gearDb.prepare(`DELETE FROM main.gear_details WHERE kind = ? AND name = ?`).run(kind, name);
     gearDb.prepare(`UPDATE main.gear_details SET kind = ? WHERE kind = ? AND name = ?`).run(kind, from.kind, name);
   };
-  const store = () => db.prepare(`INSERT INTO tool_kinds (name, kind, updated_at) VALUES (?, ?, ?)
+  const store = () => {
+    db.prepare(`INSERT INTO tool_kinds (name, kind, updated_at) VALUES (?, ?, ?)
                 ON CONFLICT(name) DO UPDATE SET kind = excluded.kind, updated_at = excluded.updated_at`).run(name, kind, now.toISOString());
+    db.prepare(`UPDATE OR REPLACE gear_disowned SET kind = ? WHERE name = ? AND kind IN (${TOOL_KINDS.map(() => '?').join(',')})`).run(kind, name, ...TOOL_KINDS);
+  };
   if (gearDb === db) return tx(db, () => { store(); moveGear(); });
   // ponytail: two transactions (two files), so a crash between them leaves the kind stored and the shared row unmoved; a rerun fixes it.
   tx(db, store);

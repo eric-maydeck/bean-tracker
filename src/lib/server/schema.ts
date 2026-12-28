@@ -11,7 +11,7 @@ export const factsTriggers = (tables: string[], qual = ''): string => tables.fla
   `CREATE TRIGGER IF NOT EXISTS ${qual}facts_${t}_${op.toLowerCase()} AFTER ${op} ON ${t} BEGIN UPDATE facts_version SET n = n + 1; END;`)).join('\n');
 export const FACT_TABLES = [
   'coffees', 'beanconqueror_beans', 'beanconqueror_methods', 'beanconqueror_method_tools', 'beanconqueror_brew_tools', 'beanconqueror_grinders',
-  'beanconqueror_waters', 'beanconqueror_brews', 'brewer_types', 'tool_kinds', 'gear_details', 'brew_pour_readings', 'recipes', 'brew_recipe_matches', 'app_meta'
+  'beanconqueror_waters', 'beanconqueror_brews', 'brewer_types', 'tool_kinds', 'gear_details', 'gear_disowned', 'brew_pour_readings', 'recipes', 'brew_recipe_matches', 'app_meta'
 ];
 
 export const schema = `
@@ -203,6 +203,14 @@ CREATE TABLE IF NOT EXISTS brewer_types (
   name TEXT PRIMARY KEY,
   type TEXT NOT NULL,
   updated_at TEXT NOT NULL
+);
+
+-- Gear this account no longer owns; no row = owned. Per person, never shared; BQ imports never touch it.
+CREATE TABLE IF NOT EXISTS gear_disowned (
+  kind TEXT NOT NULL,
+  name TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (kind, name)
 );
 
 -- Gear kind of a tool name as read (suffix stripped, trimmed).

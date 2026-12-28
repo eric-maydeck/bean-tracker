@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { createDb } from '#lib/server/db.ts';
 import type { BrewFact } from './facts';
-import type { GearDetail } from '#lib/server/gearDetails.ts';
+import { setOwned, type GearDetail } from '#lib/server/gearDetails.ts';
 import { gearArchive, gearPanel, statsLinks, trophyCase, type GearArchive } from './trophies';
 
 let n = 0;
@@ -51,6 +51,18 @@ describe('trophyCase', () => {
     expect(at(91).retired).toBe(true);
     const z = trophyCase([brew({ grinder: 'ZP6', localDate: T })], { ...none, grinder: new Set(['ZP6']) }, T)[0];
     expect(z).toMatchObject({ archived: true, retired: true });
+  });
+  it('no longer owned: retired even if used today, and out of the Stats gear panel', () => {
+    const xs = [brew({ grinder: 'ZP6', localDate: T }), brew({ grinder: 'C40', localDate: T })];
+    const cards = trophyCase(xs, { ...none, disowned: new Set(['grinder\0ZP6']) }, T);
+    expect(cards.map((c) => [c.name, c.owned, c.retired])).toEqual([['C40', true, false], ['ZP6', false, true]]);
+    expect(gearPanel(cards)!.map((c) => c.name)).toEqual(['C40']);
+  });
+  it('gearArchive reads the account\'s no-longer-owned gear and refreshes on a change', () => {
+    const db = createDb(':memory:');
+    expect([...gearArchive(db).disowned!]).toEqual([]);
+    setOwned(db, 'grinder', 'ZP6', false);
+    expect([...gearArchive(db).disowned!]).toEqual(['grinder\0ZP6']);
   });
   it('favorite ties break on mean rating, then name', () => {
     const d = (filter: string, rating: number) => brew({ dripper: 'V60', filter, rating });

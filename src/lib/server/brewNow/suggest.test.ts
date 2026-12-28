@@ -7,7 +7,7 @@ const brew = (o: Partial<BrewRow> = {}): BrewRow => ({
   id: ++id, coffeeId: 1, slug: 's1', roaster: 'Sey', coffeeName: 'Kiambu', origin: 'Kenya', processGroup: 'Washed', roastLevel: 'Light',
   localTime: '2026-10-01T08:00', restDays: 10, grinder: 'ZP6', grind: '5.5', grindNum: 5.005, dripper: 'V60', filter: 'Cafec Abaca',
   tempC: 94, dose: 15, waterG: 250, water: 'Third Wave', recipeId: 1, recipeName: 'Rec One', rating: 7, best: false, notes: null,
-  decaf: false, grinderArchived: false, methodArchived: false, ...o
+  decaf: false, grinderArchived: false, dripperArchived: false, filterArchived: false, ...o
 });
 const target: CoffeeDetails = { id: 1, slug: 's1', roaster: 'Sey', coffeeName: 'Kiambu', roastDate: null, restDays: 10, gramsLeft: 100,
   processing: 'Washed', origin: 'Kenya', roastLevel: 'Light', decaf: false, status: 'open' };
