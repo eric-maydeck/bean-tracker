@@ -190,6 +190,11 @@ function build(cfg: { brews: number; beans: number; days: number; cap: number },
     mByKey.get(a as string)!.tools[ai as number].name = mByKey.get(b as string)!.tools[bi as number].name;
   });
   mByKey.get('po5')!.tools[0].name = '49'; // a tool named by a plain number
+  // three invented burr sets, ticked one at a time on one grinder, and one on a pour-over too. A size and a model alone
+  // isn't recognized, so the first stays a wrong guess until its Kind is set.
+  const burrSets = ['64mm QX2', 'Ostrel Flat Burr', 'Quillon Sweet Burrs'];
+  burrSets.forEach((name, k) => { mByKey.get('e2')!.tools[2 + k].name = name; });
+  mByKey.get('po2')!.tools[1].name = burrSets[1];
   const waterIds = WATERS.map(() => uid());
   const water = WATERS.map((name, i) => {
     const preset = i >= 14;
