@@ -14,7 +14,7 @@ A coffee here is linked to one bag in BQ. That link is what ties your brews to t
 1. [Import your BQ brews](how-import-bq.md).
 2. Open **Review your beans**. You land there after an import, and [Bean Conqueror](/account/bean-conqueror) shows how many bags are **Not yet tracked**, with a **Review** button.
 3. Check the two groups:
-   - **Maybe already on your site:** bags that look like a coffee you have. The choice is set to link to that coffee. A sure match starts ticked; one with a missing roast date starts unticked. **You already have this coffee** means that coffee has its own bag, so create another only if you bought it twice.
+   - **Maybe already on your site:** bags that look like a coffee you have. The choice is set to link to that coffee. A sure match starts ticked; one with a missing roast date starts unticked. When two bags match the same coffee, only the first starts ticked. **You already have this coffee** means that coffee has its own bag, so create another only if you bought it twice. **Same as another bag here** means the same for two bags on this list.
    - **New coffees:** bags with nothing similar here. A bag with no roaster needs one before it can be created.
 4. Tick the bags you want, or use **Select all** and **Deselect all**. Select all skips bags that need a look and says how many. With a search typed, both act only on the bags shown.
 5. For each bag, pick what happens: create it as **Backlog**, **Open** or **Archive**, link it to the suggested coffee, or **Link to another coffee**.
