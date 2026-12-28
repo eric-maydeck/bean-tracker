@@ -46,4 +46,9 @@ describe("burrCatalog", () => {
 		expect(["Burr set A", "my burrs", "ssp new"].every(hasBurrWord)).toBe(true);
 		expect(["Burrito", "Crossspin"].some(hasBurrWord)).toBe(false);
 	});
+
+	it("a burr brush or cleaner is not a burr set", () => {
+		expect(["Burr brush", "SSP brushes", "burr cleaner", "Burr Cleaning tablets", "clean burrs", "Burr cleaners"].filter(hasBurrWord)).toEqual([]);
+		expect(["Brushed steel burrs", "Cleancut burr"].every(hasBurrWord)).toBe(true);
+	});
 });

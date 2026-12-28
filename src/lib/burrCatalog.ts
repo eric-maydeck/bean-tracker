@@ -75,6 +75,7 @@ export function isCatalogBurr(name: string): boolean {
 	return sizes === null || (size !== undefined && sizes?.has(Number(size)) === true);
 }
 
+// A burr brush or cleaner is not a set.
 export function hasBurrWord(name: string): boolean {
-	return /\b(burrs?|ssp)\b/i.test(name);
+	return /\b(burrs?|ssp)\b/i.test(name) && !/\b(brush(es)?|clean(ers?|ing)?)\b/i.test(name);
 }
