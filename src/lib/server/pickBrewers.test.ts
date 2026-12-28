@@ -10,10 +10,9 @@ const db = () => {
   d.exec(`INSERT INTO beanconqueror_methods (id, name, preparation_style, bc_archived, imported_at) VALUES
     ('m1', 'V60 - Abaca', 'POUR OVER', 0, 'x'), ('m2', 'Old Orea - Fast', 'POUR OVER', 1, 'x'), ('m3', 'Robot', 'POUR OVER', 0, 'x');`);
   const brew = d.prepare(`INSERT INTO beanconqueror_brews (bc_created_at, preparation_id, rating, ground_coffee_g, imported_at) VALUES (?, ?, 8, 15, 'x')`);
-  const today = new Date().toISOString().slice(0, 10);
   brew.run('2020-01-01T08:00:00.000Z', 'm1'); // far over 90 days ago
-  brew.run(`${today}T08:00:01.000Z`, 'm2');
-  brew.run(`${today}T08:00:02.000Z`, 'm3');
+  brew.run('2025-06-01T08:00:01.000Z', 'm2');
+  brew.run('2025-06-01T08:00:02.000Z', 'm3');
   setBrewerType(d, 'Robot', 'espresso');
   saveGearDetails(d, { kind: 'dripper', name: 'V60', values: { brand: 'Hario', shape: 'Conical', material: 'Plastic', flow: 'Open', size: '02', cost: 42 }, imageUrl: null });
   saveGearDetails(d, { kind: 'dripper', name: 'Robot', values: { machineStyle: 'Manual lever', heating: 'Single boiler', groupSize: 58 }, imageUrl: null });
