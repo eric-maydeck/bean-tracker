@@ -1,4 +1,5 @@
-// One-time tool: rewrites only the BEANS key of a Bean Conqueror export (see scripts/bq-patch.ts).
+// Rewrites a Bean Conqueror export (see scripts/bq-patch.ts).
+import JSZip from 'jszip';
 import { COFFEE_ORIGIN_FIELDS } from '../types.ts';
 import { coffeeBeanUuid } from './bqBeanUuid.ts';
 import { BC_TIME_ZONE, bcRoastDate, bcTimestamp } from './beanConquerorJson.ts';
@@ -34,6 +35,46 @@ type Rec = Record<string, unknown>;
 const uuidOf = (e: unknown) => ((e as Rec)?.config as Rec | undefined)?.uuid as string | undefined;
 const blank = (v: unknown) => v === '' || v === null || v === undefined;
 const emptyAttachments = (v: unknown) => !Array.isArray(v) || v.length === 0;
+
+/**
+ * Reads a Beanconqueror.zip. BQ keeps the first 500 beans and brews in Beanconqueror.json and the rest in
+ * Beanconqueror_Beans_N.json / Beanconqueror_Brews_N.json. `main.BEANS` holds every bean; `entries` splits a patched
+ * main back into the files the beans came from. New beans (appended) go in the last file: BQ's import joins the
+ * files whatever their size (v8.8.2, uiExportImportHelper.ts).
+ */
+export async function readBqExport(data: Uint8Array) {
+  const zip = await JSZip.loadAsync(data);
+  const read = async (n: string) => JSON.parse(await zip.files[n].async('string'));
+  const num = (n: string) => Number(n.replace(/\D/g, ''));
+  const parts = (kind: 'Beans' | 'Brews') =>
+    Object.keys(zip.files).filter((n) => new RegExp(`^Beanconqueror_${kind}_\\d+\\.json$`).test(n)).sort((x, y) => num(x) - num(y));
+  const [brewNames, beanNames] = [parts('Brews'), parts('Beans')];
+  const main: Rec = await read('Beanconqueror.json');
+  const brewFiles: Rec[][] = await Promise.all(brewNames.map(read));
+  const beanFiles: Rec[][] = await Promise.all(beanNames.map(read));
+  const inMain = ((main.BEANS as Rec[]) ?? []).length;
+  if (beanFiles.length) main.BEANS = [(main.BEANS as Rec[]) ?? [], ...beanFiles].flat();
+
+  const entries = (patched: Rec): Map<string, unknown> => {
+    if (!beanNames.length) return new Map([['Beanconqueror.json', patched]]);
+    const rest = [...(patched.BEANS as Rec[])];
+    const out = new Map<string, unknown>([['Beanconqueror.json', { ...patched, BEANS: rest.splice(0, inMain) }]]);
+    beanNames.forEach((n, i) => out.set(n, rest.splice(0, i === beanNames.length - 1 ? rest.length : beanFiles[i].length)));
+    return out;
+  };
+  return { zip, main, brewNames, brewFiles, entries };
+}
+
+/** The same zip with `replaced` JSON entries (name -> value); every other entry is copied as is. */
+export async function rewriteZip(zip: JSZip, replaced: Map<string, unknown>): Promise<Uint8Array> {
+  const next = new JSZip();
+  for (const [n, f] of Object.entries(zip.files)) {
+    if (f.dir) next.folder(n);
+    // Bytes, not a string: JSZip encodes strings in chunks and breaks an emoji that sits on a chunk edge.
+    else next.file(n, replaced.has(n) ? new TextEncoder().encode(JSON.stringify(replaced.get(n))) : await f.async('uint8array'), { date: f.date });
+  }
+  return next.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
+}
 
 export function applyPatchPlan(
   main: Rec,
