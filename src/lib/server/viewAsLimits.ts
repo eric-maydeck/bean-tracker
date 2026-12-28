@@ -24,7 +24,7 @@ const OPEN_WRITE = [
 ];
 // Pages whose actions are picked one by one (the page itself is open; its upload key, privacy and password actions are not).
 const OPEN_ACTIONS: [RegExp, string[]][] = [
-  [re('account/bean-conqueror'), ['importBeanConqueror', 'create', 'linkBeanConqueror', 'dismissBeanConqueror', 'acceptWaterWarning', 'unacceptWaterWarning', 'undismissBeanConqueror', 'unlinkBeanConqueror']],
+  [re('account/bean-conqueror'), ['importBeanConqueror', 'create', 'linkBeanConqueror', 'dismissBeanConqueror', 'acceptWaterWarning', 'unacceptWaterWarning', 'undismissBeanConqueror', 'unlinkBeanConqueror', 'createBags', 'undoBatch']], // and its review page
   [re('account/profile'), ['displayName']], // not rename: that changes the sign-in name
   [re('setup'), ['basics', 'import', 'create', 'skip']]
 ];

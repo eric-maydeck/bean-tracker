@@ -9,11 +9,12 @@ import { getSharedDb } from '#lib/server/sharedDb.ts';
 import { getAccount, renameAccount, updateAccount } from '#lib/server/accounts.ts';
 import { SECTIONS, setVisibility } from '#lib/server/visibility.ts';
 import type { Section } from '#lib/server/accountRoute.ts';
-import { SETUP_STEPS, markSeen, markStep, nextStep, openSteps, parseStep, setupDone, setupSeen, type SetupStep } from '#lib/server/setup.ts';
+import { SETUP_STEPS, markSeen, markStep, nextStep, openAfter, openSteps, parseStep, setupDone, setupSeen, stepUrl, type SetupStep } from '#lib/server/setup.ts';
+import { reviewQuery } from '#lib/reviewUrl.ts';
 import { zoneOptions } from '#lib/timeZones.ts';
 import { setPasswordAction } from '#lib/server/accountPage.ts';
 import { discordConfigured } from '#lib/server/discord.ts';
-import { bqUpload } from '#lib/server/bqUpload.ts';
+import { bqUpload, getReviewFirst, setReviewFirst } from '#lib/server/bqUpload.ts';
 import { handleCoffeeCreate } from '#lib/server/coffeeFormActions.ts';
 import { queueFillMissing } from '#lib/server/imageFills.ts';
 import { getDistinctFieldValues, getFillHistory } from '#lib/server/coffees.ts';
@@ -27,7 +28,6 @@ const ownAccount = (locals: App.Locals) => {
   if (!a) error(401, 'Unauthorized');
   return a;
 };
-const stepUrl = (username: string, step: SetupStep | null) => `/users/${username}/${step ? `setup?step=${step}` : 'coffees'}`;
 
 export const load: PageServerLoad = ({ locals, url, params }) => {
   params.username; // rerun when the account in the url changes
@@ -59,6 +59,7 @@ export const load: PageServerLoad = ({ locals, url, params }) => {
     dateFormat: getDateFormat(db), householdSize: getHouseholdSize(db), defaultCaffeine: getDefaultCaffeine(db),
     zone: getBrewingZone(db), zones: zoneOptions(getBrewingZone(db)),
     passwordOnly: !!a.passwordHash && !a.discordId,
+    reviewFirst: getReviewFirst(db),
     coffeeForm: {
       roastLevels: getRoastLevels(db), roasters: getDistinctFieldValues(db, 'roaster'), origins: getDistinctFieldValues(db, 'origin'),
       processingMethods: getDistinctFieldValues(db, 'processing'), roasterImages: getRoasterImages(db), restHistory: getFillHistory(db),
@@ -66,9 +67,6 @@ export const load: PageServerLoad = ({ locals, url, params }) => {
     }
   };
 };
-
-// The next open step after this one (a skipped earlier step is not revisited), coffees when none.
-const openAfter = (db: ReturnType<typeof getDb>, step: SetupStep) => openSteps(db).find((s) => SETUP_STEPS.indexOf(s) > SETUP_STEPS.indexOf(step)) ?? null;
 
 // Save done: mark the step and go to the next open one.
 function finish({ params }: RequestEvent, step: SetupStep): never {
@@ -140,14 +138,21 @@ export const actions: Actions = {
     }
     finish(e, 'basics');
   },
-  // Stays on the step to show what was read; its Next link goes on.
+  // Bags to review go to the review page, which carries the wizard on. Otherwise stays on the step to show what was read.
   import: async (e) => {
     guard(e);
     const db = getDb();
-    const r = await bqUpload(db, (await e.request.formData()).get('file'));
+    const f = await e.request.formData();
+    const review = f.has('review');
+    const actor = e.locals.actingAdmin?.username ?? e.locals.account?.username ?? null;
+    const r = await bqUpload(db, f.get('file'), { actor, review });
     if (!r.ok) return fail(400, { error: r.error });
+    setReviewFirst(db, review);
     markStep(db, 'import');
-    return { changes: r.changes, next: stepUrl(e.params.username!, openAfter(db, 'import')) };
+    if (review && r.changes.untracked.total > 0) {
+      redirect(303, `/users/${e.params.username}/account/bean-conqueror/review${reviewQuery({ q: '', from: 'setup' })}`);
+    }
+    return { changes: r.changes, auto: r.auto, next: stepUrl(e.params.username!, openAfter(db, 'import')) };
   },
   create: async (e) => {
     guard(e);

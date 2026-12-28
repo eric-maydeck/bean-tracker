@@ -7,6 +7,7 @@ import ExcelJS from 'exceljs';
 import { fixtureZip } from '#lib/server/fixtures/beanconqueror/fixture.ts';
 import { MAX_UPLOAD_BYTES } from '#lib/server/beanConquerorJson.ts';
 import { linkMarks } from '#lib/server/brewNow/outcome.ts';
+import { getReviewFirst, setReviewFirst } from '#lib/server/bqUpload.ts';
 import type { ImportChanges } from '#lib/server/beanconqueror.ts';
 import { createCoffee } from '#lib/server/coffees.ts';
 import { getSharedDb, setSetting } from '#lib/server/sharedDb.ts';
@@ -43,10 +44,11 @@ describe('bean conqueror load', () => {
     const db = getDb();
     db.prepare(`INSERT INTO beanconqueror_brews (bc_uuid, has_flow_profile, bc_created_at, imported_at) VALUES ('11111111-1111-1111-1111-111111111111', 1, '2026-10-01T00:00:00Z', 'x')`).run();
     db.prepare(`INSERT INTO beanconqueror_brew_flows (bc_uuid, format, step_ms, points, weights, uploaded_at) VALUES ('11111111-1111-1111-1111-111111111111', 1, 100, 1, '[1]', 'x'), ('22222222-2222-2222-2222-222222222222', 1, 100, 1, '[1]', 'x')`).run();
-    const data = load(event(true)) as { status: Record<string, unknown>; uploadUrl: string; lastImportedAt: string | null };
+    const data = load(event(true)) as unknown as { status: Record<string, unknown>; uploadUrl: string; lastImportedAt: string | null };
     expect(data.status).toMatchObject({ flows: 2, joined: 1, waiting: 1, brewsWithFlow: 1 });
     expect(data.uploadUrl).toBe('https://beans.example/');
     expect(data.lastImportedAt).toBeNull();
+    expect(data).toMatchObject({ reviewFirst: true });
     db.prepare(`DELETE FROM beanconqueror_brews`).run(); // the import test below counts rows
   });
 });
@@ -71,10 +73,11 @@ describe('account action: newUploadKey', () => {
   });
 });
 
-function upload(bytes: Uint8Array, name = 'Beanconqueror.zip') {
+function upload(bytes: Uint8Array, name = 'Beanconqueror.zip', review = true) {
   const body = new FormData();
   body.set('file', new File([bytes as BlobPart], name));
-  return { request: new Request('http://localhost/account', { method: 'POST', body }), locals: { canEdit: true } } as never;
+  if (review) body.set('review', 'on');
+  return { params: { username: 'x' }, request: new Request('http://localhost/account', { method: 'POST', body }), locals: { canEdit: true, account: user2() } } as never;
 }
 
 describe('newUploadKey for another account', () => {
@@ -99,12 +102,31 @@ describe('?/importBeanConqueror', () => {
   });
 
   it('imports the .zip export and reports what it read', async () => {
-    const r = (await actions.importBeanConqueror(upload(await fixtureZip()))) as { success: true; changes: ImportChanges };
+    getDb().prepare(`DELETE FROM coffees`).run();
+    const r = (await actions.importBeanConqueror(upload(await fixtureZip(), 'x.zip', false))) as { success: true; changes: ImportChanges; auto: object };
     expect(r.success).toBe(true);
+    expect(r.auto).toMatchObject({ created: expect.any(Number), waiting: expect.any(Number) });
+    expect(getReviewFirst(getDb())).toBe(false);
     expect(r.changes).toMatchObject({ beans: { new: 10 }, brews: { new: 68 }, waters: { new: 17 } });
     const n = getDb().prepare(`SELECT COUNT(*) n FROM beanconqueror_brews WHERE bc_uuid IS NOT NULL`).get() as { n: number };
     expect(n.n).toBe(68);
     expect(linkMarks).toHaveBeenCalledTimes(1); // Brew now marks link to the brews just imported
+  });
+
+  it('redirects to review only when bags wait, and saves the ticked box', async () => {
+    setReviewFirst(getDb(), false);
+    // The automatic import above left nothing waiting.
+    getDb().prepare(`INSERT INTO beanconqueror_beans (id, name, imported_at) VALUES ('bean-wait', 'Waiting', 'x')`).run();
+    await expect(actions.importBeanConqueror(upload(await fixtureZip()))).rejects.toMatchObject({ status: 303, location: '/users/x/account/bean-conqueror/review' });
+    expect(getReviewFirst(getDb())).toBe(true);
+    getDb().prepare(`UPDATE beanconqueror_beans SET dismissed_at = 'x' WHERE coffee_id IS NULL`).run();
+    expect(await actions.importBeanConqueror(upload(await fixtureZip()))).toMatchObject({ success: true, auto: null });
+  });
+
+  it('a failed import does not change the choice', async () => {
+    setReviewFirst(getDb(), true);
+    failure(await actions.importBeanConqueror(upload(new TextEncoder().encode('hi'), 'x.txt', false)));
+    expect(getReviewFirst(getDb())).toBe(true);
   });
 
   it('400s on a file that is not a zip', async () => {
@@ -143,11 +165,9 @@ describe('not yet tracked: load', () => {
 });
 
 describe('not yet tracked: actions', () => {
-  for (const name of ['linkBeanConqueror', 'dismissBeanConqueror', 'create'] as const) {
-    it(`${name} rejects a signed-out request with 401`, async () => {
-      await expect(actions[name](post({}, false))).rejects.toMatchObject({ status: 401 });
-    });
-  }
+  it('linkBeanConqueror rejects a signed-out request with 401', async () => {
+    await expect(actions.linkBeanConqueror(post({}, false))).rejects.toMatchObject({ status: 401 });
+  });
 
   it('links, then rejects a second link to the same coffee with a clean 400', async () => {
     const coffeeId = addBeanAndCoffee('Alpha');
@@ -160,13 +180,12 @@ describe('not yet tracked: actions', () => {
   it('400s on a missing or bad coffee id', async () => {
     expect(failure(await actions.linkBeanConqueror(post({ beanId: 'bean-x', coffeeId: 'abc' })))?.status).toBe(400);
   });
+});
 
-  it('dismiss removes the bean from the list; 400s without an id', async () => {
-    getDb().prepare(`INSERT INTO beanconqueror_beans (id, name, imported_at) VALUES ('bean-d', 'D', '2026-10-01')`).run();
-    expect(await actions.dismissBeanConqueror(post({ id: 'bean-d' }))).toEqual({ success: true });
-    const d = load(event(true)) as { unmatchedBeans: { beans: { id: string }[] } };
-    expect(d.unmatchedBeans.beans.map((b) => b.id)).not.toContain('bean-d');
-    expect(failure(await actions.dismissBeanConqueror(post({})))?.status).toBe(400);
+describe('?/undoBatch', () => {
+  it('401s signed out and says why it cannot undo', async () => {
+    await expect(actions.undoBatch(post({ id: '1' }, false))).rejects.toMatchObject({ status: 401 });
+    expect(failure(await actions.undoBatch(post({ id: '999999' })))).toEqual({ status: 400, data: { error: 'It is too late to undo that.' } });
   });
 });
 

@@ -34,7 +34,7 @@
 <SettingCard title="Brew data (zip)" id="brew-data">
 <div class="body">
   <p class="text-muted">Last updated: <Stamp iso={data.lastImportedAt} /></p>
-  <BqZipPicker action="?/importBeanConqueror" />
+  <BqZipPicker action="?/importBeanConqueror" review={data.reviewFirst} />
   {#if form && 'importError' in form && form.importError}
     <p class="badge badge-urgent"><CoffeeName text={form.importError} /></p>
   {:else if summary}

@@ -93,7 +93,7 @@ export const actions: Actions = {
     // ponytail: the import commits first, so a later DB error leaves it applied; wrap it in one transaction if that ever bites.
     let changes: unknown;
     if (upload) {
-      const r = await withAccount(target.id, () => bqUpload(getDb(), upload));
+      const r = await withAccount(target.id, () => bqUpload(getDb(), upload, { actor: actor.username }));
       if (!r.ok) return fail(400, { error: r.error });
       changes = r.changes;
       logAudit(db, { actor, account: target, action: 'import' });

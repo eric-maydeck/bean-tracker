@@ -1,11 +1,13 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { fail } from '@sveltejs/kit';
 import { createCoffee } from './coffees';
-import { curationDb } from './db';
+import { currentAccountId, curationDb } from './db';
 import { setRoasterImage } from './roasterImages';
 import { setRoasterWebsite } from './roasterWebsites';
 import { parseCoffeeForm, CoffeeFormError } from './coffeeFormValidation';
 import { linkBeanConquerorBean, BeanLinkError } from './beanConquerorLinks';
+import { forgetSize } from './accountSize';
+import { undoCoffees, UndoError } from './importBatches';
 
 // Sync on purpose: handleCoffeeCreateAndLink runs it inside a transaction,
 // and an await there would let another request interleave. A SAVEPOINT (not
@@ -54,6 +56,18 @@ export function handleCoffeeCreateAndLink(db: DatabaseSync, formData: FormData) 
   } catch (err) {
     db.exec('ROLLBACK');
     if (err instanceof BeanLinkError) return fail(400, { error: `Coffee not created: ${err.message}` });
+    throw err;
+  }
+}
+
+/** Undo on a batch of coffees created from bags (the Bean Conqueror and review pages): field `id`. */
+export function handleUndoBatch(db: DatabaseSync, formData: FormData) {
+  try {
+    const out = undoCoffees(db, Number(formData.get('id')));
+    forgetSize(currentAccountId());
+    return out;
+  } catch (err) {
+    if (err instanceof UndoError) return fail(400, { error: err.message });
     throw err;
   }
 }

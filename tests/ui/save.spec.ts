@@ -878,11 +878,10 @@ test('account upload: a good file imports on the first try after a too-big one',
     await expect(page.locator('.bq-upload + .badge-urgent')).toBeVisible();
     await pick('tests/ui/fixtures/bq-tiny.zip');
     await expect(page.locator('.bq-upload + .badge-urgent')).toHaveCount(0);
+    await expect(page.getByRole('checkbox', { name: 'Review before creating coffees' })).toBeChecked();
     await page.getByRole('button', { name: 'Import', exact: true }).click();
-    const res = page.locator('.bq-result');
-    await expect(res).toContainText(/1 new water|Nothing changed\./);
-    await expect(res.getByRole('link', { name: 'See your stats' })).toHaveAttribute('href', u('/stats'));
-    await expect(page.getByRole('button', { name: 'Import', exact: true })).toBeDisabled(); // form reset
+    await page.waitForURL('**/account/bean-conqueror/review'); // the seed has bags waiting, so a reviewed import goes there
+    await expect(page.getByRole('heading', { level: 1, name: 'Review bags' })).toBeVisible();
   } finally { await rm(big, { force: true }); }
 });
 

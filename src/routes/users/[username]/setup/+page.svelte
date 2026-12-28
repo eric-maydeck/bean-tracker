@@ -165,7 +165,7 @@
   <div class="chart-panel">
     <h2 class="stat-label">Import from BQ</h2>
     <p class="text-muted">In Bean Conqueror: Settings → Export, then pick Beanconqueror.zip here.</p>
-    <BqZipPicker action="?/import" />
+    <BqZipPicker action="?/import" review={data.reviewFirst} />
     {@render errorLine()}
     {#if summary}
       <div role="status">

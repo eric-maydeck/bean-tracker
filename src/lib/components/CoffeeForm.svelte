@@ -33,6 +33,7 @@
     subscriptions = null,
     formError = null,
     beanConquerorId = null,
+    createAction = '?/create',
     oncancel = null,
     onsuccess = null,
     onstage = null,
@@ -57,6 +58,7 @@
     formError?: string | null;
     // Stats "Not yet tracked" → Create: the bean to link once the coffee exists.
     beanConquerorId?: string | null;
+    createAction?: string; // where a new coffee posts, when the page's own `?/create` isn't it
     oncancel?: (() => void) | null;
     onsuccess?: (() => void) | null;
     onstage?: ((fields: Record<string, string>) => void) | null;
@@ -495,7 +497,7 @@
 <form
   bind:this={formEl}
   method="POST"
-  action={coffee ? '?/save' : '?/create'}
+  action={coffee ? '?/save' : createAction}
   use:enhance={({ cancel }) => {
     if (!checked) {
       // Every submit runs the standards check first (it may open a dialog), so cancel

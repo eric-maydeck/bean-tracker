@@ -21,6 +21,8 @@
   import type { CoffeeRow } from '#lib/types.ts';
   import type { ComponentProps } from 'svelte';
   const home = $derived(page.data.home);
+  // Create, Dismiss and its Undo are the review page's actions.
+  const review = $derived(`${home}/account/bean-conqueror/review`);
 
   type FormProps = ComponentProps<typeof CoffeeForm>;
   let { unmatched, linkable, roastLevels, roasters, roasterImages, origins, processingMethods, restHistory, subscriptions, showAll = false, formError = null }: {
@@ -133,9 +135,9 @@
           <div class="action-buttons candidate-actions">
             <button class="button button-secondary" type="button" onclick={() => (createBean = bean)}>Create</button>
             <button class="button button-secondary" type="button" onclick={() => { linkingId = bean.id; linkCoffeeId = null; linkError = null; }}>Link</button>
-            <form method="POST" action="?/dismissBeanConqueror" use:enhance={() => async ({ result, update }) => {
+            <form method="POST" action="{review}?/dismissBeanConqueror" use:enhance={() => async ({ result, update }) => {
               await update({ navigate: false });
-              if (result.type === 'success') showToast(`Dismissed "${bean.name}".`, { undo: () => postAction('?/undismissBeanConqueror', { id: bean.id }) });
+              if (result.type === 'success') showToast(`Dismissed "${bean.name}".`, { undo: () => postAction(`${review}?/undismissBeanConqueror`, { id: bean.id }) });
             }}>
               <input type="hidden" name="id" value={bean.id} />
               <button class="button button-danger" type="submit">Dismiss</button>
@@ -167,6 +169,7 @@
         {subscriptions}
         {formError}
         beanConquerorId={createBean.id}
+        createAction="{review}?/create"
         oncancel={() => (createBean = null)}
         onsuccess={closeCreate}
       />

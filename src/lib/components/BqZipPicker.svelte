@@ -3,7 +3,8 @@
   import { enhance } from '$app/forms';
   import { labelTip } from '#lib/components/labelTip.ts';
 
-  let { action }: { action: string } = $props();
+  // `review`: the saved "Review before creating coffees" choice the box starts at.
+  let { action, review }: { action: string; review: boolean } = $props();
   let picked = $state<string | null>(null);
   let tooBig = $state(false);
   let submitting = $state(false);
@@ -47,6 +48,8 @@
     </label>
     <span class="bq-file" class:text-muted={!picked} use:labelTip={picked ?? undefined}>{picked ?? 'No file chosen'}</span>
   </div>
+  <!-- defaultChecked, not checked: the form's reset after an import lands on the choice just saved. -->
+  <div class="form-field-checkbox bq-review"><label><input type="checkbox" name="review" defaultChecked={review} /> Review before creating coffees</label></div>
   <button class="button bq-go" type="submit" disabled={!picked || submitting}>
     <span class:bq-hide={submitting}>Import</span>
     <span class="bq-busy" class:bq-hide={!submitting} aria-hidden={!submitting}>Importing…</span>
@@ -66,6 +69,8 @@
   .bq-go { display: inline-grid; padding-inline: var(--space-5, 1.5rem); }
   .bq-go > span { grid-area: 1 / 1; }
   .bq-hide { visibility: hidden; }
+  .bq-review { align-self: center; }
+  .bq-review label { min-height: 44px; }
   /* The global .badge never wraps: this message is a sentence. */
   p.badge { white-space: normal; max-width: 100%; border-radius: var(--radius); padding: 0.3rem 0.8rem; }
   @media (max-width: 600px) {
