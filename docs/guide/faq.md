@@ -35,7 +35,7 @@ Open the coffee and press **Import into BQ**, then scan the QR code or press **O
 
 ## Why do I see "Not yet tracked" on my account?
 
-Those are BQ beans with no matching coffee here. Beans link themselves at import only when the roaster, name and roast date match exactly; link, create or dismiss the rest by hand. See [Link BQ beans to your coffees](how-link-coffees.md).
+Those are BQ beans with no matching coffee here. Beans link themselves at import only when the roaster, name and roast date match exactly. The rest wait on **Review your beans**, where you create, link or dismiss them, many at once. See [Link BQ beans to your coffees](how-link-coffees.md).
 
 ## Why don't my brews show after I import?
 

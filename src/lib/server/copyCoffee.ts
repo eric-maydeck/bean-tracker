@@ -5,7 +5,7 @@ import { COFFEE_ORIGIN_FIELDS } from '../types';
 import { createCoffee, getCoffeeBySlug, getDistinctFieldValues, type NewCoffeeInput } from './coffees';
 import { hiddenCosts } from './costHiding';
 import { nameKey, normalizeLink } from './beanBase';
-import { normalizeRoaster } from './productFill';
+import { normalizeRoaster } from '../roaster.ts';
 import { accountImagesRoot, copyPath, sharedImagesRoot, COPY_FILE_RE } from './imageCopies';
 import { assertUnderLimit, checkSizeAlert, forgetSize } from './accountSize';
 import { readFromAccount, type CopyTarget } from './copySource';

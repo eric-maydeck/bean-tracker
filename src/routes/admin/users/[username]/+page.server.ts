@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { updateAccount } from '#lib/server/accounts.ts';
@@ -5,11 +7,13 @@ import { canChangeRole } from '#lib/server/adminRules.ts';
 import { helpActive } from '#lib/server/adminHelp.ts';
 import { listAudit, logAudit } from '#lib/server/audit.ts';
 import { deleteAccount, disableAccount, enableAccount, purgeAccount, restoreAccount, RESTORE_MS } from '#lib/server/accountLifecycle.ts';
-import { accountSizeBytes } from '#lib/server/accountSize.ts';
+import { accountSizeBytes, forgetSize } from '#lib/server/accountSize.ts';
 import { startViewAs } from '#lib/server/viewAs.ts';
 import { rotateSessionToken } from '#lib/server/sessions.ts';
-import { bqUpload } from '#lib/server/bqUpload.ts';
-import { getDb, withAccount } from '#lib/server/db.ts';
+import { bqUpload, getReviewFirst } from '#lib/server/bqUpload.ts';
+import { listImports, undoImport, UndoError } from '#lib/server/importBatches.ts';
+import { undoLines } from '#lib/importSummary.ts';
+import { accountDir, getDb, withAccount } from '#lib/server/db.ts';
 import { createLink } from '#lib/server/links.ts';
 import { disableTotp } from '#lib/server/mfa.ts';
 import { siteFor } from '#lib/server/siteConfig.ts';
@@ -21,11 +25,27 @@ import { adminTarget, viewTarget } from './target.ts';
 const inRange = (n: number, lo: number, hi: number) => Number.isInteger(n) && n >= lo && n <= hi;
 const GONE = 'Restore the account first';
 
+// Opening an account creates its database, so looking for imports must not open one that was never made.
+const hasDb = (id: number) => existsSync(join(accountDir(id), 'account.db'));
+
+// The Data section's import list and select. A database that won't open leaves them empty, not the page down.
+function bqData(id: number) {
+  const none = { imports: [] as ReturnType<typeof listImports>, reviewFirst: true };
+  if (!hasDb(id)) return none;
+  try {
+    return withAccount(id, () => ({ imports: listImports(getDb()), reviewFirst: getReviewFirst(getDb()) }));
+  } catch (err) {
+    console.error('admin: could not read imports of account', id, err);
+    return none;
+  }
+}
+
 export const load: PageServerLoad = ({ locals, params }) => {
   const { actor, target: t, mode } = viewTarget(locals, params.username);
   const db = getSharedDb();
+  const bq = mode === 'view' || t.deletedAt ? { imports: [], reviewFirst: true } : bqData(t.id);
   return {
-    mode,
+    mode, ...bq,
     id: t.id, username: t.username, displayName: t.displayName, role: t.role,
     status: t.deletedAt ? ('deleted' as const) : t.status, eraseAt: t.deletedAt ? t.deletedAt + RESTORE_MS : null,
     helpActive: helpActive(t),
@@ -46,8 +66,8 @@ const LIFECYCLE = ['disable', 'enable', 'delete', 'restore', 'purge'] as const;
 type Lifecycle = (typeof LIFECYCLE)[number];
 
 export const actions: Actions = {
-  // Everything staged on the page in one go: validate all first, then apply (import first, erase last), so a refused item
-  // fails the whole save. Absent or unchanged fields write and log nothing. Same gates as the one-off actions had:
+  // Everything staged on the page in one go: validate all first, then apply (import undos, then the import, erase last), so a
+  // refused item fails the whole save. Absent or unchanged fields write and log nothing. Same gates as the one-off actions had:
   // role and lifecycle need rank over the target; the owner-self allow-list covers data, sign-in and limits only.
   save: async ({ locals, params, request }) => {
     const { actor, target, mode } = adminTarget(locals, params.username, true);
@@ -63,11 +83,14 @@ export const actions: Actions = {
     const unlink = f.get('discordUnlink') !== null;
     const file = f.get('file');
     const upload = file instanceof File && file.size > 0 ? file : null;
+    const importMode = String(f.get('importMode') ?? 'own');
+    if (!['own', 'review', 'auto'].includes(importMode)) return fail(400, { error: 'Could not save that change' });
+    const undoIds = [...new Set(f.getAll('undoImport').map(String))];
     const role = f.get('role') === null ? null : String(f.get('role'));
     const vis = f.get('visibility') === null ? null : String(f.get('visibility'));
     const hasLimits = f.get('sizeLimitMb') !== null || f.get('searchCap') !== null;
     // A deleted account takes only Restore or Erase.
-    if (deleted && (mfaOff || unlink || upload || role !== null || vis !== null || hasLimits || (act !== null && act !== 'restore' && act !== 'purge'))) return fail(400, { error: GONE });
+    if (deleted && (mfaOff || unlink || upload || undoIds.length || role !== null || vis !== null || hasLimits || (act !== null && act !== 'restore' && act !== 'purge'))) return fail(400, { error: GONE });
     if (!deleted && (act === 'restore' || act === 'purge')) return fail(400, { error: act === 'purge' ? 'Delete the account before erasing it' : 'That account is not deleted' });
     if (!deleted && act === 'enable' && target.status !== 'disabled') return fail(400, { error: 'That account is already enabled' });
     if (!deleted && act === 'disable' && target.status === 'disabled') return fail(400, { error: 'That account is already disabled' });
@@ -89,14 +112,38 @@ export const actions: Actions = {
     if (hasLimits && !inRange(sizeLimitMb, 50, 100_000)) return fail(400, { error: 'Size limit must be 50 to 100000 MB' });
     if (hasLimits && !inRange(searchCap, 0, 10_000)) return fail(400, { error: 'Monthly searches must be 0 to 10000' });
 
-    // The import can still be refused (over the size limit, a bad zip), so it runs before anything is written.
-    // ponytail: the import commits first, so a later DB error leaves it applied; wrap it in one transaction if that ever bites.
-    let changes: unknown;
+    // Every id must be on the list before anything is written. The list is newest first, which is the order to undo in.
+    const undos = undoIds.length && hasDb(target.id) ? withAccount(target.id, () => listImports(getDb())).map((i) => i.id).filter((id) => undoIds.includes(String(id))) : [];
+    if (undos.length !== undoIds.length) return fail(400, { error: 'That import can no longer be undone. Reload the page.' });
+
+    // Undos and the import can still be refused (already undone, over the size limit, a bad zip), so they run before the rest.
+    // ponytail: each commits on its own, so a later failure leaves the earlier ones applied; wrap them in one transaction if that ever bites.
+    const undone = { beans: 0, brews: 0, coffees: 0, keptBags: 0, keptGear: 0, removedGear: 0 };
+    let ran = 0;
+    const undoneSoFar = () => (ran ? { undone: undoLines(undone) } : {});
+    for (const id of undos) {
+      let r: typeof undone;
+      try {
+        r = withAccount(target.id, () => undoImport(getDb(), id));
+      } catch (err) {
+        if (err instanceof UndoError) return fail(400, { error: err.message, ...undoneSoFar() });
+        throw err;
+      }
+      forgetSize(target.id);
+      logAudit(db, {
+        actor, account: target, action: 'import_undo',
+        detail: { beans: r.beans, brews: r.brews, coffees: r.coffees, kept_coffees_or_bags: r.keptBags, kept_gear_or_waters: r.keptGear, removed_gear_or_waters: r.removedGear }
+      });
+      for (const k of Object.keys(undone) as (keyof typeof undone)[]) undone[k] += r[k];
+      ran++;
+    }
+    let imported: object = {};
     if (upload) {
-      const r = await withAccount(target.id, () => bqUpload(getDb(), upload));
-      if (!r.ok) return fail(400, { error: r.error });
-      changes = r.changes;
-      logAudit(db, { actor, account: target, action: 'import' });
+      const review = importMode === 'own' ? undefined : importMode === 'review';
+      const r = await withAccount(target.id, () => bqUpload(getDb(), upload, { actor: actor.username, review }));
+      if (!r.ok) return fail(400, { error: ran ? `${r.error.replace(/\.$/, '')}. The undo was done; nothing else was saved.` : r.error, ...undoneSoFar() });
+      imported = { changes: r.changes, auto: r.auto };
+      logAudit(db, { actor, account: target, action: 'import', detail: { mode: r.auto ? 'automatic' : 'review' } });
     }
     if (role !== null && role !== target.role) {
       updateAccount(db, target.id, { role: role as 'admin' | 'user' });
@@ -126,7 +173,7 @@ export const actions: Actions = {
       purgeAccount(db, actor, target);
       redirect(303, '/admin');
     }
-    return { done: 'Changes saved.', ...(changes ? { changes } : {}) };
+    return { done: 'Changes saved.', ...imported, ...undoneSoFar() };
   },
   // Navigation, not a staged setting: starts the view and goes to the person's page.
   viewAs: async ({ locals, params, cookies }) => {

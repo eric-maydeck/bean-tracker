@@ -62,12 +62,25 @@ Open the person's page from the **Accounts** tab. The page has these sections.
 - **Help:** whether the person has let admins help, and until when. They turn it on in their privacy settings.
 - **Access:** the role (owner only), **Disable** or **Enable**, and **Delete**. Hidden on your own page.
 - **Sign-in:** **Create link** for a reset link (works for 24 hours, shown once), **Remove** for the authenticator and **Unlink** for Discord. The person links Discord again from their security settings.
-- **Data:** **Download** the account as a zip. **Brew data (zip)** imports a Bean Conqueror export (`Beanconqueror.zip`) the same way the person's own page does.
+- **Data:** **Download** the account as a zip. **Brew data (zip)** imports a Bean Conqueror export (`Beanconqueror.zip`) the same way the person's own page does. See [Import or undo an import](#import-or-undo-an-import).
 - **Visibility:** make the page public or private and pick its sections.
 - **Limits:** the size limit in MB and the **Searches a month** allowance.
 - **Activity:** the log entries for this account, with an **Export** button.
 
-Role, Disable or Enable, Delete, Restore, Erase now, Remove, Unlink, a chosen import file, Visibility and Limits are all staged together. One press of **Save all** applies them all, and each change gets its own log entry. If one is refused (for example an import over the size limit), nothing is applied.
+Role, Disable or Enable, Delete, Restore, Erase now, Remove, Unlink, a chosen import file, undoing an import, Visibility and Limits are all staged together. One press of **Save all** applies them all, and each change gets its own log entry. If one is refused (for example an import over the size limit), nothing is applied, except that an undo staged together with an import runs first and stays done. The message says so.
+
+### Import or undo an import
+
+After you choose a file under **Brew data (zip)**, **Coffees** decides what happens to its bags for this import only: **Their setting** follows the person's own choice, **Leave for review** lets them pick, and **Create automatically** makes the coffees now. The person's saved choice doesn't change.
+
+**Imports** lists the account's imports from the last 6 months: when, who ran it and what it added. To take one back, press **Undo** and then **Save all**.
+
+- It removes the beans, brews, gear and waters that import added, and the coffees made from them.
+- It keeps coffees changed since, bags a later import added to, and gear or waters still in use. The result says how many.
+- Rows the import only updated stay as they are.
+- To take back everything, undo the newest import first. Importing the same file again brings it all back.
+
+Imports from before this list existed can't be undone here.
 
 ### Disable or enable an account
 

@@ -48,7 +48,7 @@ describe('parseBeanConquerorJson', () => {
       roastDate: '2024-07-24', roastType: 'Filter', degreeOfRoast: 2, customDegreeOfRoast: null,
       blend: 'Single Origin', weightG: 200, cost: 41.8, aromatics: null, cuppingPoints: null,
       decaffeinated: false, url: null, eanArticleNumber: null, notes: null, rating: 7,
-      bcCreatedAt: '2024-08-15T20:36:39.000Z', bcArchived: true, frozenGroupId: null
+      bcCreatedAt: '2024-08-15T20:36:39.000Z', bcArchived: true, frozenGroupId: null, frozenDate: null, unfrozenDate: null
     });
     expect(parsed.beanOrigins.find((o) => o.beanId === '03f16a50-741b-442b-acb4-c00e2ab3b622')).toMatchObject({
       componentNumber: 1, country: 'Ethiopia', processing: 'Natural', region: null, percentage: null
@@ -338,5 +338,20 @@ describe('readBeanConquerorZip', () => {
     await expect(readBeanConquerorZip(bytes, { maxJsonBytes: 100_000 })).rejects.toThrow(
       new BeanConquerorZipError('That export is too large to import')
     );
+  });
+});
+
+describe('freeze dates', () => {
+  it('freeze dates are parsed and updated on re-import', () => {
+    const db = createDb(':memory:');
+    const files = fixtureFiles();
+    const raw = main(files).BEANS[0];
+    const run = (frozenDate: string, unfrozenDate: string) => {
+      Object.assign(raw, { frozenDate, unfrozenDate });
+      importBeanConquerorData(db, parseBeanConquerorJson(files));
+      return db.prepare(`SELECT frozen_date, unfrozen_date, reviewed_at FROM beanconqueror_beans WHERE id = ?`).get(raw.config.uuid);
+    };
+    expect(run('2026-11-02T08:00:00.000Z', '')).toEqual({ frozen_date: '2026-11-02', unfrozen_date: null, reviewed_at: null });
+    expect(run('2026-11-02T08:00:00.000Z', '2026-11-20')).toEqual({ frozen_date: '2026-11-02', unfrozen_date: '2026-11-20', reviewed_at: null });
   });
 });

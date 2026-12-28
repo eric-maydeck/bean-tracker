@@ -127,13 +127,13 @@ interface Seed {
 }
 // Seeded open coffees with a linked bean, and their bag text (checkLayout rule 6
 // asserts each stays on one line).
-// A stubbed successful Bean Conqueror import (layout states never write).
+// A stubbed successful automatic Bean Conqueror import (layout states never write).
 const stubImport = (page: Page) => page.route('**/account/bean-conqueror?/importBeanConqueror', (route) => route.fulfill({ json: {
   type: 'success', status: 200,
   data: stringify({ success: true, changes: {
-    beans: { new: 0, updated: 0 }, brews: { new: 0, updated: 0 }, waters: { new: 1, updated: 0 },
-    autoLinked: 0, untracked: { total: 2, added: 1 }
-  } })
+    beans: { new: 287, updated: 0 }, brews: { new: 0, updated: 0 }, waters: { new: 1, updated: 0 },
+    autoLinked: 0, untracked: { total: 287, added: 287 }
+  }, auto: { batchId: 7, created: 284, waiting: 3 } })
 } }));
 
 const GRAMS = { big: '2kg (2kg left)', under: '999g (999g left)', part: '1.5kg (1.1kg left)' };
@@ -239,7 +239,6 @@ async function expectEditAligned(page: Page) {
   expect(mat.y - (lbl.y + lbl.height), 'label to input').toBeLessThan(7);
 }
 
-// Account → Not yet tracked → Link on the bean row containing `text`.
 // A row's action buttons' boxes relative to the row, so scrolling the table
 // doesn't count as moving them.
 function buttonBoxes(scope: Locator) {
@@ -508,39 +507,6 @@ function stubSubFill(page: Page, body: object, status = 200) {
   const posts: string[] = [];
   page.on('request', (r) => r.method() === 'POST' && !r.url().includes(u('/api/subscriptions/fill-from-url')) && posts.push(r.url()));
   return page.route('**/api/subscriptions/fill-from-url', (route) => route.fulfill({ status, json: body })).then(() => posts);
-}
-
-async function showPicker(page: Page, text: string) {
-  const row = page.locator('.triage-row').filter({ hasText: text }).first();
-  await row.getByRole('button', { name: 'Link', exact: true }).click();
-  await expect(page.getByRole('button', { name: /^Coffee to link/ })).toBeVisible();
-}
-async function openPicker(page: Page, text: string) {
-  await showPicker(page, text);
-  await page.getByRole('button', { name: /^Coffee to link/ }).click();
-  await expect(page.getByRole('listbox')).toBeFocused(); // never the search box (phone keyboard)
-}
-
-// Twins: the meta line stays on one line and "Bag N" is its own line below it,
-// in the closed button and in every Top match option.
-async function expectBagOnOwnLine(page: Page) {
-  const bad = await page.evaluate(() => {
-    const lines = (el: Element) => {
-      const r = document.createRange();
-      r.selectNodeContents(el);
-      return new Set([...r.getClientRects()].filter((x) => x.width > 0).map((x) => Math.round(x.top))).size;
-    };
-    const boxes = [document.querySelector('.lp-btn')!, ...document.querySelectorAll('[role="group"] [role="option"]')]
-      .filter((el) => el.closest('[role="group"]')?.textContent?.startsWith('Top match') ?? true);
-    return boxes.flatMap((box) => {
-      const [meta, twin] = box.querySelectorAll('.lp-m');
-      if (!twin || !/^Added \d{4}-\d\d-\d\d · Bag \d+$/.test(twin.textContent!)) return ['no twin line'];
-      if (lines(meta) !== 1) return [`meta wraps: ${meta.textContent}`];
-      if (twin.getBoundingClientRect().top < meta.getBoundingClientRect().bottom - 1) return ['twin line not below meta'];
-      return [];
-    });
-  });
-  expect(bad).toEqual([]);
 }
 
 // User feedback 2026-10-06: fields that share a row of the coffee form line up.
@@ -4177,16 +4143,20 @@ export const STATES: State[] = [
     }
   },
   {
-    // The triage list sits in the Bean Conqueror panel under the upload; the import result links to it.
-    name: 'account-not-tracked',
-    path: () => u('/account/bean-conqueror?untracked=all'),
+    // The bag review (#44): both groups, a no-roaster row with the gift tick, a split bag; light and dark.
+    name: 'bq-review',
+    path: () => u('/account/bean-conqueror/review'),
     act: async (page) => {
-      const h = page.getByRole('heading', { name: /^Not yet tracked \(\d+\)$/ });
-      await expect(h).toHaveAttribute('id', 'not-tracked');
-      await expect(h.locator('xpath=ancestor::section[1]').getByRole('heading', { level: 2 })).toHaveText('Bean matching');
-      await expect(page.locator('.triage-row').filter({ hasText: 'Mountain Water' })).toContainText('Unknown roaster · No roast date');
-      const row = page.locator('.triage-row').filter({ hasText: 'Kenya Kiambu' }).first();
-      for (const name of ['Create', 'Link', 'Dismiss']) await expect(row.getByRole('button', { name, exact: true })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1, name: 'Review your beans' })).toBeVisible();
+      for (const name of [/^Maybe already on your site \(\d+\)$/, /^New coffees \(\d+\)$/]) await expect(page.getByRole('heading', { level: 2, name })).toBeVisible();
+      await expect(page.locator('.bag')).toHaveCount(6);
+      await expect(page.locator('.found')).toContainText('6 bags found · 4 of 6 selected');
+      const decaf = page.locator('.bag').filter({ hasText: 'Mountain Water' });
+      await expect(decaf.getByRole('combobox', { name: /^Roaster for Mountain Water/ })).toBeVisible();
+      await expect(decaf.getByRole('checkbox', { name: /^Gift \(free\): Mountain Water/ })).not.toBeChecked();
+      await expect(decaf.getByRole('checkbox', { name: /^Mountain Water/ })).not.toBeChecked();
+      await expect(page.locator('.bag').filter({ hasText: 'Burundi Kayanza' })).toContainText('Split into 3 for freezing · 140.1g · $30.00');
+      await expect(page.getByRole('button', { name: 'Create 2 coffees, link 2' })).toBeInViewport();
       for (const theme of ['dark', 'light']) {
         await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
         await checkLayout(page);
@@ -4194,54 +4164,107 @@ export const STATES: State[] = [
     }
   },
   {
-    // Capped at 3 rows; "Show N more" opens the rest (?untracked=all) and "Show fewer" goes back, button in the same place.
-    name: 'account-not-tracked-open', path: () => u('/account/bean-conqueror'),
+    // `q` is in the URL and survives a reload; Select all acts on the found rows only and says what it left.
+    name: 'bq-review-search',
+    path: () => u('/account/bean-conqueror/review'),
     act: async (page) => {
-      const rows = page.locator('.triage-row');
-      await expect(rows).toHaveCount(3);
-      const more = page.getByRole('button', { name: /^Show \d+ more$/ });
-      const before = await more.boundingBox();
-      await more.click();
-      await expect(page).toHaveURL(/[?&]untracked=all/);
-      await expect(rows).toHaveCount(6);
-      const fewer = page.getByRole('button', { name: 'Show fewer' });
-      const after = await fewer.boundingBox();
-      expect(Math.abs(after!.width - before!.width)).toBeLessThan(2);
-      expect(Math.abs(after!.height - before!.height)).toBeLessThan(2);
-      await checkLayout(page);
-      await fewer.click();
-      await expect(rows).toHaveCount(3);
-      await expect(page).not.toHaveURL(/untracked/);
+      await page.getByRole('button', { name: 'Deselect all' }).click();
+      await page.getByRole('searchbox', { name: 'Search bags' }).fill('kenya');
+      await expect(page).toHaveURL(/[?&]q=kenya$/);
+      await expect(page.locator('.bag:visible')).toHaveCount(2);
+      await page.getByRole('button', { name: 'Select all', exact: true }).click();
+      await expect(page.locator('.found')).toContainText('1 of 6 selected · 1 needs a look');
+      await reloadReady(page);
+      await expect(page.getByRole('searchbox', { name: 'Search bags' })).toHaveValue('kenya');
+      await expect(page.locator('.bag:visible')).toHaveCount(2);
     }
   },
   {
-    // Deep link with the list open: every row shows; layout only (no column-ratio check).
-    name: 'account-not-tracked-all', path: () => u('/account/bean-conqueror?untracked=all'),
+    name: 'bq-review-none-selected',
+    path: () => u('/account/bean-conqueror/review'),
     act: async (page) => {
-      await expect(page.locator('.triage-row')).toHaveCount(6);
-      await expect(page.getByRole('button', { name: 'Show fewer' })).toBeVisible();
-      // A bag split for freezing is one row, with the bag's totals.
-      await expect(page.locator('.triage-row').filter({ hasText: 'Burundi Kayanza' })).toContainText('Split into 3 for freezing · 140.1g · $30.00');
-      await checkLayout(page);
+      await page.getByRole('button', { name: 'Deselect all' }).click();
+      await expect(page.locator('.found')).toContainText('0 of 6 selected');
+      await expect(page.getByRole('button', { name: 'Create coffees' })).toBeDisabled();
     }
   },
   {
-    // Create opens the same CoffeeForm modal, prefilled from the bean; Cancel closes it without saving.
-    name: 'account-not-tracked-create', viewports: 'two',
-    path: () => u('/account/bean-conqueror'),
+    // A second row linked by hand to the coffee a ticked row already has: both say so and submit is blocked.
+    name: 'bq-review-conflict',
+    path: () => u('/account/bean-conqueror/review'),
     act: async (page) => {
-      const row = page.locator('.triage-row').filter({ hasText: 'Rwanda Gitega' }).first();
-      await row.getByRole('button', { name: 'Create', exact: true }).click();
+      const row = page.locator('.bag').filter({ hasText: 'Finca El' });
+      await row.getByRole('combobox', { name: /^What to do with/ }).selectOption('pick');
+      await row.getByRole('button', { name: /^Coffee to link/ }).click();
+      await row.getByRole('searchbox', { name: 'Search coffees' }).fill('Rwanda Gitega');
+      await row.getByRole('option').first().click();
+      await row.getByRole('button', { name: 'Link', exact: true }).click();
+      await expect(page.getByText('Another selected bag links to this coffee')).toHaveCount(2);
+      await expect(page.getByText('Two selected bags link to the same coffee.')).toBeVisible();
+      await expect(page.getByRole('button', { name: /^Create .*link/ })).toBeDisabled();
+      await page.getByRole('button', { name: 'Show it' }).click();
+      await expect(page.locator('.bag').filter({ hasText: 'Another selected bag' }).first()).toBeInViewport();
+    }
+  },
+  {
+    name: 'bq-review-link-picker',
+    path: () => u('/account/bean-conqueror/review'),
+    act: async (page) => {
+      const row = page.locator('.bag').filter({ hasText: 'Kenya Kiambu' }).first();
+      const select = row.getByRole('combobox', { name: /^What to do with/ });
+      const open = row.getByRole('button', { name: /^Coffee to link/ });
+      await select.selectOption('pick');
+      await expect(open).toBeFocused();
+      await row.getByRole('button', { name: 'Cancel' }).click();
+      await expect(select).toBeFocused();
+      await select.selectOption('pick');
+      await open.click();
+      await expect(row.getByRole('listbox')).toBeVisible();
+      await expect(row.getByRole('option').first()).toBeVisible();
+    }
+  },
+  {
+    name: 'bq-review-create-form',
+    path: () => u('/account/bean-conqueror/review'),
+    act: async (page) => {
+      // "Edit first" on a second row before the first answers: only the second opens, and nothing swaps under it.
+      let calls = 0;
+      let release = () => {};
+      await page.route('**/review?/bagPrefill', async (route) => {
+        if (!calls++) await new Promise<void>((done) => (release = done));
+        await route.continue();
+      });
+      await page.getByRole('button', { name: /^Edit first: .*Burundi Kayanza/ }).click();
+      const row = page.locator('.bag').filter({ hasText: 'Rwanda Gitega' });
+      await row.getByRole('combobox', { name: /^What to do with/ }).selectOption('open');
+      await row.getByRole('button', { name: /^Edit first: .*Rwanda Gitega/ }).click();
       const dlg = page.locator('.modal');
+      await expect(dlg.getByLabel('Create as')).toHaveValue('open');
       await expect(dlg.getByRole('heading', { name: /Create coffee from/ })).toBeVisible();
       await expect(dlg.getByLabel('Coffee', { exact: true })).toHaveValue(/Rwanda Gitega/);
-      await checkLayout(page);
-      await dlg.getByRole('button', { name: 'Cancel' }).click();
-      await expect(dlg).toHaveCount(0);
+      const late = page.waitForResponse('**/review?/bagPrefill');
+      release();
+      await (await late).finished();
+      await expect(dlg.getByLabel('Coffee', { exact: true })).toHaveValue(/Rwanda Gitega/);
     }
   },
   {
-    // Data warnings: collapsed above the triage list in the Bean Conqueror panel; opening lists the suspect brews (the seed's grinder brews have no setting).
+    // The waiting count is one line in the Bean matching card; Review leads to the list.
+    name: 'account-bean-matching-count',
+    path: () => u('/account/bean-conqueror'),
+    act: async (page) => {
+      const card = page.locator('#bean-matching');
+      const h = card.getByRole('heading', { name: 'Not yet tracked (6)' });
+      await expect(h).toHaveAttribute('id', 'not-tracked');
+      await expect(card.getByRole('link', { name: 'Review', exact: true })).toHaveAttribute('href', u('/account/bean-conqueror/review'));
+      for (const theme of ['dark', 'light']) {
+        await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
+        await checkLayout(page);
+      }
+    }
+  },
+  {
+    // Data warnings: collapsed in the Bean Conqueror panel; opening lists the suspect brews (the seed's grinder brews have no setting).
     name: 'account-data-warnings', viewports: 'two', path: () => u('/account/bean-conqueror'),
     act: async (page) => {
       const summary = page.locator('.warnings > summary');
@@ -4264,68 +4287,6 @@ export const STATES: State[] = [
       await acc.getByRole('button', { name: 'Undo' }).click();
       await expect(summary).toHaveText(`Data warnings (${n})`);
     }
-  },
-  {
-    // A failed Link shows its message in the open picker, not (only) at the top of the panel.
-    name: 'account-not-tracked-link-error', viewports: 'two',
-    path: () => u('/account/bean-conqueror?untracked=all'),
-    act: async (page) => {
-      await page.route('**/account/bean-conqueror?/linkBeanConqueror', (route) =>
-        route.fulfill({ json: { type: 'failure', status: 400, data: '[{"error":1},"Stubbed is already linked"]' } }));
-      await showPicker(page, 'Kenya Kiambu');
-      await page.getByRole('button', { name: /^Coffee to link/ }).click();
-      await page.getByRole('option').first().click();
-      const row = page.locator('.triage-row').filter({ hasText: 'Kenya Kiambu' }).first();
-      await row.getByRole('button', { name: 'Link', exact: true }).click();
-      await expect(row.getByRole('alert')).toHaveText('Stubbed is already linked');
-      await checkLayout(page);
-    }
-  },
-  {
-    // Closed, after a keyboard pick (nothing is submitted): ↓ + Enter takes the
-    // second twin; Esc closes without changing it. Focus returns to the button.
-    name: 'account-not-tracked-link-picker', viewports: 'two',
-    path: () => u('/account/bean-conqueror?untracked=all'),
-    act: async (page) => {
-      await openPicker(page, 'Kenya Kiambu');
-      const button = page.getByRole('button', { name: /^Coffee to link/ });
-      await page.keyboard.press('ArrowDown');
-      await page.keyboard.press('Enter');
-      await expect(button).toBeFocused();
-      await expect(button).toHaveAccessibleName(/Bag 2$/);
-      await button.click();
-      await page.keyboard.press('End');
-      await page.keyboard.press('Escape');
-      await expect(page.getByRole('listbox')).toHaveCount(0);
-      await expect(button).toBeFocused();
-      await expect(button).toHaveAccessibleName(/Bag 2$/);
-    }
-  },
-  {
-    name: 'account-not-tracked-link-picker-open',
-    path: () => u('/account/bean-conqueror?untracked=all'),
-    act: async (page) => {
-      await openPicker(page, 'Kenya Kiambu');
-      const top = page.getByRole('group', { name: 'Top match' }).getByRole('option');
-      await expect(top).toHaveCount(2); // the seeded twins
-      await expect(top.first()).toHaveAttribute('aria-selected', 'true');
-      if (page.viewportSize()!.width === 360) await expectBagOnOwnLine(page);
-    }
-  },
-  {
-    name: 'account-not-tracked-link-picker-search', viewports: 'two',
-    path: () => u('/account/bean-conqueror?untracked=all'),
-    act: async (page) => {
-      await openPicker(page, 'Kenya Kiambu');
-      await page.getByRole('searchbox', { name: 'Search coffees' }).fill('ethiopia');
-      await expect(page.getByRole('group', { name: 'Top match' })).toHaveCount(0);
-      await expect(page.getByRole('option').first()).toBeVisible();
-    }
-  },
-  {
-    name: 'account-not-tracked-link-picker-long',
-    path: () => u('/account/bean-conqueror'),
-    act: (page, s) => openPicker(page, s.names.long.slice(0, 20))
   },
   {
     name: 'coffee-linked', viewports: 'two',
@@ -4441,34 +4402,6 @@ export const STATES: State[] = [
     name: 'account-heading-links', viewports: 'two', path: () => u('/account/bean-conqueror#not-tracked'),
     act: async (page) => {
       await expectHeadingLinks(page, ['not-tracked'], 'not-tracked');
-    }
-  },
-  {
-    // The untracked show-all toggle on a #hash URL keeps the hash and scrolls exactly as it does without one.
-    name: 'account-untracked-hash-kept', viewports: 'two', path: () => u('/account/bean-conqueror#flow-data'),
-    act: async (page) => {
-      const more = page.getByRole('button', { name: /^Show \d+ more$/ });
-      const scrollTo = async (y: number) => {
-        await page.mouse.move(page.viewportSize()!.width / 2, page.viewportSize()!.height / 2);
-        await expect.poll(async () => {
-          const dy = Math.round(y - (await page.evaluate(() => scrollY)));
-          if (dy) await page.mouse.wheel(0, dy);
-          return dy;
-        }, { message: 'scrolled back to the start' }).toBe(0);
-      };
-      await gotoReady(page, u('/account/bean-conqueror'));
-      await more.scrollIntoViewIfNeeded();
-      const start = await page.evaluate(() => scrollY);
-      await more.click();
-      await expect(page).toHaveURL(/untracked=all/);
-      await expect(page.locator('.triage-row')).toHaveCount(6);
-      const plain = await page.evaluate(() => scrollY);
-      await gotoReady(page, u('/account/bean-conqueror#flow-data'));
-      await scrollTo(start);
-      await more.click();
-      await expect(page).toHaveURL(/\?untracked=all#flow-data$/);
-      await expect(page.locator('.triage-row')).toHaveCount(6);
-      expect(Math.abs((await page.evaluate(() => scrollY)) - plain)).toBeLessThanOrEqual(2);
     }
   },
   {
@@ -5650,7 +5583,9 @@ export const STATES: State[] = [
       const choose = page.locator('.bq-choose');
       const go = page.getByRole('button', { name: 'Import', exact: true });
       await expect(go).toBeDisabled();
-      for (const el of [choose, go]) expect((await el.boundingBox())!.height).toBeGreaterThanOrEqual(43.5); // sub-pixel rounding at DPR 3, as checkLayout allows
+      await expect(page.getByRole('checkbox', { name: 'Review before creating coffees' })).toBeChecked();
+      const review = page.locator('.bq-review label');
+      for (const el of [choose, go, review]) expect((await el.boundingBox())!.height).toBeGreaterThanOrEqual(43.5); // sub-pixel rounding at DPR 3, as checkLayout allows
       await expect(page.locator('input[name="file"]')).toBeAttached();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     }
@@ -5694,23 +5629,54 @@ export const STATES: State[] = [
     }
   },
   {
-    // The summary names what changed and links to the stats and the untracked list. Stubbed (layout states never import).
-    name: 'account-upload-summary', viewports: 'two',
+    // "Review before creating coffees" beside Import: ticked at first, a 44px target, can be unticked without moving Import.
+    name: 'bq-import-review-checkbox',
+    path: () => u('/account/bean-conqueror'),
+    act: async (page) => {
+      const box = page.getByRole('checkbox', { name: 'Review before creating coffees' });
+      const go = page.getByRole('button', { name: 'Import', exact: true });
+      await expect(box).toBeChecked();
+      expect((await page.locator('.bq-review label').boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
+      const before = await go.boundingBox();
+      await box.uncheck();
+      expect(await go.boundingBox()).toEqual(before);
+      for (const theme of ['dark', 'light']) {
+        await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
+        await checkLayout(page);
+      }
+    }
+  },
+  {
+    // An automatic import: what was created, what waits (a link), and a toast whose Undo still works from another page.
+    name: 'bq-import-auto-result', viewports: 'two',
     path: () => u('/account/bean-conqueror'),
     act: async (page) => {
       await stubImport(page);
+      let undone = '';
+      await page.route('**/account/bean-conqueror?/undoBatch', (route) => {
+        undone = route.request().url();
+        return route.fulfill({ json: { type: 'success', status: 200, data: stringify({ removed: 284, unlinked: 0, kept: 0 }) } });
+      });
       await page.locator('input[name="file"]').setInputFiles('tests/ui/fixtures/bq-tiny.zip');
       await page.getByRole('button', { name: 'Import', exact: true }).click();
       const res = page.locator('.bq-result');
-      await expect(res).toBeVisible();
-      await expect(res).toContainText('1 new water');
+      await expect(res).toContainText('284 coffees created');
+      await expect(res).not.toContainText('not tracked');
+      await expect(res.getByRole('link', { name: '3 waiting for review' })).toHaveAttribute('href', u('/account/bean-conqueror/review'));
       await expect(res.getByRole('link', { name: 'See your stats' })).toHaveAttribute('href', u('/stats'));
-      await expect(res.getByRole('link', { name: 'Review untracked beans' })).toHaveAttribute('href', '#not-tracked');
       await expect(page.getByRole('button', { name: 'Import', exact: true })).toBeDisabled(); // form reset
-      await page.evaluate(() => (document.documentElement.dataset.theme = 'dark'));
-      await checkLayout(page);
-      await page.evaluate(() => (document.documentElement.dataset.theme = 'light'));
-      await checkLayout(page);
+      const toast = page.locator('.toast', { hasText: '284 coffees created.' });
+      await expect(toast).toBeVisible();
+      await toast.hover(); // pauses it
+      for (const theme of ['dark', 'light']) {
+        await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
+        await checkLayout(page);
+      }
+      await res.getByRole('link', { name: '3 waiting for review' }).click();
+      await expect(page).toHaveURL(/\/account\/bean-conqueror\/review$/);
+      await toast.getByRole('button', { name: 'Undo' }).click();
+      await expect(page.getByRole('status').filter({ hasText: 'Undone.' })).toBeVisible();
+      expect(undone).toContain(u('/account/bean-conqueror?/undoBatch'));
     }
   },
   {
@@ -9598,7 +9564,7 @@ export const STATES: State[] = [
       const subs = await lists.first().locator('small').allTextContents();
       for (const sub of subs) expect(sub).toMatch(/^(.+ · )?\d{4}-\d{2}-\d{2}$/);
       expect(subs.some((sub) => sub.includes(' · '))).toBe(true);
-      // A brew of a BQ bean not linked to a coffee shows the bean and its roaster; the name opens a tip linking the owner to the bean triage list (#265, #269).
+      // A brew of a BQ bean not linked to a coffee shows the bean and its roaster; the name opens a tip linking the owner to the review page (#265, #269).
       const bq = lists.first().locator('.board-row', { hasText: 'Rwanda Gitega Natural Anaerobic' }).first();
       await expect(bq.locator('small')).toContainText(/^Flower Child · \d{4}-\d{2}-\d{2}$/);
       const tip = page.locator('[popover]:popover-open');
@@ -9626,7 +9592,7 @@ export const STATES: State[] = [
       await bq.evaluate((e) => e.scrollIntoView({ block: 'center' }));
       await bq.locator('.unlinked-name').click();
       await expect(tip).toContainText("This BQ bean isn't linked to a coffee on the Coffees page.");
-      await expect(tip.getByRole('link', { name: 'Link the coffee' })).toHaveAttribute('href', '/users/tester/account/bean-conqueror#not-tracked');
+      await expect(tip.getByRole('link', { name: 'Link the coffee' })).toHaveAttribute('href', '/users/tester/account/bean-conqueror/review');
       await inView();
       await page.keyboard.press('Escape');
       // Rating tip: hover on desktop, tap on phones; brew details, then a finished coffee's.
@@ -15823,7 +15789,7 @@ for (const width of [1280, 1440]) {
 
 // A non-UTC browser zone: "browser time" renders UTC on the first visit (server), then Tokyo after mount, and stays Tokyo
 // across a client-side navigation (no UTC flash from a Stamp created later).
-// Records and Milestones count brews of a BQ bean with no coffee: the bean's name opens a tip linking the owner to the triage list (#269).
+// Records and Milestones count brews of a BQ bean with no coffee: the bean's name opens a tip linking the owner to the review page (#269).
 test('insights-unlinked-records-milestones', { tag: ['@stats', '@two'] }, async ({ page }) => {
   test.slow(); // two long pages, each with a full checkLayout
   for (const tab of ['records', 'milestones']) {
@@ -15834,7 +15800,7 @@ test('insights-unlinked-records-milestones', { tag: ['@stats', '@two'] }, async 
     await page.keyboard.press('Enter');
     const tip = page.locator('[popover]:popover-open');
     await expect(tip).toContainText("This BQ bean isn't linked to a coffee on the Coffees page.");
-    await expect(tip.getByRole('link', { name: 'Link the coffee' })).toHaveAttribute('href', '/users/tester/account/bean-conqueror#not-tracked');
+    await expect(tip.getByRole('link', { name: 'Link the coffee' })).toHaveAttribute('href', '/users/tester/account/bean-conqueror/review');
     await page.keyboard.press('Escape');
     // A mouse click pins the tip the hover opened: it stays when the pointer leaves, until a click elsewhere.
     if (await page.evaluate(() => matchMedia('(hover: hover)').matches)) {
