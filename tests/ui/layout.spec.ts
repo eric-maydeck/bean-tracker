@@ -206,12 +206,20 @@ interface State {
   viewports?: 'all' | 'two';
 }
 
-// The gear edit form's grid (wide dialogs): Save/Cancel fill the cell after the last field, Preview/Discard share their row and
-// Image URL sits on the row above. Measured on the dripper's 11 fields (Brew type and Learn from similar gear? lead the brewer's own fields; Size is alone on the last row beside the buttons, Material and Flow share the Image URL row).
+// The gear edit form's grid (wide dialogs): Save/Cancel sit in the right column after the last field, Preview/Discard share
+// their row and Image URL sits on the row above. Measured on the V60: Ownership | Size is row 3, and Material | Flow is the
+// last field row, beside Image URL.
 async function expectEditAligned(page: Page) {
   const dlg = page.locator('dialog.trophy-dialog');
   const bx = async (l: Locator) => (await l.boundingBox())!;
-  const [flow, size, mat] = [await bx(dlg.getByLabel('Flow', { exact: true })), await bx(dlg.getByLabel('Size', { exact: true })), await bx(dlg.getByLabel('Material', { exact: true }))];
+  const at = (name: string) => bx(dlg.getByLabel(name, { exact: true }));
+  const [model, cost, own, size, type] = [await at('Model'), await at('Cost ($)'), await at('Ownership'), await at('Size'), await at('Brew type')];
+  expect(Math.abs(own.y - size.y), 'Ownership and Size share a row').toBeLessThan(2);
+  expect(Math.abs(own.x - model.x), 'Ownership under Model').toBeLessThan(1.5);
+  expect(Math.abs(size.x - cost.x), 'Size under Cost').toBeLessThan(1.5);
+  expect(own.y).toBeGreaterThan(model.y + model.height);
+  expect(type.y).toBeGreaterThan(own.y + own.height);
+  const [shape, mat, flow] = [await at('Shape'), await at('Material'), await at('Flow')];
   const [save, cancel] = [await bx(dlg.getByRole('button', { name: 'Save' })), await bx(dlg.getByRole('button', { name: 'Cancel' }))];
   expect(Math.abs(save.x - flow.x), 'Save left = Flow input left').toBeLessThan(1.5);
   expect(Math.abs(cancel.x + cancel.width - (flow.x + flow.width)), 'Cancel right = Flow input right').toBeLessThan(1.5);
@@ -225,10 +233,10 @@ async function expectEditAligned(page: Page) {
   expect(Math.abs(prev.x - url.x)).toBeLessThan(1.5);
   expect(Math.abs(disc.x + disc.width - (url.x + url.width))).toBeLessThan(1.5);
   // Compact: label to input ~4px, field to field ~10-12px, inputs at the site's normal height.
-  expect(size.height).toBeLessThan(42);
-  expect(size.y - mat.y, 'row pitch (label + input + gap)').toBeLessThan(74);
-  const lbl = await bx(dlg.getByText('Size', { exact: true }).first());
-  expect(size.y - (lbl.y + lbl.height), 'label to input').toBeLessThan(7);
+  expect(mat.height).toBeLessThan(42);
+  expect(mat.y - shape.y, 'row pitch (label + input + gap)').toBeLessThan(74);
+  const lbl = await bx(dlg.getByText('Material', { exact: true }).first());
+  expect(mat.y - (lbl.y + lbl.height), 'label to input').toBeLessThan(7);
 }
 
 // Account → Not yet tracked → Link on the bean row containing `text`.
@@ -12638,7 +12646,9 @@ export const STATES: State[] = [
       await expect(dlg.locator('.trophy-img img')).toHaveCount(0);
       // A few fields: ZP6 shows every field of the edit form (since #84), the two filled ones with values and the rest a dash.
       await page.goto(u('/gear?card=grinder-zp6-special'));
-      await expect(dlg.locator('.specs .stat')).toHaveCount(13);
+      await expect(dlg.locator('.specs .stat')).toHaveCount(14);
+      // The edit form's order: Ownership beside Setting format, after Model and Cost.
+      expect((await dlg.locator('.specs .stat-label').allTextContents()).slice(2, 6)).toEqual(['Model', 'Cost', 'Ownership', 'Setting format']);
       await expect(dlg.locator('.specs .stat', { hasText: 'Burr size' }).locator('.stat-value')).toHaveText('64mm');
       await expect(dlg.locator('.specs .stat', { hasText: 'Brand' }).locator('.stat-value')).toHaveText('Timemore');
       await expect(dlg.locator('.specs .stat', { hasText: 'Burr coating' }).locator('.stat-value')).toHaveText('—');
@@ -12656,7 +12666,7 @@ export const STATES: State[] = [
       await edit.click();
       const form = dlg.locator('form.gear-form');
       for (const f of fieldsFor('dripper')) await expect(form.getByLabel(f.label + (f.unit ? ` (${f.unit})` : f.type === 'money' ? ' ($)' : ''), { exact: true })).toBeVisible();
-      // Ownership leads the fields; the field pairs below keep their rows.
+      // Ownership | Size is a row of its own under Model | Cost (expectEditAligned); the field pairs below keep theirs.
       await expect(form.getByLabel('Ownership', { exact: true }).locator('option')).toHaveText(['Owned', 'No longer owned']);
       await expect(form.getByLabel('Cone angle (°)')).toHaveValue('60');
       await expect(form.getByLabel('Brand')).toHaveValue('Hario');
@@ -12860,12 +12870,12 @@ export const STATES: State[] = [
       await expect(input('Step size (µm)')).toBeEnabled();
       await input('Adjustment').selectOption('');
       await check('Step size (µm)', 'Motor speed (RPM)', true);
-      // Filter: 8 fields, a full last row (Size, Flow): Save is below Flow.
+      // Filter: 9 fields, a full last row (Flow, Learn from similar gear?): Save is below the right one.
       await page.goto(u('/gear?card=filter-cafec-abaca'));
       await dlg.getByRole('button', { name: 'Edit' }).click();
       for (const n of ['Shape', 'Material', 'Size', 'Flow', 'Learn from similar gear?']) await expect(dlg.getByRole('button', { name: `About ${n}`, exact: true })).toBeVisible();
       await expect(dlg.getByRole('button', { name: /^About / })).toHaveCount(5);
-      await check('Size', 'Flow', true); // Save/Cancel right-aligned on a row of their own, level with Preview
+      await check('Flow', 'Learn from similar gear?', true); // Save/Cancel right-aligned on a row of their own, level with Preview
     } },
   { name: 'gear-trophy-fill', path: () => u('/gear?card=dripper-v60'),
     act: async (page) => {
@@ -13133,6 +13143,9 @@ export const STATES: State[] = [
       const [heating, style] = [(await form.getByLabel('Heating', { exact: true }).boundingBox())!, (await form.getByLabel('Style', { exact: true }).boundingBox())!];
       expect(Math.abs(heating.y - style.y), JSON.stringify([heating, style])).toBeLessThan(2);
       expect(heating.x).toBeLessThan(style.x);
+      const [own, group] = [(await form.getByLabel('Ownership', { exact: true }).boundingBox())!, (await form.getByLabel('Group size (mm)').boundingBox())!];
+      expect(Math.abs(own.y - group.y), 'Ownership | Group size').toBeLessThan(2);
+      expect(own.x).toBeLessThan(group.x);
       await expect(form.getByLabel('Group size (mm)')).toBeVisible();
       await expect(form.locator('datalist#gear-opts-groupSize option')).toHaveCount(5);
       await form.getByLabel('Boiler size (mL)').fill('900');

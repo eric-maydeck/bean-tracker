@@ -2,7 +2,7 @@
   import { page } from '$app/state';
   import { refreshTracked } from '#lib/urlState.ts';
   import { showToast } from '#lib/toast.svelte.ts';
-  import { CONVERT_KEYS, KIND_LABEL, fieldsFor, isWebUrl, type GearKind } from '#lib/gear.ts';
+  import { CONVERT_KEYS, KIND_LABEL, cardFields, fieldsFor, isWebUrl, type GearField, type GearKind } from '#lib/gear.ts';
   import { BREWER_LABEL, BREWER_TYPES, brewerKindLabel } from '#lib/insightsUrl.ts';
   import ImageSuggest from '#lib/components/ImageSuggest.svelte';
   import Icon from '#lib/components/Icon.svelte';
@@ -26,9 +26,9 @@
   // svelte-ignore state_referenced_locally
   let values = $state<Record<string, string | number | null>>(Object.fromEntries(Object.entries(trophy.values).map(([k, v]) => [k, shown(k, v)])));
   const formType = $derived(BREWER_TYPES.find((x) => BREWER_LABEL[x] === values.brewType) ?? trophy.brewType ?? undefined);
-  const fields = $derived(fieldsFor(trophy.kind, { adjustableSpeed: trophy.adjustableSpeed, brewType: formType }));
-  // Row 1 is the Ownership select (after a tool card's Kind), so the fields start on row 2 and keep their pairs; it counts as two.
-  const count = $derived(fields.length + 2);
+  const fields = $derived(cardFields(trophy.kind, { tool: trophy.tool, adjustableSpeed: trophy.adjustableSpeed, brewType: formType }));
+  // The Ownership select (after a tool card's Kind) sits after the fourth field and counts in the grid.
+  const extra = $derived(trophy.tool ? 2 : 1), count = $derived(fields.length + extra);
   const last = $derived(Math.ceil(count / 2)); // the last field row
   // The row Preview/Discard and Save/Cancel share (the one after a full last row); Image URL is the row above.
   const act = $derived(count % 2 ? last : last + 1);
@@ -81,6 +81,8 @@
   const off = (key: string) => key === 'stepSize' ? values.adjustment !== 'Stepped'
     : key === 'rpm' ? values.type === 'Hand'
     : CONVERT_KEYS.slice(1).includes(key) ? values.rpmConvert !== 'Yes' : false;
+  // A field's cell: two to a row in the two right columns.
+  const cell = (slot: number) => `--r:${Math.floor(slot / 2) + 1};--c:${2 + (slot % 2)}`;
   // Unsaved changes, named for the leave panel: "Burr size: 64 → 54", "Image URL changed".
   // A field value as comparable text: trimmed, a number as its own digits (so "24" and 24.00 agree), empty for null.
   const norm = (f: { type: string }, v: unknown): string => {
@@ -130,6 +132,41 @@
   }
 </script>
 
+{#snippet field(f: GearField, slot: number)}
+    <div class="form-field" style={cell(slot)}>
+      <div class="label-row">
+        <label for="gear-{f.key}">{f.label}{f.unit ? ` (${f.unit})` : f.type === 'money' ? ' ($)' : ''}</label>
+        {#if f.help}
+          <button type="button" class="mode-tip-button" popovertarget="gear-tip-{f.key}" aria-label="About {f.label}" aria-describedby="gear-tip-{f.key}"><Icon name="question" /></button>
+        {/if}
+      </div>
+      {#if f.help && f.key === 'ownData'}
+        <!-- The one tip with a link and bold Yes:/No: labels (the other tips are plain lines). -->
+        <div class="mode-tip" id="gear-tip-{f.key}" popover onbeforetoggle={placeTip}>
+          <strong class="tip-title">{f.label}</strong>
+          <ul class="tip-lines">
+            <li><a href="{home}/on-deck">Brew now</a> suggests grind settings, a brew temperature, and a recipe using data from your past brews.</li>
+            <li><b>Yes:</b> also uses brews from similar gear (e.g. other ~60° cones) when there isn't much data.</li>
+            <li><b>No:</b> uses only brews made with this exact gear. Choose this for gear that brews differently.</li>
+          </ul>
+        </div>
+      {:else if f.help}<div class="mode-tip" id="gear-tip-{f.key}" popover onbeforetoggle={placeTip}><TipBody tip={{ title: f.label, lines: f.help.split(/(?<=\.)(?<!e\.g\.) /) }} /></div>{/if}
+      {#if f.type === 'select'}
+        <select id="gear-{f.key}" bind:value={values[f.key]}>
+          <option value="">Select one</option>
+          {#each f.options ?? [] as o (o)}<option value={o}>{o}</option>{/each}
+        </select>
+      {:else}
+        <input id="gear-{f.key}" bind:value={values[f.key]} list={f.options ? `gear-opts-${f.key}` : undefined} autocomplete="off"
+          type={f.type === 'number' || f.type === 'money' ? 'number' : f.type === 'url' ? 'url' : 'text'}
+          step={f.type === 'money' ? '0.01' : f.type === 'number' ? 'any' : undefined}
+          inputmode={f.type === 'number' || f.type === 'money' ? 'decimal' : undefined} min={f.min} max={f.max}
+          disabled={off(f.key)} />
+      {/if}
+      {#if f.options && f.type !== 'select'}<datalist id="gear-opts-{f.key}">{#each f.options as o (o)}<option value={o}></option>{/each}</datalist>{/if}
+    </div>
+{/snippet}
+
 <!-- One grid for photo and fields (wide dialogs): the fields run two to a row in the two right columns; the photo takes the
      left column over the rows above Image URL; Preview/Discard sit on the row before the last field row and the Image URL
      on the last, so their labels and inputs line up with those rows' fields; Save/Cancel fill the cell after the last field
@@ -146,54 +183,22 @@
   {@render head()}
   <div class="grid">
     <div class="photo">{@render photo()}</div>
+    {#each fields.slice(0, 4) as f, i (f.key)}{@render field(f, i)}{/each}
     {#if trophy.tool}
-      <div class="form-field" style="--r:1;--c:2">
+      <div class="form-field" style={cell(4)}>
         <div class="label-row"><label for="gear-toolKind">Kind</label></div>
         <select id="gear-toolKind" bind:value={toolKind}>
           {#each trophy.kindOptions as k (k)}<option value={k}>{KIND_LABEL[k]}</option>{/each}
         </select>
       </div>
     {/if}
-    <div class="form-field" class:alone={!trophy.tool} style="--r:1;--c:{trophy.tool ? 3 : 2}">
+    <div class="form-field" style={cell(3 + extra)}>
       <div class="label-row"><label for="gear-owned">Ownership</label></div>
       <select id="gear-owned" bind:value={owned}>
         {#each [true, false] as o (o)}<option value={o}>{ownedLabel(o)}</option>{/each}
       </select>
     </div>
-    {#each fields as f, i (f.key)}
-      <div class="form-field" style="--r:{Math.floor(i / 2) + 2};--c:{2 + (i % 2)}">
-        <div class="label-row">
-          <label for="gear-{f.key}">{f.label}{f.unit ? ` (${f.unit})` : f.type === 'money' ? ' ($)' : ''}</label>
-          {#if f.help}
-            <button type="button" class="mode-tip-button" popovertarget="gear-tip-{f.key}" aria-label="About {f.label}" aria-describedby="gear-tip-{f.key}"><Icon name="question" /></button>
-          {/if}
-        </div>
-        {#if f.help && f.key === 'ownData'}
-          <!-- The one tip with a link and bold Yes:/No: labels (the other tips are plain lines). -->
-          <div class="mode-tip" id="gear-tip-{f.key}" popover onbeforetoggle={placeTip}>
-            <strong class="tip-title">{f.label}</strong>
-            <ul class="tip-lines">
-              <li><a href="{home}/on-deck">Brew now</a> suggests grind settings, a brew temperature, and a recipe using data from your past brews.</li>
-              <li><b>Yes:</b> also uses brews from similar gear (e.g. other ~60° cones) when there isn't much data.</li>
-              <li><b>No:</b> uses only brews made with this exact gear. Choose this for gear that brews differently.</li>
-            </ul>
-          </div>
-        {:else if f.help}<div class="mode-tip" id="gear-tip-{f.key}" popover onbeforetoggle={placeTip}><TipBody tip={{ title: f.label, lines: f.help.split(/(?<=\.)(?<!e\.g\.) /) }} /></div>{/if}
-        {#if f.type === 'select'}
-          <select id="gear-{f.key}" bind:value={values[f.key]}>
-            <option value="">Select one</option>
-            {#each f.options ?? [] as o (o)}<option value={o}>{o}</option>{/each}
-          </select>
-        {:else}
-          <input id="gear-{f.key}" bind:value={values[f.key]} list={f.options ? `gear-opts-${f.key}` : undefined} autocomplete="off"
-            type={f.type === 'number' || f.type === 'money' ? 'number' : f.type === 'url' ? 'url' : 'text'}
-            step={f.type === 'money' ? '0.01' : f.type === 'number' ? 'any' : undefined}
-            inputmode={f.type === 'number' || f.type === 'money' ? 'decimal' : undefined} min={f.min} max={f.max}
-            disabled={off(f.key)} />
-        {/if}
-        {#if f.options && f.type !== 'select'}<datalist id="gear-opts-{f.key}">{#each f.options as o (o)}<option value={o}></option>{/each}</datalist>{/if}
-      </div>
-    {/each}
+    {#each fields.slice(4) as f, i (f.key)}{@render field(f, 4 + extra + i)}{/each}
     <div class="form-field image-url" style="--r:{act - 1};--c:1">
       <label for="gear-image">Image URL</label>
       <input id="gear-image" type="url" bind:value={imageUrl} placeholder="Photo of the gear" autocomplete="off" />
@@ -313,10 +318,6 @@
     .photo {
       grid-column: 1 / -1;
       grid-row: auto;
-    }
-    /* Ownership without a Kind beside it takes its own row, so the field pairs under it stay together. */
-    .grid > .alone {
-      grid-column: 1 / -1;
     }
     .photo :global(.trophy-img) {
       height: auto;

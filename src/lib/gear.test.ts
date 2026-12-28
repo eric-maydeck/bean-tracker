@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { GEAR_KINDS, GEAR_SECTIONS, SECTION_LABEL, sectionOf, TOOL_KINDS, ESPRESSO_TOOL_KINDS, fieldsFor, kindLine, kindParts, parseGearValues, OWN_DATA_ONLY, shownTrophies, topSpecs, type GearKind } from './gear';
+import { GEAR_KINDS, GEAR_SECTIONS, SECTION_LABEL, sectionOf, TOOL_KINDS, ESPRESSO_TOOL_KINDS, fieldsFor, kindLine, kindParts, parseGearValues, OWN_DATA_ONLY, shownTrophies, topSpecs, cardFields, type GearKind } from './gear';
 
 describe('kindParts', () => {
   it('splits a brewer into its word and its brew type, one badge each', () => {
@@ -162,5 +162,38 @@ describe('topSpecs', () => {
     const rows = topSpecs({ kind: 'dripper', adjustableSpeed: false, values: { model: 'V60 Ceramic', brand: 'Hario' } }, 3);
     expect(rows[0][0]).toBe('Brand');
     expect(rows.map(([l]) => l)).not.toContain('Model');
+  });
+});
+
+describe('cardFields: the gear card order, Ownership (or Kind | Ownership) after the fourth', () => {
+  // The pairs from row 3 on, as the edit form and the read-only card lay them out.
+  const rows = (kind: GearKind, opts: Parameters<typeof cardFields>[1] = {}) => {
+    const keys = cardFields(kind, opts).map((f) => f.key);
+    expect(keys.slice(0, 4)).toEqual(['brand', 'website', 'model', 'cost']);
+    expect([...keys].sort()).toEqual(fieldsFor(kind, opts).map((f) => f.key).sort());
+    const cells = [...(opts.tool ? ['(kind)', '(owned)'] : ['(owned)']), ...keys.slice(4)];
+    return Array.from({ length: Math.ceil(cells.length / 2) }, (_, i) => cells.slice(2 * i, 2 * i + 2).join(' | '));
+  };
+  it('brewers, by brew type', () => {
+    expect(rows('dripper', { brewType: 'pourover' })).toEqual(['(owned) | size', 'brewType | ownData', 'shape | coneAngle', 'material | flow']);
+    for (const brewType of ['espresso', 'batch'] as const)
+      expect(rows('dripper', { brewType }).slice(0, 3)).toEqual(['(owned) | groupSize', 'brewType | ownData', 'heating | machineStyle']);
+    expect(rows('dripper', { brewType: 'soup' })).toEqual(['(owned) | basketDiameter', 'brewType | ownData', 'material']);
+    for (const brewType of ['immersion', 'other'] as const) expect(rows('dripper', { brewType })).toEqual(['(owned) | material', 'brewType | ownData']);
+  });
+  it('a grinder keeps each dial value beside its RPM', () => {
+    expect(rows('grinder')).toEqual(['(owned) | settingFormat', 'type | burrType', 'burrName | burrSize', 'burrCoating | adjustment', 'stepSize | rpm']);
+    expect(rows('grinder', { adjustableSpeed: true }).slice(-3)).toEqual(['stepSize | rpmConvert', 'dialMin | rpmMin', 'dialMax | rpmMax']);
+  });
+  it('other kinds off a tool card: Size, else Material, else the next field', () => {
+    expect(rows('filter')[0]).toBe('(owned) | fits');
+    expect(rows('portafilter')[0]).toBe('(owned) | material');
+    for (const [kind, next] of [['basket', 'dose'], ['tamper', 'diameter'], ['puckscreen', 'diameter'], ['accessory', 'type']] as const) expect(rows(kind)[0]).toBe(`(owned) | ${next}`);
+  });
+  it('a tool card: Kind | Ownership, the fields in their own order', () => {
+    for (const kind of TOOL_KINDS) {
+      expect(cardFields(kind, { tool: true })).toEqual(fieldsFor(kind));
+      expect(rows(kind, { tool: true })[0]).toBe('(kind) | (owned)');
+    }
   });
 });
