@@ -18,3 +18,18 @@ export function importSummary(c: ImportChanges): { headline: string | null; line
   // A re-upload still reports the standing untracked count, after "Nothing changed."
   return { headline: changed ? null : 'Nothing changed.', lines };
 }
+
+// What an import added, in the labels above (rows it only updated are left out); empty when it added nothing.
+export const importAdded = ({ beans, brews, waters }: ImportChanges): string[] => importSummary({
+  beans: { new: beans.new, updated: 0 }, brews: { new: brews.new, updated: 0 }, waters: { new: waters.new, updated: 0 },
+  autoLinked: 0, untracked: { total: 0, added: 0 }
+}).lines;
+
+// What undoing imports removed and kept (importBatches.ts undoImport, totalled).
+export function undoLines(u: { beans: number; brews: number; coffees: number; keptBags: number; keptGear: number }): string[] {
+  const gone = [u.beans && plural(u.beans, 'bean'), u.brews && plural(u.brews, 'brew'), u.coffees && plural(u.coffees, 'coffee')].filter(Boolean) as string[];
+  const lines = [gone.length ? `Removed ${new Intl.ListFormat('en-GB').format(gone)}.` : 'Nothing was removed.'];
+  if (u.keptBags) lines.push(`Kept ${plural(u.keptBags, 'coffee or bag', 'coffees or bags')} changed since.`);
+  if (u.keptGear) lines.push(`Kept ${plural(u.keptGear, 'grinder, method or water', 'grinders, methods or waters')} still in use.`);
+  return lines;
+}

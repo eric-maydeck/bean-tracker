@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { importSummary } from './importSummary';
+import { importSummary, undoLines } from './importSummary';
 import type { ImportChanges } from './server/beanconqueror';
 
 const zero: ImportChanges = {
@@ -32,5 +32,13 @@ describe('importSummary', () => {
 it('a re-upload with standing untracked beans is still "nothing changed"', () => {
   expect(importSummary({ ...zero, untracked: { total: 3, added: 0 } })).toEqual({
     headline: 'Nothing changed.', lines: ['3 beans not tracked yet']
+  });
+});
+
+describe('undoLines', () => {
+  it('names gear kept only when there is some', () => {
+    expect(undoLines({ beans: 1, brews: 2, coffees: 1, keptBags: 3, keptGear: 1 })).toEqual([
+      'Removed 1 bean, 2 brews and 1 coffee.', 'Kept 3 coffees or bags changed since.', 'Kept 1 grinder, method or water still in use.'
+    ]);
   });
 });

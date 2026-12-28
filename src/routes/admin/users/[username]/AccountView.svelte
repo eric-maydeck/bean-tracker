@@ -1,11 +1,12 @@
 <script lang="ts">
   import { enhance } from '$app/forms';
+  import { invalidateAll } from '$app/navigation';
   import { page } from '$app/state';
   import SettingCard from '#lib/components/SettingCard.svelte';
   import SettingRow from '#lib/components/SettingRow.svelte';
   import VisibilityControls, { VIS_SECTIONS } from '#lib/components/VisibilityControls.svelte';
   import { AUDIT_ACTION, auditDetailText } from '#lib/adminLabels.ts';
-  import { importSummary } from '#lib/importSummary.ts';
+  import { importAdded, importSummary } from '#lib/importSummary.ts';
   import { formatInstant } from '#lib/localDate.ts';
   import { showToast } from '#lib/toast.svelte.ts';
   import { copyText } from '#lib/copyLink.ts';
@@ -25,6 +26,7 @@
   const err = $derived(form && 'error' in form ? (form.error as string) : null);
   const resetUrl = $derived(form && 'resetUrl' in form ? (form.resetUrl as string) : null);
   const summary = $derived(form && 'changes' in form && form.changes ? importSummary(form.changes) : null);
+  const undone = $derived(form && 'undone' in form ? (form.undone as string[]) : null);
 
   // Staged edits: nothing is written until "Save changes".
   let role = $state(data.role === 'admin' ? 'admin' : 'user');
@@ -40,6 +42,10 @@
   let picked = $state<string | null>(null);
   let tooBig = $state(false);
   let fileEl = $state<HTMLInputElement>();
+  let importMode = $state('own'); // for the staged file only
+  let undos = $state<number[]>([]); // imports to undo
+  const stagedUndos = $derived(undos.filter((id) => data.imports.some((i: { id: number }) => i.id === id)));
+  const toggleUndo = (id: number) => { undos = undos.includes(id) ? undos.filter((x) => x !== id) : [...undos, id]; };
   const toggle = (a: typeof act) => { act = act === a ? '' : a; };
   const pick = (e: Event & { currentTarget: HTMLInputElement }) => {
     const f = e.currentTarget.files?.[0] ?? null;
@@ -53,7 +59,7 @@
     view ? 0 : [
       editable && data.canMakeRole && role !== data.role, editable && (visibility !== data.visibility || !sameSections),
       editable && sizeLimitMb !== data.sizeLimitMb, editable && searchCap !== data.searchCap, act !== '', mfa, unlink, picked !== null
-    ].filter(Boolean).length
+    ].filter(Boolean).length + stagedUndos.length
   );
   const limitsOk = $derived(Number.isInteger(sizeLimitMb) && sizeLimitMb >= 50 && sizeLimitMb <= 100000 && Number.isInteger(searchCap) && searchCap >= 0 && searchCap <= 10000);
   const valid = $derived(limitsOk && (visibility === 'private' || sections.length > 0));
@@ -63,7 +69,7 @@
     sections = [...data.publicSections];
     sizeLimitMb = data.sizeLimitMb;
     searchCap = data.searchCap;
-    act = ''; mfa = false; unlink = false; picked = null; tooBig = false; confirmName = '';
+    act = ''; mfa = false; unlink = false; picked = null; tooBig = false; confirmName = ''; importMode = 'own'; undos = [];
     if (fileEl) fileEl.value = '';
   }
   const visText = $derived(
@@ -80,10 +86,10 @@
     if (result.type === 'redirect') revert();
     await update({ reset: false });
     if (result.type === 'success') {
-      act = ''; mfa = false; unlink = false; picked = null; confirmName = '';
+      act = ''; mfa = false; unlink = false; picked = null; confirmName = ''; importMode = 'own'; undos = [];
       if (fileEl) fileEl.value = '';
       if (result.data && 'done' in result.data) showToast(String(result.data.done));
-    }
+    } else if (result.type === 'failure' && undos.length) await invalidateAll(); // an undo may have run before the refusal
   };
   const who = (id: number | null, name: string | null) => name ?? (id === null ? 'The system' : `Deleted account #${id}`);
   const copy = async (text: string) => { if ((await copyText(text)) === 'copied') showToast('Link copied.'); };
@@ -124,6 +130,7 @@
       {#if act === 'purge'}<input type="hidden" name="confirm" value={confirmName} />{/if}
       {#if mfa}<input type="hidden" name="mfaOff" value="1" />{/if}
       {#if unlink}<input type="hidden" name="discordUnlink" value="1" />{/if}
+      {#each stagedUndos as id (id)}<input type="hidden" name="undoImport" value={id} />{/each}
     </form>
   {/if}
 
@@ -191,6 +198,11 @@
       <SettingRow label="Download" help="A zip with the database and images. Sign-in details are not included.">
         <a class="button button-secondary" href="/admin/users/{data.username}/export" data-sveltekit-reload download>Download</a>
       </SettingRow>
+      {#if undone}
+        <div class="body">
+          <div class="bq-result" role="status"><ul>{#each undone as line (line)}<li>{line}</li>{/each}</ul></div>
+        </div>
+      {/if}
     </SettingCard>
     {#if !deleted}
       <!-- The same picker and wording as the person's own Bean Conqueror page. -->
@@ -213,7 +225,27 @@
           {/if}
           <p class="text-muted">In Bean Conqueror: Settings → Export, then pick Beanconqueror.zip here. The size limit applies.</p>
         </div>
+        <SettingRow label="Coffees" for="import-mode" disabled={picked === null}>
+          <select id="import-mode" class="ctl-select" name="importMode" form="save-form" bind:value={importMode} disabled={picked === null}>
+            <option value="own">Their setting ({data.reviewFirst ? 'review' : 'automatic'})</option>
+            <option value="review">Leave for review</option>
+            <option value="auto">Create automatically</option>
+          </select>
+        </SettingRow>
       </SettingCard>
+      {#if data.imports.length}
+        <SettingCard title="Imports" id="imports">
+          {#each data.imports as i (i.id)}
+            {@const staged = undos.includes(i.id)}
+            {@const added = importAdded(i.changes).join(', ')}
+            <SettingRow label={when(i.at)} help={!staged ? `${i.actor ?? 'Unknown'} · ${added || 'Nothing new'}`
+              : `Will be undone when you save. ${added ? `Removes ${added} and the coffees made from them; coffees changed since are kept.` : 'It added no beans, brews or waters.'}`}>
+              <button class="button imp-toggle {staged ? 'button-secondary' : 'button-danger'}" type="button" aria-label="{staged ? 'Keep' : 'Undo'} the import of {when(i.at)}"
+                onclick={() => toggleUndo(i.id)}>{staged ? 'Keep' : 'Undo'}</button>
+            </SettingRow>
+          {/each}
+        </SettingCard>
+      {/if}
     {/if}
   {/if}
 
@@ -274,5 +306,6 @@
   .url { overflow-wrap: anywhere; }
   .notice { max-width: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin: var(--space-3) 0; }
   input[type='number'] { width: 8rem; }
+  .imp-toggle { width: 5rem; } /* Undo and Keep: the same size */
   .export { margin: 0; min-height: 2.75rem; display: inline-flex; align-items: center; }
 </style>

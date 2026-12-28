@@ -1,13 +1,21 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { isActionFailure } from '@sveltejs/kit';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createAccount, getAccount, updateAccount, type Account } from '#lib/server/accounts.ts';
 import { getSharedDb, resetSharedDbForTests } from '#lib/server/sharedDb.ts';
 import { listAudit } from '#lib/server/audit.ts';
-import { accountDir } from '#lib/server/db.ts';
+import { accountDir, getDb, withAccount } from '#lib/server/db.ts';
+import { getReviewFirst, setReviewFirst } from '#lib/server/bqUpload.ts';
+import { listImports, undoImport, UndoError } from '#lib/server/importBatches.ts';
+import { bagZip } from '#lib/server/fixtures/beanconqueror/zipBags.ts';
 import { forgetSize } from '#lib/server/accountSize.ts';
 import { actions, load } from './+page.server';
+
+vi.mock('#lib/server/importBatches.ts', async (original) => {
+  const actual = await original<typeof import('#lib/server/importBatches.ts')>();
+  return { ...actual, undoImport: vi.fn(actual.undoImport) };
+});
 
 type Act = (e: never) => Promise<unknown>;
 type Fields = Record<string, string | string[] | File>;
@@ -255,6 +263,139 @@ describe('import', () => {
     forgetSize(user.id);
     expect(status(await call('save', admin, 'ursula', { lifecycle: 'disable', file: new File(['x'], 'Beanconqueror.zip') }))).toBe(400);
     expect(get(user.id).status).toBe('active');
+  });
+});
+
+describe('import mode and undo', () => {
+  const inUser = <T>(fn: (db: ReturnType<typeof getDb>) => T, id = user.id) => withAccount(id, () => fn(getDb()));
+  const coffees = (id = user.id) => inUser((db) => db.prepare(`SELECT coffee_name FROM coffees ORDER BY coffee_name`).all().map((r) => r.coffee_name), id);
+  const beans = () => inUser((db) => db.prepare(`SELECT id FROM beanconqueror_beans ORDER BY id`).all().map((r) => r.id));
+  const imports = (id = user.id) => inUser((db) => listImports(db).map((i) => i.id), id);
+  const info = (actor: Account, username: string) => (load as (e: unknown) => unknown)(ev(actor, username)) as { imports: { id: number }[]; reviewFirst: boolean };
+  const put = async (actor: Account, username: string, fields: Fields) => {
+    const r = await call('save', actor, username, fields);
+    expect(status(r), JSON.stringify(r)).toBeNull();
+    return r as { undone?: string[] };
+  };
+  // Account databases outlive resetSharedDbForTests (the ids repeat), so each test starts them empty.
+  beforeEach(() => {
+    for (const id of [owner.id, user.id])
+      inUser((db) => db.exec(`DELETE FROM bq_batches; DELETE FROM beanconqueror_beans; DELETE FROM coffees; DELETE FROM app_meta WHERE key = 'bq_review_first'`), id);
+  });
+
+  it('override wins and the saved choice stays', async () => {
+    await put(admin, 'ursula', { file: await bagZip([{ id: 'a' }]), importMode: 'auto' });
+    expect(coffees()).toEqual(['a']);
+    expect(inUser(getReviewFirst)).toBe(true);
+    inUser((db) => setReviewFirst(db, false));
+    await put(admin, 'ursula', { file: await bagZip([{ id: 'b' }]), importMode: 'review' });
+    expect(coffees()).toEqual(['a']);
+    expect(inUser(getReviewFirst)).toBe(false);
+    await put(admin, 'ursula', { file: await bagZip([{ id: 'c' }]) }); // absent = their setting
+    expect(coffees()).toEqual(['a', 'c']);
+    expect(rows().map((r) => [r.action, r.detail])).toEqual([['import', { mode: 'automatic' }], ['import', { mode: 'review' }], ['import', { mode: 'automatic' }]]);
+  });
+
+  it('an unknown mode changes nothing', async () => {
+    expect(status(await call('save', admin, 'ursula', { file: await bagZip([{ id: 'a' }]), importMode: 'x', lifecycle: 'disable' }))).toBe(400);
+    expect(beans()).toEqual([]);
+    expect(get(user.id).status).toBe('active');
+    expect(rows()).toHaveLength(0);
+  });
+
+  it('load lists the imports and the saved choice, only where they can be changed', async () => {
+    await put(admin, 'ursula', { file: await bagZip([{ id: 'a' }]) });
+    expect(info(admin, 'ursula')).toMatchObject({ reviewFirst: true, imports: [{ actor: 'adam', changes: { beans: { new: 1 } } }] });
+    expect(info(admin, 'otto').imports).toEqual([]);
+    await put(admin, 'ursula', { lifecycle: 'delete' });
+    expect(info(admin, 'ursula').imports).toEqual([]);
+  });
+
+  it('undo runs, logs and counts', async () => {
+    await put(admin, 'ursula', { file: await bagZip([{ id: 'a' }, { id: 'b' }]), importMode: 'auto' });
+    const r = await put(admin, 'ursula', { undoImport: String(imports()[0]) });
+    expect(r.undone).toEqual(['Removed 2 beans and 2 coffees.']);
+    expect([beans(), coffees(), imports()]).toEqual([[], [], []]);
+    expect(rows()[0]).toMatchObject({
+      action: 'import_undo', actorId: admin.id, accountId: user.id,
+      detail: { beans: 2, brews: 0, coffees: 2, kept_coffees_or_bags: 0, kept_gear_or_waters: 0 }
+    });
+  });
+
+  it('several run newest first, whatever order they were sent in', async () => {
+    await put(admin, 'ursula', { file: await bagZip([{ id: 'p1', group: 'g' }]) });
+    await put(admin, 'ursula', { file: await bagZip([{ id: 'p1', group: 'g' }, { id: 'p2', group: 'g' }]) });
+    const ids = imports().reverse().map(String);
+    const r = await put(admin, 'ursula', { undoImport: ids });
+    expect(r.undone).toEqual(['Removed 2 beans.']); // oldest first would keep the first part as a bag that grew
+    expect(beans()).toEqual([]);
+  });
+
+  it('a changed coffee is kept and said so', async () => {
+    await put(admin, 'ursula', { file: await bagZip([{ id: 'a' }]), importMode: 'auto' });
+    inUser((db) => db.exec(`UPDATE coffees SET updated_at = '2999-01-01'`));
+    const r = await put(admin, 'ursula', { undoImport: String(imports()[0]) });
+    expect(r.undone).toEqual(['Nothing was removed.', 'Kept 1 coffee or bag changed since.']);
+    expect(coffees()).toEqual(['a']);
+  });
+
+  it('undo runs before a staged upload', async () => {
+    const zip = await bagZip([{ id: 'a' }]);
+    await put(admin, 'ursula', { file: zip, importMode: 'auto' });
+    const first = imports()[0];
+    await put(admin, 'ursula', { undoImport: String(first), file: zip, importMode: 'auto' });
+    expect(coffees()).toEqual(['a']);
+    expect(imports()).not.toContain(first);
+    expect(imports()).toHaveLength(1);
+  });
+
+  it('an upload refused after an undo says the undo stays', async () => {
+    await put(admin, 'ursula', { file: await bagZip([{ id: 'a' }]) });
+    const r = await call('save', admin, 'ursula', { undoImport: String(imports()[0]), file: new File(['x'], 'b.zip'), lifecycle: 'disable' });
+    expect(status(r)).toBe(400);
+    expect((r as { data: { error: string } }).data.error).toBe('Could not read that file as a .zip. The undo was done; nothing else was saved.');
+    expect(beans()).toEqual([]);
+    expect(get(user.id).status).toBe('active');
+  });
+
+  it('a refused undo reaches the admin and stops the rest of the save', async () => {
+    await put(admin, 'ursula', { file: await bagZip([{ id: 'a' }]) });
+    vi.mocked(undoImport).mockImplementationOnce(() => { throw new UndoError('That was already undone.'); });
+    const r = await call('save', admin, 'ursula', { undoImport: String(imports()[0]), file: await bagZip([{ id: 'b' }]), lifecycle: 'disable' });
+    expect(status(r)).toBe(400);
+    expect((r as { data: { error: string } }).data.error).toBe('That was already undone.');
+    expect(beans()).toEqual(['a']);
+    expect(get(user.id).status).toBe('active');
+    expect(rows().map((x) => x.action)).toEqual(['import']);
+  });
+
+  it('an unknown id changes nothing', async () => {
+    await put(admin, 'ursula', { file: await bagZip([{ id: 'a' }]) });
+    const id = imports()[0];
+    for (const bad of ['999', 'x', '', `${id}.0`]) {
+      const r = await call('save', admin, 'ursula', { undoImport: [String(id), bad], file: await bagZip([{ id: 'b' }]), lifecycle: 'disable' });
+      expect(status(r), bad).toBe(400);
+    }
+    expect(beans()).toEqual(['a']);
+    expect(imports()).toEqual([id]);
+    expect(get(user.id).status).toBe('active');
+    expect(rows().map((x) => x.action)).toEqual(['import']);
+  });
+
+  it('a lower role and a deleted account are refused', async () => {
+    for (const who of ['otto', 'olive']) expect(await call('save', admin, who, { undoImport: '1' })).toMatchObject({ status: 404 });
+    await put(admin, 'ursula', { file: await bagZip([{ id: 'a' }]) });
+    await put(admin, 'ursula', { lifecycle: 'delete' });
+    const r = await call('save', admin, 'ursula', { undoImport: String(imports()[0]) });
+    expect((r as { data: { error: string } }).data.error).toBe('Restore the account first');
+    expect(beans()).toEqual(['a']);
+  });
+
+  it('own page allowed', async () => {
+    await put(owner, 'olive', { file: await bagZip([{ id: 'a' }]), importMode: 'auto' });
+    await put(owner, 'olive', { undoImport: String(imports(owner.id)[0]) });
+    expect(coffees(owner.id)).toEqual([]);
+    expect(rows()[0]).toMatchObject({ action: 'import_undo', actorId: owner.id, accountId: owner.id });
   });
 });
 
