@@ -299,6 +299,18 @@ describe('burr sets (#189)', () => {
     otherCardNow('Switcher');
   });
 
+  it('a switch onto a kind with its own card puts the typed values on that card and keeps its photo', async () => {
+    const typed = 'https://x.test/typed.png';
+    twoCards('Retyped');
+    await call({ kind: 'burrs', name: 'Retyped', values: { brand: 'New', burrSize: 80 }, image_url: typed, toolKind: 'accessory' });
+    expect(card('accessory', 'Retyped')).toMatchObject({ values: { brand: 'New', type: 'Scale', burrSize: 80 }, imageUrl: image });
+    burrCardNow('Retyped');
+    expect(card('burrs', 'Retyped')?.values).toEqual({ burrSize: 98 });
+    saveGearDetails(getDb(), { kind: 'burrs', name: 'No photo', values: { burrSize: 98 }, imageUrl: null });
+    await call({ kind: 'accessory', name: 'No photo', values: { brand: 'New' }, image_url: typed, toolKind: 'burrs' });
+    expect(card('burrs', 'No photo')).toMatchObject({ values: { burrSize: 98, brand: 'New' }, imageUrl: typed });
+  });
+
   // Account 1 is a non-owner here; 99 is the owner.
   const sharedCards = (name: string) => getSharedDb().prepare(`SELECT kind, fields, image_url AS image FROM gear_details WHERE name = ?`).all(name).map((r) => ({ ...r }));
   const ownCards = (name: string) => getDb().prepare(`SELECT kind FROM main.gear_details WHERE name = ?`).all(name);
@@ -313,6 +325,17 @@ describe('burr sets (#189)', () => {
     expect((await del({ kind: 'burrs', name: 'Shared set' })).status).toBe(200);
     expect(loadToolKinds(getDb()).get('Shared set')).toBeUndefined();
     expect(sharedCards('Shared set')).toEqual(shared);
+  });
+
+  it('a non-owner switching a shared set away and back sees their newest values', async () => {
+    saveGearDetails(getSharedDb(), { kind: 'burrs', name: 'Round trip', values: { burrSize: 98 }, imageUrl: image });
+    const shared = sharedCards('Round trip');
+    const mine = 'https://x.test/mine.png';
+    await call({ kind: 'burrs', name: 'Round trip', values: { burrSize: 98, brand: 'Mine' }, image_url: mine });
+    await call({ kind: 'burrs', name: 'Round trip', values: { brand: 'Mine' }, image_url: mine, toolKind: 'accessory' });
+    await call({ kind: 'accessory', name: 'Round trip', values: { brand: 'Newest' }, image_url: mine, toolKind: 'burrs' });
+    expect(card('burrs', 'Round trip')).toMatchObject({ values: { brand: 'Newest' }, imageUrl: mine });
+    expect(sharedCards('Round trip')).toEqual(shared);
   });
 
   it('the owner\'s set goes to the shared card; its kind, sets and default stay in their own db', async () => {

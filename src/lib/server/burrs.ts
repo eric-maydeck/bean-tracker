@@ -1,7 +1,7 @@
 // A grinder's burr sets and dated default, keyed by its raw BQ name. `db` is always the account db, never shared.db.
 import type { DatabaseSync } from 'node:sqlite';
 import { defaultOn, tidy, withoutSet, type BurrDefault, type GrinderBurrs } from '#lib/burrHistory.ts';
-import { KIND_LABEL, parseGearValues, type GearKind, type GearValues } from '#lib/gear.ts';
+import { KIND_LABEL, parseGearValues, TOOL_KINDS, type GearKind, type GearValues } from '#lib/gear.ts';
 import { bqToolNames, loadToolKinds, splitTools, type ToolKind } from './brewGear.ts';
 import { burrCard, getGearDetails, saveGearDetails, setOwned, setToolKind, storeToolKind } from './gearDetails.ts';
 
@@ -180,10 +180,30 @@ function inTransaction<T>(db: DatabaseSync, fn: () => T): T {
 const hasCard = (db: DatabaseSync, kind: ToolKind, name: string) =>
   db.prepare(`SELECT 1 FROM gear_details WHERE kind = ? AND name = ?`).get(kind, name) !== undefined;
 
-// setToolKind for a switch to or from a burr set: it never moves a card over one already under `kind`, then only the kind is stored.
+// setToolKind to Burr set without moving a card over one already there (the account's or the shared one): then only the kind.
 export function setKindKeepingCards(db: DatabaseSync, cur: DatabaseSync, name: string, kind: ToolKind, now = new Date()): void {
   if (hasCard(db, kind, name)) storeToolKind(db, name, kind, now);
   else setToolKind(db, name, kind, now, cur);
+}
+
+// Writes a gear card and any Kind switch. A switch to or from Burr set onto a kind with its own card puts the typed values on
+// that card (its photo stays) and leaves the old one. Only a card in `cur` counts there: a shared default is overridden, not lost.
+export function saveCard(db: DatabaseSync, cur: DatabaseSync, card: Parameters<typeof saveGearDetails>[1], toolKind?: ToolKind): void {
+  const { kind, name } = card;
+  const to = toolKind !== kind && (TOOL_KINDS as readonly string[]).includes(kind) ? toolKind : undefined;
+  if (to && (kind === 'burrs' || to === 'burrs')) {
+    const there = cur.prepare(`SELECT fields, image_url AS image FROM main.gear_details WHERE kind = ? AND name = ?`).get(to, name) as
+      { fields: string; image: string | null } | undefined;
+    if (there) {
+      saveGearDetails(cur, { kind: to, name, values: { ...JSON.parse(there.fields), ...card.values }, imageUrl: there.image ?? card.imageUrl });
+      storeToolKind(db, name, to);
+      return;
+    }
+  }
+  // A burr set card always stores its kind (first: with no card of its own, one kept under Filter or another kind moves).
+  if (kind === 'burrs' && !to) setKindKeepingCards(db, cur, name, kind);
+  saveGearDetails(cur, card);
+  if (to) setToolKind(db, name, to, new Date(), cur);
 }
 
 // A set added by name keeps whatever card it has: a burrs card stays as it is, else the new values go on top of the one moved
