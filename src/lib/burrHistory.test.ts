@@ -35,6 +35,7 @@ describe('burr history', () => {
 	});
 
 	it('keeps later entries and stays sorted', () => {
+		expect(withDefault(h, 'B', '2026-02-01')).toEqual([h[0], { burrs: 'B', from: '2026-02-01' }]);
 		expect(withDefault(h, 'C', '2026-02-01')).toEqual([h[0], { burrs: 'C', from: '2026-02-01' }, h[1]]);
 	});
 

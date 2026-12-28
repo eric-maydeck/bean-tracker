@@ -14,7 +14,7 @@ export interface GrinderBurrs {
 }
 
 /** Sorts, and drops entries that change nothing (a leading stock entry included). */
-function tidy(history: BurrDefault[]): BurrDefault[] {
+export function tidy(history: BurrDefault[]): BurrDefault[] {
 	const sorted = history.toSorted((a, b) => ((a.from ?? '') < (b.from ?? '') ? -1 : 1));
 	return sorted.filter((e, i) => e.burrs !== (sorted[i - 1]?.burrs ?? null));
 }

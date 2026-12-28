@@ -11,7 +11,7 @@ export const factsTriggers = (tables: string[], qual = ''): string => tables.fla
   `CREATE TRIGGER IF NOT EXISTS ${qual}facts_${t}_${op.toLowerCase()} AFTER ${op} ON ${t} BEGIN UPDATE facts_version SET n = n + 1; END;`)).join('\n');
 export const FACT_TABLES = [
   'coffees', 'beanconqueror_beans', 'beanconqueror_methods', 'beanconqueror_method_tools', 'beanconqueror_brew_tools', 'beanconqueror_grinders',
-  'beanconqueror_waters', 'beanconqueror_brews', 'brewer_types', 'tool_kinds', 'gear_details', 'gear_disowned', 'brew_pour_readings', 'recipes', 'brew_recipe_matches', 'app_meta'
+  'beanconqueror_waters', 'beanconqueror_brews', 'brewer_types', 'tool_kinds', 'gear_details', 'gear_disowned', 'grinder_burr_sets', 'grinder_burr_defaults', 'brew_pour_readings', 'recipes', 'brew_recipe_matches', 'app_meta'
 ];
 
 export const schema = `
@@ -214,6 +214,22 @@ CREATE TABLE IF NOT EXISTS gear_disowned (
   name TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   PRIMARY KEY (kind, name)
+);
+
+-- The burr sets a grinder (raw BQ name) holds, in the order saved. Per account, never shared.
+CREATE TABLE IF NOT EXISTS grinder_burr_sets (
+  grinder TEXT NOT NULL,
+  burrs TEXT NOT NULL,
+  PRIMARY KEY (grinder, burrs)
+);
+
+-- A grinder's dated default: from_date '' = from the beginning, burrs NULL = stock.
+CREATE TABLE IF NOT EXISTS grinder_burr_defaults (
+  grinder TEXT NOT NULL,
+  from_date TEXT NOT NULL DEFAULT '',
+  burrs TEXT,
+  saved_at TEXT NOT NULL,
+  PRIMARY KEY (grinder, from_date)
 );
 
 -- Gear kind of a tool name as read (suffix stripped, trimmed).
