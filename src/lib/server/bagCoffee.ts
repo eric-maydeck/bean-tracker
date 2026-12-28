@@ -113,7 +113,7 @@ export function getReviewBags(db: DatabaseSync): ReviewBag[] {
   });
 }
 
-// Origin, processing and the product link stay blank here: fillBlankCoffeeFields writes them after linking.
+// Origin, processing and the rest of the bean's details stay blank here: fillBlankCoffeeFields writes them after linking.
 export function bagToCoffee(
   db: DatabaseSync,
   bagId: string,

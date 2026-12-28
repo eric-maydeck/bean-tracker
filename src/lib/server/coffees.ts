@@ -495,5 +495,7 @@ export function restoreCoffeeStates(db: DatabaseSync, before: CoffeeState[], aft
 }
 
 export function deleteCoffee(db: DatabaseSync, id: number): void {
+  // Its bag comes back to the review page already looked at, so it starts unticked (as unlinking does).
+  db.prepare(`UPDATE beanconqueror_beans SET reviewed_at = ? WHERE coffee_id = ?`).run(new Date().toISOString(), id);
   db.prepare(`DELETE FROM coffees WHERE id = ?`).run(id);
 }

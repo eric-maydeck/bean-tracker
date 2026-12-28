@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { createDb } from './db';
-import { createCoffee, getMatchCoffees } from './coffees';
+import { createCoffee, deleteCoffee, getMatchCoffees } from './coffees';
 import { classifyBags } from '../bagMatch';
 import { countUnmatchedBeanConquerorBeans, dismissBeanConquerorBean, importBeanConquerorData } from './beanconqueror';
 import { getReviewBags } from './bagCoffee';
@@ -159,6 +159,14 @@ describe('commitBags', () => {
     expect(count(db, 'coffees')).toBe(1);
     db.exec('ROLLBACK');
     expect(count(db, 'coffees')).toBe(0);
+  });
+
+  it('deleting a coffee brings its bag back already looked at, so it starts unticked', () => {
+    const db = make([bean('a')]);
+    commitBags(db, create('a'));
+    db.prepare(`UPDATE beanconqueror_beans SET reviewed_at = NULL`).run();
+    deleteCoffee(db, rows(db, `SELECT id FROM coffees`)[0].id as number);
+    expect(getReviewBags(db)).toMatchObject([{ id: 'a', reviewed: true }]);
   });
 
   it('marks every bag still waiting, and unlinking marks too', () => {

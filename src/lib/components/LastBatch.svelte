@@ -10,13 +10,20 @@
   export const batchUndone = (home: string, id: number): boolean => undone.has(`${home} ${id}`);
 
   // A toast's Undo of a coffee batch. `home` makes the URL absolute, so it still works after leaving the page.
+  // A refusal throws the server's reason and refreshes, so a line that no longer applies goes away.
   export async function undoCoffeeBatch(home: string, id: number): Promise<void> {
-    await postAction(`${home}/account/bean-conqueror?/undoBatch`, { id }, async (out) => {
-      undone.add(`${home} ${id}`);
+    try {
+      await postAction(`${home}/account/bean-conqueror?/undoBatch`, { id }, async (out) => {
+        undone.add(`${home} ${id}`);
+        await refreshTracked();
+        const kept = keptText(out as { removed: number; unlinked: number; kept: number });
+        if (kept) showToast(kept);
+      });
+    } catch (e) {
       await refreshTracked();
-      const kept = keptText(out as { removed: number; unlinked: number; kept: number });
-      if (kept) showToast(kept);
-    });
+      const why = e instanceof Error ? e.cause : null;
+      throw typeof why === 'string' ? new Error(why) : e;
+    }
   }
 </script>
 
@@ -32,8 +39,8 @@
     try {
       await undoCoffeeBatch(page.data.home, batch.id);
       showToast('Undone.');
-    } catch {
-      showToast('Could not undo that.');
+    } catch (e) {
+      showToast(e instanceof Error && e.message ? e.message : 'Could not undo that.');
     }
   }
 </script>

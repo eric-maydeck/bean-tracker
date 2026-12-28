@@ -375,45 +375,67 @@ export function importBeanConquerorData(
   }
 }
 
-// Fill empty coffee fields from the linked bean (component 0 for origin
-// details); never replaces or blanks a value the site already has.
-export function fillBlankCoffeeFields(db: DatabaseSync, coffeeIds?: number[]): number {
-  const only = coffeeIds ? JSON.stringify(coffeeIds) : null;
-  const rows = db
+const blank = (v: unknown) => v == null || v === '';
+
+// Bean rows with their component 0 origin details and product URL, a bag's oldest portion first.
+function beanFillRows(db: DatabaseSync, where: string, param: string | null) {
+  return db
     .prepare(
       `SELECT o.*, c.id AS coffee_id, b.url AS b_url
-       FROM coffees c JOIN beanconqueror_beans b ON b.coffee_id = c.id
+       FROM beanconqueror_beans b LEFT JOIN coffees c ON c.id = b.coffee_id
        LEFT JOIN beanconqueror_bean_origins o ON o.bean_id = b.id AND o.component_number = (
          SELECT MIN(component_number) FROM beanconqueror_bean_origins WHERE bean_id = b.id)
-       WHERE ?1 IS NULL OR c.id IN (SELECT value FROM json_each(?1))
-       ORDER BY b.bc_created_at, b.id` // a bag's oldest portion fills first
+       WHERE ${where}
+       ORDER BY b.bc_created_at, b.id`
     )
-    .all(only) as Record<string, string | number | null>[];
-  const blank = (v: unknown) => v == null || v === '';
+    .all(param) as Record<string, string | number | null>[];
+}
+
+// What a bean row fills, standardized; a value that needs review is skipped and logged, never guessed.
+function beanFiller(db: DatabaseSync) {
   const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
-  const cols = (r: Record<string, unknown>): Record<string, string | null> => ({
-    producer: text(r.farmer), farm: text(r.farm), variety: text(r.variety), region: text(r.region),
-    elevation: text(r.elevation), harvest_time: text(r.harvested), certification: text(r.certification),
-    origin: text(r.country), processing: conciseProcess(text(r.processing)),
-    product_url: /^https?:\/\//i.test(text(r.b_url) ?? '') ? text(r.b_url) : null
-  });
   const all = db.prepare(`SELECT * FROM coffees`).all() as Record<string, unknown>[];
   const farms = [...new Set(all.map((c) => (typeof c.farm === 'string' ? c.farm.trim() : '')).filter(Boolean))];
   const vocab = buildVocab(all);
-  let filled = 0;
-  for (const r of rows) {
-    const current = db.prepare(`SELECT * FROM coffees WHERE id = ?`).get(r.coffee_id as number) as Record<string, unknown>;
-    // Standardize what we'd fill; a value that needs review is skipped and logged, never guessed.
-    const raw = cols(r);
+  return (r: Record<string, unknown>, who: string): Record<string, string | null> => {
+    const raw: Record<string, string | null> = {
+      producer: text(r.farmer), farm: text(r.farm), variety: text(r.variety), region: text(r.region),
+      elevation: text(r.elevation), harvest_time: text(r.harvested), certification: text(r.certification),
+      origin: text(r.country), processing: conciseProcess(text(r.processing)),
+      product_url: /^https?:\/\//i.test(text(r.b_url) ?? '') ? text(r.b_url) : null
+    };
     const std = standardizeCoffee({ ...raw }, farms, vocab);
-    const fill: Record<string, string | null> = { ...raw };
+    const fill = { ...raw };
     for (const c of std.changes) fill[c.field] = c.to as string | null;
     for (const x of std.review) {
       fill[x.field] = null;
-      console.log(`bean conqueror fill review: coffee ${r.coffee_id} ${x.field} "${x.value}": ${x.reason}`);
+      console.log(`bean conqueror fill review: ${who} ${x.field} "${x.value}": ${x.reason}`);
     }
-    for (const [col, val] of Object.entries(fill)) {
-      if (val === null || !blank(current[col])) continue;
+    return fill;
+  };
+}
+
+// What filling a coffee linked to these beans would write, for a form to show before it exists.
+export function beanFillPreview(db: DatabaseSync, beanIds: string[]): Record<string, string> {
+  const fill = beanFiller(db);
+  const out: Record<string, string> = {};
+  for (const r of beanFillRows(db, `b.id IN (SELECT value FROM json_each(?1))`, JSON.stringify(beanIds))) {
+    for (const [col, val] of Object.entries(fill(r, 'bag prefill'))) if (val !== null) out[col] ??= val;
+  }
+  return out;
+}
+
+// Fill empty coffee fields from the linked bean; never replaces or blanks a value the site already has.
+// `skip`: columns a person has already seen and decided on.
+export function fillBlankCoffeeFields(db: DatabaseSync, coffeeIds?: number[], skip: (column: string) => boolean = () => false): number {
+  const rows = beanFillRows(db, `c.id IS NOT NULL AND (?1 IS NULL OR c.id IN (SELECT value FROM json_each(?1)))`,
+    coffeeIds ? JSON.stringify(coffeeIds) : null);
+  const fill = beanFiller(db);
+  let filled = 0;
+  for (const r of rows) {
+    const current = db.prepare(`SELECT * FROM coffees WHERE id = ?`).get(r.coffee_id as number) as Record<string, unknown>;
+    for (const [col, val] of Object.entries(fill(r, `coffee ${r.coffee_id}`))) {
+      if (val === null || skip(col) || !blank(current[col])) continue;
       db.prepare(`UPDATE coffees SET ${col} = ? WHERE id = ?`).run(val, r.coffee_id as number);
       filled++;
     }

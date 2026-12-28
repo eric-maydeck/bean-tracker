@@ -10,17 +10,19 @@
     auto: Parameters<typeof importSummary>[1];
     review: string; // where "N waiting for review" leads
   } = $props();
-  // Once its coffees are undone, the created and waiting counts are no longer true: drop both.
-  const summary = $derived(importSummary(changes, auto?.batchId && batchUndone(page.data.home, auto.batchId) ? { ...auto, created: 0, waiting: 0 } : auto));
+  // Once its coffees are undone, the created and waiting counts are no longer true: drop both, keep a way to the beans.
+  const undone = $derived(!!auto?.batchId && batchUndone(page.data.home, auto.batchId));
+  const summary = $derived(importSummary(changes, undone ? { ...auto!, created: 0, waiting: 0 } : auto));
+  const link = $derived(undone ? 'Review your beans' : summary.waiting);
 </script>
 
 {#if summary.headline}<p class="headline">{summary.headline}</p>{/if}
-{#if summary.lines.length || summary.waiting}
+{#if summary.lines.length || link}
   <ul>
     {#each summary.lines as line (line)}
       <li>{line}</li>
     {/each}
-    {#if summary.waiting}<li><a href={review}>{summary.waiting}</a></li>{/if}
+    {#if link}<li><a href={review}>{link}</a></li>{/if}
   </ul>
 {/if}
 

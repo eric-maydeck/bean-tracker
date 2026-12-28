@@ -238,11 +238,13 @@
       </SettingCard>
       {#if data.imports.length}
         <SettingCard title="Imports" id="imports">
-          {#each data.imports as i (i.id)}
+          {#each data.imports as i, n (i.id)}
             {@const staged = undos.includes(i.id)}
+            <!-- Newest first: an undo keeps what a later, kept import added to. -->
+            {@const newerKept = data.imports.slice(0, n).some((x: { id: number }) => !undos.includes(x.id))}
             {@const added = importAdded(i.changes).join(', ')}
             <SettingRow label={when(i.at)} help={!staged ? `${i.actor ?? 'Unknown'} · ${added || 'Nothing new'}`
-              : `Will be undone when you save. ${added ? `Removes ${removes(i.changes)}the gear and waters it added, and the coffees made from them; coffees changed since are kept.` : 'It added no beans, brews or waters.'}`}>
+              : `Will be undone when you save. ${added ? `Removes ${removes(i.changes)}the gear and waters it added, and the coffees made from them; coffees changed since are kept.${newerKept ? ' Undo newer imports first to remove everything.' : ''}` : 'It added no beans, brews or waters.'}`}>
               <button class="button imp-toggle {staged ? 'button-secondary' : 'button-danger'}" type="button" aria-label="{staged ? 'Keep' : 'Undo'} the import of {when(i.at)}"
                 onclick={() => toggleUndo(i.id)}>{staged ? 'Keep' : 'Undo'}</button>
             </SettingRow>

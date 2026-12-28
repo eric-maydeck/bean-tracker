@@ -6,7 +6,7 @@ import { setRoasterImage } from './roasterImages';
 import { setRoasterWebsite } from './roasterWebsites';
 import { parseCoffeeForm, CoffeeFormError } from './coffeeFormValidation';
 import { bagContext, bagToCoffee, type Stage } from './bagCoffee';
-import { fillBlankCoffeeFields } from './beanconqueror';
+import { beanFillPreview, fillBlankCoffeeFields } from './beanconqueror';
 import type { NewCoffeeInput } from './coffees';
 import { linkBeanConquerorBean, BeanLinkError } from './beanConquerorLinks';
 import { forgetSize } from './accountSize';
@@ -54,15 +54,18 @@ export function bagPrefill(db: DatabaseSync, formData: FormData) {
   const typed = String(formData.get('roaster') ?? '').trim();
   const roaster = typed ? ctx.spell(typed) : (bag.roaster ?? '');
   const { decaf, blend, ...rest } = bagToCoffee(db, id, { stage, roaster, gift: formData.get('gift') === '1' }, new Date().toISOString(), ctx);
-  return { prefill: { ...rest, decaf: decaf ? 1 : 0, blend: blend ? 1 : 0 } };
+  return { prefill: { ...rest, ...beanFillPreview(db, bag.parts.map((p) => p.id)), decaf: decaf ? 1 : 0, blend: blend ? 1 : 0 } };
 }
 
-// The review page's "Create as" choice: the status and dates a batch would give this bag.
-function stageFields(db: DatabaseSync, bagId: string, stage: FormDataEntryValue | null): Partial<NewCoffeeInput> {
+// The review page's "Create as" choice: the status and dates a batch would give this bag. Only an unopened bag stays
+// frozen: otherwise a start with no end is dropped, as in a batch.
+function stageFields(db: DatabaseSync, bagId: string, formData: FormData): Partial<NewCoffeeInput> {
+  const stage = formData.get('stage');
   const ctx = bagContext(db);
   if (!isStage(stage) || !ctx.bags.has(bagId)) return {};
   const { status, opened_date, moved_date } = bagToCoffee(db, bagId, { stage, roaster: '', gift: false }, new Date().toISOString(), ctx);
-  return { status, opened_date, moved_date };
+  const thawed = stage !== 'backlog' && !formData.get('frozen_end_date');
+  return { status, opened_date, moved_date, ...(thawed ? { frozen_start_date: null } : {}) };
 }
 
 // The review page's "Edit first" (and a plain add, with no bag): the coffee and its bean link land together or not at all.
@@ -71,13 +74,14 @@ export function handleCoffeeCreateAndLink(db: DatabaseSync, formData: FormData) 
   if (typeof beanId !== 'string' || !beanId) return handleCoffeeCreate(db, formData);
   db.exec('BEGIN');
   try {
-    const result = handleCoffeeCreate(db, formData, stageFields(db, beanId, formData.get('stage')));
+    const result = handleCoffeeCreate(db, formData, stageFields(db, beanId, formData));
     if (!('id' in result)) {
       db.exec('ROLLBACK');
       return result;
     }
     linkBeanConquerorBean(db, beanId, result.id);
-    fillBlankCoffeeFields(db, [result.id]); // origin, farm and the rest, as in a batch; typed values stay
+    // Fills what the form didn't send; a field it sent stays as typed, blank included.
+    fillBlankCoffeeFields(db, [result.id], (column) => formData.has(column));
     db.exec('COMMIT');
     return result;
   } catch (err) {

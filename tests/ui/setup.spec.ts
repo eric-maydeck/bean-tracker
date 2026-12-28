@@ -303,6 +303,17 @@ test('bq-review-empty, then bq-review-from-setup: the review page offers Next ba
   await expect(page.getByText(/^Last created: 283 coffees, 2 linked · [^:]+:\d\d(?!:)/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
   await checkAll();
+
+  // Refused (undone elsewhere): the server's reason shows, and the stale line goes.
+  const other = new DatabaseSync(path, { timeout: 5000 });
+  try {
+    other.prepare(`UPDATE bq_batches SET undone_at = ? WHERE kind = 'coffees'`).run(Date.now());
+  } finally {
+    other.close();
+  }
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.locator('.toast', { hasText: 'That was already undone.' })).toBeVisible();
+  await expect(page.getByText(/^Last created/)).toHaveCount(0);
 });
 
 test('bq-import-auto-result in the wizard: creates, keeps Next, and Undo works', async ({ page }, info) => {
@@ -336,5 +347,6 @@ test('bq-import-auto-result in the wizard: creates, keeps Next, and Undo works',
   // The result still on screen stops claiming what was undone.
   await expect(page.getByText('1 coffee created', { exact: true })).toHaveCount(0);
   await expect(page.getByRole('link', { name: / waiting for review$/ })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Review your beans', exact: true })).toHaveAttribute('href', `/users/${NAME}/account/bean-conqueror/review?from=setup`);
   await expect(page.locator('.import-result')).toContainText('2 new beans');
 });

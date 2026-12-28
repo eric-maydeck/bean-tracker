@@ -154,6 +154,32 @@ describe('Edit first', () => {
     expect(row(db)).toMatchObject({ origin: 'Kenya', farm: 'La Loma' });
   });
 
+  it('prefills origin and processing as they will be stored', () => {
+    const db = richDb();
+    db.prepare(`UPDATE beanconqueror_bean_origins SET country = 'Kenya', processing = 'Washed'`).run();
+    const out = bagPrefill(db, formData({ id: 'r1', stage: 'open' })) as { prefill: Record<string, unknown> };
+    expect(out.prefill).toMatchObject({ origin: 'Kenya', processing: 'Washed', farm: 'La Loma', variety: 'gesha', product_url: 'https://example.com/rich' });
+  });
+
+  it('leaves a prefilled field the person cleared blank', () => {
+    const db = richDb();
+    const out = bagPrefill(db, formData({ id: 'r1', stage: 'open' })) as { prefill: Record<string, unknown> };
+    handleCoffeeCreateAndLink(db, posted({ ...out.prefill, roaster: 'Fennel', farm: '', origin: '', product_url: '' }, 'open'));
+    expect(row(db)).toMatchObject({ farm: null, origin: null, product_url: null, variety: 'gesha' });
+  });
+
+  it.each([['backlog', '2026-05-03'], ['open', null], ['archive', null]])('a frozen start with no end, saved as %s', (stage, kept) => {
+    const db = richDb();
+    handleCoffeeCreateAndLink(db, formData({ ...validFields, coffee_name: 'Rich Bag', beanconqueror_id: 'r1', stage: stage!, frozen_start_date: '2026-05-03', frozen_end_date: '' }));
+    expect(row(db)).toMatchObject({ frozen_start_date: kept, frozen_end_date: null });
+  });
+
+  it('keeps frozen dates with both ends', () => {
+    const db = richDb();
+    handleCoffeeCreateAndLink(db, formData({ ...validFields, coffee_name: 'Rich Bag', beanconqueror_id: 'r1', stage: 'open', frozen_start_date: '2026-05-03', frozen_end_date: '2026-05-10' }));
+    expect(row(db)).toMatchObject({ frozen_start_date: '2026-05-03', frozen_end_date: '2026-05-10' });
+  });
+
   it('refuses a bag that is not waiting', () => {
     const db = richDb();
     db.prepare(`UPDATE beanconqueror_beans SET dismissed_at = 'x'`).run();

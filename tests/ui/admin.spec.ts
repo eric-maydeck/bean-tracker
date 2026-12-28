@@ -224,6 +224,18 @@ test('admin-import-undo-staged', { tag: ['@admin'] }, async ({ page }) => {
     await expect(page.locator('#data [role="status"]')).toContainText('Removed 34 grinders, methods or waters.');
     await expect(card).toHaveCount(0);
     await checkLayout(page);
+    // With a newer import kept, undoing an older one can't remove everything, and the text says so.
+    for (let n = 1; n <= 2; n++) {
+      await pickExport(page);
+      await bar.getByRole('button', { name: 'Save all' }).click();
+      await expect(undo).toHaveCount(n);
+    }
+    const newerFirst = card.getByText('Undo newer imports first to remove everything.');
+    await undo.nth(1).click();
+    await expect(newerFirst).toBeVisible();
+    await checkLayout(page);
+    await undo.first().click(); // the newer one (the older button now says Keep)
+    await expect(newerFirst).toHaveCount(0);
   });
 });
 
