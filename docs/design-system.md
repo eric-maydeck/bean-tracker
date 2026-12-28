@@ -36,7 +36,7 @@ cited file, not by copying it elsewhere.
 - Icons: one set, Phosphor regular paths in `src/lib/components/Icon.svelte`. No emoji.
 - Wizard column: `.wizard` caps every sign-up and setup page at 48rem; `.wizard-form` caps a form of text fields at 20rem (`src/app.css`).
 - Notice: `.notice` (with `role="status"`), a tinted block with a left bar for a page-level message such as a closed sign-up (`src/app.css`). Warm by default; `.notice-fresh` (green) and `.notice-urgent` (red) recolor it (`VisibilityControls.svelte`'s live line).
-- Selectable on/off chip: `.toggle-chip`, a label around a visually hidden radio or checkbox, accent fill when checked (`src/app.css`). Examples: `RecipeEditor.svelte` pour lengths, `VisibilityControls.svelte`.
+- Selectable on/off chip: `.toggle-chip`, a label around a visually hidden radio or checkbox (or a `button[aria-pressed]`), accent fill when on (`src/app.css`). Examples: `RecipeEditor.svelte` pour lengths, `VisibilityControls.svelte`.
 - Toggle / segmented switch: `.tab-group` of `button[aria-pressed]`, accent fill when pressed, `aria-disabled` plus a title for an unavailable option (`src/app.css`). Use for 2 to 4 short options; a native `select` for 5+ (`ui-rules.md` rule 32).
 
 - Disabled control: one shared rule in `src/app.css` for `:disabled` and `[aria-disabled='true']` on segmented buttons, the menu button and selects: muted fill, dashed muted border, label at 4.5:1+, `cursor: not-allowed`, no hover. Prefer `aria-disabled` plus a tip (`labelTip`) over native `disabled` where the reason matters (a native disabled control shows no tip on a tap). Never signal disabled by faint text or opacity alone.

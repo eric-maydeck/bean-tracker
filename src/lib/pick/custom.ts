@@ -26,7 +26,7 @@ export function customId(name: string): number {
 
 /** A custom coffee is a name: open, not decaf, urgency by line (the first line the most urgent). */
 export const customCoffees = (names: string[]): PickCoffee[] =>
-  names.map((name, i) => ({ id: customId(name), slug: '', name, roaster: '', image: null, fill: null, category: 'open', decaf: false, urgency: names.length - i, origin: null, roastLevel: null, processing: null }));
+  names.map((name, i) => ({ id: customId(name), slug: '', name, roaster: '', sub: '', image: null, fill: null, category: 'open', decaf: false, urgency: names.length - i, origin: null, roastLevel: null, processing: null }));
 
 /** Custom coffees have no categories or decaf: every one counts, and "by category" is just the list order. */
 export const customRules = (r: PickRules): PickRules => ({ ...r, categories: ['open', 'backlog', 'frozen'], includeDecaf: true, includeFrozenDecaf: true, sort: r.sort === 'category' ? 'urgency-desc' : r.sort });

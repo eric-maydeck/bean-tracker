@@ -22,10 +22,14 @@ function derive(db: ReturnType<typeof getDb>, coffee: NonNullable<ReturnType<typ
   const base = gearOptions(rows, today);
   const doses = getBrewDoses(db), ratios = getBrewRatios(db).ratios;
   // The "other" drippers / filters are valid picks too (E6); dose and ratio must be on the user's lists (R19).
-  const view = parseBrewNowView(url, { grinders: base.grinders, drippers: [...base.drippers, ...base.otherDrippers],
+  // Pick for me can send any brewer the account has used (archived, or only on a bean with no coffee here).
+  const view = parseBrewNowView(url, { grinders: base.grinders,
+    drippers: [...base.drippers, ...base.otherDrippers, ...Object.keys(accountBrewerWords(db).byName)],
     filters: [...base.filters, ...base.otherFilters], doses, ratios, recipes: recipes.map((r) => r.slug) });
   // E8: this coffee's own most used gear first; the filter is the chosen dripper's own most used.
   const gearDefaults = coffeeGearDefaults(rows, rows.filter((r) => tierOf(coffee, r) === 1), view.dripper);
+  // A picked brewer with no brews here has no filter of its own: default to none, not another brewer's paper.
+  if (view.dripper && !rows.some((r) => r.dripper === view.dripper)) gearDefaults.filter = null;
   // E9: the filter lists follow the dripper.
   const gc = loadGearClass(db);
   const { filters, otherFilters } = gearOptions(rows, today, view.dripper ?? gearDefaults.dripper, gc);

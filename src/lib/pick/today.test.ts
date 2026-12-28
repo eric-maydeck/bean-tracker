@@ -17,7 +17,7 @@ describe('pick today state', () => {
 	it('parseToday round-trips and nulls malformed sub-fields', () => {
 		const t = { ...freshToday('2026-11-18', 'd20'), out: [1], brewed: [2] };
 		expect(parseToday(JSON.parse(JSON.stringify(t)))).toEqual(t);
-		const p = parseToday({ ...t, board: 'bad', result: { coffeeId: 'x' }, d20Pose: { pos: 1 } });
+		const p = parseToday({ ...t, board: 'bad', result: { id: 'x' }, d20Pose: { pos: 1 } });
 		expect(p).toMatchObject({ board: null, result: null, d20Pose: null, out: [1] });
 	});
 	it('todayFor: same date unchanged, a new day resets to the D20', () => {
@@ -28,7 +28,7 @@ describe('pick today state', () => {
 		expect(todayFor(null, '2026-11-18')).toEqual(freshToday('2026-11-18'));
 	});
 	it('discard adds once, clears board, keeps result', () => {
-		const result = { coffeeId: 3, via: 'normal' as const };
+		const result = { id: 3, via: 'normal' as const };
 		const t = { ...freshToday('d'), board: [], result };
 		const a = discard(discard(t, 3), 3);
 		expect(a.out).toEqual([3]);
@@ -47,8 +47,19 @@ describe('pick today state', () => {
 		expect(off.board).toBeNull();
 	});
 	it('resetDay clears out, brewed, board, result; keeps game', () => {
-		const t = { ...freshToday('d', 'd20'), out: [1], brewed: [1], board: [], result: { coffeeId: 1, via: 'normal' as const } };
+		const t = { ...freshToday('d', 'd20'), out: [1], brewed: [1], board: [], result: { id: 1, via: 'normal' as const } };
 		const r = resetDay(t);
 		expect(r).toMatchObject({ out: [], brewed: [], board: null, result: null, game: 'd20' });
+	});
+	it('reads the stored shape from before the rename', () => {
+		const t = parseToday({ v: 1, date: '2026-12-25', out: [3], brewed: [], game: 'd20', wheelAngle: 0, d20Pose: null,
+			board: [{ n: 1, kind: 'coffee', coffeeId: 7 }], result: { coffeeId: 7, via: 'normal', n: 1 } });
+		expect(t?.board).toEqual([{ n: 1, kind: 'item', id: 7 }]);
+		expect(t?.result).toEqual({ id: 7, via: 'normal', n: 1 });
+	});
+	it('keeps a valid pair and drops a malformed one', () => {
+		const base = { v: 1, date: '2026-12-25', out: [], brewed: [], game: 'd20', wheelAngle: 0, d20Pose: null, board: null };
+		expect(parseToday({ ...base, result: { id: 7, via: 'normal', pair: { ref: '12', name: 'Guji' } } })?.result?.pair).toEqual({ ref: '12', name: 'Guji' });
+		expect(parseToday({ ...base, result: { id: 7, via: 'normal', pair: { ref: 12 } } })?.result).toEqual({ id: 7, via: 'normal' });
 	});
 });

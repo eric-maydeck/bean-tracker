@@ -7,6 +7,7 @@ import { setBrewerType } from '../src/lib/server/brewGear.ts';
 import { getDb, setBrewingZone, withAccount, withOwner } from '../src/lib/server/db.ts';
 import { getSharedDb } from '../src/lib/server/sharedDb.ts';
 import { createAccount } from '../src/lib/server/accounts.ts';
+import { setVisibility } from '../src/lib/server/visibility.ts';
 import { createCoffee, type NewCoffeeInput } from '../src/lib/server/coffees.ts';
 import { setUserKv } from '../src/lib/server/userKv.ts';
 import { DEFAULT_RULES } from '../src/lib/pick/rules.ts';
@@ -490,6 +491,12 @@ setUserKv(db, 'admin', 'pick.profiles', { 'Shared Rules': { ...DEFAULT_RULES, so
 const other = createAccount(getSharedDb(), { username: 'otheruser', role: 'user' });
 withAccount(other.id, () => createCoffee(getDb(), { roaster: 'Elsewhere', coffee_name: 'Zanzibar Other Account Lot', origin: 'Tanzania', roast_level: 'Light', processing: 'Washed',
   amount_g: 250, cost: 20, roast_date: daysAgo(10), frozen_start_date: null, frozen_end_date: null, rest_days_low: 7, rest_days_high: 21, image_url: null, status: 'open' }));
+// Its Pick and Coffees pages are Public and its Gear is not, with a brewer of its own that must never reach a signed-out Pick page.
+setVisibility(getSharedDb(), other.id, 'public', ['coffees', 'pick']);
+withAccount(other.id, () => {
+  getDb().prepare(`INSERT INTO beanconqueror_methods (id, preparation_method, name, preparation_style, imported_at) VALUES ('o1', 'CUSTOM_PREPARATION', 'Hushbrewer', 'POUR OVER', ?)`).run(now);
+  getDb().prepare(`INSERT INTO beanconqueror_brews (bc_created_at, preparation_id, ground_coffee_g, imported_at) VALUES (?, 'o1', 15, ?)`).run(isoDaysAgo(2), now);
+});
 
 writeFileSync('.ui-test/seed.json', JSON.stringify({
   slugs: { long: long.slug, linked: linked.slug, frozen: frozen.slug, wide: wide.slug, decaf: decaf.slug, lab: labSlugs[0], labTwo: labSlugs[7], sey: sey.slug, brew: bnBags[1].slug, brewNew: bnNew.slug, big: grams.big.slug,

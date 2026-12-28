@@ -37,7 +37,7 @@ Accounts start Private: only you can see yours. You choose which sections to sha
 - [Upload brew flow data from BQ](how-upload-flow.md)
 - [Link BQ beans to your coffees](how-link-coffees.md)
 - [Brew now](how-brew-now.md)
-- [Spin or roll for a coffee](how-pick-a-coffee.md)
+- [Spin or roll for a coffee or a brewer](how-pick-a-coffee.md)
 - [Change your account settings](how-account-settings.md)
 - [Run the site as an admin](how-admin.md)
 
