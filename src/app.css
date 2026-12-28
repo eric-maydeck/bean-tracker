@@ -2075,43 +2075,10 @@ html {
   text-decoration: underline;
 }
 
-/* Create/Dismiss should read as one deliberate choice, not "pick whichever
-   is easier to tap" — equal width regardless of the (now-shorter) button
-   text, unlike the min-width-only floor .action-buttons uses everywhere
-   else (Coffees' Edit/Freeze/Archive row, where buttons are deliberately
-   different widths). Grid, not flex: Create is a bare <button> (a direct
-   child of .candidate-actions) but Dismiss is a <button> wrapped in a
-   <form> (needed for its POST action) — flexbox's flex:1 still measured
-   each child's own min-content floor (the form's floor came from its
-   nested button, the bare button's from itself) before distributing grow
-   space, so the two never actually landed on the same width even with
-   identical flex-grow (verified: 171px vs 137px, not the intended
-   50/50). A 2-column grid's 1fr tracks divide the row's width up front,
-   independent of either child's content — both cells are exactly equal
-   regardless of what's inside them. */
-.candidate-actions {
-  display: grid;
-  /* minmax(max-content, 1fr): equal tracks when there is room, but never
-     narrower than the button's own label (it was clipped in a narrow
-     table cell). */
-  grid-template-columns: repeat(3, minmax(max-content, 1fr));
-}
-
-.candidate-actions .button {
-  width: 100%;
-  white-space: nowrap;
-}
-
-/* Link picker: LinkPicker spans the row, Link/Cancel share the row under it.
-   minmax(0, 1fr) keeps a long coffee name from widening the table. */
+/* minmax(0, 1fr) keeps a long coffee name in the link picker from widening its row. */
 .link-picker {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-4); /* picker -> Link/Cancel row: 16px (ui-rules 22) */
-}
-
-.candidate-actions.link-picker-actions {
-  grid-template-columns: 1fr 1fr;
 }
 
 @media (max-width: 640px) {

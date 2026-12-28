@@ -210,7 +210,7 @@ test('admin-import-undo-staged', { tag: ['@admin'] }, async ({ page }) => {
     const undo = card.getByRole('button', { name: /^Undo the import/ });
     const size = (await undo.boundingBox())!;
     await undo.click();
-    await expect(card).toContainText('Will be undone when you save. Removes 68 brews, 10 beans, 17 waters and the coffees made from them');
+    await expect(card).toContainText('Will be undone when you save. Removes 68 brews, 10 beans, the gear and waters it added, and the coffees made from them');
     await expect(bar).toContainText('1 unsaved change');
     const keep = card.getByRole('button', { name: /^Keep the import/ });
     expect((await keep.boundingBox())!.height).toBe(size.height);

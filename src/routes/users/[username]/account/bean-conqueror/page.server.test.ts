@@ -12,6 +12,8 @@ import type { ImportChanges } from '#lib/server/beanconqueror.ts';
 import { createCoffee } from '#lib/server/coffees.ts';
 import { getSharedDb, setSetting } from '#lib/server/sharedDb.ts';
 import { createAccount, findByUsername, getAccount, hashToken } from '#lib/server/accounts.ts';
+import { listImports } from '#lib/server/importBatches.ts';
+import { bagZip } from '#lib/server/fixtures/beanconqueror/zipBags.ts';
 import { actions, load } from './+page.server';
 
 vi.mock('#lib/server/brewNow/outcome.ts', () => ({ linkMarks: vi.fn(() => 0) }));
@@ -115,12 +117,19 @@ describe('?/importBeanConqueror', () => {
 
   it('redirects to review only when bags wait, and saves the ticked box', async () => {
     setReviewFirst(getDb(), false);
-    // The automatic import above left nothing waiting.
-    getDb().prepare(`INSERT INTO beanconqueror_beans (id, name, imported_at) VALUES ('bean-wait', 'Waiting', 'x')`).run();
+    getDb().prepare(`INSERT OR IGNORE INTO beanconqueror_beans (id, name, imported_at) VALUES ('bean-wait', 'Waiting', 'x')`).run();
     await expect(actions.importBeanConqueror(upload(await fixtureZip()))).rejects.toMatchObject({ status: 303, location: '/users/x/account/bean-conqueror/review' });
     expect(getReviewFirst(getDb())).toBe(true);
     getDb().prepare(`UPDATE beanconqueror_beans SET dismissed_at = 'x' WHERE coffee_id IS NULL`).run();
     expect(await actions.importBeanConqueror(upload(await fixtureZip()))).toMatchObject({ success: true, auto: null });
+  });
+
+  it('under "view as" the import records the admin, not the account', async () => {
+    const admin = findByUsername(getSharedDb(), 'viewer') ?? createAccount(getSharedDb(), { username: 'viewer', role: 'admin' });
+    const event = upload(new Uint8Array(await (await bagZip([{ id: 'viewed' }])).arrayBuffer())) as unknown as { locals: App.Locals };
+    event.locals.actingAdmin = admin;
+    await expect(actions.importBeanConqueror(event as never)).rejects.toMatchObject({ status: 303 });
+    expect(listImports(getDb())[0].actor).toBe('viewer');
   });
 
   it('a failed import does not change the choice', async () => {
@@ -153,14 +162,13 @@ function addBeanAndCoffee(name: string) {
 }
 
 describe('not yet tracked: load', () => {
-  it('lists unmatched beans with their total and the linkable coffees', () => {
-    const db = getDb();
-    db.prepare(`INSERT INTO beanconqueror_beans (id, name, imported_at) VALUES ('bean-u', 'Unmatched', '2026-10-01')`).run();
-    const coffeeId = addBeanAndCoffee('Loadable');
-    const d = load(event(true)) as { unmatchedBeans: { beans: { id: string }[]; total: number }; linkableCoffees: { id: number }[] };
-    expect(d.unmatchedBeans.total).toBeGreaterThanOrEqual(1);
-    expect(d.unmatchedBeans.beans.map((b) => b.id)).toContain('bean-u');
-    expect(d.linkableCoffees.map((c) => c.id)).toContain(coffeeId);
+  it('returns the waiting count and the last coffee batch', async () => {
+    const data = () => load(event(true)) as { untracked: number; lastBatch: { created: number; linked: number } | null };
+    const before = data().untracked;
+    getDb().prepare(`INSERT INTO beanconqueror_beans (id, name, imported_at) VALUES ('bean-u', 'Unmatched', '2026-10-01')`).run();
+    expect(data().untracked).toBe(before + 1);
+    await actions.importBeanConqueror(upload(new Uint8Array(await (await bagZip([{ id: 'batched' }])).arrayBuffer()), 'b.zip', false));
+    expect(data()).toMatchObject({ untracked: before + 1, lastBatch: { created: 1, linked: 0 } });
   });
 });
 

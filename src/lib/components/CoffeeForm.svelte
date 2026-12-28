@@ -34,7 +34,6 @@
     formError = null,
     beanConquerorId = null,
     stage = null,
-    createAction = '?/create',
     oncancel = null,
     onsuccess = null,
     onstage = null,
@@ -57,11 +56,10 @@
     // Admin edit, Add and Clone (not the list's inline edit): the plans this bag can be linked to.
     subscriptions?: SubscriptionOption[] | null;
     formError?: string | null;
-    // Stats "Not yet tracked" → Create: the bean to link once the coffee exists.
+    // The BQ review page's Create: the bean to link once the coffee exists.
     beanConquerorId?: string | null;
     // Creating from a bag on the review page: the stage it starts in.
     stage?: 'backlog' | 'open' | 'archive' | null;
-    createAction?: string; // where a new coffee posts, when the page's own `?/create` isn't it
     oncancel?: (() => void) | null;
     onsuccess?: (() => void) | null;
     onstage?: ((fields: Record<string, string>) => void) | null;
@@ -500,7 +498,7 @@
 <form
   bind:this={formEl}
   method="POST"
-  action={coffee ? '?/save' : createAction}
+  action={coffee ? '?/save' : '?/create'}
   use:enhance={({ cancel }) => {
     if (!checked) {
       // Every submit runs the standards check first (it may open a dialog), so cancel

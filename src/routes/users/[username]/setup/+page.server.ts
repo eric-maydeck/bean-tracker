@@ -5,6 +5,7 @@ import {
   InvalidHouseholdSizeError, getDefaultCaffeine, setDefaultCaffeine, InvalidSettingError
 } from '#lib/server/db.ts';
 import { requireOwner } from '#lib/server/auth.ts';
+import { auditActor } from '#lib/server/adminRules.ts';
 import { getSharedDb } from '#lib/server/sharedDb.ts';
 import { getAccount, renameAccount, updateAccount } from '#lib/server/accounts.ts';
 import { SECTIONS, setVisibility } from '#lib/server/visibility.ts';
@@ -144,7 +145,7 @@ export const actions: Actions = {
     const db = getDb();
     const f = await e.request.formData();
     const review = f.has('review');
-    const actor = e.locals.actingAdmin?.username ?? e.locals.account?.username ?? null;
+    const actor = auditActor(e.locals)?.username ?? null;
     const r = await bqUpload(db, f.get('file'), { actor, review });
     if (!r.ok) return fail(400, { error: r.error });
     setReviewFirst(db, review);

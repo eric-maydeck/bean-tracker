@@ -63,6 +63,15 @@ describe('review: load and actions', () => {
     expect(coffeeCount()).toBe(0);
   });
 
+  it('create with a beanconqueror_id creates the coffee and links the bag', async () => {
+    const before = coffeeCount();
+    const r = (await actions.create(post({ beanconqueror_id: 'b', roaster: 'Acme', coffee_name: 'From the form' }))) as { id: number };
+    expect(coffeeCount()).toBe(before + 1);
+    expect(getDb().prepare(`SELECT coffee_id FROM beanconqueror_beans WHERE id = 'b'`).get()).toEqual({ coffee_id: r.id });
+    getDb().prepare(`DELETE FROM coffees WHERE id = ?`).run(r.id);
+    getDb().prepare(`UPDATE beanconqueror_beans SET coffee_id = NULL WHERE id = 'b'`).run();
+  });
+
   it('refuses over the size limit', async () => {
     updateAccount(getSharedDb(), account.id, { sizeLimitMb: 0 });
     forgetSize(currentAccountId());

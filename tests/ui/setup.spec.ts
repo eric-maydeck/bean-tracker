@@ -5,6 +5,7 @@ import { checkLayout } from './checkLayout';
 import { waitReady } from './ready';
 import { VIEWPORTS } from './viewports';
 import { uiSharedDbPath } from './totp';
+import { bagZip } from '../../src/lib/server/fixtures/beanconqueror/zipBags';
 
 // The setup wizard (steps 3-6) for a brand-new account on the empty-DB server (its own server; see playwright.config.ts).
 // The account is a plain user (no two-step sign-in needed) with setup_steps = '' written into its own account.db.
@@ -118,6 +119,7 @@ test('setup wizard steps lay out, Next and Skip share a row and size', async ({ 
   await waitReady(page);
   await expect(page.getByText('Step 5 of 6')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Import from BQ' })).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: 'Review before creating coffees' })).toBeChecked(); // bq-import-review-checkbox
   if ((page.viewportSize()?.width ?? 0) > 640) { // visited steps are links (the phone shows only the current one)
     await page.getByRole('navigation', { name: 'Sign-up steps' }).getByRole('link', { name: 'Basics' }).click();
     await page.waitForURL('**/setup?step=basics');
@@ -301,4 +303,34 @@ test('bq-review-empty, then bq-review-from-setup: the review page offers Next ba
   await expect(page.getByText(/^Last created: 283 coffees, 2 linked · [^:]+:\d\d(?!:)/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
   await checkAll();
+});
+
+test('bq-import-auto-result in the wizard: creates, keeps Next, and Undo works', async ({ page }, info) => {
+  const NAME = `wizauto-${info.project.name.replace('empty-', '').replace(/\W/g, '')}${info.retry}`.toLowerCase();
+  const path = await signInAsWizard(page, NAME);
+  await page.goto(`/users/${NAME}/setup?step=import`);
+  await waitReady(page);
+  await page.getByRole('checkbox', { name: 'Review before creating coffees' }).uncheck();
+  // One bag to create, one with no roaster to leave waiting.
+  const zip = await bagZip([{ id: 'auto-1', name: 'First Bag' }, { id: 'auto-2', name: 'Second Bag', roaster: '' }]);
+  await page.locator('input[name="file"]').setInputFiles({ name: zip.name, mimeType: 'application/zip', buffer: Buffer.from(await zip.arrayBuffer()) });
+  await page.getByRole('button', { name: 'Import', exact: true }).click();
+  await expect(page.getByText('1 coffee created', { exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: '1 waiting for review' })).toHaveAttribute('href', `/users/${NAME}/account/bean-conqueror/review?from=setup`);
+  await expect(page.getByRole('link', { name: 'Next', exact: true })).toHaveAttribute('href', `/users/${NAME}/setup?step=coffee`);
+  const toast = page.locator('.toast', { hasText: '1 coffee created.' });
+  await toast.hover();
+  await checkLayout(page);
+  const count = () => {
+    const db = new DatabaseSync(path, { readOnly: true, timeout: 5000 });
+    try {
+      return (db.prepare(`SELECT COUNT(*) n FROM coffees`).get() as { n: number }).n;
+    } finally {
+      db.close();
+    }
+  };
+  expect(count()).toBe(1);
+  await toast.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Undone.' })).toBeVisible();
+  expect(count()).toBe(0);
 });

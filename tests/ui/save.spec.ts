@@ -696,7 +696,7 @@ test('rename form: fits each viewport, Save waits for a changed name', { tag: '@
 
 // Kit 3's enhance navigates to the action URL minus `?/name`, which drops the page's own query: every form passes navigate: false.
 test('enhanced form on a URL with a query stays put: same URL, no history entry', { tag: '@stats' }, async ({ page }) => {
-  await gotoReady(page, u('/account/brewing?untracked=all'));
+  await gotoReady(page, u('/account/brewing?from=test'));
   const panel = page.locator('#household');
   const input = panel.getByLabel('Household size');
   const size = await input.inputValue();
@@ -707,7 +707,7 @@ test('enhanced form on a URL with a query stays put: same URL, no history entry'
   await expect(toast).toBeVisible();
   await toast.getByRole('button', { name: 'Undo' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Undone.' })).toBeVisible();
-  await expect(page).toHaveURL(/\/account\/brewing\?untracked=all$/);
+  await expect(page).toHaveURL(/\/account\/brewing\?from=test$/);
   expect(await page.evaluate(() => history.length)).toBe(entries);
 });
 
@@ -895,6 +895,19 @@ test('bag review: submit creates and links, and both Undos restore', { tag: '@ac
   await restored();
   for (const box of boxes) await expect(box).not.toBeChecked(); // after a reload a passed-by bag starts unticked
   await expect(page.getByText(/^Last created/)).toHaveCount(0);
+  // The account page offers the same Undo, beside the waiting count.
+  await submit();
+  await gotoReady(page, u('/account/bean-conqueror'));
+  await expect(page.getByRole('heading', { name: 'Not yet tracked (4)' })).toBeVisible();
+  await expect(page.getByText(/^Last created: 1 coffee created, 1 linked/)).toBeVisible();
+  for (const theme of ['dark', 'light']) {
+    await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
+    await checkLayout(page);
+  }
+  await page.locator('#bean-matching').getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByRole('heading', { name: 'Not yet tracked (6)' })).toBeVisible();
+  await expect(page.getByText(/^Last created/)).toHaveCount(0);
+  expect([waiting(), coffees()]).toEqual(before);
 });
 
 // A bag of its own for a coffee with no bag, so typing its roaster suggests it. Ends with nothing changed.
@@ -1282,15 +1295,15 @@ test.describe('coffee form data standards', { tag: '@coffees' }, () => {
     });
   }
 
-  test('bean triage Create checks every prefilled value (a plain add, not a clone)', async ({ page }) => {
+  test('bag review Create checks every prefilled value (a plain add, not a clone)', async ({ page }) => {
     const sent: string[][] = [];
     await page.route('**/api/coffees/standardize', (route) => {
       sent.push(route.request().postDataJSON().fields);
       return route.fulfill({ json: { rows: [] } });
     });
     await page.route(/\?\/(create|createCoffee)$/, (route) => route.fulfill({ json: { type: 'failure', status: 400, data: '[{"error":1},"stubbed"]' } })); // nothing saves
-    await gotoReady(page, u('/account/bean-conqueror'));
-    await page.locator('.triage-row').filter({ hasText: 'Rwanda Gitega' }).first().getByRole('button', { name: 'Create', exact: true }).click();
+    await gotoReady(page, u('/account/bean-conqueror/review'));
+    await page.locator('.bag').filter({ hasText: 'Rwanda Gitega' }).first().getByRole('button', { name: 'Create', exact: true }).click();
     await page.locator('.modal').getByRole('button', { name: 'Save', exact: true }).click();
     await expect.poll(() => sent.length).toBe(1);
     expect(sent[0]).toEqual(expect.arrayContaining(['roaster', 'coffee_name', 'cost']));
