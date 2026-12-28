@@ -76,7 +76,7 @@ describe('coffee page Bean Conqueror link', () => {
     const event = (canEdit: boolean) => ({ params: { slug }, url: new URL('http://x/'), setHeaders: () => {}, locals: { canEdit } }) as never;
 
     const data = (await load(event(false))) as { beanConqueror: unknown };
-    expect(data.beanConqueror).toEqual({ id: 'pb1', name: 'BQ Name', brewCount: 0 });
+    expect(data.beanConqueror).toEqual({ id: 'pb1', name: 'BQ Name', portions: 1, brewCount: 0 });
 
     await expect(actions.unlinkBeanConqueror(event(false))).rejects.toMatchObject({ status: 401 });
     expect(await actions.unlinkBeanConqueror(event(true))).toEqual({ success: true });

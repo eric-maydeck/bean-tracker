@@ -129,6 +129,25 @@ const plan = (c: Partial<PatchCoffee>, b = bean('u1'), keep = {}) =>
   buildPatchPlan([site(c)], mainOf(b), keep);
 
 describe('buildPatchPlan', () => {
+  it('a coffee with several portions patches each, but never the per-portion amounts, status or freeze dates', () => {
+    const c = {
+      product_url: 'https://example.com/x', amount_g: 250, cost: 20, status: 'archive',
+      frozen_start_date: '2026-03-01', frozen_end_date: '2026-04-01', farm: 'F'
+    };
+    const r = buildPatchPlan([site(c), site({ ...c, bean_uuid: 'u2' })], mainOf(bean('u1'), bean('u2')), {});
+    expect(r.unexpected).toEqual([]);
+    expect(r.plan.beans).toEqual(['u1', 'u2'].map((uuid) => ({ uuid, set: { url: 'https://example.com/x' }, origin: { farm: 'F' } })));
+    expect(r.untouchedBeans).toEqual([]);
+  });
+
+  it('skips a portion missing from the export while another of the coffee is in it', () => {
+    const two = [site({ bean_uuid: 'gone' }), site({ bean_uuid: 'u1', amount_g: 250 })];
+    const r = buildPatchPlan(two, mainOf(bean('u1')), {});
+    expect(r.unexpected).toEqual([]);
+    expect(r.plan.beans).toEqual([]);
+    expect(buildPatchPlan(two, mainOf(), {}).unexpected).toHaveLength(2);
+  });
+
   it('site blank writes nothing', () => {
     const r = plan({}, bean('u1', { url: 'x', cost: 5, bean_information: [{ country: 'Peru' }] }));
     expect(r.plan.beans).toEqual([]);

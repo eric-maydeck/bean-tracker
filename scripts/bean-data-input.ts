@@ -37,7 +37,11 @@ type Row = Record<string, unknown>;
 const db = createDb(values.db!);
 const all = (sql: string) => db.prepare(sql).all() as Row[];
 const degrees = new Map(all('SELECT roast_level, degrees_of_roast d FROM roast_levels').map((r) => [r.roast_level as string, r.d as number]));
-const links = new Map(all('SELECT id, coffee_id FROM beanconqueror_beans WHERE coffee_id IS NOT NULL').map((r) => [r.coffee_id as number, r.id as string]));
+// A frozen bag links several beans (portions) to one coffee, oldest first.
+const links = new Map<number, string[]>();
+for (const r of all('SELECT id, coffee_id FROM beanconqueror_beans WHERE coffee_id IS NOT NULL ORDER BY bc_created_at, id')) {
+  links.set(r.coffee_id as number, [...(links.get(r.coffee_id as number) ?? []), r.id as string]);
+}
 
 const buf = readFileSync(join(values.export, 'Beanconqueror.zip'));
 const { main } = await readBeanConquerorZip(buf);
@@ -53,8 +57,11 @@ const coffees: Row[] = [];
 const keep: Record<string, string[]> = {};
 for (const c of all('SELECT * FROM coffees ORDER BY id')) {
   const id = c.id as number;
-  const uuid = links.get(id) ?? null;
-  const b = uuid ? bqBeans.get(uuid) : undefined;
+  // The oldest portion the export still has speaks for the bag; amounts are summed, finished = all of them.
+  const portions = (links.get(id) ?? []).filter((u) => bqBeans.has(u)).map((u) => bqBeans.get(u)!);
+  const uuid = links.get(id)?.find((u) => bqBeans.has(u)) ?? links.get(id)?.[0] ?? null;
+  const b = portions[0];
+  const sum = (key: string) => portions.some((p) => num(p[key]) !== null) ? Math.round(portions.reduce((t, p) => t + (num(p[key]) ?? 0), 0) * 100) / 100 : null;
   const site: Row = { ...c, roast_degree: degrees.get(c.roast_level as string) ?? null };
   let bq: Row | null = null;
   const diff: string[] = [];
@@ -62,7 +69,7 @@ for (const c of all('SELECT * FROM coffees ORDER BY id')) {
     const o = ((b.bean_information as Row[]) ?? [])[0] ?? {};
     bq = {
       coffee_name: t(b.name), roaster: t(b.roaster), roast_date: bcRoastDate(b.roastingDate), roast_degree: num(b.roast_range),
-      amount_g: num(b.weight), cost: num(b.cost), decaf: b.decaffeinated === true ? 1 : 0, finished: b.finished === true,
+      amount_g: sum('weight'), cost: sum('cost'), decaf: b.decaffeinated === true ? 1 : 0, finished: portions.every((p) => p.finished === true),
       product_url: t(b.url), origin: t(o.country), processing: t(o.processing), producer: t(o.farmer), farm: t(o.farm),
       variety: t(o.variety), region: t(o.region), elevation: t(o.elevation), harvest_time: t(o.harvest_time),
       certification: t(o.certification)
@@ -82,7 +89,7 @@ for (const c of all('SELECT * FROM coffees ORDER BY id')) {
   if (c.processing && conciseProcess(c.processing as string) !== c.processing) {
     diff.push(`processing_long: "${c.processing}" would become "${conciseProcess(c.processing as string) ?? 'blank'}"`);
   }
-  coffees.push({ id, slug: c.slug, roaster: c.roaster, coffee_name: c.coffee_name, status: c.status, site, bean_uuid: uuid, bq, differences: diff });
+  coffees.push({ id, slug: c.slug, roaster: c.roaster, coffee_name: c.coffee_name, status: c.status, site, bean_uuid: uuid, ...(portions.length > 1 ? { portions: portions.length } : {}), bq, differences: diff });
 }
 
 mkdirSync(join(values.out, 'batches'), { recursive: true });

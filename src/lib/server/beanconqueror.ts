@@ -1,7 +1,9 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { conciseProcess } from '../processGroups';
 import { buildVocab, standardizeCoffee } from './standards.ts';
-import { autoLinkBeanConquerorBeans, getLinkableCoffees, linkDerivedBeans } from './beanConquerorLinks';
+import {
+  autoLinkBeanConquerorBeans, bagKey, foldDeletedOriginals, getLinkableCoffees, linkBeanConquerorBags, linkDerivedBeans
+} from './beanConquerorLinks';
 
 export interface ParsedBean {
   id: string;
@@ -23,6 +25,7 @@ export interface ParsedBean {
   rating: number | null;
   bcCreatedAt: string | null;
   bcArchived: boolean;
+  frozenGroupId: string | null; // BQ: the portions of one frozen bag share it
 }
 
 export interface ParsedBeanOrigin {
@@ -194,8 +197,8 @@ export function importBeanConquerorData(db: DatabaseSync, parsed: ParsedBeanConq
         `INSERT INTO beanconqueror_beans (
            id, name, roaster, roast_date, roast_type, degree_of_roast, custom_degree_of_roast,
            blend, weight_g, cost, aromatics, cupping_points, decaffeinated, url,
-           ean_article_number, notes, rating, bc_created_at, bc_archived, imported_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ean_article_number, notes, rating, bc_created_at, bc_archived, imported_at, frozen_group_id
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            name = excluded.name, roaster = excluded.roaster, roast_date = excluded.roast_date,
            roast_type = excluded.roast_type, degree_of_roast = excluded.degree_of_roast,
@@ -204,11 +207,11 @@ export function importBeanConquerorData(db: DatabaseSync, parsed: ParsedBeanConq
            cupping_points = excluded.cupping_points, decaffeinated = excluded.decaffeinated,
            url = excluded.url, ean_article_number = excluded.ean_article_number,
            notes = excluded.notes, rating = excluded.rating, bc_created_at = excluded.bc_created_at,
-           bc_archived = excluded.bc_archived, imported_at = excluded.imported_at`
+           bc_archived = excluded.bc_archived, imported_at = excluded.imported_at, frozen_group_id = excluded.frozen_group_id`
       ).run(
         b.id, b.name, b.roaster, b.roastDate, b.roastType, b.degreeOfRoast, b.customDegreeOfRoast,
         b.blend, b.weightG, b.cost, b.aromatics, b.cuppingPoints, b.decaffeinated ? 1 : 0, b.url,
-        b.eanArticleNumber, b.notes, b.rating || null, b.bcCreatedAt, b.bcArchived ? 1 : 0, now
+        b.eanArticleNumber, b.notes, b.rating || null, b.bcCreatedAt, b.bcArchived ? 1 : 0, now, b.frozenGroupId
       );
     }
 
@@ -312,7 +315,10 @@ export function importBeanConquerorData(db: DatabaseSync, parsed: ParsedBeanConq
 
     // The bean upsert above never writes coffee_id, so existing links survive.
     const newBeanIds = parsed.beans.map((b) => b.id).filter((id) => !existingBeanIds.has(id));
+    foldDeletedOriginals(db, parsed.beans.map((b) => b.id), newBeanIds);
+    // Counts bags: each of these links one portion, linkBeanConquerorBags the rest.
     const autoLinked = linkDerivedBeans(db, newBeanIds) + autoLinkBeanConquerorBeans(db, newBeanIds);
+    linkBeanConquerorBags(db, newBeanIds);
     fillBlankCoffeeFields(db);
 
     db.prepare(
@@ -321,12 +327,16 @@ export function importBeanConquerorData(db: DatabaseSync, parsed: ParsedBeanConq
     ).run(now);
 
     const fresh = new Set(newBeanIds);
-    const untracked = (db.prepare(`SELECT b.id FROM beanconqueror_beans b ${UNMATCHED_BEAN_WHERE}`).all() as { id: string }[]);
+    // Per bag: it's new to the list only when every portion listed is new.
+    const untracked = new Map<string, boolean>();
+    for (const r of db.prepare(`SELECT b.id, ${bagKey('b')} AS bag FROM beanconqueror_beans b ${UNMATCHED_BEAN_WHERE}`).all() as { id: string; bag: string }[]) {
+      untracked.set(r.bag, (untracked.get(r.bag) ?? true) && fresh.has(r.id));
+    }
     db.exec('COMMIT');
     return {
       ...changes,
       autoLinked,
-      untracked: { total: untracked.length, added: untracked.filter((r) => fresh.has(r.id)).length }
+      untracked: { total: untracked.size, added: [...untracked.values()].filter(Boolean).length }
     };
   } catch (err) {
     db.exec('ROLLBACK');
@@ -342,7 +352,8 @@ export function fillBlankCoffeeFields(db: DatabaseSync): number {
       `SELECT o.*, c.id AS coffee_id, b.url AS b_url
        FROM coffees c JOIN beanconqueror_beans b ON b.coffee_id = c.id
        LEFT JOIN beanconqueror_bean_origins o ON o.bean_id = b.id AND o.component_number = (
-         SELECT MIN(component_number) FROM beanconqueror_bean_origins WHERE bean_id = b.id)`
+         SELECT MIN(component_number) FROM beanconqueror_bean_origins WHERE bean_id = b.id)
+       ORDER BY b.bc_created_at, b.id` // a bag's oldest portion fills first
     )
     .all() as Record<string, string | number | null>[];
   const blank = (v: unknown) => v == null || v === '';
@@ -389,6 +400,7 @@ export interface UnmatchedBean extends ParsedBean {
   origin: string | null;
   processing: string | null;
   likelyMatch: LikelyMatch | null;
+  portions: number; // portions of the bag that carry weight
 }
 
 // Beyond this many days apart, two same-roaster same-ish-name entries are
@@ -493,22 +505,32 @@ export function findLikelyMatch<T extends LikelyMatchCandidate>(
 const UNMATCHED_BEAN_WHERE = `WHERE b.dismissed_at IS NULL AND b.coffee_id IS NULL`;
 
 export function countUnmatchedBeanConquerorBeans(db: DatabaseSync): number {
-  const row = db.prepare(`SELECT COUNT(*) c FROM beanconqueror_beans b ${UNMATCHED_BEAN_WHERE}`).get() as { c: number };
+  const row = db.prepare(`SELECT COUNT(DISTINCT ${bagKey('b')}) c FROM beanconqueror_beans b ${UNMATCHED_BEAN_WHERE}`).get() as { c: number };
   return row.c;
 }
 
 export function getUnmatchedBeanConquerorBeans(db: DatabaseSync, limit: number): UnmatchedBean[] {
   const rows = db
     .prepare(
-      `SELECT b.* FROM beanconqueror_beans b
-       ${UNMATCHED_BEAN_WHERE}
-       -- Ordered by the bean's own Bean Conqueror creation timestamp, not
-       -- by imported_at: every row from a single import shares one
-       -- imported_at value (set once per importBeanConquerorData call), so
-       -- ordering by it ties on every row and SQLite falls back to
-       -- arbitrary rowid order. bc_created_at actually differs per bean,
-       -- giving a genuine newest-bean-first list.
-       ORDER BY b.bc_created_at DESC
+      // One row per bag: its oldest portion, with the bag's totals over the
+      // listed portions. Ordered by the bean's own Bean Conqueror creation
+      // timestamp, not by imported_at: every row from a single import shares one
+      // imported_at value, so ordering by it falls back to arbitrary rowid order.
+      `SELECT * FROM (
+         SELECT b.*,
+           ROW_NUMBER() OVER (PARTITION BY ${bagKey('b')} ORDER BY b.bc_created_at, b.id) AS n,
+           COUNT(*) OVER bag AS members,
+           SUM(b.weight_g IS NOT 0) OVER bag AS portions,
+           SUM(b.weight_g) OVER bag AS bag_weight_g,
+           SUM(b.cost) OVER bag AS bag_cost,
+           MAX(b.rating) OVER bag AS bag_rating,
+           MIN(b.bc_archived) OVER bag AS bag_archived
+         FROM beanconqueror_beans b
+         ${UNMATCHED_BEAN_WHERE}
+         WINDOW bag AS (PARTITION BY ${bagKey('b')})
+       )
+       WHERE n = 1
+       ORDER BY bc_created_at DESC
        LIMIT ?`
     )
     .all(limit) as Array<{
@@ -530,8 +552,16 @@ export function getUnmatchedBeanConquerorBeans(db: DatabaseSync, limit: number):
     notes: string | null;
     rating: number | null;
     bc_created_at: string | null;
-    bc_archived: number;
+    frozen_group_id: string | null;
+    members: number;
+    portions: number;
+    bag_weight_g: number | null;
+    bag_cost: number | null;
+    bag_rating: number | null;
+    bag_archived: number;
   }>;
+  // Float sums are rounded; a lone bean stays as stored.
+  const total = (members: number, v: number | null, places: number) => (v === null || members === 1 ? v : Number(v.toFixed(places)));
 
   // Only coffees without a bean can be linked, so only they can be suggested.
   const coffees = getLinkableCoffees(db);
@@ -552,17 +582,19 @@ export function getUnmatchedBeanConquerorBeans(db: DatabaseSync, limit: number):
       degreeOfRoast: r.degree_of_roast,
       customDegreeOfRoast: r.custom_degree_of_roast,
       blend: r.blend,
-      weightG: r.weight_g,
-      cost: r.cost,
+      weightG: total(r.members, r.bag_weight_g, 1),
+      cost: total(r.members, r.bag_cost, 2),
       aromatics: r.aromatics,
       cuppingPoints: r.cupping_points,
       decaffeinated: r.decaffeinated === 1,
       url: r.url,
       eanArticleNumber: r.ean_article_number,
       notes: r.notes,
-      rating: r.rating,
+      rating: r.bag_rating,
       bcCreatedAt: r.bc_created_at,
-      bcArchived: r.bc_archived === 1,
+      bcArchived: r.bag_archived === 1,
+      frozenGroupId: r.frozen_group_id,
+      portions: r.portions,
       origin: origin?.country ?? null,
       processing: origin?.processing ?? null,
       likelyMatch: likelyMatch
@@ -578,11 +610,14 @@ export function getUnmatchedBeanConquerorBeans(db: DatabaseSync, limit: number):
   });
 }
 
+// Every portion of the bean's bag.
+const SAME_BAG = `${bagKey('b')} = (SELECT ${bagKey('x')} FROM beanconqueror_beans x WHERE x.id = ?)`;
+
 export function dismissBeanConquerorBean(db: DatabaseSync, id: string): void {
-  db.prepare(`UPDATE beanconqueror_beans SET dismissed_at = ? WHERE id = ?`).run(new Date().toISOString(), id);
+  db.prepare(`UPDATE beanconqueror_beans AS b SET dismissed_at = ? WHERE coffee_id IS NULL AND ${SAME_BAG}`).run(new Date().toISOString(), id);
 }
 
 // Undo of a dismissal: back into Not yet tracked.
 export function undismissBeanConquerorBean(db: DatabaseSync, id: string): void {
-  db.prepare(`UPDATE beanconqueror_beans SET dismissed_at = NULL WHERE id = ?`).run(id);
+  db.prepare(`UPDATE beanconqueror_beans AS b SET dismissed_at = NULL WHERE ${SAME_BAG}`).run(id);
 }
