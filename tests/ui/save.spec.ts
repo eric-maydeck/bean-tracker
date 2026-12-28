@@ -1532,6 +1532,52 @@ test('burr sets: name the stock burrs', { tag: '@gear' }, async ({ page }) => {
   } finally { burrClean(); }
 });
 
+test('burr sets: naming the stock burrs as a set already on the grinder gives it their days', { tag: '@gear' }, async ({ page }) => {
+  try {
+    for (const savedFirst of [true, false]) {
+      burrClean();
+      if (savedFirst) addSet(MP, { burrSize: 54 }, 'ZP6 Special');
+      const { dlg, block } = await editGrinder(page);
+      if (!savedFirst) {
+        await block.getByRole('button', { name: 'Add a burr set…' }).click();
+        await expect.soft(block.locator('.picker')).toBeFocused(); // no select to take it, and never the text box
+        await block.getByLabel('Name', { exact: true }).fill(MP);
+        await block.getByRole('button', { name: 'Add', exact: true }).click();
+      }
+      await block.getByRole('button', { name: 'Name', exact: true }).click(); // the Stock burrs row
+      if (!savedFirst) await expect.soft(block.getByLabel('Burr set', { exact: true })).toBeFocused();
+      await block.getByLabel('Burr set', { exact: true }).selectOption(MP);
+      await block.locator('.picker').getByRole('button', { name: 'Name', exact: true }).click();
+      await expect(block.getByText('Stock burrs')).toHaveCount(0);
+      await saved(dlg);
+      expect(burrRows()).toMatchObject({ sets: [{ grinder: 'ZP6 Special', burrs: MP }], history: [{ from_date: '', burrs: MP }] });
+    }
+  } finally { burrClean(); }
+});
+
+test('burr sets: unreadable Burr size stops the stock burrs being named or removed', { tag: '@gear' }, async ({ page }) => {
+  try {
+    addSet(MP, { burrSize: 54 }, 'ZP6 Special');
+    addDefault(MP);
+    addDefault(null, '2026-01-01');
+    const { dlg, block } = await editGrinder(page);
+    const size = dlg.getByLabel('Burr size (mm)');
+    await size.pressSequentially('2e');
+    const refused = async () => {
+      await expect(block.getByRole('alert')).toHaveText('Burr size must be a number');
+      await expect(size).toBeVisible();
+      await expect(block.getByText('Stock burrs', { exact: true })).toBeVisible();
+    };
+    await block.getByRole('button', { name: 'Remove', exact: true }).first().click(); // the Stock burrs row
+    await expect(page.getByRole('alertdialog')).toHaveCount(0);
+    await refused();
+    await block.getByRole('button', { name: 'Name', exact: true }).click();
+    await block.getByLabel('Burr set', { exact: true }).selectOption(MP);
+    await block.locator('.picker').getByRole('button', { name: 'Name', exact: true }).click();
+    await refused();
+  } finally { burrClean(); }
+});
+
 test('burr sets: add one, make it the default from a date, Undo takes it all back', { tag: '@gear' }, async ({ page }) => {
   try {
     const before = burrRows();

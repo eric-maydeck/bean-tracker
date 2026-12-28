@@ -177,7 +177,10 @@
             : await post(was, wasImage, wasOwned, now, kind, changed ? { burrs: savedBurrs } : {});
           if (!undone.ok) throw new Error('Could not undo that.');
           // The move back saved only the new kind's fields: save the old values once more under the old kind.
-          if (now !== kind && kind !== 'burrs' && !(await post(was, wasImage, wasOwned, kind, kind)).ok) throw new Error('Could not undo that.');
+          if (now !== kind && kind !== 'burrs' && !(await post(was, wasImage, wasOwned, kind, kind)).ok) {
+            await refreshTracked(); // the Kind is already back: show that
+            throw new Error('Could not undo that.');
+          }
           for (const n of created) if (!(await gear('DELETE', { kind: 'burrs', name: n })).ok) throw new Error('Could not undo that.');
           await refreshTracked();
         }
@@ -290,7 +293,8 @@
       {#if isGrinder && i === 0}
         <div class="burr-row" style="--r:{BURR_ROW};--c:2 / -1">
           <BurrSets bind:this={burrs} bind:g bind:newSets saved={savedBurrs} grinder={trophy.name} ticked={page.data.grinderBurrs?.[trophy.name]?.ticked ?? []}
-            all={allSets} {today} own={() => four(values)} shown={() => four(defaultSet === null ? values : setValues)} {ask} {opencard} />
+            all={allSets} {today} own={() => four(values)} shown={() => four(defaultSet === null ? values : setValues)} {ask} {opencard}
+            unreadable={() => (document.getElementById('gear-burrSize') as HTMLInputElement | null)?.validity.badInput ?? false} />
           {#if defaultSet !== null && setCard}
             <a class="see-set" href="{home}/gear?card={setCard.key}" onclick={(e) => { e.preventDefault(); opencard(setCard.key); }}>See {defaultSet}</a>
           {/if}

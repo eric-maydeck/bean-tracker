@@ -15,19 +15,21 @@
   import { labelTip } from '#lib/components/labelTip.ts';
   import { placeTip } from '#lib/components/modeTip.ts';
 
-  let { g = $bindable(), newSets = $bindable(), saved, grinder, ticked, all, today, own, shown, ask, opencard }: {
+  let { g = $bindable(), newSets = $bindable(), saved, grinder, ticked, all, today, own, shown, unreadable, ask, opencard }: {
     g: GrinderBurrs; newSets: NewSet[]; saved: GrinderBurrs; grinder: string;
     ticked: string[]; // sets ticked on this grinder's brews: they stay
     all: { name: string; key: string }[]; // every burr set with a card
     today: string;
     own: () => NewSet['values']; // the grinder's own four burr fields: what stock burrs are
     shown: () => NewSet['values']; // the four showing on the form: what a new set starts with
+    unreadable: () => boolean; // the grinder's Burr size holds letters
     ask: (title: string, text: string, yes: string, run: () => void) => void;
     opencard: (key: string) => void;
   } = $props();
 
   const home = $derived(page.data.home);
   const STOCK = 'Stock burrs';
+  const BAD_SIZE = 'Burr size must be a number';
   const label = (n: string | null) => n ?? STOCK;
   const fields = KIND_FIELDS.burrs.filter((f) => (BURR_KEYS as readonly string[]).includes(f.key));
   const day = (d: string, n: number) => new Date(Date.parse(d) + n * 86_400_000).toISOString().slice(0, 10);
@@ -110,15 +112,30 @@
     else go();
   }
 
+  // Stock burrs can't be named or removed while their size is unreadable: the field would be hidden with it.
+  function blocked(): boolean {
+    const bad = unreadable();
+    if (bad) issue = BAD_SIZE;
+    return bad;
+  }
+
   // Add a burr set, or name the stock burrs: one of the person's sets, or a new name.
   let picking = $state<'add' | 'name' | null>(null);
   let choice = $state('');
   let draft = $state('');
-  const others = $derived(all.filter((s) => picking === 'name' || !staged.sets.includes(s.name)).map((s) => s.name));
+  // Naming can also pick a set already on this grinder, unsaved ones included.
+  const others = $derived(picking === 'name' ? [...new Set([...all.map((s) => s.name), ...staged.sets])]
+    : all.map((s) => s.name).filter((n) => !staged.sets.includes(n)));
   const typed = () => (choice || draft).trim();
   function pick(mode: typeof picking) {
     picking = mode;
     choice = draft = issue = '';
+  }
+  // The button that opened the picker is gone: focus its select, or itself (never the text box: phone keyboards).
+  async function open(mode: 'add' | 'name') {
+    pick(mode);
+    await tick();
+    (root?.querySelector<HTMLElement>('.picker select') ?? root?.querySelector<HTMLElement>('.picker'))?.focus();
   }
   // Closing the picker puts focus on the new row or the button that opened it, not the page.
   async function close(to: string) {
@@ -131,8 +148,8 @@
     if (!raw) return;
     // A name that differs only in capitals is the set the person already has.
     const name = [...staged.sets, ...all.map((s) => s.name), ...newSets.map((s) => s.name)].find((n) => n.trim().toLowerCase() === raw.toLowerCase()) ?? raw;
-    if (!choice && staged.sets.includes(name)) { issue = `"${name}" is already on this grinder`; return; }
-    if (mode === 'name' && !settle()) return;
+    if (mode === 'add' && !choice && staged.sets.includes(name)) { issue = `"${name}" is already on this grinder`; return; }
+    if (mode === 'name' && (blocked() || !settle())) return;
     if (!all.some((s) => s.name === name) && !newSets.some((s) => s.name === name)) newSets.push({ name, values: { ...(mode === 'name' ? own() : shown()) } });
     if (mode === 'name') {
       base = withStockNamed(base, name);
@@ -152,20 +169,23 @@
     ask(`Remove ${name}?`, `${name} is on ${grinder}. Those brews will count under the default before it.`, 'Remove', () => drop(name));
   }
   const first = $derived(staged.history.find((e) => e.burrs !== null)?.burrs ?? null); // the set that takes the stock days
-  const removeStock = () => ask('Remove stock burrs?', `Brews on stock burrs will count under ${first}.`, 'Remove', () => {
-    if (!settle()) return;
-    base = { sets: base.sets, history: withoutStock(base.history) };
-    if (change?.burrs === null) change = null;
-    // Only the pending default names a set: taking stock off means it covers every brew.
-    else if (change && !base.history.some((e) => e.burrs !== null)) change.all = true;
-  });
+  function removeStock() {
+    if (blocked()) return;
+    ask('Remove stock burrs?', `Brews on stock burrs will count under ${first}.`, 'Remove', () => {
+      if (!settle()) return;
+      base = { sets: base.sets, history: withoutStock(base.history) };
+      if (change?.burrs === null) change = null;
+      // Only the pending default names a set: taking stock off means it covers every brew.
+      else if (change && !base.history.some((e) => e.burrs !== null)) change.all = true;
+    });
+  }
 
   let root: HTMLElement | undefined = $state();
   // What Save can't take yet, for the form's error spot.
   export function problem(): string | null {
     if (picking) return typed() ? `Add or cancel "${typed()}" first` : 'Name is required';
     const bad = [...(root?.querySelectorAll<HTMLInputElement>('input[type="number"]') ?? [])].some((i) => i.validity.badInput);
-    return (bad ? 'Burr size must be a number' : null) ?? changeProblem() ?? editProblem();
+    return (bad ? BAD_SIZE : null) ?? changeProblem() ?? editProblem();
   }
   // Unsaved changes, named for the leave panel.
   export function changes(): string[] {
@@ -206,7 +226,7 @@
         <li class="set-row">
           <span class="set-name">{STOCK}</span>
           <span class="set-actions">
-            <button type="button" class="button button-secondary" data-pick="name" onclick={() => pick('name')}>Name</button>
+            <button type="button" class="button button-secondary" data-pick="name" onclick={() => open('name')}>Name</button>
             {#if first}
               <button type="button" class="button button-danger" onclick={removeStock}>Remove</button>
             {:else}
@@ -252,7 +272,7 @@
   {/if}
 
   {#if picking}
-    <div class="picker">
+    <div class="picker" tabindex="-1">
       {#if others.length}
         <div class="form-field">
           <label for="gear-burr-choice">Burr set</label>
@@ -277,8 +297,8 @@
     {@render alert()}
   {:else}
     <div class="open-buttons" data-button-row>
-      {#if !staged.sets.length}<button type="button" class="button button-secondary" data-pick="name" onclick={() => pick('name')}>Name these burrs</button>{/if}
-      <button type="button" class="button button-secondary" data-pick="add" onclick={() => pick('add')}>Add a burr set…</button>
+      {#if !staged.sets.length}<button type="button" class="button button-secondary" data-pick="name" onclick={() => open('name')}>Name these burrs</button>{/if}
+      <button type="button" class="button button-secondary" data-pick="add" onclick={() => open('add')}>Add a burr set…</button>
     </div>
   {/if}
 
