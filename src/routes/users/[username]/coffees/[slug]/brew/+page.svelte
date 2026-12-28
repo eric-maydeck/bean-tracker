@@ -21,6 +21,7 @@
   import PourTimeline from '#lib/components/PourTimeline.svelte';
   import { labelTip } from '#lib/components/labelTip.ts';
   import TipBody from '#lib/components/TipBody.svelte';
+  const GONE_NOTE = ' · No longer owned, for reference only'; // a grinder's setting that is history, not something to dial in
   const home = $derived(page.data.home);
 
   let { data, form } = $props();
@@ -295,12 +296,12 @@
           {/if}
           {#if r.reference?.length}
             <ul class="ref">
-              {#each r.reference as x (x.grinder)}<li>{x.grinder}: {x.grind}</li>{/each}
+              {#each r.reference as x (x.grinder)}<li>{x.grinder}: {x.grind}{#if x.gone}{GONE_NOTE}{/if}</li>{/each}
             </ul>
           {/if}
           {#if r.setting === 'grind' && data.suggestion.otherGrinders.length}
             <p class="others"><strong>On your other grinders</strong>
-              {#each data.suggestion.otherGrinders as g (g.grinder)}<span>{g.grinder} {g.grind}</span>{/each}
+              {#each data.suggestion.otherGrinders as g (g.grinder)}<span>{g.grinder} {g.grind}{#if g.gone}{GONE_NOTE}{/if}</span>{/each}
             </p>
           {/if}
           {#if open}

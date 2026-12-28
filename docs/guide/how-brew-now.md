@@ -16,6 +16,6 @@ Get a suggested dose, ratio and recipe for an open coffee, based on your own bre
 4. Read the suggested settings. **Your brews** shows what you did before, **As written** shows the recipe itself. **Show brews** lists the ones behind a setting.
 5. Press **Brew this**, then brew in BQ. If the coffee is not open yet you are asked whether to open it first.
 
-Grinders, brewers and filters marked **No longer owned** on the [Gear page](gear.md) are not offered. Your past brews with them still count towards the suggestions.
+Grinders, brewers and filters marked **No longer owned** on the [Gear page](gear.md) are not offered. Your past brews with them still count towards the suggestions, and a grinder's settings stay in the lists of your other grinders, marked **No longer owned, for reference only**.
 
 You will see the steps and the pour timeline. Under "Your last brews of this coffee", your brew shows as "Waiting for your next BQ brew" until it arrives, and then whether you followed the suggestion.

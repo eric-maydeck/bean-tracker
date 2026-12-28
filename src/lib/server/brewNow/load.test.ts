@@ -47,7 +47,7 @@ describe('loadBrewRows', () => {
     expect(rows[0]).toMatchObject({ id: 1, coffeeId: a, roaster: 'Sey', coffeeName: 'Kiambu', origin: 'Kenya', processGroup: 'Washed',
       roastLevel: 'Light', localTime: '2026-09-11T08:00', restDays: 10, grinder: 'ZP6', grind: '5.5', grindNum: 5.005, dripper: 'V60',
       filter: 'Cafec Abaca', tempC: 94, dose: 15, waterG: 250, water: 'Third Wave', recipeId: 1, recipeName: 'Rec One', rating: 9, best: true,
-      decaf: false, grinderArchived: false, dripperArchived: false, filterArchived: false });
+      decaf: false, grinderArchived: false, grinderGone: false, dripperArchived: false, filterArchived: false });
     expect(rows[1]).toMatchObject({ rating: null, best: false, recipeId: null, recipeName: null, water: null });
   });
   it('resolves the recipe slug server-side, with the id suffix on a clash', () => {
@@ -65,7 +65,7 @@ describe('loadBrewRows', () => {
   it('grindNum is null for blank or non-numeric grinds; archived flags set', () => {
     expect(rows[1].grindNum).toBeNull();
     expect(rows[2].grindNum).toBeNull();
-    expect(rows[2].grinderArchived).toBe(true);
+    expect([rows[2].grinderArchived, rows[2].grinderGone]).toEqual([true, false]); // archived, still owned
   });
 });
 
@@ -80,7 +80,7 @@ describe('gear no longer owned', () => {
       INSERT INTO beanconqueror_brews (bc_created_at, bean_id, preparation_id, mill_id, imported_at) VALUES ('2026-10-01T15:00:00.000Z', 'b', 'v60', 'g', 'x');`);
     for (const [kind, name] of off) setOwned(d, kind, name, false);
     const rows = loadBrewRows(d), o = gearOptions(rows, '2026-10-28'), one = gearOptions(rows, '2026-10-28', 'V60');
-    return { rows: rows.length, grinders: o.grinders, drippers: [...o.drippers, ...o.otherDrippers], filters: [...o.filters, ...o.otherFilters],
+    return { rows: rows.length, gone: rows[0].grinderGone, grinders: o.grinders, drippers: [...o.drippers, ...o.otherDrippers], filters: [...o.filters, ...o.otherFilters],
       forDripper: [...one.filters, ...one.otherFilters], defaults: gearDefaults(rows), coffee: coffeeGearDefaults(rows, rows) };
   };
   const all = { grinder: 'ZP6', dripper: 'V60', filter: 'Cafec Abaca' };
@@ -89,7 +89,7 @@ describe('gear no longer owned', () => {
   ] as const)('a %s leaves its own lists and defaults only; the brew stays as evidence', (kind, name) => {
     const want = { ...all, [kind]: null };
     expect(seeded([kind, name])).toEqual({
-      rows: 1, grinders: kind === 'grinder' ? [] : ['ZP6'], drippers: kind === 'dripper' ? [] : ['V60'],
+      rows: 1, gone: kind === 'grinder', grinders: kind === 'grinder' ? [] : ['ZP6'], drippers: kind === 'dripper' ? [] : ['V60'],
       filters: kind === 'filter' ? [] : ['Cafec Abaca'], forDripper: kind === 'filter' ? [] : ['Cafec Abaca'], defaults: want, coffee: want
     });
   });
@@ -112,7 +112,7 @@ describe('loadGearClass', () => {
 const row = (o: Partial<BrewRow>): BrewRow => ({ id: 0, coffeeId: 1, slug: 's', roaster: 'r', coffeeName: 'c', origin: null, processGroup: 'Washed',
   roastLevel: null, localTime: '2026-10-01T08:00', restDays: null, grinder: null, grind: null, grindNum: null, dripper: null, filter: null,
   tempC: null, dose: null, waterG: null, water: null, recipeId: null, recipeName: null, rating: null, best: false, notes: null, decaf: false,
-  grinderArchived: false, dripperArchived: false, filterArchived: false, ...o });
+  grinderArchived: false, grinderGone: false, dripperArchived: false, filterArchived: false, ...o });
 
 describe('gearOptions / gearDefaults', () => {
   const rows = [

@@ -18,6 +18,7 @@ export interface BrewRow {
   recipeId: number | null; recipeName: string | null; recipeSlug?: string | null; rating: number | null; best: boolean; notes: string | null;
   // Archived in BQ, or that piece no longer owned: still evidence, never offered.
   decaf: boolean; grinderArchived: boolean; dripperArchived: boolean; filterArchived: boolean;
+  grinderGone: boolean; // no longer owned: its settings are still listed, labelled as reference only
 }
 // Pool key: 'cone' / 'any' or the name itself (own-data gear, or a dripper with no shape on file).
 export interface GearClass {
@@ -76,7 +77,7 @@ export function loadBrewRows(db: DatabaseSync): BrewRow[] {
       grinder: r.grinder, grind, grindNum: grindValue(grind), ...gear,
       tempC: pos(r.temp), dose: pos(r.dose), waterG: pos(r.water_g), water: r.water,
       recipeId: r.recipe_id, recipeName: r.recipe_name, recipeSlug: r.recipe_id === null ? null : slugs.get(r.recipe_id) ?? null, rating: pos(r.rating), best: r.best === 1, notes: r.notes?.trim() || null,
-      decaf: r.decaf === 1, grinderArchived: r.grinder_archived === 1 || gone('grinder', r.grinder),
+      decaf: r.decaf === 1, grinderArchived: r.grinder_archived === 1 || gone('grinder', r.grinder), grinderGone: gone('grinder', r.grinder),
       dripperArchived: r.method_archived === 1 || gone('dripper', gear.dripper), filterArchived: r.method_archived === 1 || gone('filter', gear.filter)
     };
   });
