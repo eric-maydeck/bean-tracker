@@ -135,10 +135,10 @@ describe('/gear burr sets (#189)', () => {
       { name: 'Spare set', key: 'burrs-spare-set', values: {} }
     ]);
     const mill = (v: any) => v.trophies.find((t: any) => t.name === 'Burr Mill');
-    expect(mill(d)).toMatchObject({ values: { burrName: 'Daily set', cost: 300 }, ownValues: { burrName: 'Stock', cost: 300 }, burrs: { name: 'Daily set' } });
+    expect(mill(d)).toMatchObject({ values: { cost: 300 }, ownValues: { burrName: 'Stock', cost: 300 }, burrs: { name: 'Daily set' } });
     setCostHiding(db, { all: true, backlog: false, stats: true });
     const v = run();
-    expect(mill(v).values).toEqual({ burrName: 'Daily set' });
+    expect(mill(v).values).toEqual({});
     expect(mill(v).ownValues).toEqual({ burrName: 'Stock' });
     expect(v.burrSets[0].values).toEqual({});
     expect(JSON.stringify(v)).not.toContain('"cost":');

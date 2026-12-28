@@ -170,8 +170,8 @@ export function trophyCase(brews: readonly BrewFact[], archive: GearArchive, tod
     const ownValues = det?.values ?? {};
     let values = ownValues;
     const set = kind === 'grinder' ? defaultSet(name) : null;
-    if (set !== null) { // all four burr fields come from the set (its name is the burr name), so a set with no size shows none, never the grinder's
-      const from: GearValues = { ...cardOf('burrs', set)?.values, burrName: set };
+    if (set !== null) { // the burr fields come from the set, so a set with no size shows none, never the grinder's; "Burrs" names it
+      const from = cardOf('burrs', set)?.values ?? {};
       values = Object.fromEntries(Object.entries(ownValues).filter(([k]) => !(BURR_KEYS as readonly string[]).includes(k)));
       for (const k of BURR_KEYS) if (from[k] !== undefined) values[k] = from[k];
     }
