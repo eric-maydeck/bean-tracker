@@ -1590,9 +1590,18 @@ export const STATES: State[] = [
       expect(h1.y, 'the title starts below the bar').toBeGreaterThanOrEqual(b.y + b.height - 1);
       expect(await page.evaluate(() => parseFloat(document.documentElement.style.scrollPaddingTop || getComputedStyle(document.documentElement).scrollPaddingTop)), 'jumps clear the bar').toBeGreaterThanOrEqual(b.height);
       await checkLayout(page);
+      // Each account gets its own page component: a reused one keeps what it seeded once (Recipes' note words), to be saved into the wrong account.
+      const mark = () => page.evaluate(() => { document.querySelector('main h1')!.setAttribute('data-hop', ''); });
+      await mark();
       await back.click();
       await expect(page).toHaveURL(/\/users\/tester\/coffees/);
       await expect(bar).toHaveCount(0);
+      await expect(page.locator('main h1')).toBeVisible();
+      await expect(page.locator('main h1[data-hop]'), 'Back to mine: a fresh page').toHaveCount(0);
+      await mark();
+      await page.goBack();
+      await expect(bar).toBeVisible();
+      await expect(page.locator('main h1[data-hop]'), 'browser Back: a fresh page').toHaveCount(0);
     } },
   // The page's own box after a client-side hop between accounts (the component is reused): it must search the new account.
   { name: 'coffee-page-search-account-switch', viewports: 'two', path: (s: Seed) => u(`/coffees/${s.slugs.frozen}`),
