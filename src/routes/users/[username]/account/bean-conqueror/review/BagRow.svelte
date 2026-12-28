@@ -52,10 +52,10 @@
   }
 
   // A typed roaster can turn the row into a link, which takes the field away.
-  function typed(text: string) {
-    onroaster(bag.id, text);
+  function typed(input: HTMLInputElement) {
+    onroaster(bag.id, input.value);
     requestAnimationFrame(() => {
-      if (document.activeElement === document.body) select?.focus();
+      if (!input.isConnected && document.activeElement === document.body) select?.focus();
     });
   }
 
@@ -102,7 +102,7 @@
           placeholder="Roaster"
           aria-label="Roaster for {bag.name}"
           value={choice.roaster}
-          onchange={(e) => typed(e.currentTarget.value)}
+          onchange={(e) => typed(e.currentTarget)}
         />
       </div>
     {/if}

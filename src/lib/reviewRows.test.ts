@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { classifyBags, type MatchCoffee } from './bagMatch';
 import {
-  conflicts, createdText, initialChoices, keepChoices, keptText, matchesSearch, missingRoaster, roasterChoice, selectAll,
+  conflicts, createdText, initialChoices, keepChoices, keptText, lastBatchText, matchesSearch, missingRoaster, reconcile,
+  roasterChoice, selectAll,
   submitLabel, toRows, withRoasters, type ReviewRow
 } from './reviewRows';
 
@@ -148,6 +149,25 @@ describe('keepChoices', () => {
   });
 });
 
+describe('reconcile', () => {
+  const late = [...coffees, coffee(3, { coffee_name: 'Coffee a' })]; // a suggestion for row a appears
+
+  it('unticks a Create row that gets a suggestion, strong too, and moves it there', () => {
+    const next = reconcile(bags, classifyBags(bags, late), start());
+    expect(next.get('a')).toMatchObject({ ticked: false, coffeeId: 3 });
+    expect(next.get('b')).toMatchObject({ ticked: true, coffeeId: 1 });
+  });
+  it('leaves a Create row chosen over a suggestion it already had', () => {
+    const c = start();
+    c.set('b', { ...c.get('b')!, coffeeId: null });
+    expect(reconcile(bags, matches, c).get('b')).toMatchObject({ ticked: true, coffeeId: null });
+  });
+  it('does the same after a reload', () => {
+    const kept = keepChoices(bags, classifyBags(bags, late), start(), new Set([1, 2, 3]));
+    expect(kept.get('a')).toMatchObject({ ticked: false, coffeeId: 3 });
+  });
+});
+
 describe('toRows and labels', () => {
   const choice = { ticked: true, stage: 'open' as const, coffeeId: null, roaster: '', gift: false, match: { kind: 'new' as const } };
 
@@ -172,6 +192,9 @@ describe('toRows and labels', () => {
     expect(createdText(283, 2)).toBe('283 coffees created, 2 linked');
     expect(createdText(1, 0)).toBe('1 coffee created');
     expect(createdText(0, 2)).toBe('2 coffees linked');
+    expect(lastBatchText(283, 2)).toBe('283 coffees, 2 linked');
+    expect(lastBatchText(1, 0)).toBe('1 coffee');
+    expect(lastBatchText(0, 2)).toBe('2 coffees linked');
     expect(keptText({ removed: 281, unlinked: 0, kept: 2 })).toBe('281 removed, 2 kept because you changed them.');
     expect(keptText({ removed: 3, unlinked: 1, kept: 0 })).toBeNull();
   });

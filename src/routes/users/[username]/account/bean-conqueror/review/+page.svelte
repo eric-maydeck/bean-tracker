@@ -12,7 +12,7 @@
   import { importSummary } from '#lib/importSummary.ts';
   import { postAction } from '#lib/postAction.ts';
   import {
-    conflicts, createdText, initialChoices, keepChoices, keptText, matchesSearch, missingRoaster, roasterChoice, selectAll,
+    conflicts, createdText, initialChoices, keepChoices, keptText, lastBatchText, matchesSearch, missingRoaster, reconcile, roasterChoice, selectAll,
     submitLabel, toRows, withRoasters, type RowChoice
   } from '#lib/reviewRows.ts';
   import { parseReview, reviewQuery } from '#lib/reviewUrl.ts';
@@ -77,6 +77,7 @@
   function typeRoaster(id: string, text: string) {
     patch(id, { roaster: text }); // bags and matches follow this
     patch(id, roasterChoice(byId.get(id)!, text, matches.get(id)!, choices));
+    choices = reconcile(bags, matches, choices); // the other rows its roaster changed
   }
   function setAll(on: boolean) {
     const r = selectAll(bags, matches, choices, visible, on);
@@ -118,28 +119,23 @@
     }
   }
 
-  // The full form, for someone who wants to edit before creating.
+  // The full form, for someone who wants to edit before creating. Filled when asked for, to keep the page load light.
   let createId = $state<string | null>(null);
+  let prefill = $state.raw<Partial<CoffeeRow>>({});
   const createBag = $derived(createId === null ? undefined : byId.get(createId));
   // `form` as it was when the modal opened: an error from another bag's try isn't this one's.
   let staleForm = $state.raw<unknown>(null);
-  function openCreate(id: string) {
-    staleForm = form;
-    createId = id;
-  }
-  function prefill(b: (typeof bags)[number]): Partial<CoffeeRow> {
-    return {
-      roaster: b.roaster ?? '',
-      coffee_name: b.name,
-      origin: b.origin,
-      processing: b.processing,
-      amount_g: b.weightG,
-      cost: b.cost ?? (choices.get(b.id)?.gift ? 0 : null),
-      roast_date: b.roastDate,
-      decaf: b.decaffeinated ? 1 : 0,
-      // A new coffee is a blend only when BQ says so; a missing mix stays single origin.
-      blend: b.blend === 'Blend' ? 1 : 0
-    };
+  async function openCreate(id: string) {
+    const c = choices.get(id)!;
+    try {
+      await postAction(`${actions}bagPrefill`, { id, stage: c.stage, roaster: c.roaster, gift: c.gift ? '1' : '' }, (out) => {
+        prefill = out!.prefill as Partial<CoffeeRow>;
+        staleForm = form;
+        createId = id;
+      });
+    } catch {
+      showToast('Could not open that bag.');
+    }
   }
   let addedSlug = $state<string | null>(null);
   let addedId = $state<number | null>(null);
@@ -175,12 +171,12 @@
 
 {#if data.lastImport && summary}
   <p class="text-muted">
-    Last import, <Stamp iso={new Date(data.lastImport.at).toISOString()} />: {[summary.headline, ...summary.lines].filter(Boolean).join(' · ')}
+    Last import, <Stamp iso={new Date(data.lastImport.at).toISOString()} minute />: {[summary.headline, ...summary.lines].filter(Boolean).join(' · ')}
   </p>
 {/if}
 {#if data.lastBatch}
   <p class="last">
-    <span>Last created: {createdText(data.lastBatch.created, data.lastBatch.linked)} · <Stamp iso={new Date(data.lastBatch.at).toISOString()} /></span>
+    <span>Last created: {lastBatchText(data.lastBatch.created, data.lastBatch.linked)} · <Stamp iso={new Date(data.lastBatch.at).toISOString()} minute /></span>
     <button class="button button-secondary" type="button" onclick={() => undoLast(data.lastBatch!.id)}>Undo</button>
   </p>
 {/if}
@@ -279,7 +275,7 @@
     <div class="modal">
       <h2>Create coffee from <CoffeeName name={createBag.name} /></h2>
       <CoffeeForm
-        prefill={prefill(createBag)}
+        {prefill}
         roastLevels={data.roastLevels}
         roasters={data.roasters}
         roasterImages={data.roasterImages}

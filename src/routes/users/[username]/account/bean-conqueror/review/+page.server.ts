@@ -13,7 +13,7 @@ import { getRoasterImages } from '#lib/server/roasterImages.ts';
 import { getRoastLevels } from '#lib/server/roastLevels.ts';
 import { getSubscriptionOptions } from '#lib/server/subscriptions.ts';
 import { getLinkableCoffees } from '#lib/server/beanConquerorLinks.ts';
-import { handleCoffeeCreateAndLink, handleUndoBatch } from '#lib/server/coffeeFormActions.ts';
+import { bagPrefill, handleCoffeeCreateAndLink, handleUndoBatch } from '#lib/server/coffeeFormActions.ts';
 import { queueFillMissing } from '#lib/server/imageFills.ts';
 import { openAfter, setupDone, stepUrl } from '#lib/server/setup.ts';
 import { parseReview } from '#lib/reviewUrl.ts';
@@ -67,6 +67,10 @@ export const actions: Actions = {
   undoBatch: async ({ request, locals }) => {
     requireOwner(locals);
     return handleUndoBatch(getDb(), await request.formData());
+  },
+  bagPrefill: async ({ request, locals }) => {
+    requireOwner(locals);
+    return bagPrefill(getDb(), await request.formData());
   },
   create: async ({ request, locals }) => {
     requireOwner(locals);

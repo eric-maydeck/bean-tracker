@@ -5,7 +5,8 @@ import { getRoasterWebsite } from './roasterWebsites';
 import { isActionFailure, type ActionFailure } from '@sveltejs/kit';
 import { createDb, getDb } from './db';
 import { getSharedDb } from './sharedDb';
-import { handleCoffeeCreate, handleCoffeeCreateAndLink } from './coffeeFormActions';
+import { bagPrefill, handleCoffeeCreate, handleCoffeeCreateAndLink } from './coffeeFormActions';
+import { commitBags } from './bagBatch';
 import { importBeanConquerorData } from './beanconqueror';
 
 function formData(fields: Record<string, string>): FormData {
@@ -98,6 +99,65 @@ describe('handleCoffeeCreateAndLink', () => {
     const db = dbWithBean();
     const result = handleCoffeeCreateAndLink(db, formData({ ...validFields, beanconqueror_id: 'b1', stage: 'gone' }));
     expect(db.prepare(`SELECT status FROM coffees WHERE id = ?`).get((result as { id: number }).id)).toEqual({ status: 'backlog' });
+  });
+});
+
+describe('Edit first', () => {
+  // A bag with something in every place a batch reads from.
+  function richDb() {
+    const db = createDb(':memory:');
+    db.prepare(
+      `INSERT INTO beanconqueror_beans (id, name, roaster, roast_date, custom_degree_of_roast, blend, weight_g, cost, aromatics,
+         decaffeinated, url, bc_created_at, frozen_date, unfrozen_date, imported_at)
+       VALUES ('r1', 'Rich Bag', NULL, '2026-05-01', 'Light', 'Single Origin', 250, NULL, 'peach, jasmine', 1,
+         'https://example.com/rich', '2026-05-02T08:00:00.000Z', '2026-05-03', '2026-05-10', 'x')`
+    ).run();
+    db.prepare(
+      `INSERT INTO beanconqueror_bean_origins (bean_id, component_number, country, region, farm, farmer, elevation, variety, processing, certification, harvested)
+       VALUES ('r1', 1, 'colombia', 'Huila', 'La Loma', 'A. Perez', '1800', 'gesha', 'washed', 'Organic', '2025')`
+    ).run();
+    db.prepare(`INSERT INTO beanconqueror_brews (bc_created_at, bean_id, imported_at) VALUES ('2026-05-12T09:00:00.000Z', 'r1', 'x')`).run();
+    createCoffeeWithRest(db);
+    return db;
+  }
+  // An earlier coffee of the same roaster and level, so rest days are suggested.
+  const createCoffeeWithRest = (db: ReturnType<typeof createDb>) =>
+    handleCoffeeCreate(db, formData({ ...validFields, roaster: 'Fennel Roasters', coffee_name: 'Earlier' }));
+  const row = (db: ReturnType<typeof createDb>) => {
+    const { id, slug, created_at, updated_at, ...rest } = db.prepare(`SELECT * FROM coffees WHERE coffee_name = 'Rich Bag'`).get() as Record<string, unknown>;
+    return rest;
+  };
+  // What an untouched form posts for these values: a box only when checked, every other field as text.
+  const posted = (prefill: Record<string, unknown>, stage: string) => {
+    const fields: Record<string, string> = { beanconqueror_id: 'r1', stage };
+    for (const [k, v] of Object.entries(prefill)) {
+      if (k === 'decaf') { if (v === 1) fields.decaf = 'on'; }
+      else if (!['status', 'opened_date', 'moved_date'].includes(k)) fields[k] = v == null ? '' : String(v);
+    }
+    return formData(fields);
+  };
+
+  it.each(['backlog', 'open', 'archive'] as const)('saved unchanged it is the coffee a batch creates (%s)', (stage) => {
+    const batch = richDb();
+    commitBags(batch, [{ bagId: 'r1', stage, roaster: 'fennel', gift: true }]);
+    const form = richDb();
+    const out = bagPrefill(form, formData({ id: 'r1', stage, roaster: 'fennel', gift: '1' })) as { prefill: Record<string, unknown> };
+    expect(out.prefill).toMatchObject({ roaster: 'Fennel Roasters', roast_level: 'Light', tasting_notes: expect.any(String), rest_days_low: 10, cost: 0 });
+    handleCoffeeCreateAndLink(form, posted(out.prefill, stage));
+    expect(row(form)).toEqual(row(batch));
+    expect(row(form)).toMatchObject({ variety: 'gesha', farm: 'La Loma', origin: expect.stringMatching(/colombia/i) });
+  });
+
+  it('keeps what the person typed over what BQ has', () => {
+    const db = richDb();
+    handleCoffeeCreateAndLink(db, formData({ ...validFields, coffee_name: 'Rich Bag', beanconqueror_id: 'r1', origin: 'Kenya' }));
+    expect(row(db)).toMatchObject({ origin: 'Kenya', farm: 'La Loma' });
+  });
+
+  it('refuses a bag that is not waiting', () => {
+    const db = richDb();
+    db.prepare(`UPDATE beanconqueror_beans SET dismissed_at = 'x'`).run();
+    expect(bagPrefill(db, formData({ id: 'r1', stage: 'open' }))).toMatchObject({ status: 400 });
   });
 });
 

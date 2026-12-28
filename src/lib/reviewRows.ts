@@ -21,18 +21,31 @@ export function initialChoices(bags: ReviewRow[], matches: Matches): Choices {
 }
 
 // After the page data reloads: the person's choices stay, bags new to the list get their initial one.
-// A row is unticked when its link is gone, or its match changed into one that needs a decision.
+// A row is unticked when its link is gone; reconcile handles a changed match.
 // `old` may hold rows no longer listed, so one that comes back (Dismiss, then Undo) is as it was.
 // `linkable`: the coffees that can still take a bag.
 export function keepChoices(bags: ReviewRow[], matches: Matches, old: Choices, linkable: Set<number>): Choices {
   const next = initialChoices(bags, matches);
+  for (const id of next.keys()) {
+    const had = old.get(id);
+    if (had) next.set(id, had.coffeeId === null || linkable.has(had.coffeeId) ? had : { ...had, coffeeId: null, ticked: false });
+  }
+  return reconcile(bags, matches, next);
+}
+
+// The rows whose match changed since their choice was made (new data, or a typed roaster). A Create row that gets a
+// suggestion moves to it, unticked, so it can't make a duplicate; a match that now needs a decision unticks its row.
+export function reconcile(bags: ReviewRow[], matches: Matches, choices: Choices): Choices {
+  const next = new Map(choices);
   for (const b of bags) {
-    const had = old.get(b.id);
-    if (!had) continue;
-    const { match } = next.get(b.id)!;
-    let c = had.coffeeId === null || linkable.has(had.coffeeId) ? had : { ...had, coffeeId: null, ticked: false };
-    if (JSON.stringify(had.match) !== JSON.stringify(match) && needsDecision(match, b.roaster)) c = { ...c, ticked: false };
-    next.set(b.id, { ...c, match });
+    const had = next.get(b.id);
+    const match = matches.get(b.id)!;
+    if (!had || JSON.stringify(had.match) === JSON.stringify(match)) continue;
+    const suggestion = match.kind === 'link' ? match.coffeeId : null;
+    const before = had.match.kind === 'link' ? had.match.coffeeId : null;
+    next.set(b.id, had.coffeeId === null && suggestion !== null && suggestion !== before
+      ? { ...had, match, coffeeId: suggestion, ticked: false }
+      : { ...had, match, ticked: had.ticked && !needsDecision(match, b.roaster) });
   }
   return next;
 }
@@ -105,6 +118,10 @@ export function createdText(created: number, linked: number): string {
   if (!created) return `${count(linked)} linked`;
   return `${count(created)} created${linked ? `, ${linked} linked` : ''}`;
 }
+
+// The "Last created:" line.
+export const lastBatchText = (created: number, linked: number): string =>
+  created ? `${count(created)}${linked ? `, ${linked} linked` : ''}` : `${count(linked)} linked`;
 
 export const keptText = (out: { removed: number; unlinked: number; kept: number }): string | null =>
   out.kept ? `${out.removed} removed, ${out.kept} kept because you changed them.` : null;

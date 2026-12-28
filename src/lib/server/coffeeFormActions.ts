@@ -5,7 +5,8 @@ import { currentAccountId, curationDb } from './db';
 import { setRoasterImage } from './roasterImages';
 import { setRoasterWebsite } from './roasterWebsites';
 import { parseCoffeeForm, CoffeeFormError } from './coffeeFormValidation';
-import { bagContext, bagToCoffee } from './bagCoffee';
+import { bagContext, bagToCoffee, type Stage } from './bagCoffee';
+import { fillBlankCoffeeFields } from './beanconqueror';
 import type { NewCoffeeInput } from './coffees';
 import { linkBeanConquerorBean, BeanLinkError } from './beanConquerorLinks';
 import { forgetSize } from './accountSize';
@@ -41,10 +42,25 @@ export function handleCoffeeCreate(db: DatabaseSync, formData: FormData, extra?:
   }
 }
 
+const isStage = (v: unknown): v is Stage => v === 'backlog' || v === 'open' || v === 'archive';
+
+// "Edit first" on the review page: the form filled with what a batch would create from this bag, as the row has it.
+export function bagPrefill(db: DatabaseSync, formData: FormData) {
+  const id = String(formData.get('id') ?? '');
+  const stage = formData.get('stage');
+  const ctx = bagContext(db);
+  const bag = ctx.bags.get(id);
+  if (!bag || !isStage(stage)) return fail(400, { error: 'That bag is no longer waiting' });
+  const typed = String(formData.get('roaster') ?? '').trim();
+  const roaster = typed ? ctx.spell(typed) : (bag.roaster ?? '');
+  const { decaf, blend, ...rest } = bagToCoffee(db, id, { stage, roaster, gift: formData.get('gift') === '1' }, new Date().toISOString(), ctx);
+  return { prefill: { ...rest, decaf: decaf ? 1 : 0, blend: blend ? 1 : 0 } };
+}
+
 // The review page's "Create as" choice: the status and dates a batch would give this bag.
 function stageFields(db: DatabaseSync, bagId: string, stage: FormDataEntryValue | null): Partial<NewCoffeeInput> {
   const ctx = bagContext(db);
-  if ((stage !== 'backlog' && stage !== 'open' && stage !== 'archive') || !ctx.bags.has(bagId)) return {};
+  if (!isStage(stage) || !ctx.bags.has(bagId)) return {};
   const { status, opened_date, moved_date } = bagToCoffee(db, bagId, { stage, roaster: '', gift: false }, new Date().toISOString(), ctx);
   return { status, opened_date, moved_date };
 }
@@ -61,6 +77,7 @@ export function handleCoffeeCreateAndLink(db: DatabaseSync, formData: FormData) 
       return result;
     }
     linkBeanConquerorBean(db, beanId, result.id);
+    fillBlankCoffeeFields(db, [result.id]); // origin, farm and the rest, as in a batch; typed values stay
     db.exec('COMMIT');
     return result;
   } catch (err) {

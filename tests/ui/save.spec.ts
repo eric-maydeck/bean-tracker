@@ -883,13 +883,17 @@ test('bag review: submit creates and links, and both Undos restore', { tag: '@ac
     expect([waiting(), coffees()]).toEqual(before);
   };
   await submit();
+  // Undone in the same visit, the two bags come back ticked, as chosen.
+  const boxes = ['Rwanda Gitega', 'Finca El'].map((name) => page.locator('.bag').filter({ hasText: name }).getByRole('checkbox').first());
   await page.locator('.toast').getByRole('button', { name: 'Undo' }).click();
   await restored();
+  for (const box of boxes) await expect(box).toBeChecked();
   await submit();
   await reloadReady(page);
-  await expect(page.getByText(/^Last created: 1 coffee created, 1 linked/)).toBeVisible();
+  await expect(page.getByText(/^Last created: 1 coffee, 1 linked/)).toBeVisible();
   await page.getByRole('button', { name: 'Undo' }).click();
   await restored();
+  for (const box of boxes) await expect(box).not.toBeChecked(); // after a reload a passed-by bag starts unticked
   await expect(page.getByText(/^Last created/)).toHaveCount(0);
 });
 
@@ -951,6 +955,45 @@ test('bag review: typed roaster, a failed submit, Dismiss then Undo', { tag: '@a
   } finally {
     sql(`UPDATE beanconqueror_beans SET dismissed_at = NULL WHERE name LIKE 'Finca El%' OR id = 'rev-typed'`);
     sql(`DELETE FROM beanconqueror_beans WHERE id = 'rev-typed'`);
+  }
+});
+
+// The same bag, created by a batch and by an unchanged "Edit first" save, through the real form.
+test('bag review: Edit first creates what a batch would', { tag: '@account' }, async ({ page }) => {
+  const sql = (q: string) => {
+    const db = new DatabaseSync(uiDbPath('main'), { timeout: 5000 });
+    try { db.exec(q); } finally { db.close(); }
+  };
+  sql(`INSERT INTO beanconqueror_beans (id, name, roaster, roast_date, custom_degree_of_roast, weight_g, cost, aromatics, url, frozen_date, unfrozen_date, imported_at)
+       VALUES ('rev-full', 'Full Detail Lot', 'Heart', '2026-05-01', 'Light', 250, 22.5, 'peach, jasmine', 'https://example.com/full', '2026-05-03', '2026-05-10', 'x');
+       INSERT INTO beanconqueror_bean_origins (bean_id, component_number, country, region, farm, farmer, elevation, variety, processing, certification, harvested)
+       VALUES ('rev-full', 1, 'colombia', 'Huila', 'La Loma', 'A. Perez', '1800', 'gesha', 'washed', 'Organic', '2025')`);
+  const made = () => {
+    const { id, slug, created_at, updated_at, ...rest } = read(`SELECT * FROM coffees WHERE coffee_name = 'Full Detail Lot'`)() as Record<string, unknown>;
+    return rest;
+  };
+  try {
+    await gotoReady(page, u('/account/bean-conqueror/review'));
+    const row = page.locator('#bag-rev-full');
+    await page.getByRole('button', { name: 'Deselect all' }).click();
+    await row.getByRole('checkbox').first().check();
+    await page.getByRole('button', { name: 'Create 1 coffee', exact: true }).click();
+    await expect(row).toHaveCount(0);
+    const batch = made();
+    await page.locator('.toast').getByRole('button', { name: 'Undo' }).click();
+
+    await row.getByRole('button', { name: 'Edit Full Detail Lot before creating' }).click();
+    const dlg = page.locator('.modal');
+    await expect(dlg.getByLabel('Frozen start date')).toHaveValue('2026-05-03');
+    await dlg.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(row).toHaveCount(0);
+    expect(made()).toEqual(batch);
+    expect(batch).toMatchObject({ farm: 'La Loma', frozen_end_date: '2026-05-10' });
+  } finally {
+    sql(`UPDATE beanconqueror_beans SET coffee_id = NULL WHERE id = 'rev-full';
+         DELETE FROM coffees WHERE coffee_name = 'Full Detail Lot';
+         DELETE FROM beanconqueror_bean_origins WHERE bean_id = 'rev-full';
+         DELETE FROM beanconqueror_beans WHERE id = 'rev-full'`);
   }
 });
 

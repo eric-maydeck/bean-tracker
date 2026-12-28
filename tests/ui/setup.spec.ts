@@ -298,7 +298,7 @@ test('bq-review-empty, then bq-review-from-setup: the review page offers Next ba
   await expect(page.getByRole('button', { name: 'Create 1 coffee' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Next', exact: true })).toHaveAttribute('href', new RegExp(`/users/${NAME}/setup\\?step=`));
   await expect(page.getByText(/^Last import, .*284 new beans/)).toBeVisible();
-  await expect(page.getByText(/^Last created: 283 coffees created, 2 linked/)).toBeVisible();
+  await expect(page.getByText(/^Last created: 283 coffees, 2 linked · [^:]+:\d\d(?!:)/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
   await checkAll();
 });

@@ -861,12 +861,12 @@
     {/if}
     <div class="form-field field-frozenstart">
       <label for="frozen_start_date">Frozen start date</label>
-      <input id="frozen_start_date" name="frozen_start_date" type="date" value={coffee?.frozen_start_date ?? ''} />
+      <input id="frozen_start_date" name="frozen_start_date" type="date" value={(coffee?.frozen_start_date ?? prefill?.frozen_start_date) ?? ''} />
     </div>
 
     <div class="form-field field-frozenend">
       <label for="frozen_end_date">Frozen end date</label>
-      <input id="frozen_end_date" name="frozen_end_date" type="date" value={coffee?.frozen_end_date ?? ''} />
+      <input id="frozen_end_date" name="frozen_end_date" type="date" value={(coffee?.frozen_end_date ?? prefill?.frozen_end_date) ?? ''} />
     </div>
   </fieldset>
 
