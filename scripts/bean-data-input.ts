@@ -44,9 +44,9 @@ for (const r of all('SELECT id, coffee_id FROM beanconqueror_beans WHERE coffee_
 }
 
 const buf = readFileSync(join(values.export, 'Beanconqueror.zip'));
-const { main } = await readBeanConquerorZip(buf);
+const { main, beanFiles } = await readBeanConquerorZip(buf);
 const bqBeans = new Map<string, Row>();
-for (const b of (main as { BEANS: Row[] }).BEANS) bqBeans.set(((b.config as Row)?.uuid as string) ?? '', b);
+for (const b of [(main as { BEANS: Row[] }).BEANS, ...(beanFiles as Row[][])].flat()) bqBeans.set(((b.config as Row)?.uuid as string) ?? '', b);
 
 const t = (v: unknown) => (typeof v === 'string' || typeof v === 'number' ? String(v).trim() || null : null);
 const norm = (v: unknown) => String(v ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
