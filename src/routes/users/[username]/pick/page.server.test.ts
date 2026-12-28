@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { getDb } from '#lib/server/db.ts';
 import { createCoffee } from '#lib/server/coffees.ts';
 import { setCostHiding } from '#lib/server/costHiding.ts';
+import { setOwned } from '#lib/server/gearDetails.ts';
 import { setUserKv } from '#lib/server/userKv.ts';
 import { load } from './+page.server';
 
@@ -34,8 +35,22 @@ describe('pick load, brewers', () => {
 
   it('sends nothing about brewers when the viewer cannot open Gear', () => {
     const d = go(false, ['pick']);
-    expect(d.pick.brewer).toEqual({ items: [], hidden: true, rulesLast: null, profiles: null, todayState: null, selectedProfile: null });
+    expect(d.pick.brewer).toEqual({ items: [], hidden: true, gone: null, rulesLast: null, profiles: null, todayState: null, selectedProfile: null });
     expect(JSON.stringify(d)).not.toContain('Zebrewer');
+  });
+  it('a link naming a brewer no longer owned gets that one, apart from items', () => {
+    const link = '?pick=brewer&b=dripper-zebrewer';
+    expect(go(false, ['pick', 'gear'], link).pick.brewer.gone).toBeNull(); // still owned
+    setOwned(getDb(), 'dripper', 'Zebrewer', false);
+    const d = go(false, ['pick', 'gear'], link).pick.brewer;
+    expect(d.items).toEqual([]);
+    expect(d.gone).toMatchObject({ name: 'Zebrewer', key: 'dripper-zebrewer', gone: true, brews: 1 });
+    expect(go(false, ['pick', 'gear'], '?pick=brewer&b=dripper-other').pick.brewer.gone).toBeNull();
+    expect(go(false, ['pick', 'gear']).pick.brewer.gone).toBeNull();
+    const hidden = go(false, ['pick'], link);
+    expect(hidden.pick.brewer.gone).toBeNull();
+    expect(JSON.stringify(hidden)).not.toContain('Zebrewer');
+    setOwned(getDb(), 'dripper', 'Zebrewer', true);
   });
   it('a visitor who can open Gear gets the brewers but nothing stored', () => {
     const d = go(false, ['pick', 'gear']);

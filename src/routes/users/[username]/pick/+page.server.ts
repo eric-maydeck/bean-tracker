@@ -6,8 +6,8 @@ import { hiddenCosts } from '#lib/server/costHiding.ts';
 import { getRoastLevels } from '#lib/server/roastLevels.ts';
 import { getUserKv } from '#lib/server/userKv.ts';
 import { getSharedProfile } from '#lib/server/pickShared.ts';
-import { pickBrewers } from '#lib/server/pickBrewers.ts';
-import { decodeRulesLink, parseDefaultRules, parseKind, parseProfile, parseRulesCode } from './pickUrl';
+import { goneBrewer, pickBrewers } from '#lib/server/pickBrewers.ts';
+import { decodeRulesLink, parseBrewerKey, parseDefaultRules, parseKind, parseProfile, parseRulesCode } from './pickUrl';
 import { buildPickCoffees } from './pickData';
 import type { GameRules } from '#lib/pick/types.ts';
 
@@ -32,6 +32,7 @@ export const load: PageServerLoad = ({ locals, url, params }) => {
       : parseDefaultRules(url.searchParams) ? { defaults: true as const } : null;
   const hideCosts = hiddenCosts(db).backlog;
   const coffees = getNonArchivedCoffees(db).map((c) => (hideCosts ? { ...c, cost: null } : c));
+  const linked = noGear ? undefined : parseBrewerKey(url.searchParams);
   return {
     hideCosts,
     pick: {
@@ -45,6 +46,7 @@ export const load: PageServerLoad = ({ locals, url, params }) => {
       brewer: {
         items: noGear ? [] : pickBrewers(db),
         hidden: noGear,
+        gone: linked ? goneBrewer(db, linked) : null,
         rulesLast: kv('pick.brewer.rules.last'),
         profiles: kv('pick.brewer.profiles'),
         todayState: kv('pick.brewer.today'),

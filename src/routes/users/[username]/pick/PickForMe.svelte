@@ -38,12 +38,13 @@
   // `enter`: the switch was just turned on (open the Enter pop-up when there is no list yet, or when the list is all there is to play).
   // `link`: a share link's result, replayed once as a view-only result; `onleaveroll` drops it from the URL;
   // `pathFor` builds the link that replays a result (the page knows the rest of the view's params).
+  // `gone`: the brewer a shared link names that is no longer owned: replayed to look at, never in `items`.
   // `onkind`: the Pick switch; `onplay`: a roll or a spin of the visitor's own.
   // Pairing: `held` is the other side's pick (`onhold` holds this one and switches sides, offered when `canHold`); `onrelease` is its ×,
   // `onunhold` drops it on Brew, and `brewPair` marks it brewed and gives the Brew now address.
-  let { held, canHold, onhold, onrelease, onunhold, brewPair, kind, items: siteItems, store, date, hidden = false, onkind, onplay, select, onselected, admin, custom, oncustom, enter, game: urlGame, ongame, shared, onunshare, shareRules = $bindable(), link, onleaveroll, pathFor }: {
+  let { held, canHold, onhold, onrelease, onunhold, brewPair, kind, items: siteItems, gone, store, date, hidden = false, onkind, onplay, select, onselected, admin, custom, oncustom, enter, game: urlGame, ongame, shared, onunshare, shareRules = $bindable(), link, onleaveroll, pathFor }: {
     held?: Held; canHold: boolean; onhold: (h: Held) => void; onrelease: () => void; onunhold: () => void; brewPair: (own: PickItem, pair: Held) => string | undefined;
-    kind: Kind; items: PickItem[]; store: PickStore<GameRules>; date: string; hidden?: boolean; onkind: (k: Kind) => void; onplay: () => void;
+    kind: Kind; items: PickItem[]; gone?: PickBrewer | null; store: PickStore<GameRules>; date: string; hidden?: boolean; onkind: (k: Kind) => void; onplay: () => void;
     select?: string; onselected: () => void; // `select`: a profile to load and show in the Rules panel on arrival
     link?: SharedLink; onleaveroll: () => void; pathFor: (game: Game, link: SharedLink) => string | undefined;
     admin: boolean; custom: boolean; oncustom: (on: boolean) => void; enter: boolean; game: Game | undefined; ongame: (g: Game) => void; shared: Shared; onunshare: () => void; shareRules?: { profile?: string; rulesCode?: string; defaultRules?: boolean };
@@ -225,7 +226,7 @@
   // A shared result is view-only and kept apart from `today` (nothing of it is saved); it shows until Back to my board or the visitor plays.
   let viewing = $state<PickResult | null>(null);
   let replaying: PickResult | null = null; // the shared result while its die or wheel is still moving
-  let viewItem = $state<PickItem | null>(null); // a shared custom entry that is not on this visitor's list: built from its name
+  let viewItem = $state<PickItem | null>(null); // a shared result that is not in `items`: a custom entry built from its name, or `gone`
   const result = $derived(viewing ?? today.result);
   const resultItem = $derived(result ? (byId.get(result.id) ?? (viewing ? viewItem : null) ?? undefined) : undefined);
   const inList = $derived(!!result && byId.has(result.id)); // a shared name off the visitor's list has no place in it, no numbers of its own and no out count
@@ -365,12 +366,14 @@
     replayed = true;
     untrack(() => {
       const { roll, c, b, name, crit } = link; // a custom list's ids are its own: it shares names, a site list ids (a brewer its gear key)
-      const hit = resolveShared(game, custom ? { roll, name, crit } : { roll, c, b, crit }, { board, slices, byId, success: successC, fail: failC });
+      const away = !custom && gone && gone.key === b ? gone : undefined; // looked up for this replay only
+      const hit = resolveShared(game, custom ? { roll, name, crit } : { roll, c, b, crit }, { board, slices, byId: away ? new Map(byId).set(away.id, away) : byId, success: successC, fail: failC });
       if (!hit) return onleaveroll();
+      if (away) viewItem = away;
       if (custom && name && !byId.has(hit.result.id)) viewItem = def.customItems([name])[0];
       replaying = hit.result;
       if (game === 'd20') replayN = roll; // the die throws even with nothing on this board (a custom link opened without the list)
-      else if (hit.slice === null) land(hit.result); // not on this wheel: no spin, straight to the result
+      else if (away || hit.slice === null) land(hit.result); // not on this wheel: no spin, straight to the result
       else { busy = true; wheel!.spinTo(slices[hit.slice]); }
     });
   });
