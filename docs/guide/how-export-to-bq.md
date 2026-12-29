@@ -34,7 +34,7 @@ The page lists each difference between the site and BQ, and every coffee BQ does
 
 Ticked to start with:
 
-- anything that is blank in BQ
+- anything that is blank in BQ, except as listed below
 - names, roasters, product links, origin details, roast levels and roast, freeze and thaw dates
 - a coffee archived here and open in BQ
 - decaf or blend set here and not in BQ

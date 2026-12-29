@@ -4372,6 +4372,9 @@ export const STATES: State[] = [
       await expect(page.locator('.coffee').nth(1)).toContainText('Split into 3');
       const button = page.getByRole('button', { name: 'Download: 5 changes, 2 new beans' });
       await expect(button).toBeInViewport();
+      if (isPhone(page)) {
+        for (const link of await page.locator('.who a, .line a').all()) expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(43.99);
+      }
       await checkBothThemes(page);
       let picks: { key: string; ticked: boolean }[] = [];
       await page.route('**/export?/saveChoices', (route) => {
@@ -4447,6 +4450,8 @@ export const STATES: State[] = [
       await expect(name).toBeChecked();
       await expect(farm).not.toBeChecked();
       await checkBothThemes(page);
+      await farm.check();
+      await expect(page.getByRole('alert')).toHaveCount(0);
     }
   },
   {

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { page } from '$app/state';
   import { enhance } from '$app/forms';
   import { snapshot } from '$app/navigation';
@@ -20,7 +20,11 @@
   // Only what was changed here. A tick holds while its row's values do, so it survives a reload of the list.
   let ticks = $state<Record<string, { sig: string; ticked: boolean }>>({});
   const isOn = (r: { key: string; sig: string; ticked: boolean }) => (ticks[r.key]?.sig === r.sig ? ticks[r.key].ticked : r.ticked);
-  const set = (r: { key: string; sig: string }, ticked: boolean) => (ticks[r.key] = { sig: r.sig, ticked });
+  let error = $state<string | null>(null); // a refused save; gone at the next tick, so it stops covering the list
+  const set = (r: { key: string; sig: string }, ticked: boolean) => {
+    ticks[r.key] = { sig: r.sig, ticked };
+    error = null;
+  };
   // Every row, searched away or not: the server refuses a partial list.
   const picks = $derived(rows.map((r) => ({ key: r.key, sig: r.sig, ticked: isOn(r) })));
   const chosen = $derived(counts(picks));
@@ -38,7 +42,9 @@
   }
 
   let busy = $state(false);
-  let error = $state<string | null>(null);
+  // Before that a tap would post the plain form, without the ticks.
+  let mounted = $state(false);
+  onMount(() => { mounted = true; });
   let restoreOpen = $state(false);
   let restore = $state<HTMLDetailsElement>();
 </script>
@@ -166,7 +172,7 @@
     >
       {#if error}<p class="problem" role="alert">{error}</p>{/if}
       <div class="save-island">
-        <button class="button" type="submit" disabled={busy || (!chosen.changes && !chosen.newBeans)}>{downloadLabel(chosen)}</button>
+        <button class="button" type="submit" disabled={!mounted || busy || (!chosen.changes && !chosen.newBeans)}>{downloadLabel(chosen)}</button>
       </div>
     </form>
   {/if}
@@ -220,7 +226,7 @@
     .pair { flex: 1 1 100%; }
     .pair .button { flex: 1; }
     .who { padding-top: 0; }
-    .who a { min-height: 44px; }
+    .who a, .line a { min-height: 44px; }
   }
   @container (max-width: 46rem) {
     .coffee { grid-template-columns: minmax(0, 1fr); }
