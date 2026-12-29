@@ -130,15 +130,27 @@ describe('the kept export', () => {
     ['rebuilt without credentials', { SETTINGS: [{ visualizer_password: 'p' }] }]
   ])('the same file twice: undoing the first import drops it (%s)', async (_name, more) => {
     const bytes = await zipAt(day(1), { 'Beanconqueror.json': main('a', more) });
+    vi.useFakeTimers({ toFake: ['Date'] });
     const first = await upload(bytes);
     const before = file();
-    await new Promise((r) => setTimeout(r, 2100)); // zip dates have 2 s steps: a clock-stamped rebuild would differ
+    vi.setSystemTime(Date.now() + 2100); // zip dates have 2 s steps: a clock-stamped rebuild would differ
     await upload(bytes);
+    vi.useRealTimers();
     expect(file()).toEqual(before);
     undoImport(db, first.importId);
     dropKept(db, id(), first.importId);
     expect(await readKept(id())).toBeNull();
-  }, 10_000);
+  });
+
+  it.each([
+    ['another export, restored by hand', () => exportAt(1, 'restored')],
+    ['a damaged file', async () => new TextEncoder().encode('damaged')]
+  ])("replaces a file the record doesn't describe: %s", async (_name, onDisk) => {
+    await upload(await exportAt(3, 'a'));
+    writeFileSync(keptPath(id()), await onDisk());
+    expect((await upload(await exportAt(2, 'b'))).kept).toBe('kept');
+    expect((await readKept(id()))!.exportedAt).toBe('2026-12-02T09:14:00');
+  });
 
   it('keepExport refuses a zip older than the one kept meanwhile', async () => {
     await keepExport(db, id(), await exportAt(2, 'a'), 1);

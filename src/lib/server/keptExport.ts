@@ -58,6 +58,15 @@ async function withoutCredentials(data: Uint8Array): Promise<Uint8Array> {
   return changed ? zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' }) : data;
 }
 
+// Null when there is no file, or it can't be read.
+const fileHash = (path: string): string | null => {
+  try {
+    return sha256(readFileSync(path));
+  } catch {
+    return null;
+  }
+};
+
 /** keepExport lost to an upload that finished first with a newer export. */
 export class OlderExportError extends Error {}
 
@@ -68,7 +77,9 @@ export async function keepExport(db: DatabaseSync, id: number, zip: Uint8Array, 
   const path = keptPath(id);
   // No await from here on, so another upload by this account can't slip in between the check and the rename.
   const prior = readMeta(db);
-  if (prior && prior.exportedAt > exportedAt && existsSync(path)) throw new OlderExportError();
+  // The row's date counts only for the file it describes. A damaged or hand-restored file is replaced: isOlderThanKept
+  // already read that file's own date before the import.
+  if (prior && prior.exportedAt > exportedAt && fileHash(path) === prior.sha256) throw new OlderExportError();
   const tmp = `${path}.${process.pid}.tmp`;
   try {
     writeFileSync(tmp, bytes, { mode: 0o600 });
