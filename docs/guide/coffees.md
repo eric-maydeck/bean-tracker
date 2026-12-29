@@ -37,4 +37,4 @@ On someone else's coffee page, signed in, **Copy to my account** copies the coff
 - [Add a coffee](how-add-coffee.md) and [fill it from a page](how-fill-from-url.md)
 - [Edit a coffee or its stage](how-edit-coffee.md)
 - [Add from a subscription](how-add-from-subscription.md)
-- [Send a coffee to BQ](how-export-to-bq.md)
+- [Export to BQ](how-export-to-bq.md)

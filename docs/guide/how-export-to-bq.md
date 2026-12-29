@@ -1,13 +1,19 @@
 ---
-title: Send a coffee to BQ
+title: Export to BQ
 group: how-to
 covers:
   - /users/[username]/coffees/[slug]
+  - /users/[username]/account/bean-conqueror/export
+  - /users/[username]/account/bean-conqueror/export/download
 ---
 
-# Send a coffee to BQ
+# Export to BQ
 
-Create the bean in Bean Conqueror (BQ) from a coffee you track, without retyping it.
+Send what you track here back to Bean Conqueror (BQ): [one coffee](#send-one-coffee) by QR code, or [every change at once](#export-everything) as a file BQ imports. You need to be signed in.
+
+## Send one coffee
+
+Create the bean in BQ from a coffee you track, without retyping it.
 
 1. Open the coffee's page.
 2. Press **Import into BQ**. A pop-up titled "Import into BQ" shows the coffee and a QR code; ×, Escape or a click outside closes it.
@@ -15,3 +21,61 @@ Create the bean in Bean Conqueror (BQ) from a coffee you track, without retyping
 4. Check the bean in BQ. Amount, cost and roast level go over exactly (62.5g, cents and half-step roasts included) on BQ 8.8.0 or newer; an older BQ drops them, so update BQ first.
 
 You will see the new bean in BQ. After your next [BQ import](how-import-bq.md) it is matched to this coffee automatically when the roaster, name and roast date agree; otherwise [link it by hand](how-link-coffees.md).
+
+## Export everything
+
+Open [Export to BQ](/account/bean-conqueror/export), or press **Export to BQ** on your [Bean Conqueror](/account/bean-conqueror) page. The site takes the latest BQ export you [imported](how-import-bq.md), writes your ticked changes into it and gives it back as `Beanconqueror.zip`.
+
+**Restoring it replaces everything in BQ**, so anything logged there since that export is lost. The page shows when the export was made. If it is over a day old, import a new one first.
+
+### What changes
+
+The page lists each difference between the site and BQ, and every coffee BQ doesn't have under **Not in BQ yet**. Only the ticked ones are written. Your brews, ratings, notes, gear, water and settings in BQ stay as they are, and a blank here never blanks a value in BQ.
+
+Ticked to start with:
+
+- anything that is blank in BQ
+- names, roasters, product links, origin details, roast levels and roast, freeze and thaw dates
+- a coffee archived here and open in BQ
+- decaf or blend set here and not in BQ
+- coffees that are not in BQ yet
+
+Unticked to start with:
+
+- a weight or cost BQ already has
+- a coffee finished in BQ and still open here
+- decaf or blend set in BQ and not here
+- origin details of a bean with more than one origin in BQ
+- a new coffee that looks like a bean already in BQ
+
+Tasting notes only fill an empty flavour profile. A bag split for freezing never has its weight, cost, finished or freeze dates changed.
+
+### Choose and download
+
+1. Untick what you don't want. **Search** finds a coffee by name or roaster, and **Select all** and **Deselect all** then act on what it shows.
+2. Press **Download**. The button says how many changes and new beans are in the file.
+
+What you tick or untick is remembered when you download, until that value changes here or in BQ. A new coffee you untick stays unticked.
+
+Anything the site can't export is listed under **Not exported**, with the reason.
+
+## How to restore in BQ
+
+<!-- menu words to be confirmed against the current BQ version (#160, task 7) -->
+
+1. Make a fresh export in BQ and keep that file: importing it again is the way back.
+2. If anything changed since the date shown, import that file here first.
+3. Download, and move the zip to the phone.
+4. Import it in BQ. It replaces everything in the app.
+5. Enter the Visualizer login again if you use it; BQ leaves it out of exports.
+6. Check the counts, then import once more here so new beans link to their coffees.
+
+In BQ, import is under **Settings**. These steps have not been tried on an iPhone.
+
+## What is not included
+
+Photos and flow curves are not in the file. Photos on this phone stay; a new phone won't have them.
+
+## The way back
+
+Import the fresh export you made in step 1 into BQ. It puts the app back as it was.

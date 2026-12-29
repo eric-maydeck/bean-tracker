@@ -41,3 +41,7 @@ The site keeps a copy of your latest BQ export, so Export to BQ can build on it 
 You can import again whenever you like; it only adds or updates. A bag split for freezing counts once. Brews worth fixing in BQ appear under **Data warnings**; nothing there blocks the import.
 
 Also upload [flow data](how-upload-flow.md) so brews carry their pour detail.
+
+## Send changes back
+
+Press **Export to BQ** on the [Bean Conqueror](/account/bean-conqueror) page to get your corrections and new coffees back into the app. See [Export to BQ](how-export-to-bq.md#export-everything).

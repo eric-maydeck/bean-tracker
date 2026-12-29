@@ -7,6 +7,7 @@ describe('offLimits', () => {
     ['/users/sam/account/security/totp', 'GET', ''], ['/users/sam/account/security/__data.json', 'GET', ''],
     ['/users/sam/account/privacy', 'POST', '?/visibility'], ['/users/sam/account/privacy', 'POST', '?/help'],
     ['/users/sam/account/bean-conqueror', 'POST', '?/newUploadKey'], ['/users/sam/account/bean-conqueror/review', 'POST', '?/newUploadKey'],
+    ['/users/sam/account/bean-conqueror/export', 'POST', '?/newUploadKey'], ['/users/sam/account/bean-conqueror/export', 'POST', ''],
     ['/users/sam/account/data', 'POST', '?/delete'], ['/users/sam/account/data', 'POST', '?x&/delete'],
     ['/users/sam/account/data', 'POST', '?/delete=1'], ['/users/sam/account/data', 'POST', '?%2Fdelete'],
     ['/users/sam/setup', 'POST', '?/password'], ['/users/sam/setup', 'POST', '?/name'], ['/users/sam/setup', 'POST', '?/privacy'], ['/users/sam/setup', 'POST', ''],
@@ -30,6 +31,8 @@ describe('offLimits', () => {
     ['/users/sam/account/bean-conqueror/review', 'POST', '?/createBags'], ['/users/sam/account/bean-conqueror/review', 'POST', '?/bagPrefill'],
     ['/users/sam/account/bean-conqueror/review', 'POST', '?/create'], ['/users/sam/account/bean-conqueror/review', 'POST', '?/dismissBeanConqueror'],
     ['/users/sam/account/bean-conqueror/review', 'POST', '?/undismissBeanConqueror'],
+    ['/users/sam/account/bean-conqueror/export', 'GET', ''], ['/users/sam/account/bean-conqueror/export', 'POST', '?/saveChoices'],
+    ['/users/sam/account/bean-conqueror/export/download', 'GET', '?list=abc'],
     ['/users/sam/setup', 'POST', '?/basics'], ['/users/sam/setup', 'GET', '?step=signin'],
     ['/view-as/stop', 'POST', ''], ['/login', 'POST', '?/logout'], ['/login', 'GET', ''], ['/administrators', 'GET', '']
   ])('allows %s %s %s', (p, m, s) => expect(offLimits(p, m, s)).toBe(false));

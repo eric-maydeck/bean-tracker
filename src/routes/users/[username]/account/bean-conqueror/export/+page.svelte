@@ -1,0 +1,228 @@
+<script lang="ts">
+  import { tick } from 'svelte';
+  import { page } from '$app/state';
+  import { enhance } from '$app/forms';
+  import { snapshot } from '$app/navigation';
+  import CoffeeName from '#lib/components/CoffeeName.svelte';
+  import HeadingAnchor from '#lib/components/HeadingAnchor.svelte';
+  import { bqExportQuery, parseBqExport } from '#lib/bqExportUrl.ts';
+  import { counts, downloadLabel } from '#lib/bqExportRows.ts';
+  import { asDateFormat, formatStamp } from '#lib/localDate.ts';
+  import { matchesSearch } from '#lib/reviewRows.ts';
+  import { refreshTracked, writeUrlParams } from '#lib/urlState.ts';
+
+  let { data } = $props();
+  const home = $derived(page.data.home);
+  const view = $derived(data.view);
+  const importHref = $derived(`${home}/account/bean-conqueror#brew-data`);
+  const rows = $derived(view ? [...view.coffees.flatMap((c) => c.rows), ...view.newBeans] : []);
+
+  // Only what was changed here. A tick holds while its row's values do, so it survives a reload of the list.
+  let ticks = $state<Record<string, { sig: string; ticked: boolean }>>({});
+  const isOn = (r: { key: string; sig: string; ticked: boolean }) => (ticks[r.key]?.sig === r.sig ? ticks[r.key].ticked : r.ticked);
+  const set = (r: { key: string; sig: string }, ticked: boolean) => (ticks[r.key] = { sig: r.sig, ticked });
+  // Every row, searched away or not: the server refuses a partial list.
+  const picks = $derived(rows.map((r) => ({ key: r.key, sig: r.sig, ticked: isOn(r) })));
+  const chosen = $derived(counts(picks));
+  // Following a coffee's link and coming back keeps the ticks.
+  snapshot({ capture: () => $state.snapshot(ticks), restore: (v) => (ticks = v) });
+
+  let q = $state(parseBqExport(page.url.searchParams).q);
+  const search = () => writeUrlParams(new URLSearchParams(bqExportQuery({ q })));
+  const found = <T extends { name: string; roaster: string }>(list: T[]) => new Set(list.filter((c) => matchesSearch(c, q)));
+  const coffees = $derived(found(view?.coffees ?? []));
+  const newBeans = $derived(found(view?.newBeans ?? []));
+  function setAll(on: boolean) {
+    for (const c of coffees) for (const r of c.rows) set(r, on);
+    for (const n of newBeans) set(n, on);
+  }
+
+  let busy = $state(false);
+  let error = $state<string | null>(null);
+  let restoreOpen = $state(false);
+  let restore = $state<HTMLDetailsElement>();
+</script>
+
+<svelte:head>
+  <title>Bean Tracker - Export to BQ</title>
+</svelte:head>
+
+<h1>Export to BQ</h1>
+
+{#if !view}
+  <p>Import your BQ data first. The site needs your latest export to build this one.</p>
+  <p><a class="button action" href={importHref}>Import your BQ data</a></p>
+{:else}
+  <div class="built" class:notice={view.stale}>
+    <p>
+      Built from the BQ export you made on {formatStamp(view.exportedAt, asDateFormat(page.data.dateFormat), false)}. Restoring replaces
+      everything in BQ, so anything logged there since then is lost.
+      {#if view.stale}<strong>This export is over a day old. Import a newer one first.</strong>{/if}
+    </p>
+    <a class="button action" class:button-secondary={!view.stale} href={importHref}>Import a newer export</a>
+  </div>
+
+  {#if view.notes.length}
+    <details class="more">
+      <summary>Not exported ({view.notes.length})</summary>
+      <ul>
+        {#each view.notes as note, i (i)}<li><CoffeeName text={note} /></li>{/each}
+      </ul>
+    </details>
+  {/if}
+
+  {#if !rows.length}
+    <p>BQ already matches the site. There is nothing to export.</p>
+    {#if error}<p class="problem" role="alert">{error}</p>{/if}
+  {:else}
+    <div class="tools">
+      <div class="pair" data-button-row>
+        <button class="button button-secondary" type="button" onclick={() => setAll(true)}>Select all</button>
+        <button class="button button-secondary" type="button" onclick={() => setAll(false)}>Deselect all</button>
+      </div>
+      <input class="search-input" type="search" placeholder="Search name or roaster" aria-label="Search coffees" autocomplete="off" bind:value={q} oninput={search} />
+    </div>
+
+    <section class="group" hidden={!coffees.size}>
+      <HeadingAnchor id="changes">Changes to beans ({coffees.size})</HeadingAnchor>
+      <ul class="card list">
+        {#each view.coffees as c (c.id)}
+          <li class="coffee" hidden={!coffees.has(c)}>
+            <div class="who">
+              <a href="{home}/coffees/{c.slug}">
+                <strong><CoffeeName name={c.name} /></strong>
+                <span class="text-muted">{c.roaster}{c.parts > 1 ? ` · Split into ${c.parts}` : ''}</span>
+              </a>
+            </div>
+            <ul class="changes" aria-label="Changes to {c.name}">
+              {#each c.rows as r (r.key)}
+                <li>
+                  <label class="change">
+                    <span class="tick"><input type="checkbox" checked={isOn(r)} onchange={(e) => set(r, e.currentTarget.checked)} /></span>
+                    <span class="what"><span class="text-muted">{r.label}</span> <span>{r.from ?? '(blank)'} → <strong>{r.to}</strong></span></span>
+                  </label>
+                </li>
+              {/each}
+            </ul>
+          </li>
+        {/each}
+      </ul>
+    </section>
+
+    <section class="group" hidden={!newBeans.size}>
+      <HeadingAnchor id="not-in-bq">Not in BQ yet ({newBeans.size})</HeadingAnchor>
+      <ul class="card list new">
+        {#each view.newBeans as n (n.key)}
+          <li hidden={!newBeans.has(n)}>
+            <label class="tick"><input type="checkbox" aria-label="Add {n.name} ({n.roaster})" checked={isOn(n)} onchange={(e) => set(n, e.currentTarget.checked)} /></label>
+            <div class="bean">
+              <div class="line">
+                <a href="{home}/coffees/{n.slug}"><strong><CoffeeName name={n.name} /></strong></a>
+                <span class="text-muted roaster">{n.roaster}</span>
+              </div>
+              {#if n.looksLike !== null}<div class="looks">BQ already has a bean that looks like this: <CoffeeName name={n.looksLike} />. Tick to add it anyway.</div>{/if}
+            </div>
+          </li>
+        {/each}
+      </ul>
+    </section>
+    {#if !coffees.size && !newBeans.size}<p class="text-muted">No coffees match your search.</p>{/if}
+
+    <details class="more" id="restore" bind:open={restoreOpen} bind:this={restore}>
+      <summary>How to restore in BQ</summary>
+      <ol>
+        <li>Make a fresh export in BQ and keep that file: importing it again is the way back.</li>
+        <li>If anything changed since the date shown, import that file here first.</li>
+        <li>Download, and move the zip to the phone.</li>
+        <li>Import it in BQ. It replaces everything in the app.</li>
+        <li>Enter the Visualizer login again if you use it; BQ leaves it out of exports.</li>
+        <li>Check the counts, then import once more here so new beans link to their coffees.</li>
+      </ol>
+      <p>Photos on this phone stay; a new phone won't have them.</p>
+    </details>
+
+    <form
+      class="submit"
+      method="POST"
+      action="?/saveChoices"
+      enctype="multipart/form-data"
+      use:enhance={({ formData }) => {
+        formData.set('picks', JSON.stringify(picks));
+        busy = true;
+        error = null;
+        return async ({ result }) => {
+          if (result.type === 'success') {
+            location.assign(`${home}/account/bean-conqueror/export/download?list=${result.data!.list}`);
+            restoreOpen = true;
+            await tick();
+            restore?.scrollIntoView({ block: 'center' });
+          } else {
+            error = result.type === 'failure' ? String(result.data?.error) : 'Could not build the export.';
+            await refreshTracked();
+          }
+          busy = false;
+        };
+      }}
+    >
+      {#if error}<p class="problem" role="alert">{error}</p>{/if}
+      <div class="save-island">
+        <button class="button" type="submit" disabled={busy || (!chosen.changes && !chosen.newBeans)}>{downloadLabel(chosen)}</button>
+      </div>
+    </form>
+  {/if}
+{/if}
+
+<style>
+  .action { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; margin: 0; }
+  .built { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-5); margin-bottom: var(--space-4); }
+  .built p { flex: 1 1 18rem; max-width: 46rem; margin: 0; }
+  .built.notice { max-width: none; }
+  .built strong { display: block; color: var(--chip-text); }
+  .more { margin: var(--space-3) 0; overflow-wrap: anywhere; }
+  .more summary { cursor: pointer; font-weight: 600; line-height: 1.5rem; padding: 0.625rem 0; }
+  .more ol, .more ul { margin: 0; }
+  .tools { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+  .pair { display: flex; gap: var(--space-2); }
+  .pair .button { margin: 0; min-height: 44px; }
+  .search-input { flex: 1 1 16rem; min-width: 0; margin: 0; }
+  .group { container-type: inline-size; margin-top: var(--space-6); }
+  .list { list-style: none; margin: 0; padding: 0; overflow-wrap: anywhere; }
+  /* Over a thousand coffees can be listed: the browser skips layout and paint for the ones off screen. */
+  .list > li { content-visibility: auto; contain-intrinsic-size: auto 7rem; padding: var(--space-3); border-bottom: 1px solid var(--color-border); }
+  .list > li[hidden] { display: none; }
+  .list > li:last-child { border-bottom: 0; }
+  .coffee { display: grid; grid-template-columns: minmax(0, 14rem) minmax(0, 1fr); gap: var(--space-1) var(--space-4); align-items: start; }
+  .who { min-width: 0; padding-top: var(--space-2); }
+  .who a { display: inline-flex; flex-direction: column; justify-content: center; max-width: 100%; text-decoration: none; }
+  .who strong { text-decoration: underline; }
+  .line a { display: inline-flex; align-items: center; }
+  .changes { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); align-items: start; gap: 0 var(--space-4); }
+  .change { display: inline-flex; max-width: 100%; margin: 0; cursor: pointer; font-weight: 400; }
+  .tick { display: flex; flex: none; justify-content: center; align-items: center; width: 44px; height: 44px; margin: 0; cursor: pointer; }
+  .tick input { width: 1.15rem; height: 1.15rem; margin: 0; flex: none; accent-color: var(--color-accent); }
+  .what { min-width: 0; align-self: center; padding: var(--space-1) 0; }
+  .what > .text-muted { display: block; font-size: 0.85rem; line-height: 1.3; }
+  .new { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr)); overflow: hidden; }
+  .new > li { display: flex; align-items: flex-start; gap: var(--space-2); contain-intrinsic-size: auto 4rem; margin-bottom: -1px; }
+  .new > li[hidden] { display: none; }
+  .new > li:last-child { border-bottom: 1px solid var(--color-border); }
+  .bean { flex: 1; min-width: 0; }
+  .line { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; column-gap: var(--space-3); min-height: 44px; }
+  .roaster { margin-left: auto; text-align: right; }
+  .looks { color: var(--chip-text); font-size: 0.9rem; }
+  /* Sticky like the review page's submit, so the button stays on screen however long the list is. */
+  .submit { position: sticky; z-index: 40; bottom: calc(var(--bar-h, env(safe-area-inset-bottom, 0px)) + var(--space-3)); margin-top: var(--space-5); text-align: center; pointer-events: none; }
+  .submit > * { pointer-events: auto; }
+  .submit .save-island { margin-top: 0; }
+  .problem { width: fit-content; max-width: 100%; margin: 0 auto var(--space-2); padding: var(--space-2) var(--space-4); border-radius: var(--radius); background: color-mix(in srgb, var(--color-urgent) 12%, var(--color-surface)); border: 1px solid var(--color-urgent); box-shadow: var(--shadow-hover); overflow-wrap: anywhere; }
+
+  @media (max-width: 640px) {
+    .pair { flex: 1 1 100%; }
+    .pair .button { flex: 1; }
+    .who { padding-top: 0; }
+    .who a { min-height: 44px; }
+  }
+  @container (max-width: 46rem) {
+    .coffee { grid-template-columns: minmax(0, 1fr); }
+  }
+</style>
