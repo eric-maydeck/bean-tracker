@@ -40,6 +40,8 @@ describe('createDb', () => {
       'facts_version',
       'gear_details',
       'gear_disowned',
+      'grinder_burr_defaults',
+      'grinder_burr_sets',
       'image_copies',
       'locked_drippers',
       'recipes',

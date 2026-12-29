@@ -37,8 +37,8 @@ export function loadYear(db: DatabaseSync, year: number, today: string, preview:
     year, period, today, preview, everyBrew, bags, brews, scored,
     prevBrews: everyBrew.filter((b) => b.localDate.startsWith(`${year - 1}-`)),
     pours: loadPourFacts(db, everyBrew),
-    // Accessories and espresso tools stay out of the recap, like the Stats gear panel (#188 handles recaps).
-    trophies: trophyCase(everyBrew, gearArchive(db), today, { period, ratings: 'current', scored }, withoutGearCosts(getGearDetails(db), noCost)).filter((t) => t.kind !== 'accessory' && !isEspressoTool(t.kind)),
+    // Accessories, burr sets and espresso tools stay out of the recap, like the Stats gear panel (#188 handles recaps).
+    trophies: trophyCase(everyBrew, gearArchive(db), today, { period, ratings: 'current', scored }, withoutGearCosts(getGearDetails(db), noCost)).filter((t) => t.kind !== 'accessory' && t.kind !== 'burrs' && !isEspressoTool(t.kind)),
     size: getHouseholdSize(db), db
   };
 }
