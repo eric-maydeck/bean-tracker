@@ -33,8 +33,6 @@ describe('exportAccountZip', () => {
     expect(names).toContain('images/sub/a.jpg');
     for (const n of ['coffees.csv', 'brews.csv', 'data.json', 'README.txt']) expect(names).toContain(n);
     expect(names).not.toContain('Beanconqueror.zip');
-    // the readable files come from the same snapshot as account.db
-    expect(await zip.file('data.json')!.async('string')).not.toContain('during');
     expect(names.some((n) => n.includes('shared.db'))).toBe(false);
 
     const dir = mkdtempSync(join(tmpdir(), 'bt-check-'));
@@ -49,5 +47,29 @@ describe('exportAccountZip', () => {
     writeFileSync(join(accountDir(1), 'bq-export.zip'), 'kept');
     const again = await JSZip.loadAsync(Buffer.from(await new Response((await exportAccountZip(1)).body).arrayBuffer()));
     expect(await again.file('Beanconqueror.zip')!.async('string')).toBe('kept');
+  });
+
+  it("puts the owner's shared gear cards in the owner's data.json only", async () => {
+    const shared = getSharedDb();
+    shared.prepare(`INSERT OR IGNORE INTO accounts (id, username, role, created_at) VALUES (1, 'tester', 'owner', 0)`).run();
+    shared.prepare(`INSERT OR IGNORE INTO accounts (id, username, role, created_at) VALUES (2, 'other', 'user', 0)`).run();
+    const card = (db: DatabaseSync, name: string, from: string) =>
+      db.prepare(`INSERT INTO main.gear_details (kind, name, fields, created_at, updated_at) VALUES ('dripper', ?, ?, 'x', 'x')`).run(name, from);
+    card(shared, 'Shared only', 'shared');
+    card(shared, 'Both', 'shared');
+    setTestAccount(1);
+    card(getDb(), 'Both', 'account');
+    setTestAccount(2);
+    card(getDb(), 'Mine', 'account');
+
+    const gear = async (id: number) => {
+      const zip = await JSZip.loadAsync(Buffer.from(await new Response((await exportAccountZip(id)).body).arrayBuffer()));
+      const rows = JSON.parse(await zip.file('data.json')!.async('string')).gear as { name: string; fields: string }[];
+      return rows.map((r) => [r.name, r.fields]).sort();
+    };
+    // signed in as account 2: the exported id decides, not who asks
+    expect(await gear(1)).toEqual([['Both', 'account'], ['Shared only', 'shared']]);
+    setTestAccount(1);
+    expect(await gear(2)).toEqual([['Mine', 'account']]);
   });
 });

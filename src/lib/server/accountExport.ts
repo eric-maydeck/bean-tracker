@@ -4,14 +4,14 @@ import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { DatabaseSync } from 'node:sqlite';
 import JSZip from 'jszip';
-import { accountDir, withAccount, getDb } from './db.ts';
+import { accountDir, withAccount, getDb, isOwner } from './db.ts';
 import { getSharedDb } from './sharedDb.ts';
 import { getAccount } from './accounts.ts';
 import { accountImagesRoot } from './imageCopies.ts';
 import { brewsCsv, coffeesCsv, dataJson, DATA_README } from './accountData.ts';
 
 // account.db (a VACUUM INTO snapshot), readable files made from it, images/ and the kept BQ zip. shared.db holds every
-// secret and is never included.
+// secret and is never included as a file; only the owner's data.json reads its gear_details.
 // ponytail: images are streamed from disk, the db snapshot too; ceiling is zip's per-entry bookkeeping, fine for one account.
 export async function exportAccountZip(id: number): Promise<{ filename: string; body: ReadableStream<Uint8Array> }> {
   const username = getAccount(getSharedDb(), id)?.username ?? String(id);
@@ -33,7 +33,7 @@ export async function exportAccountZip(id: number): Promise<{ filename: string; 
         add('coffees.csv', coffeesCsv(db, `/users/${username}`));
         add('brews.csv', brewsCsv(db));
       });
-      add('data.json', dataJson(db));
+      add('data.json', dataJson(db, isOwner(id) ? getSharedDb() : undefined));
     } finally {
       db.close();
     }

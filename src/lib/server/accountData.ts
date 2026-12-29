@@ -95,10 +95,18 @@ const TABLES = {
   burrSets: 'grinder_burr_sets', burrDefaults: 'grinder_burr_defaults'
 };
 
-export function dataJson(db: DatabaseSync): string {
+/** `sharedGear`: shared.db, for the owner's export only. The owner's gear cards are saved there (curationDb); the
+ *  account file's own row wins on the same kind + name. */
+export function dataJson(db: DatabaseSync, sharedGear?: DatabaseSync): string {
   const has = db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?`);
   const tables = Object.entries(TABLES).map(([key, t]) => [key, has.get(t) ? rows(db, `SELECT * FROM ${t}`) : []]);
-  return JSON.stringify({ exportedAt: new Date().toISOString(), ...Object.fromEntries(tables) }, null, 1);
+  const data: Record<string, unknown> = Object.fromEntries(tables);
+  if (sharedGear) {
+    const own = data.gear as Row[];
+    const both = [...rows(sharedGear, 'SELECT * FROM gear_details'), ...own];
+    data.gear = [...new Map(both.map((r) => [`${r.kind}\0${r.name}`, r])).values()];
+  }
+  return JSON.stringify({ exportedAt: new Date().toISOString(), ...data }, null, 1);
 }
 
 export const DATA_README = [
