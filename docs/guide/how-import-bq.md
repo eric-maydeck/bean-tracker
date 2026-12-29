@@ -36,6 +36,8 @@ BQ saves an empty cost as 0, so a cost of 0 is left blank. If a bag was a gift, 
 
 **Last created** on the Bean Conqueror and review pages has an **Undo** for 7 days, or until you create more. It removes the coffees that were created and the links that were made. Coffees you changed since are kept, and your brews and beans stay imported. To remove a whole import, ask an admin.
 
+The site keeps a copy of your latest BQ export, so Export to BQ can build on it and leave the rest of your BQ data as it is. Your Visualizer login and AI key are never kept. An export older than the one already kept is still imported, but the newer copy stays. If an admin undoes the import the copy came from, the copy is removed too.
+
 You can import again whenever you like; it only adds or updates. A bag split for freezing counts once. Brews worth fixing in BQ appear under **Data warnings**; nothing there blocks the import.
 
 Also upload [flow data](how-upload-flow.md) so brews carry their pour detail.

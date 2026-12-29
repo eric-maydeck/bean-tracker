@@ -13,6 +13,7 @@ import { rotateSessionToken } from '#lib/server/sessions.ts';
 import { bqUpload, getReviewFirst } from '#lib/server/bqUpload.ts';
 import { listImports, undoImport, UndoError } from '#lib/server/importBatches.ts';
 import { undoLines } from '#lib/importSummary.ts';
+import { dropKept } from '#lib/server/keptExport.ts';
 import { accountDir, getDb, withAccount } from '#lib/server/db.ts';
 import { createLink } from '#lib/server/links.ts';
 import { disableTotp } from '#lib/server/mfa.ts';
@@ -124,7 +125,11 @@ export const actions: Actions = {
     for (const id of undos) {
       let r: typeof undone;
       try {
-        r = withAccount(target.id, () => undoImport(getDb(), id));
+        r = withAccount(target.id, () => {
+          const out = undoImport(getDb(), id);
+          dropKept(getDb(), target.id, id); // the zip this import supplied, if any
+          return out;
+        });
       } catch (err) {
         if (err instanceof UndoError) return fail(400, { error: err.message, ...undoneSoFar() });
         throw err;
@@ -142,7 +147,7 @@ export const actions: Actions = {
       const review = importMode === 'own' ? undefined : importMode === 'review';
       const r = await withAccount(target.id, () => bqUpload(getDb(), upload, { actor: actor.username, review }));
       if (!r.ok) return fail(400, { error: ran ? `${r.error.replace(/\.$/, '')}. The undo was done; nothing else was saved.` : r.error, ...undoneSoFar() });
-      imported = { changes: r.changes, auto: r.auto };
+      imported = { changes: r.changes, auto: r.auto, kept: r.kept };
       logAudit(db, { actor, account: target, action: 'import', detail: { mode: r.auto ? 'automatic' : 'review' } });
     }
     if (role !== null && role !== target.role) {

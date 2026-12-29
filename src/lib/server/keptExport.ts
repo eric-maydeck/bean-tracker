@@ -1,0 +1,78 @@
+// The latest BQ export the account imported, kept as users/<id>/bq-export.zip for Export to BQ (#160).
+// Loads in plain node: explicit .ts extensions only.
+import type { DatabaseSync } from 'node:sqlite';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import JSZip from 'jszip';
+import { accountDir } from './db.ts';
+
+const META_KEY = 'bq_kept_export'; // app_meta: which import the file came from, and its hash
+const CREDENTIALS = ['visualizer_username', 'visualizer_password', 'cloud_ai_api_key'];
+const sha256 = (b: Uint8Array): string => createHash('sha256').update(b).digest('hex');
+
+export const keptPath = (id: number): string => join(accountDir(id), 'bq-export.zip');
+
+/** When BQ made the export: entry dates are the phone's wall time, which JSZip reads as UTC. */
+export async function exportWallTime(zip: Uint8Array): Promise<string> {
+  const files = Object.values((await JSZip.loadAsync(zip)).files).filter((f) => !f.dir);
+  return new Date(Math.max(...files.map((f) => f.date.getTime()))).toISOString().slice(0, 19);
+}
+
+/** The kept export, or null when there is none (or it can't be read, so the next import replaces it). */
+export async function readKept(id: number): Promise<{ zip: Uint8Array; exportedAt: string } | null> {
+  try {
+    const zip = new Uint8Array(await readFile(keptPath(id)));
+    return { zip, exportedAt: await exportWallTime(zip) };
+  } catch {
+    return null;
+  }
+}
+
+export async function isOlderThanKept(id: number, wall: string): Promise<boolean> {
+  const kept = await readKept(id);
+  return kept !== null && wall < kept.exportedAt;
+}
+
+// BQ blanks these itself; blanked again so the site never holds a credential. An untouched zip is returned as is.
+async function withoutCredentials(data: Uint8Array): Promise<Uint8Array> {
+  const zip = await JSZip.loadAsync(data);
+  let changed = false;
+  for (const f of zip.file(/(^|\/)Beanconqueror\.json$/)) {
+    const main = JSON.parse(await f.async('string'));
+    let dirty = false;
+    for (const s of [main?.SETTINGS].flat()) {
+      for (const k of CREDENTIALS) if (s?.[k]) { s[k] = ''; dirty = true; }
+    }
+    if (dirty) {
+      zip.file(f.name, JSON.stringify(main), { date: f.date, createFolders: false });
+      changed = true;
+    }
+  }
+  return changed ? zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' }) : data;
+}
+
+/** `zip` is the regular export (beanConquerorJson.ts regularZip). Throws on failure, leaving the older file. */
+export async function keepExport(db: DatabaseSync, id: number, zip: Uint8Array, importId: number): Promise<void> {
+  const bytes = await withoutCredentials(zip);
+  const path = keptPath(id);
+  const tmp = `${path}.${process.pid}.tmp`;
+  try {
+    writeFileSync(tmp, bytes, { mode: 0o600 });
+    renameSync(tmp, path);
+  } finally {
+    rmSync(tmp, { force: true }); // already gone when the rename worked
+  }
+  db.prepare(`INSERT INTO app_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`)
+    .run(META_KEY, JSON.stringify({ importId, sha256: sha256(bytes) }));
+}
+
+/** After an import is undone: removes the zip it supplied. */
+export function dropKept(db: DatabaseSync, id: number, importId: number): void {
+  const row = db.prepare(`SELECT value FROM app_meta WHERE key = ?`).get(META_KEY) as { value: string } | undefined;
+  const path = keptPath(id);
+  if (!row || !existsSync(path)) return;
+  const meta = JSON.parse(row.value) as { importId: number; sha256: string };
+  if (meta.importId === importId && meta.sha256 === sha256(readFileSync(path))) rmSync(path);
+}

@@ -47,8 +47,9 @@ export const actions: Actions = {
     const r = await bqUpload(db, f.get('file'), { actor, review });
     if (!r.ok) return fail(400, { importError: r.error });
     setReviewFirst(db, review);
-    if (review && r.changes.untracked.total > 0) redirect(303, `/users/${params.username}/account/bean-conqueror/review`);
-    return { success: true as const, changes: r.changes, auto: r.auto };
+    // A failed keep is only said here, so it stays on this page.
+    if (review && r.changes.untracked.total > 0 && r.kept !== 'failed') redirect(303, `/users/${params.username}/account/bean-conqueror/review`);
+    return { success: true as const, changes: r.changes, auto: r.auto, kept: r.kept };
   },
   undoBatch: async ({ request, locals }) => {
     requireOwner(locals);

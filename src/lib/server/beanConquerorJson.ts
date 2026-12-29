@@ -232,18 +232,42 @@ function inflate(f: JSZip.JSZipObject, budget: { left: number }): Promise<Uint8A
   });
 }
 
+/** The regular zip inside a full export, or null when this isn't one. */
+async function innerZip(zip: JSZip): Promise<Uint8Array | null> {
+  const inner = zip.file(INNER_ZIP)[0];
+  if (!inner) return null;
+  if (declaredSize(inner) > MAX_UPLOAD_BYTES) throw new BeanConquerorZipError('That export is too large to import');
+  return inflate(inner, { left: MAX_UPLOAD_BYTES });
+}
+
+/**
+ * The bytes to keep: a full export's inner zip, else the input. A main file in a folder is rebuilt at the root,
+ * with that folder's Beanconqueror*.json files and their dates.
+ */
+export async function regularZip(data: Uint8Array | ArrayBuffer): Promise<Uint8Array> {
+  let bytes = new Uint8Array(data);
+  let zip = await openZip(bytes);
+  const inner = await innerZip(zip);
+  if (inner) zip = await openZip((bytes = new Uint8Array(inner)));
+  const main = zip.file(MAIN_FILE)[0];
+  if (!main || zip.file('Beanconqueror.json')) return bytes;
+  const dir = main.name.slice(0, -'Beanconqueror.json'.length);
+  const out = new JSZip();
+  const budget = { left: MAX_JSON_BYTES };
+  for (const f of zip.file(/\.json$/)) {
+    const name = f.name.slice(dir.length);
+    if (f.name.startsWith(dir) && /^Beanconqueror[^/]*\.json$/.test(name)) out.file(name, await inflate(f, budget), { date: f.date });
+  }
+  return out.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
+}
+
 export async function readBeanConquerorZip(
   data: Uint8Array | ArrayBuffer,
   { maxJsonBytes = MAX_JSON_BYTES }: { maxJsonBytes?: number } = {}
 ): Promise<BeanConquerorJsonFiles> {
   let zip = await openZip(data);
-  const inner = zip.file(INNER_ZIP)[0];
-  if (inner) {
-    if (declaredSize(inner) > MAX_UPLOAD_BYTES) {
-      throw new BeanConquerorZipError('That export is too large to import');
-    }
-    zip = await openZip(await inflate(inner, { left: MAX_UPLOAD_BYTES }));
-  }
+  const inner = await innerZip(zip);
+  if (inner) zip = await openZip(inner);
   const mainFile = zip.file(MAIN_FILE)[0];
   if (!mainFile) {
     throw new BeanConquerorZipError("That .zip isn't a Bean Conqueror export (no Beanconqueror.json)");

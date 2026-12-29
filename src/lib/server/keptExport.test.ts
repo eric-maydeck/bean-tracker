@@ -1,0 +1,133 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
+import JSZip from 'jszip';
+import { createDb, currentAccountId } from './db';
+import { bqUpload } from './bqUpload';
+import { lastImport, undoImport } from './importBatches';
+import { readBeanConquerorZip } from './beanConquerorJson';
+import { accountSizeBytes, forgetSize } from './accountSize';
+import { dropKept, exportWallTime, keptPath, readKept } from './keptExport';
+import { fixtureZip } from './fixtures/beanconqueror/fixture';
+
+vi.mock('node:fs', async (original) => {
+  const actual = await original<typeof import('node:fs')>();
+  return { ...actual, renameSync: vi.fn(actual.renameSync) };
+});
+
+const id = () => currentAccountId();
+let db: ReturnType<typeof createDb>;
+beforeEach(() => {
+  db = createDb(':memory:');
+  rmSync(keptPath(id()), { force: true });
+});
+
+const day = (d: number) => new Date(Date.UTC(2026, 11, d, 9, 14));
+async function zipAt(date: Date, files: Record<string, unknown>): Promise<Uint8Array> {
+  const zip = new JSZip();
+  for (const [name, content] of Object.entries(files)) zip.file(name, JSON.stringify(content), { date, createFolders: false });
+  return zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
+}
+const main = (bean: string, more: object = {}) => ({
+  BEANS: [{ config: { uuid: bean, unix_timestamp: 1_772_000_000 }, name: bean, roaster: 'Acme' }], BREWS: [], ...more
+});
+const exportAt = (d: number, bean = 'a') => zipAt(day(d), { 'Beanconqueror.json': main(bean) });
+const upload = async (bytes: Uint8Array) => {
+  const r = await bqUpload(db, new File([bytes as BlobPart], 'Beanconqueror.zip'), { actor: 'sam' });
+  if (!r.ok) throw new Error(r.error);
+  return r;
+};
+const names = async () => Object.keys((await JSZip.loadAsync(readFileSync(keptPath(id())))).files).sort();
+const file = () => readFileSync(keptPath(id()));
+
+describe('the kept export', () => {
+  it('keeps the zip an import read', async () => {
+    const bytes = await fixtureZip();
+    expect((await upload(bytes)).kept).toBe('kept');
+    expect(statSync(keptPath(id())).mode & 0o777).toBe(0o600);
+    const kept = (await readKept(id()))!;
+    expect(await readBeanConquerorZip(kept.zip)).toEqual(await readBeanConquerorZip(bytes));
+  });
+
+  it('a full export keeps only the inner zip', async () => {
+    const inner = await exportAt(1);
+    const outer = new JSZip();
+    outer.file('Export/Beanconqueror.zip', inner);
+    outer.file('Export/photo.jpg', 'x');
+    await upload(await outer.generateAsync({ type: 'uint8array' }));
+    expect(new Uint8Array(file())).toEqual(inner);
+  });
+
+  it('a nested export is kept at the root', async () => {
+    await upload(await zipAt(day(3), {
+      'Export/Beanconqueror.json': main('a'), 'Export/Beanconqueror_Brews_1.json': [], '__MACOSX/x': 1
+    }));
+    expect(await names()).toEqual(['Beanconqueror.json', 'Beanconqueror_Brews_1.json']);
+    expect((await readKept(id()))!.exportedAt).toBe('2026-12-03T09:14:00');
+  });
+
+  it('blanks credentials', async () => {
+    const settings = { visualizer_username: 'u', visualizer_password: 'p', cloud_ai_api_key: 'k', brew_rating: 5, language: 'en' };
+    await upload(await zipAt(day(1), { 'Beanconqueror.json': main('a', { SETTINGS: [settings] }) }));
+    const kept = (await readKept(id()))!;
+    expect((await readBeanConquerorZip(kept.zip)).main).toMatchObject({
+      SETTINGS: [{ visualizer_username: '', visualizer_password: '', cloud_ai_api_key: '', brew_rating: 5, language: 'en' }]
+    });
+    expect(kept.exportedAt).toBe('2026-12-01T09:14:00');
+  });
+
+  it("an older export doesn't replace a newer one", async () => {
+    await upload(await exportAt(2, 'a'));
+    const before = file();
+    const older = await upload(await exportAt(1, 'b'));
+    expect(older).toMatchObject({ kept: 'older', changes: { beans: { new: 1 } } });
+    expect(file()).toEqual(before);
+    expect(lastImport(db)).toMatchObject({ olderExport: true });
+    expect((await upload(await exportAt(2, 'c'))).kept).toBe('kept');
+    expect(file()).not.toEqual(before);
+    expect(lastImport(db)).not.toHaveProperty('olderExport');
+  });
+
+  it('a failed import keeps nothing', async () => {
+    const r = await bqUpload(db, new File(['hi'], 'x.zip'), { actor: 'sam' });
+    expect(r.ok).toBe(false);
+    expect(await readKept(id())).toBeNull();
+  });
+
+  it('a failed write leaves the import and the old file', async () => {
+    await upload(await exportAt(1, 'a'));
+    const before = file();
+    vi.mocked(renameSync).mockImplementationOnce(() => { throw new Error('disk full'); });
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {});
+    expect(await upload(await exportAt(2, 'b'))).toMatchObject({ kept: 'failed', changes: { beans: { new: 1 } } });
+    expect(file()).toEqual(before);
+    expect(readdirSync(dirname(keptPath(id()))).filter((f) => f.endsWith('.tmp'))).toEqual([]);
+  });
+
+  it('undo drops the zip it came from', async () => {
+    const first = await upload(await exportAt(1, 'a'));
+    const second = await upload(await exportAt(2, 'b'));
+    const undo = (importId: number) => { undoImport(db, importId); dropKept(db, id(), importId); };
+    undo(first.importId);
+    expect(await readKept(id())).not.toBeNull();
+    undo(second.importId);
+    expect(await readKept(id())).toBeNull();
+
+    const third = await upload(await exportAt(3, 'c'));
+    writeFileSync(keptPath(id()), 'another file');
+    undo(third.importId);
+    expect(file().toString()).toBe('another file');
+  });
+
+  it('exportWallTime shows the entry date as written', async () => {
+    expect(await exportWallTime(await zipAt(new Date(Date.UTC(2026, 11, 28, 9, 14)), { 'Beanconqueror.json': {} })))
+      .toBe('2026-12-28T09:14:00');
+  });
+
+  it('counts in the account size', async () => {
+    forgetSize(id());
+    const before = accountSizeBytes(id());
+    await upload(await exportAt(1));
+    expect(accountSizeBytes(id())).toBe(before + statSync(keptPath(id())).size); // the upload forgot the cached size
+  });
+});

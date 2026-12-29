@@ -1,7 +1,7 @@
 // src/lib/server/beanConquerorJson.test.ts
 import { describe, it, expect } from 'vitest';
 import {
-  bcTimestamp, bcRoastDate, parseBeanConquerorJson, readBeanConquerorZip, BeanConquerorZipError
+  bcTimestamp, bcRoastDate, parseBeanConquerorJson, readBeanConquerorZip, regularZip, BeanConquerorZipError
 } from './beanConquerorJson';
 import { importBeanConquerorData } from './beanconqueror';
 import { createCoffee } from './coffees';
@@ -353,5 +353,12 @@ describe('freeze dates', () => {
     };
     expect(run('2026-11-02T08:00:00.000Z', '')).toEqual({ frozen_date: '2026-11-02', unfrozen_date: null, reviewed_at: null });
     expect(run('2026-11-02T08:00:00.000Z', '2026-11-20')).toEqual({ frozen_date: '2026-11-02', unfrozen_date: '2026-11-20', reviewed_at: null });
+  });
+});
+
+describe('regularZip', () => {
+  it('returns a regular export as it is', async () => {
+    const bytes = await fixtureZip();
+    expect(await regularZip(bytes)).toEqual(bytes);
   });
 });

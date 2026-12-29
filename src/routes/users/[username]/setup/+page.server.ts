@@ -150,10 +150,11 @@ export const actions: Actions = {
     if (!r.ok) return fail(400, { error: r.error });
     setReviewFirst(db, review);
     markStep(db, 'import');
-    if (review && r.changes.untracked.total > 0) {
+    // A failed keep is only said here, so it stays on this step.
+    if (review && r.changes.untracked.total > 0 && r.kept !== 'failed') {
       redirect(303, `/users/${e.params.username}/account/bean-conqueror/review${reviewQuery({ q: '', from: 'setup' })}`);
     }
-    return { changes: r.changes, auto: r.auto, next: stepUrl(e.params.username!, openAfter(db, 'import')) };
+    return { changes: r.changes, auto: r.auto, kept: r.kept, next: stepUrl(e.params.username!, openAfter(db, 'import')) };
   },
   create: async (e) => {
     guard(e);

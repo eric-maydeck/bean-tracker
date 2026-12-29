@@ -1,3 +1,4 @@
+import { readKept } from '#lib/server/keptExport.ts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { isActionFailure } from '@sveltejs/kit';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -376,6 +377,13 @@ describe('import mode and undo', () => {
     expect(coffees()).toEqual(['a']);
     expect(imports()).not.toContain(first);
     expect(imports()).toHaveLength(1);
+  });
+
+  it('an undo removes the kept export it supplied', async () => {
+    await put(admin, 'ursula', { file: await bagZip([{ id: 'a' }]) });
+    expect(await readKept(user.id)).not.toBeNull();
+    await put(admin, 'ursula', { undoImport: String(imports()[0]) });
+    expect(await readKept(user.id)).toBeNull();
   });
 
   it('an upload refused after an undo says the undo stays', async () => {
