@@ -10,7 +10,7 @@ import { getBrewingZone } from './db.ts';
 import { readKept } from './keptExport.ts';
 import { getRoastLevels } from './roastLevels.ts';
 import { bcRoastDate } from './beanConquerorJson.ts';
-import { coffeeBeanUuid } from './bqBeanUuid.ts';
+import { coffeeBeanUuid, madeSince } from './bqBeanUuid.ts';
 import {
   applyPatchPlan, bqBlank, fieldValue, FIELDS, looksLike, newBean, ORIGIN, PER_PORTION, readBqExport, rewriteZip, same,
   type BeanOriginPatch, type BeanPatch, type Kind, type PatchCoffee, type PatchPlan
@@ -84,7 +84,8 @@ type Write = { uuid: string; column: Column; value: unknown };
 // unwanted: a new coffee the person unticked before.
 type Item = { coffeeId: number; field: string; key: string; sig: string; def: boolean; ticked: boolean; unwanted: boolean };
 type Change = Item & { label: string; from: string | null; to: string; writes: Write[] };
-type Addition = Item & { coffee: PatchCoffee & { slug: string }; looksLike: string | null };
+type Addition = Item & { coffee: ExportedCoffee; uuid: string; looksLike: string | null };
+type ExportedCoffee = PatchCoffee & { slug: string; created_at: string };
 type Loaded = {
   exportedAt: string;
   bq: Awaited<ReturnType<typeof readBqExport>>;
@@ -103,7 +104,7 @@ async function load(db: DatabaseSync, id: number): Promise<Loaded | null> {
     `SELECT c.*, rl.degrees_of_roast, NULL AS bean_uuid, NULL AS photo
      FROM coffees c LEFT JOIN roast_levels rl ON rl.roast_level = c.roast_level
      ORDER BY c.roaster COLLATE NOCASE, c.coffee_name COLLATE NOCASE, c.id`
-  ).all() as unknown as (PatchCoffee & { slug: string })[];
+  ).all() as unknown as ExportedCoffee[];
   const linksOf = new Map<number, string[]>();
   const linked = new Set<string>();
   for (const l of db.prepare(`SELECT id, coffee_id FROM beanconqueror_beans WHERE coffee_id IS NOT NULL ORDER BY id`)
@@ -112,6 +113,7 @@ async function load(db: DatabaseSync, id: number): Promise<Loaded | null> {
     linked.add(l.id);
   }
   const unlinked = [...beans].filter(([u]) => !linked.has(u)).map(([, b]) => b);
+  const imported = new Set((db.prepare(`SELECT id FROM beanconqueror_beans`).all() as { id: string }[]).map((r) => r.id));
   const groups = Map.groupBy(beans.values(), (b) => String(b.frozenGroupId ?? ''));
   const choices = new Map((db.prepare(`SELECT coffee_id, field, sig, ticked FROM bq_export_choices`)
     .all() as { coffee_id: number; field: string; sig: string; ticked: number }[]).map((r) => [`${r.coffee_id}:${r.field}`, r]));
@@ -134,16 +136,25 @@ async function load(db: DatabaseSync, id: number): Promise<Loaded | null> {
       out.notes.push(`${label} is not exported: its linked bean isn't in the kept BQ export.`);
       continue;
     }
-    if (!links.length && beans.has(coffeeBeanUuid(coffee.id))) {
-      out.notes.push(`${label} is not exported: its own bean is in BQ but isn't linked to it here.`);
-      continue;
+    let uuid = coffeeBeanUuid(coffee.id);
+    if (!links.length) {
+      // A bean with that uuid and older than the coffee was a deleted coffee's: this one gets its second uuid.
+      const unix = (beans.get(uuid)?.config as Rec | undefined)?.unix_timestamp;
+      const gone = beans.has(uuid)
+        ? typeof unix === 'number' && !madeSince(unix, coffee.created_at)
+        : imported.has(uuid); // a new bean would overwrite that row here, and not link
+      if (gone) uuid = coffeeBeanUuid(coffee.id, coffee.created_at);
+      if (beans.has(uuid)) {
+        out.notes.push(`${label} is not exported: its own bean is in BQ but isn't linked to it here.`);
+        continue;
+      }
     }
     if (coffee.roast_level && coffee.degrees_of_roast == null) {
       out.notes.push(`${label} has a roast level with no degree, so the roast level isn't exported.`);
     }
     if (!links.length) {
       const match = looksLike(coffee, unlinked)[0];
-      out.added.push({ ...item(coffee.id, 'new', match ? 'new-like' : 'new', !match), coffee, looksLike: match ? String(match.name) : null });
+      out.added.push({ ...item(coffee.id, 'new', match ? 'new-like' : 'new', !match), coffee, uuid, looksLike: match ? String(match.name) : null });
       continue;
     }
     // BQ splits a frozen bag's totals over its parts, so they are never written back onto one.
@@ -250,8 +261,9 @@ export async function buildExport(
     }
   }
   const now = Math.floor(Date.now() / 1000);
-  const added = l.added.filter((a) => a.ticked).map(({ coffee }) => {
+  const added = l.added.filter((a) => a.ticked).map(({ coffee, uuid }) => {
     const bean = newBean(coffee, now);
+    (bean.config as Rec).uuid = uuid;
     for (const f of DATES) if (f.get(coffee)) bean[f.key] = dateValue(f.get(coffee));
     return bean;
   });

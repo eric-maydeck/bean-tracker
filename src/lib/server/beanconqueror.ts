@@ -24,6 +24,7 @@ export interface ParsedBean {
   notes: string | null;
   rating: number | null;
   bcCreatedAt: string | null;
+  bcUnix?: number | null; // BQ's creation instant; not stored, only linkDerivedBeans reads it
   bcArchived: boolean;
   frozenGroupId: string | null; // BQ: the portions of one frozen bag share it
   frozenDate: string | null;
@@ -346,7 +347,7 @@ export function importBeanConquerorData(
     const newBeanIds = parsed.beans.map((b) => b.id).filter((id) => !before.beans.has(id));
     foldDeletedOriginals(db, parsed.beans.map((b) => b.id), newBeanIds);
     // Counts bags: each of these links one portion, linkBeanConquerorBags the rest.
-    const autoLinked = linkDerivedBeans(db, newBeanIds) + autoLinkBeanConquerorBeans(db, newBeanIds);
+    const autoLinked = linkDerivedBeans(db, parsed.beans.filter((b) => !before.beans.has(b.id))) + autoLinkBeanConquerorBeans(db, newBeanIds);
     linkBeanConquerorBags(db, newBeanIds);
     fillBlankCoffeeFields(db);
 

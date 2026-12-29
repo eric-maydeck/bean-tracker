@@ -90,7 +90,7 @@ export function parseBeanConquerorJson(files: BeanConquerorJsonFiles): ParsedBea
       customDegreeOfRoast: text(b.roast_custom), blend: label(b.beanMix), weightG: num(b.weight),
       cost: num(b.cost), aromatics: text(b.aromatics), cuppingPoints: text(b.cupping_points),
       decaffeinated: b.decaffeinated === true, url: text(b.url), eanArticleNumber: text(b.ean_article_number),
-      notes: text(b.note), rating: beanRating(b.rating), bcCreatedAt: created(b), bcArchived: b.finished === true,
+      notes: text(b.note), rating: beanRating(b.rating), bcCreatedAt: created(b), bcUnix: num(obj(b.config).unix_timestamp), bcArchived: b.finished === true,
       frozenGroupId: text(b.frozenGroupId), frozenDate: bcRoastDate(b.frozenDate), unfrozenDate: bcRoastDate(b.unfrozenDate)
     });
     list(b.bean_information).forEach((o, i) => {

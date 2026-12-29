@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { rmSync } from 'node:fs';
 import JSZip from 'jszip';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDb, currentAccountId, setBrewingZone } from './db';
 import { buildExport, ExportError, exportView, saveChoices } from './bqExport';
 import { bqDateFromLocal, NEW_BEAN_TEMPLATE } from './bqPatch';
@@ -189,7 +189,8 @@ it('notes what cannot be exported, naming the coffee', async () => {
   const odd = coffee({ roast_level: 'Charred', farm: 'F' }, 'Odd');
   link(odd, 'u-odd');
   const own = coffee({}, 'Own');
-  await keep([bq('u-odd', { name: 'Odd' }), bq(coffeeBeanUuid(own), { name: 'Own' })]);
+  const ownBean = bq(coffeeBeanUuid(own), { name: 'Own', config: { uuid: coffeeBeanUuid(own), unix_timestamp: Math.floor(Date.now() / 1000) } });
+  await keep([bq('u-odd', { name: 'Odd' }), ownBean]);
   const v = await view();
   expect(v.notes).toHaveLength(3);
   for (const name of ['Gone', 'Odd', 'Own']) expect(v.notes.filter((n) => n.includes(name))).toHaveLength(1);
@@ -443,4 +444,48 @@ it('two exports in a row add the same new-bean uuids', async () => {
 
 it('loads in plain node', () => {
   expect(() => execFileSync('node', ['-e', "import('./src/lib/server/bqExport.ts')"], { stdio: 'pipe' })).not.toThrow();
+});
+
+describe('a coffee id used again', () => {
+  afterEach(() => vi.useRealTimers());
+  const at = (time: string) => vi.setSystemTime(new Date(time));
+  const linkedTo = (uuid: string) =>
+    (db.prepare(`SELECT coffee_id FROM beanconqueror_beans WHERE id = ?`).get(uuid) as { coffee_id: number | null }).coffee_id;
+  const importZip = async (zip: Uint8Array) => importBeanConquerorData(db, parseBeanConquerorJson(await readBeanConquerorZip(zip)));
+
+  it("never takes the deleted coffee's bean, and still gets its own", async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    at('2026-12-01T10:00:00Z');
+    const x = coffee({}, 'Xeno');
+    await keep([]);
+    const first = (await buildExport(db, id())).zip; // X's bean goes to BQ
+    deleteCoffee(db, x);
+    at('2026-12-02T10:00:00Z');
+    const y = coffee({}, 'Yarrow');
+    expect(y).toBe(x);
+    await importZip(first);
+    expect(linkedTo(coffeeBeanUuid(x))).toBeNull();
+
+    await keepExport(db, id(), first, 2);
+    const before = (Object.fromEntries(await unzip(first))['Beanconqueror.json'].BEANS as Rec[])[0];
+    expect((await view()).notes).toEqual([]);
+    const second = (await buildExport(db, id())).zip;
+    const beans = Object.fromEntries(await unzip(second))['Beanconqueror.json'].BEANS as Rec[];
+    expect(beans).toHaveLength(2);
+    expect(beans[0]).toEqual(before);
+    expect(beans[1]).toMatchObject({ name: 'Yarrow' });
+    const own = (beans[1].config as { uuid: string }).uuid;
+    expect(own).not.toBe(coffeeBeanUuid(y));
+
+    await importZip(second);
+    expect(linkedTo(own)).toBe(y);
+    expect(linkedTo(coffeeBeanUuid(y))).toBeNull();
+  });
+
+  it('a new bean links to its coffee on the way back', async () => {
+    const c = coffee();
+    await keep([]);
+    await importZip((await buildExport(db, id())).zip);
+    expect(linkedTo(coffeeBeanUuid(c))).toBe(c);
+  });
 });

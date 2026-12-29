@@ -48,7 +48,7 @@ describe('parseBeanConquerorJson', () => {
       roastDate: '2024-07-24', roastType: 'Filter', degreeOfRoast: 2, customDegreeOfRoast: null,
       blend: 'Single Origin', weightG: 200, cost: 41.8, aromatics: null, cuppingPoints: null,
       decaffeinated: false, url: null, eanArticleNumber: null, notes: null, rating: 7,
-      bcCreatedAt: '2024-08-15T20:36:39.000Z', bcArchived: true, frozenGroupId: null, frozenDate: null, unfrozenDate: null
+      bcCreatedAt: '2024-08-15T20:36:39.000Z', bcUnix: expect.any(Number), bcArchived: true, frozenGroupId: null, frozenDate: null, unfrozenDate: null
     });
     expect(parsed.beanOrigins.find((o) => o.beanId === '03f16a50-741b-442b-acb4-c00e2ab3b622')).toMatchObject({
       componentNumber: 1, country: 'Ethiopia', processing: 'Natural', region: null, percentage: null
