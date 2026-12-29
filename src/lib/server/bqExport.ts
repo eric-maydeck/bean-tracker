@@ -1,0 +1,227 @@
+// Export to BQ (#160): compares the kept export with the site, remembers what the person unticked, and builds the
+// zip BQ imports. Restoring it replaces everything in BQ, so nothing but the ticked changes may differ from the kept one.
+// Loads in plain node: explicit .ts extensions only.
+import type { DatabaseSync } from 'node:sqlite';
+import { createHash } from 'node:crypto';
+import { localStamp } from '../localDate.ts';
+import { COFFEE_ORIGIN_LABELS } from '../types.ts';
+import { counts, type ExportCoffee, type ExportNew, type ExportView, type Pick } from '../bqExportRows.ts';
+import { getBrewingZone } from './db.ts';
+import { readKept } from './keptExport.ts';
+import { bcRoastDate } from './beanConquerorJson.ts';
+import { coffeeBeanUuid } from './bqBeanUuid.ts';
+import {
+  applyPatchPlan, bqBlank, fieldValue, FIELDS, looksLike, newBean, ORIGIN, PER_PORTION, readBqExport, rewriteZip, same,
+  type BeanOriginPatch, type BeanPatch, type Kind, type PatchCoffee, type PatchPlan
+} from './bqPatch.ts';
+
+/** The message is shown as is. */
+export class ExportError extends Error {}
+const STALE = 'Your coffees or your BQ data changed since this list loaded. Check it again, then download.';
+const NO_EXPORT = 'There is no BQ export to build from. Import one first.';
+
+type Rec = Record<string, unknown>;
+type Column = { field: string; key: string; kind: Kind; origin?: true; fillOnly?: true; get: (c: PatchCoffee) => unknown };
+const [NAME, ...REST] = FIELDS.map((f): Column => ({ field: f.keep, key: f.key, kind: f.kind, fillOnly: f.fillOnly, get: f.get }));
+// Roaster is not in bqPatch's FIELDS: the laptop patch never writes it.
+const COLUMNS: Column[] = [
+  NAME,
+  { field: 'roaster', key: 'roaster', kind: 'str', get: (c) => c.roaster },
+  ...REST,
+  ...ORIGIN.map(([field, key]): Column => ({ field, key, kind: 'str', origin: true, get: (c) => c[field as keyof PatchCoffee] }))
+];
+const LABELS: Record<string, string> = {
+  ...COFFEE_ORIGIN_LABELS,
+  coffee_name: 'Name', roaster: 'Roaster', product_url: 'Product link', roast_date: 'Roast date', roast_level: 'Roast level',
+  amount_g: 'Weight (g)', cost: 'Cost', decaf: 'Decaf', blend: 'Bean mix', tasting_notes: 'Flavour profile',
+  status: 'Archived', frozen_start_date: 'Freeze date', frozen_end_date: 'Thaw date', origin: 'Country', processing: 'Processing'
+};
+
+const uuidOf = (b: Rec) => (b.config as Rec | undefined)?.uuid as string;
+const infoOf = (b: Rec) => (Array.isArray(b.bean_information) ? (b.bean_information as Rec[]) : []);
+const read = (bean: Rec, c: Column): unknown => (c.origin ? infoOf(bean)[0]?.[c.key] : bean[c.key]);
+
+// A BQ value as compared and shown; null is blank.
+function plain(kind: Kind, v: unknown): string | number | boolean | null {
+  if (kind === 'bool') return v === true;
+  if (kind === 'date') return bcRoastDate(v);
+  if (kind === 'num') return bqBlank(v) ? null : (v as number);
+  const s = String(v ?? '').trim();
+  return s === '' || s === 'UNKNOWN' ? null : s;
+}
+const MIX: Record<string, string> = { BLEND: 'Blend', SINGLE_ORIGIN: 'Single origin' };
+const show = (c: Column, v: string | number | boolean | null): string | null =>
+  v === null ? null : typeof v === 'boolean' ? (v ? 'Yes' : 'No') : ((c.field === 'blend' && MIX[v]) || String(v));
+
+function differs(c: Column, site: unknown, bean: Rec): boolean {
+  const bq = read(bean, c);
+  if (same(c.kind, site, bq)) return false;
+  if (c.kind === 'num' && bqBlank(site) && bqBlank(bq)) return false;
+  if (c.fillOnly && !bqBlank(bq)) return false;
+  // The site's 0 may only be its default, so it doesn't fill a blank mix.
+  return !(c.field === 'blend' && site === 'SINGLE_ORIGIN' && plain('str', bq) === null);
+}
+
+// The spec's defaults (section 5); `beans` are the ones that differ.
+function byDefault(c: Column, site: unknown, beans: Rec[]): boolean {
+  if (c.origin) return !beans.some((b) => infoOf(b).length > 1);
+  if (c.field === 'amount_g' || c.field === 'cost') return beans.every((b) => bqBlank(b[c.key]));
+  if (c.field === 'status' || c.field === 'decaf') return site !== false;
+  if (c.field === 'blend') return site !== 'SINGLE_ORIGIN';
+  return true;
+}
+
+type Write = { uuid: string; column: Column; value: unknown };
+type Item = { coffeeId: number; field: string; key: string; sig: string; def: boolean; ticked: boolean };
+type Change = Item & { label: string; from: string | null; to: string; writes: Write[] };
+type Addition = Item & { coffee: PatchCoffee & { slug: string }; looksLike: string | null };
+type Loaded = {
+  exportedAt: string;
+  bq: Awaited<ReturnType<typeof readBqExport>>;
+  coffees: { coffee: PatchCoffee & { slug: string }; parts: number; rows: Change[] }[];
+  added: Addition[];
+  notes: string[];
+};
+
+// Everything after the two reads is synchronous, so a save can't be built on one state and written over another.
+async function load(db: DatabaseSync, id: number): Promise<Loaded | null> {
+  const kept = await readKept(id);
+  if (!kept) return null;
+  const bq = await readBqExport(kept.zip);
+  const beans = new Map((bq.main.BEANS as Rec[]).map((b): [string, Rec] => [uuidOf(b), b]));
+  const coffees = db.prepare(
+    `SELECT c.*, rl.degrees_of_roast, NULL AS bean_uuid, NULL AS photo
+     FROM coffees c LEFT JOIN roast_levels rl ON rl.roast_level = c.roast_level
+     ORDER BY c.roaster COLLATE NOCASE, c.coffee_name COLLATE NOCASE, c.id`
+  ).all() as unknown as (PatchCoffee & { slug: string })[];
+  const linksOf = new Map<number, string[]>();
+  const linked = new Set<string>();
+  for (const l of db.prepare(`SELECT id, coffee_id FROM beanconqueror_beans WHERE coffee_id IS NOT NULL ORDER BY id`)
+    .all() as { id: string; coffee_id: number }[]) {
+    linksOf.set(l.coffee_id, [...(linksOf.get(l.coffee_id) ?? []), l.id]);
+    linked.add(l.id);
+  }
+  const unlinked = [...beans].filter(([u]) => !linked.has(u)).map(([, b]) => b);
+  const groups = Map.groupBy(beans.values(), (b) => String(b.frozenGroupId ?? ''));
+  const choices = new Map((db.prepare(`SELECT coffee_id, field, sig, ticked FROM bq_export_choices`)
+    .all() as { coffee_id: number; field: string; sig: string; ticked: number }[]).map((r) => [`${r.coffee_id}:${r.field}`, r]));
+  const item = (coffeeId: number, field: string, sig: string, def: boolean): Item => {
+    const key = `${coffeeId}:${field}`;
+    const saved = choices.get(key);
+    return { coffeeId, field, key, sig, def, ticked: saved?.sig === sig ? saved.ticked === 1 : def };
+  };
+
+  const out: Loaded = { exportedAt: kept.exportedAt, bq, coffees: [], added: [], notes: [] };
+  for (const coffee of coffees) {
+    const label = `${coffee.coffee_name} (${coffee.roaster})`;
+    const links = linksOf.get(coffee.id) ?? [];
+    const parts = links.filter((u) => beans.has(u)).map((u) => beans.get(u)!);
+    if (links.length && !parts.length) {
+      out.notes.push(`${label} is not exported: its linked bean isn't in the kept BQ export.`);
+      continue;
+    }
+    if (!links.length && beans.has(coffeeBeanUuid(coffee.id))) {
+      out.notes.push(`${label} is not exported: its own bean is in BQ but isn't linked to it here.`);
+      continue;
+    }
+    if (coffee.roast_level && coffee.degrees_of_roast == null) {
+      out.notes.push(`${label} has a roast level with no degree, so the roast level isn't exported.`);
+    }
+    if (!links.length) {
+      const match = looksLike(coffee, unlinked)[0];
+      out.added.push({ ...item(coffee.id, 'new', 'new', !match), coffee, looksLike: match ? String(match.name) : null });
+      continue;
+    }
+    // BQ splits a frozen bag's totals over its parts, so they are never written back onto one.
+    const split = links.length > 1 || parts.some((p) => p.frozenGroupId && groups.get(String(p.frozenGroupId))!.length > 1);
+    const rows: Change[] = [];
+    for (const column of COLUMNS) {
+      if (split && PER_PORTION.includes(column.field)) continue;
+      const site = column.get(coffee);
+      if (site === null || site === undefined || String(site).trim() === '') continue;
+      const changed = parts.filter((p) => differs(column, site, p));
+      if (!changed.length) continue;
+      const sig = createHash('sha256')
+        .update(JSON.stringify([site, parts.map((p) => plain(column.kind, read(p, column)))])).digest('hex').slice(0, 16);
+      rows.push({
+        ...item(coffee.id, column.field, sig, byDefault(column, site, changed)),
+        label: LABELS[column.field],
+        from: show(column, plain(column.kind, read(changed[0], column))),
+        to: show(column, typeof site === 'string' ? site.trim() : (site as number | boolean))!,
+        writes: changed.map((p) => ({ uuid: uuidOf(p), column, value: fieldValue(column.kind, site) }))
+      });
+    }
+    if (rows.length) out.coffees.push({ coffee, parts: parts.length, rows });
+  }
+  return out;
+}
+
+const itemsOf = (l: Loaded): Item[] => [...l.coffees.flatMap((c) => c.rows), ...l.added];
+
+/** Null: nothing kept. */
+export async function exportView(db: DatabaseSync, id: number, now = new Date()): Promise<ExportView | null> {
+  const l = await load(db, id);
+  if (!l) return null;
+  const who = (c: PatchCoffee & { slug: string }) => ({ id: c.id, slug: c.slug, name: c.coffee_name, roaster: c.roaster });
+  return {
+    exportedAt: l.exportedAt,
+    stale: l.exportedAt < localStamp(new Date(now.getTime() - 86_400_000).toISOString(), getBrewingZone(db)),
+    coffees: l.coffees.map(({ coffee, parts, rows }): ExportCoffee => ({
+      ...who(coffee), parts,
+      rows: rows.map(({ key, label, from, to, sig, ticked }) => ({ key, label, from, to, sig, ticked }))
+    })),
+    newBeans: l.added.map(({ coffee, key, sig, ticked, looksLike }): ExportNew => ({ ...who(coffee), key, sig, ticked, looksLike })),
+    notes: l.notes
+  };
+}
+
+const isPick = (p: unknown): p is Pick => {
+  const x = p as Partial<Pick> | null;
+  return typeof x?.key === 'string' && typeof x.sig === 'string' && typeof x.ticked === 'boolean';
+};
+
+/** `picks` is every row of the list the person saw, as sent by the browser. Stores the ones that differ from their default. */
+export async function saveChoices(db: DatabaseSync, id: number, picks: unknown): Promise<{ changes: number; newBeans: number }> {
+  const l = await load(db, id);
+  if (!l) throw new ExportError(NO_EXPORT);
+  const items = new Map(itemsOf(l).map((i) => [i.key, i]));
+  if (!Array.isArray(picks) || !picks.every(isPick) || picks.length !== items.size
+    || new Set(picks.map((p) => p.key)).size !== items.size || picks.some((p) => items.get(p.key)?.sig !== p.sig)) {
+    throw new ExportError(STALE);
+  }
+  const insert = db.prepare(`INSERT INTO bq_export_choices (coffee_id, field, sig, ticked) VALUES (?, ?, ?, ?)`);
+  db.exec('BEGIN');
+  try {
+    db.exec(`DELETE FROM bq_export_choices`);
+    for (const p of picks) {
+      const i = items.get(p.key)!;
+      if (p.ticked !== i.def) insert.run(i.coffeeId, i.field, i.sig, Number(p.ticked));
+    }
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+  return counts(picks);
+}
+
+/** The kept export with the ticked changes (saved choices, else defaults) and nothing else. */
+export async function buildExport(db: DatabaseSync, id: number): Promise<{ zip: Uint8Array; changes: number; newBeans: number }> {
+  const l = await load(db, id);
+  if (!l) throw new ExportError(NO_EXPORT);
+  const n = counts(itemsOf(l));
+  if (!n.changes && !n.newBeans) throw new ExportError('Nothing is selected to export.');
+  const patches = new Map<string, BeanPatch>();
+  for (const row of l.coffees.flatMap((c) => c.rows).filter((r) => r.ticked)) {
+    for (const { uuid, column, value } of row.writes) {
+      const p = patches.get(uuid) ?? { uuid, set: {}, origin: {} };
+      patches.set(uuid, p);
+      if (column.origin) p.origin![column.key as keyof BeanOriginPatch] = value as string;
+      else p.set![column.key] = value;
+    }
+  }
+  const now = Math.floor(Date.now() / 1000);
+  const plan: PatchPlan = { beans: [...patches.values()], newBeans: l.added.filter((a) => a.ticked).map((a) => newBean(a.coffee, now)) };
+  const zip = await rewriteZip(l.bq.zip, l.bq.entries(applyPatchPlan(l.bq.main, plan).main));
+  return { zip, ...n };
+}
