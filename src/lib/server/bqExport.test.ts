@@ -338,7 +338,7 @@ describe('the built zip', () => {
   });
 });
 
-const noon = (day: string) => `${day}T12:00:00.000Z`;
+const ten = (day: string) => `${day}T10:00:00.000Z`;
 
 it('writes every column into the built bean', async () => {
   const c = coffee({
@@ -361,9 +361,9 @@ it('writes every column into the built bean', async () => {
   await save(() => true);
   const { zip } = await buildExport(db, id());
   expect((Object.fromEntries(await unzip(zip))['Beanconqueror.json'].BEANS as Rec[])).toEqual([{
-    ...old, name: 'Alpha Two', roaster: 'Acme Roasters', url: 'https://x.test/new', roastingDate: noon('2026-03-01'),
+    ...old, name: 'Alpha Two', roaster: 'Acme Roasters', url: 'https://x.test/new', roastingDate: ten('2026-03-01'),
     roast_range: 2.5, weight: 250, cost: 38, decaffeinated: true, beanMix: 'BLEND', aromatics: 'plum', finished: true,
-    frozenDate: noon('2026-03-05'), unfrozenDate: noon('2026-04-05'),
+    frozenDate: ten('2026-03-05'), unfrozenDate: ten('2026-04-05'),
     bean_information: [{
       country: 'Kenya', processing: 'Washed', farmer: 'P', farm: 'F', variety: 'SL28', region: 'N', elevation: '1800',
       harvest_time: '2026', certification: 'Organic', percentage: 100
@@ -374,18 +374,34 @@ it('writes every column into the built bean', async () => {
   expect((await view()).coffees).toEqual([]);
 });
 
-it('a new bean gets noon UTC dates, the same day wherever BQ reads them', async () => {
+it('a new bean gets 10:00 UTC dates, the same day from UTC-10 to UTC+13', async () => {
   coffee({ roast_date: '2026-03-08', frozen_start_date: '2026-11-01', frozen_end_date: '2026-12-31' });
   await keep([]);
   const [b] = await builtBeans();
-  expect([b.roastingDate, b.frozenDate, b.unfrozenDate]).toEqual(['2026-03-08', '2026-11-01', '2026-12-31'].map(noon));
+  expect([b.roastingDate, b.frozenDate, b.unfrozenDate]).toEqual(['2026-03-08', '2026-11-01', '2026-12-31'].map(ten));
   for (const v of [b.roastingDate, b.frozenDate, b.unfrozenDate] as string[]) {
     const day = v.slice(0, 10);
     expect(bcRoastDate(v)).toBe(day);
-    for (const timeZone of ['America/Los_Angeles', 'America/Denver', 'Asia/Tokyo']) {
+    for (const timeZone of ['Pacific/Honolulu', 'America/Denver', 'Asia/Tokyo', 'Pacific/Auckland']) {
       expect(new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date(v))).toBe(day);
     }
   }
+});
+
+it("leaves out a date that isn't a real day, and says so", async () => {
+  const c = coffee({ roast_date: '2026-13-01', frozen_start_date: 'spring', frozen_end_date: '2026-02-30' }, 'Odd');
+  const linked = coffee({ roast_date: '1/3/2026', farm: 'F' }, 'Linked');
+  link(linked, 'u1');
+  await keep([bq('u1', { name: 'Linked', roastingDate: oldDate })]);
+  const v = await view();
+  expect(v.notes).toHaveLength(4);
+  expect(v.notes.filter((n) => n.startsWith('Odd (Acme) has a'))).toHaveLength(3);
+  expect(v.coffees.flatMap((x) => x.rows.map((r) => r.key))).toEqual([`${linked}:farm`]);
+  const [old, added] = await builtBeans();
+  expect(old.roastingDate).toBe(oldDate);
+  expect(added.config).toMatchObject({ uuid: coffeeBeanUuid(c) });
+  expect([added.roastingDate, added.frozenDate, added.unfrozenDate]).toEqual(
+    [NEW_BEAN_TEMPLATE.roastingDate, NEW_BEAN_TEMPLATE.frozenDate, NEW_BEAN_TEMPLATE.unfrozenDate]);
 });
 
 describe('a list that moved on', () => {

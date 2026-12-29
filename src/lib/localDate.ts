@@ -83,3 +83,7 @@ export const formatInstant = (iso: string, zone?: string, format?: DateFormat, s
 // What Stamp.svelte shows: the instant in a zone and format (`minute` drops seconds), " UTC" after a UTC time.
 export const stampText = (iso: string, zone: string, format: DateFormat, minute = false): string =>
   formatInstant(iso, zone, format, !minute) + (zone === 'UTC' ? ' UTC' : '');
+
+/** A real calendar day written YYYY-MM-DD. */
+export const isDay = (d: string): boolean =>
+  /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d)) && new Date(d).toISOString().startsWith(d);

@@ -4,6 +4,7 @@ import { defaultOn, tidy, withoutSet, type BurrDefault, type GrinderBurrs } from
 import { KIND_LABEL, parseGearValues, TOOL_KINDS, type GearKind, type GearValues } from '#lib/gear.ts';
 import { bqToolNames, loadToolKinds, splitTools, type ToolKind } from './brewGear.ts';
 import { burrCard, getGearDetails, moveToolCard, saveGearDetails, setOwned, setToolKind, storeToolKind } from './gearDetails.ts';
+import { isDay } from '../localDate.ts';
 
 const rowsOf = (db: DatabaseSync, grinder: string) => ({
   sets: db.prepare(`SELECT burrs FROM grinder_burr_sets WHERE grinder = ? ORDER BY rowid`).all(grinder) as { burrs: string }[],
@@ -55,7 +56,6 @@ const setName = (v: unknown): string | null => {
   return s.length >= 1 && s.length <= 200 ? s : null;
 };
 // A real calendar day: 2026-02-30 would roll over to March and no longer match.
-const isDay = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d)) && new Date(d).toISOString().startsWith(d);
 
 export function parseGrinderBurrs(raw: unknown, today: string): GrinderBurrs | { error: string } {
   const bad = { error: "Couldn't read the burr sets" };

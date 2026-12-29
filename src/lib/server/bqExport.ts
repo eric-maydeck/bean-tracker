@@ -3,7 +3,7 @@
 // Loads in plain node: explicit .ts extensions only.
 import type { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
-import { localStamp } from '../localDate.ts';
+import { isDay, localStamp } from '../localDate.ts';
 import { COFFEE_ORIGIN_LABELS } from '../types.ts';
 import { counts, type ExportCoffee, type ExportNew, type ExportView, type Pick } from '../bqExportRows.ts';
 import { getBrewingZone } from './db.ts';
@@ -75,9 +75,9 @@ function byDefault(c: Column, site: unknown, beans: Rec[]): boolean {
 const hash = (v: unknown) => createHash('sha256').update(JSON.stringify(v)).digest('hex').slice(0, 16);
 // What a download must still match: every row's values (sig) and tick.
 const listOf = (picks: Pick[]) => hash(picks.map((p) => [p.key, p.sig, p.ticked]).sort());
-// Noon UTC is the same calendar day almost everywhere. bqPatch writes midnight in one zone, which shows as the day
-// before to anyone west of it.
-const dateValue = (day: unknown) => `${day as string}T12:00:00.000Z`;
+// 10:00 UTC is the same calendar day from UTC-10 to UTC+13. bqPatch writes midnight in one zone, which shows as the
+// day before to anyone west of it.
+const dateValue = (day: unknown) => `${day as string}T10:00:00.000Z`;
 const DATES = FIELDS.filter((f) => f.kind === 'date');
 
 type Write = { uuid: string; column: Column; value: unknown };
@@ -131,6 +131,13 @@ async function load(db: DatabaseSync, id: number): Promise<Loaded | null> {
   const out: Loaded = { exportedAt: kept.exportedAt, bq, coffees: [], added: [], notes: [] };
   for (const coffee of coffees) {
     const label = `${coffee.coffee_name} (${coffee.roaster})`;
+    // A date that isn't a real day is never written: it is dropped here, for changes and new beans alike.
+    for (const f of DATES) {
+      const day = f.get(coffee) as string | null;
+      if (!day || isDay(day)) continue;
+      out.notes.push(`${label} has a ${LABELS[f.keep].toLowerCase()} that isn't a real date, so it isn't exported.`);
+      (coffee as unknown as Rec)[f.keep] = null;
+    }
     const links = linksOf.get(coffee.id) ?? [];
     const parts = links.filter((u) => beans.has(u)).map((u) => beans.get(u)!);
     if (links.length && !parts.length) {
