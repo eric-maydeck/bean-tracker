@@ -119,6 +119,7 @@ describe('the owner on their own page', () => {
     const { GET } = await import('./export/+server');
     const res = await (GET as unknown as (e: never) => Promise<Response>)(ev(owner, 'olive'));
     expect(res.headers.get('Content-Type')).toBe('application/zip');
+    expect(res.headers.get('Cache-Control')).toBe('no-store');
     await res.arrayBuffer();
   });
 });
