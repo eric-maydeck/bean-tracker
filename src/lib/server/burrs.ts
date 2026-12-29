@@ -55,8 +55,6 @@ const setName = (v: unknown): string | null => {
   const s = typeof v === 'string' ? v.trim() : '';
   return s.length >= 1 && s.length <= 200 ? s : null;
 };
-// A real calendar day: 2026-02-30 would roll over to March and no longer match.
-
 export function parseGrinderBurrs(raw: unknown, today: string): GrinderBurrs | { error: string } {
   const bad = { error: "Couldn't read the burr sets" };
   const { sets: rawSets, history: rawHistory } = (raw ?? {}) as { sets?: unknown; history?: unknown };

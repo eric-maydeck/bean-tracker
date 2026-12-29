@@ -84,6 +84,6 @@ export const formatInstant = (iso: string, zone?: string, format?: DateFormat, s
 export const stampText = (iso: string, zone: string, format: DateFormat, minute = false): string =>
   formatInstant(iso, zone, format, !minute) + (zone === 'UTC' ? ' UTC' : '');
 
-/** A real calendar day written YYYY-MM-DD. */
+/** A real calendar day written YYYY-MM-DD (2026-02-30 rolls over to March, so it no longer matches). */
 export const isDay = (d: string): boolean =>
   /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d)) && new Date(d).toISOString().startsWith(d);
