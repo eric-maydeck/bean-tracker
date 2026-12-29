@@ -65,7 +65,7 @@ Anything the site can't export is listed under **Not exported**, with the reason
 2. If anything changed since the date shown, import that file here first.
 3. Download, and move the zip to the phone.
 4. Import it in BQ: menu > **Settings** > **General** > **Import**. It replaces everything in the app.
-5. Enter the Visualizer login again if you use it; BQ leaves it out of exports.
+5. Enter your Visualizer login, brew-by-weight webhook login and AI key again if you use them; the file leaves them out.
 6. Check the counts, then import once more here so new beans link to their coffees.
 
 These steps have not been tried on an iPhone.

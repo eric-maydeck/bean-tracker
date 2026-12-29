@@ -25,7 +25,7 @@ Your browser keeps a few preferences on your device: the theme, the view, sort a
 
 - **Sign-in:** if you use Discord, the site keeps only your Discord account id, to recognise you. A password is stored only as a salted hash, and an authenticator secret is stored encrypted.
 - **Signed-in devices:** each sign-in keeps its time, IP address, rough location and browser, so you can see and sign out your devices in [Sign-in and security](/account/security).
-- **Your BQ export:** a copy of the latest Bean Conqueror export you imported is kept for Export to BQ, without your Visualizer login or AI key. A newer import replaces it, it is erased with your account, and it may stay in backups for up to 90 days.
+- **Your BQ export:** a copy of the latest Bean Conqueror export you imported is kept for Export to BQ, without your Visualizer login, webhook login or AI key. A newer import replaces it, it is erased with your account, and it may stay in backups for up to 90 days.
 - **Your data is yours:** each account's coffees, brews and settings are kept apart from every other account.
 
 ## Who can see it

@@ -15,6 +15,7 @@ const readMeta = (db: DatabaseSync): Meta | null => {
   return row ? (JSON.parse(row.value) as Meta) : null;
 };
 const CREDENTIALS = ['visualizer_username', 'visualizer_password', 'cloud_ai_api_key'];
+const WEBHOOK_CREDENTIALS = ['basicUsername', 'basicPassword', 'bearerToken']; // in SETTINGS' brew_by_weight_webhook
 const sha256 = (b: Uint8Array): string => createHash('sha256').update(b).digest('hex');
 
 export const keptPath = (id: number): string => join(accountDir(id), 'bq-export.zip');
@@ -40,7 +41,7 @@ export async function isOlderThanKept(id: number, wall: string): Promise<boolean
   return kept !== null && wall < kept.exportedAt;
 }
 
-// BQ blanks these itself; blanked again so the site never holds a credential. An untouched zip is returned as is.
+// BQ blanks some of these itself; all are blanked here so the site never holds one. An untouched zip is returned as is.
 async function withoutCredentials(data: Uint8Array): Promise<Uint8Array> {
   const zip = await JSZip.loadAsync(data);
   let changed = false;
@@ -49,9 +50,12 @@ async function withoutCredentials(data: Uint8Array): Promise<Uint8Array> {
     let dirty = false;
     for (const s of [main?.SETTINGS].flat()) {
       for (const k of CREDENTIALS) if (s?.[k]) { s[k] = ''; dirty = true; }
+      const hook = s?.brew_by_weight_webhook;
+      for (const k of WEBHOOK_CREDENTIALS) if (hook?.[k]) { hook[k] = ''; dirty = true; }
     }
     if (dirty) {
-      zip.file(f.name, JSON.stringify(main), { date: f.date, createFolders: false });
+      // Bytes, not a string, as in bqPatch's rewriteZip: a string breaks an emoji on a chunk edge.
+      zip.file(f.name, new TextEncoder().encode(JSON.stringify(main)), { date: f.date, createFolders: false });
       changed = true;
     }
   }

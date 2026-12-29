@@ -108,6 +108,27 @@ describe('the kept export', () => {
     expect(kept.exportedAt).toBe('2026-12-01T09:14:00');
   });
 
+  it('blanks the webhook login, set keys only', async () => {
+    const webhook = { url: 'https://scale.test', basicUsername: 'u', basicPassword: 'p', bearerToken: 't' };
+    await upload(await zipAt(day(1), { 'Beanconqueror.json': main('a', { SETTINGS: [{ brew_by_weight_webhook: webhook }] }) }));
+    expect((await readBeanConquerorZip((await readKept(id()))!.zip)).main).toHaveProperty('SETTINGS', [
+      { brew_by_weight_webhook: { url: 'https://scale.test', basicUsername: '', basicPassword: '', bearerToken: '' } }
+    ]);
+    const blank = { brew_by_weight_webhook: { url: '', basicUsername: '' }, visualizer_password: '' };
+    const bytes = await zipAt(day(2), { 'Beanconqueror.json': main('a', { SETTINGS: [blank] }) });
+    await upload(bytes);
+    expect(new Uint8Array(file())).toEqual(bytes);
+  });
+
+  it('blanking keeps every emoji whole', async () => {
+    const emoji = '\u{1F600}'.repeat(20_000);
+    const more = { SETTINGS: [{ visualizer_password: 'p' }], a: emoji, b: `x${emoji}` };
+    const zip = new JSZip();
+    zip.file('Beanconqueror.json', new TextEncoder().encode(JSON.stringify(main('a', more))), { date: day(1) });
+    await upload(await zip.generateAsync({ type: 'uint8array' }));
+    expect((await readBeanConquerorZip((await readKept(id()))!.zip)).main).toMatchObject({ a: emoji, b: `x${emoji}` });
+  });
+
   it("an older export doesn't replace a newer one", async () => {
     await upload(await exportAt(2, 'a'));
     const before = file();
