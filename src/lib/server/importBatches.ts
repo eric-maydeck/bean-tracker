@@ -7,8 +7,9 @@ import { deleteCoffee } from './coffees';
 import { currentAccount, isOwner } from './db';
 import { parseMethod } from './insights/facts';
 
-// olderExport: the zip was older than the one kept for Export to BQ, so it wasn't kept.
-export type ImportData = { added: ImportAdded; changes: ImportChanges; olderExport?: true };
+// Why the zip wasn't kept for Export to BQ: it was older than the kept one, or writing it failed.
+type NotKept = { olderExport?: true; keptFailed?: true };
+export type ImportData = { added: ImportAdded; changes: ImportChanges } & NotKept;
 // bagId: the bag each created coffee was made from, so Undo can tell it has been moved.
 export type CoffeeData = { created: { coffeeId: number; bagId: string }[]; linked: { coffeeId: number; bagId: string }[] };
 
@@ -30,14 +31,18 @@ export function recordCoffees(db: DatabaseSync, data: CoffeeData, at = Date.now(
   return insert(db, 'coffees', data, null, at);
 }
 
+export function markImport(db: DatabaseSync, id: number, flag: keyof NotKept): void {
+  db.prepare(`UPDATE bq_batches SET data = json_set(data, '$.' || ?, json('true')) WHERE id = ?`).run(flag, id);
+}
+
 const changesOf = (r: Row) => (JSON.parse(r.data) as ImportData).changes;
 
-export function lastImport(db: DatabaseSync): { id: number; at: number; changes: ImportChanges; olderExport?: true } | null {
+export function lastImport(db: DatabaseSync): ({ id: number; at: number; changes: ImportChanges } & NotKept) | null {
   const r = db.prepare(`SELECT * FROM bq_batches WHERE kind = 'import' AND undone_at IS NULL ORDER BY at DESC, id DESC LIMIT 1`)
     .get() as Row | undefined;
   if (!r) return null;
-  const { changes, olderExport } = JSON.parse(r.data) as ImportData;
-  return { id: r.id, at: r.at, changes, ...(olderExport && { olderExport }) };
+  const { changes, olderExport, keptFailed } = JSON.parse(r.data) as ImportData;
+  return { id: r.id, at: r.at, changes, ...(olderExport && { olderExport }), ...(keptFailed && { keptFailed }) };
 }
 
 // Only the newest coffee batch: once it's undone, an older one doesn't come back.

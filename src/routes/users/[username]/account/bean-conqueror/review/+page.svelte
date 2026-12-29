@@ -161,7 +161,7 @@
 
 {#if data.lastImport && summary}
   <p class="text-muted">
-    Last import, <Stamp iso={new Date(data.lastImport.at).toISOString()} minute />: {[summary.headline, ...summary.lines, keptNote(data.lastImport.olderExport && 'older')].filter(Boolean).join(' · ')}
+    Last import, <Stamp iso={new Date(data.lastImport.at).toISOString()} minute />: {[summary.headline, ...summary.lines, keptNote(data.lastImport.olderExport ? 'older' : data.lastImport.keptFailed ? 'failed' : undefined)].filter(Boolean).join(' · ')}
   </p>
 {/if}
 {#if data.lastBatch}<LastBatch batch={data.lastBatch} />{/if}

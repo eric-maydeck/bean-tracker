@@ -1,14 +1,14 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { importBeanConquerorData, type ImportChanges } from './beanconqueror';
 import { MAX_UPLOAD_BYTES, parseBeanConquerorJson, readBeanConquerorZip, regularZip } from './beanConquerorJson';
-import { exportWallTime, isOlderThanKept, keepExport } from './keptExport';
+import { exportWallTime, isOlderThanKept, keepExport, OlderExportError } from './keptExport';
 import type { KeptOutcome } from '../importSummary';
 import { linkMarks } from './brewNow/outcome';
 import { queueReadings } from './pourReadings';
 import { assertUnderLimit, checkSizeAlert, forgetSize, OverLimitError } from './accountSize';
 import { currentAccountId } from './db';
 import { autoCreate, BagBatchError } from './bagBatch';
-import { recordImport } from './importBatches';
+import { markImport, recordImport } from './importBatches';
 import { queueFillMissing } from './imageFills';
 
 const REVIEW_KEY = 'bq_review_first';
@@ -65,7 +65,7 @@ export async function bqUpload(db: DatabaseSync, file: FormDataEntryValue | null
     // One transaction: the import, its record and the automatic coffees land together or not at all.
     changes = importBeanConquerorData(db, parsed, {
       beforeCommit: (added, result) => {
-        done.importId = recordImport(db, { added, changes: result, ...(older && { olderExport: true as const }) }, o.actor);
+        done.importId = recordImport(db, { added, changes: result }, o.actor);
         if (!review) done.auto = autoCreate(db, added.beans);
       }
     });
@@ -80,9 +80,11 @@ export async function bqUpload(db: DatabaseSync, file: FormDataEntryValue | null
       await keepExport(db, id, zip, done.importId);
       kept = 'kept';
     } catch (e) {
-      console.error('keeping the bq export failed', e);
+      if (e instanceof OlderExportError) kept = 'older';
+      else console.error('keeping the bq export failed', e);
     }
   }
+  if (kept !== 'kept') markImport(db, done.importId, kept === 'older' ? 'olderExport' : 'keptFailed');
   forgetSize(id);
   checkSizeAlert(db, id);
   queueReadings(db).catch((e) => console.error('pour readings failed', e));

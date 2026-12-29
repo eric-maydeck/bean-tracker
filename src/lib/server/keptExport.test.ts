@@ -7,12 +7,17 @@ import { bqUpload } from './bqUpload';
 import { lastImport, undoImport } from './importBatches';
 import { readBeanConquerorZip } from './beanConquerorJson';
 import { accountSizeBytes, forgetSize } from './accountSize';
-import { dropKept, exportWallTime, keptPath, readKept } from './keptExport';
+import { dropKept, exportWallTime, isOlderThanKept, keepExport, keptPath, OlderExportError, readKept } from './keptExport';
 import { fixtureZip } from './fixtures/beanconqueror/fixture';
 
 vi.mock('node:fs', async (original) => {
   const actual = await original<typeof import('node:fs')>();
   return { ...actual, renameSync: vi.fn(actual.renameSync) };
+});
+
+vi.mock('./keptExport', async (original) => {
+  const actual = await original<typeof import('./keptExport')>();
+  return { ...actual, isOlderThanKept: vi.fn(actual.isOlderThanKept) };
 });
 
 const id = () => currentAccountId();
@@ -101,6 +106,7 @@ describe('the kept export', () => {
     vi.spyOn(console, 'error').mockImplementationOnce(() => {});
     expect(await upload(await exportAt(2, 'b'))).toMatchObject({ kept: 'failed', changes: { beans: { new: 1 } } });
     expect(file()).toEqual(before);
+    expect(lastImport(db)).toMatchObject({ keptFailed: true });
     expect(readdirSync(dirname(keptPath(id()))).filter((f) => f.endsWith('.tmp'))).toEqual([]);
   });
 
@@ -117,6 +123,37 @@ describe('the kept export', () => {
     writeFileSync(keptPath(id()), 'another file');
     undo(third.importId);
     expect(file().toString()).toBe('another file');
+  });
+
+  it.each([
+    ['as uploaded', {}],
+    ['rebuilt without credentials', { SETTINGS: [{ visualizer_password: 'p' }] }]
+  ])('the same file twice: undoing the first import drops it (%s)', async (_name, more) => {
+    const bytes = await zipAt(day(1), { 'Beanconqueror.json': main('a', more) });
+    const first = await upload(bytes);
+    const before = file();
+    await new Promise((r) => setTimeout(r, 2100)); // zip dates have 2 s steps: a clock-stamped rebuild would differ
+    await upload(bytes);
+    expect(file()).toEqual(before);
+    undoImport(db, first.importId);
+    dropKept(db, id(), first.importId);
+    expect(await readKept(id())).toBeNull();
+  }, 10_000);
+
+  it('keepExport refuses a zip older than the one kept meanwhile', async () => {
+    await keepExport(db, id(), await exportAt(2, 'a'), 1);
+    const before = file();
+    await expect(keepExport(db, id(), await exportAt(1, 'b'), 2)).rejects.toThrow(OlderExportError);
+    expect(file()).toEqual(before);
+  });
+
+  it('an upload that loses that race is told so, and its import says so', async () => {
+    await upload(await exportAt(2, 'a'));
+    const before = file();
+    vi.mocked(isOlderThanKept).mockResolvedValueOnce(false); // checked before the newer one landed
+    expect((await upload(await exportAt(1, 'b'))).kept).toBe('older');
+    expect(file()).toEqual(before);
+    expect(lastImport(db)).toMatchObject({ olderExport: true });
   });
 
   it('exportWallTime shows the entry date as written', async () => {

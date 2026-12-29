@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import { renameSync } from 'node:fs';
 import { isActionFailure } from '@sveltejs/kit';
 
 // Own in-memory DB for this file (getDb is a per-account connection).
@@ -12,11 +13,15 @@ import type { ImportChanges } from '#lib/server/beanconqueror.ts';
 import { createCoffee } from '#lib/server/coffees.ts';
 import { getSharedDb, setSetting } from '#lib/server/sharedDb.ts';
 import { createAccount, findByUsername, getAccount, hashToken } from '#lib/server/accounts.ts';
-import { listImports } from '#lib/server/importBatches.ts';
+import { lastImport, listImports } from '#lib/server/importBatches.ts';
 import { bagZip } from '#lib/server/fixtures/beanconqueror/zipBags.ts';
 import { commitBags } from '#lib/server/bagBatch.ts';
 import { actions, load } from './+page.server';
 
+vi.mock('node:fs', async (original) => {
+  const actual = await original<typeof import('node:fs')>();
+  return { ...actual, renameSync: vi.fn(actual.renameSync) };
+});
 vi.mock('#lib/server/brewNow/outcome.ts', () => ({ linkMarks: vi.fn(() => 0) }));
 
 const user2 = () => findByUsername(getSharedDb(), 'user2') ?? createAccount(getSharedDb(), { username: 'user2', role: 'owner' });
@@ -131,6 +136,14 @@ describe('?/importBeanConqueror', () => {
     event.locals.actingAdmin = admin;
     await expect(actions.importBeanConqueror(event as never)).rejects.toMatchObject({ status: 303 });
     expect(listImports(getDb())[0].actor).toBe('viewer');
+  });
+
+  it('goes to review even when the export could not be kept, which is told there', async () => {
+    vi.mocked(renameSync).mockImplementationOnce(() => { throw new Error('disk full'); });
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {});
+    const bytes = new Uint8Array(await (await bagZip([{ id: 'unkept' }])).arrayBuffer());
+    await expect(actions.importBeanConqueror(upload(bytes))).rejects.toMatchObject({ status: 303, location: '/users/x/account/bean-conqueror/review' });
+    expect(lastImport(getDb())).toMatchObject({ keptFailed: true });
   });
 
   it('a failed import does not change the choice', async () => {

@@ -8,7 +8,12 @@ import { join } from 'node:path';
 import JSZip from 'jszip';
 import { accountDir } from './db.ts';
 
-const META_KEY = 'bq_kept_export'; // app_meta: which import the file came from, and its hash
+const META_KEY = 'bq_kept_export'; // app_meta: the imports that supplied the file, its hash and its date
+type Meta = { importIds: number[]; sha256: string; exportedAt: string };
+const readMeta = (db: DatabaseSync): Meta | null => {
+  const row = db.prepare(`SELECT value FROM app_meta WHERE key = ?`).get(META_KEY) as { value: string } | undefined;
+  return row ? (JSON.parse(row.value) as Meta) : null;
+};
 const CREDENTIALS = ['visualizer_username', 'visualizer_password', 'cloud_ai_api_key'];
 const sha256 = (b: Uint8Array): string => createHash('sha256').update(b).digest('hex');
 
@@ -53,10 +58,17 @@ async function withoutCredentials(data: Uint8Array): Promise<Uint8Array> {
   return changed ? zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' }) : data;
 }
 
+/** keepExport lost to an upload that finished first with a newer export. */
+export class OlderExportError extends Error {}
+
 /** `zip` is the regular export (beanConquerorJson.ts regularZip). Throws on failure, leaving the older file. */
 export async function keepExport(db: DatabaseSync, id: number, zip: Uint8Array, importId: number): Promise<void> {
   const bytes = await withoutCredentials(zip);
+  const exportedAt = await exportWallTime(bytes);
   const path = keptPath(id);
+  // No await from here on, so another upload by this account can't slip in between the check and the rename.
+  const prior = readMeta(db);
+  if (prior && prior.exportedAt > exportedAt && existsSync(path)) throw new OlderExportError();
   const tmp = `${path}.${process.pid}.tmp`;
   try {
     writeFileSync(tmp, bytes, { mode: 0o600 });
@@ -64,15 +76,17 @@ export async function keepExport(db: DatabaseSync, id: number, zip: Uint8Array, 
   } finally {
     rmSync(tmp, { force: true }); // already gone when the rename worked
   }
+  const hash = sha256(bytes);
+  // The same file again: every import that supplied it can still drop it.
+  const meta: Meta = { importIds: prior?.sha256 === hash ? [...prior.importIds, importId] : [importId], sha256: hash, exportedAt };
   db.prepare(`INSERT INTO app_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`)
-    .run(META_KEY, JSON.stringify({ importId, sha256: sha256(bytes) }));
+    .run(META_KEY, JSON.stringify(meta));
 }
 
 /** After an import is undone: removes the zip it supplied. */
 export function dropKept(db: DatabaseSync, id: number, importId: number): void {
-  const row = db.prepare(`SELECT value FROM app_meta WHERE key = ?`).get(META_KEY) as { value: string } | undefined;
+  const meta = readMeta(db);
   const path = keptPath(id);
-  if (!row || !existsSync(path)) return;
-  const meta = JSON.parse(row.value) as { importId: number; sha256: string };
-  if (meta.importId === importId && meta.sha256 === sha256(readFileSync(path))) rmSync(path);
+  if (!meta || !existsSync(path)) return;
+  if (meta.importIds.includes(importId) && meta.sha256 === sha256(readFileSync(path))) rmSync(path);
 }

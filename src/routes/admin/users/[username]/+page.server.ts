@@ -121,18 +121,22 @@ export const actions: Actions = {
     // ponytail: each commits on its own, so a later failure leaves the earlier ones applied; wrap them in one transaction if that ever bites.
     const undone = { beans: 0, brews: 0, coffees: 0, keptBags: 0, keptGear: 0, removedGear: 0 };
     let ran = 0;
-    const undoneSoFar = () => (ran ? { undone: undoLines(undone) } : {});
+    let stillKept = false;
+    const undoneSoFar = () => (ran ? { undone: [...undoLines(undone), ...(stillKept ? ["The copy kept for Export to BQ couldn't be removed and is still there."] : [])] } : {});
     for (const id of undos) {
       let r: typeof undone;
       try {
-        r = withAccount(target.id, () => {
-          const out = undoImport(getDb(), id);
-          dropKept(getDb(), target.id, id); // the zip this import supplied, if any
-          return out;
-        });
+        r = withAccount(target.id, () => undoImport(getDb(), id));
       } catch (err) {
         if (err instanceof UndoError) return fail(400, { error: err.message, ...undoneSoFar() });
         throw err;
+      }
+      // The zip this import supplied, if any. The undo has committed, so a failure here is only reported.
+      try {
+        withAccount(target.id, () => dropKept(getDb(), target.id, id));
+      } catch (err) {
+        console.error('dropping the kept bq export failed', err);
+        stillKept = true;
       }
       forgetSize(target.id);
       logAudit(db, {

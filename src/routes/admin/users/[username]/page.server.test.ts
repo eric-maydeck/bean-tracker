@@ -1,4 +1,4 @@
-import { readKept } from '#lib/server/keptExport.ts';
+import { dropKept, readKept } from '#lib/server/keptExport.ts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { isActionFailure } from '@sveltejs/kit';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -13,6 +13,10 @@ import { bagZip } from '#lib/server/fixtures/beanconqueror/zipBags.ts';
 import { forgetSize } from '#lib/server/accountSize.ts';
 import { actions, load } from './+page.server';
 
+vi.mock('#lib/server/keptExport.ts', async (original) => {
+  const actual = await original<typeof import('#lib/server/keptExport.ts')>();
+  return { ...actual, dropKept: vi.fn(actual.dropKept) };
+});
 vi.mock('#lib/server/importBatches.ts', async (original) => {
   const actual = await original<typeof import('#lib/server/importBatches.ts')>();
   return { ...actual, undoImport: vi.fn(actual.undoImport) };
@@ -384,6 +388,16 @@ describe('import mode and undo', () => {
     expect(await readKept(user.id)).not.toBeNull();
     await put(admin, 'ursula', { undoImport: String(imports()[0]) });
     expect(await readKept(user.id)).toBeNull();
+  });
+
+  it('a kept export that cannot be removed: the undo is still logged and says so', async () => {
+    await put(admin, 'ursula', { file: await bagZip([{ id: 'a' }]) });
+    vi.mocked(dropKept).mockImplementationOnce(() => { throw new Error('EACCES'); });
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {});
+    const r = await put(admin, 'ursula', { undoImport: String(imports()[0]) });
+    expect((r as { undone: string[] }).undone).toContain("The copy kept for Export to BQ couldn't be removed and is still there.");
+    expect(rows().map((x) => x.action)).toContain('import_undo');
+    expect(await readKept(user.id)).not.toBeNull();
   });
 
   it('an upload refused after an undo says the undo stays', async () => {
