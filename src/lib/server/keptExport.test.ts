@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import JSZip from 'jszip';
@@ -26,6 +26,7 @@ beforeEach(() => {
   db = createDb(':memory:');
   rmSync(keptPath(id()), { force: true });
 });
+afterEach(() => vi.useRealTimers());
 
 const day = (d: number) => new Date(Date.UTC(2026, 11, d, 9, 14));
 async function zipAt(date: Date, files: Record<string, unknown>): Promise<Uint8Array> {
@@ -135,7 +136,6 @@ describe('the kept export', () => {
     const before = file();
     vi.setSystemTime(Date.now() + 2100); // zip dates have 2 s steps: a clock-stamped rebuild would differ
     await upload(bytes);
-    vi.useRealTimers();
     expect(file()).toEqual(before);
     undoImport(db, first.importId);
     dropKept(db, id(), first.importId);

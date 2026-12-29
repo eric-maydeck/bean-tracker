@@ -140,7 +140,7 @@
         <li>Make a fresh export in BQ and keep that file: importing it again is the way back.</li>
         <li>If anything changed since the date shown, import that file here first.</li>
         <li>Download, and move the zip to the phone.</li>
-        <li>Import it in BQ. It replaces everything in the app.</li>
+        <li>Import it in BQ (menu &gt; Settings &gt; General &gt; Import). It replaces everything in the app.</li>
         <li>Enter the Visualizer login again if you use it; BQ leaves it out of exports.</li>
         <li>Check the counts, then import once more here so new beans link to their coffees.</li>
       </ol>

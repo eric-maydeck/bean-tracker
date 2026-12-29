@@ -61,16 +61,14 @@ Anything the site can't export is listed under **Not exported**, with the reason
 
 ## How to restore in BQ
 
-<!-- menu words to be confirmed against the current BQ version (#160, task 7) -->
-
 1. Make a fresh export in BQ and keep that file: importing it again is the way back.
 2. If anything changed since the date shown, import that file here first.
 3. Download, and move the zip to the phone.
-4. Import it in BQ. It replaces everything in the app.
+4. Import it in BQ: menu > **Settings** > **General** > **Import**. It replaces everything in the app.
 5. Enter the Visualizer login again if you use it; BQ leaves it out of exports.
 6. Check the counts, then import once more here so new beans link to their coffees.
 
-In BQ, import is under **Settings**. These steps have not been tried on an iPhone.
+These steps have not been tried on an iPhone.
 
 ## What is not included
 
