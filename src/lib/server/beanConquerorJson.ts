@@ -193,6 +193,9 @@ export function parseBeanConquerorJson(files: BeanConquerorJsonFiles): ParsedBea
 export const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
 // The 2026-10-09 export holds 2.5 MB of JSON.
 export const MAX_JSON_BYTES = 50 * 1024 * 1024;
+// All of a zip kept for Export to BQ, unpacked: photos hardly shrink and flow files about tenfold, so
+// this is ten times the upload limit. Its Beanconqueror*.json files stay within MAX_JSON_BYTES.
+export const MAX_KEPT_BYTES = 10 * MAX_UPLOAD_BYTES;
 
 export class BeanConquerorZipError extends Error {}
 
@@ -213,18 +216,21 @@ async function openZip(data: Uint8Array | ArrayBuffer): Promise<JSZip> {
 const declaredSize = (f: JSZip.JSZipObject) =>
   (f as unknown as { _data?: { uncompressedSize?: number } })._data?.uncompressedSize ?? 0;
 
-/** Inflate one entry, failing as soon as the running total in `budget` passes its cap (a zip bomb never fills memory). */
-function inflate(f: JSZip.JSZipObject, budget: { left: number }): Promise<Uint8Array> {
+/**
+ * Inflate one entry, failing as soon as the running total in a budget passes its cap (a zip bomb never fills memory).
+ * `keep` false: only counts.
+ */
+function inflate(f: JSZip.JSZipObject, budgets: { left: number }[], keep = true): Promise<Uint8Array> {
   return new Promise((resolve, reject) => {
     const chunks: Uint8Array[] = [];
     const stream = f.nodeStream('nodebuffer');
     stream
       .on('data', (c: Buffer) => {
-        budget.left -= c.length;
-        if (budget.left < 0) {
+        for (const b of budgets) b.left -= c.length;
+        if (budgets.some((b) => b.left < 0)) {
           stream.pause();
           reject(new BeanConquerorZipError('That export is too large to import'));
-        } else chunks.push(c);
+        } else if (keep) chunks.push(c);
       })
       .on('error', () => reject(new BeanConquerorZipError('Could not read that file as a .zip')))
       .on('end', () => resolve(Buffer.concat(chunks)))
@@ -237,18 +243,24 @@ async function innerZip(zip: JSZip): Promise<Uint8Array | null> {
   const inner = zip.file(INNER_ZIP)[0];
   if (!inner) return null;
   if (declaredSize(inner) > MAX_UPLOAD_BYTES) throw new BeanConquerorZipError('That export is too large to import');
-  return inflate(inner, { left: MAX_UPLOAD_BYTES });
+  return inflate(inner, [{ left: MAX_UPLOAD_BYTES }]);
 }
 
 /**
  * The bytes to keep: a full export's inner zip, else the input. A main file in a folder is rebuilt at the root,
- * with that folder's Beanconqueror*.json files and their dates.
+ * with that folder's Beanconqueror*.json files and their dates. Throws when the zip unpacks to more than `maxBytes`:
+ * keeping and exporting it inflate every entry, not only the ones the import read.
  */
-export async function regularZip(data: Uint8Array | ArrayBuffer): Promise<Uint8Array> {
+export async function regularZip(data: Uint8Array | ArrayBuffer, { maxBytes = MAX_KEPT_BYTES } = {}): Promise<Uint8Array> {
   let bytes = new Uint8Array(data);
   let zip = await openZip(bytes);
   const inner = await innerZip(zip);
   if (inner) zip = await openZip((bytes = new Uint8Array(inner)));
+  const all = { left: maxBytes };
+  const json = { left: MAX_JSON_BYTES };
+  for (const f of Object.values(zip.files)) {
+    if (!f.dir) await inflate(f, /(^|\/)Beanconqueror[^/]*\.json$/.test(f.name) ? [all, json] : [all], false);
+  }
   const main = zip.file(MAIN_FILE)[0];
   if (!main || zip.file('Beanconqueror.json')) return bytes;
   const dir = main.name.slice(0, -'Beanconqueror.json'.length);
@@ -256,7 +268,7 @@ export async function regularZip(data: Uint8Array | ArrayBuffer): Promise<Uint8A
   const budget = { left: MAX_JSON_BYTES };
   for (const f of zip.file(/\.json$/)) {
     const name = f.name.slice(dir.length);
-    if (f.name.startsWith(dir) && /^Beanconqueror[^/]*\.json$/.test(name)) out.file(name, await inflate(f, budget), { date: f.date });
+    if (f.name.startsWith(dir) && /^Beanconqueror[^/]*\.json$/.test(name)) out.file(name, await inflate(f, [budget]), { date: f.date });
   }
   return out.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
 }
@@ -279,7 +291,7 @@ export async function readBeanConquerorZip(
   }
   const budget = { left: maxJsonBytes };
   const read = async (f: JSZip.JSZipObject): Promise<unknown> => {
-    const json = new TextDecoder().decode(await inflate(f, budget));
+    const json = new TextDecoder().decode(await inflate(f, [budget]));
     try {
       return JSON.parse(json);
     } catch {

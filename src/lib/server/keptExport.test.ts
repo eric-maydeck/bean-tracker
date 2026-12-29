@@ -5,7 +5,7 @@ import JSZip from 'jszip';
 import { createDb, currentAccountId } from './db';
 import { bqUpload } from './bqUpload';
 import { lastImport, undoImport } from './importBatches';
-import { readBeanConquerorZip } from './beanConquerorJson';
+import { readBeanConquerorZip, regularZip } from './beanConquerorJson';
 import { accountSizeBytes, forgetSize } from './accountSize';
 import { dropKept, exportWallTime, isOlderThanKept, keepExport, keptPath, OlderExportError, readKept } from './keptExport';
 import { fixtureZip } from './fixtures/beanconqueror/fixture';
@@ -70,6 +70,32 @@ describe('the kept export', () => {
     }));
     expect(await names()).toEqual(['Beanconqueror.json', 'Beanconqueror_Brews_1.json']);
     expect((await readKept(id()))!.exportedAt).toBe('2026-12-03T09:14:00');
+  });
+
+  // Entries of spaces (a .json one is still valid JSON): a few KB zipped.
+  async function padded(entries: Record<string, number>, first = 'Beanconqueror.json'): Promise<Uint8Array> {
+    const zip = new JSZip();
+    zip.file(first, JSON.stringify(main('a')), { date: day(1), createFolders: false });
+    for (const [n, size] of Object.entries(entries)) zip.file(n, Buffer.alloc(size, ' ').fill('{}', 0, n.endsWith('.json') ? 2 : 0), { date: day(1), createFolders: false });
+    return zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
+  }
+  const MB = 1024 * 1024;
+
+  it('an entry that inflates past the budget is refused', async () => {
+    const bytes = await padded({ 'photo.jpg': 2 * MB });
+    await expect(regularZip(bytes, { maxBytes: MB })).rejects.toThrow('too large');
+    expect(await regularZip(bytes)).toEqual(bytes);
+  });
+
+  it('a huge json beside the one the import reads: imported, not kept', async () => {
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {});
+    const bytes = await padded({ 'Beanconqueror.json': 51 * MB }, 'a/Beanconqueror.json');
+    expect(await upload(bytes)).toMatchObject({ kept: 'failed', changes: { beans: { new: 1 } } });
+    expect(await readKept(id())).toBeNull();
+  });
+
+  it('photos and flow files do not count against the json budget', async () => {
+    expect((await upload(await padded({ 'photo.jpg': MB, 'brews/b_flow_profile.json': 60 * MB }))).kept).toBe('kept');
   });
 
   it('blanks credentials', async () => {
