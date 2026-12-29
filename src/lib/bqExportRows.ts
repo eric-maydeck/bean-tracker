@@ -12,5 +12,6 @@ export const counts = (picks: Pick[]): { changes: number; newBeans: number } => 
 };
 
 const some = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
-export const downloadLabel = (c: { changes: number; newBeans: number }): string =>
-  `Download: ${some(c.changes, 'change')}, ${some(c.newBeans, 'new bean')}`;
+export const countText = (c: { changes: number; newBeans: number }): string =>
+  `${some(c.changes, 'change')}, ${some(c.newBeans, 'new bean')}`;
+export const downloadLabel = (c: { changes: number; newBeans: number }): string => `Download: ${countText(c)}`;

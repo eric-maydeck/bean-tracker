@@ -181,7 +181,12 @@ const pickExport = async (page: import('@playwright/test').Page) =>
 
 test('admin-import-mode', { tag: ['@admin'] }, async ({ page }) => {
   test.skip(PART > 1, 'one CI part runs it');
-  await withImportAccount(page, 0, async () => {
+  await withImportAccount(page, 0, async (name) => {
+    // Nothing imported yet, so there is no kept export for the BQ row to build from.
+    const data = page.locator('#data');
+    await expect(data).toContainText('No BQ export yet. It appears after the next import.');
+    await expect(data.getByRole('button', { name: 'Download BQ export' })).toBeDisabled();
+    await checkLayout(page);
     const mode = page.getByRole('combobox', { name: 'Coffees', exact: true });
     await expect(mode).toBeDisabled();
     await expect(mode.locator('option:checked')).toHaveText('Their setting (review)');
@@ -195,6 +200,23 @@ test('admin-import-mode', { tag: ['@admin'] }, async ({ page }) => {
     await bar.getByRole('button', { name: 'Revert' }).click();
     await expect(mode).toBeDisabled();
     await expect(mode).toHaveValue('own');
+    // An import keeps the export: the row dates it, counts what differs and offers the zip.
+    await pickExport(page);
+    await mode.selectOption({ label: 'Create automatically' });
+    await bar.getByRole('button', { name: 'Save all' }).click();
+    await expect(data).toContainText(/From the export made on .+: \d+ changes?, \d+ new beans?/);
+    const db = new DatabaseSync(uiSharedDbPath('main'), { timeout: 5000 });
+    const { id } = db.prepare(`SELECT id FROM accounts WHERE username = ?`).get(name) as { id: number };
+    db.close();
+    const account = new DatabaseSync(`.ui-test/main/users/${id}/account.db`, { timeout: 5000 });
+    account.prepare(`UPDATE coffees SET coffee_name = coffee_name || ' renamed'`).run();
+    account.close();
+    await reloadReady(page);
+    await expect(data).toContainText(/: [1-9]\d* changes?, \d+ new beans?/);
+    await checkLayout(page);
+    const link = data.getByRole('link', { name: 'Download BQ export' });
+    const [file] = await Promise.all([page.waitForEvent('download'), link.click()]);
+    expect(file.suggestedFilename()).toBe('Beanconqueror.zip');
   });
 });
 

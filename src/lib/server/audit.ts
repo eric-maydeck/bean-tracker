@@ -4,7 +4,7 @@ import { auditDetailText } from '../adminLabels.ts';
 export type AuditAction =
   | 'view_as_start' | 'view_as_stop' | 'view_as_write' | 'role' | 'disable' | 'enable' | 'delete' | 'restore' | 'purge' | 'export' | 'import' | 'import_undo'
   | 'reset_link' | 'mfa_off' | 'discord_unlink' | 'visibility' | 'limits' | 'invite' | 'invite_revoke' | 'signup_mode'
-  | 'name_release' | 'trusted_host_add' | 'trusted_host_remove' | 'audit_export';
+  | 'name_release' | 'trusted_host_add' | 'trusted_host_remove' | 'audit_export' | 'bq_export';
 type Detail = Record<string, string | number | boolean | null | string[]>;
 export type AuditEntry = {
   id: number; at: number; actorId: number | null; actorName: string | null; accountId: number | null;

@@ -62,7 +62,7 @@ Open the person's page from the **Accounts** tab. The page has these sections.
 - **Help:** whether the person has let admins help, and until when. They turn it on in their privacy settings.
 - **Access:** the role (owner only), **Disable** or **Enable**, and **Delete**. Hidden on your own page.
 - **Sign-in:** **Create link** for a reset link (works for 24 hours, shown once), **Remove** for the authenticator and **Unlink** for Discord. The person links Discord again from their security settings.
-- **Data:** **Download** the account as a zip. **Brew data (zip)** imports a Bean Conqueror export (`Beanconqueror.zip`) the same way the person's own page does. See [Import or undo an import](#import-or-undo-an-import).
+- **Data:** **Download** the account as a zip. **BQ export** downloads a `Beanconqueror.zip` to import into Bean Conqueror. See [The BQ export](#the-bq-export). **Brew data (zip)** imports a Bean Conqueror export (`Beanconqueror.zip`) the same way the person's own page does. See [Import or undo an import](#import-or-undo-an-import).
 - **Visibility:** make the page public or private and pick its sections.
 - **Limits:** the size limit in MB and the **Searches a month** allowance.
 - **Activity:** the log entries for this account, with an **Export** button.
@@ -92,6 +92,12 @@ Imports from before this list existed can't be undone here.
 2. The account is disabled and its pages say it isn't available. Its username stays held for 90 days.
 3. To undo it within 90 days, open the account from the **Deleted** group and press **Restore** and **Save all**. Everything comes back as it was, including two-factor sign-in, so the person signs in as before.
 4. To erase it sooner, type the username, press **Erase now** and then **Save all**. This cannot be undone. After 90 days the account is erased on its own.
+
+### The BQ export
+
+The row shows when the person's kept export was made, and how many changes and new beans the download would add to it. It uses the site's usual ticks plus the choices the person saved, and changes none of them. To change what is included, use **View as** and their Export to BQ page. Each download is logged.
+
+Importing the file into Bean Conqueror replaces everything in the app, so follow the steps in [the export guide](how-export-to-bq.md). The button is greyed out when there is no kept export (it appears after the person's next import) or nothing to change.
 
 ### The download
 

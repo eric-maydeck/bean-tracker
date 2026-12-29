@@ -19,7 +19,7 @@ import {
 /** The message is shown as is. */
 export class ExportError extends Error {}
 const STALE = 'Your coffees or your BQ data changed since this list loaded. Check it again, then download.';
-const NO_EXPORT = 'There is no BQ export to build from. Import one first.';
+export const NO_EXPORT = 'There is no BQ export to build from. Import one first.';
 
 type Rec = Record<string, unknown>;
 type Column = { field: string; key: string; kind: Kind; origin?: true; fillOnly?: true; get: (c: PatchCoffee) => unknown };
@@ -174,6 +174,12 @@ async function load(db: DatabaseSync, id: number): Promise<Loaded | null> {
 }
 
 const itemsOf = (l: Loaded): Item[] => [...l.coffees.flatMap((c) => c.rows), ...l.added];
+
+/** What a download made now would hold, for /admin and the command line. Null: nothing kept. */
+export async function exportSummary(db: DatabaseSync, id: number): Promise<{ exportedAt: string; changes: number; newBeans: number } | null> {
+  const l = await load(db, id);
+  return l && { exportedAt: l.exportedAt, ...counts(itemsOf(l)) };
+}
 
 /** Null: nothing kept. */
 export async function exportView(db: DatabaseSync, id: number, now = new Date()): Promise<ExportView | null> {

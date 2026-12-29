@@ -13,7 +13,8 @@ import { rotateSessionToken } from '#lib/server/sessions.ts';
 import { bqUpload, getReviewFirst } from '#lib/server/bqUpload.ts';
 import { listImports, undoImport, UndoError } from '#lib/server/importBatches.ts';
 import { undoLines } from '#lib/importSummary.ts';
-import { dropKept } from '#lib/server/keptExport.ts';
+import { dropKept, keptPath } from '#lib/server/keptExport.ts';
+import { exportSummary } from '#lib/server/bqExport.ts';
 import { accountDir, getDb, withAccount } from '#lib/server/db.ts';
 import { createLink } from '#lib/server/links.ts';
 import { disableTotp } from '#lib/server/mfa.ts';
@@ -41,12 +42,24 @@ function bqData(id: number) {
   }
 }
 
+// The Data card's BQ export row. Null: nothing kept. Else streamed (it unzips and compares the whole export), so the
+// page never waits for it; a failure resolves to null and the row says so.
+function bqSummary(id: number) {
+  if (!existsSync(keptPath(id))) return null;
+  const read = async () => withAccount(id, () => exportSummary(getDb(), id));
+  return read().catch((err) => {
+    console.error('admin: could not read the kept bq export of account', id, err);
+    return null;
+  });
+}
+
 export const load: PageServerLoad = ({ locals, params }) => {
   const { actor, target: t, mode } = viewTarget(locals, params.username);
   const db = getSharedDb();
   const bq = mode === 'view' || t.deletedAt ? { imports: [], reviewFirst: true } : bqData(t.id);
   return {
     mode, ...bq,
+    bqExport: mode === 'view' ? null : bqSummary(t.id),
     id: t.id, username: t.username, displayName: t.displayName, role: t.role,
     status: t.deletedAt ? ('deleted' as const) : t.status, eraseAt: t.deletedAt ? t.deletedAt + RESTORE_MS : null,
     helpActive: helpActive(t),
