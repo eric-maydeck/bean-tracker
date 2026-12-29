@@ -44,7 +44,8 @@ export function redactAudit(db: DatabaseSync, accountId: number): void {
 export const auditName = (id: number | null, name: string | null): string =>
   name ?? (id === null ? 'the system' : `deleted account #${id}`);
 
-const cell = (v: string | number | null): string => {
+/** One CSV cell: quoted when needed, formulas defused. */
+export const csvCell = (v: string | number | null): string => {
   let t = v === null ? '' : String(v);
   if (typeof v === 'string' && /^[=+\-@\t\r]/.test(t)) t = `'${t}`; // a spreadsheet would run it as a formula
   return /[",\n\r]/.test(t) ? `"${t.replaceAll('"', '""')}"` : t;
@@ -53,5 +54,5 @@ const cell = (v: string | number | null): string => {
 /** The Log tab's and an account's Export: one row per entry, `when` as ISO 8601 UTC, `detail` as the page's readable text. */
 export function auditCsv(entries: AuditEntry[]): string {
   const rows = entries.map((e) => [new Date(e.at).toISOString(), e.actorId, e.actorName, e.accountId, e.accountName, e.action, auditDetailText(e.detail)]);
-  return [['when', 'actor_id', 'actor_name', 'account_id', 'account_name', 'action', 'detail'], ...rows].map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n';
+  return [['when', 'actor_id', 'actor_name', 'account_id', 'account_name', 'action', 'detail'], ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
 }
