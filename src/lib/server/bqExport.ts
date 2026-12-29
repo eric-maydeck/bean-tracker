@@ -81,8 +81,8 @@ const dateValue = (day: unknown) => `${day as string}T12:00:00.000Z`;
 const DATES = FIELDS.filter((f) => f.kind === 'date');
 
 type Write = { uuid: string; column: Column; value: unknown };
-// unwanted: a new coffee the person unticked before.
-type Item = { coffeeId: number; field: string; key: string; sig: string; def: boolean; ticked: boolean; unwanted: boolean };
+// sig: what the page sends back; choice: what a saved tick holds for. unwanted: a new coffee the person unticked before.
+type Item = { coffeeId: number; field: string; key: string; sig: string; choice: string; def: boolean; ticked: boolean; unwanted: boolean };
 type Change = Item & { label: string; from: string | null; to: string; writes: Write[] };
 type Addition = Item & { coffee: ExportedCoffee; uuid: string; looksLike: string | null };
 type ExportedCoffee = PatchCoffee & { slug: string; created_at: string };
@@ -117,12 +117,13 @@ async function load(db: DatabaseSync, id: number): Promise<Loaded | null> {
   const groups = Map.groupBy(beans.values(), (b) => String(b.frozenGroupId ?? ''));
   const choices = new Map((db.prepare(`SELECT coffee_id, field, sig, ticked FROM bq_export_choices`)
     .all() as { coffee_id: number; field: string; sig: string; ticked: number }[]).map((r) => [`${r.coffee_id}:${r.field}`, r]));
-  const item = (coffeeId: number, field: string, sig: string, def: boolean): Item => {
+  const item = (coffeeId: number, field: string, choice: string, def: boolean, sig = choice): Item => {
     const key = `${coffeeId}:${field}`;
     const saved = choices.get(key);
     // An unwanted new coffee stays unwanted, look-alike or not; any other choice holds only for the values it was made on.
     const unwanted = field === 'new' && saved?.ticked === 0;
-    return { coffeeId, field, key, sig, def, unwanted, ticked: unwanted ? false : saved?.sig === sig ? saved.ticked === 1 : def };
+    const ticked = unwanted ? false : saved?.sig === choice ? saved.ticked === 1 : def;
+    return { coffeeId, field, key, sig, choice, def, unwanted, ticked };
   };
   const levels = getRoastLevels(db);
   const levelName = (degrees: unknown) => levels.find((l) => Math.abs(l.degrees_of_roast - (degrees as number)) < 0.005)?.roast_level;
@@ -154,7 +155,10 @@ async function load(db: DatabaseSync, id: number): Promise<Loaded | null> {
     }
     if (!links.length) {
       const match = looksLike(coffee, unlinked)[0];
-      out.added.push({ ...item(coffee.id, 'new', match ? 'new-like' : 'new', !match), coffee, uuid, looksLike: match ? String(match.name) : null });
+      const choice = match ? 'new-like' : 'new';
+      // A new bean's choice holds through edits, but a list made before one is stale.
+      const values = [coffee.roaster, ...FIELDS.map((f) => f.get(coffee)), ...ORIGIN.map(([f]) => coffee[f as keyof PatchCoffee])];
+      out.added.push({ ...item(coffee.id, 'new', choice, !match, `${choice}:${hash(values)}`), coffee, uuid, looksLike: match ? String(match.name) : null });
       continue;
     }
     // BQ splits a frozen bag's totals over its parts, so they are never written back onto one.
@@ -232,7 +236,7 @@ export async function saveChoices(db: DatabaseSync, id: number, picks: unknown):
     db.exec(`DELETE FROM bq_export_choices`);
     for (const p of picks) {
       const i = items.get(p.key)!;
-      if (p.ticked !== i.def || (i.unwanted && !p.ticked)) insert.run(i.coffeeId, i.field, i.sig, Number(p.ticked));
+      if (p.ticked !== i.def || (i.unwanted && !p.ticked)) insert.run(i.coffeeId, i.field, i.choice, Number(p.ticked));
     }
     db.exec('COMMIT');
   } catch (err) {

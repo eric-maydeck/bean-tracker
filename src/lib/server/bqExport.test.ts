@@ -391,6 +391,20 @@ it('a new bean gets noon UTC dates, the same day wherever BQ reads them', async 
 describe('a list that moved on', () => {
   const refused = async (picks: unknown) => expect(saveChoices(db, id(), picks)).rejects.toThrow(new ExportError(STALE));
 
+  it('a new coffee was edited', async () => {
+    const c = coffee();
+    await keep([]);
+    const picks = picksOf(await view());
+    const { list } = await saveChoices(db, id(), picks);
+    set(c, { farm: 'F' });
+    await refused(picks);
+    await expect(buildExport(db, id(), list)).rejects.toThrow(new ExportError(STALE));
+    // the saved untick is about the coffee, not its values
+    await save(() => false);
+    set(c, { farm: 'G' });
+    expect((await view()).newBeans.map((n) => n.ticked)).toEqual([false]);
+  });
+
   it('a look-alike appeared', async () => {
     coffee({}, 'Kenya');
     await keep([]);
