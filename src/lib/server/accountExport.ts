@@ -4,9 +4,10 @@ import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { DatabaseSync } from 'node:sqlite';
 import JSZip from 'jszip';
-import { accountDir, withAccount, getDb, isOwner } from './db.ts';
+import { withAccount, getDb, isOwner } from './db.ts';
 import { getSharedDb } from './sharedDb.ts';
 import { getAccount } from './accounts.ts';
+import { keptPath } from './keptExport.ts';
 import { accountImagesRoot } from './imageCopies.ts';
 import { brewsCsv, coffeesCsv, dataJson, DATA_README } from './accountData.ts';
 
@@ -38,7 +39,7 @@ export async function exportAccountZip(id: number): Promise<{ filename: string; 
       db.close();
     }
     add('README.txt', DATA_README);
-    const bq = join(accountDir(id), 'bq-export.zip');
+    const bq = keptPath(id);
     if (existsSync(bq)) zip.file('Beanconqueror.zip', createReadStream(bq));
     const imgs = accountImagesRoot(id);
     if (existsSync(imgs))
