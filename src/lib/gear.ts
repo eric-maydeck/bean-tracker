@@ -6,30 +6,30 @@ export function isWebUrl(s: string): boolean {
   try { return /^https?:$/.test(new URL(s).protocol) && s.length <= 2000; } catch { return false; }
 }
 
-export const TOOL_KINDS = ['basket', 'portafilter', 'tamper', 'puckscreen', 'filter', 'accessory'] as const;
+export const TOOL_KINDS = ['basket', 'portafilter', 'tamper', 'puckscreen', 'filter', 'burrs', 'accessory'] as const;
 export type ToolKind = (typeof TOOL_KINDS)[number];
 export const ESPRESSO_TOOL_KINDS = ['basket', 'portafilter', 'tamper', 'puckscreen'] as const;
 export const isEspressoTool = (k: string) => (ESPRESSO_TOOL_KINDS as readonly string[]).includes(k);
-export const GEAR_KINDS = ['grinder', 'dripper', 'basket', 'portafilter', 'tamper', 'puckscreen', 'filter', 'accessory'] as const;
+export const GEAR_KINDS = ['grinder', 'burrs', 'dripper', 'basket', 'portafilter', 'tamper', 'puckscreen', 'filter', 'accessory'] as const;
 export type GearKind = (typeof GEAR_KINDS)[number];
 export const KIND_LABEL: Record<GearKind, string> = {
   dripper: 'Dripper', filter: 'Filter', grinder: 'Grinder', basket: 'Basket', portafilter: 'Portafilter', tamper: 'Tamper',
-  puckscreen: 'Puck screen', accessory: 'Accessory'
+  puckscreen: 'Puck screen', accessory: 'Accessory', burrs: 'Burr set'
 };
 export const KIND_PLURAL: Record<GearKind, string> = {
   dripper: 'Drippers', filter: 'Filters', grinder: 'Grinders', basket: 'Baskets', portafilter: 'Portafilters', tamper: 'Tampers',
-  puckscreen: 'Puck screens', accessory: 'Accessories'
+  puckscreen: 'Puck screens', accessory: 'Accessories', burrs: 'Burr sets'
 };
 
 // The gear page's sections: a brewer files under its brew type's word (Drippers / Machines / Brewers), the rest by kind.
-export const GEAR_SECTIONS = ['grinders', 'machines', 'drippers', 'brewers', 'baskets', 'portafilters', 'tampers', 'puck-screens', 'filters', 'accessories'] as const;
+export const GEAR_SECTIONS = ['grinders', 'burr-sets', 'machines', 'drippers', 'brewers', 'baskets', 'portafilters', 'tampers', 'puck-screens', 'filters', 'accessories'] as const;
 export type GearSection = (typeof GEAR_SECTIONS)[number];
 export const SECTION_LABEL: Record<GearSection, string> = {
   drippers: 'Drippers', machines: 'Machines', brewers: 'Brewers', filters: 'Filters', grinders: 'Grinders', baskets: 'Baskets', portafilters: 'Portafilters',
-  tampers: 'Tampers', 'puck-screens': 'Puck screens', accessories: 'Accessories'
+  tampers: 'Tampers', 'puck-screens': 'Puck screens', accessories: 'Accessories', 'burr-sets': 'Burr sets'
 };
 const KIND_SECTION: Record<Exclude<GearKind, 'dripper'>, GearSection> = {
-  filter: 'filters', grinder: 'grinders', basket: 'baskets', portafilter: 'portafilters', tamper: 'tampers', puckscreen: 'puck-screens', accessory: 'accessories'
+  filter: 'filters', grinder: 'grinders', basket: 'baskets', portafilter: 'portafilters', tamper: 'tampers', puckscreen: 'puck-screens', accessory: 'accessories', burrs: 'burr-sets'
 };
 export const sectionOf = (kind: GearKind, type?: BrewerType): GearSection =>
   kind !== 'dripper' ? KIND_SECTION[kind] : !type || type === 'pourover' ? 'drippers' : type === 'espresso' || type === 'batch' ? 'machines' : 'brewers'; // mirrors brewerKindLabel (not imported: its module chain breaks plain node)
@@ -105,6 +105,33 @@ const MATERIAL_FIELD = POUR_FIELDS.find((f) => f.key === 'material')!;
 const SOUP_FIELDS: readonly GearField[] = [num('basketDiameter', 'Basket diameter', 'mm', 20, 120, ['basket diameter']), MATERIAL_FIELD];
 const DIAMETER = num('diameter', 'Diameter', 'mm', 40, 70);
 const unionByKey = (...lists: (readonly GearField[])[]): GearField[] => [...new Map(lists.flat().map((f) => [f.key, f])).values()];
+export const BURR_KEYS = ['burrType', 'burrName', 'burrSize', 'burrCoating'] as const;
+const GRINDER_FIELDS: readonly GearField[] = [
+  text('type', 'Type', ['Hand', 'Electric'], undefined,
+    'Hand (1Zpresso, Comandante, Kingrinder) or Electric (Baratza, Fellow, DF64).'),
+  text('burrType', 'Burr type', ['Conical', 'Flat'], ['burr type', 'burr shape', 'burrs'],
+    'Conical burrs (most hand grinders) or flat burrs (many electric grinders, e.g. SSP 102 Brew).'),
+  text('burrName', 'Burr name', undefined, ['burr name', 'burr set']),
+  num('burrSize', 'Burr size', 'mm', 10, 150, ['burr size', 'burr diameter']),
+  text('burrCoating', 'Burr coating', ['Stainless steel', 'Hardened steel', 'Titanium (TiN)', 'DLC', 'Red Speed', 'Silver Knight'], ['burr coating', 'coating', 'burr material'],
+    "The burr's finish. Plain stainless or hardened steel, or a coating (Titanium TiN, DLC, Red Speed, Silver Knight) that mainly lasts longer."),
+  { ...text('adjustment', 'Adjustment', ['Stepped', 'Stepless'], ['adjustment', 'adjustment type'],
+    'Stepped grinders click between fixed settings; stepless ones turn smoothly to any setting.'), type: 'select' },
+  num('stepSize', 'Step size', 'µm', 0.1, 1000, ['step size', 'step', 'micron per step'],
+    'How far one click moves the burrs, in microns (µm): ~12–25µm on most hand grinders, smaller is finer control.'),
+  // Speed: the plain `rpm` for fixed-speed grinders, the conversion set when BQ marks the grinder's speed adjustable.
+  num('rpm', 'Motor speed', 'RPM', 1, 20000, []),
+  // Convert first so each dial value and its RPM share a form row (dial left, RPM right).
+  { ...text('rpmConvert', 'Convert dial to RPM', ['Yes', 'No'], [],
+    "Yes: BQ's speed is a dial setting; enter the dial range and the RPM at each end (linear between). No: BQ's speed is already RPM."), type: 'select' },
+  num('dialMin', 'Dial min', '', 0, 1000, []),
+  num('rpmMin', 'Speed at dial min', 'RPM', 1, 20000, []),
+  num('dialMax', 'Dial max', '', 0, 1000, []),
+  num('rpmMax', 'Speed at dial max', 'RPM', 1, 20000, []),
+  // Last, so the dial/RPM pairs above keep their form rows.
+  { ...text('settingFormat', 'Setting format', SETTING_FORMATS, [],
+    "The shape of this grinder's grind settings. Blank: worked out from this grinder's brews. Custom: any text, never flagged. The import data warnings on Account use it to flag settings in the other shape."), type: 'select' }
+];
 
 export const KIND_FIELDS: Record<GearKind, readonly GearField[]> = {
   // Every brew type's fields, so parseGearValues keeps a value whichever type the brewer is now; fieldsFor shows one set.
@@ -129,32 +156,9 @@ export const KIND_FIELDS: Record<GearKind, readonly GearField[]> = {
   accessory: [
     text('type', 'Type', ['WDT tool', 'Dosing funnel', 'Distributor', 'Scale', 'Flow control', 'Refractometer', 'Thermometer', 'Knock box', 'Other'])
   ],
-  grinder: [
-    text('type', 'Type', ['Hand', 'Electric'], undefined,
-      'Hand (1Zpresso, Comandante, Kingrinder) or Electric (Baratza, Fellow, DF64).'),
-    text('burrType', 'Burr type', ['Conical', 'Flat'], ['burr type', 'burr shape', 'burrs'],
-      'Conical burrs (most hand grinders) or flat burrs (many electric grinders, e.g. SSP 102 Brew).'),
-    text('burrName', 'Burr name', undefined, ['burr name', 'burr set']),
-    num('burrSize', 'Burr size', 'mm', 10, 150, ['burr size', 'burr diameter']),
-    text('burrCoating', 'Burr coating', ['Stainless steel', 'Hardened steel', 'Titanium (TiN)', 'DLC', 'Red Speed', 'Silver Knight'], ['burr coating', 'coating', 'burr material'],
-      "The burr's finish. Plain stainless or hardened steel, or a coating (Titanium TiN, DLC, Red Speed, Silver Knight) that mainly lasts longer."),
-    { ...text('adjustment', 'Adjustment', ['Stepped', 'Stepless'], ['adjustment', 'adjustment type'],
-      'Stepped grinders click between fixed settings; stepless ones turn smoothly to any setting.'), type: 'select' },
-    num('stepSize', 'Step size', 'µm', 0.1, 1000, ['step size', 'step', 'micron per step'],
-      'How far one click moves the burrs, in microns (µm): ~12–25µm on most hand grinders, smaller is finer control.'),
-    // Speed: the plain `rpm` for fixed-speed grinders, the conversion set when BQ marks the grinder's speed adjustable.
-    num('rpm', 'Motor speed', 'RPM', 1, 20000, []),
-    // Convert first so each dial value and its RPM share a form row (dial left, RPM right).
-    { ...text('rpmConvert', 'Convert dial to RPM', ['Yes', 'No'], [],
-      "Yes: BQ's speed is a dial setting; enter the dial range and the RPM at each end (linear between). No: BQ's speed is already RPM."), type: 'select' },
-    num('dialMin', 'Dial min', '', 0, 1000, []),
-    num('rpmMin', 'Speed at dial min', 'RPM', 1, 20000, []),
-    num('dialMax', 'Dial max', '', 0, 1000, []),
-    num('rpmMax', 'Speed at dial max', 'RPM', 1, 20000, []),
-    // Last, so the dial/RPM pairs above keep their form rows.
-    { ...text('settingFormat', 'Setting format', SETTING_FORMATS, [],
-      "The shape of this grinder's grind settings. Blank: worked out from this grinder's brews. Custom: any text, never flagged. The import data warnings on Account use it to flag settings in the other shape."), type: 'select' }
-  ],
+  grinder: GRINDER_FIELDS,
+  // No Burr name: the set's own name says it.
+  burrs: [...GRINDER_FIELDS.filter((f) => f.key !== 'burrName' && (BURR_KEYS as readonly string[]).includes(f.key)), text('mounting', 'Mounting')],
   filter: [
     text('material', 'Material', ['Paper', 'Cloth', 'Metal'], ['material', 'materials'],
       'Paper is the norm (bleached or natural/unbleached); cloth gives more body; metal lets oils and fines through.'),

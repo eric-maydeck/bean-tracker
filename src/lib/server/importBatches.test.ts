@@ -324,6 +324,10 @@ describe('undoImport', () => {
     ['recipe', (db: Db) => db.exec(`INSERT INTO recipes (name, definition, created_at, updated_at) VALUES ('r', '{"drippers":["V60"]}', 'x', 'x')`), 'beanconqueror_methods'],
     ['grinder marked not owned', (db: Db) => setOwned(db, 'grinder', 'K6', false), 'beanconqueror_grinders'],
     ['tool marked not owned', (db: Db) => setOwned(db, 'filter', 'Paper', false), 'beanconqueror_methods'],
+    ['grinder with a burr set', (db: Db) => db.exec(`INSERT INTO grinder_burr_sets VALUES ('K6', 'Flat 64')`), 'beanconqueror_grinders'],
+    ['grinder with a dated default', (db: Db) => db.exec(`INSERT INTO grinder_burr_defaults VALUES ('K6', '2026-03-01', NULL, 'x')`), 'beanconqueror_grinders'],
+    ["tool that is a grinder's burr set", (db: Db) => db.exec(`INSERT INTO grinder_burr_sets VALUES ('Other', 'Paper')`), 'beanconqueror_methods'],
+    ["tool that is a grinder's default", (db: Db) => db.exec(`INSERT INTO grinder_burr_defaults VALUES ('Other', '', 'Paper', 'x')`), 'beanconqueror_methods'],
     ['accepted water warning', (db: Db) => db.exec(`UPDATE beanconqueror_waters SET warning_accepted = '[]'`), 'beanconqueror_waters']
   ])('keeps gear the account uses: %s', (_, use, table) => {
     const db = fresh();

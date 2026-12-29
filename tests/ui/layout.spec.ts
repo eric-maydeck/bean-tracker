@@ -206,6 +206,51 @@ interface State {
   viewports?: 'all' | 'two';
 }
 
+// The grinder form's burr block: under Kind/Ownership, above the type's fields; across the two field columns on wide dialogs.
+async function expectBurrBlockPlaced(page: Page) {
+  const dlg = page.locator('dialog.trophy-dialog');
+  const bx = async (l: Locator) => (await l.boundingBox())!;
+  const [block, own, type] = [await bx(dlg.locator('.burr-sets')), await bx(dlg.getByLabel('Ownership', { exact: true })), await bx(dlg.getByLabel('Type', { exact: true }))];
+  expect(block.y, 'below Ownership').toBeGreaterThan(own.y + own.height - 1);
+  expect(type.y, 'above Type').toBeGreaterThan(block.y + block.height - 1);
+  if (page.viewportSize()!.width <= 640) return;
+  const [model, cost] = [await bx(dlg.getByLabel('Model', { exact: true })), await bx(dlg.getByLabel('Cost ($)', { exact: true }))];
+  expect(Math.abs(block.x - model.x), 'from the first field column').toBeLessThan(1.5);
+  expect(Math.abs(block.x + block.width - (cost.x + cost.width)), 'to the end of the second').toBeLessThan(1.5);
+}
+
+// A new set's three fields: one row, or on phones type | size then coating across the width.
+async function expectNewSetFields(fresh: Locator) {
+  const bx = async (name: string) => (await fresh.getByLabel(name).boundingBox())!;
+  const [type, size, coat] = [await bx('Burr type'), await bx('Burr size (mm)'), await bx('Burr coating')];
+  await expect(fresh.getByLabel('Burr name')).toHaveCount(0);
+  expect(Math.abs(type.y - size.y), 'type and size share a row').toBeLessThan(2);
+  if (fresh.page().viewportSize()!.width > 640) return expect(Math.abs(coat.y - type.y), 'coating on the same row').toBeLessThan(2);
+  expect(coat.y, 'coating below').toBeGreaterThan(type.y + type.height);
+  expect(Math.abs(coat.x - type.x)).toBeLessThan(1.5);
+  expect(Math.abs(coat.x + coat.width - (size.x + size.width)), 'coating across the width').toBeLessThan(1.5);
+}
+
+// The sticky photo stays in its own rows however far the dialog scrolls: never over Image URL or what is under it (#189).
+async function expectPhotoBounded(page: Page) {
+  const { width, height } = page.viewportSize()!;
+  if (width <= 640 || height <= 500) return; // the photo doesn't stick there
+  const sheet = page.locator('dialog.trophy-dialog .trophy-sheet');
+  let stuck = false;
+  for (let y = 0, done = false; !done; y += 60) {
+    const r = await sheet.evaluate((s, top) => {
+      s.scrollTop = top;
+      const box = (q: string) => s.querySelector(q)!.getBoundingClientRect();
+      return { img: box('.gear-form .photo .trophy-img'), photo: box('.gear-form .photo'), label: box('label[for="gear-image"]'), done: top >= s.scrollHeight - s.clientHeight };
+    }, y);
+    done = r.done;
+    expect(r.img.bottom, `the photo stays above Image URL at scroll ${y}`).toBeLessThanOrEqual(r.label.top + 0.5);
+    stuck ||= r.img.top > r.photo.top + 20;
+  }
+  expect(stuck, 'the photo follows the fields partway').toBe(true);
+  await sheet.evaluate((s) => (s.scrollTop = 0));
+}
+
 // The gear edit form's grid (wide dialogs): Save/Cancel sit in the right column after the last field, Preview/Discard share
 // their row and Image URL sits on the row above. Measured on the V60: Ownership | Size is row 3, and Material | Flow is the
 // last field row, beside Image URL.
@@ -12868,6 +12913,49 @@ export const STATES: State[] = [
       await expect(dlg.getByRole('button', { name: /^About / })).toHaveCount(5);
       await check('Flow', 'Learn from similar gear?', true); // Save/Cancel right-aligned on a row of their own, level with Preview
     } },
+  // Burr sets (#189): the grinder form, edits staged only (nothing is saved; saved sets are checked in save.spec.ts).
+  { name: 'gear-burrs-stock', path: () => u('/gear?card=grinder-zp6-special'),
+    act: async (page) => {
+      const dlg = page.locator('dialog.trophy-dialog');
+      await dlg.getByRole('button', { name: 'Edit' }).click();
+      const block = dlg.locator('.burr-sets');
+      await expect(block.getByRole('button')).toHaveText(['Name these burrs', 'Add a burr set…']);
+      await expect(block).not.toContainText('Burr sets');
+      await expectBurrBlockPlaced(page);
+    } },
+  { name: 'gear-burrs-add', path: () => u('/gear?card=grinder-zp6-special'),
+    act: async (page) => {
+      const dlg = page.locator('dialog.trophy-dialog');
+      await dlg.getByRole('button', { name: 'Edit' }).click();
+      const block = dlg.locator('.burr-sets');
+      await block.getByRole('button', { name: 'Add a burr set…' }).click();
+      await block.getByLabel('Name', { exact: true }).fill('Example MP 64');
+      await block.getByRole('button', { name: 'Add', exact: true }).click();
+      await expect(block.getByRole('group', { name: 'Example MP 64' }).getByLabel('Burr size (mm)')).toHaveValue('64');
+      await expectNewSetFields(block.getByRole('group', { name: 'Example MP 64' }));
+      await expectBurrBlockPlaced(page);
+    } },
+  { name: 'gear-burrs-sets', path: () => u('/gear?card=grinder-zp6-special'),
+    act: async (page) => {
+      const dlg = page.locator('dialog.trophy-dialog');
+      await dlg.getByRole('button', { name: 'Edit' }).click();
+      const block = dlg.locator('.burr-sets');
+      for (const name of ['Example MP 64', 'Sample Unimodal 64', 'Example Multipurpose Cast Steel 64 Second Edition']) {
+        await block.getByRole('button', { name: 'Add a burr set…' }).click();
+        const pick = block.getByLabel('Name', { exact: true });
+        await pick.fill(name);
+        await pick.press('Enter'); // Enter adds; it never saves the form
+      }
+      await expect(block.locator('.set-row')).toHaveCount(4);
+      await block.getByRole('radio', { name: 'Default: Sample Unimodal 64' }).check();
+      await block.getByRole('radio', { name: 'From' }).check();
+      await expect(block.locator('.history li')).toHaveCount(1);
+      await block.getByRole('button', { name: 'About Burr sets' }).click();
+      await expect(page.locator('#gear-tip-burrSets')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expectBurrBlockPlaced(page);
+      await expectPhotoBounded(page);
+    } },
   { name: 'gear-trophy-fill', path: () => u('/gear?card=dripper-v60'),
     act: async (page) => {
       const dlg = page.locator('dialog.trophy-dialog');
@@ -13066,7 +13154,7 @@ export const STATES: State[] = [
       await dlg.locator('.trophy-top').getByRole('button', { name: 'Edit' }).click();
       const kind = dlg.locator('form.gear-form').getByLabel('Kind', { exact: true });
       await expect(kind).toHaveValue('accessory');
-      await expect(kind.locator('option')).toHaveText(['Filter', 'Accessory']);
+      await expect(kind.locator('option')).toHaveText(['Filter', 'Burr set', 'Accessory']);
       await page.goto(u('/gear?card=filter-abaca'));
       await dlg.locator('.trophy-top').getByRole('button', { name: 'Edit' }).click();
       await expect(dlg.locator('form.gear-form').getByLabel('Kind', { exact: true })).toHaveValue('filter');
@@ -13101,10 +13189,10 @@ export const STATES: State[] = [
       await dlg.locator('.trophy-top').getByRole('button', { name: 'Edit' }).click();
       const kind = dlg.locator('form.gear-form').getByLabel('Kind', { exact: true });
       await expect(kind).toHaveValue('basket');
-      await expect(kind.locator('option')).toHaveText(['Basket', 'Portafilter', 'Tamper', 'Puck screen', 'Filter', 'Accessory']);
+      await expect(kind.locator('option')).toHaveText(['Basket', 'Portafilter', 'Tamper', 'Puck screen', 'Filter', 'Burr set', 'Accessory']);
       await page.goto(u('/gear?card=filter-abaca'));
       await dlg.locator('.trophy-top').getByRole('button', { name: 'Edit' }).click();
-      await expect(dlg.locator('form.gear-form').getByLabel('Kind', { exact: true }).locator('option')).toHaveText(['Filter', 'Accessory']);
+      await expect(dlg.locator('form.gear-form').getByLabel('Kind', { exact: true }).locator('option')).toHaveText(['Filter', 'Burr set', 'Accessory']);
     } },
   // A puck paper is a Filter (no kind of its own): its card sits under Filters and its Kind select, on an espresso brewer, offers all six kinds.
   { name: 'gear-puck-paper-filter', viewports: 'two', path: () => u('/gear?card=filter-puck-paper'),
@@ -13117,7 +13205,7 @@ export const STATES: State[] = [
       await dlg.locator('.trophy-top').getByRole('button', { name: 'Edit' }).click();
       const kind = dlg.locator('form.gear-form').getByLabel('Kind', { exact: true });
       await expect(kind).toHaveValue('filter');
-      await expect(kind.locator('option')).toHaveText(['Basket', 'Portafilter', 'Tamper', 'Puck screen', 'Filter', 'Accessory']);
+      await expect(kind.locator('option')).toHaveText(['Basket', 'Portafilter', 'Tamper', 'Puck screen', 'Filter', 'Burr set', 'Accessory']);
     } },
   { name: 'gear-machine-form', viewports: 'two', path: () => u('/gear?card=dripper-harbor-twin'),
     act: async (page) => {

@@ -6,6 +6,7 @@ import { bcLocalTime, daysBetween } from './time';
 import { localDate as toLocalDate, brewingZone } from '#lib/localDate.ts';
 import type { GearValues, ToolKind } from '#lib/gear.ts';
 import { gearOfRow, loadBrewTypeOverrides, loadToolKinds, toolColumns } from '../brewGear';
+import { brewBurrs, loadGrinderBurrs } from '../burrs';
 
 // Method names are "Dripper - Filter".
 
@@ -186,6 +187,7 @@ export interface BrewFact {
   filter: string | null;
   filters?: string[]; // every ticked filter; `filter` is the one when exactly one (optional: test factories omit them)
   tools?: Partial<Record<ToolKind, string[]>>; // every ticked non-filter tool by kind
+  burrs?: string[]; // the brew's burr sets: ticked, else the grinder's default that day; empty = stock or no grinder
   grinder: string | null;
   water: string | null;
   waterProfile: WaterProfile | null;
@@ -283,6 +285,7 @@ function buildFacts(db: DatabaseSync, noCost: boolean): { brews: BrewFact[]; bag
 
   const kinds = loadToolKinds(db);
   const overrides = loadBrewTypeOverrides(db);
+  const grinderBurrs = loadGrinderBurrs(db, kinds);
   const brews = rows.map((r): BrewFact => {
     // bc_created_at is local wall time despite its trailing 'Z' (see bcLocalTime).
     const localTime = bcLocalTime(r.bc_created_at);
@@ -326,6 +329,7 @@ function buildFacts(db: DatabaseSync, noCost: boolean): { brews: BrewFact[]; bag
       grind: r.grind_setting?.trim() || null,
       rpm: rpmOf(r.grind_speed_rpm, r.has_adjustable_speed === 1, r.gear_fields ? JSON.parse(r.gear_fields) : null),
       ...gear,
+      burrs: brewBurrs(gear.tools.burrs ?? [], r.grinder, localDate, grinderBurrs),
       grinder: r.grinder,
       water: r.water,
       waterProfile: !r.water_id ? null
