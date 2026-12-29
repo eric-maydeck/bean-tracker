@@ -36,6 +36,7 @@ describe('/admin/users/[username] gate', () => {
     for (const [role, id, who] of [['admin', adm.id, 'peer'], ['admin', adm.id, 'boss']] as const) {
       expect(loadOf(ev(role, id, who))).toMatchObject({ mode: 'view' });
       await expect(exportOf(ev(role, id, who))).rejects.toMatchObject({ status: 404 });
+      await expect(bqOf(ev(role, id, who))).rejects.toMatchObject({ status: 404 });
       for (const fields of <Record<string, string>[]>[{ lifecycle: 'disable' }, { lifecycle: 'delete' }, { role: 'user' }, { mfaOff: '1' }, { sizeLimitMb: '500', searchCap: '1' }, {}])
         await expect(actions.save(ev(role, id, who, fields))).rejects.toMatchObject({ status: 404 });
       await expect(actions.resetLink(ev(role, id, who))).rejects.toMatchObject({ status: 404 });
