@@ -8,6 +8,7 @@ import { COFFEE_ORIGIN_LABELS } from '../types.ts';
 import { counts, type ExportCoffee, type ExportNew, type ExportView, type Pick } from '../bqExportRows.ts';
 import { getBrewingZone } from './db.ts';
 import { readKept } from './keptExport.ts';
+import { getRoastLevels } from './roastLevels.ts';
 import { bcRoastDate } from './beanConquerorJson.ts';
 import { coffeeBeanUuid } from './bqBeanUuid.ts';
 import {
@@ -71,8 +72,17 @@ function byDefault(c: Column, site: unknown, beans: Rec[]): boolean {
   return true;
 }
 
+const hash = (v: unknown) => createHash('sha256').update(JSON.stringify(v)).digest('hex').slice(0, 16);
+// What a download must still match: every row's values (sig) and tick.
+const listOf = (picks: Pick[]) => hash(picks.map((p) => [p.key, p.sig, p.ticked]).sort());
+// Noon UTC is the same calendar day almost everywhere. bqPatch writes midnight in one zone, which shows as the day
+// before to anyone west of it.
+const dateValue = (day: unknown) => `${day as string}T12:00:00.000Z`;
+const DATES = FIELDS.filter((f) => f.kind === 'date');
+
 type Write = { uuid: string; column: Column; value: unknown };
-type Item = { coffeeId: number; field: string; key: string; sig: string; def: boolean; ticked: boolean };
+// unwanted: a new coffee the person unticked before.
+type Item = { coffeeId: number; field: string; key: string; sig: string; def: boolean; ticked: boolean; unwanted: boolean };
 type Change = Item & { label: string; from: string | null; to: string; writes: Write[] };
 type Addition = Item & { coffee: PatchCoffee & { slug: string }; looksLike: string | null };
 type Loaded = {
@@ -108,8 +118,12 @@ async function load(db: DatabaseSync, id: number): Promise<Loaded | null> {
   const item = (coffeeId: number, field: string, sig: string, def: boolean): Item => {
     const key = `${coffeeId}:${field}`;
     const saved = choices.get(key);
-    return { coffeeId, field, key, sig, def, ticked: saved?.sig === sig ? saved.ticked === 1 : def };
+    // An unwanted new coffee stays unwanted, look-alike or not; any other choice holds only for the values it was made on.
+    const unwanted = field === 'new' && saved?.ticked === 0;
+    return { coffeeId, field, key, sig, def, unwanted, ticked: unwanted ? false : saved?.sig === sig ? saved.ticked === 1 : def };
   };
+  const levels = getRoastLevels(db);
+  const levelName = (degrees: unknown) => levels.find((l) => Math.abs(l.degrees_of_roast - (degrees as number)) < 0.005)?.roast_level;
 
   const out: Loaded = { exportedAt: kept.exportedAt, bq, coffees: [], added: [], notes: [] };
   for (const coffee of coffees) {
@@ -129,7 +143,7 @@ async function load(db: DatabaseSync, id: number): Promise<Loaded | null> {
     }
     if (!links.length) {
       const match = looksLike(coffee, unlinked)[0];
-      out.added.push({ ...item(coffee.id, 'new', 'new', !match), coffee, looksLike: match ? String(match.name) : null });
+      out.added.push({ ...item(coffee.id, 'new', match ? 'new-like' : 'new', !match), coffee, looksLike: match ? String(match.name) : null });
       continue;
     }
     // BQ splits a frozen bag's totals over its parts, so they are never written back onto one.
@@ -141,14 +155,17 @@ async function load(db: DatabaseSync, id: number): Promise<Loaded | null> {
       if (site === null || site === undefined || String(site).trim() === '') continue;
       const changed = parts.filter((p) => differs(column, site, p));
       if (!changed.length) continue;
-      const sig = createHash('sha256')
-        .update(JSON.stringify([site, parts.map((p) => plain(column.kind, read(p, column)))])).digest('hex').slice(0, 16);
+      const def = byDefault(column, site, changed);
+      const sig = hash([site, parts.map((p) => plain(column.kind, read(p, column))), def]);
+      const from = plain(column.kind, read(changed[0], column));
+      const level = column.field === 'roast_level';
+      const value = column.kind === 'date' ? dateValue(site) : fieldValue(column.kind, site);
       rows.push({
-        ...item(coffee.id, column.field, sig, byDefault(column, site, changed)),
+        ...item(coffee.id, column.field, sig, def),
         label: LABELS[column.field],
-        from: show(column, plain(column.kind, read(changed[0], column))),
-        to: show(column, typeof site === 'string' ? site.trim() : (site as number | boolean))!,
-        writes: changed.map((p) => ({ uuid: uuidOf(p), column, value: fieldValue(column.kind, site) }))
+        from: (level && from !== null && levelName(from)) || show(column, from),
+        to: level ? coffee.roast_level! : show(column, typeof site === 'string' ? site.trim() : (site as number | boolean))!,
+        writes: changed.map((p) => ({ uuid: uuidOf(p), column, value }))
       });
     }
     if (rows.length) out.coffees.push({ coffee, parts: parts.length, rows });
@@ -180,8 +197,11 @@ const isPick = (p: unknown): p is Pick => {
   return typeof x?.key === 'string' && typeof x.sig === 'string' && typeof x.ticked === 'boolean';
 };
 
-/** `picks` is every row of the list the person saw, as sent by the browser. Stores the ones that differ from their default. */
-export async function saveChoices(db: DatabaseSync, id: number, picks: unknown): Promise<{ changes: number; newBeans: number }> {
+/**
+ * `picks` is every row of the list the person saw, as sent by the browser. Stores the ones that differ from their default
+ * (and keeps an unwanted new coffee). `list` goes to buildExport, so it refuses if anything moved in between.
+ */
+export async function saveChoices(db: DatabaseSync, id: number, picks: unknown): Promise<{ changes: number; newBeans: number; list: string }> {
   const l = await load(db, id);
   if (!l) throw new ExportError(NO_EXPORT);
   const items = new Map(itemsOf(l).map((i) => [i.key, i]));
@@ -195,20 +215,23 @@ export async function saveChoices(db: DatabaseSync, id: number, picks: unknown):
     db.exec(`DELETE FROM bq_export_choices`);
     for (const p of picks) {
       const i = items.get(p.key)!;
-      if (p.ticked !== i.def) insert.run(i.coffeeId, i.field, i.sig, Number(p.ticked));
+      if (p.ticked !== i.def || (i.unwanted && !p.ticked)) insert.run(i.coffeeId, i.field, i.sig, Number(p.ticked));
     }
     db.exec('COMMIT');
   } catch (err) {
     db.exec('ROLLBACK');
     throw err;
   }
-  return counts(picks);
+  return { ...counts(picks), list: listOf(picks) };
 }
 
 /** The kept export with the ticked changes (saved choices, else defaults) and nothing else. */
-export async function buildExport(db: DatabaseSync, id: number): Promise<{ zip: Uint8Array; changes: number; newBeans: number }> {
+export async function buildExport(
+  db: DatabaseSync, id: number, list?: string
+): Promise<{ zip: Uint8Array; changes: number; newBeans: number }> {
   const l = await load(db, id);
   if (!l) throw new ExportError(NO_EXPORT);
+  if (list !== undefined && list !== listOf(itemsOf(l))) throw new ExportError(STALE);
   const n = counts(itemsOf(l));
   if (!n.changes && !n.newBeans) throw new ExportError('Nothing is selected to export.');
   const patches = new Map<string, BeanPatch>();
@@ -221,7 +244,12 @@ export async function buildExport(db: DatabaseSync, id: number): Promise<{ zip: 
     }
   }
   const now = Math.floor(Date.now() / 1000);
-  const plan: PatchPlan = { beans: [...patches.values()], newBeans: l.added.filter((a) => a.ticked).map((a) => newBean(a.coffee, now)) };
+  const added = l.added.filter((a) => a.ticked).map(({ coffee }) => {
+    const bean = newBean(coffee, now);
+    for (const f of DATES) if (f.get(coffee)) bean[f.key] = dateValue(f.get(coffee));
+    return bean;
+  });
+  const plan: PatchPlan = { beans: [...patches.values()], newBeans: added };
   const zip = await rewriteZip(l.bq.zip, l.bq.entries(applyPatchPlan(l.bq.main, plan).main));
   return { zip, ...n };
 }

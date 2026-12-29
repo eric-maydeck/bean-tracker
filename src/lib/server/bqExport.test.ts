@@ -10,7 +10,7 @@ import { keepExport, keptPath, readKept } from './keptExport';
 import { createCoffee, deleteCoffee } from './coffees';
 import { linkBeanConquerorBean } from './beanConquerorLinks';
 import { importBeanConquerorData } from './beanconqueror';
-import { parseBeanConquerorJson, readBeanConquerorZip } from './beanConquerorJson';
+import { bcRoastDate, parseBeanConquerorJson, readBeanConquerorZip } from './beanConquerorJson';
 import { bean as dbBean, load } from './fixtures/beanconqueror/bags';
 import type { ExportView } from '../bqExportRows';
 
@@ -125,6 +125,19 @@ describe('defaults', () => {
     expect((await view()).coffees.flatMap((x) => x.rows)).toHaveLength(ticked === null ? 0 : 1);
   });
 
+  it('shows roast levels by name, else by number', async () => {
+    const c = coffee({ roast_level: 'Light' });
+    link(c, 'u1');
+    const row = async (range: number) => {
+      await keep([bq('u1', { roast_range: range })]);
+      const [r] = (await view()).coffees[0].rows;
+      return [r.from, r.to];
+    };
+    expect(await row(2)).toEqual(['Nordic', 'Light']);
+    expect(await row(2.2)).toEqual(['2.2', 'Light']);
+    expect(await row(0)).toEqual([null, 'Light']);
+  });
+
   it('shows both values in plain words', async () => {
     const c = coffee({ status: 'archive', blend: 1, roast_date: '2026-03-01' });
     link(c, 'u1');
@@ -205,7 +218,7 @@ describe('choices', () => {
 
   it('hold while both values stay, and reset when either changes', async () => {
     const c = await named();
-    expect(await save(() => false)).toEqual({ changes: 0, newBeans: 0 });
+    expect(await save(() => false)).toMatchObject({ changes: 0, newBeans: 0 });
     expect(await ticked()).toBe(false);
     set(c, { coffee_name: 'Alpha 2' });
     expect(await ticked()).toBe(true);
@@ -218,7 +231,7 @@ describe('choices', () => {
     await named();
     await save(() => false);
     expect(stored()).toEqual({ c: 1 });
-    expect(await save(() => true)).toEqual({ changes: 1, newBeans: 0 });
+    expect(await save(() => true)).toMatchObject({ changes: 1, newBeans: 0 });
     expect(stored()).toEqual({ c: 0 });
   });
 
@@ -321,6 +334,100 @@ describe('the built zip', () => {
     importBeanConquerorData(db, parseBeanConquerorJson(await readBeanConquerorZip(zip)));
     await keepExport(db, id(), zip, 2);
     expect(await view()).toMatchObject({ coffees: [], newBeans: [], notes: [] });
+  });
+});
+
+const noon = (day: string) => `${day}T12:00:00.000Z`;
+
+it('writes every column into the built bean', async () => {
+  const c = coffee({
+    roaster: 'Acme Roasters', coffee_name: 'Alpha Two', product_url: 'https://x.test/new', roast_date: '2026-03-01',
+    roast_level: 'Light', amount_g: 250, cost: 38, decaf: 1, blend: 1, tasting_notes: 'plum', status: 'archive',
+    frozen_start_date: '2026-03-05', frozen_end_date: '2026-04-05', origin: 'Kenya', processing: 'Washed', producer: 'P',
+    farm: 'F', variety: 'SL28', region: 'N', elevation: '1800', harvest_time: '2026', certification: 'Organic'
+  });
+  link(c, 'u1');
+  const old = bq('u1', {
+    url: 'https://x.test/old', roastingDate: oldDate, roast_range: 4, weight: 200, cost: 19, note: 'mine',
+    frozenDate: oldDate, unfrozenDate: oldDate,
+    bean_information: [{
+      country: 'Peru', processing: 'Honey', farmer: 'Q', farm: 'G', variety: 'SL34', region: 'S', elevation: '1900',
+      harvest_time: '2025', certification: 'FT', percentage: 100
+    }]
+  });
+  await keep([old]);
+  expect((await view()).coffees[0].rows).toHaveLength(22); // every column bqExport knows
+  await save(() => true);
+  const { zip } = await buildExport(db, id());
+  expect((Object.fromEntries(await unzip(zip))['Beanconqueror.json'].BEANS as Rec[])).toEqual([{
+    ...old, name: 'Alpha Two', roaster: 'Acme Roasters', url: 'https://x.test/new', roastingDate: noon('2026-03-01'),
+    roast_range: 2.5, weight: 250, cost: 38, decaffeinated: true, beanMix: 'BLEND', aromatics: 'plum', finished: true,
+    frozenDate: noon('2026-03-05'), unfrozenDate: noon('2026-04-05'),
+    bean_information: [{
+      country: 'Kenya', processing: 'Washed', farmer: 'P', farm: 'F', variety: 'SL28', region: 'N', elevation: '1800',
+      harvest_time: '2026', certification: 'Organic', percentage: 100
+    }]
+  }]);
+  // and reads back as no difference, dates included
+  await keepExport(db, id(), zip, 2);
+  expect((await view()).coffees).toEqual([]);
+});
+
+it('a new bean gets noon UTC dates, the same day wherever BQ reads them', async () => {
+  coffee({ roast_date: '2026-03-08', frozen_start_date: '2026-11-01', frozen_end_date: '2026-12-31' });
+  await keep([]);
+  const [b] = await builtBeans();
+  expect([b.roastingDate, b.frozenDate, b.unfrozenDate]).toEqual(['2026-03-08', '2026-11-01', '2026-12-31'].map(noon));
+  for (const v of [b.roastingDate, b.frozenDate, b.unfrozenDate] as string[]) {
+    const day = v.slice(0, 10);
+    expect(bcRoastDate(v)).toBe(day);
+    for (const timeZone of ['America/Los_Angeles', 'America/Denver', 'Asia/Tokyo']) {
+      expect(new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date(v))).toBe(day);
+    }
+  }
+});
+
+describe('a list that moved on', () => {
+  const refused = async (picks: unknown) => expect(saveChoices(db, id(), picks)).rejects.toThrow(new ExportError(STALE));
+
+  it('a look-alike appeared', async () => {
+    coffee({}, 'Kenya');
+    await keep([]);
+    const picks = picksOf(await view());
+    await keep([bq('stray', { name: 'Kenya' })], later);
+    await refused(picks);
+  });
+
+  it('a bean gained a second origin entry', async () => {
+    const c = coffee({ farm: 'F' });
+    link(c, 'u1');
+    await keep([bq('u1', { bean_information: [{ farm: 'G' }] })]);
+    const picks = picksOf(await view());
+    await keep([bq('u1', { bean_information: [{ farm: 'G' }, { farm: 'H' }] })], later);
+    await refused(picks);
+  });
+
+  it('an unticked new coffee stays unticked through a look-alike and after it is gone', async () => {
+    coffee({}, 'Kenya');
+    await keep([]);
+    await save(() => false);
+    await keep([bq('stray', { name: 'Kenya' })], later);
+    const ticked = async () => (await view()).newBeans.map((n) => n.ticked);
+    expect(await ticked()).toEqual([false]);
+    await save((_, was) => was);
+    await keep([], later);
+    expect(await ticked()).toEqual([false]);
+  });
+
+  it('a download refuses a list that changed since it was saved', async () => {
+    const c = coffee({ farm: 'F' });
+    link(c, 'u1');
+    await keep([bq('u1', { name: 'Alfa' })]);
+    const { list } = await save((key, was) => (key.endsWith(':farm') ? false : was));
+    expect((await buildExport(db, id(), list)).changes).toBe(1);
+    set(c, { farm: 'F2' }); // its row goes back to ticked
+    await expect(buildExport(db, id(), list)).rejects.toThrow(new ExportError(STALE));
+    expect((await buildExport(db, id())).changes).toBe(2);
   });
 });
 
