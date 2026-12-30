@@ -329,6 +329,7 @@ describe('a visitor when Gear is private', () => {
     expect(d.options.grinders.sort()).toEqual(['A4Z', 'ZP6']);
     expect(d.thisCoffee[0]).toMatchObject({ dripper: 'V60', filter: 'Cafec Abaca' });
     expect(Object.keys(d.brewer.byName)).toEqual(['V60']);
+    expect(d.thisCoffee.some((r: { grind: string | null }) => r.grind)).toBe(true); // its own brews keep their settings
   });
   it('names no gear on a coffee with no brews, and still suggests a dose', async () => {
     const d = await noGear(fresh.slug);
@@ -336,6 +337,9 @@ describe('a visitor when Gear is private', () => {
     expect(d.gear).toEqual({ grinder: null, dripper: null, filter: null });
     expect(d.suggestion.dose).not.toBeNull();
     expect(d.similar.every((s: { grindRange: unknown }) => s.grindRange === null)).toBe(true); // settings of an unnamed grinder say nothing
+    const evidence = d.suggestion.rows.flatMap((r: { evidence: unknown[] }) => r.evidence);
+    expect(evidence.length).toBeGreaterThan(0);
+    for (const b of evidence) expect(b).toMatchObject({ grind: null, grindNum: null, gearHidden: true }); // a setting's notation can give its grinder away
   });
   it('answers the same for a hidden item in the URL as for one that does not exist', async () => {
     for (const [i, k] of ['grinder', 'dripper', 'filter'].entries())

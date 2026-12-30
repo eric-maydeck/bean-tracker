@@ -18,7 +18,7 @@ export interface BrewRow {
   recipeId: number | null; recipeName: string | null; recipeSlug?: string | null; rating: number | null; best: boolean; notes: string | null;
   // Archived in BQ, or that piece no longer owned: still evidence, never offered.
   decaf: boolean; grinderArchived: boolean; dripperArchived: boolean; filterArchived: boolean;
-  gearHidden?: true; // a gear name was blanked for this viewer (onlyGearOf)
+  gearHidden?: true; // a gear name or grind setting was blanked for this viewer (onlyGearOf)
   grinderGone: boolean; // no longer owned: its settings are still listed, labelled as reference only
 }
 // Pool key: 'cone' / 'any' or the name itself (own-data gear, or a dripper with no shape on file).
@@ -108,11 +108,13 @@ export function loadGearClass(db: DatabaseSync): GearClass {
 }
 
 // The rows for a visitor who may not see the account's gear: every name `mine` (this coffee's brews) doesn't use is blanked, so
-// nothing worked out from the rows can name it (#318).
+// nothing worked out from the rows can name it (#318). A grind setting goes with its grinder: "1.4.3" or "8.0" alone can give it away.
 export function onlyGearOf(mine: BrewRow[], rows: BrewRow[]): BrewRow[] {
   const known = (['grinder', 'dripper', 'filter'] as const).map((k) => [k, new Set(mine.map((r) => r[k]))] as const);
+  const own = new Set(mine), grinders = known[0][1];
   return rows.map((r) => {
-    const blank = known.filter(([k, names]) => r[k] !== null && !names.has(r[k])).map(([k]) => [k, null]);
+    const blank: [string, null][] = known.filter(([k, names]) => r[k] !== null && !names.has(r[k])).map(([k]) => [k, null]);
+    if (r.grind !== null && !own.has(r) && !(r.grinder && grinders.has(r.grinder))) blank.push(['grind', null], ['grindNum', null]);
     return blank.length ? { ...r, ...Object.fromEntries(blank), gearHidden: true as const } : r;
   });
 }

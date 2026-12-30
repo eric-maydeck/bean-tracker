@@ -7,6 +7,7 @@
   import { page } from '$app/state';
   import { originWithFlag } from '#lib/countryFlags.ts';
   import { formatDate } from '#lib/formatDate.ts';
+  import { formatGrams } from '#lib/grams.ts';
   import type { BrewRow } from '#lib/server/brewNow/load.ts';
   import type { Setting } from '#lib/server/brewNow/suggest.ts';
   import { brewNowParams } from './brewNowUrl';
@@ -197,7 +198,7 @@
       <h2 class="hero-name">{c.coffeeName}</h2>
       <dl class="facts">
         {#if c.roastDate}<dt>Roasted</dt><dd>{formatDate(c.roastDate)}{c.restDays !== null ? ` (${c.restDays}d ago)` : ''}</dd>{/if}
-        {#if c.gramsLeft !== null}<dt>Left</dt><dd>{c.gramsLeft}g</dd>{/if}
+        {#if c.gramsLeft !== null}<dt>Left</dt><dd>{formatGrams(c.gramsLeft)}</dd>{/if}
         {#if c.processing}<dt>Process</dt><dd>{c.processing}</dd>{/if}
         {#if c.origin}<dt>Origin</dt><dd>{originWithFlag(c.origin)}</dd>{/if}
         {#if c.roastLevel}<dt>Roast</dt><dd>{c.roastLevel}</dd>{/if}
