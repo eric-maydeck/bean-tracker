@@ -1,14 +1,9 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { bestBrew, pickBest } from './bestBrew.ts';
-import { loadFacts, type BrewFact } from './insights/facts.ts';
+import type { BrewFact } from './insights/facts.ts';
 import { createDb } from './db';
 import { createCoffee } from './coffees';
 import { saveGrinderBurrs } from './burrs';
-
-vi.mock('./insights/facts.ts', async (real) => {
-  const m = await real<typeof import('./insights/facts.ts')>();
-  return { ...m, loadFacts: vi.fn(m.loadFacts) };
-});
 
 const b = (id: number, rating: number | null, localTime: string) => ({ id, rating, localTime }) as BrewFact;
 
@@ -35,8 +30,8 @@ describe('bestBrew burr sets (#189)', () => {
         .run(`2026-03-0${day}T08:00:01.000Z`, mill, 7 + day);
     return { db, id };
   };
-  const run = ({ db, id }: ReturnType<typeof load>) => {
-    const best = bestBrew(db, id, 'N', false, (d) => d, { notes: true, recipe: true })!;
+  const run = ({ db, id }: ReturnType<typeof load>, gearShown = true) => {
+    const best = bestBrew(db, id, 'N', false, (d) => d, { gear: gearShown, notes: true, recipe: true })!;
     const gear = best.tip.groups!.find((g) => g.title === 'Gear')?.rows ?? [];
     return { on: best.on, gear };
   };
@@ -52,11 +47,7 @@ describe('bestBrew burr sets (#189)', () => {
     expect(run(load(null, false))).toEqual({ on: null, gear: [] });
   });
 
-  // #318 (private gear) blanks `grinder` on the brew: its burrs must go with it.
-  it('a brew with its grinder blanked gives no Burrs row and no `on`', () => {
-    const t = load('g', true);
-    const f = loadFacts(t.db, false, t.id);
-    vi.mocked(loadFacts).mockReturnValueOnce({ ...f, brews: f.brews.map((x) => ({ ...x, grinder: null, grindOn: 'Mill, Beta', burrs: ['Beta'] })) });
-    expect(run(t)).toEqual({ on: null, gear: [] });
+  it('with gear hidden there is no `on` and no Gear group', () => {
+    expect(run(load('g', true), false)).toEqual({ on: null, gear: [] });
   });
 });
