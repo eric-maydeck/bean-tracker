@@ -13,6 +13,8 @@ import { rotateSessionToken } from '#lib/server/sessions.ts';
 import { bqUpload, getReviewFirst } from '#lib/server/bqUpload.ts';
 import { listImports, undoImport, UndoError } from '#lib/server/importBatches.ts';
 import { undoLines } from '#lib/importSummary.ts';
+import { dropKept, keptPath } from '#lib/server/keptExport.ts';
+import { exportSummary } from '#lib/server/bqExport.ts';
 import { accountDir, getDb, withAccount } from '#lib/server/db.ts';
 import { createLink } from '#lib/server/links.ts';
 import { disableTotp } from '#lib/server/mfa.ts';
@@ -40,12 +42,24 @@ function bqData(id: number) {
   }
 }
 
+// The Data card's BQ export row. Null: nothing kept. Else streamed (it unzips and compares the whole export), so the
+// page never waits for it; a failure resolves to null and the row says so.
+function bqSummary(id: number) {
+  if (!existsSync(keptPath(id))) return null;
+  const read = async () => withAccount(id, () => exportSummary(getDb(), id));
+  return read().catch((err) => {
+    console.error('admin: could not read the kept bq export of account', id, err);
+    return null;
+  });
+}
+
 export const load: PageServerLoad = ({ locals, params }) => {
   const { actor, target: t, mode } = viewTarget(locals, params.username);
   const db = getSharedDb();
   const bq = mode === 'view' || t.deletedAt ? { imports: [], reviewFirst: true } : bqData(t.id);
   return {
     mode, ...bq,
+    bqExport: mode === 'view' ? null : bqSummary(t.id),
     id: t.id, username: t.username, displayName: t.displayName, role: t.role,
     status: t.deletedAt ? ('deleted' as const) : t.status, eraseAt: t.deletedAt ? t.deletedAt + RESTORE_MS : null,
     helpActive: helpActive(t),
@@ -120,7 +134,8 @@ export const actions: Actions = {
     // ponytail: each commits on its own, so a later failure leaves the earlier ones applied; wrap them in one transaction if that ever bites.
     const undone = { beans: 0, brews: 0, coffees: 0, keptBags: 0, keptGear: 0, removedGear: 0 };
     let ran = 0;
-    const undoneSoFar = () => (ran ? { undone: undoLines(undone) } : {});
+    let stillKept = false;
+    const undoneSoFar = () => (ran ? { undone: [...undoLines(undone), ...(stillKept ? ["The copy kept for Export to BQ couldn't be removed and is still there."] : [])] } : {});
     for (const id of undos) {
       let r: typeof undone;
       try {
@@ -128,6 +143,13 @@ export const actions: Actions = {
       } catch (err) {
         if (err instanceof UndoError) return fail(400, { error: err.message, ...undoneSoFar() });
         throw err;
+      }
+      // The zip this import supplied, if any. The undo has committed, so a failure here is only reported.
+      try {
+        withAccount(target.id, () => dropKept(getDb(), target.id, id));
+      } catch (err) {
+        console.error('dropping the kept bq export failed', err);
+        stillKept = true;
       }
       forgetSize(target.id);
       logAudit(db, {
@@ -142,7 +164,7 @@ export const actions: Actions = {
       const review = importMode === 'own' ? undefined : importMode === 'review';
       const r = await withAccount(target.id, () => bqUpload(getDb(), upload, { actor: actor.username, review }));
       if (!r.ok) return fail(400, { error: ran ? `${r.error.replace(/\.$/, '')}. The undo was done; nothing else was saved.` : r.error, ...undoneSoFar() });
-      imported = { changes: r.changes, auto: r.auto };
+      imported = { changes: r.changes, auto: r.auto, kept: r.kept };
       logAudit(db, { actor, account: target, action: 'import', detail: { mode: r.auto ? 'automatic' : 'review' } });
     }
     if (role !== null && role !== target.role) {

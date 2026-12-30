@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
+import { renameSync } from 'node:fs';
 import { isActionFailure } from '@sveltejs/kit';
 import { getDb, getBrewingZone, setBrewingZone, getDateFormat, setDateFormat, getHouseholdSize, setHouseholdSize, getDefaultCaffeine, setDefaultCaffeine } from '#lib/server/db.ts';
 import { getSharedDb } from '#lib/server/sharedDb.ts';
@@ -7,10 +8,15 @@ import { setVisibility } from '#lib/server/visibility.ts';
 import { markStep, setupDone, startSetup } from '#lib/server/setup.ts';
 import { getReviewFirst, setReviewFirst } from '#lib/server/bqUpload.ts';
 import { bagZip } from '#lib/server/fixtures/beanconqueror/zipBags.ts';
-import { listImports } from '#lib/server/importBatches.ts';
+import { lastImport, listImports } from '#lib/server/importBatches.ts';
 import { actions, load } from './+page.server';
 
 vi.mock('#lib/server/brewNow/outcome.ts', () => ({ linkMarks: vi.fn(() => 0) }));
+
+vi.mock('node:fs', async (original) => {
+  const actual = await original<typeof import('node:fs')>();
+  return { ...actual, renameSync: vi.fn(actual.renameSync) };
+});
 
 const acct = createAccount(getSharedDb(), { username: 'wiz', role: 'user' });
 const ev = (form: Record<string, string | string[]> = {}, search = '') => {
@@ -239,6 +245,15 @@ describe('setup import: review or automatic', () => {
     const e = await redirected(actions.import(await importEvent(true)));
     expect(e).toMatchObject({ status: 303, location: '/users/wiz/account/bean-conqueror/review?from=setup' });
     expect(setupDone(getDb())).toEqual(['import']);
+  });
+
+  it('ticked, and the export could not be kept: still goes to review, which is told', async () => {
+    reset(); startSetup(getDb());
+    vi.mocked(renameSync).mockImplementationOnce(() => { throw new Error('disk full'); });
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {});
+    const e = await redirected(actions.import(await importEvent(true, 'unkept')));
+    expect(e).toMatchObject({ status: 303, location: '/users/wiz/account/bean-conqueror/review?from=setup' });
+    expect(lastImport(getDb())).toMatchObject({ keptFailed: true });
   });
 
   it('under "view as" the import records the admin, not the account', async () => {

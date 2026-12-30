@@ -26,6 +26,13 @@ export function importSummary(
   return { headline: changed ? null : 'Nothing changed.', lines, waiting };
 }
 
+// What happened to the zip an import read (server/keptExport.ts); nothing to say when it was kept.
+export type KeptOutcome = 'kept' | 'older' | 'failed';
+export const keptNote = (kept: KeptOutcome | undefined): string | null =>
+  kept === 'older' ? 'This export is older than the one kept for Export to BQ, so the newer one stays.'
+  : kept === 'failed' ? "Your brews are in, but this export couldn't be kept for Export to BQ. Import it again to use it there."
+  : null;
+
 // What an import added, in the labels above (rows it only updated are left out); empty when it added nothing.
 export const importAdded = ({ beans, brews, waters }: ImportChanges): string[] => importSummary({
   beans: { new: beans.new, updated: 0 }, brews: { new: brews.new, updated: 0 }, waters: { new: waters.new, updated: 0 },

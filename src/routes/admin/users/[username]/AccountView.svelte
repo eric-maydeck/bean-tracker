@@ -6,8 +6,9 @@
   import SettingRow from '#lib/components/SettingRow.svelte';
   import VisibilityControls, { VIS_SECTIONS } from '#lib/components/VisibilityControls.svelte';
   import { AUDIT_ACTION, auditDetailText } from '#lib/adminLabels.ts';
-  import { importAdded, importSummary } from '#lib/importSummary.ts';
-  import { formatInstant } from '#lib/localDate.ts';
+  import { importAdded, importSummary, keptNote } from '#lib/importSummary.ts';
+  import { formatDay, formatInstant } from '#lib/localDate.ts';
+  import { countText } from '#lib/bqExportRows.ts';
   import { showToast } from '#lib/toast.svelte.ts';
   import { copyText } from '#lib/copyLink.ts';
   import SaveBar from '../../SaveBar.svelte';
@@ -29,6 +30,7 @@
   const removes = (changes: Parameters<typeof importAdded>[0]) =>
     ([[changes.brews.new, 'brew'], [changes.beans.new, 'bean']] as const).map(([n, one]) => (n ? `${n} ${one}${n === 1 ? '' : 's'}, ` : '')).join('');
   const summary = $derived(form && 'changes' in form && form.changes ? importSummary(form.changes, 'auto' in form ? form.auto : null) : null);
+  const note = $derived(form && 'kept' in form ? keptNote(form.kept) : null);
   const undone = $derived(form && 'undone' in form ? (form.undone as string[]) : null);
 
   // Staged edits: nothing is written until "Save changes".
@@ -196,11 +198,27 @@
     </SettingCard>
   {/if}
 
+  <!-- The person's saved choices, as the Export to BQ page would download them; nothing is changed here. -->
+  {#snippet bqRow(help: string, ready: boolean)}
+    <SettingRow label="BQ export" {help}>
+      {#if ready}<a class="button button-secondary" href="/admin/users/{data.username}/bq-export" aria-label="Download BQ export" data-sveltekit-reload download>Download</a>
+      {:else}<button class="button button-secondary" type="button" aria-label="Download BQ export" disabled>Download</button>{/if}
+    </SettingRow>
+  {/snippet}
   {#if !view}
     <SettingCard title="Data" id="data">
       <SettingRow label="Download" help="A zip with the database and images. Sign-in details are not included.">
         <a class="button button-secondary" href="/admin/users/{data.username}/export" data-sveltekit-reload download>Download</a>
       </SettingRow>
+      {#if data.bqExport}
+        {#await data.bqExport}
+          {@render bqRow('Reading the kept BQ export…', false)}
+        {:then s}
+          {@render bqRow(s ? `From the export made on ${formatDay(s.exportedAt.slice(0, 10), page.data.dateFormat)}: ${countText(s)}` : "The kept BQ export couldn't be read. The next import replaces it.", !!s && s.changes + s.newBeans > 0)}
+        {/await}
+      {:else}
+        {@render bqRow('No BQ export yet. It appears after the next import.', false)}
+      {/if}
       {#if undone}
         <div class="body">
           <div class="bq-result" role="status"><ul>{#each undone as line (line)}<li>{line}</li>{/each}</ul></div>
@@ -224,6 +242,7 @@
             <div class="bq-result" role="status">
               {#if summary.headline}<p>{summary.headline}</p>{/if}
               {#if summary.lines.length || summary.waiting}<ul>{#each summary.lines as line (line)}<li>{line}</li>{/each}{#if summary.waiting}<li>{summary.waiting}</li>{/if}</ul>{/if}
+              {#if note}<p>{note}</p>{/if}
             </div>
           {/if}
           <p class="text-muted">In Bean Conqueror: Settings → Export, then pick Beanconqueror.zip here. The size limit applies.</p>

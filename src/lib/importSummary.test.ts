@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { importSummary, undoLines } from './importSummary';
+import { importSummary, keptNote, undoLines } from './importSummary';
 import type { ImportChanges } from './server/beanconqueror';
 
 const zero: ImportChanges = {
@@ -65,4 +65,11 @@ describe('auto lines', () => {
   it('without it the output is unchanged', () => {
     expect(importSummary(c, null)).toEqual(importSummary(c));
   });
+});
+
+it('says why an export was not kept', () => {
+  expect(keptNote('kept')).toBeNull();
+  expect(keptNote(undefined)).toBeNull();
+  expect(keptNote('older')).toContain('older than the one kept');
+  expect(keptNote('failed')).toContain("couldn't be kept");
 });

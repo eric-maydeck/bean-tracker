@@ -31,6 +31,7 @@ describe('createDb', () => {
       'beanconqueror_methods',
       'beanconqueror_waters',
       'bq_batches',
+      'bq_export_choices',
       'brew_now_marks',
       'brew_pour_readings',
       'brew_recipe_matches',

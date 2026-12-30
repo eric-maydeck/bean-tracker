@@ -136,6 +136,46 @@ const stubImport = (page: Page) => page.route('**/account/bean-conqueror?/import
   }, auto: { batchId: 7, created: 284, waiting: 3 } })
 } }));
 
+// Export to BQ (#160): the seed account keeps no export, so the page's data is swapped on the way in (client navigation
+// from the Bean Conqueror page). Layout states never write.
+const BQ_ROWS = (id: number, rows: [string, string, string | null, string, boolean?, boolean?][]) =>
+  rows.map(([field, label, from, to, ticked = true, format = false]) => ({ key: `${id}:${field}`, label, from, to, sig: `${field}-1`, ticked, format }));
+const bqView = (stale = false) => ({
+  exportedAt: '2026-12-28T09:14:00', stale,
+  coffees: [
+    { id: 1, slug: 'a', name: 'Halo Beriti', roaster: 'Roaster D', parts: 1, rows: BQ_ROWS(1, [
+      ['coffee_name', 'Name', 'Halo Beritti', 'Halo Beriti'], ['farm', 'Farm', null, 'Halo Beriti'], ['cost', 'Cost', '19', '38', false],
+      ['product_url', 'Product link', null, 'https://roaster-d.example.com/collections/single-origins/products/halo-beriti-washed-ethiopia']]) },
+    { id: 2, slug: 'b', name: 'Burundi Kayanza Frozen Portions From The Long Washing Station Name', roaster: 'The Extraordinarily Long-Named Specialty Roasting Collective', parts: 3, rows: BQ_ROWS(2, [
+      ['roast_level', 'Roast level', '2', 'Medium-Light']]) },
+    { id: 3, slug: 'c', name: 'Kenya Gatomboya', roaster: 'Sey', parts: 1, rows: BQ_ROWS(3, [
+      ['status', 'Archived', 'No', 'Yes'], ['decaf', 'Decaf', 'Yes', 'No', false], ['origin', 'Country', '🇰🇪 Kenya', 'Kenya', false, true]]) }
+  ],
+  newBeans: [
+    { id: 4, slug: 'd', name: 'Kenya Gachatha', roaster: 'Roaster A', key: '4:new', sig: 'new', ticked: true, looksLike: null },
+    { id: 5, slug: 'e', name: 'Rwanda Gitega Natural Anaerobic', roaster: 'Flower Child', key: '5:new', sig: 'new-like', ticked: false, looksLike: 'Rwanda Gitega Natural Anaerobic' },
+    { id: 6, slug: 'f', name: 'Colombia El Paraíso', roaster: 'Heart', key: '6:new', sig: 'new', ticked: true, looksLike: null }
+  ],
+  notes: ["Ethiopia Bensa (Sey) is not exported: its linked bean isn't in the kept BQ export."]
+});
+async function openBqExport(page: Page, view: () => unknown) {
+  await page.route('**/bean-conqueror/export/__data.json*', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    body.nodes.at(-1).data = JSON.parse(stringify({ view: view() }));
+    await route.fulfill({ response, json: body });
+  });
+  await waitReady(page);
+  await page.getByRole('link', { name: 'Export to BQ' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Export to BQ' })).toBeVisible();
+}
+async function checkBothThemes(page: Page) {
+  for (const theme of ['dark', 'light']) {
+    await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
+    await checkLayout(page);
+  }
+}
+
 const GRAMS = { big: '2kg (2kg left)', under: '999g (999g left)', part: '1.5kg (1.1kg left)' };
 type GramsKey = keyof typeof GRAMS;
 const GRAMS_KEYS = Object.keys(GRAMS) as GramsKey[];
@@ -4317,6 +4357,166 @@ export const STATES: State[] = [
       release();
       await (await late).finished();
       await expect(dlg.getByLabel('Coffee', { exact: true })).toHaveValue(/Rwanda Gitega/);
+    }
+  },
+  {
+    // Export to BQ: both lists, a split bag, a look-alike, the not-exported note; restore steps after Download.
+    name: 'bq-export', viewports: 'two',
+    path: () => u('/account/bean-conqueror'),
+    act: async (page) => {
+      await openBqExport(page, () => bqView());
+      await expect(page.getByRole('heading', { level: 2, name: 'Changes to beans (3)' })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 2, name: 'Not in BQ yet (3)' })).toBeVisible();
+      await expect(page.locator('.built')).toContainText('Restoring replaces everything in BQ');
+      await expect(page.locator('.built')).not.toContainText('over a day old');
+      await expect(page.getByRole('link', { name: 'Import a newer export' })).toHaveClass(/button-secondary/);
+      await expect(page.locator('.coffee').nth(1)).toContainText('Split into 3');
+      const button = page.getByRole('button', { name: 'Download: 5 changes, 2 new beans' });
+      await expect(button).toBeInViewport();
+      if (isPhone(page)) {
+        for (const link of await page.locator('.line a').all()) expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(43.99);
+      }
+      // One column: every change of a coffee starts at the same left edge, each below the last.
+      const at = await page.locator('.coffee').first().locator('.change').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => [r.left, r.top]));
+      expect(new Set(at.map(([left]) => left)).size).toBe(1);
+      expect(at.every(([, top], i) => !i || top > at[i - 1][1])).toBe(true);
+      await checkBothThemes(page);
+      // Formatting-only changes: named, unticked, and ticked or unticked together.
+      await expect(page.locator('.format')).toContainText('1 change is formatting only.');
+      await page.getByRole('button', { name: 'Select these', exact: true }).click();
+      await expect(page.getByRole('checkbox', { name: /^Country/ })).toBeChecked();
+      await expect(page.getByRole('button', { name: 'Download: 6 changes, 2 new beans' })).toBeVisible();
+      // A coffee opens in its own tab, so the ticks and the place in the list stay.
+      const [tab] = await Promise.all([page.waitForEvent('popup'), page.getByRole('link', { name: 'Sey · Kenya Gatomboya' }).click()]);
+      await tab.close();
+      // A click anywhere in a coffee's row, blank space too, highlights that row and only that one.
+      await expect(page.locator('.here')).toContainText('Kenya Gatomboya');
+      await checkBothThemes(page);
+      const first = page.locator('.coffee').first();
+      const box = (await first.boundingBox())!;
+      await first.click({ position: { x: box.width - 6, y: 6 } });
+      await expect(page.locator('.here')).toHaveCount(1);
+      await expect(first).toHaveClass(/here/);
+      await expect(page.getByRole('checkbox', { name: /^Country/ })).toBeChecked();
+      await page.getByRole('button', { name: 'Deselect these' }).click();
+      await expect(button).toBeVisible();
+      let picks: { key: string; ticked: boolean }[] = [];
+      await page.route('**/export?/saveChoices', (route) => {
+        const sent = route.request().postData()!;
+        picks = JSON.parse(sent.slice(sent.indexOf('['), sent.lastIndexOf(']') + 1));
+        return route.fulfill({ json: { type: 'success', status: 200, data: stringify({ changes: 6, newBeans: 2, list: 'abc' }) } });
+      });
+      await page.route('**/export/download*', (route) => route.fulfill({ body: 'zip', headers: { 'Content-Type': 'application/zip', 'Content-Disposition': 'attachment; filename="Beanconqueror.zip"' } }));
+      await page.getByRole('checkbox', { name: /^Cost/ }).check();
+      const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /^Download: 6 changes/ }).click()]);
+      expect(download.url()).toContain('/export/download?list=abc');
+      expect(picks).toHaveLength(11);
+      await expect(page.getByText('Make a fresh export in BQ')).toBeInViewport();
+      await expect(page).toHaveURL(/\/bean-conqueror\/export$/);
+      await checkBothThemes(page);
+    }
+  },
+  {
+    // `q` is in the URL and never clears a tick; Deselect all acts on what the search shows.
+    name: 'bq-export-search', viewports: 'two',
+    path: () => u('/account/bean-conqueror'),
+    act: async (page) => {
+      await openBqExport(page, () => bqView());
+      const search = page.getByRole('searchbox', { name: 'Search coffees' });
+      await search.fill('gitega');
+      await expect(page).toHaveURL(/[?&]q=gitega$/);
+      await expect(page.locator('.coffee:visible')).toHaveCount(0);
+      await expect(page.getByRole('heading', { level: 2, name: 'Not in BQ yet (1)' })).toBeVisible();
+      await page.getByRole('button', { name: 'Select all', exact: true }).click();
+      await expect(page.getByRole('button', { name: 'Download: 5 changes, 3 new beans' })).toBeVisible();
+      await checkBothThemes(page);
+      await expect(page.locator('.format')).toHaveCount(0); // its buttons act on what the search shows
+      await search.fill('sey');
+      await expect(page.locator('.format')).toBeVisible();
+      await page.getByRole('button', { name: 'Deselect all' }).click();
+      await expect(page.getByRole('button', { name: 'Download: 4 changes, 3 new beans' })).toBeVisible();
+      await search.fill('nothing like this');
+      await expect(page.getByText('No coffees match your search.')).toBeVisible();
+      await checkLayout(page);
+      await search.fill('');
+      await expect(page).toHaveURL(/\/export$/);
+      await expect(page.getByRole('button', { name: 'Download: 4 changes, 3 new beans' })).toBeVisible();
+      await page.getByRole('button', { name: 'Deselect all' }).click();
+      await expect(page.getByRole('button', { name: 'Download: 0 changes, 0 new beans' })).toBeDisabled();
+      // Leaving and coming Back keeps the ticks.
+      await page.getByRole('link', { name: 'Import a newer export' }).click();
+      await expect(page.getByRole('heading', { level: 1, name: 'Bean Conqueror' })).toBeVisible();
+      await page.goBack();
+      await expect(page.getByRole('button', { name: 'Download: 0 changes, 0 new beans' })).toBeDisabled();
+    }
+  },
+  {
+    // An export over a day old; a refused save reloads the list, keeps the ticks whose values are the same and says why.
+    name: 'bq-export-stale', viewports: 'two',
+    path: () => u('/account/bean-conqueror'),
+    act: async (page) => {
+      let moved = false;
+      await openBqExport(page, () => {
+        const view = bqView(true);
+        if (moved) Object.assign(view.coffees[0].rows[0], { sig: 'coffee_name-2', to: 'Halo Beriti Lot 2' });
+        return view;
+      });
+      await expect(page.locator('.built')).toContainText('This export is over a day old. Import a newer one first.');
+      await expect(page.getByRole('link', { name: 'Import a newer export' })).not.toHaveClass(/button-secondary/);
+      const name = page.getByRole('checkbox', { name: /^Name/ });
+      const farm = page.getByRole('checkbox', { name: /^Farm/ });
+      await name.uncheck();
+      await farm.uncheck();
+      await page.route('**/export?/saveChoices', (route) => {
+        moved = true;
+        return route.fulfill({ json: { type: 'failure', status: 400, data: stringify({ error: 'Your coffees or your BQ data changed since this list loaded. Check it again, then download.' }) } });
+      });
+      await page.getByRole('button', { name: /^Download/ }).click();
+      await expect(page.getByRole('alert')).toContainText('changed since this list loaded');
+      await expect(name).toBeChecked();
+      await expect(farm).not.toBeChecked();
+      await checkBothThemes(page);
+      await farm.check();
+      await expect(page.getByRole('alert')).toHaveCount(0);
+    }
+  },
+  {
+    name: 'bq-export-empty',
+    path: () => u('/account/bean-conqueror/export'),
+    act: async (page) => {
+      await expect(page.getByText('Import your BQ data first. The site needs your latest export to build this one.')).toBeVisible();
+      await expect(page.getByRole('link', { name: 'Import your BQ data' })).toHaveAttribute('href', u('/account/bean-conqueror#brew-data'));
+      await checkBothThemes(page);
+    }
+  },
+  {
+    name: 'bq-export-none', viewports: 'two',
+    path: () => u('/account/bean-conqueror'),
+    act: async (page) => {
+      await openBqExport(page, () => ({ ...bqView(), coffees: [], newBeans: [], notes: [] }));
+      await expect(page.getByText('BQ already matches the site. There is nothing to export.')).toBeVisible();
+      await expect(page.getByRole('button', { name: /^Download/ })).toHaveCount(0);
+      await checkBothThemes(page);
+    }
+  },
+  {
+    // An export older than the kept one still imports; the result says so and links to Export to BQ.
+    name: 'bq-import-older-export', viewports: 'two',
+    path: () => u('/account/bean-conqueror'),
+    act: async (page) => {
+      await page.route('**/account/bean-conqueror?/importBeanConqueror', (route) => route.fulfill({ json: {
+        type: 'success', status: 200,
+        data: stringify({ success: true, changes: {
+          beans: { new: 0, updated: 2 }, brews: { new: 5, updated: 0 }, waters: { new: 0, updated: 0 },
+          autoLinked: 0, untracked: { total: 0, added: 0 }
+        }, auto: null, kept: 'older' })
+      } }));
+      await page.locator('input[name="file"]').setInputFiles('tests/ui/fixtures/bq-tiny.zip');
+      await page.getByRole('button', { name: 'Import', exact: true }).click();
+      const res = page.locator('.bq-result');
+      await expect(res).toContainText('This export is older than the one kept for Export to BQ, so the newer one stays.');
+      await expect(res.getByRole('link', { name: 'Export to BQ' })).toHaveAttribute('href', u('/account/bean-conqueror/export'));
+      await checkBothThemes(page);
     }
   },
   {

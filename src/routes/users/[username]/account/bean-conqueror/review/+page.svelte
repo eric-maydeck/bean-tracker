@@ -10,7 +10,7 @@
   import Stamp from '#lib/components/Stamp.svelte';
   import { classifyBags } from '#lib/bagMatch.ts';
   import { commitChanges } from '#lib/coffeeToast.ts';
-  import { importSummary } from '#lib/importSummary.ts';
+  import { importSummary, keptNote } from '#lib/importSummary.ts';
   import { postAction } from '#lib/postAction.ts';
   import {
     conflicts, createdText, initialChoices, keepChoices, matchesSearch, missingRoaster, reconcile, roasterChoice, selectAll,
@@ -161,7 +161,7 @@
 
 {#if data.lastImport && summary}
   <p class="text-muted">
-    Last import, <Stamp iso={new Date(data.lastImport.at).toISOString()} minute />: {[summary.headline, ...summary.lines].filter(Boolean).join(' · ')}
+    Last import, <Stamp iso={new Date(data.lastImport.at).toISOString()} minute />: {[summary.headline, ...summary.lines, keptNote(data.lastImport.olderExport ? 'older' : data.lastImport.keptFailed ? 'failed' : undefined)].filter(Boolean).join(' · ')}{#if !data.next && !data.lastImport.keptFailed} · <a href="{home}/account/bean-conqueror/export">Export to BQ</a>{/if}
   </p>
 {/if}
 {#if data.lastBatch}<LastBatch batch={data.lastBatch} />{/if}

@@ -35,7 +35,7 @@ A new account gets a six-step setup: **Sign in** (link Discord or set a password
 
 - **Public page:** switch on to let visitors open the sections you switch on below it (Coffees and backlog, Stats, Recaps, Recipes, Water, Gear, Pick for me). Off hides all of them. Signed in as you, you always see everything, and account settings are always private. Coffee names from hidden sections still show elsewhere, without links. With Gear off, the coffee pages, [Brew now](how-brew-now.md) and Pick for me don't show your gear or grind settings either. Stats, Recipes and Recaps still name gear while they are on.
 - **Hide cost data:** hides prices from everyone viewing, you included. Switch it on first, then pick which of the two switches under it you want:
-  - **Hide costs in backlog and subscriptions:** the cost per gram on the coffee list, the cost on a coffee page, Pick for me, and subscription prices.
+  - **Hide costs in backlog and subscriptions:** the cost per gram on the coffee list, the cost on a coffee page, Pick for me, subscription prices, and prices on Export to BQ.
   - **Hide costs in stats:** the stats tiles, the Spend tab, leaderboards and records by cost, insights, Recaps and gear cost.
 
   The edit forms still let you enter prices, so your data stays complete.
@@ -79,7 +79,14 @@ A checklist under the field lists the rules and ticks them off as you type; "Har
 
 [Your data](/account/data) is the last tile on the Account overview and the last entry in the Account menu. It lets you take a copy of everything or delete your account. Once an account is deleted, its pages show "This account isn't available".
 
-- **Download my data:** a zip with your data and images. It has no passwords or other sign-in details.
+- **Download my data:** a zip with your data and images. It has no passwords or other sign-in details. Inside:
+  - `Beanconqueror.zip`: your latest BQ export, there once one has been kept at an import.
+  - `README.txt`: what each file is.
+  - `account.db`: your database (SQLite).
+  - `brews.csv`: one row per brew, for any spreadsheet.
+  - `coffees.csv`: one row per coffee, for any spreadsheet.
+  - `data.json`: your coffees, brews, beans, recipes, gear, water and subscriptions as JSON.
+  - `images/`: your pictures.
 - **Delete my account:** enter your password (Discord-only accounts need a recent sign-in), then pick **Delete** or **Delete now**. Download first if you want a copy.
   - **Delete (restorable for 90 days on request):** your account is switched off and your username is held. If you ask, an admin can restore it within 90 days, with everything back, including two-factor sign-in. After 90 days it is erased.
   - **Delete now:** erases everything at once. This cannot be undone.

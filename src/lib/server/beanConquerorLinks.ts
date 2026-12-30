@@ -5,7 +5,7 @@
 // extensions (node scripts load db.ts).
 import type { DatabaseSync } from 'node:sqlite';
 import type { LinkableCoffee } from '../linkPicker';
-import { coffeeBeanUuid } from './bqBeanUuid.ts';
+import { coffeeBeanUuid, madeSince } from './bqBeanUuid.ts';
 import { applyCoffeeFix, type CoffeeFix } from './coffees.ts';
 
 // The old "tracked" test. Now it only drives the backfill, auto-link and suggestions.
@@ -26,16 +26,18 @@ export function backfillBeanConquerorLinks(db: DatabaseSync): void {
            WHERE b2.roaster = b.roaster AND b2.name = b.name AND b2.roast_date = b.roast_date) = 1`);
 }
 
-// Beans the patch created carry coffeeBeanUuid(coffee id): link a new one to
-// that coffee when the coffee has no bean yet. Runs before the match-by-key
-// auto-link, which then skips what's linked.
-export function linkDerivedBeans(db: DatabaseSync, newBeanIds: readonly string[]): number {
-  const ids = new Set(newBeanIds);
+// Beans the patch or Export to BQ created carry coffeeBeanUuid(coffee id): link a
+// new one to that coffee when the coffee has no bean yet and isn't newer than the
+// bean (see madeSince). Runs before the match-by-key auto-link, which then skips
+// what's linked.
+export function linkDerivedBeans(db: DatabaseSync, newBeans: readonly { id: string; bcUnix?: number | null }[]): number {
+  const made = new Map(newBeans.map((b) => [b.id, b.bcUnix]));
   const link = db.prepare(`UPDATE beanconqueror_beans SET coffee_id = ? WHERE id = ? AND coffee_id IS NULL`);
   let linked = 0;
-  for (const { id } of db.prepare(`SELECT c.id FROM coffees c WHERE NOT ${COFFEE_HAS_BEAN}`).all() as { id: number }[]) {
-    const uuid = coffeeBeanUuid(id);
-    if (ids.has(uuid)) linked += Number(link.run(id, uuid).changes);
+  const coffees = db.prepare(`SELECT c.id, c.created_at FROM coffees c WHERE NOT ${COFFEE_HAS_BEAN}`).all();
+  for (const { id, created_at } of coffees as { id: number; created_at: string }[]) {
+    const uuid = [coffeeBeanUuid(id), coffeeBeanUuid(id, created_at)].find((u) => madeSince(made.get(u), created_at));
+    if (uuid) linked += Number(link.run(id, uuid).changes);
   }
   return linked;
 }
