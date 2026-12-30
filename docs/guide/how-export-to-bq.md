@@ -42,7 +42,7 @@ Ticked to start with:
 
 Unticked to start with:
 
-- a change to the formatting only, such as "🇧🇷 Brazil" to "Brazil"
+- a change to the formatting only, such as "🇧🇷 Brazil" to "Brazil" (never a product link)
 - a weight or cost BQ already has
 - a coffee finished in BQ and still open here
 - decaf or blend set in BQ and not here

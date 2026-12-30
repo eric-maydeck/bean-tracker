@@ -63,10 +63,13 @@ function differs(c: Column, site: unknown, bean: Rec): boolean {
   return !(c.field === 'blend' && site === 'SINGLE_ORIGIN' && plain('str', bq) === null);
 }
 
-// Letters and digits only, so case, spacing, punctuation, emoji and an elevation's unit don't count.
+// What a value says, without how it is written: case, spacing, punctuation, emoji, thousands commas and an elevation's
+// unit don't count. Two numbers stay apart ("1.5" and "15", "74, 110" and "74110"), and + # % mean something.
 function bare(c: Column, v: unknown): string {
-  const s = String(v ?? '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}\p{M}]|\p{Variation_Selector}/gu, '');
-  return c.field === 'elevation' ? s.replace(/(?<=\d)(masl|m|meters|metres)(?=\d|$)/g, '') : s;
+  let s = String(v ?? '').normalize('NFKC').toLowerCase().replace(/(?<=\d),(?=\d{3}(?!\d))/g, '');
+  if (c.field === 'elevation') s = s.replace(/(?<=\d)\s*(masl|m|meters|metres)(?![a-z])/g, '');
+  return s.replace(/(?<=\d)[^\p{L}\p{N}\p{M}+#%]+(?=\d)/gu, (gap) => (gap === '.' ? '.' : '-'))
+    .replace(/(?!(?<=\d)[.-](?=\d))[^\p{L}\p{N}\p{M}+#%]|\p{Variation_Selector}/gu, '');
 }
 // A link is never only formatting: its punctuation is part of the address.
 const formatOnly = (c: Column, site: unknown, beans: Rec[]): boolean =>

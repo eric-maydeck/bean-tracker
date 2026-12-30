@@ -4421,7 +4421,9 @@ export const STATES: State[] = [
       await page.getByRole('button', { name: 'Select all', exact: true }).click();
       await expect(page.getByRole('button', { name: 'Download: 5 changes, 3 new beans' })).toBeVisible();
       await checkBothThemes(page);
+      await expect(page.locator('.format')).toHaveCount(0); // its buttons act on what the search shows
       await search.fill('sey');
+      await expect(page.locator('.format')).toBeVisible();
       await page.getByRole('button', { name: 'Deselect all' }).click();
       await expect(page.getByRole('button', { name: 'Download: 4 changes, 3 new beans' })).toBeVisible();
       await search.fill('nothing like this');

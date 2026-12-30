@@ -28,7 +28,7 @@
   // Every row, searched away or not: the server refuses a partial list.
   const picks = $derived(rows.map((r) => ({ key: r.key, sig: r.sig, ticked: isOn(r) })));
   const chosen = $derived(counts(picks));
-  // Following a coffee's link and coming back keeps the ticks.
+  // Leaving and coming Back keeps the ticks.
   snapshot({ capture: () => $state.snapshot(ticks), restore: (v) => (ticks = v) });
 
   let q = $state(parseBqExport(page.url.searchParams).q);
@@ -95,10 +95,10 @@
       <HeadingAnchor id="changes">Changes to beans ({coffees.size})</HeadingAnchor>
       {#if formatRows.length}
         <div class="notice format">
-          <p><strong>{formatRows.length === 1 ? '1 change is' : `${formatRows.length} changes are`} formatting only.</strong> Same value, written differently, such as "{formatRows[0].from}" → "{formatRows[0].to}". Unticked to start with.</p>
+          <p id="format-note"><strong>{formatRows.length === 1 ? '1 change is' : `${formatRows.length} changes are`} formatting only.</strong> Same value, written differently, such as "{formatRows[0].from}" → "{formatRows[0].to}". Unticked to start with.</p>
           <div class="pair" data-button-row>
-            <button class="button button-secondary" type="button" onclick={() => formatRows.forEach((r) => set(r, true))}>Select these</button>
-            <button class="button button-secondary" type="button" onclick={() => formatRows.forEach((r) => set(r, false))}>Deselect these</button>
+            <button class="button button-secondary" type="button" aria-describedby="format-note" onclick={() => formatRows.forEach((r) => set(r, true))}>Select these</button>
+            <button class="button button-secondary" type="button" aria-describedby="format-note" onclick={() => formatRows.forEach((r) => set(r, false))}>Deselect these</button>
           </div>
         </div>
       {/if}
@@ -210,16 +210,16 @@
   .format { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-5); max-width: none; margin-bottom: var(--space-3); overflow-wrap: anywhere; }
   .format p { flex: 1 1 18rem; margin: 0; }
   .line a { display: inline-flex; align-items: center; }
-  .changes { list-style: none; margin: 0; padding: 0; }
+  .changes { list-style: none; margin-block: 0; padding: 0; }
   .what .badge { margin-left: var(--space-2); }
   /* The box lines up with the coffee's name; its tap area reaches into the card's padding. */
-  .changes { margin-left: calc(-1 * var(--space-3)); }
+  .changes, .new .tick { margin-left: calc(-1 * var(--space-3)); }
   .coffee .line { min-height: 2rem; }
   .change { display: inline-flex; max-width: 100%; margin: 0; cursor: pointer; font-weight: 400; }
   .tick { display: flex; flex: none; justify-content: center; align-items: center; width: 44px; height: 44px; margin: 0; cursor: pointer; }
   .tick input { width: 1.15rem; height: 1.15rem; margin: 0; flex: none; accent-color: var(--color-accent); }
   .what { display: grid; grid-template-columns: 9rem minmax(0, 1fr); align-items: baseline; gap: 0 var(--space-3); min-width: 0; align-self: center; padding: var(--space-1) 0; }
-  .new > li { display: flex; align-items: flex-start; gap: var(--space-2); contain-intrinsic-size: auto 4rem; }
+  .new > li { display: flex; align-items: flex-start; contain-intrinsic-size: auto 4rem; }
   .new > li[hidden] { display: none; }
   .bean { flex: 1; min-width: 0; }
   .line { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; column-gap: var(--space-3); min-height: 44px; }
