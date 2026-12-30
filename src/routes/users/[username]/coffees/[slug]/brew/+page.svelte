@@ -106,17 +106,6 @@
 <svelte:document onclick={(e) => { const t = e.target as Element; if (pop && !t.closest('.bn-trig, .bn-tip')) pop = null; if (menu && !t.closest('.pk2-menu-wrap')) menu = null; }} onkeydown={(e) => e.key === 'Escape' && ((pop = null), (menu = null), (confirmOpen = false))} />
 <svelte:head><title>Brew now - {c.coffeeName}</title></svelte:head>
 
-<!-- One grid row per brew: every cell is always there, so the columns line up; the gear and the note take their own lines. -->
-{#snippet brewLine(b: BrewRow)}
-  {@const gear = [[b.grinder, b.grind].filter(Boolean).join(' '), gearText(b)].filter(Boolean).join(' · ')}
-  <span class="date">{formatDate(b.localTime)}</span>
-  <span class="num">{b.tempC ? `${b.tempC}°C` : ''}</span>
-  <span class="rate">{b.rating ?? ''}</span>
-  <span>{b.recipeName ?? ''}{#if b.best}<span class="badge badge-fresh">Best</span>{/if}</span>
-  {#if gear}<span class="full">{gear}</span>{/if}
-  {#if b.notes}<span class="note full">{b.notes}</span>{/if}
-{/snippet}
-
 {#snippet evidenceList(list: BrewRow[])}
   <div class="ev-scroll">
     <ul class="ev" class:nogear={data.gearHidden}>
@@ -146,11 +135,22 @@
       <HeadingAnchor id="this-coffee">This coffee</HeadingAnchor>
       <div class="split" class:solo={data.gearHidden}>
         <GrindTrend brews={asc} grinder={data.gear.grinder} summary={data.thisCoffeeSummary} />
-        <ul class="brews mine">
-          {#each data.thisCoffee as b (b.id)}
-            <li id="brew-{b.id}" class:best={b.best}>{@render brewLine(b)}</li>
+        <table class="mine">
+          <thead><tr><th>Date</th><th>Temp</th><th>Rating</th><th>Recipe</th></tr></thead>
+          {#each data.thisCoffee as b (b.id)} <!-- one tbody per brew: its gear and note take their own lines under it -->
+            {@const gear = [[b.grinder, b.grind].filter(Boolean).join(' '), gearText(b)].filter(Boolean).join(' · ')}
+            <tbody id="brew-{b.id}" class:best={b.best}>
+              <tr>
+                <td class="date">{formatDate(b.localTime)}</td>
+                <td>{b.tempC ? `${b.tempC}°C` : '–'}</td>
+                <td class="rate">{b.rating ?? '–'}</td>
+                <td>{b.recipeName ?? '–'}{#if b.best}<span class="badge badge-fresh">Best</span>{/if}</td>
+              </tr>
+              {#if gear}<tr><td colspan="4">{gear}</td></tr>{/if}
+              {#if b.notes}<tr><td colspan="4" class="note">{b.notes}</td></tr>{/if}
+            </tbody>
           {/each}
-        </ul>
+        </table>
       </div>
     </section>
   {/if}
@@ -544,11 +544,16 @@
   .facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-1) var(--space-4); margin: 0; }
   .brews li { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); padding: var(--space-2) 0; border-top: 1px solid var(--color-border); font-size: 0.9rem; }
   .brews li:first-child { border-top: 0; }
-  .mine { display: grid; grid-template-columns: repeat(3, auto) minmax(0, 1fr); column-gap: var(--space-3); }
-  .mine li { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: baseline; }
-  .mine .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .mine { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+  .mine th, .mine td { padding: 0 var(--space-3) 0 0; text-align: left; vertical-align: baseline; }
+  .mine th { padding-bottom: var(--space-2); color: var(--color-text-muted); font-weight: 600; }
+  .mine :is(th, td):last-child { width: 100%; padding-right: 0; } /* the recipe takes the spare width, so the others stay close together */
+  .mine .date { white-space: nowrap; }
+  .mine tbody { border-top: 1px solid var(--color-border); }
+  .mine tbody tr:first-child td { padding-top: var(--space-2); }
+  .mine tbody tr:last-child td { padding-bottom: var(--space-2); }
+  .mine .best td { font-weight: 600; }
   .mine .badge { margin-left: var(--space-2); }
-  .mine .full { grid-column: 1 / -1; }
   .syn { margin: 0 0 var(--space-2); font-size: 0.9rem; }
   .ev-label { margin: 0; font-size: 0.85rem; font-weight: 600; }
   .ev-scroll { overflow-x: auto; }
