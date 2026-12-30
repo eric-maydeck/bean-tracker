@@ -552,6 +552,12 @@ describe('dial-in records under a brew filter keep each bag\'s true order', () =
 
 describe('grind extremes on burr sets (#189)', () => {
   const tiles = (bs: BrewFact[]) => recordsTab(bs, BAGS, CTX).sections.find((s) => s.key === 'extremes')!.tiles.filter((t) => t.key.startsWith('grind'));
+  it('a period holding only one of the two sets still names it', () => {
+    const t = tiles([
+      brew({ grinder: 'Mill', grindOn: 'Mill, Alpha', grind: '2.0', localDate: '2026-09-01' }),
+      brew({ grinder: 'Mill', grindOn: 'Mill, Beta', grind: '8.0', localDate: '2026-12-01' })]); // after CTX's period
+    expect(t.map((x) => [x.key, x.label])).toEqual([['grindFine:Mill, Alpha', 'Finest grind · Mill, Alpha'], ['grindCoarse:Mill, Alpha', 'Coarsest grind · Mill, Alpha']]);
+  });
   it('one pair per grinder and set, a grinder\'s sets together; two-set and grinderless brews in none', () => {
     const t = tiles([
       brew({ grinder: 'Mill', grindOn: 'Mill, Alpha', grind: '2.0' }), brew({ grinder: 'ZP6', grindOn: 'ZP6', grind: '5.5' }),

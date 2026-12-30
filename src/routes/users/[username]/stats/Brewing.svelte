@@ -130,7 +130,7 @@
             {#if k === 'drift'}
               <section class="chart-panel lab-chart" class:span={row.length === 1} data-section="brewing-drift">
                 <LabHead id="brewing-drift" title="Grind drift" level={3} {placeTip}
-                  help={["Mean change in grind setting vs each bag's first brew this period, on the grinder named below.", 'One row per brew number in the bag.', SAMPLE_HELP]} />
+                  help={["Mean change in grind setting vs each bag's first brew this period, on this grinder.", 'One row per brew number in the bag.', SAMPLE_HELP]} />
                 <div class="fit-body">
                   <DeltaBars colors="direction" ariaLabel="Grind drift by brew number"
                     rows={t.drift.map((d) => ({ label: d.label, value: d.value, text: signed(d.value), small: d.sample.small,

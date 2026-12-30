@@ -870,7 +870,7 @@ const variablesMyth: Generator = (c) => {
       ['ratio', (b) => b.ratio], ['dose', (b) => (b.dose && b.dose > 0 ? b.dose : null)], ['bloom', (b) => b.bloomSeconds], ['time', (b) => b.brewTimeSeconds]
     ];
     for (const [name, f] of VARS) add(name, rows.flatMap((r) => { const v = f(r); return v === null ? [] : [[v, r.dm]]; }));
-    for (const [grindOn, g] of groupBy(rows.filter((r) => grindValue(r.grind) !== null && grindOf(r) !== null), grindOf)) {
+    for (const [grindOn, g] of groupBy(rows.filter((r) => grindValue(r.grind) !== null), grindOf)) {
       const pos = (s: string) => grindValue(s)!;
       const settings = [...new Set(g.map((r) => r.grind!))].sort((a, b) => pos(a) - pos(b));
       add(`${grindOn} grind`, g.map((r) => [settings.indexOf(r.grind!), r.dm]));

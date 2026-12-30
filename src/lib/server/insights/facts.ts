@@ -419,12 +419,12 @@ export function tempC(t: number | null): number | null {
   return t > 100 ? null : t;
 }
 
-// Groups with at least one brew, most brews first; ties in filter, espresso, soup order.
 export const grindOf = (b: BrewFact): string | null => (b.grindOn === undefined ? b.grinder : b.grindOn);
 // The burrs to show beside the grinder, only where it has two or more sets.
 export const burrsOf = (b: BrewFact): string | null =>
   b.grinder === null || grindOf(b) === b.grinder ? null : b.burrs?.join(', ') || 'Stock burrs';
 
+// Groups with at least one brew, most brews first; ties in filter, espresso, soup order.
 export function groupsOf(brews: readonly Pick<BrewFact, 'group'>[]): BrewGroup[] {
   const n: Record<BrewGroup, number> = { filter: 0, espresso: 0, soup: 0 };
   for (const b of brews) n[b.group]++;

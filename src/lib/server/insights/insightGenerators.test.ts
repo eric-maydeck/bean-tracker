@@ -703,8 +703,11 @@ describe('brew variables myth', () => {
   it('null under 30 brews', () => expect(gen('variablesMyth', mk(7))).toBeNull());
   it('one grind line per burr set; two-set and grinderless brews make none (#189)', () => {
     const b = mk(10).map((x, i) => ({ ...x, grindOn: i % 8 < 4 ? 'ZP6, A' : 'ZP6, B' }));
-    const stray = seq(99, [8, 8, 8, 8], '2026-07-01', () => ({ grind: '1.5', grinder: 'ZP6', grindOn: null }));
-    const none = seq(98, [8, 8, 8, 8], '2026-07-01', () => ({ grind: '1.5' }));
+    // 40 of each, settings and ratings varying: enough to make a line of their own if let through.
+    const strays = (first: number, o: Partial<BrewFact>) => Array.from({ length: 10 }, (_, i) =>
+      seq(first + i, [7.9, 8.1, 8.12, 7.9], '2026-07-01', (j) => ({ grind: ['1.5', '1.5', '1.10', '1.10'][j], ...o }))).flat();
+    const stray = strays(500, { grinder: 'ZP6', grindOn: null });
+    const none = strays(600, {});
     const many = [...b, ...b.map((x) => ({ ...x, coffeeId: x.coffeeId! + 100 }))];
     expect(gen('variablesMyth', [...many, ...stray, ...none])!.series!.map((x) => x.label)).toEqual(['Ratio', 'dose', 'ZP6, A grind', 'ZP6, B grind']);
   });

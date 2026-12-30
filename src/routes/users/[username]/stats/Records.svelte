@@ -95,6 +95,8 @@
     return { destroy: () => { ro.disconnect(); hide(); for (const [e, f] of on) el.removeEventListener(e, f); } };
   }
 
+  // A grind tile naming a burr set, not only its grinder.
+  const namesSet = (key: string) => /^grind(Fine|Coarse):/.test(key) && !page.data.brewOptions.grinders.some((g: { name: string }) => key.endsWith(`:${g.name}`));
   let sections = $derived(sectionList(t));
   const emptyLine = useEmptyLine();
 </script>
@@ -132,7 +134,7 @@
   {@const why = inputs(r, r.fmt, r.key)}
   <!-- Lines come in groups (holder + its sub; inputs + date; All-time + Was), tight inside, a little
        apart between. -->
-  <div class="hl-card" id={anchor(r.key)} {style}>
+  <div class="hl-card" id={anchor(r.key)} data-burrs={namesSet(r.key) || undefined} {style}>
     <span class="hl-value">{#if r.fmt === 'money' || r.fmt === 'ppg'}<Usd n={r.value} tipSuffix={r.fmt === 'ppg' ? '/g' : ''} />{:else}<CoffeeName text={v} />{/if}{#if unit}<small>{`${unitGap(unit)}${unit}`}</small>{/if}</span>
     <div class="grp">
       <span class="hl-holder" use:full>{@render link(r.holder)}</span>
@@ -269,6 +271,23 @@
     :global(.record-grid .hl-caption .stat-label) {
       min-height: 4lh;
     }
+  }
+  /* A long grinder and burr set keeps to one line (the caption's tip has it whole), as on Sweet spots' Grind card. */
+  :global(.record-grid [data-burrs] .hl-caption) {
+    align-self: stretch;
+    min-width: 0;
+  }
+  :global(.record-grid [data-burrs] .hl-caption .stat-label) {
+    min-width: 0;
+  }
+  :global(.record-grid [data-burrs] .cap-item) {
+    vertical-align: top;
+  }
+  :global(.record-grid [data-burrs] .cap-part) {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   /* The badge sits at the foot, just above the caption, on every card. */
   /* Flex: the badge's tip button is its own row (checkLayout rule 5), apart from "+N tied". */

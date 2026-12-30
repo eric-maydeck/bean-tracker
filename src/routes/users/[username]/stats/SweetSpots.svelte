@@ -96,7 +96,7 @@
 
   let sized = $derived(sizedGrid(t.cards, () => false));
   // The Grind card names a burr set, not only its grinder: its caption is a line longer.
-  let split = $derived(!!page.data.grindOn && !lab.grinders.some((g) => g.name === page.data.grindOn));
+  let split = $derived(t.cards.some((c) => c.key === 'grind') && !!page.data.grindOn && !lab.grinders.some((g) => g.name === page.data.grindOn));
   // A card split by brew group shows the page's Brew group (group=); one with no rated brews there has no spot.
   const spotOf = (c: SweetSpotsTab['cards'][number]) => (c.groups ? c.groups.find((g) => g.group === page.data.group)?.spot ?? null : c.spot);
 
@@ -389,10 +389,10 @@
   /* A long grinder and burr set keeps to one line (the caption's tip has it whole), so the card holds its height. The
      span, not the item: the item's separator dot hangs outside it. A clipped block moves an inline-block's baseline, hence
      the top alignment. */
-  .spot-card :global(.cap-item) {
+  .split .spot-card :global(.cap-item) {
     vertical-align: top;
   }
-  .spot-card :global(.cap-part) {
+  .split .spot-card :global(.cap-part) {
     display: block;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -405,10 +405,16 @@
   }
   /* A burr set's name is a line of its own between Grind and the group: every card holds it, so plots stay level. */
   .split .spot-card {
-    height: calc(var(--h) + 1.4rem);
+    height: calc(var(--h) + 1.5rem);
   }
   .split .spot-card :global(.hl-caption .stat-label) {
     min-height: 3lh;
+    min-width: 0;
+  }
+  /* The caption takes the card's width, not its longest name's: without it nothing is cut. */
+  .split .spot-card :global(.hl-caption) {
+    align-self: stretch;
+    min-width: 0;
   }
   .hl-top {
     align-self: stretch;

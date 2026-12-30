@@ -1719,6 +1719,42 @@ test('burr sets: a Kind change for a set in use asks first', { tag: '@gear' }, a
 });
 
 // Layout with saved sets: here, not in layout.spec.ts, because it needs rows in the DB that other states must not see.
+test('burr sets: stats grind figures name the set', { tag: '@stats' }, async ({ page }) => {
+  const on = `ZP6 Special, ${LONG_SET}`;
+  try {
+    addSet(LONG_SET, {}, 'ZP6 Special');
+    addSet(MP, { burrSize: 64 }, 'ZP6 Special');
+    addDefault(LONG_SET);
+    addDefault(MP, new Date(Date.now() - 22 * 86_400_000).toISOString().slice(0, 10)); // the seeded brews of the last three weeks
+    const shot = async (name: string, el: Locator) => {
+      if (process.env.UI_SHOTS !== 'all') return;
+      await el.screenshot({ path: `.ui-test/screenshots/burr-stats-${name}-${page.viewportSize()!.width}.png` });
+    };
+    for (const { viewport } of VIEWPORTS.filter((v) => TWO_VIEWPORTS.includes(v.name))) {
+      await page.setViewportSize(viewport);
+      await gotoReady(page, u('/stats?tab=brewing&range=all&grinder=zp6-special'));
+      const grind = page.locator('.lab-chart', { has: page.locator('.chart-note', { hasText: on }) });
+      await expect(grind).toHaveCount(2); // Grind and Grind drift
+      await checkLayout(page);
+      await shot('grind', grind.first());
+      await shot('drift', grind.last());
+      await gotoReady(page, u('/stats?tab=sweetspots&range=all&grinder=zp6-special'));
+      const card = page.locator('#spot-grind');
+      await expect(card.locator('.hl-caption')).toContainText(on);
+      await expect(card.locator('[data-plot] .bar').first()).toBeAttached();
+      await checkLayout(page);
+      await shot('spot', page.locator('.spot-grid'));
+      await gotoReady(page, u('/stats?tab=records&range=all'));
+      for (const [end, set] of [['Fine', LONG_SET], ['Coarse', LONG_SET], ['Fine', MP], ['Coarse', MP]]) {
+        const tile = page.locator('.hl-card', { has: page.locator('.hl-caption', { hasText: `${end === 'Fine' ? 'Finest' : 'Coarsest'} grind` }) }).filter({ hasText: `ZP6 Special, ${set}` });
+        await expect(tile).toHaveCount(1);
+      }
+      await checkLayout(page);
+      await shot('records', page.locator('.hl-card', { hasText: on }).first().locator('..'));
+    }
+  } finally { burrClean(); }
+});
+
 test('burr sets: cards and a full grinder form hold their layout', { tag: '@gear' }, async ({ page }) => {
   try {
     burrDb((db) => db.exec(`INSERT INTO beanconqueror_method_tools (uuid, method_id, name) VALUES ('tool-burr-test', 'm1', '${SSP}')`));
