@@ -1765,6 +1765,69 @@ test('burr sets: stats grind figures name the set', { tag: '@stats' }, async ({ 
   } finally { burrClean(); }
 });
 
+// El Dorado (8 brews, all ZP6) split across two sets, plus a twin bag that beats it on both: every label the tiles and tip can show.
+test('burr sets: the coffee page names the set', { tag: '@coffees' }, async ({ page }) => {
+  const SLUG = '2026-the-picky-chemist-el-dorado-double-ferment-gesha', TWIN = 'burr-twin';
+  const MID = 'Example Cast Steel 64 SSP';
+  const long = `ZP6 Special, ${LONG_SET}`, mid = `ZP6 Special, ${MID}`;
+  const mine = `bean_id IN (SELECT b.id FROM beanconqueror_beans b JOIN coffees c ON c.id = b.coffee_id WHERE c.slug = '${SLUG}')`;
+  // The third latest brew day: MID from then (3 brews, best 8), LONG_SET before it (5 brews, best 9).
+  const from = (read(`SELECT substr(bc_created_at, 1, 10) AS d FROM beanconqueror_brews WHERE ${mine} ORDER BY bc_created_at DESC LIMIT 1 OFFSET 2`)() as { d: string }).d;
+  try {
+    addSet(LONG_SET, {}, 'ZP6 Special');
+    addSet(MID, {}, 'ZP6 Special');
+    addDefault(LONG_SET);
+    addDefault(MID, from);
+    burrDb((db) => {
+      const at = '2026-08-01T00:00:00.000Z';
+      db.exec(`UPDATE beanconqueror_brews SET grind_setting = '4.5' WHERE ${mine}`);
+      db.prepare(`INSERT INTO coffees (roaster, coffee_name, roast_date, slug, status, created_at, updated_at) VALUES ('The Picky Chemist', 'El Dorado Double Ferment Gesha', '2026-08-01', ?, 'archive', ?, ?)`).run(TWIN, at, at);
+      db.prepare(`INSERT INTO beanconqueror_beans (id, name, roaster, imported_at, coffee_id) VALUES ('bean-burr-twin', 'El Dorado Double Ferment Gesha', 'The Picky Chemist', ?, (SELECT id FROM coffees WHERE slug = ?))`).run(at, TWIN);
+      const brew = db.prepare(`INSERT INTO beanconqueror_brews (bc_created_at, bean_id, preparation_id, mill_id, grind_setting, rating, imported_at) VALUES (?, 'bean-burr-twin', 'm1', 'g1', '4.2', ?, ?)`);
+      brew.run('2026-08-10T08:00:00.000Z', 9.8, at); // on LONG_SET
+      brew.run(`${from}T08:00:00.000Z`, 9.7, at); // on MID
+    });
+    const tip = page.locator('.cell-tip:popover-open');
+    for (const { viewport } of VIEWPORTS.filter((v) => TWO_VIEWPORTS.includes(v.name))) {
+      const shot = async (name: string) => {
+        if (process.env.UI_SHOTS === 'all') await page.screenshot({ path: `.ui-test/screenshots/burr-coffee-${name}-${viewport.width}.png` });
+      };
+      await page.setViewportSize(viewport);
+      await gotoReady(page, u(`/coffees/${SLUG}`));
+      const grind = page.locator('[data-tile="grind"]'), best = page.locator('[data-tile="best"]');
+      await expect(grind.locator('.tile-detail > span').first()).toHaveText(long);
+      await expect(best.locator('.tile-detail > span').first()).toHaveText(`4.5 · ${long}`);
+      await checkLayout(page);
+      await grind.scrollIntoViewIfNeeded();
+      await shot('tiles');
+      // Cut in the tile: the full name is in its tip.
+      const cut = grind.locator('.tile-detail > span').first();
+      expect(await cut.evaluate((e) => e.scrollWidth > e.clientWidth + 1)).toBe(true);
+      await cut.click();
+      await expect(tip).toHaveText(long);
+      await page.mouse.click(1, 1);
+      await expect(tip).toBeHidden();
+      await grind.getByRole('button', { name: /^See details/ }).click();
+      await expect(tip.locator('.tip-group')).toHaveText([long, mid, `Higher-rated bag on ${long}`, `Higher-rated bag on ${mid}`]);
+      await expect(tip.getByRole('link')).toHaveText([`See coffee (${long})`, `See coffee (${mid})`]);
+      await expectTipInView(page, tip);
+      await checkLayout(page);
+      await shot('grind-tip');
+      await page.keyboard.press('Escape');
+      await best.getByRole('button', { name: /^See details/ }).click();
+      await expect(tip.locator('dt', { hasText: 'Burrs' }).locator('+ dd')).toHaveText(LONG_SET);
+      // The long value wraps; it never squeezes the labels out.
+      expect(await tip.locator('dt').evaluateAll((es) => es.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent))).toEqual([]);
+      await expectTipInView(page, tip);
+      await shot('best-tip');
+    }
+  } finally {
+    burrClean();
+    burrDb((db) => db.exec(`UPDATE beanconqueror_brews SET grind_setting = NULL WHERE ${mine};
+      DELETE FROM beanconqueror_brews WHERE bean_id = 'bean-burr-twin'; DELETE FROM beanconqueror_beans WHERE id = 'bean-burr-twin'; DELETE FROM coffees WHERE slug = '${TWIN}'`));
+  }
+});
+
 test('burr sets: cards and a full grinder form hold their layout', { tag: '@gear' }, async ({ page }) => {
   try {
     burrDb((db) => db.exec(`INSERT INTO beanconqueror_method_tools (uuid, method_id, name) VALUES ('tool-burr-test', 'm1', '${SSP}')`));

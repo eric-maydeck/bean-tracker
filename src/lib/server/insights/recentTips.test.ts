@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { brewGroup } from '#lib/insightsUrl.ts';
 import { recent } from './overview';
-import { cutNote, recentExtra } from './recentTips';
+import { brewTip, cutNote, recentExtra } from './recentTips';
 import { loadFacts } from './facts';
 import { createDb } from '#lib/server/db.ts';
 import { createCoffee } from '#lib/server/coffees.ts';
@@ -32,6 +32,15 @@ describe('recentExtra', () => {
     }
     expect(recentExtra(db, [], [id]).bags.get(id)!.notes).toBe('stone fruit');
     expect(loadFacts(db).brews.map((b) => b.brewIndex)).toEqual([1, 2]);
+  });
+});
+
+describe('brewTip burrs (#189)', () => {
+  const gear = (o: Partial<BrewFact>) => flat(brewTip(brew(o), 'Kenya', undefined, {}, undefined)).map(([l, v]) => `${l}: ${v}`);
+  it('adds Burrs right after Grinder, only on a grinder split by set', () => {
+    expect(gear({ grinder: 'Mill', grindOn: 'Mill, Beta', burrs: ['Beta'], grind: '5' })).toEqual(['Grinder: Mill', 'Burrs: Beta', 'Grind setting: 5']);
+    expect(gear({ grinder: 'Mill', grindOn: 'Mill', burrs: [], grind: '5' })).toEqual(['Grinder: Mill', 'Grind setting: 5']);
+    expect(gear({ grinder: null, grindOn: 'Mill, Beta', burrs: ['Beta'], grind: '5' })).toEqual(['Grind setting: 5']);
   });
 });
 

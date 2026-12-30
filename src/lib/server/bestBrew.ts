@@ -1,10 +1,11 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { loadFacts, type BrewFact } from './insights/facts.ts';
+import { grindOf, loadFacts, type BrewFact } from './insights/facts.ts';
 import { brewTip, recentExtra, type Tip } from './insights/recentTips.ts';
 
 // The coffee page's "Best brew" (Favorites tile): this coffee's highest-rated brew (ties: the latest), with the same tip the
 // Stats overview's Recent panel shows for a brew (recentTips.ts brewTip).
-export type BestBrew = { rating: number; date: string; grinder: string | null; setting: string | null; dripper: string | null; tip: Tip };
+// `on`: the grinder, with its burr set once it has used two or more (facts.ts grindOn); null with no grinder.
+export type BestBrew = { rating: number; date: string; on: string | null; setting: string | null; dripper: string | null; tip: Tip };
 
 export const pickBest = (brews: readonly BrewFact[]): BrewFact | null =>
   brews.reduce<BrewFact | null>((m, b) => (b.rating! > 0 && (!m || b.rating! > m.rating! || (b.rating === m.rating && b.localTime > m.localTime)) ? b : m), null);
@@ -17,7 +18,7 @@ export function bestBrew(db: DatabaseSync, coffeeId: number, name: string, noCos
   const x = recentExtra(db, [best.id], [coffeeId]).brews.get(best.id);
   const extra = x && { notes: show.notes ? x.notes : undefined, recipe: show.recipe ? x.recipe : undefined };
   return {
-    rating: best.rating!, date: best.localDate, grinder: best.grinder, setting: best.grind, dripper: best.dripper,
+    rating: best.rating!, date: best.localDate, on: best.grinder && (grindOf(best) ?? best.grinder), setting: best.grind, dripper: best.dripper,
     tip: brewTip(best, name, bags.find((g) => g.id === coffeeId), { all: brews, day }, extra)
   };
 }

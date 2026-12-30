@@ -8,7 +8,7 @@
   // A tile's "See details": a link-styled button in the tile header that opens a sticky tip (ui-rules 54, as GearPanel and the
   // origin map) by click, tap or Enter/Space. Never on hover (a pop-up under the pointer is an accessibility problem). The tip
   // stays until a click outside, Escape or a click on its text; its links stay clickable. `what` names the tile for screen readers.
-  let { what, tip, children }: { what: string; tip?: Tip; children?: Snippet } = $props();
+  let { what, tip, values = false, children }: { what: string; tip?: Tip; values?: boolean; children?: Snippet } = $props();
   const uid = $props.id();
   const tipId = `see-${uid}`;
   let anchor: HTMLButtonElement | undefined = $state();
@@ -50,7 +50,7 @@
 <button bind:this={anchor} type="button" class="see-details" aria-expanded={open} aria-haspopup="dialog" aria-controls={open ? tipId : undefined} aria-label="See details: {what}" onclick={toggle}>See details</button>
 {#if open && anchor}
   <FloatTip id={tipId} {anchor} reveal onclose={st.close}>
-    <StickyTipBody sticky={st}>{#if tip}<TipBody {tip} />{/if}{@render children?.()}</StickyTipBody>
+    <StickyTipBody sticky={st} {values}>{#if tip}<TipBody {tip} />{/if}{@render children?.()}</StickyTipBody>
   </FloatTip>
 {/if}
 

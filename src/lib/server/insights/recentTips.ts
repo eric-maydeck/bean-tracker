@@ -5,7 +5,7 @@ import { usd } from '#lib/money.ts';
 import { mmss } from '#lib/recipes.ts';
 import { BREWER_LABEL, brewerKindLabel, brewerListLabel } from '#lib/insightsUrl.ts';
 import { r1, shotSummary } from '#lib/shotSummary.ts';
-import type { BagFact, BrewFact } from './facts';
+import { burrsOf, type BagFact, type BrewFact } from './facts';
 import { mean } from './stats';
 
 // The part of TipBody's Tip these use (server modules don't import .svelte files); assignable to it.
@@ -81,6 +81,7 @@ export function brewTip(b: BrewFact, name: string | null, bag: BagFact | undefin
       ]],
       ['Gear', [
         row('Grinder', b.grinder),
+        row('Burrs', burrsOf(b)),
         row('Grind setting', b.grind),
         b.rpm ? ['Grinder RPM', `${Math.round(b.rpm)}`] : null,
         row(brewerKindLabel(b.brewerType), b.dripper),
