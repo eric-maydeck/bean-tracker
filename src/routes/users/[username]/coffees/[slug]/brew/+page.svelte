@@ -106,16 +106,15 @@
 <svelte:document onclick={(e) => { const t = e.target as Element; if (pop && !t.closest('.bn-trig, .bn-tip')) pop = null; if (menu && !t.closest('.pk2-menu-wrap')) menu = null; }} onkeydown={(e) => e.key === 'Escape' && ((pop = null), (menu = null), (confirmOpen = false))} />
 <svelte:head><title>Brew now - {c.coffeeName}</title></svelte:head>
 
-{#snippet brewLine(b: BrewRow, withCoffee: boolean)}
+<!-- One grid row per brew: every cell is always there, so the columns line up; the gear and the note take their own lines. -->
+{#snippet brewLine(b: BrewRow)}
+  {@const gear = [[b.grinder, b.grind].filter(Boolean).join(' '), gearText(b)].filter(Boolean).join(' · ')}
   <span class="date">{formatDate(b.localTime)}</span>
-  {#if withCoffee}{#if b.slug}<a href="{home}/coffees/{b.slug}">{b.coffeeName}</a>{:else}<span>{b.coffeeName}</span>{/if}{/if}
-  {#if b.grinder || b.grind}<span>{[b.grinder, b.grind].filter(Boolean).join(' ')}</span>{/if}
-  {#if b.tempC}<span>{b.tempC}°C</span>{/if}
-  {#if gearText(b)}<span>{gearText(b)}</span>{/if}
-  {#if b.recipeName}<span>{b.recipeName}</span>{/if}
-  {#if b.rating !== null}<span class="rate">{b.rating}</span>{/if}
-  {#if b.best}<span class="badge badge-fresh">Best</span>{/if}
-  {#if b.notes}<span class="note">{b.notes}</span>{/if}
+  <span class="num">{b.tempC ? `${b.tempC}°C` : ''}</span>
+  <span class="rate">{b.rating ?? ''}</span>
+  <span>{b.recipeName ?? ''}{#if b.best}<span class="badge badge-fresh">Best</span>{/if}</span>
+  {#if gear}<span class="full">{gear}</span>{/if}
+  {#if b.notes}<span class="note full">{b.notes}</span>{/if}
 {/snippet}
 
 {#snippet evidenceList(list: BrewRow[])}
@@ -147,9 +146,9 @@
       <HeadingAnchor id="this-coffee">This coffee</HeadingAnchor>
       <div class="split" class:solo={data.gearHidden}>
         <GrindTrend brews={asc} grinder={data.gear.grinder} summary={data.thisCoffeeSummary} />
-        <ul class="brews">
+        <ul class="brews mine">
           {#each data.thisCoffee as b (b.id)}
-            <li id="brew-{b.id}" class:best={b.best}>{@render brewLine(b, false)}</li>
+            <li id="brew-{b.id}" class:best={b.best}>{@render brewLine(b)}</li>
           {/each}
         </ul>
       </div>
@@ -545,6 +544,11 @@
   .facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-1) var(--space-4); margin: 0; }
   .brews li { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); padding: var(--space-2) 0; border-top: 1px solid var(--color-border); font-size: 0.9rem; }
   .brews li:first-child { border-top: 0; }
+  .mine { display: grid; grid-template-columns: repeat(3, auto) minmax(0, 1fr); column-gap: var(--space-3); }
+  .mine li { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: baseline; }
+  .mine .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .mine .badge { margin-left: var(--space-2); }
+  .mine .full { grid-column: 1 / -1; }
   .syn { margin: 0 0 var(--space-2); font-size: 0.9rem; }
   .ev-label { margin: 0; font-size: 0.85rem; font-weight: 600; }
   .ev-scroll { overflow-x: auto; }
