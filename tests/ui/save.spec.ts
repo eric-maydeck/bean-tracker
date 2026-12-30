@@ -1721,11 +1721,12 @@ test('burr sets: a Kind change for a set in use asks first', { tag: '@gear' }, a
 // Layout with saved sets: here, not in layout.spec.ts, because it needs rows in the DB that other states must not see.
 test('burr sets: stats grind figures name the set', { tag: '@stats' }, async ({ page }) => {
   const on = `ZP6 Special, ${LONG_SET}`;
+  const MID = 'Example Cast Steel 64 SSP'; // "ZP6 Special, " + this is 38 characters, a realistic long label
   try {
     addSet(LONG_SET, {}, 'ZP6 Special');
-    addSet(MP, { burrSize: 64 }, 'ZP6 Special');
+    addSet(MID, { burrSize: 64 }, 'ZP6 Special');
     addDefault(LONG_SET);
-    addDefault(MP, new Date(Date.now() - 22 * 86_400_000).toISOString().slice(0, 10)); // the seeded brews of the last three weeks
+    addDefault(MID, new Date(Date.now() - 22 * 86_400_000).toISOString().slice(0, 10)); // the seeded brews of the last three weeks
     const shot = async (name: string, el: Locator) => {
       if (process.env.UI_SHOTS !== 'all') return;
       await el.screenshot({ path: `.ui-test/screenshots/burr-stats-${name}-${page.viewportSize()!.width}.png` });
@@ -1745,9 +1746,16 @@ test('burr sets: stats grind figures name the set', { tag: '@stats' }, async ({ 
       await checkLayout(page);
       await shot('spot', page.locator('.spot-grid'));
       await gotoReady(page, u('/stats?tab=records&range=all'));
-      for (const [end, set] of [['Fine', LONG_SET], ['Coarse', LONG_SET], ['Fine', MP], ['Coarse', MP]]) {
+      for (const [end, set] of [['Fine', LONG_SET], ['Coarse', LONG_SET], ['Fine', MID], ['Coarse', MID]]) {
         const tile = page.locator('.hl-card', { has: page.locator('.hl-caption', { hasText: `${end === 'Fine' ? 'Finest' : 'Coarsest'} grind` }) }).filter({ hasText: `ZP6 Special, ${set}` });
         await expect(tile).toHaveCount(1);
+      }
+      if (viewport.width === 480) {
+        const mid = `ZP6 Special, ${MID}`;
+        expect(mid).toHaveLength(38);
+        for (const part of await page.locator('.cap-part', { hasText: mid }).all()) {
+          expect(await part.evaluate((e) => [e.scrollWidth - e.clientWidth, e.scrollHeight - e.clientHeight].every((d) => d <= 1))).toBe(true);
+        }
       }
       await checkLayout(page);
       await shot('records', page.locator('.hl-card', { hasText: on }).first().locator('..'));

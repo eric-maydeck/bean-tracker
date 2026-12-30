@@ -261,6 +261,11 @@
   :global(.record-grid .hl-caption .stat-label) {
     min-height: 2lh;
   }
+  /* A grid with a burr set tile holds a third line (the set wraps to two), so its rows stay level. :where keeps the
+     narrower cards' rules below in charge. */
+  :global(.record-grid:where(:has([data-burrs])) .hl-caption .stat-label) {
+    min-height: 3lh;
+  }
   /* 3-up cards of about 165-235px (a 704px column beside the collapsed sidebar) wrap to three lines. */
   @container (min-width: 520px) and (max-width: 719px) {
     :global(.record-grid .hl-caption .stat-label) {
@@ -272,7 +277,7 @@
       min-height: 4lh;
     }
   }
-  /* A long grinder and burr set keeps to one line (the caption's tip has it whole), as on Sweet spots' Grind card. */
+  /* A long grinder and burr set wraps to two lines, then is cut (the caption's tip has it whole). */
   :global(.record-grid [data-burrs] .hl-caption) {
     align-self: stretch;
     min-width: 0;
@@ -284,10 +289,11 @@
     vertical-align: top;
   }
   :global(.record-grid [data-burrs] .cap-part) {
-    display: block;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   /* The badge sits at the foot, just above the caption, on every card. */
   /* Flex: the badge's tip button is its own row (checkLayout rule 5), apart from "+N tied". */
