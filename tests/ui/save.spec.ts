@@ -1753,7 +1753,9 @@ test('burr sets: stats grind figures name the set', { tag: '@stats' }, async ({ 
       if (viewport.width === 480) {
         const mid = `ZP6 Special, ${MID}`;
         expect(mid).toHaveLength(38);
-        for (const part of await page.locator('.cap-part', { hasText: mid }).all()) {
+        const parts = page.locator('.cap-part', { hasText: mid });
+        await expect(parts).toHaveCount(2); // Finest and Coarsest
+        for (const part of await parts.all()) {
           expect(await part.evaluate((e) => [e.scrollWidth - e.clientWidth, e.scrollHeight - e.clientHeight].every((d) => d <= 1))).toBe(true);
         }
       }
