@@ -305,7 +305,7 @@ describe('recipe-aware brew now', () => {
 });
 
 describe('a visitor when Gear is private', () => {
-  const SECRET = /Secret/;
+  const GEAR = /Secret|ZP6|A4Z|V60|Cafec/;
   const names = ['Secret Mill', 'Secret Cone', 'Secret Paper'];
   const setup = () => {
     const other = mk('Sey', 'Gear Elsewhere'); // same roaster: its brews feed the suggestion, the other grinders and Similar coffees
@@ -321,19 +321,33 @@ describe('a visitor when Gear is private', () => {
   beforeAll(() => { other = setup(); });
   const recipeSlug = async () => (await run(brewed.slug)).recipes.find((r: { name: string }) => r.name === 'For elsewhere').slug;
 
-  it('sends this coffee\'s own gear and no other gear name', async () => {
+  it('names no gear and no grind setting, this coffee\'s own brews included', async () => {
     const d = await noGear(brewed.slug, `?why=temp&recipe=${await recipeSlug()}`);
     expect(d.gearHidden).toBe(true);
-    expect(JSON.stringify(d)).not.toMatch(SECRET);
-    expect(d.gear).toEqual({ grinder: 'ZP6', dripper: 'V60', filter: 'Cafec Abaca' });
-    expect(d.options.grinders.sort()).toEqual(['A4Z', 'ZP6']);
-    expect(d.thisCoffee[0]).toMatchObject({ dripper: 'V60', filter: 'Cafec Abaca' });
-    expect(Object.keys(d.brewer.byName)).toEqual(['V60']);
-    expect(d.thisCoffee.some((r: { grind: string | null }) => r.grind)).toBe(true); // its own brews keep their settings
+    expect(JSON.stringify(d)).not.toMatch(GEAR);
+    expect(d.gear).toEqual({ grinder: null, dripper: null, filter: null });
+    expect(d.options).toMatchObject({ grinders: [], drippers: [], otherDrippers: [], filters: [], otherFilters: [] });
+    expect(d.brewer.byName).toEqual({});
+    expect(d.thisCoffee.length).toBeGreaterThan(0);
+    for (const b of d.thisCoffee) expect(b).toMatchObject({ grinder: null, dripper: null, filter: null, grind: null, grindNum: null });
+    expect(d.thisCoffeeSummary.join()).toMatch(/Best brew: .*rated/);
+    expect(d.thisCoffeeSummary.join()).not.toMatch(/no grind logged/); // it was logged, just not shown
+    expect(d.suggestion.rows.find((r: { setting: string }) => r.setting === 'grind')).toMatchObject({ value: null, evidence: [], reference: [] });
+    expect(d.suggestion.otherGrinders).toEqual([]);
+    expect(d.recipe).toMatchObject({ name: 'For elsewhere', fitNote: null }); // a note would say the recipe is for some brewer
+    expect(d.recipes.every((r: { fits: boolean }) => r.fits)).toBe(true);
+  });
+  it('sends no grind setting with a past try, but says that it differed', async () => {
+    const brew = (await run(brewed.slug, '', true)).thisCoffee.find((b: { grind: string | null; coffeeId: number }) => b.grind && b.coffeeId === brewed.id);
+    const id = db.prepare(`INSERT INTO brew_now_marks (coffee_id, marked_at, marked_local, grinder, suggestion, status, brew_id) VALUES (?, 'x', '2026-01-02T08:00', 'ZP6', '{"grind":"99.9"}', 'linked', ?)`).run(brewed.id, brew.id).lastInsertRowid;
+    const grindOf = (d: { marks: { id: number; diffs: { setting: string }[] }[] }) => d.marks.find((m) => m.id === Number(id))!.diffs.find((x) => x.setting === 'grind');
+    expect(grindOf(await run(brewed.slug))).toMatchObject({ suggested: '99.9', actual: brew.grind });
+    expect(grindOf(await noGear(brewed.slug))).toEqual({ setting: 'grind', suggested: null, actual: null });
+    db.prepare(`DELETE FROM brew_now_marks WHERE id = ?`).run(id);
   });
   it('names no gear on a coffee with no brews, and still suggests a dose', async () => {
     const d = await noGear(fresh.slug);
-    expect(JSON.stringify(d)).not.toMatch(/Secret|ZP6|A4Z|V60|Cafec/);
+    expect(JSON.stringify(d)).not.toMatch(GEAR);
     expect(d.gear).toEqual({ grinder: null, dripper: null, filter: null });
     expect(d.suggestion.dose).not.toBeNull();
     expect(d.similar.every((s: { grindRange: unknown }) => s.grindRange === null)).toBe(true); // settings of an unnamed grinder say nothing
@@ -344,7 +358,7 @@ describe('a visitor when Gear is private', () => {
   it('answers the same for a hidden item in the URL as for one that does not exist', async () => {
     for (const [i, k] of ['grinder', 'dripper', 'filter'].entries())
       expect(await noGear(brewed.slug, `?${k}=${encodeURIComponent(names[i])}`)).toEqual(await noGear(brewed.slug, `?${k}=nope`));
-    expect((await noGear(brewed.slug, '?grinder=a4z')).gear.grinder).toBe('A4Z'); // this coffee's own gear can still be picked
+    expect(await noGear(brewed.slug, '?grinder=a4z')).toEqual(await noGear(brewed.slug, '?grinder=nope')); // this coffee's own gear too
   });
   it('changes nothing for a visitor when Gear is public, or for the owner', async () => {
     for (const d of [await run(other.slug), await run(other.slug, '', true)]) {

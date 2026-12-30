@@ -362,7 +362,7 @@ export function suggest(target: CoffeeDetails, rows: BrewRow[], gear: Gear, gc: 
   }
 
   const filled = rowsOut.filter((r) => r.value !== null);
-  const confidence = rowsOut.filter((r) => r.source !== 'recipe' && !(recipe && r.setting === 'recipe') && (r.value !== null || r.setting === 'grind')) // a missing grind drags it to guess
+  const confidence = rowsOut.filter((r) => r.source !== 'recipe' && !(recipe && r.setting === 'recipe') && (r.value !== null || (r.setting === 'grind' && !rows.some((x) => x.gearHidden)))) // a missing grind drags it to guess, unless it is only hidden
     .reduce<Confidence>((c, r) => (rank(r.confidence) < rank(c) ? r.confidence : c), 'high');
   const lead = used.length ? [...used].sort((a, b) => a.tier - b.tier || b.set.length - a.set.length)[0] : null; // the lowest tier, then the most brews
   const basis = lead ? `Based on ${basisText(lead)}.` : 'No brews to base this on yet.';
@@ -387,7 +387,7 @@ export function thisCoffeeSummary(target: CoffeeDetails, rows: BrewRow[], gear: 
   const on = rated.filter((r) => r.grinder === gear.grinder && lin(r.grind) !== null);
   const best = [...(on.length ? on : rated)].sort((a, b) => Number(b.best) - Number(a.best) || b.rating! - a.rating! || latest(a, b))[0];
   out.push(`${brews(rated.length)} rated, ${range(rated.map((r) => r.rating!))}`);
-  out.push(`Best brew: ${[best.grinder, best.grind].filter(Boolean).join(' ') || 'no grind logged'}${best.tempC ? `, ${num(best.tempC)}°C` : ''}, rated ${best.rating}`);
+  out.push(`Best brew: ${[[best.grinder, best.grind].filter(Boolean).join(' ') || (best.gearHidden ? '' : 'no grind logged'), best.tempC ? `${num(best.tempC)}°C` : '', `rated ${best.rating}`].filter(Boolean).join(', ')}`);
   if (on.length >= 4 && best.grinder === gear.grinder) {
     const r = spearman(on.map((x) => lin(x.grind)!), on.map((x) => x.rating!));
     if (r !== null && Math.abs(r) >= 0.4) out.push(`On the ${gear.grinder}, ratings rise with ${r > 0 ? 'coarser' : 'finer'} settings`);

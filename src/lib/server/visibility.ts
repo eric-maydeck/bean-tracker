@@ -10,7 +10,7 @@ export function visibleSections(acct: { visibility: string; publicSections: stri
   return new Set(SECTIONS.filter((s) => acct.publicSections.split(',').includes(s)));
 }
 
-/** May this viewer see the account's gear names? The one rule for gear shown outside the Gear section (#318). Fails closed without a target. */
+/** Must gear names and grind settings be left out for this viewer? The one rule for gear shown outside the Gear section (#318). Fails closed without a target. */
 export const gearHidden = (locals: Pick<App.Locals, 'target'>): boolean => !locals.target?.visible.has('gear');
 
 /** The one visibility setter (the account page and #156's admin page both call it). */

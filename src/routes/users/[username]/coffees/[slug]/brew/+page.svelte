@@ -50,8 +50,7 @@
     { key: 'filter', label: 'Filter', main: data.options.filters, other: data.options.otherFilters, cur: data.gear.filter },
     { key: 'recipe', label: 'Recipe', main: data.recipes.filter((r: { fits: boolean }) => r.fits).map((r: { slug: string }) => r.slug), other: [] as string[], cur: data.recipe?.slug ?? null }
   ] as const);
-  // A visitor who may not see the gear gets no empty gear rows (a coffee with no brews has none to offer).
-  const shownPicks = $derived(picks.filter((p) => !data.gearHidden || p.key === 'recipe' || p.cur || p.main.length || p.other.length));
+  const shownPicks = $derived(data.gearHidden ? picks.filter((p) => p.key === 'recipe') : picks); // a visitor who may not see the gear has none to pick
   const nameOf = (key: string, o: string) => (key === 'recipe' ? data.recipes.find((r: { slug: string }) => r.slug === o)?.name ?? data.recipe?.name ?? o : o); // recipe options are slugs
   const pick = (key: string, o: string) => (key === 'recipe' ? { recipe: o } : { [key]: o, ...dripperFirst(key) });
   const CHIP_MAX = 3, CHIP_LEN = 22;
@@ -121,17 +120,17 @@
 
 {#snippet evidenceList(list: BrewRow[])}
   <div class="ev-scroll">
-    <ul class="ev">
+    <ul class="ev" class:nogear={data.gearHidden}>
       {#each list as b (b.id)}
-        {@const grinder = [b.grind, b.grinder].filter(Boolean).join(' · ') || (b.gearHidden ? 'Private gear' : 'No grinder')} <!-- setting first: a cut cell hides the grinder name, not the setting -->
-        {@const gear = gearText(b) || (b.gearHidden ? 'Private gear' : `No ${data.brewer.label.toLowerCase()}`)}
+        {@const grinder = [b.grind, b.grinder].filter(Boolean).join(' · ') || 'No grinder'} <!-- setting first: a cut cell hides the grinder name, not the setting -->
+        {@const gear = gearText(b) || `No ${data.brewer.label.toLowerCase()}`}
         <li>
           <div class="ev-line">
             <span class="c date">{formatDate(b.localTime)}</span>
             <span class="c" use:cutTip={b.coffeeName}>{#if b.slug}<a href="{home}/coffees/{b.slug}">{b.coffeeName}</a>{:else}{b.coffeeName}{/if}</span>
-            <span class="c" use:cutTip={grinder}>{grinder}</span>
+            {#if !data.gearHidden}<span class="c" use:cutTip={grinder}>{grinder}</span>{/if}
             <span class="c">{b.tempC ? `${b.tempC}°C` : 'No temp'}</span>
-            <span class="c" use:cutTip={gear}>{gear}</span>
+            {#if !data.gearHidden}<span class="c" use:cutTip={gear}>{gear}</span>{/if}
             <span class="c" class:muted={!b.recipeName} use:cutTip={b.recipeName ?? 'Not using saved recipe'}>{#if b.recipeName && b.recipeSlug}<a href={at(home, recipeHref(b.recipeSlug))}>{b.recipeName}</a>{:else}{b.recipeName ?? 'Not using saved recipe'}{/if}</span>
             <span class="c ev-r">{#if b.best}<span class="badge badge-fresh">Best</span>{/if} <strong>{b.rating ?? '–'}</strong></span>
           </div>
@@ -146,7 +145,7 @@
   {#if data.thisCoffee.length}
     <section class="bn-card" aria-labelledby="this-coffee-text">
       <HeadingAnchor id="this-coffee">This coffee</HeadingAnchor>
-      <div class="split">
+      <div class="split" class:solo={data.gearHidden}>
         <GrindTrend brews={asc} grinder={data.gear.grinder} summary={data.thisCoffeeSummary} />
         <ul class="brews">
           {#each data.thisCoffee as b (b.id)}
@@ -206,8 +205,8 @@
     </div>
   </section>
 
-  <section class="bn-card pk2" aria-label="Gear, dose and ratio">
-    {#if data.gearHidden}<p class="muted pk2-private">{shownPicks.length > 1 ? "This account's gear list is private, so only the gear used for this coffee is shown." : "This account's gear list is private."}</p>{/if}
+  <section class="bn-card pk2" aria-label={data.gearHidden ? 'Recipe, dose and ratio' : 'Gear, dose and ratio'}>
+    {#if data.gearHidden}<p class="muted pk2-private">This account's gear is private, so grinders, brewers, filters and grind settings aren't shown.</p>{/if}
     {#each shownPicks as p (p.key)}
       {@const sp = split(p)}
       {@const restPick = !!p.cur && sp.rest.includes(p.cur)}
@@ -289,7 +288,7 @@
               {#if r.source === 'recipe'}<span class="badge badge-neutral rowconf">From the recipe</span>
               {:else}<span class="badge rowconf {BADGE[r.confidence]}">{CONFIDENCE_LABEL[r.confidence]}</span>{/if}
             {:else}
-              <span class="none">{r.setting === 'grind' && data.gearHidden && !data.gear.grinder ? 'Depends on the grinder, and the gear list is private' : r.reason}</span>
+              <span class="none">{r.setting === 'grind' && data.gearHidden ? 'Private, like the rest of the gear' : r.reason}</span>
             {/if}
           </div>
           {#if r.value !== null}
@@ -408,7 +407,7 @@
               {#if m.brewId !== null}<a href="#brew-{m.brewId}">Brew</a>{/if}
               {#if m.rating !== null}<span class="rate">{m.rating}</span>{/if}
               {#each m.diffs as d (d.setting)}
-                <span>{LABEL[d.setting]}: {d.suggested ?? 'none'} → {d.actual ?? 'none'}</span>
+                <span>{LABEL[d.setting]}: {data.gearHidden && d.setting === 'grind' ? 'differed (private)' : `${d.suggested ?? 'none'} → ${d.actual ?? 'none'}`}</span>
               {:else}<span>Followed the suggestion</span>{/each}
             {/if}
           </li>
@@ -487,7 +486,7 @@
   .foot { margin: var(--space-3) 0 0; color: var(--color-text-muted); font-size: 0.9rem; }
   .foot.host { margin-top: 0; }
   .split { display: grid; gap: var(--space-4); }
-  @media (min-width: 700px) { .split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; } }
+  @media (min-width: 700px) { .split:not(.solo) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; } }
   .muted { color: var(--color-text-muted); }
   .rowconf { margin-left: auto; }
   .others { margin: var(--space-2) 0 0; font-size: 0.9rem; font-weight: 600; }
@@ -554,6 +553,8 @@
   .ev .note { margin: 0; }
   /* One set of tracks for every row, so columns line up whatever the values; cut text gets the site's tip. */
   .ev-line { display: grid; grid-template-columns: 6rem minmax(0, 1.4fr) minmax(0, 1.2fr) 3.4rem minmax(0, 1.4fr) minmax(0, 1.2fr) 5rem; column-gap: var(--space-3); align-items: baseline; }
+  .ev.nogear { min-width: 32rem; }
+  .nogear .ev-line { grid-template-columns: 6rem minmax(0, 1.4fr) 3.4rem minmax(0, 1.2fr) 5rem; }
   .ev-line .c { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ev-line .muted { color: var(--color-text-muted); }
   .ev-r { text-align: right; }

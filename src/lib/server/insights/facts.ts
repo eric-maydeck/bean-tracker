@@ -86,9 +86,7 @@ function loadBrewerFacts(db: DatabaseSync): { dripper: string | null; brewerType
     return { dripper, brewerType: brewerType(r.style, dripper ? overrides.get(dripper) : null) };
   });
 }
-// `only`: just these brewers (a visitor who may not see the account's gear list).
-export const accountBrewerWords = (db: DatabaseSync, only?: ReadonlySet<string | null>) =>
-  brewerWords(only ? accountBrewerFacts(db).filter((f) => only.has(f.dripper)) : accountBrewerFacts(db));
+export const accountBrewerWords = (db: DatabaseSync) => brewerWords(accountBrewerFacts(db));
 
 // Grinder RPM from BQ's grind speed. A grinder whose dial is converted (gear details: rpmConvert Yes)
 // maps linearly dial -> RPM, extrapolating past the ends; otherwise the BQ value is the RPM.

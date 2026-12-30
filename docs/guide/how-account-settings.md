@@ -33,7 +33,7 @@ A new account gets a six-step setup: **Sign in** (link Discord or set a password
 
 [Privacy](/account/privacy) controls who can open your page, who sees costs and who can help you. What the site stores about you, and how to clear it, is on the [Privacy page](privacy.md).
 
-- **Public page:** switch on to let visitors open the sections you switch on below it (Coffees and backlog, Stats, Recaps, Recipes, Water, Gear, Pick for me). Off hides all of them. Signed in as you, you always see everything, and account settings are always private. Coffee names from hidden sections still show elsewhere, without links. With Gear off, a public coffee still names the gear used to brew it, but [Brew now](how-brew-now.md) and Pick for me don't show the rest of your gear. Stats, Recipes and Recaps still name gear while they are on.
+- **Public page:** switch on to let visitors open the sections you switch on below it (Coffees and backlog, Stats, Recaps, Recipes, Water, Gear, Pick for me). Off hides all of them. Signed in as you, you always see everything, and account settings are always private. Coffee names from hidden sections still show elsewhere, without links. With Gear off, the coffee pages, [Brew now](how-brew-now.md) and Pick for me don't show your gear or grind settings either. Stats, Recipes and Recaps still name gear while they are on.
 - **Hide cost data:** hides prices from everyone viewing, you included. Switch it on first, then pick which of the two switches under it you want:
   - **Hide costs in backlog and subscriptions:** the cost per gram on the coffee list, the cost on a coffee page, Pick for me, and subscription prices.
   - **Hide costs in stats:** the stats tiles, the Spend tab, leaderboards and records by cost, insights, Recaps and gear cost.

@@ -18,7 +18,7 @@ export interface BrewRow {
   recipeId: number | null; recipeName: string | null; recipeSlug?: string | null; rating: number | null; best: boolean; notes: string | null;
   // Archived in BQ, or that piece no longer owned: still evidence, never offered.
   decaf: boolean; grinderArchived: boolean; dripperArchived: boolean; filterArchived: boolean;
-  gearHidden?: true; // a gear name or grind setting was blanked for this viewer (onlyGearOf)
+  gearHidden?: true; // gear and grind setting blanked for this viewer (withoutGear)
   grinderGone: boolean; // no longer owned: its settings are still listed, labelled as reference only
 }
 // Pool key: 'cone' / 'any' or the name itself (own-data gear, or a dripper with no shape on file).
@@ -107,17 +107,10 @@ export function loadGearClass(db: DatabaseSync): GearClass {
   };
 }
 
-// The rows for a visitor who may not see the account's gear: every name `mine` (this coffee's brews) doesn't use is blanked, so
-// nothing worked out from the rows can name it (#318). A grind setting goes with its grinder: "1.4.3" or "8.0" alone can give it away.
-export function onlyGearOf(mine: BrewRow[], rows: BrewRow[]): BrewRow[] {
-  const known = (['grinder', 'dripper', 'filter'] as const).map((k) => [k, new Set(mine.map((r) => r[k]))] as const);
-  const own = new Set(mine), grinders = known[0][1];
-  return rows.map((r) => {
-    const blank: [string, null][] = known.filter(([k, names]) => r[k] !== null && !names.has(r[k])).map(([k]) => [k, null]);
-    if (r.grind !== null && !own.has(r) && !(r.grinder && grinders.has(r.grinder))) blank.push(['grind', null], ['grindNum', null]);
-    return blank.length ? { ...r, ...Object.fromEntries(blank), gearHidden: true as const } : r;
-  });
-}
+// The rows for a visitor who may not see the account's gear (#318): no gear name on any of them, so nothing worked out from them can
+// name it. The grind setting goes too: "1.4.3" or "8.0" alone can give the grinder away.
+export const withoutGear = (rows: BrewRow[]): BrewRow[] =>
+  rows.map((r) => ({ ...r, grinder: null, grind: null, grindNum: null, dripper: null, filter: null, gearHidden: true }));
 
 // Gear for the pickers, archived (R1) and no longer owned left out. Rows arrive oldest first. Grinders: used in the last 365 days, newest first.
 // Drippers: the last 365 days by use, the rest of the non-archived ones as `otherDrippers`.
