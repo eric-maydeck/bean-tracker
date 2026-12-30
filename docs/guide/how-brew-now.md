@@ -18,4 +18,6 @@ Get a suggested dose, ratio and recipe for an open coffee, based on your own bre
 
 Grinders, brewers and filters marked **No longer owned** on the [Gear page](gear.md) are not offered. Your past brews with them still count towards the suggestions, and a grinder's settings stay in the lists of your other grinders, marked **No longer owned, for reference only**.
 
+Visitors can open Brew now on a public coffee, but can't mark a brew. If your Gear section is private, they see no grinders, brewers, filters or grind settings there, but still get a recipe, dose, ratio, temperature and water.
+
 You will see the steps and the pour timeline. Under "Your last brews of this coffee", your brew shows as "Waiting for your next BQ brew" until it arrives, and then whether you followed the suggestion.

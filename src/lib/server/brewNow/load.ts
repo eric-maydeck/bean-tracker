@@ -18,6 +18,7 @@ export interface BrewRow {
   recipeId: number | null; recipeName: string | null; recipeSlug?: string | null; rating: number | null; best: boolean; notes: string | null;
   // Archived in BQ, or that piece no longer owned: still evidence, never offered.
   decaf: boolean; grinderArchived: boolean; dripperArchived: boolean; filterArchived: boolean;
+  gearHidden?: true; // gear and grind setting blanked for this viewer (withoutGear)
   grinderGone: boolean; // no longer owned: its settings are still listed, labelled as reference only
 }
 // Pool key: 'cone' / 'any' or the name itself (own-data gear, or a dripper with no shape on file).
@@ -67,18 +68,18 @@ export function loadBrewRows(db: DatabaseSync): BrewRow[] {
   const disowned = loadDisowned(db);
   const gone = (kind: string, name: string | null) => !!name && disowned.has(ownKey(kind, name));
   return rows.map((r) => {
-    const gear = gearOfRow(r, kinds);
+    const { dripper, filter } = gearOfRow(r, kinds); // not spread: its tools and filter list would reach the page
     const localTime = bcLocalTime(r.at);
     const grind = r.grind?.trim() || null;
     return {
       id: r.id, coffeeId: r.coffee_id, slug: r.slug ?? '', roaster: r.roaster, coffeeName: r.coffee_name, origin: r.origin,
       processGroup: processGroup(r.processing), roastLevel: normalizeRoastLevel(r.roast_level), localTime,
       restDays: restDays(r.roast_date, r.fs, r.fe, localTime.slice(0, 10)),
-      grinder: r.grinder, grind, grindNum: grindValue(grind), ...gear,
+      grinder: r.grinder, grind, grindNum: grindValue(grind), dripper, filter,
       tempC: pos(r.temp), dose: pos(r.dose), waterG: pos(r.water_g), water: r.water,
       recipeId: r.recipe_id, recipeName: r.recipe_name, recipeSlug: r.recipe_id === null ? null : slugs.get(r.recipe_id) ?? null, rating: pos(r.rating), best: r.best === 1, notes: r.notes?.trim() || null,
       decaf: r.decaf === 1, grinderArchived: r.grinder_archived === 1 || gone('grinder', r.grinder), grinderGone: gone('grinder', r.grinder),
-      dripperArchived: r.method_archived === 1 || gone('dripper', gear.dripper), filterArchived: r.method_archived === 1 || gone('filter', gear.filter)
+      dripperArchived: r.method_archived === 1 || gone('dripper', dripper), filterArchived: r.method_archived === 1 || gone('filter', filter)
     };
   });
 }
@@ -105,6 +106,11 @@ export function loadGearClass(db: DatabaseSync): GearClass {
     }
   };
 }
+
+// The rows for a visitor who may not see the account's gear (#318): no gear name on any of them, so nothing worked out from them can
+// name it. The grind setting goes too: "1.4.3" or "8.0" alone can give the grinder away.
+export const withoutGear = (rows: BrewRow[]): BrewRow[] =>
+  rows.map((r) => ({ ...r, grinder: null, grind: null, grindNum: null, dripper: null, filter: null, gearHidden: true }));
 
 // Gear for the pickers, archived (R1) and no longer owned left out. Rows arrive oldest first. Grinders: used in the last 365 days, newest first.
 // Drippers: the last 365 days by use, the rest of the non-archived ones as `otherDrippers`.

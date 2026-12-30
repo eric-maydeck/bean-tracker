@@ -3327,7 +3327,8 @@ export const STATES: State[] = [
     act: async (page) => {
       await expect(page.getByRole('heading', { name: 'Start here' })).toBeVisible();
       await expect(page.getByRole('heading', { name: 'This coffee', exact: true })).toBeVisible();
-      await expect(page.locator('li[id^="brew-"]').first()).toContainText('Best');
+      await expect(page.locator('tbody[id^="brew-"]').first()).toContainText('Best');
+      await expect(page.locator('.mine th')).toHaveText(['Date', 'Temp', 'Rating', 'Recipe']);
       await expect(page.locator('.gt figure > svg')).toBeVisible();
       await expect(page.locator('.gt .crown')).toHaveCount(2); // the Best brew's crown and the legend's
       await expect(page.locator('.steps-card a[href^="/users/tester/recipes/"]').first()).toHaveAttribute('href', /^\/users\/tester\/recipes\/[a-z0-9-]+$/); // the chosen recipe's own page, by name

@@ -12,13 +12,17 @@ export interface BrewRecipe {
   tempC: number | null; ratios: number[]; drippers: string[]; hasAmounts: boolean;
 }
 
-export function loadBrewRecipes(db: DatabaseSync): BrewRecipe[] {
+// `hideGear`: for a visitor who may not see the account's gear, no recipe says which drippers it is for (so each one fits).
+export function loadBrewRecipes(db: DatabaseSync, hideGear = false): BrewRecipe[] {
   const all = listRecipes(db);
   const slugs = recipeSlugs(all);
-  return all.map(({ id, name, def }) => ({
-    id, slug: slugs.get(id)!, name, description: describeRecipe(def), notes: def.notes, timeline: recipeTimeline(def),
-    tempC: def.tempC, ratios: def.ratio.targets, drippers: def.drippers, hasAmounts: hasStepAmounts(def)
-  }));
+  return all.map(({ id, name, def }) => {
+    const drippers = hideGear ? [] : def.drippers;
+    return {
+      id, slug: slugs.get(id)!, name, description: describeRecipe({ ...def, drippers }), notes: def.notes, timeline: recipeTimeline(def),
+      tempC: def.tempC, ratios: def.ratio.targets, drippers, hasAmounts: hasStepAmounts(def)
+    };
+  });
 }
 
 export const fitsDripper = (r: BrewRecipe, dripper: string | null): boolean =>

@@ -647,7 +647,7 @@
             <span class="tile-big">{bb.rating}</span>
             <span class="tile-side"><span class="ell">{formatDate(bb.date)}</span></span>
           </div>
-          <div class="tile-detail rows"><span>{gearLine(bb.setting, bb.grinder)}</span><span>{bb.dripper ?? ''}</span></div>
+          <div class="tile-detail rows">{#if data.gearHidden}<span>Gear is private</span>{:else}<span>{gearLine(bb.setting, bb.grinder)}</span><span>{bb.dripper ?? ''}</span>{/if}</div>
         </div>
       {/if}
       {#if data.like || data.noLike}

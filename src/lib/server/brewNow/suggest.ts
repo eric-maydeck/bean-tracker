@@ -362,7 +362,7 @@ export function suggest(target: CoffeeDetails, rows: BrewRow[], gear: Gear, gc: 
   }
 
   const filled = rowsOut.filter((r) => r.value !== null);
-  const confidence = rowsOut.filter((r) => r.source !== 'recipe' && !(recipe && r.setting === 'recipe') && (r.value !== null || r.setting === 'grind')) // a missing grind drags it to guess
+  const confidence = rowsOut.filter((r) => r.source !== 'recipe' && !(recipe && r.setting === 'recipe') && (r.value !== null || (r.setting === 'grind' && !rows.some((x) => x.gearHidden)))) // a missing grind drags it to guess, unless it is only hidden
     .reduce<Confidence>((c, r) => (rank(r.confidence) < rank(c) ? r.confidence : c), 'high');
   const lead = used.length ? [...used].sort((a, b) => a.tier - b.tier || b.set.length - a.set.length)[0] : null; // the lowest tier, then the most brews
   const basis = lead ? `Based on ${basisText(lead)}.` : 'No brews to base this on yet.';
@@ -387,7 +387,7 @@ export function thisCoffeeSummary(target: CoffeeDetails, rows: BrewRow[], gear: 
   const on = rated.filter((r) => r.grinder === gear.grinder && lin(r.grind) !== null);
   const best = [...(on.length ? on : rated)].sort((a, b) => Number(b.best) - Number(a.best) || b.rating! - a.rating! || latest(a, b))[0];
   out.push(`${brews(rated.length)} rated, ${range(rated.map((r) => r.rating!))}`);
-  out.push(`Best brew: ${[best.grinder, best.grind].filter(Boolean).join(' ') || 'no grind logged'}${best.tempC ? `, ${num(best.tempC)}°C` : ''}, rated ${best.rating}`);
+  out.push(`Best brew: ${[[best.grinder, best.grind].filter(Boolean).join(' ') || (best.gearHidden ? '' : 'no grind logged'), best.tempC ? `${num(best.tempC)}°C` : '', `rated ${best.rating}`].filter(Boolean).join(', ')}`);
   if (on.length >= 4 && best.grinder === gear.grinder) {
     const r = spearman(on.map((x) => lin(x.grind)!), on.map((x) => x.rating!));
     if (r !== null && Math.abs(r) >= 0.4) out.push(`On the ${gear.grinder}, ratings rise with ${r > 0 ? 'coarser' : 'finer'} settings`);
@@ -413,7 +413,7 @@ export function similarCoffees(target: CoffeeDetails, rows: BrewRow[], gear: Gea
   for (const r of rows) if (tierOf(target, r) >= 2 && tierOf(target, r) <= 4) if (compat(r, gear, gc)) by.set(r.coffeeId, [...(by.get(r.coffeeId) ?? []), r]);
   return [...by.values()].map((bs): SimilarCoffee => {
     const r0 = bs[0], rs = bs.flatMap((b) => b.rating ?? []);
-    const g = bs.filter((b) => b.grinder === gear.grinder && lin(b.grind) !== null).sort((a, b) => lin(a.grind)! - lin(b.grind)!);
+    const g = bs.filter((b) => b.grinder !== null && b.grinder === gear.grinder && lin(b.grind) !== null).sort((a, b) => lin(a.grind)! - lin(b.grind)!);
     const t = bs.flatMap((b) => b.tempC ?? []);
     const rc = new Map<string, number>();
     for (const b of bs) if (b.recipeName) rc.set(b.recipeName, (rc.get(b.recipeName) ?? 0) + 1);
