@@ -49,7 +49,7 @@ Unticked to start with:
 - origin details of a bean with more than one origin in BQ
 - a new coffee that looks like a bean already in BQ
 
-Tasting notes only fill an empty flavour profile. A bag split for freezing never has its weight, cost, finished or freeze dates changed.
+With **Hide cost data** on, a cost change is listed without its prices. Tasting notes only fill an empty flavour profile. A bag split for freezing never has its weight, cost, finished or freeze dates changed.
 
 ### Choose and download
 

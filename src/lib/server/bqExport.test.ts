@@ -8,6 +8,7 @@ import { bqDateFromLocal, NEW_BEAN_TEMPLATE } from './bqPatch';
 import { coffeeBeanUuid } from './bqBeanUuid';
 import { keepExport, keptPath, readKept } from './keptExport';
 import { createCoffee, deleteCoffee } from './coffees';
+import { setCostHiding } from './costHiding';
 import { linkBeanConquerorBean } from './beanConquerorLinks';
 import { importBeanConquerorData } from './beanconqueror';
 import { bcRoastDate, parseBeanConquerorJson, readBeanConquerorZip } from './beanConquerorJson';
@@ -145,6 +146,19 @@ describe('defaults', () => {
     expect(await row()).toEqual([[true, false]]);
     await keep([part('u1', '🇧🇷 Brazil'), part('u2', 'Peru')], later);
     expect(await row()).toEqual([[false, true]]);
+  });
+
+  it('hides prices with "Hide cost data", and still exports a ticked cost', async () => {
+    const c = coffee({ cost: 38 });
+    link(c, 'u1');
+    await keep([bq('u1', { cost: 19 })]);
+    const row = async () => (await view()).coffees[0].rows.map((r) => [r.label, r.from, r.to]);
+    expect(await row()).toEqual([['Cost', '19', '38']]);
+    setCostHiding(db, { all: true, backlog: true, stats: false });
+    expect(await row()).toEqual([['Cost', 'hidden', 'hidden']]);
+    expect(JSON.stringify(await view())).not.toMatch(/"(19|38)"/);
+    await save(() => true);
+    expect((await builtBeans())[0].cost).toBe(38);
   });
 
   it('shows roast levels by name, else by number', async () => {

@@ -7,6 +7,7 @@ import { isDay, localStamp } from '../localDate.ts';
 import { COFFEE_ORIGIN_LABELS } from '../types.ts';
 import { counts, type ExportCoffee, type ExportNew, type ExportView, type Pick } from '../bqExportRows.ts';
 import { getBrewingZone } from './db.ts';
+import { hiddenCosts } from './costHiding.ts';
 import { readKept } from './keptExport.ts';
 import { getRoastLevels } from './roastLevels.ts';
 import { bcRoastDate } from './beanConquerorJson.ts';
@@ -222,13 +223,15 @@ export async function exportSummary(db: DatabaseSync, id: number): Promise<{ exp
 export async function exportView(db: DatabaseSync, id: number, now = new Date()): Promise<ExportView | null> {
   const l = await load(db, id);
   if (!l) return null;
+  // "Hide cost data" covers this page too: the change can still be ticked, without its prices.
+  const price = hiddenCosts(db).backlog ? (r: Change, v: string | null) => (r.field === 'cost' && v !== null ? 'hidden' : v) : (_: Change, v: string | null) => v;
   const who = (c: PatchCoffee & { slug: string }) => ({ id: c.id, slug: c.slug, name: c.coffee_name, roaster: c.roaster });
   return {
     exportedAt: l.exportedAt,
     stale: l.exportedAt < localStamp(new Date(now.getTime() - 86_400_000).toISOString(), getBrewingZone(db)),
     coffees: l.coffees.map(({ coffee, parts, rows }): ExportCoffee => ({
       ...who(coffee), parts,
-      rows: rows.map(({ key, label, from, to, sig, ticked, format }) => ({ key, label, from, to, sig, ticked, format }))
+      rows: rows.map((r) => ({ key: r.key, label: r.label, from: price(r, r.from), to: price(r, r.to)!, sig: r.sig, ticked: r.ticked, format: r.format }))
     })),
     newBeans: l.added.map(({ coffee, key, sig, ticked, looksLike }): ExportNew => ({ ...who(coffee), key, sig, ticked, looksLike })),
     notes: l.notes
