@@ -36,6 +36,8 @@
   const found = <T extends { name: string; roaster: string }>(list: T[]) => new Set(list.filter((c) => matchesSearch(c, q)));
   const coffees = $derived(found(view?.coffees ?? []));
   const newBeans = $derived(found(view?.newBeans ?? []));
+  // Like Select all, its buttons act on what the search shows.
+  const formatRows = $derived([...coffees].flatMap((c) => c.rows.filter((r) => r.format)));
   function setAll(on: boolean) {
     for (const c of coffees) for (const r of c.rows) set(r, on);
     for (const n of newBeans) set(n, on);
@@ -60,11 +62,11 @@
   <p><a class="button action" href={importHref}>Import your BQ data</a></p>
 {:else}
   <div class="built" class:notice={view.stale}>
-    <p>
-      Built from the BQ export you made on {formatStamp(view.exportedAt, asDateFormat(page.data.dateFormat), false)}. Restoring replaces
-      everything in BQ, so anything logged there since then is lost.
-      {#if view.stale}<strong>This export is over a day old. Import a newer one first.</strong>{/if}
-    </p>
+    <div class="built-text">
+      <p>Built from the BQ export you made on {formatStamp(view.exportedAt, asDateFormat(page.data.dateFormat), false)}.</p>
+      <p>Restoring replaces everything in BQ, so anything logged there since then is lost.</p>
+      {#if view.stale}<p><strong>This export is over a day old. Import a newer one first.</strong></p>{/if}
+    </div>
     <a class="button action" class:button-secondary={!view.stale} href={importHref}>Import a newer export</a>
   </div>
 
@@ -91,21 +93,28 @@
 
     <section class="group" hidden={!coffees.size}>
       <HeadingAnchor id="changes">Changes to beans ({coffees.size})</HeadingAnchor>
+      {#if formatRows.length}
+        <div class="notice format">
+          <p><strong>{formatRows.length === 1 ? '1 change is' : `${formatRows.length} changes are`} formatting only.</strong> Same value, written differently, such as "{formatRows[0].from}" → "{formatRows[0].to}". Unticked to start with.</p>
+          <div class="pair" data-button-row>
+            <button class="button button-secondary" type="button" onclick={() => formatRows.forEach((r) => set(r, true))}>Select these</button>
+            <button class="button button-secondary" type="button" onclick={() => formatRows.forEach((r) => set(r, false))}>Deselect these</button>
+          </div>
+        </div>
+      {/if}
       <ul class="card list">
         {#each view.coffees as c (c.id)}
           <li class="coffee" hidden={!coffees.has(c)}>
-            <div class="who">
-              <a href="{home}/coffees/{c.slug}">
-                <strong><CoffeeName name={c.name} /></strong>
-                <span class="text-muted">{c.roaster}{c.parts > 1 ? ` · Split into ${c.parts}` : ''}</span>
-              </a>
+            <div class="line">
+              <a href="{home}/coffees/{c.slug}" target="_blank" rel="noopener"><strong><CoffeeName name={c.name} /></strong></a>
+              <span class="text-muted roaster">{c.roaster}{c.parts > 1 ? ` · Split into ${c.parts}` : ''}</span>
             </div>
             <ul class="changes" aria-label="Changes to {c.name}">
               {#each c.rows as r (r.key)}
                 <li>
                   <label class="change">
                     <span class="tick"><input type="checkbox" checked={isOn(r)} onchange={(e) => set(r, e.currentTarget.checked)} /></span>
-                    <span class="what"><span class="text-muted">{r.label}</span> <span>{r.from ?? '(blank)'} → <strong>{r.to}</strong></span></span>
+                    <span class="what"><span class="text-muted">{r.label}</span> <span>{r.from ?? '(blank)'} → <strong>{r.to}</strong>{#if r.format}<span class="badge badge-neutral">Formatting only</span>{/if}</span></span>
                   </label>
                 </li>
               {/each}
@@ -123,7 +132,7 @@
             <label class="tick"><input type="checkbox" aria-label="Add {n.name} ({n.roaster})" checked={isOn(n)} onchange={(e) => set(n, e.currentTarget.checked)} /></label>
             <div class="bean">
               <div class="line">
-                <a href="{home}/coffees/{n.slug}"><strong><CoffeeName name={n.name} /></strong></a>
+                <a href="{home}/coffees/{n.slug}" target="_blank" rel="noopener"><strong><CoffeeName name={n.name} /></strong></a>
                 <span class="text-muted roaster">{n.roaster}</span>
               </div>
               {#if n.looksLike !== null}<div class="looks">BQ already has a bean that looks like this: <CoffeeName name={n.looksLike} />. Tick to add it anyway.</div>{/if}
@@ -181,9 +190,10 @@
 <style>
   .action { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; margin: 0; }
   .built { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-5); margin-bottom: var(--space-4); }
-  .built p { flex: 1 1 18rem; max-width: 46rem; margin: 0; }
+  .built-text { flex: 1 1 18rem; max-width: 46rem; }
+  .built-text p { margin: 0; }
   .built.notice { max-width: none; }
-  .built strong { display: block; color: var(--chip-text); }
+  .built strong { color: var(--chip-text); }
   .more { margin: var(--space-3) 0; overflow-wrap: anywhere; }
   .more summary { cursor: pointer; font-weight: 600; line-height: 1.5rem; padding: 0.625rem 0; }
   .more ol, .more ul { margin: 0; }
@@ -197,21 +207,20 @@
   .list > li { content-visibility: auto; contain-intrinsic-size: auto 7rem; padding: var(--space-3); border-bottom: 1px solid var(--color-border); }
   .list > li[hidden] { display: none; }
   .list > li:last-child { border-bottom: 0; }
-  .coffee { display: grid; grid-template-columns: minmax(0, 14rem) minmax(0, 1fr); gap: var(--space-1) var(--space-4); align-items: start; }
-  .who { min-width: 0; padding-top: var(--space-2); }
-  .who a { display: inline-flex; flex-direction: column; justify-content: center; max-width: 100%; text-decoration: none; }
-  .who strong { text-decoration: underline; }
+  .format { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-5); max-width: none; margin-bottom: var(--space-3); overflow-wrap: anywhere; }
+  .format p { flex: 1 1 18rem; margin: 0; }
   .line a { display: inline-flex; align-items: center; }
-  .changes { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); align-items: start; gap: 0 var(--space-4); }
+  .changes { list-style: none; margin: 0; padding: 0; }
+  .what .badge { margin-left: var(--space-2); }
+  /* The box lines up with the coffee's name; its tap area reaches into the card's padding. */
+  .changes { margin-left: calc(-1 * var(--space-3)); }
+  .coffee .line { min-height: 2rem; }
   .change { display: inline-flex; max-width: 100%; margin: 0; cursor: pointer; font-weight: 400; }
   .tick { display: flex; flex: none; justify-content: center; align-items: center; width: 44px; height: 44px; margin: 0; cursor: pointer; }
   .tick input { width: 1.15rem; height: 1.15rem; margin: 0; flex: none; accent-color: var(--color-accent); }
-  .what { min-width: 0; align-self: center; padding: var(--space-1) 0; }
-  .what > .text-muted { display: block; font-size: 0.85rem; line-height: 1.3; }
-  .new { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr)); overflow: hidden; }
-  .new > li { display: flex; align-items: flex-start; gap: var(--space-2); contain-intrinsic-size: auto 4rem; margin-bottom: -1px; }
+  .what { display: grid; grid-template-columns: 9rem minmax(0, 1fr); align-items: baseline; gap: 0 var(--space-3); min-width: 0; align-self: center; padding: var(--space-1) 0; }
+  .new > li { display: flex; align-items: flex-start; gap: var(--space-2); contain-intrinsic-size: auto 4rem; }
   .new > li[hidden] { display: none; }
-  .new > li:last-child { border-bottom: 1px solid var(--color-border); }
   .bean { flex: 1; min-width: 0; }
   .line { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; column-gap: var(--space-3); min-height: 44px; }
   .roaster { margin-left: auto; text-align: right; }
@@ -225,10 +234,10 @@
   @media (max-width: 640px) {
     .pair { flex: 1 1 100%; }
     .pair .button { flex: 1; }
-    .who { padding-top: 0; }
-    .who a, .line a { min-height: 44px; }
+    .line a, .coffee .line { min-height: 44px; }
   }
-  @container (max-width: 46rem) {
-    .coffee { grid-template-columns: minmax(0, 1fr); }
+  @container (max-width: 34rem) {
+    .what { grid-template-columns: minmax(0, 1fr); }
+    .what > .text-muted { font-size: 0.85rem; line-height: 1.3; }
   }
 </style>

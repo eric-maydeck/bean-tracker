@@ -42,6 +42,7 @@ Ticked to start with:
 
 Unticked to start with:
 
+- a change to the formatting only, such as "🇧🇷 Brazil" to "Brazil"
 - a weight or cost BQ already has
 - a coffee finished in BQ and still open here
 - decaf or blend set in BQ and not here
@@ -52,7 +53,7 @@ Tasting notes only fill an empty flavour profile. A bag split for freezing never
 
 ### Choose and download
 
-1. Untick what you don't want. **Search** finds a coffee by name or roaster, and **Select all** and **Deselect all** then act on what it shows.
+1. Untick what you don't want. **Search** finds a coffee by name or roaster, and **Select all** and **Deselect all** then act on what it shows. Changes marked **Formatting only** have their own **Select these** and **Deselect these**. A coffee's name opens it in a new tab, so your ticks stay.
 2. Press **Download**. The button says how many changes and new beans are in the file.
 
 What you tick or untick is remembered when you download, until that value changes here or in BQ. A new coffee you untick stays unticked.

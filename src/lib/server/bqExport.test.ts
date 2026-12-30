@@ -89,6 +89,11 @@ describe('defaults', () => {
     ['harvest', { harvest_time: '2026' }, { bean_information: [{ harvest_time: '2025' }] }, 'harvest_time', true],
     ['certification', { certification: 'Organic' }, { bean_information: [{ certification: 'FT' }] }, 'certification', true],
     ['roast level', { roast_level: 'Light' }, { roast_range: 4 }, 'roast_level', true],
+    ['formatting: flag', { origin: 'Brazil' }, { bean_information: [{ country: '🇧🇷 Brazil' }] }, 'origin', false],
+    ['formatting: elevation unit', { elevation: '1,800-2,000 masl' }, { bean_information: [{ elevation: '1800 - 2000m' }] }, 'elevation', false],
+    ['formatting: case', {}, { name: 'ALPHA' }, 'coffee_name', false],
+    ['an accent is a real change', { region: 'Huíla' }, { bean_information: [{ region: 'Huila' }] }, 'region', true],
+    ['link punctuation is a real change', { product_url: 'https://x.test/a-b' }, { url: 'https://x.test/a/b' }, 'product_url', true],
     ['weight bq has', { amount_g: 250 }, { weight: 200 }, 'amount_g', false],
     ['cost bq has', { cost: 38 }, { cost: 19 }, 'cost', false],
     ['roast date', { roast_date: '2026-03-01' }, { roastingDate: oldDate }, 'roast_date', true],
@@ -123,6 +128,17 @@ describe('defaults', () => {
     expect(row?.ticked ?? null).toBe(ticked);
     // nothing else differs
     expect((await view()).coffees.flatMap((x) => x.rows)).toHaveLength(ticked === null ? 0 : 1);
+  });
+
+  it('marks a formatting-only change, and a real one on any part of a split bag unmarks it', async () => {
+    const c = coffee({ origin: 'Brazil' });
+    link(c, 'u1', 'u2');
+    const part = (uuid: string, country: string) => bq(uuid, { frozenGroupId: 'g', bean_information: [{ country }] });
+    const row = async () => (await view()).coffees[0].rows.map((r) => [r.format, r.ticked]);
+    await keep([part('u1', '🇧🇷 Brazil'), part('u2', 'brazil')]);
+    expect(await row()).toEqual([[true, false]]);
+    await keep([part('u1', '🇧🇷 Brazil'), part('u2', 'Peru')], later);
+    expect(await row()).toEqual([[false, true]]);
   });
 
   it('shows roast levels by name, else by number', async () => {

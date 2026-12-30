@@ -138,8 +138,8 @@ const stubImport = (page: Page) => page.route('**/account/bean-conqueror?/import
 
 // Export to BQ (#160): the seed account keeps no export, so the page's data is swapped on the way in (client navigation
 // from the Bean Conqueror page). Layout states never write.
-const BQ_ROWS = (id: number, rows: [string, string, string | null, string, boolean?][]) =>
-  rows.map(([field, label, from, to, ticked = true]) => ({ key: `${id}:${field}`, label, from, to, sig: `${field}-1`, ticked }));
+const BQ_ROWS = (id: number, rows: [string, string, string | null, string, boolean?, boolean?][]) =>
+  rows.map(([field, label, from, to, ticked = true, format = false]) => ({ key: `${id}:${field}`, label, from, to, sig: `${field}-1`, ticked, format }));
 const bqView = (stale = false) => ({
   exportedAt: '2026-12-28T09:14:00', stale,
   coffees: [
@@ -149,7 +149,7 @@ const bqView = (stale = false) => ({
     { id: 2, slug: 'b', name: 'Burundi Kayanza Frozen Portions From The Long Washing Station Name', roaster: 'The Extraordinarily Long-Named Specialty Roasting Collective', parts: 3, rows: BQ_ROWS(2, [
       ['roast_level', 'Roast level', '2', 'Medium-Light']]) },
     { id: 3, slug: 'c', name: 'Kenya Gatomboya', roaster: 'Sey', parts: 1, rows: BQ_ROWS(3, [
-      ['status', 'Archived', 'No', 'Yes'], ['decaf', 'Decaf', 'Yes', 'No', false]]) }
+      ['status', 'Archived', 'No', 'Yes'], ['decaf', 'Decaf', 'Yes', 'No', false], ['origin', 'Country', '🇰🇪 Kenya', 'Kenya', false, true]]) }
   ],
   newBeans: [
     { id: 4, slug: 'd', name: 'Kenya Gachatha', roaster: 'Roaster A', key: '4:new', sig: 'new', ticked: true, looksLike: null },
@@ -4373,9 +4373,24 @@ export const STATES: State[] = [
       const button = page.getByRole('button', { name: 'Download: 5 changes, 2 new beans' });
       await expect(button).toBeInViewport();
       if (isPhone(page)) {
-        for (const link of await page.locator('.who a, .line a').all()) expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(43.99);
+        for (const link of await page.locator('.line a').all()) expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(43.99);
       }
+      // One column: every change of a coffee starts at the same left edge, each below the last.
+      const at = await page.locator('.coffee').first().locator('.change').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => [r.left, r.top]));
+      expect(new Set(at.map(([left]) => left)).size).toBe(1);
+      expect(at.every(([, top], i) => !i || top > at[i - 1][1])).toBe(true);
       await checkBothThemes(page);
+      // Formatting-only changes: named, unticked, and ticked or unticked together.
+      await expect(page.locator('.format')).toContainText('1 change is formatting only.');
+      await page.getByRole('button', { name: 'Select these', exact: true }).click();
+      await expect(page.getByRole('checkbox', { name: /^Country/ })).toBeChecked();
+      await expect(page.getByRole('button', { name: 'Download: 6 changes, 2 new beans' })).toBeVisible();
+      // A coffee opens in its own tab, so the ticks and the place in the list stay.
+      const [tab] = await Promise.all([page.waitForEvent('popup'), page.getByRole('link', { name: 'Kenya Gatomboya' }).click()]);
+      await tab.close();
+      await expect(page.getByRole('checkbox', { name: /^Country/ })).toBeChecked();
+      await page.getByRole('button', { name: 'Deselect these' }).click();
+      await expect(button).toBeVisible();
       let picks: { key: string; ticked: boolean }[] = [];
       await page.route('**/export?/saveChoices', (route) => {
         const sent = route.request().postData()!;
@@ -4386,7 +4401,7 @@ export const STATES: State[] = [
       await page.getByRole('checkbox', { name: /^Cost/ }).check();
       const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /^Download: 6 changes/ }).click()]);
       expect(download.url()).toContain('/export/download?list=abc');
-      expect(picks).toHaveLength(10);
+      expect(picks).toHaveLength(11);
       await expect(page.getByText('Make a fresh export in BQ')).toBeInViewport();
       await expect(page).toHaveURL(/\/bean-conqueror\/export$/);
       await checkBothThemes(page);

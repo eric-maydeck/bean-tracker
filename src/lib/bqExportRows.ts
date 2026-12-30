@@ -1,5 +1,6 @@
 // Export to BQ (#160): what the page shows and sends back. Client-safe.
-export type ExportRow = { key: string; label: string; from: string | null; to: string; sig: string; ticked: boolean };
+// `format`: only the writing differs ("🇧🇷 Brazil" and "Brazil").
+export type ExportRow = { key: string; label: string; from: string | null; to: string; sig: string; ticked: boolean; format: boolean };
 export type ExportCoffee = { id: number; slug: string; name: string; roaster: string; parts: number; rows: ExportRow[] };
 export type ExportNew = { id: number; slug: string; name: string; roaster: string; key: string; sig: string; ticked: boolean; looksLike: string | null };
 export type ExportView = { exportedAt: string; stale: boolean; coffees: ExportCoffee[]; newBeans: ExportNew[]; notes: string[] };

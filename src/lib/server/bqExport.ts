@@ -63,8 +63,19 @@ function differs(c: Column, site: unknown, bean: Rec): boolean {
   return !(c.field === 'blend' && site === 'SINGLE_ORIGIN' && plain('str', bq) === null);
 }
 
+// Letters and digits only, so case, spacing, punctuation, emoji and an elevation's unit don't count.
+function bare(c: Column, v: unknown): string {
+  const s = String(v ?? '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}\p{M}]|\p{Variation_Selector}/gu, '');
+  return c.field === 'elevation' ? s.replace(/(?<=\d)(masl|m|meters|metres)(?=\d|$)/g, '') : s;
+}
+// A link is never only formatting: its punctuation is part of the address.
+const formatOnly = (c: Column, site: unknown, beans: Rec[]): boolean =>
+  c.kind === 'str' && c.field !== 'product_url' && c.field !== 'blend' && bare(c, site) !== ''
+  && beans.every((b) => bare(c, read(b, c)) === bare(c, site));
+
 // The spec's defaults (section 5); `beans` are the ones that differ.
 function byDefault(c: Column, site: unknown, beans: Rec[]): boolean {
+  if (formatOnly(c, site, beans)) return false;
   if (c.origin) return !beans.some((b) => infoOf(b).length > 1);
   if (c.field === 'amount_g' || c.field === 'cost') return beans.every((b) => bqBlank(b[c.key]));
   if (c.field === 'status' || c.field === 'decaf') return site !== false;
@@ -83,7 +94,7 @@ const DATES = FIELDS.filter((f) => f.kind === 'date');
 type Write = { uuid: string; column: Column; value: unknown };
 // sig: what the page sends back; choice: what a saved tick holds for. unwanted: a new coffee the person unticked before.
 type Item = { coffeeId: number; field: string; key: string; sig: string; choice: string; def: boolean; ticked: boolean; unwanted: boolean };
-type Change = Item & { label: string; from: string | null; to: string; writes: Write[] };
+type Change = Item & { format: boolean; label: string; from: string | null; to: string; writes: Write[] };
 type Addition = Item & { coffee: ExportedCoffee; uuid: string; looksLike: string | null };
 type ExportedCoffee = PatchCoffee & { slug: string; created_at: string };
 type Loaded = {
@@ -184,6 +195,7 @@ async function load(db: DatabaseSync, id: number): Promise<Loaded | null> {
       const value = column.kind === 'date' ? dateValue(site) : fieldValue(column.kind, site);
       rows.push({
         ...item(coffee.id, column.field, sig, def),
+        format: formatOnly(column, site, changed),
         label: LABELS[column.field],
         from: (level && from !== null && levelName(from)) || show(column, from),
         to: level ? coffee.roast_level! : show(column, typeof site === 'string' ? site.trim() : (site as number | boolean))!,
@@ -213,7 +225,7 @@ export async function exportView(db: DatabaseSync, id: number, now = new Date())
     stale: l.exportedAt < localStamp(new Date(now.getTime() - 86_400_000).toISOString(), getBrewingZone(db)),
     coffees: l.coffees.map(({ coffee, parts, rows }): ExportCoffee => ({
       ...who(coffee), parts,
-      rows: rows.map(({ key, label, from, to, sig, ticked }) => ({ key, label, from, to, sig, ticked }))
+      rows: rows.map(({ key, label, from, to, sig, ticked, format }) => ({ key, label, from, to, sig, ticked, format }))
     })),
     newBeans: l.added.map(({ coffee, key, sig, ticked, looksLike }): ExportNew => ({ ...who(coffee), key, sig, ticked, looksLike })),
     notes: l.notes
