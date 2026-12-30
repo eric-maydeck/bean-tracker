@@ -4386,8 +4386,16 @@ export const STATES: State[] = [
       await expect(page.getByRole('checkbox', { name: /^Country/ })).toBeChecked();
       await expect(page.getByRole('button', { name: 'Download: 6 changes, 2 new beans' })).toBeVisible();
       // A coffee opens in its own tab, so the ticks and the place in the list stay.
-      const [tab] = await Promise.all([page.waitForEvent('popup'), page.getByRole('link', { name: 'Kenya Gatomboya' }).click()]);
+      const [tab] = await Promise.all([page.waitForEvent('popup'), page.getByRole('link', { name: 'Sey · Kenya Gatomboya' }).click()]);
       await tab.close();
+      // A click anywhere in a coffee's row, blank space too, highlights that row and only that one.
+      await expect(page.locator('.here')).toContainText('Kenya Gatomboya');
+      await checkBothThemes(page);
+      const first = page.locator('.coffee').first();
+      const box = (await first.boundingBox())!;
+      await first.click({ position: { x: box.width - 6, y: 6 } });
+      await expect(page.locator('.here')).toHaveCount(1);
+      await expect(first).toHaveClass(/here/);
       await expect(page.getByRole('checkbox', { name: /^Country/ })).toBeChecked();
       await page.getByRole('button', { name: 'Deselect these' }).click();
       await expect(button).toBeVisible();

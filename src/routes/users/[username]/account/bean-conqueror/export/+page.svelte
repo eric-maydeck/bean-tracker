@@ -43,6 +43,15 @@
     for (const n of newBeans) set(n, on);
   }
 
+  // The coffee last clicked or focused is highlighted, to keep your place in a long list.
+  let here = $state<number | null>(null);
+  const place = (id: number) => (el: HTMLElement) => {
+    const mark = () => { here = id; };
+    el.addEventListener('click', mark);
+    el.addEventListener('focusin', mark);
+    return () => { el.removeEventListener('click', mark); el.removeEventListener('focusin', mark); };
+  };
+
   let busy = $state(false);
   // Before that a tap would post the plain form, without the ticks.
   let mounted = $state(false);
@@ -104,17 +113,17 @@
       {/if}
       <ul class="card list">
         {#each view.coffees as c (c.id)}
-          <li class="coffee" hidden={!coffees.has(c)}>
+          <li class="coffee" class:here={here === c.id} hidden={!coffees.has(c)} {@attach place(c.id)}>
             <div class="line">
-              <a href="{home}/coffees/{c.slug}" target="_blank" rel="noopener"><strong><CoffeeName name={c.name} /></strong></a>
-              <span class="text-muted roaster">{c.roaster}{c.parts > 1 ? ` · Split into ${c.parts}` : ''}</span>
+              <a href="{home}/coffees/{c.slug}" target="_blank" rel="noopener"><span>{c.roaster} · <strong><CoffeeName name={c.name} /></strong></span></a>
+              {#if c.parts > 1}<span class="text-muted">Split into {c.parts}</span>{/if}
             </div>
             <ul class="changes" aria-label="Changes to {c.name}">
               {#each c.rows as r (r.key)}
                 <li>
                   <label class="change">
                     <span class="tick"><input type="checkbox" checked={isOn(r)} onchange={(e) => set(r, e.currentTarget.checked)} /></span>
-                    <span class="what"><span class="text-muted">{r.label}</span> <span>{r.from ?? '(blank)'} → <strong>{r.to}</strong>{#if r.format}<span class="badge badge-neutral">Formatting only</span>{/if}</span></span>
+                    <span class="what"><span class="text-muted">{r.label}</span> <span>{r.from ?? '(blank)'} → <strong>{r.to}</strong>{#if r.format}<span class="badge badge-warm">Formatting only</span>{/if}</span></span>
                   </label>
                 </li>
               {/each}
@@ -128,12 +137,11 @@
       <HeadingAnchor id="not-in-bq">Not in BQ yet ({newBeans.size})</HeadingAnchor>
       <ul class="card list new">
         {#each view.newBeans as n (n.key)}
-          <li hidden={!newBeans.has(n)}>
+          <li class:here={here === n.id} hidden={!newBeans.has(n)} {@attach place(n.id)}>
             <label class="tick"><input type="checkbox" aria-label="Add {n.name} ({n.roaster})" checked={isOn(n)} onchange={(e) => set(n, e.currentTarget.checked)} /></label>
             <div class="bean">
               <div class="line">
-                <a href="{home}/coffees/{n.slug}" target="_blank" rel="noopener"><strong><CoffeeName name={n.name} /></strong></a>
-                <span class="text-muted roaster">{n.roaster}</span>
+                <a href="{home}/coffees/{n.slug}" target="_blank" rel="noopener"><span>{n.roaster} · <strong><CoffeeName name={n.name} /></strong></span></a>
               </div>
               {#if n.looksLike !== null}<div class="looks">BQ already has a bean that looks like this: <CoffeeName name={n.looksLike} />. Tick to add it anyway.</div>{/if}
             </div>
@@ -206,12 +214,14 @@
   /* Over a thousand coffees can be listed: the browser skips layout and paint for the ones off screen. */
   .list > li { content-visibility: auto; contain-intrinsic-size: auto 7rem; padding: var(--space-3); border-bottom: 1px solid var(--color-border); }
   .list > li[hidden] { display: none; }
+  .list > li.here { background: color-mix(in srgb, var(--color-accent) 16%, var(--color-surface)); box-shadow: inset 4px 0 0 var(--color-accent); }
   .list > li:last-child { border-bottom: 0; }
   .format { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-5); max-width: none; margin-bottom: var(--space-3); overflow-wrap: anywhere; }
   .format p { flex: 1 1 18rem; margin: 0; }
   .line a { display: inline-flex; align-items: center; }
   .changes { list-style: none; margin-block: 0; padding: 0; }
-  .what .badge { margin-left: var(--space-2); }
+  /* Solid, with dark text in both themes: the warm badge's own text is under 3:1 on white. */
+  .what .badge { margin-left: var(--space-2); background: var(--color-warm); color: #1d1712; }
   /* The box lines up with the coffee's name; its tap area reaches into the card's padding. */
   .changes, .new .tick { margin-left: calc(-1 * var(--space-3)); }
   .coffee .line { min-height: 2rem; }
@@ -222,8 +232,7 @@
   .new > li { display: flex; align-items: flex-start; contain-intrinsic-size: auto 4rem; }
   .new > li[hidden] { display: none; }
   .bean { flex: 1; min-width: 0; }
-  .line { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; column-gap: var(--space-3); min-height: 44px; }
-  .roaster { margin-left: auto; text-align: right; }
+  .line { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-3); min-height: 44px; }
   .looks { color: var(--chip-text); font-size: 0.9rem; }
   /* Sticky like the review page's submit, so the button stays on screen however long the list is. */
   .submit { position: sticky; z-index: 40; bottom: calc(var(--bar-h, env(safe-area-inset-bottom, 0px)) + var(--space-3)); margin-top: var(--space-5); text-align: center; pointer-events: none; }

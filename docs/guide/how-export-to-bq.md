@@ -53,7 +53,7 @@ Tasting notes only fill an empty flavour profile. A bag split for freezing never
 
 ### Choose and download
 
-1. Untick what you don't want. **Search** finds a coffee by name or roaster, and **Select all** and **Deselect all** then act on what it shows. Changes marked **Formatting only** have their own **Select these** and **Deselect these**. A coffee's name opens it in a new tab, so your ticks stay.
+1. Untick what you don't want. **Search** finds a coffee by name or roaster, and **Select all** and **Deselect all** then act on what it shows. Changes marked **Formatting only** have their own **Select these** and **Deselect these**. A coffee's name opens it in a new tab, so your ticks stay. The coffee you last clicked is highlighted, to keep your place.
 2. Press **Download**. The button says how many changes and new beans are in the file.
 
 What you tick or untick is remembered when you download, until that value changes here or in BQ. A new coffee you untick stays unticked.
