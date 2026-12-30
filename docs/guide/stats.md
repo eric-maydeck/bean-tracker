@@ -58,7 +58,7 @@ When you brew two or more types (pour-over, espresso, soup and so on), **Filters
 
 When your brews include more than one of filter, espresso and soup, the figures about the recipe (dose, ratio, brew time, temperature, grind) are shown for one group at a time, so a 1:2 shot isn't compared with a 1:16 pour-over. Pick the group with the **Brew group** switch; it sits on each Brewing variable chart, on the temperature, ratio, dose and grind cards on Sweet spots, and on Records' brew extremes, and one click changes all of them (the choice is `group=` in the address bar). With no choice it opens on the group you brew most. Espresso and soup ranges follow your own shots rather than fixed steps, and the **Dose** filter offers the chosen group's ranges. Overview lists each group's average dose, brew time and temperature on its own line. Grind drift stays pooled across groups.
 
-Once a grinder has used two or more burr sets (stock burrs count as one), grind figures are kept for each set and name it, as in "EG-1, 64mm Example MP". The Grind charts on Brewing and Sweet spots show the grinder's most-used set. A brew with two burr sets ticked is left out of grind figures and still counts everywhere else.
+Once a grinder has used two or more burr sets (stock burrs count as one), grind figures are kept for each set and name it, as in "EG-1, 64mm Example MP". The Grind charts on Brewing and Sweet spots show the grinder's most-used set: the one with the most rated brews over all time, whatever period is picked. A brew with two burr sets ticked is left out of grind figures and still counts everywhere else.
 
 ## Few rated brews
 

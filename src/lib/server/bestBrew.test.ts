@@ -47,6 +47,18 @@ describe('bestBrew burr sets (#189)', () => {
     expect(run(load(null, false))).toEqual({ on: null, gear: [] });
   });
 
+  it('a best brew with two sets ticked: the grinder alone, and a Burrs row listing both', () => {
+    const t = load('g', true);
+    t.db.exec(`INSERT INTO beanconqueror_methods (id, name, imported_at) VALUES ('m', 'V60', 'x');
+      INSERT INTO beanconqueror_method_tools (uuid, method_id, name) VALUES ('Alpha', 'm', 'Alpha'), ('Beta', 'm', 'Beta');
+      INSERT INTO tool_kinds (name, kind, updated_at) VALUES ('Alpha', 'burrs', 'x'), ('Beta', 'burrs', 'x');
+      UPDATE beanconqueror_brews SET bc_uuid = 'u', preparation_id = 'm' WHERE rating = 9;
+      INSERT INTO beanconqueror_brew_tools (brew_uuid, tool_uuid) VALUES ('u', 'Alpha'), ('u', 'Beta')`);
+    const r = run(t);
+    expect(r.on).toBe('Mill');
+    expect(r.gear.slice(0, 2)).toEqual([['Grinder', 'Mill'], ['Burrs', 'Alpha, Beta']]);
+  });
+
   it('with gear hidden there is no `on` and no Gear group', () => {
     expect(run(load('g', true), false)).toEqual({ on: null, gear: [] });
   });

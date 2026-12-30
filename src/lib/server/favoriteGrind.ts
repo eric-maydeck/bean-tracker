@@ -41,7 +41,7 @@ export function favoriteGrind(db: DatabaseSync, coffeeId: number): FavoriteGrind
   const out: FavoriteGrind[] = [];
   const kinds = loadToolKinds(db);
   const grindOn = new Map(loadFacts(db).brews.map((b) => [b.id, b.grindOn]));
-  const onOf = (r: Row) => (r.grinder === null ? 'Unknown grinder' : grindOn.get(r.id)!); // null: two sets ticked
+  const onOf = (r: Row) => (r.grinder === null ? 'Unknown grinder' : grindOn.get(r.id) ?? null); // null: two sets ticked
   for (const mill of new Set(mine.map((r) => r.mill))) {
     const ofMill = mine.filter((r) => r.mill === mill);
     for (const on of new Set(ofMill.map(onOf))) {

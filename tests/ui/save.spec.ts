@@ -1819,6 +1819,7 @@ test('burr sets: the coffee page names the set', { tag: '@coffees' }, async ({ p
       // The long value wraps; it never squeezes the labels out.
       expect(await tip.locator('dt').evaluateAll((es) => es.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent))).toEqual([]);
       await expectTipInView(page, tip);
+      await checkLayout(page);
       await shot('best-tip');
     }
   } finally {
