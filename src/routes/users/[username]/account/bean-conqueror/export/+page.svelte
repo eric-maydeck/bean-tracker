@@ -115,7 +115,7 @@
         {#each view.coffees as c (c.id)}
           <li class="coffee" class:here={here === c.id} hidden={!coffees.has(c)} {@attach place(c.id)}>
             <div class="line">
-              <a href="{home}/coffees/{c.slug}" target="_blank" rel="noopener"><span>{c.roaster} · <strong><CoffeeName name={c.name} /></strong></span></a>
+              <a href="{home}/coffees/{c.slug}" target="_blank" rel="noopener"><strong>{c.roaster} · <CoffeeName name={c.name} /></strong></a>
               {#if c.parts > 1}<span class="text-muted">Split into {c.parts}</span>{/if}
             </div>
             <ul class="changes" aria-label="Changes to {c.name}">
@@ -141,7 +141,7 @@
             <label class="tick"><input type="checkbox" aria-label="Add {n.name} ({n.roaster})" checked={isOn(n)} onchange={(e) => set(n, e.currentTarget.checked)} /></label>
             <div class="bean">
               <div class="line">
-                <a href="{home}/coffees/{n.slug}" target="_blank" rel="noopener"><span>{n.roaster} · <strong><CoffeeName name={n.name} /></strong></span></a>
+                <a href="{home}/coffees/{n.slug}" target="_blank" rel="noopener"><strong>{n.roaster} · <CoffeeName name={n.name} /></strong></a>
               </div>
               {#if n.looksLike !== null}<div class="looks">BQ already has a bean that looks like this: <CoffeeName name={n.looksLike} />. Tick to add it anyway.</div>{/if}
             </div>
