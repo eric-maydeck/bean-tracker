@@ -549,3 +549,16 @@ describe('dial-in records under a brew filter keep each bag\'s true order', () =
     expect(tileOf(t, 'climb')).toMatchObject({ value: 4, detail: 'First 5 → Best 9 (brew 3 of 8)' });
   });
 });
+
+describe('grind extremes on burr sets (#189)', () => {
+  const tiles = (bs: BrewFact[]) => recordsTab(bs, BAGS, CTX).sections.find((s) => s.key === 'extremes')!.tiles.filter((t) => t.key.startsWith('grind'));
+  it('one pair per grinder and set, a grinder\'s sets together; two-set and grinderless brews in none', () => {
+    const t = tiles([
+      brew({ grinder: 'Mill', grindOn: 'Mill, Alpha', grind: '2.0' }), brew({ grinder: 'ZP6', grindOn: 'ZP6', grind: '5.5' }),
+      brew({ grinder: 'Mill', grindOn: 'Mill, Beta', grind: '8.0' }), brew({ grinder: 'Mill', grindOn: null, grind: '0.5' }),
+      brew({ grinder: null, grindOn: null, grind: '0.1' }), brew({ grinder: 'Mill', grindOn: 'Mill, Alpha', grind: '3.0' })]);
+    expect(t.map((x) => x.key)).toEqual(['Mill, Alpha', 'Mill, Beta', 'ZP6'].flatMap((n) => [`grindFine:${n}`, `grindCoarse:${n}`]));
+    expect(t.map((x) => x.detail)).toEqual(['2.0', '3.0', '8.0', '8.0', '5.5', '5.5']);
+    expect(t[0].label).toBe('Finest grind · Mill, Alpha');
+  });
+});

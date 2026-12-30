@@ -189,6 +189,9 @@ export interface BrewFact {
   tools?: Partial<Record<ToolKind, string[]>>; // every ticked non-filter tool by kind
   burrs?: string[]; // the brew's burr sets: ticked, else the grinder's default that day; empty = stock or no grinder
   grinder: string | null;
+  // The name a grind setting compares under (#189): the grinder, split by burr set once it has used two or more. Null: no
+  // grinder, or two sets ticked. Read it through grindOf.
+  grindOn?: string | null;
   water: string | null;
   waterProfile: WaterProfile | null;
   restDays: number | null;
@@ -352,6 +355,19 @@ function buildFacts(db: DatabaseSync, noCost: boolean): { brews: BrewFact[]; bag
   const seen = new Map<number, number>();
   for (const b of brews) if (b.coffeeId !== null) b.brewIndex = seen.set(b.coffeeId, (seen.get(b.coffeeId) ?? 0) + 1).get(b.coffeeId)!;
 
+  const used = new Map<string, Set<string>>(); // grinder -> the burrs it has ever used, '' = stock
+  for (const b of brews) {
+    if (b.grinder === null) continue;
+    const s = used.get(b.grinder) ?? new Set<string>();
+    used.set(b.grinder, s);
+    for (const set of b.burrs!.length ? b.burrs! : ['']) s.add(set);
+  }
+  for (const b of brews) {
+    const [set, second] = b.burrs!;
+    b.grindOn = b.grinder === null || used.get(b.grinder)!.size < 2 ? b.grinder
+      : second ? null : set ? `${b.grinder}, ${set}` : `${b.grinder} stock burrs`;
+  }
+
   const span = new Map<number, { first: string; last: string }>();
   for (const b of brews) {
     if (b.coffeeId === null) continue;
@@ -404,6 +420,11 @@ export function tempC(t: number | null): number | null {
 }
 
 // Groups with at least one brew, most brews first; ties in filter, espresso, soup order.
+export const grindOf = (b: BrewFact): string | null => (b.grindOn === undefined ? b.grinder : b.grindOn);
+// The burrs to show beside the grinder, only where it has two or more sets.
+export const burrsOf = (b: BrewFact): string | null =>
+  b.grinder === null || grindOf(b) === b.grinder ? null : b.burrs?.join(', ') || 'Stock burrs';
+
 export function groupsOf(brews: readonly Pick<BrewFact, 'group'>[]): BrewGroup[] {
   const n: Record<BrewGroup, number> = { filter: 0, espresso: 0, soup: 0 };
   for (const b of brews) n[b.group]++;

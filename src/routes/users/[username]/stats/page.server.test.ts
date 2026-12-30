@@ -1,3 +1,4 @@
+import { saveGrinderBurrs } from '#lib/server/burrs.ts';
 import { describe, it, expect, vi } from 'vitest';
 
 // Own in-memory DB for this file (getDb is a per-account connection).
@@ -800,6 +801,15 @@ describe('brew filters', () => {
     expect(d.tiles.brews).toBe(7);
     expect(run('?range=all&tab=sweetspots&grinder=a4z').brewFilters).toEqual({ grinder: 'A4Z' });
     expect(run('?range=all').brewOptions.grinders.map((g: { slug: string }) => g.slug).sort()).toEqual(['a4z', 'zp6']);
+  });
+  it('the grind charts show the grinder\'s most used burr set over all time (#189)', () => {
+    seed([['2020-01-01', 15], ['2020-01-02', 15], [today, 15]]);
+    const db = getDb();
+    db.exec(`DELETE FROM beanconqueror_grinders; INSERT INTO beanconqueror_grinders (id, name, imported_at) VALUES ('gb', 'Mill', '${today}');
+      UPDATE beanconqueror_brews SET mill_id = 'gb', grind_setting = '2.0'`);
+    saveGrinderBurrs(db, 'Mill', { sets: ['Alpha', 'Beta'], history: [{ burrs: 'Alpha', from: null }, { burrs: 'Beta', from: today }] });
+    for (const tab of ['brewing', 'sweetspots']) expect(run(`?tab=${tab}&range=30d`).grindOn).toBe('Mill, Alpha');
+    db.exec('DELETE FROM grinder_burr_sets; DELETE FROM grinder_burr_defaults');
   });
   it('a brew filter that empties the period', () => {
     seedBrews();

@@ -1,8 +1,8 @@
 import { DOSE_BANDS, type BrewGroup } from '#lib/insightsUrl.ts';
-import { grindKey, grindValue, type BrewFact } from './facts';
+import { grindKey, grindOf, grindValue, type BrewFact } from './facts';
 
 // Brewing lab bands (spec "Bands"): a brew's band for one variable, or null when the value isn't
-// entered (facts already turn zeros into null) or the brew is outside the variable (another grinder).
+// entered (facts already turn zeros into null) or the brew is outside the variable (another grinder or burr set).
 // `range`: a band's span when its label names only its first value (grind bands: "1.3.0" = 1.3.0 – 1.3.9).
 export interface Band { label: string; order: number; range?: string }
 // `<var>Exact`: the chart's Exact mode (preview round 1, G10); the bare name is its Bands mode.
@@ -106,7 +106,7 @@ const edgeBand = (k: keyof GroupEdges, b: BrewFact, edges: number[]): Band | nul
   return cut(EDGE_VALUE[k](b), edges, labels);
 };
 
-export function bandOf(v: LabVar, b: BrewFact, grinder: string | null = null, edges: GroupEdges = {}): Band | null {
+export function bandOf(v: LabVar, b: BrewFact, grindOn: string | null = null, edges: GroupEdges = {}): Band | null {
   if ((v === 'temp' || v === 'ratio' || v === 'dose' || v === 'time') && edges[v]) return edgeBand(v, b, edges[v]);
   switch (v) {
     case 'temp': return cut(b.tempC, [90, 93, 95], ['< 90°C', '90–92°C', '93–94°C', '95+°C']);
@@ -120,7 +120,7 @@ export function bandOf(v: LabVar, b: BrewFact, grinder: string | null = null, ed
     case 'bloom': return b.bloomSeconds === null ? null : cut(bloomRound(b.bloomSeconds), [30, 45, 60], ['0–29s', '30–44s', '45–59s', '60s+']);
     case 'bloomExact': return b.bloomSeconds === null ? null : exact(bloomRound(b.bloomSeconds), 1, (v) => `${v}s`);
     case 'grind': case 'grindExact':
-      return grinder && b.grinder === grinder && b.grind ? grindBand(b.grind, v === 'grind') : null;
+      return grindOn && grindOf(b) === grindOn && b.grind ? grindBand(b.grind, v === 'grind') : null;
     case 'rpm': return exact(b.rpm, 250, (v) => `~${thousands.format(v)} RPM`);
     case 'rest': return b.restDays === null || b.restDays < 0 ? null : cut(b.restDays, [22, 31, 46, 61, 91], REST_LABELS);
     case 'water': return cat(b.water);

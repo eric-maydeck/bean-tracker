@@ -240,7 +240,7 @@ export function removeBurrSet(db: DatabaseSync, cur: DatabaseSync, name: string)
   // The owner's card is the shared default other accounts see: it stays.
   if (cur === db) saveGearDetails(cur, { kind: 'burrs', name, values: {}, imageUrl: null });
   return inTransaction(db, () => {
-    db.prepare(`DELETE FROM tool_kinds WHERE name = ?`).run(name);
+    db.prepare(`DELETE FROM tool_kinds WHERE name = ? AND kind = 'burrs'`).run(name);
     setOwned(db, 'burrs', name, true);
     return dropBurrSet(db, name);
   });

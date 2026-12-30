@@ -36,8 +36,6 @@
     // A bag fills the page-wide Roast level and Process (Coffees panel) from itself; Origin and Roaster stay as set.
     choose(b ? { bag: b.slug, roast: b.roast && lab.roasts.includes(b.roast) ? b.roast : undefined, process: lab.processes.includes(b.process) ? b.process : undefined } : { bag: undefined });
   }
-  // The Grind card is the only one that follows the grinder, so it names it (as Brewing's Grind chart does).
-  let grinderName = $derived((lab.grinders.find((g) => g.slug === s.grinder) ?? lab.grinders[0])?.name ?? '');
   const emptyLine = useEmptyLine();
 
   // The card's number (largest): the winner, a lean, an early lead, the tied settings (or a summary of them), the one
@@ -97,6 +95,8 @@
   const badge = (p: Spot) => (p.verdict === 'early' || (p.tie && !p.tie.proven) ? 'early' : p.best?.strength === 'solid' || p.best?.strength === 'hint' ? p.best.strength : null);
 
   let sized = $derived(sizedGrid(t.cards, () => false));
+  // The Grind card names a burr set, not only its grinder: its caption is a line longer.
+  let split = $derived(!!page.data.grindOn && !lab.grinders.some((g) => g.name === page.data.grindOn));
   // A card split by brew group shows the page's Brew group (group=); one with no rated brews there has no spot.
   const spotOf = (c: SweetSpotsTab['cards'][number]) => (c.groups ? c.groups.find((g) => g.group === page.data.group)?.spot ?? null : c.spot);
 
@@ -257,7 +257,7 @@
         'Early: ahead or looking tied, but too few bags to call.']}>
       {#if t.cards.some((c) => c.groups)}<GroupSwitch {choose} />{/if}
     </LabHead>
-    <div class="hl-grid finding-grid spot-grid" use:tighten={sized}>
+    <div class="hl-grid finding-grid spot-grid" class:split use:tighten={sized}>
       {#each sized as { item: c, style } (c.key)}
         {@const none = !spotOf(c)}
         {@const p = spotOf(c) ?? c.spot}
@@ -313,7 +313,7 @@
           {#if usually(p)}<span class="hl-line usually">{usually(p)}</span>{/if}
           </div>
           {/if}
-          <TileCaption href="#{id}" label={[c.name, c.key === 'grind' && grinderName, c.groups && GROUP_LABEL[page.data.group as BrewGroup]].filter(Boolean).join(' · ')} />
+          <TileCaption href="#{id}" label={[c.name, c.key === 'grind' && page.data.grindOn, c.groups && GROUP_LABEL[page.data.group as BrewGroup]].filter(Boolean).join(' · ')} />
           {#if !none}<span id="{id}-full" hidden>{tipText(full)}</span>{/if}
         </div>
       {/each}
@@ -386,10 +386,29 @@
   .spot-card :global(.hl-caption .stat-label) {
     min-height: 2lh;
   }
+  /* A long grinder and burr set keeps to one line (the caption's tip has it whole), so the card holds its height. The
+     span, not the item: the item's separator dot hangs outside it. A clipped block moves an inline-block's baseline, hence
+     the top alignment. */
+  .spot-card :global(.cap-item) {
+    vertical-align: top;
+  }
+  .spot-card :global(.cap-part) {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   @media (max-width: 400px) {
     .spot-card :global(.hl-caption .stat-label) {
       min-height: 3lh;
     }
+  }
+  /* A burr set's name is a line of its own between Grind and the group: every card holds it, so plots stay level. */
+  .split .spot-card {
+    height: calc(var(--h) + 1.4rem);
+  }
+  .split .spot-card :global(.hl-caption .stat-label) {
+    min-height: 3lh;
   }
   .hl-top {
     align-self: stretch;
