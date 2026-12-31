@@ -459,3 +459,17 @@ describe('burr sets', () => {
     expect(JSON.stringify(d)).not.toContain('Invented Set');
   });
 });
+
+describe('brew now on another scale (#335)', () => {
+  it('writes its text on the brew maximum in use and leaves the stored ratings alone', async () => {
+    db.prepare(`INSERT OR REPLACE INTO app_meta (key, value) VALUES ('rating_settings', ?)`).run(JSON.stringify({ siteOn: true, scale: '100', shownOn: 'site' }));
+    try {
+      const d = await run(brewed.slug);
+      expect(d.thisCoffeeSummary.slice(0, 2).join(' ')).toContain('rated, 80 Best brew:');
+      expect(d.suggestion.rows.flatMap((r: { synopsis: string[] }) => r.synopsis).join(' ')).not.toMatch(/rated 8\b/);
+      expect(d.thisCoffee[0].rating).toBe(8);
+    } finally {
+      db.prepare(`DELETE FROM app_meta WHERE key = 'rating_settings'`).run();
+    }
+  });
+});

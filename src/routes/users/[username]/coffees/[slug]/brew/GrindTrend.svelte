@@ -4,6 +4,7 @@
   import type { BrewRow } from '#lib/server/brewNow/load.ts';
   import type { Gear } from '#lib/server/brewNow/suggest.ts';
   import { grinderLabel, onBurrs } from '#lib/grindOn.ts';
+  import { bqRatingText, fromTen } from '#lib/rating.ts';
   import FloatTip from '#lib/components/FloatTip.svelte';
   import TipBody from '#lib/components/TipBody.svelte';
 
@@ -16,15 +17,20 @@
   const pts = $derived(brews.filter((b) => (gear.grinder === null ? b.grinder === null : onBurrs(b, gear)) && b.grindNum !== null && b.rating !== null));
   const on = $derived(pts.length ? grinderLabel(pts[0], gear) : null); // every dot is on the same grinder and burrs
   const gl = $derived(Math.min(...pts.map((p) => p.grindNum!))), gh = $derived(Math.max(...pts.map((p) => p.grindNum!)));
-  const rl = $derived(Math.floor(Math.min(...pts.map((p) => p.rating!))) - 1), rh = $derived(Math.ceil(Math.max(...pts.map((p) => p.rating!))) + 1); // padded so no dot sits on an axis
+  // Ratings plot and read on the chosen brew scale (#335). The axis is padded by a tenth of its maximum, so no dot sits on it.
+  const max = $derived(page.data.ratingShown.brew.max);
+  const shown = $derived(pts.map((p) => fromTen(p.rating!, max)));
+  const rl = $derived(Math.floor(Math.min(...shown) - max / 10)), rh = $derived(Math.ceil(Math.max(...shown) + max / 10));
   const x = (v: number) => (gh === gl ? (L + W - R) / 2 : L + 14 + ((v - gl) / (gh - gl)) * (W - L - R - 28));
   const y = (v: number) => H - B - ((v - rl) / (rh - rl)) * (H - B - T);
+  const yOf = (p: BrewRow) => y(fromTen(p.rating!, max));
+  const rated = (p: BrewRow) => bqRatingText(p.rating!, max);
   const gname = (v: number) => pts.find((p) => p.grindNum === v)?.grind;
-  const label = (p: BrewRow) => `${formatDate(p.localTime)}, grind ${p.grind}, rated ${p.rating}${p.best ? ', Best brew' : ''}`;
+  const label = (p: BrewRow) => `${formatDate(p.localTime)}, grind ${p.grind}, rated ${rated(p)}${p.best ? ', Best brew' : ''}`;
   const crown = (cx: number, cy: number) => `${cx - 5},${cy - 6} ${cx - 5},${cy - 12} ${cx - 2.5},${cy - 9} ${cx},${cy - 13} ${cx + 2.5},${cy - 9} ${cx + 5},${cy - 12} ${cx + 5},${cy - 6}`;
   const tipOf = (p: BrewRow) => ({
     title: formatDate(p.localTime),
-    rows: [['Grind', p.grind ?? '–'], ['Rating', String(p.rating)], ...(p.tempC ? [['Temp', `${p.tempC}°C`]] : []),
+    rows: [['Grind', p.grind ?? '–'], ['Rating', rated(p)], ...(p.tempC ? [['Temp', `${p.tempC}°C`]] : []),
       ...([p.dripper, p.filter].filter(Boolean).length ? [[page.data.brewer.byName[p.dripper ?? ''] ?? page.data.brewer.label, [p.dripper, p.filter].filter(Boolean).join(' · ')]] : [])] as [string, string][],
     ...(p.best ? { note: 'Best brew' } : {})
   });
@@ -61,9 +67,9 @@
             onpointerleave={(e) => e.pointerType === 'mouse' && !tip?.pinned && (tip = null)}
             onfocus={(e) => e.currentTarget.matches(':focus-visible') && (tip = { p, el: e.currentTarget as Element, pinned: false })}
             onblur={() => !tip?.pinned && (tip = null)}>
-            <circle cx={x(p.grindNum!)} cy={y(p.rating!)} r="14" class="hit" />
-            {#if p.best}<polygon points={crown(x(p.grindNum!), y(p.rating!))} class="crown" />{/if}
-            <circle cx={x(p.grindNum!)} cy={y(p.rating!)} r={p.best ? 4 : 3} class="dot" class:bestdot={p.best} />
+            <circle cx={x(p.grindNum!)} cy={yOf(p)} r="14" class="hit" />
+            {#if p.best}<polygon points={crown(x(p.grindNum!), yOf(p))} class="crown" />{/if}
+            <circle cx={x(p.grindNum!)} cy={yOf(p)} r={p.best ? 4 : 3} class="dot" class:bestdot={p.best} />
           </a>
         {/each}
       </svg>

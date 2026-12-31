@@ -17758,6 +17758,39 @@ test.describe('rating tile', () => {
   });
 
   // The same rating and comment as a group in the coffee form (#335).
+  // Brew now reads every rating on the brew scale in use (#335): the plot's labels, the list, marks and similar coffees.
+  test('rating-brew-now', { tag: ['@coffees', '@two'] }, async ({ page }, info) => {
+    const a = await ratingAccount(page, 'brewnow', info, { scale: '10', shownOn: 'site' });
+    const db = new DatabaseSync(`.ui-test/main/users/${a.id}/account.db`, { timeout: 5000 });
+    const set = db.prepare(`UPDATE beanconqueror_brews SET rating = ?, grind_setting = ?, brew_temperature = 94 WHERE id = ?`);
+    const brewsOf = (bean: string) => db.prepare(`SELECT id FROM beanconqueror_brews WHERE bean_id = ? ORDER BY id`).all(bean) as { id: number }[];
+    brewsOf('bean-both').forEach((b, i) => set.run([7, 7.5, 8.4, 9][i], `${5 + i / 2}`, b.id));
+    brewsOf('bean-bq').forEach((b, i) => set.run([8, 8.5, 9, 9][i], '5.5', b.id));
+    db.prepare(`INSERT INTO brew_now_marks (coffee_id, marked_at, marked_local, grinder, dripper, burrs, suggestion, brew_id, status)
+      SELECT id, '2026-07-04T07:00:00.000Z', '2026-07-04T07:00', 'ZP6 Special', 'V60', NULL, '{}', ?, 'linked' FROM coffees WHERE slug = 'both'`).run(brewsOf('bean-both')[3].id);
+    const scale = (s: string) => db.prepare(`UPDATE app_meta SET value = ? WHERE key = 'rating_settings'`).run(JSON.stringify({ siteOn: true, scale: s, shownOn: 'site' }));
+
+    for (const c of [
+      { scale: '10', range: '7–9', ticks: ['6', '10'], list: ['9', '7', '7.5', '8.4'], similar: '8.6' },
+      { scale: '5', range: '3.5–4.5', ticks: ['3', '5'], list: ['4.5', '3.5', '3.75', '4.2'], similar: '4.31' },
+      { scale: '100', range: '70–90', ticks: ['60', '100'], list: ['90', '70', '75', '84'], similar: '86' }
+    ]) {
+      scale(c.scale);
+      await gotoReady(page, `${a.coffee('both')}/brew?why=temp`);
+      await expect(page.locator('.gt .sum li').first()).toHaveText(`4 brews rated, ${c.range}`);
+      await expect(page.locator('.gt svg[role="img"] text[text-anchor="end"]')).toHaveText([c.ticks[1], c.ticks[0]]);
+      expect((await page.locator('table.mine td.rate').allTextContents()).sort(), 'the table').toEqual([...c.list].sort());
+      expect((await page.locator('.ev .ev-r strong').allTextContents()).length, 'evidence is open').toBeGreaterThan(0);
+      for (const t of await page.locator('.ev .ev-r strong').allTextContents()) expect([...c.list, ...(c.scale === '10' ? ['8', '8.5'] : [])]).toContain(t);
+      await expect(page.locator('.marks .rate')).toHaveText(c.list[0]);
+      await expect(page.locator('.rate', { hasText: c.similar })).toHaveCount(1);
+      await page.locator('.gt-dot').first().focus();
+      await checkLayout(page);
+    }
+    await expectBothSchemes(page);
+    db.close();
+  });
+
   test.describe('rating in the coffee form', () => {
     const modal = (page: Page) => page.locator('.modal');
     const box = (page: Page) => page.getByRole('spinbutton', { name: 'Your rating, 1-10' });
