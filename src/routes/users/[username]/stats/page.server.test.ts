@@ -474,7 +474,7 @@ describe('brewing lab tabs', () => {
     }
     const { slug } = db.prepare(`SELECT slug FROM coffees WHERE coffee_name = 'L1'`).get() as { slug: string };
     const d = run(`?tab=insights&bag=${slug}&roast=Light&grinder=a4z`);
-    expect(d.explicit).toMatchObject({ tab: 'insights', bag: slug, roast: 'Light', grinder: 'a4z' });
+    expect(d.explicit).toMatchObject({ tab: 'insights', bag: slug, roast: '2.5', grinder: 'a4z' });
     expect(d.lab).toBeNull();
   });
 });

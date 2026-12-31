@@ -2,13 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { likeGap } from './components/deltaColor';
 import {
 	SCALE_PRESETS,
+	aboveMaxText,
 	averageText,
 	bqRatingText,
 	customScaleError,
 	fromTen,
 	gapText,
 	isOnScale,
+	ratingInputValue,
+	scaleKey,
 	siteRatingText,
+	sliderMarks,
 	snapToScale,
 	toTen,
 	type Scale
@@ -96,6 +100,26 @@ describe('customScaleError', () => {
 	});
 });
 
+describe('scaleKey and ratingInputValue', () => {
+	const f = (s: Scale, zeroIsScore = false) => ({ scale: s, zeroIsScore });
+
+	it('names a scale by its three numbers', () => {
+		expect(scaleKey(ten)).toBe('1-10-0.5');
+	});
+
+	it('starts the box on the step nearest the stored rating', () => {
+		expect(ratingInputValue(8.3, f(ten))).toBe('8.5');
+		expect(ratingInputValue(8.5, f(SCALE_PRESETS['100']))).toBe('85');
+		expect(ratingInputValue(null, f(ten))).toBe('');
+	});
+
+	it('shows a stored 0 only where 0 is a score', () => {
+		expect(ratingInputValue(0, f(scale(0, 5, 1), true))).toBe('0');
+		expect(ratingInputValue(0, f(scale(0, 5, 1)))).toBe('');
+		expect(ratingInputValue(0, f(ten, true))).toBe('');
+	});
+});
+
 describe('formatting', () => {
 	it('rounds a site rating to the shown step, never to 0 when above it', () => {
 		expect(siteRatingText(8.6, ten)).toBe('8.5');
@@ -122,4 +146,58 @@ describe('formatting', () => {
 		expect(gapText(0.01, 10)).toBe('0.0');
 		expect(gapText(0.4, 10)).toBe(likeGap(0.4));
 	});
+});
+
+describe('slider marks', () => {
+	it('numbers a wide interval and notches a narrower one', () => {
+		const half = sliderMarks(ten);
+		expect(half.labeled).toEqual([1, 2, 4, 6, 8, 10]);
+		expect(half.small.slice(0, 5)).toEqual([1.5, 2.5, 3, 3.5, 4.5]);
+		const five = sliderMarks(SCALE_PRESETS['5']);
+		expect(five.labeled).toEqual([1, 2, 3, 4, 5]);
+		expect(five.small).toHaveLength(12);
+		const hundred = sliderMarks(SCALE_PRESETS['100']);
+		expect(hundred.labeled).toEqual([1, 20, 40, 60, 80, 100]);
+		expect(hundred.small).toEqual([5, 10, 15, 25, 30, 35, 45, 50, 55, 65, 70, 75, 85, 90, 95]);
+		expect(sliderMarks(scale(0, 10, 0.25)).small.slice(0, 3)).toEqual([0.5, 1, 1.5]);
+	});
+
+	it('has about half the short notches for a narrow slider', () => {
+		expect(sliderMarks(ten).few).toEqual([3, 5, 7, 9]);
+		expect(sliderMarks(SCALE_PRESETS['100']).few).toEqual([10, 30, 50, 70, 90]);
+		expect(sliderMarks(scale(0, 100, 5)).few).toEqual([10, 30, 50, 70, 90]);
+	});
+
+	it('falls back to every n-th step where no round interval fits', () => {
+		const m = sliderMarks(scale(0, 5, 0.75));
+		expect(m.labeled).toEqual([0, 1.5, 3, 4.5, 5]);
+		expect(m.small).toEqual([0.75, 2.25, 3.75]);
+	});
+
+	it('stays short on a scale with thousands of steps', () => {
+		const m = sliderMarks(scale(0, 1000, 0.1));
+		expect(m.small.length + m.labeled.length).toBeLessThanOrEqual(23);
+		expect(m.labeled).toEqual([0, 200, 400, 600, 800, 1000]);
+	});
+
+	it('never marks a tiny scale twice', () => {
+		const { small, labeled } = sliderMarks(scale(0, 0.00001, 0.000001));
+		const all = [...small, ...labeled];
+		expect(new Set(all).size).toBe(all.length);
+	});
+
+	it('only marks real ratings', () => {
+		for (const s of [...Object.values(SCALE_PRESETS), scale(0, 5, 0.75), scale(0.1, 0.8, 0.1)]) {
+			const { small, labeled } = sliderMarks(s);
+			for (const v of [...small, ...labeled]) {
+				expect(isOnScale(v, s), `${v} on ${s.min}-${s.max}`).toBe(true);
+				expect(String(v).length, `${v} has no float noise`).toBeLessThanOrEqual(5);
+			}
+		}
+	});
+});
+
+it('says which maximum an imported rating is above', () => {
+	expect(aboveMaxText(7, 5, true)).toBe('Your export has a rating of 7, above the maximum you set (5), so it counts as 5. Raise the maximum, then import again.');
+	expect(aboveMaxText(7.5, 5, false)).toBe("Your export has a rating of 7.5, above BQ's maximum (5), so it counts as 5. Raise the maximum, then import again.");
 });

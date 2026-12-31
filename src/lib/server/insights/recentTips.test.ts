@@ -10,12 +10,12 @@ import type { BagFact, BrewFact } from './facts';
 
 const brew = (o: Partial<BrewFact>): BrewFact => ({
   id: 0, coffeeId: 1, localTime: '', localDate: '2026-09-15', backfilled: false, dose: null, rating: null, roaster: null, origin: null,
-  processGroup: 'Washed', roastLevel: null, decaf: false, brewer: null, brewerType: 'pourover', waterG: null, ratio: null, grind: null, dripper: null, filter: null, water: null, waterProfile: null,
+  processGroup: 'Washed', roastLevel: null, roastShown: null, roastDegrees: null, decaf: false, brewer: null, brewerType: 'pourover', waterG: null, ratio: null, grind: null, dripper: null, filter: null, water: null, waterProfile: null,
   restDays: null, costPerBrew: null, brewTimeSeconds: null, bloomSeconds: null, grinder: null, hasNote: false, brewIndex: 0, tempC: null, ...o, group: o.group ?? brewGroup(o.brewerType ?? 'pourover')
 });
 const bag = (o: Partial<BagFact>): BagFact => ({
   id: 1, status: 'open', purchaseDate: null, cost: null, amountG: null, roaster: 'Onyx', name: 'Kenya', slug: 'kenya', processing: null,
-  origin: null, processGroup: 'Washed', roastLevel: null, decaf: false, firstBrew: null, lastBrew: null, bagRating: null, subscriptionId: null, ...o
+  origin: null, processGroup: 'Washed', roastLevel: null, roastShown: null, roastDegrees: null, decaf: false, firstBrew: null, lastBrew: null, bagRating: null, subscriptionId: null, ...o
 });
 const flat = (t: { groups?: { rows: string[][] }[] }) => (t.groups ?? []).flatMap((g) => g.rows);
 const rows = (t: { groups?: { rows: string[][] }[] }) => Object.fromEntries(flat(t).map(([l, v]) => [l, v]));
@@ -63,6 +63,28 @@ describe('brewTip burrs (#189)', () => {
     expect(gear({ grinder: 'Mill', grindOn: 'Mill, Beta', burrs: ['Beta'], grind: '5' })).toEqual(['Grinder: Mill', 'Burrs: Beta', 'Grind setting: 5']);
     expect(gear({ grinder: 'Mill', grindOn: 'Mill', burrs: [], grind: '5' })).toEqual(['Grinder: Mill', 'Grind setting: 5']);
     expect(gear({ grinder: null, grindOn: 'Mill, Beta', burrs: ['Beta'], grind: '5' })).toEqual(['Grind setting: 5']);
+  });
+});
+
+describe('brewTip on a chosen brew scale (#335)', () => {
+  const all = [brew({ id: 1, localTime: '1', rating: 8.6 }), brew({ id: 2, localTime: '2', rating: 8.2, dose: 18 })];
+  const tip = (brewMax?: number) => brewTip(all[1], 'Kenya', undefined, { all, brewMax }, undefined);
+  const since = (brewMax?: number) => rows(tip(brewMax))['Since previous brew'];
+
+  it('converts the gap, with the decimals of an average on that scale', () => {
+    expect([since(5), since(10), since(100)]).toEqual(['\u22120.20', '\u22120.4', '\u22124']);
+    // The gap is all that changes, and its ink still follows the stored numbers.
+    const off = (brewMax?: number) => flat(tip(brewMax)).filter(([l]) => l !== 'Since previous brew');
+    expect(off(100)).toEqual(off());
+    expect(flat(tip(5)).find(([l]) => l === 'Since previous brew')![2]).toBe('ink-worse');
+  });
+
+  it('is on 10 without one, as the Stats tips call it', () => {
+    expect(since()).toBe('\u22120.4');
+    expect(rows(recent(all, [bag({})]).brews[0].tip)['Since previous brew']).toBe('\u22120.4');
+    // A gap too small to show keeps its sign, as before.
+    const close = [brew({ id: 1, localTime: '1', rating: 8 }), brew({ id: 2, localTime: '2', rating: 8.01 })];
+    expect(rows(brewTip(close[1], 'Kenya', undefined, { all: close }, undefined))['Since previous brew']).toBe('+0.0');
   });
 });
 

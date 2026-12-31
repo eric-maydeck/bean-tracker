@@ -10,6 +10,7 @@
   import { page } from '$app/state';
   import { at, R } from '#lib/paths.ts';
   import SettingSelect from '../SettingSelect.svelte';
+  import RoastLevels from './RoastLevels.svelte';
   let { data, form } = $props();
   const CAFFEINE_OPTIONS = [['caffeinated', 'Caffeinated'], ['decaf', 'Decaf'], ['all', 'All']] as const;
   const fmt = (r: number) => String(Math.round(r * 10) / 10); // 16.67 -> 16.7
@@ -76,7 +77,7 @@
 </svelte:head>
 
 <h1>Brewing</h1>
-<p class="lead">The choices Brew now offers, and how stats count them.</p>
+<p class="lead">The choices Brew now offers, how stats count them, and what you call each roast level.</p>
 
 <SettingCard title="Doses (g)" id="doses">
   <ul class="bn-list">
@@ -123,6 +124,9 @@
   {#if data.ratios.derived}<p class="text-muted note">From your brews: your most common ratios over the last year. Editing the list makes it yours.</p>{/if}
 </SettingCard>
 <p class="text-muted">Up to 6 doses and 6 ratios, offered on each coffee's Brew now page. You have <a href={at(page.data.home, R.recipes)}>{data.recipeCount} {data.recipeCount === 1 ? 'recipe' : 'recipes'}</a>.</p>
+
+<!-- keyed: the staged names must not follow to another account -->
+{#key page.params.username}<RoastLevels roast={data.roast} />{/key}
 
 <SettingCard title="Stats" id="household">
   <form method="POST" action="?/updateHouseholdSize" use:enhance={saveHousehold}>

@@ -8,7 +8,7 @@ import { freshHref, type FreshKey } from './onHandLinks';
 
 const today = '2026-09-25';
 const row = (o: Partial<CoffeeRow>): CoffeeRow => ({
-  id: 1, roaster: 'R', coffee_name: 'C', origin: 'Kenya', roast_level: 'Light', processing: 'Washed', amount_g: 200, cost: 18,
+  id: 1, roaster: 'R', coffee_name: 'C', origin: 'Kenya', roast_level: 'Light', roast_degrees: 2.5, roast_shown: 2.5, processing: 'Washed', amount_g: 200, cost: 18,
   roast_date: '2026-06-01', frozen_start_date: null, frozen_end_date: null, rest_days_low: 10, rest_days_high: 20, image_url: null,
   product_url: null, slug: 's', opened_date: null, drank: 0, status: 'backlog', moved_date: null, decaf: 0, blend: 0, subscription_id: null,
   created_at: '', updated_at: '', ...o
@@ -54,11 +54,18 @@ describe('waiting links', () => {
   ];
   const coffees = specs.map((s) => row({ id: s.id, roast_date: d(s.age), rest_days_low: s.low, rest_days_high: s.high, roaster: s.id === 1 ? 'Alpha' : 'Beta', origin: s.id === 1 ? 'Kenya' : null }));
   const bags = specs.map((s) => ({ id: s.id, status: 'backlog', purchaseDate: d(s.age), restLow: s.low, restHigh: s.high, amountG: 100, cost: null, roaster: s.id === 1 ? 'Alpha' : 'Beta', name: 'n', slug: null,
-    processing: 'Washed', origin: s.id === 1 ? 'Kenya' : null, processGroup: 'Washed', roastLevel: null, decaf: false, firstBrew: null, lastBrew: null, bagRating: null, subscriptionId: null }) as BagFact);
+    processing: 'Washed', origin: s.id === 1 ? 'Kenya' : null, processGroup: 'Washed', roastLevel: null, roastShown: null, roastDegrees: null, decaf: false, firstBrew: null, lastBrew: null, bagRating: null, subscriptionId: null }) as BagFact);
   const shown = (href: string) => {
     const st = fromParams(new URL(href, 'http://x').searchParams);
     return applyFilters(coffees.map((r) => withComputedFields(r, parseDate(today))), st.filters).map((r) => r.id).sort();
   };
+  it('a roast row links the number of a renamed level, and (none) for Unknown (#349)', () => {
+    const roasted = bags.map((b) => (b.id === 1 ? { ...b, roastLevel: 'Cinnamon', roastShown: 1.5 } : b));
+    const rows = whatsWaiting(roasted, new Map(), 1).by.roast;
+    const values = (label: string) => new URL(rows.find((r) => r.label === label)!.href!, 'http://x').searchParams.getAll('roast_level');
+    expect(values('Cinnamon')).toEqual(['1.5']);
+    expect(values('Unknown')).toEqual(['(none)']);
+  });
   it('a roaster or origin row lists its backlog bags; Other and an Unknown group follow the rule', () => {
     const w = whatsWaiting(bags, new Map(), 1);
     const beta = w.by.roaster.find((r) => r.label === 'Beta')!;
@@ -84,7 +91,7 @@ describe('age links', () => {
   ];
   const coffees = specs.map((s) => row({ id: s.id, status: s.status ?? 'backlog', roast_date: d(s.age), rest_days_low: s.low, rest_days_high: s.high, frozen_start_date: s.fs ? d(s.fs) : null, frozen_end_date: s.fe ? d(s.fe) : null }));
   const bags = specs.map((s) => ({ id: s.id, status: s.status ?? 'backlog', purchaseDate: d(s.age), restLow: s.low, restHigh: s.high, frozenStart: s.fs ? d(s.fs) : null, frozenEnd: s.fe ? d(s.fe) : null, amountG: 100, cost: null, roaster: 'R', name: 'n', slug: null,
-    processing: 'Washed', origin: null, processGroup: 'Washed', roastLevel: null, decaf: false, firstBrew: null, lastBrew: null, bagRating: null, subscriptionId: null }) as BagFact);
+    processing: 'Washed', origin: null, processGroup: 'Washed', roastLevel: null, roastShown: null, roastDegrees: null, decaf: false, firstBrew: null, lastBrew: null, bagRating: null, subscriptionId: null }) as BagFact);
   const shown = (href: string) => {
     const st = fromParams(new URL(href, 'http://x').searchParams);
     const status = st.status ?? ['backlog'];

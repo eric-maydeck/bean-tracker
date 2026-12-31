@@ -9,7 +9,7 @@ const fresh = () => {
   return db;
 };
 const coffee = (db: DatabaseSync, name: string) =>
-  Number(db.prepare(`INSERT INTO coffees (roaster, coffee_name, roast_level, slug, created_at, updated_at) VALUES ('R', ?, 'Light', 's-' || ?, 'x', 'x')`).run(name, name).lastInsertRowid);
+  Number(db.prepare(`INSERT INTO coffees (roaster, coffee_name, roast_level, roast_degrees, slug, created_at, updated_at) VALUES ('R', ?, 'Light', 2.5, 's-' || ?, 'x', 'x')`).run(name, name).lastInsertRowid);
 const brew = (db: DatabaseSync, notes: string | null, beanId: string | null = null) =>
   db.prepare(`INSERT INTO beanconqueror_brews (bc_created_at, bean_id, notes, imported_at) VALUES ('2026-01-02T08:30:00.000Z', ?, ?, 'x')`).run(beanId, notes);
 
@@ -44,7 +44,19 @@ describe('account data files', () => {
     const db = fresh();
     const cols = (db.prepare(`SELECT name FROM pragma_table_info('coffees')`).all() as { name: string }[]).map((c) => c.name);
     const hidden = ['id', 'slug', 'bean_base_id', 'image_source_url', 'drank']; // drank shows as Status
-    expect(parse(coffeesCsv(db, ''))[0].length).toBe(cols.length - hidden.length + 2); // + roast degree, page
+    expect(parse(coffeesCsv(db, ''))[0].length).toBe(cols.length - hidden.length + 1); // + page; roast_degrees shows as Roast degree
+  });
+
+  it("has the shown roast name and the exact number, and the account's 11 levels", () => {
+    const db = fresh();
+    coffee(db, 'C');
+    db.exec(`UPDATE coffees SET roast_degrees = 1.5, roast_level = 'stale';
+      UPDATE roast_levels SET roast_level = 'My Two' WHERE degrees_of_roast = 2;
+      INSERT INTO app_meta (key, value) VALUES ('roast_half_steps', 'up')`);
+    expect(records(coffeesCsv(db, ''))[0]).toMatchObject({ 'Roast level': 'My Two', 'Roast degree': '1.5' });
+    const levels = JSON.parse(dataJson(db)).roastLevels;
+    expect(levels).toHaveLength(11);
+    expect(levels).toContainEqual({ degrees_of_roast: 2, roast_level: 'My Two' });
   });
 
   it('rating and comment are in the download, on 10', () => {
@@ -78,7 +90,7 @@ describe('account data files', () => {
     const text = dataJson(db);
     const data = JSON.parse(text);
     expect(Object.keys(data)).toEqual(['exportedAt', 'coffees', 'beans', 'beanOrigins', 'brews', 'brewTools', 'methods', 'methodTools', 'grinders', 'waters',
-      'recipes', 'subscriptions', 'gear', 'gearNotOwned', 'brewerTypes', 'toolKinds', 'burrSets', 'burrDefaults']);
+      'recipes', 'subscriptions', 'gear', 'gearNotOwned', 'brewerTypes', 'toolKinds', 'burrSets', 'burrDefaults', 'roastLevels']);
     expect(data.coffees[0].coffee_name).toBe('C');
     for (const bad of ['password', 'totp', 'token', 'upload_key']) expect(text).not.toContain(bad);
   });

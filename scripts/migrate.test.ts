@@ -115,6 +115,28 @@ describe('migrate.ts (end-to-end via CLI)', () => {
     expect(finishedRow.moved_date).toBe('2026-01-15');
   });
 
+  it('keeps the old Light/Med and Med/Light spellings as their levels', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'bean-tracker-migrate-'));
+    const xlsxPath = join(dir, 'sample.xlsx');
+    const dbPath = join(dir, 'out.db');
+    await buildSampleWorkbook(xlsxPath);
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.readFile(xlsxPath);
+    const sheet = workbook.getWorksheet('Bean backlog')!;
+    sheet.getRow(2).getCell(4).value = 'Light/Med';
+    sheet.getRow(3).getCell(4).value = 'Med/Light';
+    await workbook.xlsx.writeFile(xlsxPath);
+
+    execFileSync('node', ['scripts/migrate.ts', '--file', xlsxPath, '--db', dbPath], { encoding: 'utf-8' });
+
+    const rows = new DatabaseSync(dbPath).prepare(`SELECT roast_level, roast_degrees FROM coffees ORDER BY coffee_name`).all();
+    expect(rows.map((r) => ({ ...r }))).toEqual([
+      { roast_level: 'Light/Medium', roast_degrees: 3 },
+      { roast_level: 'Medium/Light', roast_degrees: 3.5 },
+      { roast_level: 'Dark', roast_degrees: 5 }
+    ]);
+  });
+
   it('prevents duplicate data insertion on second run without --clear', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'bean-tracker-migrate-'));
     const xlsxPath = join(dir, 'sample.xlsx');

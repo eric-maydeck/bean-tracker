@@ -4,17 +4,22 @@
   import FilterEditor from './FilterEditor.svelte';
   import { chipLabel, chipTitle, type ColumnKey, type Filter, type PlanOption } from '#lib/coffeeFilters.ts';
   import type { CoffeeWithComputed } from '#lib/server/urgency.ts';
+  import type { RoastNames } from '#lib/roastLevels.ts';
 
   let {
     filters = $bindable(),
     coffees,
     plans = [],
-    hideCosts = false
+    hideCosts = false,
+    roastNames = [],
+    roastSteps = []
   }: {
     filters: Filter[];
     coffees: CoffeeWithComputed[]; // lit statuses, for the "Is any of" counts
     plans?: PlanOption[]; // the Subscription filter's plans
     hideCosts?: boolean; // backlog costs hidden: no Cost/g filter
+    roastNames?: RoastNames; // what the Roast level values are called
+    roastSteps?: string[]; // the levels the Roast level filter always lists, matched or not
   } = $props();
 
   // 'new' = the "+ Filter" picker; a column key = that chip's editor.
@@ -71,7 +76,7 @@
     onclick={(e) => (open === 'new' ? close() : openEditor('new', e.currentTarget))}>+ Filter</button
   >
   {#if open === 'new'}
-    <FilterEditor {coffees} {filters} onapply={apply} onclose={close} {plans} {hideCosts} />
+    <FilterEditor {coffees} {filters} onapply={apply} onclose={close} {plans} {hideCosts} {roastNames} {roastSteps} />
   {/if}
 </div>
 
@@ -83,17 +88,17 @@
           <button
             type="button"
             class="filter-chip-label"
-            use:labelTip={chipTitle(f, plans)}
+            use:labelTip={chipTitle(f, plans, roastNames)}
             aria-describedby="filter-chip-desc-{f.column}"
             aria-expanded={open === f.column}
-            onclick={(e) => openEditor(f.column, e.currentTarget)}>{chipLabel(f, plans)}</button
+            onclick={(e) => openEditor(f.column, e.currentTarget)}>{chipLabel(f, plans, roastNames)}</button
           >
-          <span id="filter-chip-desc-{f.column}" class="sr-only">{chipTitle(f, plans)}</span>
+          <span id="filter-chip-desc-{f.column}" class="sr-only">{chipTitle(f, plans, roastNames)}</span>
           <button
             type="button"
             class="filter-chip-remove"
             use:labelTip={'Remove filter'}
-            aria-label={`Remove filter: ${chipTitle(f, plans)}`}
+            aria-label={`Remove filter: ${chipTitle(f, plans, roastNames)}`}
             onclick={() => remove(f.column)}>✕</button
           >
         </span>
@@ -105,6 +110,8 @@
             onapply={apply}
             onclose={close}
             {plans}
+            {roastNames}
+            {roastSteps}
           />
         {/if}
       </span>

@@ -1,3 +1,4 @@
+import { averageText, RATING_MAX } from '#lib/rating.ts';
 import { R } from '#lib/paths.ts';
 import type { CoffeeRow, SubscriptionRow } from './types';
 import { TIP_LABEL, type Drops, type Mode, type Tip } from './lotus';
@@ -67,6 +68,8 @@ export function absoluteImage(src: string, origin: string): string | null {
 export const plural = (n: number, word: string): string => `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`;
 
 const f1 = (n: number) => n.toFixed(1).replace(/\.0$/, '');
+// An average rating on the brew scale in use (#335); on 10 it reads as f1 does.
+const avgText = (stored: number, max: number) => averageText(stored, max).replace(/\.0+$/, '');
 const join = (parts: (string | null | undefined | false)[], sep = ' · ') => parts.filter(Boolean).join(sep);
 
 export function fitList(items: string[], sep: string, more: boolean, max = DESCRIPTION_MAX): string {
@@ -124,8 +127,8 @@ export const RECIPE_PREVIEW_MAX = DESCRIPTION_MAX;
 
 // One recipe's link preview: its one-liner, steps, temperature and notes, then how many brews matched and their average
 // rating. The one-liner goes first when the lot is over the budget; still over, fitList cuts it.
-export function recipePreview(r: { timeline?: ChartTimeline | null; name: string; description: string; steps: string; tempNotes: string | null; n: number; avgRating: number | null; brewTime?: string | null }): Preview {
-  const stats = join([plural(r.n, 'brew'), r.avgRating != null && `avg ${f1(r.avgRating)}`, r.brewTime && `most brews took ${r.brewTime}`]);
+export function recipePreview(r: { timeline?: ChartTimeline | null; name: string; description: string; steps: string; tempNotes: string | null; n: number; avgRating: number | null; brewTime?: string | null }, brewMax = RATING_MAX): Preview {
+  const stats = join([plural(r.n, 'brew'), r.avgRating != null && `avg ${avgText(r.avgRating, brewMax)}`, r.brewTime && `most brews took ${r.brewTime}`]);
   const rest = [r.steps, r.tempNotes, stats].filter(Boolean) as string[];
   const all = [r.description, ...rest].filter(Boolean).join('\n');
   return { title: r.name, description: all.length <= RECIPE_PREVIEW_MAX ? all : fitList(rest, '\n', false, RECIPE_PREVIEW_MAX), card: { big: r.name, label: 'Recipes', ...(r.timeline ? { timeline: r.timeline } : {}) } };
@@ -178,13 +181,14 @@ export function gearsPreview(list: { kind: GearKind }[], brewer?: string): Previ
 const CARD_LABEL_MAX = 60; // cardFontSize keeps the label at 40px up to here (server/recaps/card.ts)
 
 // One piece of gear: name, kind, rating, brews, grams and its filled specs; its photo (a local /img/ copy) on the card.
-export function gearPreview(t: { kind: GearKind; name: string; rating: number | null; brews: number; grams: number; values: GearValues; image: { src: string; fill: string } | null; adjustableSpeed: boolean; brewType?: BrewerType | null }, brewer?: string): Preview {
+export function gearPreview(t: { kind: GearKind; name: string; rating: number | null; brews: number; grams: number; values: GearValues; image: { src: string; fill: string } | null; adjustableSpeed: boolean; brewType?: BrewerType | null }, brewer?: string, brewMax = RATING_MAX): Preview {
   // A brewer's specs follow its brew type (given, else read back from the card's saved brewType label).
   const brewType = t.brewType ?? BREWER_TYPES.find((x) => BREWER_LABEL[x] === t.values.brewType);
   const specs = fieldsFor(t.kind, { adjustableSpeed: t.adjustableSpeed, brewType })
     .filter((f) => f.type !== 'url' && t.values[f.key] !== undefined)
     .map((f) => `${f.label}: ${specText(f, t.values[f.key])}`);
-  const avg = t.rating != null && `${f1(Math.round(t.rating * 10) / 10)} avg`;
+  // On 10 the average is rounded half up first, as it always was.
+  const avg = t.rating != null && `${avgText(brewMax === RATING_MAX ? Math.round(t.rating * 10) / 10 : t.rating, brewMax)} avg`;
   const description = fitList([kindLabel(t.kind, brewer), avg || null, plural(t.brews, 'brew'), `${formatGrams(t.grams)} brewed`, ...specs].filter(Boolean) as string[], '\n', false);
   let label = join([kindLabel(t.kind, brewer), avg, plural(t.brews, 'brew')]);
   const spec = specs.find((s) => [...join([label, s])].length <= CARD_LABEL_MAX);

@@ -10,6 +10,7 @@ import { hiddenCosts } from '#lib/server/costHiding.ts';
 import { listSessions } from '#lib/server/sessions.ts';
 import { getBrewDoses, getBrewRatios } from '#lib/server/brewNow/prefs.ts';
 import { listRecipes } from '#lib/server/recipes.ts';
+import { getRatingSettings, ratingScales } from '#lib/server/coffeeRating.ts';
 import { countUnmatchedBeanConquerorBeans } from '#lib/server/beanconqueror.ts';
 import { localToday } from '#lib/server/localToday.ts';
 import { localStamp, formatDay } from '#lib/localDate.ts';
@@ -28,6 +29,8 @@ export const load: PageServerLoad = ({ locals, url, params }) => {
   const fmt = getDateFormat(db);
   const zone = getBrewingZone(db);
   const hidden = hiddenCosts(db);
+  const rating = getRatingSettings(db);
+  const { site } = ratingScales(db, rating);
   const devices = listSessions(getSharedDb(), a.id).length;
   const unmatched = countUnmatchedBeanConquerorBeans(db);
   const last = lastImportedAt(db);
@@ -52,6 +55,10 @@ export const load: PageServerLoad = ({ locals, url, params }) => {
     brewing: {
       caption: [`Household of ${getHouseholdSize(db)}`],
       stat: [count(getBrewDoses(db).length, 'dose'), count(getBrewRatios(db).ratios.length, 'ratio'), count(listRecipes(db).length, 'recipe')]
+    },
+    ratings: {
+      caption: [rating.siteOn ? `On, ${site.min}-${site.max} in steps of ${site.step}` : 'Off'],
+      stat: [(rating.showOnPages ?? rating.siteOn) ? 'Shown on coffee pages' : 'Not on coffee pages']
     },
     'bean-conqueror': {
       caption: [last ? `Last upload ${formatDay(localStamp(last, zone).slice(0, 10), fmt)}` : 'No upload yet'],

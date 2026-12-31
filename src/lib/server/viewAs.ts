@@ -19,13 +19,19 @@ export function startViewAs(db: DatabaseSync, actor: Actor, target: Account, ses
   logAudit(db, { actor, account: target, action: 'view_as_start', detail: { help_off: helpOff }, at: now });
   if (helpOff)
     withAccount(target.id, () => {
-      // One alert per viewer while it still shows: a repeat view marks it unread and new again (the audit log keeps every start).
-      const message = `${actor.displayName ?? actor.username} viewed your account while help was off.`;
-      const adb = getDb();
-      const bumped = adb.prepare(`UPDATE alerts SET created_at = ?, read_at = NULL WHERE source = 'view_as' AND message = ? AND dismissed_at IS NULL`).run(new Date(now).toISOString(), message);
-      if (!bumped.changes) createAlert(adb, { source: 'view_as', message, severity: 'warning' });
+      alertPerson(getDb(), actor, 'viewed your account while help was off.', now);
     });
   return 'ok';
+}
+
+/**
+ * Tells the person whose db this is what an admin did while viewing as them. One alert per message while it still shows:
+ * a repeat marks it unread and new again (the audit log keeps every one).
+ */
+export function alertPerson(db: DatabaseSync, actor: Pick<Actor, 'username' | 'displayName'>, did: string, now = Date.now()): void {
+  const message = `${actor.displayName ?? actor.username} ${did}`;
+  const bumped = db.prepare(`UPDATE alerts SET created_at = ?, read_at = NULL WHERE source = 'view_as' AND message = ? AND dismissed_at IS NULL`).run(new Date(now).toISOString(), message);
+  if (!bumped.changes) createAlert(db, { source: 'view_as', message, severity: 'warning' });
 }
 
 /** The account to act as while the target still allows it; otherwise ends the view (once) and returns null. */

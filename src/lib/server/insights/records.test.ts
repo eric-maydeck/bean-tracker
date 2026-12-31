@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { roastOf } from './testRoast';
 import { pick, RECORDS, recordsTab, type RecordsCtx } from './records';
 import type { BrewFact, BagFact } from './facts';
 import { brewGroup, lowFirst, type Ratings } from '#lib/insightsUrl.ts';
@@ -7,11 +8,11 @@ import { leaderboard } from './leaderboards';
 const brew = (o: Partial<BrewFact>): BrewFact => ({
   id: 0, coffeeId: 1, localTime: '', localDate: '2026-09-15', backfilled: false, dose: null, rating: null, roaster: null, origin: null,
   processGroup: 'Washed', roastLevel: null, decaf: false, brewer: null, brewerType: 'pourover', waterG: null, ratio: null, grind: null, dripper: null, filter: null, water: null, waterProfile: null,
-  restDays: null, costPerBrew: null, brewTimeSeconds: null, bloomSeconds: null, grinder: null, hasNote: false, brewIndex: 0, tempC: null, ...o, group: o.group ?? brewGroup(o.brewerType ?? 'pourover')
+  restDays: null, costPerBrew: null, brewTimeSeconds: null, bloomSeconds: null, grinder: null, hasNote: false, brewIndex: 0, tempC: null, ...roastOf(o.roastLevel), ...o, group: o.group ?? brewGroup(o.brewerType ?? 'pourover')
 });
 const bag = (o: Partial<BagFact>): BagFact => ({
   id: 0, status: 'open', purchaseDate: null, cost: null, amountG: null, roaster: 'R', name: 'C', slug: null, processing: null,
-  origin: null, processGroup: 'Washed', roastLevel: null, decaf: false, firstBrew: null, lastBrew: null, bagRating: null, subscriptionId: null, ...o
+  origin: null, processGroup: 'Washed', roastLevel: null, decaf: false, firstBrew: null, lastBrew: null, bagRating: null, subscriptionId: null, ...roastOf(o.roastLevel), ...o
 });
 const BAGS = [1, 2, 3, 4].map((id) => bag({ id, name: `Bag ${id}`, slug: `bag-${id}` }));
 // Consecutive rated brews of one bag, one per ten minutes from 09:00.
@@ -508,7 +509,7 @@ describe('once dialed (F4)', () => {
 
 describe('topCoffees like line', () => {
   it('names the like group and the gap', () => {
-    const light = (id: number, r: number[]) => rated(id, r).map((b) => ({ ...b, roastLevel: 'Light' }));
+    const light = (id: number, r: number[]) => rated(id, r).map((b) => ({ ...b, roastLevel: 'Light', ...roastOf('Light') }));
     const rows = [light(1, [9, 9, 9, 9]), light(2, [8, 8, 8, 8]), light(3, [8, 8, 8, 8]), light(4, [7, 7, 7, 7])].flat();
     const l = recordsTab(rows, BAGS, CTX).topCoffees[0].like!;
     expect(l.label).toBe('Washed Light coffees');

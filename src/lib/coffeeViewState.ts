@@ -1,4 +1,5 @@
 import { pickMany } from './pageUrlState';
+import { parseRoastParam, type RoastNames } from './roastLevels';
 import { COLUMNS, isComplete, isValidFilter, normalizeFilter, upsertFilter, type ColumnKey, type Filter, type Op } from './coffeeFilters';
 
 // The Coffees page's shareable view state. Only explicit choices are kept:
@@ -83,7 +84,7 @@ function withPrefix(v: string, prefix: string): string | null {
   return v.toLowerCase().startsWith(prefix) ? v.slice(prefix.length) : null;
 }
 
-function decodeFilter(key: ColumnKey, raw: string[], known: string[] | undefined): Filter | null {
+function decodeFilter(key: ColumnKey, raw: string[], known: string[] | undefined, roastNames: RoastNames): Filter | null {
   const kind = COLUMNS.find((c) => c.key === key)!.kind;
   const first = raw[0];
   switch (kind) {
@@ -92,9 +93,11 @@ function decodeFilter(key: ColumnKey, raw: string[], known: string[] | undefined
       const values = raw.map((v) => {
         if (v === NONE) return null;
         const plain = v.startsWith('\\') ? v.slice(1) : v;
+        // A roast level is its number here; a name (old link, remembered view) converts, an unknown value stays.
+        if (key === 'roast_level') return parseRoastParam(plain, roastNames) ?? plain;
         return known?.find((k) => k.toLowerCase() === plain.toLowerCase()) ?? plain;
       });
-      return { column: key, mode: 'any', values };
+      return { column: key, mode: 'any', values: [...new Set(values)] };
     }
     case 'bool': {
       const b = oneOf(['true', 'false', 'yes', 'no'] as const, first);
@@ -124,7 +127,7 @@ function decodeFilter(key: ColumnKey, raw: string[], known: string[] | undefined
   }
 }
 
-export function fromParams(p: URLSearchParams, known: Partial<Record<ColumnKey, string[]>> = {}): CoffeeViewState {
+export function fromParams(p: URLSearchParams, known: Partial<Record<ColumnKey, string[]>> = {}, roastNames: RoastNames = []): CoffeeViewState {
   const s: CoffeeViewState = { filters: [] };
   const status = pickMany(p, 'status', STATUS_TABS);
   if (status) s.status = status.includes('all') ? ['all'] : status;
@@ -142,7 +145,7 @@ export function fromParams(p: URLSearchParams, known: Partial<Record<ColumnKey, 
   for (const c of COLUMNS) {
     const raw = p.getAll(c.key);
     if (!raw.length) continue;
-    const f = decodeFilter(c.key, raw, known[c.key]);
+    const f = decodeFilter(c.key, raw, known[c.key], roastNames);
     if (f && isValidFilter(f)) {
       const n = normalizeFilter(f);
       if (isComplete(n)) s.filters = upsertFilter(s.filters, n);
@@ -183,7 +186,7 @@ export const LEGACY_STORAGE_KEYS = [
 export const VIEW_TTL_MS = 12 * 60 * 60 * 1000;
 const VIEW_STATE_VERSION = 2;
 
-export function loadViewState(raw: string | null, now: number): CoffeeViewState {
+export function loadViewState(raw: string | null, now: number, roastNames: RoastNames = []): CoffeeViewState {
   const empty: CoffeeViewState = { filters: [] };
   if (!raw) return empty;
   let saved: Record<string, unknown>;
@@ -197,7 +200,7 @@ export function loadViewState(raw: string | null, now: number): CoffeeViewState 
   if (typeof saved.lastUsed !== 'number' || now - saved.lastUsed > VIEW_TTL_MS) return empty;
   // Re-validate through the URL codec so saved and linked state share one gate.
   const p = typeof saved.params === 'string' ? new URLSearchParams(saved.params) : new URLSearchParams();
-  const out = fromParams(p);
+  const out = fromParams(p, {}, roastNames);
   const prev = Array.isArray(saved.prev) ? STATUSES.filter((x) => (saved.prev as unknown[]).includes(x)) : [];
   if (out.status?.[0] === 'all' && prev.length) out.prev = prev;
   return out;

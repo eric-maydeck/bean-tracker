@@ -595,6 +595,128 @@ test('recap banner: geometry, dismiss records it', { tag: '@recaps' }, async ({ 
   }
 });
 
+// Roast levels on Account > Brewing (#349): real saves, at the phone and a desktop. Puts the levels back afterwards.
+test('account roast levels: rename and each choice save, Undo restores', { tag: '@account' }, async ({ page }) => {
+  test.setTimeout(90_000); // two viewports, three choices each
+  const withDb = <T>(fn: (d: DatabaseSync) => T): T => {
+    const d = new DatabaseSync(uiDbPath('main'), { timeout: 5000 });
+    try { return fn(d); } finally { d.close(); }
+  };
+  const mode = read(`SELECT value FROM app_meta WHERE key = 'roast_half_steps'`);
+  const step2 = read(`SELECT roast_level FROM roast_levels WHERE degrees_of_roast = 2`);
+  const coffees = () => withDb((d) => d.prepare(`SELECT id, roast_level, roast_degrees FROM coffees ORDER BY id`).all()) as
+    { id: number; roast_level: string | null; roast_degrees: number | null }[];
+  const restore = (rows: ReturnType<typeof coffees>) => withDb((d) => {
+    d.prepare(`UPDATE roast_levels SET roast_level = 'Nordic' WHERE degrees_of_roast = 2`).run();
+    d.prepare(`UPDATE roast_levels SET roast_level = 'Nordic Light' WHERE degrees_of_roast = 1.5`).run();
+    d.prepare(`DELETE FROM app_meta WHERE key = 'roast_half_steps'`).run();
+    const set = d.prepare(`UPDATE coffees SET roast_level = ?, roast_degrees = ? WHERE id = ?`);
+    for (const r of rows) set.run(r.roast_level, r.roast_degrees, r.id);
+  });
+  const card = page.locator('#roast-levels');
+  const save = card.getByRole('button', { name: 'Save', exact: true });
+  const sw = card.getByRole('switch', { name: 'Half steps' });
+  const name = card.getByRole('textbox', { name: 'Name for 2 beans', exact: true });
+  const dlg = page.getByRole('dialog');
+  const toast = page.getByRole('status').filter({ hasText: 'Roast levels saved.' });
+  const undo = async () => {
+    await toast.getByRole('button', { name: 'Undo' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Undone.' }).last()).toBeVisible();
+  };
+  let rows: ReturnType<typeof coffees> | undefined;
+  try {
+    for (const v of VIEWPORTS.filter((v) => TWO_VIEWPORTS.includes(v.name))) {
+      await page.setViewportSize(v.viewport);
+      await gotoReady(page, u('/account/brewing'));
+      rows ??= coffees();
+
+      await name.fill('Scandi');
+      await save.click();
+      await expect(toast).toBeVisible();
+      await expect.poll(step2).toEqual({ roast_level: 'Scandi' });
+      await reloadReady(page);
+      await expect(name).toHaveValue('Scandi');
+      await name.fill('Nordic');
+      await save.click();
+      await expect(save).toBeDisabled();
+      await undo();
+      await expect.poll(step2).toEqual({ roast_level: 'Scandi' });
+      await expect(name).toHaveValue('Scandi');
+      await name.fill('Nordic');
+      await save.click();
+      await expect.poll(step2).toEqual({ roast_level: 'Nordic' });
+
+      for (const [choice, label] of [['up', /^Round up/], ['down', /^Round down/], ['keep', /^Keep their/]] as const) {
+        await reloadReady(page);
+        await sw.click();
+        await dlg.getByRole('radio', { name: label }).check();
+        await dlg.getByRole('button', { name: 'Turn off' }).click();
+        await save.click();
+        await expect.poll(mode).toEqual({ value: choice });
+        await reloadReady(page);
+        await expect(sw).not.toBeChecked();
+        await sw.click();
+        await expect(dlg).toHaveCount(0);
+        await save.click();
+        await expect.poll(mode).toBeUndefined();
+        await expect(save).toBeDisabled();
+        await undo();
+        await expect.poll(mode).toEqual({ value: choice });
+        await expect(sw).not.toBeChecked();
+        restore(rows);
+      }
+
+      // A half step renamed and then hidden keeps its rename through Save.
+      await reloadReady(page);
+      const half = card.getByRole('textbox', { name: 'Name for 1.5 beans', exact: true });
+      await half.fill('Fjord');
+      await sw.click();
+      await dlg.getByRole('radio', { name: /^Round up/ }).check();
+      await dlg.getByRole('button', { name: 'Turn off' }).click();
+      await expect(half).toHaveCount(0);
+      await save.click();
+      await expect.poll(mode).toEqual({ value: 'up' });
+      await reloadReady(page);
+      await sw.click();
+      await expect(half).toHaveValue('Fjord');
+      restore(rows);
+
+      // An invalid hidden name neither blocks Save nor is sent.
+      await reloadReady(page);
+      await half.fill('');
+      await expect(save).toBeDisabled();
+      await sw.click();
+      await dlg.getByRole('radio', { name: /^Round up/ }).check();
+      await dlg.getByRole('button', { name: 'Turn off' }).click();
+      await save.click();
+      await expect.poll(mode).toEqual({ value: 'up' });
+      await reloadReady(page);
+      await sw.click();
+      await expect(half).toHaveValue('Nordic Light');
+      restore(rows);
+
+      withDb((d) => d.exec(`UPDATE coffees SET roast_degrees = CAST(roast_degrees AS INTEGER) WHERE roast_degrees IS NOT NULL;
+        UPDATE coffees SET roast_degrees = 2.5 WHERE id = (SELECT MIN(id) FROM coffees)`));
+      await reloadReady(page);
+      await sw.click();
+      await expect(dlg).toContainText('1 coffee is on a half step.');
+      await page.keyboard.press('Escape');
+
+      // No coffee on a half step: the switch turns off without asking, and Change still offers the choices.
+      withDb((d) => d.exec(`UPDATE coffees SET roast_degrees = CAST(roast_degrees AS INTEGER) WHERE roast_degrees IS NOT NULL`));
+      await reloadReady(page);
+      await sw.click();
+      await expect(dlg).toHaveCount(0);
+      await expect(sw).not.toBeChecked();
+      await expect(card.getByText('Half steps round up.')).toBeVisible();
+      await expect(card.getByRole('button', { name: 'Change' })).toBeVisible();
+      restore(rows);
+    }
+  } finally {
+    if (rows) restore(rows);
+  }
+});
+
 // Household panel on Account: a real save toasts with Undo, which restores the old size (layout checks stub this).
 test('account household: save toasts, Undo restores', { tag: '@stats' }, async ({ page }) => {
   await gotoReady(page, u('/account/brewing'));
@@ -2315,5 +2437,157 @@ test('burr sets: Undo of a Kind change brings back every field of the old kind',
         DELETE FROM beanconqueror_method_tools WHERE uuid = 'tool-burr-test'; DELETE FROM tool_kinds WHERE name = '${NAME}'`);
       shared.prepare(`DELETE FROM gear_details WHERE name = ?`).run(NAME);
     });
+  }
+});
+
+test('a kept half step stays in the picker, and saving another field keeps its number (#349)', { tag: '@coffees' }, async ({ page }) => {
+  const write = (sql: string, ...args: (string | number | null)[]) => {
+    const db = new DatabaseSync(uiDbPath('main'), { timeout: 5000 });
+    try { db.prepare(sql).run(...args); } finally { db.close(); }
+  };
+  const before = read(`SELECT roast_level, roast_degrees, cost FROM coffees WHERE coffee_name = ?`, NAME)() as
+    { roast_level: string; roast_degrees: number; cost: number };
+  write(`INSERT INTO app_meta (key, value) VALUES ('roast_half_steps', 'keep')`);
+  write(`UPDATE coffees SET roast_level = 'Nordic Light', roast_degrees = 1.5 WHERE coffee_name = ?`, NAME);
+  try {
+    for (const v of VIEWPORTS.filter((x) => TWO_VIEWPORTS.includes(x.name))) {
+      await page.setViewportSize(v.viewport);
+      await gotoReady(page, u('/coffees?status=all&view=cards'));
+      await page.locator('.card').filter({ hasText: NAME }).getByRole('button', { name: 'Edit', exact: true }).click();
+      const select = page.locator('.modal #roast_level');
+      await expect(select).toHaveValue('Nordic Light');
+      // Whole steps, plus this coffee's own half step in its place.
+      await expect(select.locator('option')).toHaveText(['—', 'Green', 'Ultralight', 'Nordic Light', 'Nordic', 'Light/Medium', 'Medium', 'Dark']);
+      await checkLayout(page);
+      await page.locator('.modal #cost').fill(v.name === 'w1280' ? '31' : '30');
+      // Renamed while the form is open: the name it opened with is no new pick.
+      write(`UPDATE roast_levels SET roast_level = 'Passing' WHERE degrees_of_roast = 1.5`);
+      await page.locator('.modal').getByRole('button', { name: 'Save', exact: true }).click();
+      await expect.poll(read(`SELECT roast_degrees, cost FROM coffees WHERE coffee_name = ?`, NAME))
+        .toEqual({ roast_degrees: 1.5, cost: v.name === 'w1280' ? 31 : 30 });
+      write(`UPDATE roast_levels SET roast_level = 'Nordic Light' WHERE degrees_of_roast = 1.5`);
+    }
+  } finally {
+    write(`UPDATE roast_levels SET roast_level = 'Nordic Light' WHERE degrees_of_roast = 1.5`);
+    write(`DELETE FROM app_meta WHERE key = 'roast_half_steps'`);
+    write(`UPDATE coffees SET roast_level = ?, roast_degrees = ?, cost = ? WHERE coffee_name = ?`,
+      before.roast_level, before.roast_degrees, before.cost, NAME);
+  }
+});
+
+test('a clone of a coffee that shows rounded keeps its exact number (#349)', { tag: '@coffees' }, async ({ page }) => {
+  const run = (sql: string, ...args: (string | number | null)[]) => {
+    const db = new DatabaseSync(uiDbPath('main'), { timeout: 5000 });
+    try { db.prepare(sql).run(...args); } finally { db.close(); }
+  };
+  const before = read(`SELECT roast_level, roast_degrees FROM coffees WHERE coffee_name = ?`, NAME)() as
+    { roast_level: string; roast_degrees: number };
+  const last = (read(`SELECT MAX(id) AS id FROM coffees`)() as { id: number }).id;
+  run(`INSERT INTO app_meta (key, value) VALUES ('roast_half_steps', 'up')`);
+  run(`UPDATE coffees SET roast_level = 'Nordic', roast_degrees = 1.5 WHERE coffee_name = ?`, NAME);
+  try {
+    await gotoReady(page, u('/coffees?status=all&view=cards'));
+    await page.locator('.card').filter({ hasText: NAME }).getByRole('button', { name: 'Clone', exact: true }).click();
+    await page.locator('.modal').getByRole('button', { name: 'Save', exact: true }).click();
+    await expect.poll(read(`SELECT roast_degrees FROM coffees WHERE id > ? AND coffee_name = ?`, String(last), NAME))
+      .toEqual({ roast_degrees: 1.5 });
+  } finally {
+    run(`DELETE FROM coffees WHERE id > ?`, last);
+    run(`DELETE FROM app_meta WHERE key = 'roast_half_steps'`);
+    run(`UPDATE coffees SET roast_level = ?, roast_degrees = ? WHERE coffee_name = ?`, before.roast_level, before.roast_degrees, NAME);
+  }
+});
+
+test('an open row form posts the level its untouched select shows, across a data reload (#349)', { tag: '@coffees' }, async ({ page }) => {
+  const run = (sql: string, ...args: (string | number | null)[]) => {
+    const db = new DatabaseSync(uiDbPath('main'), { timeout: 5000 });
+    try { db.prepare(sql).run(...args); } finally { db.close(); }
+  };
+  const before = read(`SELECT roast_level, roast_degrees, cost FROM coffees WHERE coffee_name = ?`, NAME)() as
+    { roast_level: string; roast_degrees: number; cost: number };
+  let cost = 40;
+  try {
+    for (const v of VIEWPORTS.filter((x) => TWO_VIEWPORTS.includes(x.name))) {
+      await page.setViewportSize(v.viewport);
+      for (const c of [
+        { reload: true, pick: null, degrees: 2.5 },
+        { reload: false, pick: null, degrees: 2.5 },
+        { reload: true, pick: 'Medium', degrees: 4 }
+      ]) {
+        run(`DELETE FROM app_meta WHERE key = 'roast_half_steps'`);
+        run(`UPDATE coffees SET roast_level = 'Light', roast_degrees = 2.5 WHERE coffee_name = ?`, NAME);
+        await gotoReady(page, u('/coffees?status=all&view=cards'));
+        await page.getByRole('button', { name: 'Edit', exact: true }).first().click(); // the toolbar's
+        await page.locator('.card').filter({ hasText: NAME }).getByRole('button', { name: 'Edit', exact: true }).click();
+        const form = page.locator('.card form').filter({ has: page.locator('#roast_level') });
+        const select = form.locator('#roast_level');
+        await expect(select).toHaveValue('Light');
+        if (c.pick) await select.selectOption(c.pick);
+        // Another tab switches to Round up: 2.5 now shows as the next whole step.
+        run(`INSERT INTO app_meta (key, value) VALUES ('roast_half_steps', 'up')`);
+        if (c.reload) {
+          await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+          await expect(page.locator('.refresh-toast')).toHaveText('Updated');
+          await expect(select).toHaveValue(c.pick ?? 'Light/Medium');
+        }
+        await form.locator('#cost').fill(String(++cost));
+        await page.getByRole('button', { name: 'Save changes' }).click();
+        await expect.poll(read(`SELECT roast_degrees, cost FROM coffees WHERE coffee_name = ?`, NAME))
+          .toEqual({ roast_degrees: c.degrees, cost });
+      }
+    }
+  } finally {
+    run(`DELETE FROM app_meta WHERE key = 'roast_half_steps'`);
+    run(`UPDATE coffees SET roast_level = ?, roast_degrees = ?, cost = ? WHERE coffee_name = ?`,
+      before.roast_level, before.roast_degrees, before.cost, NAME);
+  }
+});
+
+test('a level renamed after it was picked or staged keeps showing, never blank (#349)', { tag: '@coffees' }, async ({ page }) => {
+  const run = (sql: string, ...args: (string | number | null)[]) => {
+    const db = new DatabaseSync(uiDbPath('main'), { timeout: 5000 });
+    try { db.prepare(sql).run(...args); } finally { db.close(); }
+  };
+  const rename = (name: string) => run(`UPDATE roast_levels SET roast_level = ? WHERE degrees_of_roast = 4`, name);
+  const refresh = async () => {
+    await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+    await expect(page.locator('.refresh-toast')).toHaveText('Updated');
+  };
+  const before = read(`SELECT roast_level, roast_degrees FROM coffees WHERE coffee_name = ?`, NAME)() as
+    { roast_level: string; roast_degrees: number };
+  const card = page.locator('.card').filter({ hasText: NAME });
+  const select = page.locator('.card form #roast_level');
+  const open = async () => {
+    await gotoReady(page, u('/coffees?status=all&view=cards'));
+    await page.getByRole('button', { name: 'Edit', exact: true }).first().click(); // the toolbar's
+    await card.getByRole('button', { name: 'Edit', exact: true }).click();
+  };
+  try {
+    for (const v of VIEWPORTS.filter((x) => TWO_VIEWPORTS.includes(x.name))) {
+      await page.setViewportSize(v.viewport);
+      // Staged, reopened, then renamed in another tab.
+      run(`UPDATE coffees SET roast_level = 'Light', roast_degrees = 2.5 WHERE coffee_name = ?`, NAME);
+      await open();
+      await select.selectOption('Medium');
+      await page.locator('.card form').getByRole('button', { name: 'Update', exact: true }).click();
+      await card.getByRole('button', { name: 'Edit', exact: true }).click();
+      await expect(select).toHaveValue('Medium');
+      rename('City');
+      await refresh();
+      await expect(select).toHaveValue('Medium');
+      rename('Medium');
+
+      // No level, one picked and put back: a level set in another tab shows after a reload.
+      run(`UPDATE coffees SET roast_level = NULL, roast_degrees = NULL WHERE coffee_name = ?`, NAME);
+      await open();
+      await select.selectOption('Medium');
+      await select.selectOption('');
+      run(`UPDATE coffees SET roast_level = 'Light', roast_degrees = 2.5 WHERE coffee_name = ?`, NAME);
+      await refresh();
+      await expect(select).toHaveValue('Light');
+    }
+  } finally {
+    rename('Medium');
+    run(`UPDATE coffees SET roast_level = ?, roast_degrees = ? WHERE coffee_name = ?`, before.roast_level, before.roast_degrees, NAME);
   }
 });

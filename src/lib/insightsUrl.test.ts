@@ -601,11 +601,17 @@ describe('insights params', () => {
   });
 });
 
+const ROASTS = [{ degrees: 1, shown: 1, name: 'Ultralight' }, { degrees: 2.5, shown: 2.5, name: 'Light' }, { degrees: 5, shown: 5, name: 'Dark' }];
+
 describe('brewing lab params', () => {
-  const LAB: LabValues = { bags: ['2026-sey-kiambu', '2025-old-bag'], roasts: ['Light', 'Ultralight'], processes: ['Natural', 'Washed'],
+  const LAB: LabValues = { bags: ['2026-sey-kiambu', '2025-old-bag'], roasts: ['1', '2.5'], roastNames: ROASTS, processes: ['Natural', 'Washed'],
     origins: ['Kenya'], roasters: ['Sey', 'Moonwake'], grinders: ['a4z-femobook', 'zp6-1zpresso'], burrs: [], machines: ['harbor-twin'], soupbrewers: ['ladle'], baskets: ['vst-18g'],
     drippers: [], filters: [], waters: [], doses: [], temps: [], types: [] };
   const parse = (q: string) => parseInsightsUrl(new URLSearchParams(q), [2026], [2026], () => false, 1, () => true, '2026-10-12', LAB);
+  it('roast: a number or a name is the number; an unknown or unused one is dropped (#349)', () => {
+    for (const q of ['roast=2.5', 'roast=Light', 'roast=light']) expect(insightsParams(parse(q)).toString()).toBe('roast=2.5');
+    expect(['roast=Burnt', 'roast=Dark', 'roast=5', 'roast='].map((q) => parse(q).roast)).toEqual([undefined, undefined, undefined, undefined]);
+  });
   it('reads the four tabs', () => {
     for (const t of ['sweetspots', 'brewing', 'water', 'gear']) expect(parse(`tab=${t.toUpperCase()}`).tab).toBe(t);
   });
@@ -627,7 +633,7 @@ describe('brewing lab params', () => {
   });
   it('sweet spots picker: values from the data, canonical case; unknown dropped', () => {
     expect(parse('bag=2025-OLD-BAG&roast=ultralight&process=natural&origin=kenya&roaster=SEY')).toMatchObject(
-      { bag: '2025-old-bag', roast: 'Ultralight', process: 'Natural', origin: 'Kenya', roaster: 'Sey' });
+      { bag: '2025-old-bag', roast: '1', process: 'Natural', origin: 'Kenya', roaster: 'Sey' });
     expect(parse('bag=gone&roast=Medium&process=x&origin=Mars&roaster=Nobody')).toEqual(
       { bag: undefined, roast: undefined, process: undefined, origin: undefined, roaster: undefined });
   });
@@ -703,12 +709,12 @@ describe('brewing lab params', () => {
   it('without lab values (other callers) every lab value is dropped', () =>
     expect(parseInsightsUrl(new URLSearchParams('bag=2025-old-bag&grinder=zp6-1zpresso'), [2026])).toEqual({}));
   it('round-trips in a fixed order, omits defaults; reset keeps the tab only', () => {
-    const q = 'tab=brewing&bag=2025-old-bag&roast=Light&process=Natural&origin=Kenya&roaster=Sey&grinder=zp6-1zpresso&tempBy=roast&ratioBy=process&doseBy=origin&timeBy=roaster&bloomBy=roast&grindBy=process&temp=exact';
+    const q = 'tab=brewing&bag=2025-old-bag&roast=2.5&process=Natural&origin=Kenya&roaster=Sey&grinder=zp6-1zpresso&tempBy=roast&ratioBy=process&doseBy=origin&timeBy=roaster&bloomBy=roast&grindBy=process&temp=exact';
     expect(insightsParams(parse(q)).toString()).toBe(q);
     expect(insightsParams(parse('tab=water')).toString()).toBe('tab=water');
     expect(resetInsights(parse(q))).toEqual({ tab: 'brewing' });
     expect(withDefaults(parse(q))).toMatchObject({
-      bag: '2025-old-bag', roast: 'Light', process: 'Natural', origin: 'Kenya', roaster: 'Sey', grinder: 'zp6-1zpresso', temp: 'exact',
+      bag: '2025-old-bag', roast: '2.5', process: 'Natural', origin: 'Kenya', roaster: 'Sey', grinder: 'zp6-1zpresso', temp: 'exact',
       tempBy: 'roast', ratioBy: 'process', doseBy: 'origin', timeBy: 'roaster', bloomBy: 'roast', grindBy: 'process'
     });
   });
@@ -899,7 +905,7 @@ describe('parseLikeView (coffee page Vs like coffees)', () => {
 });
 
 describe('brew filters', () => {
-  const lab: LabValues = { bags: [], roasts: [], processes: [], origins: [], roasters: [], grinders: [], burrs: [], machines: [], soupbrewers: [], baskets: [],
+  const lab: LabValues = { bags: [], roasts: [], roastNames: [], processes: [], origins: [], roasters: [], grinders: [], burrs: [], machines: [], soupbrewers: [], baskets: [],
     drippers: ['V60', 'Origami'], filters: ['Cafec Abaca'], waters: ['Lotus 900'], doses: ['15', '18'], temps: ['93'], types: [] };
   const p = (q: string) => parseInsightsUrl(new URLSearchParams(q), YEARS, [], undefined, 2, undefined, '2026-06-01', lab);
   it('brew params: case-insensitive', () => {

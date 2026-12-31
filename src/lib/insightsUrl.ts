@@ -1,4 +1,5 @@
 import { R } from '#lib/paths.ts';
+import { parseRoastParam, type RoastNames } from '#lib/roastLevels.ts';
 import { pickOne } from '#lib/pageUrlState.ts';
 import { upsertFilter, type Filter } from '#lib/coffeeFilters.ts';
 import { fromParams, toParams } from '#lib/coffeeViewState.ts';
@@ -97,10 +98,10 @@ export const EXACT_PARAMS = Object.values(EXACT_PARAM);
 export type ExactParam = (typeof EXACT_PARAMS)[number];
 // The values the lab's pickers offer (lab.ts labOptions, server-side): anything else in the URL is dropped.
 export interface LabValues {
-  bags: string[]; roasts: string[]; processes: string[]; origins: string[]; roasters: string[]; grinders: string[]; burrs: string[]; machines: string[]; soupbrewers: string[]; baskets: string[];
+  bags: string[]; roasts: string[]; roastNames: RoastNames; processes: string[]; origins: string[]; roasters: string[]; grinders: string[]; burrs: string[]; machines: string[]; soupbrewers: string[]; baskets: string[]; // roasts: level numbers
   drippers: string[]; filters: string[]; waters: string[]; doses: string[]; temps: string[]; types: BrewerType[];
 }
-export const NO_LAB: LabValues = { bags: [], roasts: [], processes: [], origins: [], roasters: [], grinders: [], burrs: [], machines: [], soupbrewers: [], baskets: [], drippers: [], filters: [], waters: [], doses: [], temps: [], types: [] };
+export const NO_LAB: LabValues = { bags: [], roasts: [], roastNames: [], processes: [], origins: [], roasters: [], grinders: [], burrs: [], machines: [], soupbrewers: [], baskets: [], drippers: [], filters: [], waters: [], doses: [], temps: [], types: [] };
 
 export const WAIT_BYS = ['roaster', 'origin', 'process', 'roast', 'caffeine'] as const;
 export type WaitBy = (typeof WAIT_BYS)[number];
@@ -482,7 +483,8 @@ export function parseInsightsUrl(
     bpd: pickNumber(p, 'bpd', ...WHATIF_LIMITS.bpd),
     dose: pickNumber(p, 'dose', ...WHATIF_LIMITS.dose),
     bag: pickOne(p, 'bag', lab.bags),
-    roast: pickOne(p, 'roast', lab.roasts),
+    // A number or a level's name; kept when the picker offers that level.
+    roast: lab.roasts.find((r) => r === parseRoastParam(p.get('roast') ?? '', lab.roastNames)),
     process: pickOne(p, 'process', lab.processes),
     origin: pickOne(p, 'origin', lab.origins),
     roaster: pickOne(p, 'roaster', lab.roasters),

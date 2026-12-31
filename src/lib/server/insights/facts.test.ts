@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { setBrewingZone } from '#lib/localDate.ts';
-import { parseMethod, normalizeRoastLevel, restDays, costPerBrew, seconds, loadFacts, rpmOf, brewerType, accountBrewerWords, accountBrewerFacts, brewerWords, grindKey, grindValue, waitBucket, windowState, groupsOf, byGroup, tempC, grindOf, burrsOf, burrNames, loadFactsNoGear } from './facts';
+import { parseMethod, restDays, costPerBrew, seconds, loadFacts, rpmOf, brewerType, accountBrewerWords, accountBrewerFacts, brewerWords, grindKey, grindValue, waitBucket, windowState, groupsOf, byGroup, tempC, grindOf, burrsOf, burrNames, loadFactsNoGear } from './facts';
 import type { BrewFact } from './facts';
 import type { BrewGroup } from '#lib/insightsUrl.ts';
 import { createDb } from '#lib/server/db.ts';
@@ -12,6 +12,7 @@ import { constants } from 'node:sqlite';
 import { setBrewerType } from '#lib/server/brewGear.ts';
 import { saveGrinderBurrs } from '#lib/server/burrs.ts';
 import { createCoffee } from '#lib/server/coffees.ts';
+import { saveRoastLevels } from '#lib/server/roastLevels.ts';
 import { createSubscription } from '#lib/server/subscriptions.ts';
 import { getRatingSettings, saveRatingSettings, type RatingSettings } from '#lib/server/coffeeRating.ts';
 
@@ -58,14 +59,16 @@ describe('tempC', () => {
   });
 });
 
-describe('normalizeRoastLevel', () => {
-  it('maps the short spellings', () => {
-    expect(normalizeRoastLevel('Light/Med')).toBe('Light/Medium');
-    expect(normalizeRoastLevel('Med/Light')).toBe('Medium/Light');
-  });
-  it('keeps the rest', () => {
-    expect(normalizeRoastLevel('Nordic Light')).toBe('Nordic Light');
-    expect(normalizeRoastLevel(null)).toBeNull();
+describe('roast levels (#349)', () => {
+  it('a fact carries the shown name, its step and the exact number, and a rename shows on the same connection', () => {
+    const db = createDb(':memory:');
+    const { id } = createCoffee(db, { roaster: 'Sey', coffee_name: 'K', origin: 'Kenya', roast_level: 'Nordic Light', processing: 'Washed', amount_g: 200, cost: 18, roast_date: '2026-01-01', frozen_start_date: null, frozen_end_date: null, rest_days_low: 5, rest_days_high: 10, image_url: null } as never);
+    const bag = () => loadFacts(db).bags.find((b) => b.id === id)!;
+    expect(bag()).toMatchObject({ roastLevel: 'Nordic Light', roastShown: 1.5, roastDegrees: 1.5 });
+    expect(saveRoastLevels(db, new Map([[1.5, 'Cinnamon']]), 'on')).toBeNull();
+    expect(bag()).toMatchObject({ roastLevel: 'Cinnamon', roastShown: 1.5 });
+    expect(saveRoastLevels(db, new Map(), 'up')).toBeNull();
+    expect(bag()).toMatchObject({ roastLevel: 'Nordic', roastShown: 2, roastDegrees: 1.5 });
   });
 });
 
@@ -199,7 +202,7 @@ describe('loadFacts', () => {
     setBrewingZone('America/Denver'); // createDb pins UTC for an empty db
     const now = '2026-10-09T00:00:00.000Z';
     const { id: coffeeId } = createCoffee(db, {
-      roaster: 'Sey', coffee_name: 'Kiambu', origin: 'Kenya', roast_level: 'Light/Med', processing: 'Double Ferment Washed',
+      roaster: 'Sey', coffee_name: 'Kiambu', origin: 'Kenya', roast_level: 'Light/Medium', processing: 'Double Ferment Washed',
       amount_g: 250, cost: 30, roast_date: '2026-06-10', frozen_start_date: null, frozen_end_date: null,
       rest_days_low: null, rest_days_high: null, image_url: null
     });
@@ -273,7 +276,8 @@ describe('loadFacts', () => {
         return constants.SQLITE_OK;
       });
       try { loadPourFacts(db, loadFacts(db).brews); accountBrewerFacts(db); gearArchive(db); brewYears(db); } finally { db.setAuthorizer(null); }
-      const expected = new Set([...FACT_TABLES.map((t) => `main.${t}`), 'shared.gear_details', 'main.facts_version', 'shared.facts_version']);
+      const expected = new Set([...FACT_TABLES.map((t) => `main.${t}`), 'shared.gear_details', 'main.facts_version', 'shared.facts_version',
+        'main.roast_names']); // a view over roast_levels and app_meta, both fact tables
       expect([...read].filter((t) => !expected.has(t))).toEqual([]);
       expect(read.has('main.beanconqueror_brews')).toBe(true);
     });

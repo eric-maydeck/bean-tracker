@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { roastOf } from './testRoast';
 import { likeGaps, twinKeys } from './likeGroup';
 import type { BagFact, BrewFact } from './facts';
 
@@ -7,7 +8,7 @@ const brew = (o: Partial<BrewFact>): BrewFact => ({
   id: ++n, coffeeId: 1, localTime: '2026-09-15T08:00', localDate: '2026-09-15', backfilled: false, dose: null, rating: null, roaster: null,
   origin: null, processGroup: 'Washed', roastLevel: null, decaf: false, brewer: null, brewerType: 'pourover', group: 'filter', waterG: null, ratio: null,
   grind: null, dripper: null, filter: null, water: null, waterProfile: null, restDays: null, costPerBrew: null, brewTimeSeconds: null,
-  bloomSeconds: null, grinder: null, hasNote: false, brewIndex: 0, tempC: null, ...o
+  bloomSeconds: null, grinder: null, hasNote: false, brewIndex: 0, tempC: null, ...roastOf(o.roastLevel), ...o
 });
 // k brews of bag `id` at rating r, with the bag's coffee fields.
 const bag = (id: number, r: number, f: Partial<BrewFact>, k = 4) => Array.from({ length: k }, () => brew({ coffeeId: id, rating: r, ...f }));

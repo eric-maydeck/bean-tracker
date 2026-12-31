@@ -8,7 +8,7 @@ import { uiSharedDbPath } from './totp';
 import { waitReady } from './ready';
 import { truncate, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { stringify } from 'devalue';
+import { stringify, unflatten } from 'devalue';
 import { join } from 'node:path';
 import { INSIGHTS_TABS, iso, expectRectsClose, controlRects, scrollPastBar, expectShortRow, expandBar, expectPullTab, pinnedBottomOf, anchorGap, tapBackToTop, expectAtTopFolded, cbarAct, isPhone, expectSpacerMatchesBody, outerHeight } from './collapsibleBar';
 import { PART, PARTS } from './viewports';
@@ -1897,6 +1897,33 @@ export const STATES: State[] = [
     } },
   { name: 'coffees-compact', path: () => u('/coffees?status=all&view=compact') },
   { name: 'coffees-list', path: () => u('/coffees?status=all&view=list') },
+  // Roast level filters carry the beans number; people read the level's name (#349). An old link by name converts.
+  { name: 'coffees-roast-filter-names', viewports: 'two', path: () => u('/coffees?status=all&view=cards&roast_level=Nordic&roast_level=2.5'),
+    act: async (page) => {
+      const chip = page.getByRole('button', { name: 'Roast: Nordic, Light', exact: true });
+      await expect(chip).toBeVisible();
+      await chip.click();
+      const picker = page.getByRole('dialog', { name: 'Filter by Roast level' });
+      await expect(picker.getByRole('checkbox', { name: /^Light \d/ })).toBeChecked();
+      await expect(picker.getByRole('checkbox', { name: /^\d(\.5)? / })).toHaveCount(0);
+      // Every level is listed, lightest first, the ones nothing matches at 0.
+      const listed = (await picker.getByRole('checkbox').evaluateAll((els) => els.map((e) => e.closest('label')!.textContent!.replace(/\s+/g, ' ').trim())))
+        .filter((t) => !t.startsWith('(none)'));
+      expect(listed.map((t) => t.replace(/ ?\d+$/, ''))).toEqual(
+        ['Green', 'Hyperlight', 'Ultralight', 'Nordic Light', 'Nordic', 'Light', 'Light/Medium', 'Medium/Light', 'Medium', 'Medium/Dark', 'Dark']);
+      expect(listed.some((t) => / ?0$/.test(t) && !/[1-9]0$/.test(t)), 'a level with no matches shows 0').toBe(true);
+      await picker.getByRole('checkbox', { name: /^Light \d/ }).click();
+      await picker.getByRole('button', { name: 'Apply' }).click();
+      await expect(page).toHaveURL(/roast_level=2(&|$)/);
+    } },
+  { name: 'insights-roast-picker-names', viewports: 'two', path: () => u('/stats?tab=records&range=all&roast=2.5'),
+    act: async (page) => {
+      await expect(page.locator('.coffee-chips .filter-chip-label')).toHaveText(['Light']);
+      await page.getByRole('button', { name: /^Filters/ }).first().click();
+      const roast = page.getByRole('dialog', { name: 'Filters' }).getByRole('combobox', { name: 'Roast level' });
+      await expect(roast.locator('option:checked')).toHaveText('Light');
+      await expect(roast).toHaveValue('2.5');
+    } },
   {
     // Icon-only buttons name themselves in the site's label tip (ui-rules 36, 39): on mouse hover and keyboard focus,
     // never on a tap or click (which just acts).
@@ -2740,6 +2767,8 @@ export const STATES: State[] = [
       await expect(page.locator('[data-tile="glance"] .glance dt')).toHaveText(['Processing', 'Roast level', 'Roast date']);
       await expect(page.locator('[data-tile="glance"] .glance .icon'), 'an icon per row').toHaveCount(3);
       await expect(page.locator('[data-tile="glance"] .roast-meter i'), 'five roast steps').toHaveCount(5);
+      // Seeded 'Light' is 2.5 on the beans scale; the meter fills from that number, whatever the level is called (#349).
+      await expect(page.locator('[data-tile="glance"] .roast-meter i.on'), 'two steps filled').toHaveCount(2);
       await checkLayout(page);
     } },
   // A coffee with neither comparison nor why: three tiles fill the row.
@@ -3150,9 +3179,9 @@ export const STATES: State[] = [
     name: 'water-slider-ticks',
     path: () => u('/water'),
     act: async (page) => {
-      const labels = page.locator('.water-tick-label');
+      const labels = page.locator('.tick-label');
       await expect(labels).toHaveCount(12);
-      const box = (await page.locator('.water-slider input').boundingBox())!;
+      const box = (await page.locator('.tick-slider input').boundingBox())!;
       const rects = await labels.evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => ({ l: r.left, r: r.right })));
       rects.forEach((r, i) => {
         expect(r.l, `label ${i} inside left`).toBeGreaterThanOrEqual(box.x - 0.5);
@@ -3161,11 +3190,11 @@ export const STATES: State[] = [
       });
       // The 600 mL tick sits under the thumb when the slider is at 600.
       await page.getByLabel('Water slider (mL)').fill('600');
-      const thumbX = await page.locator('.water-slider input').evaluate((el: HTMLInputElement) => {
+      const thumbX = await page.locator('.tick-slider input').evaluate((el: HTMLInputElement) => {
         const r = el.getBoundingClientRect();
         return r.left + 12 + ((+el.value - +el.min) / (+el.max - +el.min)) * (r.width - 24);
       });
-      const tick = (await page.locator('.water-tick-major').nth(5).boundingBox())!;
+      const tick = (await page.locator('.tick-major').nth(5).boundingBox())!;
       expect(Math.abs(tick.x - thumbX)).toBeLessThan(1.5);
     }
   },
@@ -4676,17 +4705,17 @@ export const STATES: State[] = [
     // The overview: a tile per subpage (3 across, 2 on phones; rules 28, 44, 55), the whole tile a link under the account's own url.
     name: 'account-overview', path: () => u('/account'),
     act: async (page) => {
-      for (const [label, path] of [['Profile', 'profile'], ['Privacy', 'privacy'], ['Sign-in and security', 'security'], ['Time and dates', 'time'], ['Brewing', 'brewing'], ['Bean Conqueror', 'bean-conqueror'], ['Your data', 'data']])
+      for (const [label, path] of [['Profile', 'profile'], ['Privacy', 'privacy'], ['Sign-in and security', 'security'], ['Time and dates', 'time'], ['Brewing', 'brewing'], ['Ratings', 'ratings'], ['Bean Conqueror', 'bean-conqueror'], ['Your data', 'data']])
         await expect(page.locator('main .acct-tile', { hasText: label })).toHaveAttribute('href', u(`/account/${path}`));
       await expect(page.locator('.acct-tiles').getByText('@')).toHaveCount(0);
-      // Full rows, except a lone last tile, which sits centered (under the middle column, or the middle of a 2-across row).
+      // Full rows, except a short last row, which sits centered.
       const rows = await page.locator('.acct-tiles').evaluate((g) => {
         const o = g.getBoundingClientRect(), by = new Map<number, DOMRect[]>();
         for (const t of g.children) { const r = t.getBoundingClientRect(); by.set(Math.round(r.top), [...(by.get(Math.round(r.top)) ?? []), r]); }
         return [...by.entries()].sort((a, b) => a[0] - b[0]).map(([, rs]) => ({ n: rs.length, l: Math.min(...rs.map((x) => x.left)) - o.left, r: o.right - Math.max(...rs.map((x) => x.right)) }));
       });
       rows.forEach((row, i) => {
-        if (i === rows.length - 1 && row.n === 1) expect(Math.abs(row.l - row.r), 'a lone last tile is centered').toBeLessThanOrEqual(1);
+        if (i === rows.length - 1 && row.n < rows[0].n) expect(Math.abs(row.l - row.r), 'a short last row is centered').toBeLessThanOrEqual(1);
         else { expect(Math.abs(row.l), 'row starts at the left edge').toBeLessThanOrEqual(1); expect(Math.abs(row.r), 'row ends at the right edge').toBeLessThanOrEqual(1); }
       });
       const tiles = page.locator('.acct-tile');
@@ -4697,13 +4726,13 @@ export const STATES: State[] = [
         const row = boxes.filter((b) => b.top === top).map((b) => b.cap);
         expect(Math.max(...row) - Math.min(...row), 'first caption lines level across a row').toBeLessThanOrEqual(1);
       }
-      expect(new Set(boxes.map((b) => b.top)).size, 'seven tiles: 3 rows (3, 3, 1), or 4 (2, 2, 2, 1)').toBe((await page.viewportSize())!.width > 640 ? 3 : 4);
+      expect(new Set(boxes.map((b) => b.top)).size, 'eight tiles: 3 rows (3, 3, 2), or 4 (2, 2, 2, 2)').toBe((await page.viewportSize())!.width > 640 ? 3 : 4);
       await expectNoEdgeDelimiters(page);
       await checkLayout(page);
     }
   },
   {
-    // The Account panel in the site menu: Overview and the seven subpages, the current one marked; drilling does not navigate.
+    // The Account panel in the site menu: Overview and the eight subpages, the current one marked; drilling does not navigate.
     name: 'account-menu-panel', path: () => u('/coffees'),
     act: async (page) => {
       const phone = isPhone(page);
@@ -4714,7 +4743,7 @@ export const STATES: State[] = [
       expect(page.url(), 'drilling does not navigate').toBe(url);
       const panel = root.locator('.nav-panel[data-panel="account"]');
       await expect(panel).toBeVisible();
-      expect((await panel.locator('a.nav-row').allTextContents()).map((t) => t.trim())).toEqual(['Overview', 'Profile', 'Privacy', 'Sign-in and security', 'Time and dates', 'Brewing', 'Bean Conqueror', 'Your data']);
+      expect((await panel.locator('a.nav-row').allTextContents()).map((t) => t.trim())).toEqual(['Overview', 'Profile', 'Privacy', 'Sign-in and security', 'Time and dates', 'Brewing', 'Ratings', 'Bean Conqueror', 'Your data']);
       await panel.getByRole('link', { name: 'Privacy', exact: true }).click();
       await expect(page).toHaveURL(/\/account\/privacy$/);
       if (phone) await page.locator('nav.phone-bar button.phone-menu').click();
@@ -4776,6 +4805,154 @@ export const STATES: State[] = [
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     }
   },
+  {
+    // Account > Brewing, Roast levels (#349): names line up, a duplicate name sits by its field and disables Save, and
+    // Back to defaults is only staged. Nothing saves here (the real saves are in save.spec.ts).
+    name: 'account roast levels', path: () => u('/account/brewing'),
+    act: async (page) => {
+      const card = page.locator('#roast-levels');
+      const save = card.getByRole('button', { name: 'Save', exact: true });
+      const name = (n: string) => card.getByRole('textbox', { name: `Name for ${n}`, exact: true });
+      await expect(card.getByRole('switch', { name: 'Half steps' })).toBeChecked();
+      await expect(card.getByRole('textbox')).toHaveCount(11);
+      await expect(save).toBeDisabled();
+      const boxes = await card.getByRole('textbox').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return `${Math.round(r.x)}:${Math.round(r.width)}`; }));
+      expect(new Set(boxes).size, 'name fields line up').toBe(1);
+      expect(await card.getByRole('textbox').evaluateAll((els) => (els as HTMLInputElement[]).filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.value)), 'no default name is clipped').toEqual([]);
+      await name('2 beans').fill('Scandi');
+      await expect(save).toBeEnabled();
+      await card.getByRole('button', { name: 'Back to defaults' }).click();
+      await expect(name('2 beans')).toHaveValue('Nordic');
+      await expect(save).toBeDisabled();
+      await name('2 beans').fill(' light ');
+      await expect(save).toBeDisabled();
+      await expect(name('2 beans')).toHaveAttribute('aria-invalid', 'true');
+      await expect(card.getByText('Two levels have this name')).toHaveCount(2);
+    }
+  },
+  {
+    // Rounding, a shown name that a hidden half step has blocks Save and brings that row up; renaming either clears it.
+    // Cancel puts every staged change back. Nothing saves here.
+    name: 'account roast levels hidden clash and cancel', path: () => u('/account/brewing'),
+    act: async (page) => {
+      const card = page.locator('#roast-levels');
+      const save = card.getByRole('button', { name: 'Save', exact: true });
+      const cancel = card.getByRole('button', { name: 'Cancel', exact: true });
+      const sw = card.getByRole('switch', { name: 'Half steps' });
+      const name = (n: string) => card.getByRole('textbox', { name: `Name for ${n}`, exact: true });
+      const clash = card.getByText('Two levels have this name');
+      await expect(cancel).toBeDisabled();
+      await sw.click();
+      await page.getByRole('dialog').getByRole('radio', { name: /^Round up/ }).check();
+      await page.getByRole('dialog').getByRole('button', { name: 'Turn off' }).click();
+      await expect(name('2.5 beans')).toHaveCount(0);
+      await name('2 beans').fill('Light');
+      await expect(name('2.5 beans')).toBeVisible();
+      await expect(clash).toHaveCount(2);
+      await expect(save).toBeDisabled();
+      await name('2.5 beans').fill('');
+      await expect(name('2.5 beans')).toBeVisible();
+      await expect(save).toBeDisabled();
+      await name('2.5 beans').fill('Blonde');
+      await expect(clash).toHaveCount(0);
+      await expect(save).toBeEnabled();
+      await cancel.click();
+      await expect(sw).toBeChecked();
+      await expect(name('2 beans')).toHaveValue('Nordic');
+      await expect(name('2.5 beans')).toHaveValue('Light');
+      await expect(cancel).toBeDisabled();
+      await expect(save).toBeDisabled();
+      await name('2 beans').fill('');
+      await expect(cancel).toBeEnabled();
+      await expect(cancel).toHaveClass(/button-danger/); // red, as every discard beside a green Save (ui-rules 24)
+      const row = await card.locator('.rl-actions .button').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
+      expect(new Set(row).size, 'buttons share one line').toBe(1);
+    }
+  },
+  {
+    // The half-steps dialog: the switch stays on until answered; Cancel, Esc and a click outside leave it on; nothing is
+    // preselected; the examples use the staged names. Ends with the dialog open.
+    name: 'account roast levels dialog', path: () => u('/account/brewing'),
+    act: async (page) => {
+      const card = page.locator('#roast-levels');
+      const sw = card.getByRole('switch', { name: 'Half steps' });
+      const dlg = page.getByRole('dialog', { name: 'Turn off half steps?' });
+      await card.getByRole('textbox', { name: 'Name for 2 beans', exact: true }).fill('Scandi');
+      for (const close of [() => dlg.getByRole('button', { name: 'Cancel' }).click(), () => page.keyboard.press('Escape'), () => page.mouse.click(4, 4)]) {
+        await sw.click();
+        await expect(dlg.getByRole('heading')).toBeFocused();
+        await expect(sw).toBeChecked();
+        await expect(dlg.getByRole('radio', { checked: true })).toHaveCount(0);
+        await expect(dlg.getByRole('button', { name: 'Turn off' })).toBeDisabled();
+        await close();
+        await expect(dlg).toHaveCount(0);
+        await expect(sw).toBeChecked();
+        await expect(sw).toBeFocused();
+      }
+      await sw.click();
+      await expect(dlg).toContainText(/\d+ coffees are on a half step\./);
+      await expect(dlg).toContainText('1.5 shows as 2 Scandi');
+      await expect(dlg).toContainText('1.5 shows as 1 Ultralight. 0.5 goes up to 1.');
+      for (const label of await dlg.locator('label').all()) expect((await label.boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
+    }
+  },
+  ...(['up', 'down', 'keep'] as const).map((mode): State => ({
+    // Each choice, staged: the rows and counts that would be shown, the state line, Change, and back on without a dialog.
+    name: `account roast levels ${mode}`, path: () => u('/account/brewing'),
+    act: async (page) => {
+      const card = page.locator('#roast-levels');
+      const sw = card.getByRole('switch', { name: 'Half steps' });
+      const rows = card.locator('li.rl-row:visible');
+      const counts = async () => Object.fromEntries(await rows.evaluateAll((els) => els.map((e) =>
+        [e.querySelector('.rl-step')!.textContent, Number(e.querySelector('.rl-count')!.textContent)]))) as Record<string, number>;
+      const before = await counts();
+      const onHalf = Object.entries(before).reduce((n, [step, c]) => n + (step.includes('.') ? c : 0), 0);
+      expect(onHalf, 'the seed has coffees on a half step').toBeGreaterThan(0);
+      await sw.click();
+      const dlg = page.getByRole('dialog');
+      await expect(dlg).toContainText(`${onHalf} coffees are on a half step.`);
+      await dlg.getByRole('radio', { name: { up: /^Round up/, down: /^Round down/, keep: /^Keep their/ }[mode] }).check();
+      await dlg.getByRole('button', { name: 'Turn off' }).click();
+      await expect(dlg).toHaveCount(0);
+      await expect(sw).not.toBeChecked();
+      await expect(card.getByText({ up: 'Half steps round up.', down: 'Half steps round down.', keep: 'Coffees on a half step keep their names.' }[mode])).toBeVisible();
+      await expect(card.getByRole('button', { name: 'Save', exact: true })).toBeEnabled();
+      const want: Record<string, number> = {};
+      for (const [step, c] of Object.entries(before)) {
+        const d = Number(step);
+        const at = mode === 'keep' ? d : mode === 'up' ? Math.ceil(d) : d > 0 ? Math.max(Math.floor(d), 1) : 0;
+        if (mode !== 'keep' || Number.isInteger(d) || c) want[at] = (want[at] ?? 0) + c;
+      }
+      expect(await counts()).toEqual(want);
+      await card.getByRole('button', { name: 'Change' }).click();
+      await expect(dlg.getByRole('heading')).toHaveText('Coffees on a half step');
+      await expect(dlg.getByRole('radio', { checked: true })).toHaveValue(mode);
+      await dlg.getByRole('radio', { name: mode === 'up' ? /^Round down/ : /^Round up/ }).check();
+      await dlg.getByRole('button', { name: 'Cancel' }).click();
+      await expect(card.getByText({ up: 'Half steps round up.', down: 'Half steps round down.', keep: 'Coffees on a half step keep their names.' }[mode])).toBeVisible();
+      await expect(card.getByRole('button', { name: 'Change' })).toBeFocused();
+      if (mode === 'keep') {
+        // A half row that a clash brought up stays, even once its name is back to the saved one.
+        const whole = card.getByRole('textbox', { name: 'Name for 3 beans', exact: true });
+        const half = card.getByRole('textbox', { name: 'Name for 3.5 beans', exact: true });
+        await expect(half).toHaveCount(0);
+        await whole.fill('Medium/Light');
+        await expect(half).toBeVisible();
+        await half.fill('Other');
+        await half.fill('Medium/Light');
+        await whole.fill('Light/Medium');
+        await expect(half).toBeVisible();
+      }
+      await sw.click();
+      await expect(dlg).toHaveCount(0);
+      await expect(rows).toHaveCount(11);
+      await expect(card.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+      await sw.click();
+      await dlg.getByRole('radio', { name: { up: /^Round up/, down: /^Round down/, keep: /^Keep their/ }[mode] }).check();
+      await dlg.getByRole('button', { name: 'Turn off' }).click();
+      await expect(dlg).toHaveCount(0);
+    }
+  })),
   {
     // An unknown or unavailable page renders the friendly error inside the site layout (side nav or phone bar), with Back and Home.
     name: 'error-page', path: () => '/definitely-not-a-page',
@@ -12401,14 +12578,14 @@ export const STATES: State[] = [
       if (step !== 'note') {
         await note.getByRole('button', { name: 'See all' }).click();
         await expect(page).toHaveURL(/[?&]avg=raw/);
-        for (const p of ['ratings=all', 'dial=all', 'process=Washed', 'roast=Light', 'range=all', 'tab=leaderboards'])
+        for (const p of ['ratings=all', 'dial=all', 'process=Washed', 'roast=2.5', 'range=all', 'tab=leaderboards']) // the link's name rewritten as its number (#349)
           expect(page.url()).toContain(p);
         await expect(note).toHaveText('Showing everything, including low-confidence rows. Back to defaults');
       }
       if (step === 'back') {
         await note.getByRole('button', { name: 'Back to defaults' }).click();
         await expect(page).not.toHaveURL(/avg=|ratings=|dial=/);
-        for (const p of ['process=Washed', 'roast=Light', 'range=all', 'tab=leaderboards']) expect(page.url()).toContain(p);
+        for (const p of ['process=Washed', 'roast=2.5', 'range=all', 'tab=leaderboards']) expect(page.url()).toContain(p);
         await expect(note).toHaveText(/See all$/);
       }
       if (page.viewportSize()!.width >= 1280)
@@ -17375,5 +17552,751 @@ test.describe('copy to my account', () => {
     await expect(page.getByRole('dialog', { name: 'Rules' })).toBeVisible();
     await expect(page.getByRole('combobox', { name: 'Profile' })).toHaveValue('Pick for me (tester)');
     await expect(page).not.toHaveURL(/select=/);
+  });
+});
+
+// Account > Ratings (#335). The page's data is swapped on the way in (client navigation from the overview), so each state
+// gets the BQ data it needs; nothing is saved.
+test.describe('account ratings', () => {
+  const settings = { siteOn: false, scale: null, custom: null, zeroIsScore: false, showOnPages: null, commentsPublic: false, wins: 'site', shownOn: 'bq' };
+  const bq = (source: string, max = 10, step = 0.5, suggestFive = false) => ({ inUse: { max, step }, source, suggestFive, aboveMax: null });
+  const none = { settings, hasBq: false, bq: { bean: bq('unread'), brew: bq('unread') }, bqOwn: {}, aboveMax: { bean: [], brew: [] } };
+  const withBq = {
+    settings: { ...settings, siteOn: true, scale: 'bq' }, hasBq: true,
+    bq: { bean: bq('you', 5, 0.25), brew: bq('ratings', 10, 0.5, true) },
+    bqOwn: { bean: { max: 10, step: 0.5 }, brew: { max: 10, step: 0.5 } },
+    aboveMax: { bean: ['Your export has a rating of 7, above the maximum you set (5), so it counts as 5. Raise the maximum, then import again.'], brew: [] }
+  };
+  async function open(page: Page, data: object) {
+    await page.route('**/account/ratings/__data.json*', async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      body.nodes.at(-1).data = JSON.parse(stringify(data));
+      await route.fulfill({ response, json: body });
+    });
+    await gotoReady(page, u('/account'));
+    await page.locator('main .acct-tile[data-tile="ratings"]').click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Ratings' })).toBeVisible();
+  }
+  const sw = (page: Page, name: string) => page.getByRole('switch', { name, exact: true });
+  const flip = async (page: Page, name: string, on: boolean) => {
+    await sw(page, name).evaluate((e) => e.scrollIntoView({ block: 'center' })); // clear of the phone bottom bar
+    await sw(page, name).setChecked(on, { force: true });
+  };
+  const save = (page: Page) => page.getByRole('button', { name: 'Save', exact: true });
+  const shot = async (page: Page, info: TestInfo, name: string) => {
+    for (const theme of ['dark', 'light']) {
+      await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
+      await page.evaluate(() => Promise.allSettled(document.getAnimations().map((a) => a.finished))); // colors fade to the theme's; settled, since an element removed mid-animation rejects
+      await checkLayout(page);
+      if (SHOTS) await page.screenshot({ path: `.ui-test/screenshots/${name}-${theme}-${info.project.name}.png`, fullPage: true });
+    }
+  };
+
+  test('account-ratings-save', { tag: ['@account', '@two'] }, async ({ page }, info) => {
+    await page.context().clearCookies(); // signing in over the admin's session would end it for the tests after
+    await signInAsVisitor(page, 'rates', info);
+    await gotoReady(page, '/account/ratings');
+    await flip(page, 'Rate coffees on the site', true);
+    await page.getByLabel('Rating scale').selectOption('5');
+    await save(page).click();
+    await expect(page.locator('.toast', { hasText: 'Ratings saved.' })).toBeVisible();
+    await expect(save(page)).toBeDisabled();
+    await page.reload();
+    await expect(page.getByLabel('Rating scale')).toHaveValue('5');
+    await expect(sw(page, 'Rate coffees on the site')).toBeChecked();
+    await checkLayout(page);
+  });
+
+  test('account-ratings-no-bq', { tag: ['@account'] }, async ({ page }, info) => {
+    await open(page, none);
+    await expect(page.locator('#with-bq')).toHaveCount(0);
+    await expect(save(page)).toBeDisabled();
+    await expect(page.getByLabel('Rating scale')).toBeDisabled();
+    await expect(page.getByLabel('Comments are')).toBeDisabled();
+    await shot(page, info, 'account-ratings-off');
+    await flip(page, 'Rate coffees on the site', true);
+    await expect(save(page)).toBeEnabled();
+    await expect(page.getByLabel('Rating scale')).toHaveValue('10');
+    await expect(page.getByLabel('What 0 means')).toBeDisabled();
+    await expect(page.getByText('Only for a scale that starts at 0.')).toBeVisible();
+    await expect(sw(page, 'Show coffee ratings on coffee pages')).toBeChecked(); // follows until touched
+    await page.getByLabel('Rating scale').selectOption('100');
+    await expect(page.getByText('A coffee rated 8.5 out of 10 shows as 85')).toBeVisible();
+    // Flipped and flipped back, "show on pages" is unset again.
+    await flip(page, 'Show coffee ratings on coffee pages', false);
+    await expect(page.locator('input[name="showOnPages"]')).toHaveValue('false');
+    await flip(page, 'Show coffee ratings on coffee pages', true);
+    await expect(page.locator('input[name="showOnPages"]')).toHaveValue('');
+    await expect(page.getByRole('option', { name: 'Match BQ' })).toHaveCount(0);
+    await shot(page, info, 'account-ratings-no-bq');
+  });
+
+  test('account-ratings-bq', { tag: ['@account'] }, async ({ page }, info) => {
+    await open(page, withBq);
+    await expect(page.getByLabel('Rating scale')).toHaveValue('bq');
+    await expect(page.getByLabel('What 0 means')).toBeEnabled();
+    await expect(page.getByText('above the maximum you set (5)')).toBeVisible();
+    await expect(page.getByLabel('BQ brew maximum')).toHaveValue('10');
+    // Each picker spans a scale's two boxes, and still fits its longest option.
+    const spans = await page.locator('#with-bq').evaluate((card) => {
+      const span = (els: Element[]) => { const r = els.map((e) => e.getBoundingClientRect()); return [Math.round(r[0].left), Math.round(r.at(-1)!.right)]; };
+      const pickers = [...card.querySelectorAll<HTMLSelectElement>('#rating-wins, #rating-shown')];
+      const fits = pickers.map((e) => { const free = e.cloneNode(true) as HTMLElement; free.removeAttribute('id'); free.style.width = 'auto'; e.after(free); const ok = free.getBoundingClientRect().width <= e.getBoundingClientRect().width; free.remove(); return ok; });
+      return { fits, spans: [...pickers.map((e) => span([e])), ...[...card.querySelectorAll('.nums')].map((n) => span([...n.querySelectorAll('input, select')]))] };
+    });
+    expect(spans.fits).toEqual([true, true]);
+    for (const s of spans.spans) expect(s, 'pickers and scale boxes line up').toEqual(spans.spans[0]);
+    await shot(page, info, 'account-ratings-bq');
+    const fields = () => page.locator('#with-bq .nums label').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().x)));
+    const xs = await fields();
+    expect(xs.slice(0, 2), 'bean and brew fields line up').toEqual(xs.slice(2));
+    await page.getByRole('button', { name: 'Is your scale 5?' }).click();
+    await expect(page.getByLabel('BQ brew maximum')).toHaveValue('5');
+    await page.getByRole('button', { name: "Use BQ's" }).click();
+    await expect(page.getByLabel('BQ bean maximum')).toHaveValue('10');
+    await expect(page.getByLabel('BQ bean maximum')).toBeDisabled();
+    expect(await fields(), 'fields keep their place').toEqual(xs);
+    await expect(page.locator('input[name="beanScale"]')).toHaveValue('bq');
+    await expect(page.locator('input[name="brewScale"]')).toHaveValue('set');
+    await page.getByLabel('BQ brew maximum').fill('');
+    await page.getByLabel('BQ brew maximum').pressSequentially('7.5');
+    await expect(page.locator('input[name="brewMax"]')).toHaveValue('7.5');
+  });
+
+  test('account-ratings-custom-error', { tag: ['@account'] }, async ({ page }, info) => {
+    await open(page, { ...withBq, settings: { ...withBq.settings, scale: '10' } });
+    await page.getByLabel('Rating scale').selectOption('custom');
+    await page.getByLabel('Minimum', { exact: true }).fill('0');
+    await page.getByLabel('Maximum', { exact: true }).fill('5');
+    const step = page.getByLabel('Step', { exact: true }).first();
+    await step.fill('');
+    await step.pressSequentially('0.5');
+    await expect(step).toHaveValue('0.5');
+    await expect(page.getByText('A coffee rated 8.5 out of 10 shows as 4.5')).toBeVisible();
+    await step.fill('3');
+    await expect(page.getByRole('alert')).toHaveText('The step must divide the range exactly.');
+    await expect(page.getByText('A coffee rated')).toHaveCount(0);
+    await expect(save(page)).toBeDisabled();
+    await shot(page, info, 'account-ratings-custom-error');
+    // Site ratings off: the broken scale isn't posted and doesn't hold Save back.
+    await flip(page, 'Rate coffees on the site', false);
+    await expect(save(page)).toBeEnabled();
+    await expect(page.locator('input[name="scale"]')).toHaveValue('10');
+    await expect(page.locator('input[name="step"]')).toHaveCount(0);
+  });
+
+  test('account-ratings-review-above-max', { tag: ['@account'] }, async ({ page }, info) => {
+    await page.route('**/bean-conqueror/review/__data.json*', async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      const node = body.nodes.at(-1);
+      node.data = JSON.parse(stringify({ ...(unflatten(node.data) as object), aboveMax: withBq.aboveMax.bean }));
+      await route.fulfill({ response, json: body });
+    });
+    await gotoReady(page, u('/account/bean-conqueror'));
+    await page.locator('#bean-matching').getByRole('link', { name: 'Review', exact: true }).click();
+    await expect(page.getByText('above the maximum you set (5)')).toBeVisible();
+    await shot(page, info, 'account-ratings-review-above-max');
+  });
+
+  // The seed's own account: site ratings off, BQ data from before scales were read.
+  test('account-ratings-unread', { tag: ['@account'] }, async ({ page }, info) => {
+    await gotoReady(page, u('/account/ratings'));
+    await expect(page.getByLabel('BQ bean maximum')).toBeDisabled();
+    await expect(page.getByLabel('When a coffee has both')).toBeDisabled();
+    await expect(page.getByText('Not read yet: your next import reads it.')).toHaveCount(2);
+    await shot(page, info, 'account-ratings-unread');
+  });
+});
+
+// The coffee page's Rating tile and its window (#335). Site ratings are on in accounts of their own, so no other state changes.
+test.describe('rating tile', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  const COMMENT = 'Peach and black tea, best around day 20.';
+  const LONG_COMMENT = 'Peach, black tea and a long honeyed finish that keeps going as the cup cools. '.repeat(25).trim();
+
+  // A new signed-in account with four coffees: rated on both (and brewed, so it has all four tiles), BQ only, unrated, and never brewed.
+  async function ratingAccount(page: Page, who: string, info: TestInfo, settings: Record<string, unknown>, comment = COMMENT) {
+    const name = await signInAsVisitor(page, who, info);
+    const shared = new DatabaseSync(uiSharedDbPath('main'), { timeout: 5000 });
+    const { id } = shared.prepare(`SELECT id FROM accounts WHERE username = ?`).get(name) as { id: number };
+    shared.prepare(`UPDATE accounts SET visibility = 'public', public_sections = 'coffees' WHERE id = ?`).run(id);
+    shared.close();
+    const db = new DatabaseSync(`.ui-test/main/users/${id}/account.db`, { timeout: 5000 });
+    db.prepare(`INSERT OR REPLACE INTO app_meta (key, value) VALUES ('rating_settings', ?)`).run(JSON.stringify({ siteOn: true, ...settings }));
+    const now = new Date().toISOString();
+    const coffee = db.prepare(`INSERT INTO coffees (roaster, coffee_name, slug, origin, roast_level, processing, amount_g, roast_date, status, rating, rating_comment, created_at, updated_at)
+      VALUES ('Tile Co', ?, ?, 'Kenya', 'Light', 'Washed', 250, ?, 'open', ?, ?, ?, ?)`);
+    const bean = db.prepare(`INSERT INTO beanconqueror_beans (id, name, imported_at, coffee_id, rating, notes) VALUES (?, 'Bean', ?, ?, ?, ?)`);
+    db.prepare(`INSERT INTO beanconqueror_methods (id, preparation_method, name, imported_at) VALUES ('m1', 'V60', 'V60', ?)`).run(now);
+    db.prepare(`INSERT INTO beanconqueror_grinders (id, name, imported_at) VALUES ('g1', 'ZP6 Special', ?)`).run(now);
+    const brew = db.prepare(`INSERT INTO beanconqueror_brews (bc_created_at, bean_id, preparation_id, mill_id, grind_setting, ground_coffee_g, water_amount_g, rating, imported_at)
+      VALUES (?, ?, 'm1', 'g1', '5.5', 15, 250, 8, ?)`);
+    const add = (slug: string, label: string, rating: number | null, note: string | null, bq: { rating: number | null; notes: string | null } | null) => {
+      const coffeeId = coffee.run(label, slug, now.slice(0, 10), rating, note, now, now).lastInsertRowid as number;
+      if (!bq) return;
+      bean.run(`bean-${slug}`, now, coffeeId, bq.rating, bq.notes);
+      for (let day = 1; day <= 4; day++) brew.run(`2026-07-0${day}T08:00:00.000Z`, `bean-${slug}`, now);
+    };
+    add('both', 'Rated On Both', 8.37, comment, { rating: 8, notes: 'Notes from BQ' });
+    add('bq', 'Rated In BQ', null, null, { rating: 7, notes: null });
+    add('unrated', 'Not Rated Yet', null, null, { rating: null, notes: null });
+    add('bare', 'Never Brewed', 9, 'Short and sweet.', null);
+    db.close();
+    return { name, id, coffee: (slug: string) => `/users/${name}/coffees/${slug}` };
+  }
+
+  const tiles = (page: Page) => page.locator('.tiles.second > .tile');
+  const tile = (page: Page) => page.locator('[data-tile="rating"]');
+  const dialog = (page: Page) => page.locator('dialog.rating-dialog');
+  // Stacked tiles (phones, tablets) keep the side lines off the detail lines.
+  async function expectSideClear(page: Page) {
+    const gap = await tile(page).evaluate((t) => {
+      const side = t.querySelector('.score:last-child')!.getBoundingClientRect(), main = getComputedStyle(t.querySelector('.tile-main')!);
+      return main.flexDirection === 'column' ? t.querySelector('.tile-detail')!.getBoundingClientRect().top - side.bottom : null;
+    });
+    if (gap !== null) expect(gap, 'space under the side lines').toBeGreaterThanOrEqual(3);
+  }
+  // Tiles that share a visual row have their headers, numbers, detail slots and number insets level.
+  async function expectTilesAligned(page: Page) {
+    const at = await tiles(page).evaluateAll((els) => els.map((el) => {
+      const t = el.getBoundingClientRect(), r = (q: string) => el.querySelector(q)!.getBoundingClientRect();
+      return { row: Math.round(t.y), head: r('.tile-head').y, big: r('.tile-big').y, detail: r('.tile-detail').y, inset: r('.tile-big').x - t.x };
+    }));
+    for (const a of at) {
+      const b = at.find((x) => x.row === a.row)!;
+      for (const k of ['head', 'big', 'detail'] as const) expect(Math.abs(a[k] - b[k]), `${k} level across the row`).toBeLessThanOrEqual(1);
+      expect(Math.abs(a.inset - at[0].inset), 'numbers share a left inset').toBeLessThanOrEqual(1);
+    }
+  }
+  async function expectBothSchemes(page: Page) {
+    await checkLayout(page);
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await checkLayout(page);
+    await page.emulateMedia({ colorScheme: 'light' });
+  }
+
+  test('rating-tile', { tag: '@coffees' }, async ({ page }, info) => {
+    const a = await ratingAccount(page, 'tile', info, {});
+    await gotoReady(page, a.coffee('both'));
+    await expect(tiles(page)).toHaveCount(4);
+    await expect(tiles(page).first()).toHaveAttribute('data-tile', 'rating');
+    await expect(tile(page).locator('.score')).toHaveText([/^8\.5\/10\s*Site$/, /^8\/10\s*BQ$/]);
+    const [site, bq] = await tile(page).locator('.score').evaluateAll((els) => els.map((e) => {
+      const big = e.querySelector('.tile-big')!, from = getComputedStyle(e.querySelector('.score-from')!);
+      return { y: big.getBoundingClientRect().y, size: getComputedStyle(big).fontSize, color: from.color };
+    }));
+    expect([bq.y, bq.size], 'equal, side by side').toEqual([site.y, site.size]);
+    expect(bq.color, 'a color for each source').not.toBe(site.color);
+    await expect(tile(page).locator('.tile-detail')).toHaveText(COMMENT);
+    await expectTilesAligned(page);
+    await expectSideClear(page);
+    await expectBothSchemes(page);
+    // Four across at their narrowest, where a long header wraps.
+    const size = page.viewportSize()!;
+    if (size.width >= 1280) {
+      for (const width of [900, 1000, 1100]) {
+        await page.setViewportSize({ width, height: size.height });
+        await reloadReady(page); // the sidebar folds by the width at load
+        await expectTilesAligned(page);
+        await checkLayout(page);
+      }
+      await page.setViewportSize(size);
+    }
+
+    await gotoReady(page, a.coffee('bq'));
+    await expect(tile(page).locator('.score')).toHaveText([/^7\/10\s*BQ rating$/]); // alone, it says so in full
+    await expect(tile(page).locator('.tile-detail')).toHaveText('No comment yet');
+    await expect(tile(page).getByRole('button', { name: 'Rate', exact: true })).toBeVisible();
+    await expectTilesAligned(page);
+    await checkLayout(page);
+
+    await gotoReady(page, a.coffee('unrated'));
+    await expect(tiles(page).first()).toBeVisible();
+    await expect(tile(page), 'nothing to show, no tile').toHaveCount(0);
+    await checkLayout(page);
+
+    // Never brewed: the rating is alone in its row, and takes at most half of it on desktop.
+    await gotoReady(page, a.coffee('bare'));
+    await expect(tiles(page)).toHaveCount(1);
+    const [row, own] = [(await page.locator('.tiles.second').boundingBox())!, (await tile(page).boundingBox())!];
+    if (row.width > 800) expect(own.width, 'half the row').toBeLessThanOrEqual(row.width / 2);
+    else expect(own.width, 'the whole row').toBeCloseTo(row.width, 0);
+    await expectBothSchemes(page);
+
+    // Signed out: the same tile, with no link and no private comment.
+    await page.context().clearCookies();
+    await gotoReady(page, a.coffee('both'));
+    await expect(tile(page).locator('.tile-big')).toHaveText(['8.5/10', '8/10']);
+    await expect(tile(page).getByRole('button')).toHaveCount(0);
+    await expect(tile(page).locator('.tile-detail')).toHaveText('');
+    await expectTilesAligned(page);
+    await checkLayout(page);
+  });
+
+  test('rating-window', { tag: '@coffees' }, async ({ page }, info) => {
+    // 1-100, with a comment long enough for the counter.
+    const a = await ratingAccount(page, 'win', info, { scale: '100', shownOn: 'site', showOnPages: false }, LONG_COMMENT);
+    await gotoReady(page, a.coffee('both'));
+    await expect(tile(page).locator('.tile-big')).toHaveText(['84/100', '80/100']);
+    const clamp = await tile(page).locator('.tile-detail').evaluate((e) => [e.clientHeight / parseFloat(getComputedStyle(e).lineHeight), e.scrollHeight - e.clientHeight]);
+    expect(clamp[0], 'a long comment keeps 2 lines').toBeLessThan(2.2);
+    expect(clamp[1], 'and is clamped').toBeGreaterThan(0);
+    await expectTilesAligned(page);
+    await checkLayout(page);
+    await expectReadWindow(page);
+
+    await tile(page).getByRole('button', { name: 'Edit rating' }).click();
+    const dlg = dialog(page);
+    await expect(dlg.getByRole('heading', { name: 'Rating' })).toBeFocused();
+    await expect(dlg.getByText(`${LONG_COMMENT.length.toLocaleString('en-US')} / 2,000`)).toBeVisible();
+    await expect(dlg.getByText('BQ also has notes')).toBeVisible();
+    await expect(dlg.getByText("Visitors don't see this")).toBeVisible();
+    await expect(dlg.getByRole('button', { name: 'Save' })).toBeDisabled();
+    const box = (await dlg.boundingBox())!, vp = page.viewportSize()!;
+    expect(box.x, 'dialog inside the left edge').toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width, 'dialog inside the right edge').toBeLessThanOrEqual(vp.width);
+    await expectBothSchemes(page);
+
+    // The message waits until the box is left or Enter is pressed; Save is off at once.
+    const number = dlg.getByRole('spinbutton');
+    await number.fill('4.5');
+    await expect(dlg.getByRole('button', { name: 'Save' })).toBeDisabled();
+    await expect(dlg.getByRole('alert')).toHaveCount(0);
+    await number.press('Enter');
+    await expect(dlg.getByRole('alert')).toHaveText('Use 1 to 100 in steps of 1.');
+    await checkLayout(page);
+    await number.fill('90');
+    await expect(dlg.getByRole('alert')).toHaveCount(0);
+    await expect(dlg.getByRole('button', { name: 'Save' })).toBeEnabled();
+    page.once('dialog', (d) => void d.accept());
+    await dlg.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dlg).toHaveCount(0);
+  });
+
+  // A cut comment is a button that opens the whole text, read-only, by mouse or keyboard.
+  async function expectReadWindow(page: Page) {
+    const button = tile(page).getByRole('button', { name: 'Read the whole comment' });
+    const target = (await button.boundingBox())!;
+    expect(target.height, 'tap target').toBeGreaterThanOrEqual(44);
+    await button.focus();
+    await page.keyboard.press('Enter');
+    const dlg = dialog(page);
+    await expect(dlg.getByRole('heading', { name: 'Comment' })).toBeFocused();
+    await expect(dlg.locator('.full')).toHaveText(LONG_COMMENT);
+    await expect(dlg.getByRole('button')).toHaveText(['Close']);
+    const box = (await dlg.boundingBox())!, close = (await dlg.getByRole('button').boundingBox())!, vp = page.viewportSize()!;
+    expect(box.y, 'inside the screen').toBeGreaterThanOrEqual(0);
+    expect(close.y + close.height, 'Close stays on screen').toBeLessThanOrEqual(vp.height);
+    await checkLayout(page);
+    await dlg.getByRole('button', { name: 'Close' }).click();
+    await expect(dlg).toHaveCount(0);
+  }
+
+  test('rating-comment-cut', { tag: ['@coffees', '@two'] }, async ({ page }, info) => {
+    const medium = 'Peach and black tea, best around day 20, a little thin when brewed hot, sweeter as it cools, and lovely over ice too.';
+    const a = await ratingAccount(page, 'cut', info, { commentsPublic: true }, LONG_COMMENT);
+    const db = new DatabaseSync(`.ui-test/main/users/${a.id}/account.db`, { timeout: 5000 });
+    db.prepare(`UPDATE coffees SET rating_comment = ? WHERE slug = 'bare'`).run(medium);
+    db.close();
+    // Cut or not follows the width, without a reload. Text that fits is plain text.
+    await gotoReady(page, a.coffee('bare'));
+    const button = tile(page).getByRole('button', { name: 'Read the whole comment' });
+    await page.setViewportSize({ width: 360, height: 800 });
+    await expect(button).toHaveCount(1);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(button).toHaveCount(0);
+    await expect(tile(page).locator('.tile-detail')).toHaveText(medium);
+    // Signed out, the same.
+    await page.context().clearCookies();
+    await page.setViewportSize(info.project.use.viewport!);
+    await gotoReady(page, a.coffee('both'));
+    await expectReadWindow(page);
+  });
+
+  test('rating-zero-discard', { tag: ['@coffees', '@two'] }, async ({ page }, info) => {
+    const a = await ratingAccount(page, 'zero', info, { scale: 'custom', custom: { min: 0, max: 10, step: 0.5 }, zeroIsScore: false });
+    const toast = (text: string) => page.locator('.toast', { hasText: text });
+    const dlg = dialog(page);
+    const rate = () => tile(page).getByRole('button', { name: 'Rate', exact: true }).click();
+    await gotoReady(page, a.coffee('bq'));
+
+    // 0 means no rating here, and the toast says so.
+    await rate();
+    await dlg.getByRole('spinbutton').fill('0');
+    await dlg.getByRole('button', { name: 'Save' }).click();
+    await expect(toast('0 means no rating on your scale.')).toBeVisible();
+    await expect(toast('0 means no rating').getByRole('button', { name: 'Undo' })).toHaveCount(0);
+    await expect(tile(page).locator('.score-from')).toHaveText(['BQ rating']);
+
+    // Something typed: Escape, the backdrop and Cancel ask first.
+    await rate();
+    await dlg.getByLabel('Comment').fill('Half typed.');
+    for (const leave of [() => page.keyboard.press('Escape'), () => page.mouse.click(5, 5), () => dlg.getByRole('button', { name: 'Cancel' }).click()]) {
+      let asked = '';
+      page.once('dialog', (d) => { asked = d.message(); void d.dismiss(); });
+      await leave();
+      await expect.poll(() => asked).toBe('You have unsaved changes. Discard them?');
+      await expect(dlg.getByLabel('Comment')).toHaveValue('Half typed.');
+    }
+    page.once('dialog', (d) => void d.accept());
+    await page.keyboard.press('Escape');
+    await expect(dlg).toHaveCount(0);
+    // Nothing typed: it closes at once (an unexpected confirm would be refused, and the window would stay).
+    await rate();
+    await page.keyboard.press('Escape');
+    await expect(dlg).toHaveCount(0);
+
+    // A comment saved with that 0 is what was saved.
+    await rate();
+    await dlg.getByRole('spinbutton').fill('0');
+    await dlg.getByLabel('Comment').fill('Not for me.');
+    await dlg.getByRole('button', { name: 'Save' }).click();
+    await expect(toast('Comment saved.').getByRole('button', { name: 'Undo' })).toBeVisible();
+  });
+
+  test('rating-save-undo', { tag: ['@coffees', '@two'] }, async ({ page }, info) => {
+    const a = await ratingAccount(page, 'save', info, { scale: '10' });
+    const stored = () => {
+      const db = new DatabaseSync(`.ui-test/main/users/${a.id}/account.db`, { timeout: 5000 });
+      const row = { ...db.prepare(`SELECT rating, rating_comment AS comment FROM coffees WHERE slug = 'both'`).get() };
+      db.close();
+      return row;
+    };
+    const toast = (text: string) => page.locator('.toast', { hasText: text });
+    await gotoReady(page, a.coffee('both'));
+    const open = () => tile(page).getByRole('button', { name: 'Edit rating' }).click();
+
+    await open();
+    await dialog(page).getByRole('spinbutton').fill('7');
+    await dialog(page).getByLabel('Comment').fill('Changed my mind.');
+    await dialog(page).getByRole('button', { name: 'Save' }).click();
+    await expect(dialog(page)).toHaveCount(0);
+    await expect(tile(page).locator('.tile-big')).toHaveText(['7/10', '8/10']);
+    await toast('Rating saved.').getByRole('button', { name: 'Undo' }).click();
+    await expect(tile(page).locator('.tile-detail')).toHaveText(COMMENT);
+    expect(stored(), 'the exact stored values').toEqual({ rating: 8.37, comment: COMMENT });
+
+    // Opened again, the window starts from what is stored, not from what was last typed.
+    await open();
+    await expect(dialog(page).getByRole('spinbutton')).toHaveValue('8.5');
+    await expect(dialog(page).getByLabel('Comment')).toHaveValue(COMMENT);
+    await dialog(page).getByRole('button', { name: 'Remove rating' }).click();
+    await expect(dialog(page)).toHaveCount(0);
+    await expect(toast('Rating removed.')).toBeVisible();
+    await expect(tile(page).locator('.score')).toHaveText([/^8\/10\s*BQ rating$/]); // only BQ's is left
+    expect(stored()).toEqual({ rating: null, comment: COMMENT });
+    await toast('Rating removed.').getByRole('button', { name: 'Undo' }).click();
+    await expect(tile(page).locator('.tile-big')).toHaveText(['8.5/10', '8/10']);
+
+    // Only what changed is posted, so a save from a page that is behind keeps the newer value of the other field.
+    const write = (sql: string, ...v: (string | number | null)[]) => {
+      const db = new DatabaseSync(`.ui-test/main/users/${a.id}/account.db`, { timeout: 5000 });
+      db.prepare(sql).run(...v);
+      db.close();
+    };
+    const save = async () => {
+      await dialog(page).getByRole('button', { name: 'Save' }).click();
+      await expect(dialog(page)).toHaveCount(0);
+    };
+    await open();
+    write(`UPDATE coffees SET rating = 6 WHERE slug = 'both'`);
+    await dialog(page).getByLabel('Comment').fill('Comment only.');
+    await save();
+    expect(stored()).toEqual({ rating: 6, comment: 'Comment only.' });
+    await expect(tile(page).locator('.tile-big')).toHaveText(['6/10', '8/10']);
+    await open();
+    write(`UPDATE coffees SET rating_comment = 'Written elsewhere.' WHERE slug = 'both'`);
+    await dialog(page).getByRole('spinbutton').fill('9');
+    await save();
+    expect(stored()).toEqual({ rating: 9, comment: 'Written elsewhere.' });
+    // Remove rating takes a changed comment with it.
+    await open();
+    await dialog(page).getByLabel('Comment').fill('Wrong coffee.');
+    await dialog(page).getByRole('button', { name: 'Remove rating' }).click();
+    await expect(dialog(page)).toHaveCount(0);
+    expect(stored()).toEqual({ rating: null, comment: 'Wrong coffee.' });
+    write(`UPDATE coffees SET rating = 9 WHERE slug = 'both'`);
+
+    // Typed key by key: half-typed values are never wiped or called wrong.
+    const type = async (slug: string, text: string) => {
+      await gotoReady(page, a.coffee(slug));
+      await tile(page).getByRole('button', { name: 'Rate', exact: true }).click();
+      await dialog(page).getByRole('spinbutton').pressSequentially(text);
+      await expect(dialog(page).getByRole('spinbutton')).toHaveValue(text);
+      await expect(dialog(page).getByRole('alert')).toHaveCount(0);
+      await expect(dialog(page).getByRole('button', { name: 'Save' })).toBeEnabled();
+    };
+    await type('bq', '8.5');
+    write(`UPDATE app_meta SET value = ? WHERE key = 'rating_settings'`, JSON.stringify({ siteOn: true, scale: '5' }));
+    await type('bq', '4.25');
+    // The window's buttons: on a phone Save and Cancel share a row, and Remove rating has the next one.
+    write(`UPDATE app_meta SET value = ? WHERE key = 'rating_settings'`, JSON.stringify({ siteOn: true, scale: '10' }));
+    await gotoReady(page, a.coffee('both'));
+    await open();
+    const boxes = await Promise.all(['Save', 'Cancel', 'Remove rating'].map(async (name) => (await dialog(page).getByRole('button', { name }).boundingBox())!));
+    expect(Math.abs(boxes[0].y - boxes[1].y), 'Save and Cancel share a row').toBeLessThanOrEqual(1);
+    if (page.viewportSize()!.width <= 640) {
+      expect(boxes[2].y, 'Remove rating below').toBeGreaterThan(boxes[0].y + boxes[0].height);
+      expect(Math.abs(boxes[2].width - (boxes[1].x + boxes[1].width - boxes[0].x)), 'the full row').toBeLessThanOrEqual(1);
+    } else expect(Math.abs(boxes[2].y - boxes[0].y), 'one row').toBeLessThanOrEqual(1);
+
+    await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+
+    // A refused save keeps the window and what was typed.
+    await open();
+    await dialog(page).getByRole('spinbutton').fill('6');
+    const db = new DatabaseSync(`.ui-test/main/users/${a.id}/account.db`, { timeout: 5000 });
+    db.prepare(`UPDATE app_meta SET value = ? WHERE key = 'rating_settings'`).run(JSON.stringify({ siteOn: true, scale: '5' }));
+    await dialog(page).getByRole('button', { name: 'Save' }).click();
+    await expect(dialog(page).getByRole('alert')).toHaveText('Your rating scale changed. Reload the page and try again.');
+    await expect(dialog(page).getByRole('spinbutton')).toHaveValue('6');
+
+    // A maximum off the step grid (BQ's 0.75): Up and Down step, Left and Right only move the caret.
+    db.prepare(`UPDATE app_meta SET value = ? WHERE key = 'rating_settings'`).run(JSON.stringify({ siteOn: true, scale: 'bq' }));
+    db.prepare(`INSERT OR REPLACE INTO app_meta (key, value) VALUES ('bq_rating_scales', ?)`).run(JSON.stringify({ bean: { read: { max: 10, step: 0.75 } } }));
+    db.close();
+    await gotoReady(page, a.coffee('bq'));
+    await tile(page).getByRole('button', { name: 'Rate', exact: true }).click();
+    const number = dialog(page).getByRole('spinbutton');
+    await number.press('ArrowLeft');
+    await number.press('ArrowRight');
+    await expect(number).toHaveValue('');
+    await number.press('ArrowUp');
+    await expect(number).not.toHaveValue('');
+    await checkLayout(page);
+  });
+
+  // Brew now reads every rating on the brew scale in use (#335): the plot's labels, the list, marks and similar coffees.
+  test('rating-brew-now', { tag: ['@coffees', '@two'] }, async ({ page }, info) => {
+    const a = await ratingAccount(page, 'brewnow', info, { scale: '10', shownOn: 'site' });
+    const db = new DatabaseSync(`.ui-test/main/users/${a.id}/account.db`, { timeout: 5000 });
+    const set = db.prepare(`UPDATE beanconqueror_brews SET rating = ?, grind_setting = ?, brew_temperature = 94 WHERE id = ?`);
+    const brewsOf = (bean: string) => db.prepare(`SELECT id FROM beanconqueror_brews WHERE bean_id = ? ORDER BY id`).all(bean) as { id: number }[];
+    brewsOf('bean-both').forEach((b, i) => set.run([7, 7.5, 8.4, 9][i], `${5 + i / 2}`, b.id));
+    brewsOf('bean-bq').forEach((b, i) => set.run([8, 8.5, 9, 9][i], '5.5', b.id));
+    db.prepare(`INSERT INTO brew_now_marks (coffee_id, marked_at, marked_local, grinder, dripper, burrs, suggestion, brew_id, status)
+      SELECT id, '2026-07-04T07:00:00.000Z', '2026-07-04T07:00', 'ZP6 Special', 'V60', NULL, '{}', ?, 'linked' FROM coffees WHERE slug = 'both'`).run(brewsOf('bean-both')[3].id);
+    const scale = (s: string) => db.prepare(`UPDATE app_meta SET value = ? WHERE key = 'rating_settings'`).run(JSON.stringify({ siteOn: true, scale: s, shownOn: 'site' }));
+
+    for (const c of [
+      { scale: '10', range: '7–9', ticks: ['6', '10'], list: ['9', '7', '7.5', '8.4'], similar: '8.6' },
+      { scale: '5', range: '3.5–4.5', ticks: ['3', '5'], list: ['4.5', '3.5', '3.75', '4.2'], similar: '4.31' },
+      { scale: '100', range: '70–90', ticks: ['60', '100'], list: ['90', '70', '75', '84'], similar: '86' }
+    ]) {
+      scale(c.scale);
+      await gotoReady(page, `${a.coffee('both')}/brew?why=temp`);
+      await expect(page.locator('.gt .sum li').first()).toHaveText(`4 brews rated, ${c.range}`);
+      await expect(page.locator('.gt svg[role="img"] text[text-anchor="end"]')).toHaveText([c.ticks[1], c.ticks[0]]);
+      expect((await page.locator('table.mine td.rate').allTextContents()).sort(), 'the table').toEqual([...c.list].sort());
+      expect((await page.locator('.ev .ev-r strong').allTextContents()).length, 'evidence is open').toBeGreaterThan(0);
+      for (const t of await page.locator('.ev .ev-r strong').allTextContents()) expect([...c.list, ...(c.scale === '10' ? ['8', '8.5'] : [])]).toContain(t);
+      await expect(page.locator('.marks .rate')).toHaveText(c.list[0]);
+      await expect(page.locator('.rate', { hasText: c.similar })).toHaveCount(1);
+      await page.locator('.gt-dot').first().focus();
+      await checkLayout(page);
+    }
+    await expectBothSchemes(page);
+    db.close();
+  });
+
+  // The same rating and comment as a group in the coffee form (#335).
+  test.describe('rating in the coffee form', () => {
+    const modal = (page: Page) => page.locator('.modal');
+    const box = (page: Page) => page.getByRole('spinbutton', { name: 'Your rating, 1-10' });
+    const comment = (page: Page) => page.getByLabel('Comment', { exact: true });
+    const remove = (page: Page) => page.getByRole('button', { name: 'Remove rating' });
+    const show = async (page: Page, info: TestInfo, name: string) => {
+      await page.locator('.rating-group').scrollIntoViewIfNeeded();
+      for (const theme of ['dark', 'light']) {
+        await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
+        await page.evaluate(() => Promise.allSettled(document.getAnimations().map((a) => a.finished)));
+        await checkLayout(page);
+        if (SHOTS) await page.screenshot({ path: `.ui-test/screenshots/${name}-${theme}-${info.project.name}.png` });
+      }
+    };
+
+    test('rating-form', { tag: ['@coffees', '@two'] }, async ({ page }, info) => {
+      test.setTimeout(120_000);
+      const a = await ratingAccount(page, 'form', info, { scale: '10' });
+      const db = () => new DatabaseSync(`.ui-test/main/users/${a.id}/account.db`, { timeout: 5000 });
+      const stored = () => {
+        const d = db();
+        const row = d.prepare(`SELECT rating, rating_comment AS comment FROM coffees WHERE slug = 'both'`).get();
+        d.close();
+        return { ...row };
+      };
+      const seed = db();
+      seed.exec('UPDATE coffees SET cost = 18'); // else every Save asks about the missing cost
+      seed.close();
+      await gotoReady(page, a.coffee('both'));
+      const edit = page.getByRole('button', { name: 'Edit', exact: true });
+      await edit.click();
+      await expect(box(page)).toHaveValue('8.5');
+      await expect(comment(page)).toHaveValue(COMMENT);
+      await expect(modal(page).locator('fieldset legend').last()).toHaveText('Rating');
+      const notches = await page.locator('.rating-slider .tick').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).filter((r) => r.height).map((r) => r.x).sort((a, b) => a - b));
+      expect(Math.min(...notches.slice(1).map((x, i) => x - notches[i])), 'notches are not crowded').toBeGreaterThanOrEqual(12);
+      await show(page, info, 'coffee-form-rating');
+      // Remove rating only clears the box; Cancel asks, and nothing was saved.
+      await remove(page).click();
+      await expect(box(page)).toHaveValue('');
+      await expect(remove(page)).toHaveCount(0);
+      page.once('dialog', (d) => d.accept());
+      await modal(page).getByRole('button', { name: 'Cancel', exact: true }).click();
+      await expect(modal(page)).toHaveCount(0);
+      expect(stored()).toEqual({ rating: 8.37, comment: COMMENT });
+      // An untouched rating survives a save; a bad one blocks it.
+      await edit.click();
+      await comment(page).fill('Better cold.');
+      await modal(page).getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(modal(page)).toHaveCount(0);
+      expect(stored()).toEqual({ rating: 8.37, comment: 'Better cold.' });
+      await edit.click();
+      await box(page).fill('11');
+      await modal(page).getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(modal(page).locator('.rating-error')).toHaveText('Use 1 to 10 in steps of 0.5.');
+      await box(page).fill('6');
+      await modal(page).getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(modal(page)).toHaveCount(0);
+      await expect(tile(page).locator('.tile-big')).toHaveText(['6/10', '8/10']);
+
+      // No rating yet, so no tile: the form gives the first one, and the tile appears.
+      const free = db();
+      free.exec("UPDATE coffees SET cost = 18 WHERE slug = 'unrated'");
+      free.close();
+      await gotoReady(page, a.coffee('unrated'));
+      await expect(tile(page)).toHaveCount(0);
+      await edit.click();
+      await box(page).fill('7.5');
+      await modal(page).getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(modal(page)).toHaveCount(0);
+      await expect(tile(page).locator('.score')).toHaveText([/^7\.5\/10\s*Site rating$/]);
+      await gotoReady(page, a.coffee('both'));
+
+      // Clone starts blank.
+      await page.locator('.detail-clone').click();
+      await expect(box(page)).toHaveValue('');
+      await expect(comment(page)).toHaveValue('');
+      await show(page, info, 'coffee-form-rating-blank');
+      // Clone posts its <form> as it is: blank fields have no name, typed ones do.
+      const posted = () => modal(page).locator('form').evaluate((f: HTMLFormElement) => [...new FormData(f).keys()].filter((k) => k.startsWith('rating')).sort());
+      expect(await posted()).toEqual([]);
+      await box(page).fill('7');
+      await comment(page).fill('Clone note');
+      await expect.poll(posted).toEqual(['rating', 'rating_comment', 'rating_scale']);
+
+      // A row's staged rating comes back with its form, and Discard drops it.
+      await gotoReady(page, `/users/${a.name}/coffees?status=open&view=cards`);
+      const card = page.locator('.card').filter({ hasText: 'Rated On Both' });
+      const toolbar = page.locator('.coffees-search-row');
+      // The open form replaces the card's text, so Update is found on the page.
+      const update = page.getByRole('button', { name: 'Update' });
+      const openRow = async () => {
+        await toolbar.getByRole('button', { name: 'Edit', exact: true }).click();
+        await card.getByRole('button', { name: 'Edit', exact: true }).click();
+      };
+      await openRow();
+      await box(page).fill('7.0');
+      await show(page, info, 'coffees-inline-rating');
+      await update.click();
+      await card.getByRole('button', { name: 'Edit', exact: true }).click();
+      await expect(box(page)).toHaveValue('7');
+      await toolbar.getByRole('button', { name: 'Discard changes' }).click();
+      await openRow();
+      await expect(box(page)).toHaveValue('6');
+      await toolbar.getByRole('button', { name: 'Discard changes' }).click();
+
+      // What is posted: only what was changed here, so a newer value saved elsewhere survives.
+      let sentFields: Record<string, string>[] = [];
+      page.on('request', (r) => {
+        if (r.url().endsWith('/api/coffees/commit-batch')) sentFields = r.postDataJSON().changes.map((c: { fields: Record<string, string> }) => c.fields);
+      });
+      const ratingKeys = () => Object.keys(sentFields[0]).filter((k) => k.startsWith('rating')).sort();
+      const write = (sql: string) => { const d = db(); d.exec(sql); d.close(); };
+      const save = async () => {
+        await modal(page).getByRole('button', { name: 'Save', exact: true }).click();
+        await expect(modal(page)).toHaveCount(0);
+      };
+      await gotoReady(page, a.coffee('both'));
+      await edit.click();
+      write(`UPDATE coffees SET rating = 9, rating_comment = 'Saved elsewhere' WHERE slug = 'both'`);
+      await modal(page).getByLabel('Elevation').fill('1800 masl');
+      await save();
+      expect(ratingKeys()).toEqual([]);
+      expect(stored()).toEqual({ rating: 9, comment: 'Saved elsewhere' });
+      await edit.click();
+      await comment(page).fill('');
+      await save();
+      expect(ratingKeys()).toEqual(['rating_comment']);
+      await edit.click();
+      await remove(page).click();
+      await save();
+      expect(ratingKeys()).toEqual(['rating', 'rating_scale']);
+      expect(stored()).toEqual({ rating: null, comment: null });
+
+      // Staged, then put back: no longer sent.
+      write(`UPDATE coffees SET rating = 6 WHERE slug = 'both'`);
+      await gotoReady(page, `/users/${a.name}/coffees?status=open&view=cards`);
+      await openRow();
+      await box(page).fill('7');
+      await comment(page).fill('Staged');
+      await update.click();
+      await card.getByRole('button', { name: 'Edit', exact: true }).click();
+      await box(page).fill('6.0');
+      await comment(page).fill('');
+      await update.click();
+      await toolbar.getByRole('button', { name: 'Save changes' }).click();
+      await expect(toolbar.getByRole('button', { name: 'Save changes' })).toHaveCount(0);
+      expect(ratingKeys()).toEqual([]);
+
+      // A staged rating whose scale changed is refused, and typing it again on the new scale saves.
+      await openRow();
+      await box(page).fill('7');
+      await update.click();
+      write(`UPDATE app_meta SET value = '{"siteOn":true,"scale":"5"}' WHERE key = 'rating_settings'`);
+      await toolbar.getByRole('button', { name: 'Refresh' }).click();
+      await expect(page.locator('.refresh-toast')).toHaveCount(0);
+      await toolbar.getByRole('button', { name: 'Save changes' }).click();
+      await expect(page.getByText('Your rating scale changed. Reload the page and try again.')).toBeVisible();
+      await page.getByRole('spinbutton', { name: 'Your rating, 1-5' }).fill('4');
+      await update.click();
+      await toolbar.getByRole('button', { name: 'Save changes' }).click();
+      await expect(toolbar.getByRole('button', { name: 'Save changes' })).toHaveCount(0);
+      expect(stored().rating).toBe(8);
+      write(`UPDATE app_meta SET value = '{"siteOn":true,"scale":"10"}' WHERE key = 'rating_settings'`);
+      write(`UPDATE coffees SET rating = 6 WHERE slug = 'both'`);
+
+      // The BQ review page's Create window has the group, blank.
+      write(`INSERT INTO beanconqueror_beans (id, name, imported_at) VALUES ('new-bag', 'Waiting Bag', 'x')`);
+      await gotoReady(page, `/users/${a.name}/account/bean-conqueror/review`);
+      await page.getByRole('button', { name: /^Edit first: .*Waiting Bag/ }).click();
+      await expect(box(page)).toHaveValue('');
+      await show(page, info, 'bq-review-create-rating');
+
+      // A maximum off the step grid has no native step check: the form is still not sent.
+      const d = db();
+      d.prepare(`UPDATE app_meta SET value = ? WHERE key = 'rating_settings'`).run(JSON.stringify({ siteOn: true, scale: 'bq' }));
+      d.prepare(`INSERT OR REPLACE INTO app_meta (key, value) VALUES ('bq_rating_scales', ?)`).run(JSON.stringify({ bean: { read: { max: 10, step: 0.75 } } }));
+      d.close();
+      await gotoReady(page, a.coffee('both'));
+      await edit.click();
+      await modal(page).getByRole('spinbutton', { name: /^Your rating/ }).fill('1');
+      await modal(page).getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(modal(page).locator('.rating-error')).toBeVisible();
+      await expect(modal(page)).toBeVisible();
+      expect(stored().rating).toBe(6);
+
+      // Site ratings off: no group.
+      const off = db();
+      off.prepare(`UPDATE app_meta SET value = ? WHERE key = 'rating_settings'`).run(JSON.stringify({ siteOn: false }));
+      off.close();
+      await gotoReady(page, a.coffee('both'));
+      await edit.click();
+      await expect(modal(page).getByLabel('Roaster', { exact: true })).toBeVisible();
+      await expect(modal(page).locator('.rating-group')).toHaveCount(0);
+    });
   });
 });

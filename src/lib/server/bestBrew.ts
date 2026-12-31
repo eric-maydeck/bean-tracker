@@ -10,7 +10,7 @@ export type BestBrew = { rating: number; date: string; on: string | null; settin
 export const pickBest = (brews: readonly BrewFact[]): BrewFact | null =>
   brews.reduce<BrewFact | null>((m, b) => (b.rating! > 0 && (!m || b.rating! > m.rating! || (b.rating === m.rating && b.localTime > m.localTime)) ? b : m), null);
 
-export function bestBrew(db: DatabaseSync, coffeeId: number, name: string, noCost: boolean, day: (iso: string) => string, show: { gear: boolean; notes: boolean; recipe: boolean }): BestBrew | null {
+export function bestBrew(db: DatabaseSync, coffeeId: number, name: string, noCost: boolean, day: (iso: string) => string, show: { gear: boolean; notes: boolean; recipe: boolean }, brewMax?: number): BestBrew | null {
   const { brews, bags } = loadFacts(db, noCost, coffeeId);
   const top = pickBest(brews.filter((b) => b.coffeeId === coffeeId));
   if (!top) return null;
@@ -20,6 +20,6 @@ export function bestBrew(db: DatabaseSync, coffeeId: number, name: string, noCos
   const extra = x && { notes: show.notes ? x.notes : undefined, recipe: show.recipe ? x.recipe : undefined, chart: x.chart };
   return {
     rating: best.rating!, date: best.localDate, on: best.grinder && (grindOf(best) ?? best.grinder), setting: best.grind, dripper: best.dripper,
-    tip: brewTip(best, name, bags.find((g) => g.id === coffeeId), { all: brews, day }, extra)
+    tip: brewTip(best, name, bags.find((g) => g.id === coffeeId), { all: brews, day, brewMax }, extra)
   };
 }

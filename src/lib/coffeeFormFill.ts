@@ -2,9 +2,9 @@
 // imports) so the component can use it; unit-tested because there's no
 // component-test layer.
 
-import type { CoffeeRow } from './types';
+import type { CoffeeRow, RoastLevelRow } from './types';
 
-export type RestHistoryRow = Pick<CoffeeRow, 'id' | 'roaster' | 'roast_level' | 'rest_days_low' | 'rest_days_high'>;
+export type RestHistoryRow = Pick<CoffeeRow, 'id' | 'roaster' | 'roast_degrees' | 'rest_days_low' | 'rest_days_high'>;
 export interface RestSuggestion {
   low: number;
   high: number;
@@ -22,14 +22,14 @@ export function afterFailedFill(
   return { revertTo, offer: tried !== revertTo ? tried : null };
 }
 
-// ponytail: fixed table for the light end the user buys; add a level here
-// when it needs a default.
-export const REST_DEFAULTS: Record<string, [number, number]> = {
-  Hyperlight: [70, 365],
-  Ultralight: [42, 150],
-  'Nordic Light': [28, 120],
-  Nordic: [28, 90],
-  Light: [14, 60]
+// Keyed by the beans number, so renaming a level changes nothing.
+// ponytail: fixed table for the light end the user buys; add a step here when it needs a default.
+const REST_DEFAULTS: Record<number, [number, number]> = {
+  0.5: [70, 365],
+  1: [42, 150],
+  1.5: [28, 120],
+  2: [28, 90],
+  2.5: [14, 60]
 };
 
 // 1) the most common complete (low, high) pair among this roaster's coffees
@@ -39,11 +39,11 @@ export const REST_DEFAULTS: Record<string, [number, number]> = {
 // 3) else null.
 export function suggestRest(
   roaster: string | null,
-  roastLevel: string | null,
+  level: { name: string; degrees: number } | null,
   history: RestHistoryRow[]
 ): RestSuggestion | null {
-  if (!roastLevel) return null;
-  const same = roaster ? history.filter((r) => r.roaster === roaster && r.roast_level === roastLevel) : [];
+  if (!level) return null;
+  const same = roaster ? history.filter((r) => r.roaster === roaster && r.roast_degrees === level.degrees) : [];
   const pairs = new Map<string, { low: number; high: number; n: number; newest: number }>();
   for (const r of same) {
     if (r.rest_days_low == null || r.rest_days_high == null) continue;
@@ -59,11 +59,30 @@ export function suggestRest(
     return {
       low: best.low,
       high: best.high,
-      note: `Typical rest for ${roaster} ${roastLevel} coffees: ${best.low} to ${best.high} days (based on ${basis}).`
+      note: `Typical rest for ${roaster} ${level.name} coffees: ${best.low} to ${best.high} days (based on ${basis}).`
     };
   }
-  const d = REST_DEFAULTS[roastLevel];
-  return d ? { low: d[0], high: d[1], note: `Typical rest for ${roastLevel} coffees: ${d[0]} to ${d[1]} days.` } : null;
+  const d = REST_DEFAULTS[level.degrees];
+  return d ? { low: d[0], high: d[1], note: `Typical rest for ${level.name} coffees: ${d[0]} to ${d[1]} days.` } : null;
+}
+
+// The picker offers whole steps only when half steps are off; a coffee's own kept half step is added in its place.
+export function formLevelOptions(offered: RoastLevelRow[], own: string | null | undefined, shown: number | null | undefined): RoastLevelRow[] {
+  if (!own || shown == null || offered.some((l) => l.roast_level === own)) return offered;
+  return [...offered, { roast_level: own, degrees_of_roast: shown }].sort((a, b) => a.degrees_of_roast - b.degrees_of_roast);
+}
+
+// The picked level for the rest suggestion. While it is still the step of `from` (the coffee, or a clone's prefill),
+// that one's exact number stands: it may show rounded.
+export function pickedRoast(
+  options: RoastLevelRow[],
+  name: string,
+  from: { roast_degrees?: number | null; roast_shown?: number | null } | null
+): { name: string; degrees: number } | null {
+  const picked = options.find((l) => l.roast_level === name);
+  if (!picked) return null;
+  const exact = picked.degrees_of_roast === from?.roast_shown ? from.roast_degrees : null;
+  return { name, degrees: exact ?? picked.degrees_of_roast };
 }
 
 // A suggestion may only land on empty rest fields, or on fields still

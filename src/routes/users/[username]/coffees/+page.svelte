@@ -36,6 +36,7 @@
   import ShareButton from '#lib/components/ShareButton.svelte';
   import { currentParams } from '#lib/pageUrlState.ts';
   import { applyFilters, COLUMNS, previewChip, isFrozen, withoutStalePlans, withoutCostView, type ColumnKey } from '#lib/coffeeFilters.ts';
+  import { roastParam } from '#lib/roastLevels.ts';
   import PreviewMeta from '#lib/components/PreviewMeta.svelte';
   import { coffeesPreview } from '#lib/linkPreview.ts';
   import {
@@ -65,11 +66,6 @@
 
   let { data, form } = $props();
 
-  let roastDegrees = $derived(new Map(data.roastLevels.map((r) => [r.roast_level, r.degrees_of_roast])));
-  function degreesFor(roastLevel: string | null): number {
-    if (!roastLevel) return 0;
-    return roastDegrees.get(roastLevel) ?? 0;
-  }
   // Every text column's values across all tabs, so a hand-typed
   // `processing=washed` maps onto `Washed` (and the address bar follows).
   function knownValues(): Partial<Record<ColumnKey, string[]>> {
@@ -91,7 +87,7 @@
   // history back to this page reports the URL it was first loaded with,
   // not the one we rewrote since -- reading that would put stale state
   // back in the URL.
-  let explicit = $state<CoffeeViewState>(withoutCostView(withoutStalePlans(fromParams(currentParams(page.url), knownValues()), data.plans), data.hideCosts));
+  let explicit = $state<CoffeeViewState>(withoutCostView(withoutStalePlans(fromParams(currentParams(page.url), knownValues(), data.roastNames), data.plans), data.hideCosts));
   // Writing the URL/storage waits until the remembered state has been read,
   // so a bare URL can't overwrite it with the empty initial state.
   let viewStateLoaded = $state(false);
@@ -354,6 +350,9 @@
     subscriptions: data.subscriptions
   });
 
+  // The form's Rating group; no id (Add, Clone) starts blank.
+  const ratingFor = (id?: number) => data.ratingForm && { ...data.ratingForm, ...(data.ratings[id!] ?? { value: '', comment: '' }) };
+
   function formCoffeeFor(coffee: CoffeeRow): CoffeeRow {
     return mergeStagedCoffee(coffee, pending.get(coffee.id)?.fields);
   }
@@ -387,9 +386,9 @@
   afterNavigate(({ shallow, type }) => {
     if (shallow && type === 'goto') return;
     widthView = defaultViewForWidth(window.innerWidth);
-    const fromUrl = withoutCostView(withoutStalePlans(fromParams(currentParams(page.url), knownValues()), data.plans), data.hideCosts);
+    const fromUrl = withoutCostView(withoutStalePlans(fromParams(currentParams(page.url), knownValues(), data.roastNames), data.plans), data.hideCosts);
     try {
-      const saved = withoutCostView(withoutStalePlans(loadViewState(localStorage.getItem(VIEW_STORAGE_KEY), Date.now()), data.plans), data.hideCosts);
+      const saved = withoutCostView(withoutStalePlans(loadViewState(localStorage.getItem(VIEW_STORAGE_KEY), Date.now(), data.roastNames), data.plans), data.hideCosts);
       explicit = isUntouched(fromUrl) ? saved : fromUrl;
       // A linked ?status=all keeps the remembered All-off restore.
       if (explicit.status?.[0] === 'all' && saved.prev) explicit.prev = saved.prev;
@@ -488,7 +487,7 @@
       case 'origin':
         return c.origin?.toLowerCase() ?? '';
       case 'roast_level':
-        return degreesFor(c.roast_level);
+        return c.roast_shown ?? 0;
       case 'decaf':
         return c.decaf ? 1 : 0;
       case 'processing':
@@ -537,7 +536,7 @@
 <svelte:head>
   <title>Bean Tracker - Coffees</title>
 </svelte:head>
-<PreviewMeta preview={coffeesPreview({ count: sortedCoffees.length, grams: visibleTotalGrams, status: lit, query, chips: explicit.filters.map((f) => previewChip(f, data.plans)) })} />
+<PreviewMeta preview={coffeesPreview({ count: sortedCoffees.length, grams: visibleTotalGrams, status: lit, query, chips: explicit.filters.map((f) => previewChip(f, data.plans, data.roastNames)) })} />
 
 {#snippet brewButton(coffee: CoffeeRow)}
   {#if coffee.status === 'backlog' && data.canEdit}
@@ -591,6 +590,7 @@
     origins={data.origins}
     processingMethods={data.processingMethods}
     restHistory={[...data.backlog, ...data.open, ...data.archive]}
+    rating={ratingFor(coffee.id)}
     formError={commitErrors.get(coffee.id) ?? null}
     showSubmit={editAll}
     onclone={openClone}
@@ -673,7 +673,8 @@
 
 <div class="search-row coffees-search-row" class:editing={editAll}>
   <input class="search-input" placeholder="Search roaster, coffee, origin, notes…" bind:value={explicit.query} />
-  <FilterBar bind:filters={explicit.filters} coffees={source} plans={data.plans} hideCosts={data.hideCosts} />
+  <FilterBar bind:filters={explicit.filters} coffees={source} plans={data.plans} hideCosts={data.hideCosts} roastNames={data.roastNames}
+    roastSteps={data.roastLevels.map((l) => roastParam(l.degrees_of_roast))} />
   <button class="button button-secondary" type="button" onclick={refresh}>Refresh</button>
   <button class="button button-secondary" type="button" onclick={reset}>Reset</button>
   {#if data.canEdit}
@@ -717,7 +718,7 @@
       <CoffeeEditModal
         mode={addPrefill ? 'clone' : 'add'}
         prefill={addPrefill}
-        formProps={formProps}
+        formProps={{ ...formProps, rating: ratingFor() }}
         formError={form?.error ?? null}
         oncancel={closeExpanded}
         onsuccess={added}
@@ -732,7 +733,7 @@
       bind:this={modalRef}
       mode="edit"
       coffee={formCoffeeFor(ec)}
-      formProps={formProps}
+      formProps={{ ...formProps, rating: ratingFor(id) }}
       formError={commitErrors.get(id) ?? commitErrors.get(-1) ?? null}
       {saving}
       hasStaged={pending.has(id)}
@@ -776,7 +777,7 @@
               <p class="text-muted">{coffee.roaster}</p>
               <p>{coffee.origin ? originWithFlag(coffee.origin) : 'Origin unknown'}</p>
               <p class="roast-row">
-                <RoastBeans degrees={degreesFor(coffee.roast_level)} />
+                <RoastBeans degrees={coffee.roast_shown ?? 0} />
                 <span class="text-muted">{coffee.roast_level ?? 'Roast level unknown'}</span>
               </p>
               {#if coffee.processing}
@@ -835,7 +836,7 @@
           <p class="text-muted">{coffee.roaster}</p>
           <p>{coffee.origin ? originWithFlag(coffee.origin) : 'Origin unknown'}</p>
           <p class="roast-row">
-            <RoastBeans degrees={degreesFor(coffee.roast_level)} />
+            <RoastBeans degrees={coffee.roast_shown ?? 0} />
             <span class="text-muted">{coffee.roast_level ?? 'Roast level unknown'}</span>
           </p>
           {#if coffee.processing}
@@ -1105,7 +1106,7 @@
             <td><div class="name-line"><a class="clamp2" use:labelTip={coffee.coffee_name} href={`${home}/coffees/${coffee.slug}`}><CoffeeName name={coffee.coffee_name} /></a></div></td>
             <td class="origin-cell">{coffee.origin ? originWithFlag(coffee.origin) : '—'}</td>
             <td>
-              <RoastBeans degrees={degreesFor(coffee.roast_level)} label={coffee.roast_level} />
+              <RoastBeans degrees={coffee.roast_shown ?? 0} label={coffee.roast_level} />
             </td>
             <td>{coffee.decaf ? 'Yes' : 'No'}</td>
             <td><span class="clamp2" use:labelTip={coffee.processing}>{coffee.processing ?? '—'}</span></td>

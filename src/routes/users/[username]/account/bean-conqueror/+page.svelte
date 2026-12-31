@@ -40,7 +40,7 @@
     <p class="badge badge-urgent"><CoffeeName text={form.importError} /></p>
   {:else if form && 'changes' in form && form.changes}
     <div class="bq-result" role="status">
-      <BqImportResult changes={form.changes} auto={form.auto} kept={form.kept} {review} />
+      <BqImportResult changes={form.changes} auto={form.auto} kept={form.kept} aboveMax={form.aboveMax} {review} />
       <p class="bq-links">
         <a class="button button-secondary" href="{home}/stats">See your stats</a>
         {#if form.kept !== 'failed'}<a class="button button-secondary" href={exportPage}>Export to BQ</a>{/if}

@@ -56,9 +56,8 @@ export interface GenCtx {
   // In-period, every rating, before the brew filters: whole-bag figures (What-if, runway) and the settle
   // views read it. `brewFilters` is what applied.
   wholeBrews: readonly BrewFact[]; brewFilters: BrewFilters;
-  // Pour findings (tab=insights only; absent = none): the Pours tab over the same scored brews, and the roast levels at or
-  // under 1.5 on the roast scale (Hyperlight, Ultralight, Nordic Light).
-  pours?: { facts: ReadonlyMap<number, PourFact>; tab: PoursTab | null; veryLight: ReadonlySet<string> };
+  // Pour findings (tab=insights only; absent = none): the Pours tab over the same scored brews.
+  pours?: { facts: ReadonlyMap<number, PourFact>; tab: PoursTab | null };
   gearHidden?: boolean; // the facts carry no gear (loadFactsNoGear)
 }
 export type Generator = (c: GenCtx) => Finding | Finding[] | null;
@@ -1097,7 +1096,7 @@ const poursAgitation: Generator = (c) => {
   const band = agitationBand(p.facts, p.tab.agitationSplit, new Set(p.tab.mixedKeep)), rows = counted(c).filter((b) => b.coffeeId !== null);
   const slices = [
     ...(p.tab.agitationByProcess?.rows ?? []).map((r) => ({ key: `process:${r}`, name: `${r} coffees`, rs: rows.filter((b) => b.processGroup === r) })),
-    { key: 'veryLight', name: 'very light roasts under 31 days', rs: rows.filter((b) => !!b.roastLevel && p.veryLight.has(b.roastLevel) && b.restDays !== null && b.restDays < 31) }
+    { key: 'veryLight', name: 'very light roasts under 31 days', rs: rows.filter((b) => b.roastDegrees != null && b.roastDegrees <= 1.5 && b.restDays !== null && b.restDays < 31) }
   ];
   const tried = slices.map((s) => ({ s, gaps: AG_PAIRS.flatMap(([a, b]) => { const g = pairedGap(s.rs, band, a, b); return g && g.n >= MIN_BAGS && g.se > 0 ? [{ a, b, ...g }] : []; }) }));
   const tests = tried.reduce((n, t) => n + t.gaps.length, 0);

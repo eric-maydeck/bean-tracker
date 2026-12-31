@@ -1,9 +1,10 @@
 // Bean Conqueror's rating scales (one for beans, one for brews): read from each export, or set by the person.
 import type { DatabaseSync } from 'node:sqlite';
-import { BQ_STEPS, fromTen, isOnScale, RATING_MAX, type BqScale } from '../rating.ts';
+import { aboveMaxText, BQ_STEPS, fromTen, isOnScale, RATING_MAX, type BqScale } from '../rating.ts';
 
 export type RatingKind = 'bean' | 'brew';
-export type ReadScale = BqScale & { from: 'export' | 'ratings'; suggestFive: boolean };
+// `highest`: the highest rating as the export has it, 0 for none. Scales saved before it was kept have none.
+export type ReadScale = BqScale & { from: 'export' | 'ratings'; suggestFive: boolean; highest?: number };
 
 /** `max` and `step` as in the export's SETTINGS; `ratings` as written there, 0 meaning unrated. */
 export function readScale(max: unknown, step: unknown, ratings: number[]): ReadScale {
@@ -15,7 +16,8 @@ export function readScale(max: unknown, step: unknown, ratings: number[]): ReadS
     step: positive(step) ? step
       : (BQ_STEPS.find((s) => rated.every((r) => isOnScale(r, { min: 0, max: Infinity, step: s }))) ?? 0.1),
     from: positive(max) ? 'export' : 'ratings',
-    suggestFive: !positive(max) && rated.length >= 10 && highest <= 5
+    suggestFive: !positive(max) && rated.length >= 10 && highest <= 5,
+    highest
   };
 }
 
@@ -55,7 +57,9 @@ export function getBqScales(db: DatabaseSync) {
     const { read, set } = all[kind] ?? {};
     const { max, step } = set ?? read ?? UNREAD;
     const source: 'export' | 'ratings' | 'you' | 'unread' = set ? 'you' : (read?.from ?? 'unread');
-    return { inUse: { max, step }, source, suggestFive: !set && !!read?.suggestFive };
+    // Over the maximum in use, a rating counts as the maximum.
+    const aboveMax = read?.highest! > max ? read!.highest! : null;
+    return { inUse: { max, step }, source, suggestFive: !set && !!read?.suggestFive, aboveMax };
   };
   return { bean: one('bean'), brew: one('brew') };
 }
@@ -63,6 +67,21 @@ export function getBqScales(db: DatabaseSync) {
 export function bqScaleOverrides(db: DatabaseSync): Partial<Record<RatingKind, BqScale>> {
   const { bean, brew } = saved(db);
   return { bean: bean?.set, brew: brew?.set };
+}
+
+/** BQ's own scales as the last import read them, override or not. */
+export function bqOwnScales(db: DatabaseSync): Partial<Record<RatingKind, BqScale>> {
+  const { bean, brew } = saved(db);
+  return { bean: bean?.read, brew: brew?.read };
+}
+
+/** What to tell the person about ratings above a maximum; the same sentence for both kinds is said once. */
+export function aboveMaxNotes(db: DatabaseSync, ...kinds: RatingKind[]): string[] {
+  const scales = getBqScales(db);
+  return [...new Set((kinds.length ? kinds : (['bean', 'brew'] as const)).flatMap((kind) => {
+    const { aboveMax, inUse, source } = scales[kind];
+    return aboveMax === null ? [] : [aboveMaxText(aboveMax, inUse.max, source === 'you')];
+  }))];
 }
 
 /** No transaction of its own: it lands or rolls back with the import. */

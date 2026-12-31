@@ -71,9 +71,13 @@ export function hasPending(pending: Map<number, PendingChange>): boolean {
 // into <input value=...> attributes, which stringifies regardless.
 export function mergeStagedCoffee(coffee: CoffeeRow, pendingFields: Record<string, string> | undefined): CoffeeRow {
   if (!pendingFields) return coffee;
+  const { roast_level: level, opened_roast_level: opened } = pendingFields;
   return {
     ...coffee,
     ...pendingFields,
+    // A level the staged form did not change follows a later rename.
+    ...(opened !== undefined && level?.toLowerCase() === opened.toLowerCase() && { roast_level: ownRoastLevel(coffee) }),
+    own_roast_level: ownRoastLevel(coffee),
     // FormData omits an unchecked checkbox entirely and represents a
     // checked one as the string "on" — convert back to the 0/1 integer
     // CoffeeForm's `checked={coffee?.decaf === 1}` comparison expects.
@@ -85,13 +89,21 @@ export function mergeStagedCoffee(coffee: CoffeeRow, pendingFields: Record<strin
   } as CoffeeRow;
 }
 
+// The coffee's level before any staged change (which overwrites roast_level): the picker keeps offering it.
+export function ownRoastLevel(coffee: CoffeeRow | null): string | null {
+  if (!coffee) return null;
+  return 'own_roast_level' in coffee ? (coffee.own_roast_level as string | null) : coffee.roast_level;
+}
+
 // "Clone" = a pre-filled Add form for another identical bag. Only the
 // fields describing the bag itself carry over — frozen dates, status and
 // lifecycle dates, slug and id are per-bag, so the clone starts fresh
 // (a new backlog coffee; createCoffee de-duplicates the slug).
 export function clonePrefill(coffee: CoffeeRow): Partial<CoffeeRow> {
-  const { roaster, coffee_name, origin, roast_level, processing, amount_g, cost, roast_date, rest_days_low, rest_days_high, image_url, product_url, image_source_url, decaf, blend } = coffee;
-  return { roaster, coffee_name, origin, roast_level, processing, amount_g, cost, roast_date, rest_days_low, rest_days_high, image_url, product_url, image_source_url, decaf, blend, ...Object.fromEntries(COFFEE_ORIGIN_FIELDS.map((f) => [f, coffee[f]])) };
+  const { roaster, coffee_name, origin, roast_level, roast_degrees, roast_shown, processing, amount_g, cost, roast_date, rest_days_low, rest_days_high, image_url, product_url, image_source_url, decaf, blend } = coffee;
+  // A staged or typed pick replaces the level but not the stored number: the clone must not carry that one over.
+  const exact = roast_level === ownRoastLevel(coffee) && { roast_degrees, roast_shown };
+  return { roaster, coffee_name, origin, roast_level, ...exact, processing, amount_g, cost, roast_date, rest_days_low, rest_days_high, image_url, product_url, image_source_url, decaf, blend, ...Object.fromEntries(COFFEE_ORIGIN_FIELDS.map((f) => [f, coffee[f]])) };
 }
 
 // "Set as roaster default" is staged like any field (CoffeeForm's hidden
@@ -104,4 +116,12 @@ export function stagedRoasterDefault(coffee: CoffeeRow | null): boolean {
 // (CoffeeForm), so a staged merge carries it; this reads it back.
 export function stagedRoasterWebsite(coffee: CoffeeRow | null): string {
   return coffee != null && 'roaster_website' in coffee && typeof coffee.roaster_website === 'string' ? coffee.roaster_website : '';
+}
+
+// The rating inputs as staged (CoffeeForm posts rating, rating_comment and rating_scale only when changed), or null
+// when neither is. Coffee rows never carry these keys themselves.
+export function stagedRating(coffee: CoffeeRow | null): { value?: string; comment?: string; scale?: string } | null {
+  const c = coffee as unknown as Record<string, string | undefined> | null;
+  if (c?.rating === undefined && c?.rating_comment === undefined) return null;
+  return { value: c.rating, comment: c.rating_comment, scale: c.rating_scale };
 }

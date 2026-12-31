@@ -2,6 +2,7 @@ import ExcelJS from 'exceljs';
 import { parseArgs } from 'node:util';
 import { createDb } from '../src/lib/server/db.ts';
 import { createCoffee, type NewCoffeeInput } from '../src/lib/server/coffees.ts';
+import { syncRoastLevels } from '../src/lib/server/roastLevels.ts';
 import { createSubscription } from '../src/lib/server/subscriptions.ts';
 import { cellText, cellNumber, excelSerialToISODate } from '../src/lib/server/excelHelpers.ts';
 
@@ -98,12 +99,12 @@ async function main() {
     db.exec('DELETE FROM subscriptions');
   }
 
-  for (const row of activeRows) {
-    createCoffee(db, { ...row, status: 'backlog' });
+  const keepText = db.prepare('UPDATE coffees SET roast_level = ? WHERE id = ?');
+  for (const [rows, status] of [[activeRows, 'backlog'], [finishedRows, 'archive']] as const) {
+    for (const row of rows) keepText.run(row.roast_level, createCoffee(db, { ...row, status }).id);
   }
-  for (const row of finishedRows) {
-    createCoffee(db, { ...row, status: 'archive' });
-  }
+  // createCoffee takes only shown names; this also reads the sheet's old spellings (Light/Med, Med/Light).
+  syncRoastLevels(db);
 
   if (subsSheet) {
     subsSheet.eachRow({ includeEmpty: false }, (row, rowNumber) => {

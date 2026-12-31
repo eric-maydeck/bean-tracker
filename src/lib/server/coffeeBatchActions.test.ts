@@ -7,6 +7,10 @@ import { validateCoffeeBatch, commitCoffeeBatch, commitCoffeeBatchWithStates, ty
 import { stageFieldChange, type PendingChange } from '../pendingChanges';
 import { setRoasterImage, getRoasterImage } from './roasterImages';
 import { getRoasterWebsite } from './roasterWebsites';
+import { getRatingSettings, saveRatingSettings } from './coffeeRating';
+import { restoreCoffeeStates } from './coffees';
+import { saveRoastLevels } from './roastLevels';
+import { DEFAULT_ROAST_LEVELS } from '../roastLevels';
 
 function sampleInput(overrides: Partial<NewCoffeeInput> = {}): NewCoffeeInput {
   return {
@@ -396,5 +400,169 @@ describe('commitCoffeeBatch as the owner', () => {
     ).toThrow();
     expect(getRoasterImage(getSharedDb(), 'Test Roasters')).toBe('https://x.test/old.png');
     expect(getRoasterWebsite(getSharedDb(), 'Test Roasters')).toBeNull();
+  });
+});
+
+describe('ratings in a batch (#335)', () => {
+  beforeEach(() => saveRatingSettings(db, { ...getRatingSettings(db), siteOn: true, scale: '10' }));
+  afterEach(() => saveRatingSettings(db, { ...getRatingSettings(db), siteOn: false, scale: null }));
+
+  function rated(name: string, rating: number | null, comment: string | null) {
+    const c = createCoffee(db, sampleInput({ coffee_name: name }));
+    db.prepare(`UPDATE coffees SET rating = ?, rating_comment = ? WHERE id = ?`).run(rating, comment, c.id);
+    return c;
+  }
+  const stored = (id: number) => ({ ...db.prepare(`SELECT coffee_name, rating, rating_comment FROM coffees WHERE id = ?`).get(id) });
+  const change = (c: { id: number; slug: string }, name: string, o: Record<string, string> = {}): CoffeeBatchChange =>
+    ({ id: c.id, fields: fieldsFor(c.id, c.slug, { coffee_name: name, ...o }) });
+  const posted = (rating: string, comment: string) => ({ rating, rating_comment: comment, rating_scale: '1-10-0.5' });
+
+  it('stores an edited rating and comment', () => {
+    const a = rated('A', null, null);
+    commitCoffeeBatch(db, [change(a, 'A', posted('7', 'Nice'))]);
+    expect(stored(a.id)).toMatchObject({ rating: 7, rating_comment: 'Nice' });
+  });
+
+  it('keeps both when the fields are not sent', () => {
+    const a = rated('A', 8.37, 'Kept');
+    commitCoffeeBatch(db, [change(a, 'A2')]);
+    expect(stored(a.id)).toMatchObject({ coffee_name: 'A2', rating: 8.37, rating_comment: 'Kept' });
+  });
+
+  // The form leaves out what it didn't change, so a newer value saved elsewhere survives.
+  it('keeps a comment that is not sent while the rating changes, and the other way round', () => {
+    const a = rated('A', 8, 'Newer');
+    commitCoffeeBatch(db, [change(a, 'A', { rating: '7', rating_scale: '1-10-0.5' })]);
+    expect(stored(a.id)).toMatchObject({ rating: 7, rating_comment: 'Newer' });
+    commitCoffeeBatch(db, [change(a, 'A', { rating_comment: 'Mine' })]);
+    expect(stored(a.id)).toMatchObject({ rating: 7, rating_comment: 'Mine' });
+  });
+
+  it('clears a rating or comment sent empty', () => {
+    const a = rated('A', 8, 'Old');
+    commitCoffeeBatch(db, [change(a, 'A', posted('', ''))]);
+    expect(stored(a.id)).toMatchObject({ rating: null, rating_comment: null });
+  });
+
+  it('never rewrites an untouched off-step rating', () => {
+    const a = rated('A', 8.37, 'Kept');
+    commitCoffeeBatch(db, [change(a, 'A2', posted('8.5', 'Kept'))]);
+    expect(stored(a.id)).toMatchObject({ coffee_name: 'A2', rating: 8.37, rating_comment: 'Kept' });
+  });
+
+  it('a bad rating in one row saves nothing and is reported against that coffee', () => {
+    const a = rated('A', 8, null);
+    const b = rated('B', 6, null);
+    const changes = [change(a, 'A2', posted('9', '')), change(b, 'B', posted('11', ''))];
+    expect(validateCoffeeBatch(db, changes)).toEqual([{ id: b.id, error: 'Use 1 to 10 in steps of 0.5.' }]);
+    expect(() => commitCoffeeBatch(db, changes)).toThrow('B: Use 1 to 10 in steps of 0.5.');
+    expect(stored(a.id)).toMatchObject({ coffee_name: 'A', rating: 8 });
+    expect(stored(b.id)).toMatchObject({ coffee_name: 'B', rating: 6 });
+  });
+
+  it('refuses a rating typed on another scale', () => {
+    const a = rated('A', 8, null);
+    const changes = [change(a, 'A', { rating: '4', rating_scale: '1-5-0.25' })];
+    expect(validateCoffeeBatch(db, changes)).toEqual([{ id: a.id, error: expect.stringMatching(/scale changed/) }]);
+  });
+
+  // Only a status-only batch has an Undo (undoable in coffeeToast.ts), so the rating is never part of one.
+  it('a status change and its Undo leave the stored rating and comment exactly as they were', () => {
+    const a = rated('A', 8.37, 'Kept');
+    const { before, after } = commitCoffeeBatchWithStates(db, [{ id: a.id, statusAction: 'archive' }]);
+    restoreCoffeeStates(db, before, after);
+    expect(stored(a.id)).toMatchObject({ rating: 8.37, rating_comment: 'Kept' });
+  });
+});
+
+describe('roast level names in a batch (#349)', () => {
+  // The account db outlives a test; put the names and the switch back.
+  afterEach(() => {
+    saveRoastLevels(db, new Map([[2, 'Nordic']]), 'on');
+  });
+
+  it('a name that is no longer shown is an error, and nothing is saved', () => {
+    const { id, slug } = createCoffee(db, sampleInput({ roast_level: 'Nordic' }));
+    saveRoastLevels(db, new Map([[2, 'Northern']]), 'on');
+    const changes = [{ id, fields: fieldsFor(id, slug, { roast_level: 'Nordic', cost: '30' }) }];
+    expect(validateCoffeeBatch(db, changes)).toEqual([{ id, error: '"Nordic" isn\'t one of your roast levels' }]);
+    expect(() => commitCoffeeBatch(db, changes)).toThrow("isn't one of your roast levels");
+    expect(getCoffeeById(db, id)!.cost).toBe(18);
+  });
+
+  it('an edit ignores a submitted number', () => {
+    const { id, slug } = createCoffee(db, sampleInput({ roast_level: 'Nordic Light' }));
+    saveRoastLevels(db, new Map(), 'up');
+    commitCoffeeBatch(db, [{ id, fields: fieldsFor(id, slug, { roast_level: 'Nordic', roast_degrees: '2' }) }]);
+    expect(getCoffeeById(db, id)!.roast_degrees).toBe(1.5);
+  });
+
+  it('a kept half step is accepted unchanged', () => {
+    const { id, slug } = createCoffee(db, sampleInput({ roast_level: 'Nordic Light' }));
+    saveRoastLevels(db, new Map(), 'keep');
+    const changes = [{ id, fields: fieldsFor(id, slug, { roast_level: 'Nordic Light' }) }];
+    expect(validateCoffeeBatch(db, changes)).toEqual([]);
+    commitCoffeeBatch(db, changes);
+    expect(getCoffeeById(db, id)!.roast_degrees).toBe(1.5);
+  });
+});
+
+describe('a form opened before a level change (#349)', () => {
+  afterEach(() => {
+    saveRoastLevels(db, new Map(DEFAULT_ROAST_LEVELS.map((l) => [l.degrees_of_roast, l.roast_level])), 'on');
+  });
+
+  // A coffee at `level`, and the fields its form posts when opened now, with a new cost.
+  const open = (level: string, cost = '30') => {
+    const { id, slug } = createCoffee(db, sampleInput({ roast_level: level, coffee_name: `At ${level}` }));
+    return { id, changes: [{ id, fields: fieldsFor(id, slug, { coffee_name: `At ${level}`, roast_level: level, opened_roast_level: level, cost }) }] };
+  };
+  const stored = (id: number) => getCoffeeById(db, id)!;
+  const save = (changes: CoffeeBatchChange[]) => {
+    expect(validateCoffeeBatch(db, changes)).toEqual([]);
+    commitCoffeeBatch(db, changes);
+  };
+
+  // saveRoastLevels returns why it refused: a refused rename would make these pass for nothing.
+  const rename = (names: [number, string][], half: 'on' | 'up' = 'on') => expect(saveRoastLevels(db, new Map(names), half)).toBeNull();
+
+  it('keeps the number when its name has moved to another step', () => {
+    const { id, changes } = open('Light'); // 2.5
+    rename([[2, 'Light'], [2.5, 'Nordic'], [3, 'Bright']], 'up');
+    save(changes);
+    expect(stored(id)).toMatchObject({ roast_degrees: 2.5, roast_level: 'Bright', cost: 30 });
+  });
+
+  it('keeps the numbers when two names are swapped, for one edit or several', () => {
+    const a = open('Nordic');
+    const b = open('Light');
+    rename([[2, 'Light'], [2.5, 'Nordic']]);
+    save([...a.changes, ...b.changes]);
+    expect([stored(a.id).roast_degrees, stored(b.id).roast_degrees]).toEqual([2, 2.5]);
+    expect(stored(a.id).roast_level).toBe('Light');
+  });
+
+  it('saves another field after a rename, ignoring case', () => {
+    const { id, changes } = open('Nordic');
+    changes[0].fields.roast_level = 'nordic';
+    rename([[2, 'Northern']]);
+    save(changes);
+    expect(stored(id)).toMatchObject({ roast_degrees: 2, roast_level: 'Northern', cost: 30 });
+  });
+
+  it('a changed pick that no longer exists is an error', () => {
+    const { id, changes } = open('Nordic');
+    changes[0].fields.roast_level = 'Light';
+    rename([[2.5, 'Gone']]);
+    expect(validateCoffeeBatch(db, changes)).toEqual([{ id, error: '"Light" isn\'t one of your roast levels' }]);
+    expect(() => commitCoffeeBatch(db, changes)).toThrow("isn't one of your roast levels");
+    expect(stored(id)).toMatchObject({ roast_degrees: 2, cost: 18 });
+  });
+
+  it('a changed pick is resolved by name', () => {
+    const { id, changes } = open('Nordic');
+    changes[0].fields.roast_level = 'Light';
+    save(changes);
+    expect(stored(id).roast_degrees).toBe(2.5);
   });
 });

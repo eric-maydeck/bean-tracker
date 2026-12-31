@@ -24,6 +24,7 @@
     PEOPLE, RANGES, RANGE_LABELS, withPageWide, customRange, peopleHelp, insightsParams, isCustom, keepCompare, resetInsights, withDefaults, TAB_LABEL, statsTabHref, LAB_TABS, WEEKDAYS, periodLabel as periodName, compareLabel as compareName, windowLabel, type Tab, type InsightsUrlState, DIAL_HELP, DIAL_LABEL, RATINGS_LABEL, coffeeNote, ratingsMenuOn, hiddenNote, phoneWords, type Caffeine, BREW_FILTER_KEYS, BREW_FILTERS_ON, filterSelects, GEAR_FILTER_KEYS, brewFilterLabel, brewFilterText, type BrewFilterKey, GROUP_LABEL
   } from '#lib/insightsUrl.ts';
   import { provideCoffeeNote } from './coffeeNote';
+  import { roastName } from '#lib/roastLevels.ts';
   import { provideChartLink, insightsPreview } from './chartLink';
   import PreviewMeta from '#lib/components/PreviewMeta.svelte';
   import { navigating, page } from '$app/state';
@@ -71,7 +72,7 @@
     const v = withDefaults(explicit);
     return data.ratingOn ? v : { ...v, measure: v.measure === 'rating' ? 'brews' : v.measure, trend: v.trend === 'rating' ? undefined : v.trend };
   });
-  provideCoffeeNote(() => coffeeNote({ ...s, caffeine: s.caffeine ?? data.defaultCaffeine }));
+  provideCoffeeNote(() => coffeeNote({ ...s, roast: s.roast && roastName(s.roast, data.roastNames), caffeine: s.caffeine ?? data.defaultCaffeine }));
   provideChartLink({
     href: (id) => `?${insightsParams({ ...explicit, chart: id })}#${id}`,
     go: (id) => void choose({ chart: id }).then(() => document.getElementById(id)?.scrollIntoView())
@@ -85,6 +86,8 @@
     ['roast', 'Roast level', data.coffeeOptions.roasts], ['process', 'Process', data.coffeeOptions.processes],
     ['origin', 'Origin', data.coffeeOptions.origins], ['roaster', 'Roaster', data.coffeeOptions.roasters]
   ] as const);
+  // A roast value is the level's number; people read its name.
+  const coffeeText = (k: string, v: string) => (k === 'roast' ? roastName(v, data.roastNames) : v);
   // Caffeine's chip shows only when explicit (absent = the account's default, Account > Stats).
   // What the account's default Caffeine value does, for the Filters dialog's hint (its Default option names the value).
   const DEFAULT_HINT: Record<Caffeine, string> = {
@@ -94,7 +97,7 @@
   };
   const CAFFEINE_CHIP: Record<Caffeine, string> = { caffeinated: 'Caffeinated', decaf: 'Decaf', all: 'Caf + decaf' };
   let coffeeChips = $derived([
-    ...COFFEE_FIELDS.flatMap(([k]) => (s[k] ? [[k, s[k]!] as const] : [])),
+    ...COFFEE_FIELDS.flatMap(([k]) => (s[k] ? [[k, coffeeText(k, s[k]!)] as const] : [])),
     ...(s.caffeine ? [['caffeine', CAFFEINE_CHIP[s.caffeine]] as const] : [])
   ]);
 
@@ -812,7 +815,7 @@
           <select class="ctl-select" aria-label={label} value={fdraft[key] ?? ''}
             onchange={(e) => (fdraft[key] = e.currentTarget.value)}>
             <option value="">Any</option>
-            {#each values as v (v)}<option value={v}>{v}</option>{/each}
+            {#each values as v (v)}<option value={v}>{coffeeText(key, v)}</option>{/each}
           </select>
         </label>
       {/each}

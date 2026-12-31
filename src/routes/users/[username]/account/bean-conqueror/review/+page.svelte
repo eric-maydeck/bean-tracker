@@ -164,6 +164,7 @@
     Last import, <Stamp iso={new Date(data.lastImport.at).toISOString()} minute />: {[summary.headline, ...summary.lines, keptNote(data.lastImport.olderExport ? 'older' : data.lastImport.keptFailed ? 'failed' : undefined)].filter(Boolean).join(' · ')}{#if !data.next && !data.lastImport.keptFailed} · <a href="{home}/account/bean-conqueror/export">Export to BQ</a>{/if}
   </p>
 {/if}
+{#each data.aboveMax as line (line)}<p class="above">{line}</p>{/each}
 {#if data.lastBatch}<LastBatch batch={data.lastBatch} />{/if}
 
 {#if data.bags.length}
@@ -267,6 +268,7 @@
         origins={data.origins}
         processingMethods={data.processingMethods}
         restHistory={data.restHistory}
+        rating={data.rating}
         subscriptions={data.subscriptions}
         formError={form !== staleForm && form && 'error' in form && form.error ? String(form.error) : null}
         beanConquerorId={createBag.id}
@@ -279,6 +281,7 @@
 {/if}
 
 <style>
+  .above { color: var(--chip-text); }
   .tools { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
   .pair { display: flex; gap: var(--space-2); }
   .pair .button { margin: 0; min-height: 44px; }

@@ -26,13 +26,14 @@ export const isCurrent = (href: string, pathname: string): boolean => pathname =
 
 // The Account subpages: the menu panel's rows and the overview's tiles ('' is the overview itself, not a row).
 // Icon names are Icon.svelte's (checked by svelte-check there, plain tsc can't read .svelte).
-export type AccountSlug = 'profile' | 'privacy' | 'security' | 'time' | 'brewing' | 'bean-conqueror' | 'data';
-export const ACCOUNT_PAGES: readonly { slug: '' | AccountSlug; title: string; icon: 'user-circle' | 'globe' | 'lock' | 'sun' | 'coffee' | 'arrow-down' | 'download-simple' }[] = [
+export type AccountSlug = 'profile' | 'privacy' | 'security' | 'time' | 'brewing' | 'ratings' | 'bean-conqueror' | 'data';
+export const ACCOUNT_PAGES: readonly { slug: '' | AccountSlug; title: string; icon: 'user-circle' | 'globe' | 'lock' | 'sun' | 'coffee' | 'star' | 'arrow-down' | 'download-simple' }[] = [
   { slug: 'profile', title: 'Profile', icon: 'user-circle' },
   { slug: 'privacy', title: 'Privacy', icon: 'globe' },
   { slug: 'security', title: 'Sign-in and security', icon: 'lock' },
   { slug: 'time', title: 'Time and dates', icon: 'sun' },
   { slug: 'brewing', title: 'Brewing', icon: 'coffee' },
+  { slug: 'ratings', title: 'Ratings', icon: 'star' },
   { slug: 'bean-conqueror', title: 'Bean Conqueror', icon: 'arrow-down' },
   { slug: 'data', title: 'Your data', icon: 'download-simple' }
 ];

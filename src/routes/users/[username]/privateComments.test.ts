@@ -15,6 +15,7 @@ import { load as onDeck } from './on-deck/+page.server';
 import { load as pick } from './pick/+page.server';
 import { GET as search } from './api/coffees/search/+server';
 import { load as stats } from './stats/+page.server';
+import { load as review } from './account/bean-conqueror/review/+page.server';
 import { getRatingSettings, saveRatingSettings, type RatingSettings } from '#lib/server/coffeeRating.ts';
 
 const STATUSES = ['backlog', 'open', 'archive'] as const;
@@ -79,6 +80,37 @@ describe.each([false, true])('a visitor never gets a private comment or BQ bean 
   it('go only redirects', async () => {
     await expect(Promise.resolve(go(event(`coffees/${slugs.open}/go?to=product`, { slug: slugs.open })))).rejects
       .toMatchObject({ status: 303, location: `/users/x/coffees/${slugs.open}?leave=product` });
+  });
+});
+
+describe('the coffee page rating tile shows a comment to those allowed', () => {
+  afterEach(() => set({ siteOn: false, commentsPublic: false }));
+  const load = async () => sent(await coffee(event(`coffees/${slugs.open}`, { slug: slugs.open })));
+
+  it('a visitor gets the rating, and the comment only once comments are public', async () => {
+    set({ siteOn: true });
+    expect(await load()).toContain('"site":{"text":"8.5"');
+    expect(await load()).not.toContain('PRIVATE-');
+    set({ siteOn: true, commentsPublic: true });
+    expect(await load()).toContain('"comment":"PRIVATE-COMMENT"');
+    expect(await load()).not.toContain('PRIVATE-BQ'); // the second comment stays the owner's
+  });
+});
+
+describe('the edit form gets ratings for the owner alone', () => {
+  afterEach(() => set({ siteOn: false, commentsPublic: false }));
+
+  it('coffees list', async () => {
+    const owner = { ...locals, canEdit: true, canSeePrivate: true };
+    set({ siteOn: true, commentsPublic: true });
+    expect(sent(await coffees(event('coffees')))).not.toContain('PRIVATE-');
+    expect(sent(await coffees({ ...(event('coffees') as object), locals: owner } as never))).toContain('"comment":"PRIVATE-COMMENT"');
+  });
+
+  it('the BQ review page is refused to a visitor', async () => {
+    set({ siteOn: true });
+    // Signed out: sent to sign in before anything is read.
+    await expect(async () => review(event('account/bean-conqueror/review'))).rejects.toMatchObject({ status: 303 });
   });
 });
 
