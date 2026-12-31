@@ -70,15 +70,15 @@ export type Caffeine = (typeof CAFFEINES)[number];
 export const TOPS = [20, 50] as const;
 export type Top = (typeof TOPS)[number];
 
-// Insights brew filters: one value each, in the URL as these param names (grinder, machine, soupbrewer and basket values are slugs; the server swaps in the name).
-export const BREW_FILTER_KEYS = ['type', 'brewer', 'filter', 'grinder', 'machine', 'soupbrewer', 'basket', 'water', 'brewDose', 'brewTemp'] as const;
+// Insights brew filters: one value each, in the URL as these param names (grinder, burrs, machine, soupbrewer and basket values are slugs; the server swaps in the name).
+export const BREW_FILTER_KEYS = ['type', 'brewer', 'filter', 'grinder', 'burrs', 'machine', 'soupbrewer', 'basket', 'water', 'brewDose', 'brewTemp'] as const;
 export type BrewFilterKey = (typeof BREW_FILTER_KEYS)[number];
 export type BrewFilters = Partial<Record<BrewFilterKey, string>>;
 export const DOSE_BANDS: readonly { slug: string; label: string }[] = [
   { slug: 'lt12', label: '< 12g' }, { slug: '12', label: '12g' }, { slug: '15', label: '15g' },
   { slug: '18', label: '18g' }, { slug: '20', label: '20g' }, { slug: 'gt20', label: '> 20g' }
 ];
-export const BREW_FILTER_LABEL: Record<BrewFilterKey, string> = { type: 'Brew type', brewer: 'Dripper', filter: 'Filter', grinder: 'Grinder', machine: 'Machine', soupbrewer: 'Soup brewer', basket: 'Basket', water: 'Water', brewDose: 'Dose', brewTemp: 'Temp' };
+export const BREW_FILTER_LABEL: Record<BrewFilterKey, string> = { type: 'Brew type', brewer: 'Dripper', filter: 'Filter', grinder: 'Grinder', burrs: 'Burrs', machine: 'Machine', soupbrewer: 'Soup brewer', basket: 'Basket', water: 'Water', brewDose: 'Dose', brewTemp: 'Temp' };
 // A filter's label; the brewer filter follows the account's brewer word.
 export const brewFilterLabel = (k: BrewFilterKey, brewer: string = BREW_FILTER_LABEL.brewer): string => (k === 'brewer' ? brewer : BREW_FILTER_LABEL[k]);
 export const brewFilterText = (k: BrewFilterKey, v: string): string =>
@@ -97,10 +97,10 @@ export const EXACT_PARAMS = Object.values(EXACT_PARAM);
 export type ExactParam = (typeof EXACT_PARAMS)[number];
 // The values the lab's pickers offer (lab.ts labOptions, server-side): anything else in the URL is dropped.
 export interface LabValues {
-  bags: string[]; roasts: string[]; processes: string[]; origins: string[]; roasters: string[]; grinders: string[]; machines: string[]; soupbrewers: string[]; baskets: string[];
+  bags: string[]; roasts: string[]; processes: string[]; origins: string[]; roasters: string[]; grinders: string[]; burrs: string[]; machines: string[]; soupbrewers: string[]; baskets: string[];
   drippers: string[]; filters: string[]; waters: string[]; doses: string[]; temps: string[]; types: BrewerType[];
 }
-export const NO_LAB: LabValues = { bags: [], roasts: [], processes: [], origins: [], roasters: [], grinders: [], machines: [], soupbrewers: [], baskets: [], drippers: [], filters: [], waters: [], doses: [], temps: [], types: [] };
+export const NO_LAB: LabValues = { bags: [], roasts: [], processes: [], origins: [], roasters: [], grinders: [], burrs: [], machines: [], soupbrewers: [], baskets: [], drippers: [], filters: [], waters: [], doses: [], temps: [], types: [] };
 
 export const WAIT_BYS = ['roaster', 'origin', 'process', 'roast', 'caffeine'] as const;
 export type WaitBy = (typeof WAIT_BYS)[number];
@@ -181,7 +181,7 @@ export function pickNumber(p: URLSearchParams, name: string, min: number, max: n
 // What if inputs: [min, max] for the URL parser and the inputs.
 export const WHATIF_LIMITS = { drinkers: [1, 20], gpp: [1, 500], inflow: [0, 10000], bpd: [0.5, 20], dose: [5, 40] } as const;
 
-export const BOARDS = ['roasters', 'coffees', 'origins', 'varieties', 'producers', 'process', 'roast', 'water', 'dripper', 'filter', 'grinder', 'machine', 'soupbrewer', 'basket', 'caffeine'] as const;
+export const BOARDS = ['roasters', 'coffees', 'origins', 'varieties', 'producers', 'process', 'roast', 'water', 'dripper', 'filter', 'grinder', 'burrs', 'machine', 'soupbrewer', 'basket', 'caffeine'] as const;
 export type Board = (typeof BOARDS)[number];
 // Lowest first: the descending rows reversed, one-bag groups dropped (a lone bag is noise at the bottom) except
 // on Coffees, where each row is one bag.
@@ -195,7 +195,7 @@ export const LIKE_BOARDS: readonly Board[] = ['coffees', 'roasters'];
 // The small boards' List · Over time switch: views=roast-time,water-time-wide (absent = List; `wide`: the Over time card
 // expanded to the band's full row). Caffeine is not one: its card is always Over time (a fixed-height chart), so
 // views=caffeine-time[-wide] is ignored.
-export const VIEW_BOARDS = ['process', 'roast', 'water', 'dripper', 'filter', 'grinder', 'machine', 'soupbrewer', 'basket'] as const satisfies readonly Board[];
+export const VIEW_BOARDS = ['process', 'roast', 'water', 'dripper', 'filter', 'grinder', 'burrs', 'machine', 'soupbrewer', 'basket'] as const satisfies readonly Board[];
 export type ViewBoard = (typeof VIEW_BOARDS)[number];
 export type BoardView = 'time' | 'wide';
 export type BoardViews = Partial<Record<ViewBoard, BoardView>>;
@@ -294,6 +294,7 @@ export interface InsightsUrlState {
   roaster?: string;
   grinder?: string; // a grinder slug: a brew filter; on Sweet spots / Brewing also the Grind for (absent = the most-used one)
   type?: BrewerType; // brew filters (BREW_FILTER_KEYS), one value each
+  burrs?: string; // a burr set or stock-burrs slug; on the lab tabs also picks the grind charts' set
   brewer?: string; // a brewer name (was dripper=)
   filter?: string;
   machine?: string; // a machine slug (espresso / batch brewers)
@@ -340,7 +341,7 @@ type Optional = 'avg' | 'trend' | 'gearBy' | 'gearView' | 'waterView' | 'speedBy
 export type InsightsView = Required<Omit<InsightsUrlState, Optional>> & {
   avg?: Avg; trend?: Trend; gearBy?: 'grinder' | 'machine'; gearView?: 'lines'; waterView?: 'lines'; speedBy?: 'process' | 'origin'; open?: Board[]; low?: Board[]; views?: BoardViews; by?: By; agg: Agg; dial: Dial; type?: BrewerType; kinds?: Kind[]; caffeine?: Caffeine; top?: Top; topc?: Top; recent?: Top; recentc?: Top;
   theme?: Theme; drinkers?: number; gpp?: number; inflow?: number; bpd?: number; dose?: number; group?: BrewGroup;
-  bag?: string; roast?: string; process?: string; origin?: string; roaster?: string; grinder?: string;
+  bag?: string; roast?: string; process?: string; origin?: string; roaster?: string; grinder?: string; burrs?: string;
   tempBy?: Slice; ratioBy?: Slice; doseBy?: Slice; timeBy?: Slice; bloomBy?: Slice; grindBy?: Slice; pairs?: string[]; chart?: string; spendView?: 'ppg'; spendSeries?: SpendSeries; rcSort?: RcCol; rcDir?: 'asc' | 'desc'; rcTop?: Top; waitBy?: WaitBy; recipeBy?: 'process' | 'roaster'; pourThin?: 'open'; recipeVs?: (typeof RECIPE_VS)[number];
 } & Partial<Record<ExactParam, 'exact'>> & BrewFilters;
 
@@ -486,6 +487,7 @@ export function parseInsightsUrl(
     origin: pickOne(p, 'origin', lab.origins),
     roaster: pickOne(p, 'roaster', lab.roasters),
     grinder: pickOne(p, 'grinder', lab.grinders),
+    burrs: pickOne(p, 'burrs', lab.burrs),
     type: pickOne(p, 'type', lab.types) ?? (oldType ? pickOne(p, 'brewer', lab.types) : undefined),
     brewer: (oldType ? undefined : pickOne(p, 'brewer', lab.drippers)) ?? pickOne(p, 'dripper', lab.drippers),
     filter: pickOne(p, 'filter', lab.filters),
@@ -611,7 +613,7 @@ export const emptyLine = (text: string, note: string): string =>
   note ? text.replace(/ in this period(.*?)\.?$/, ` matching ${note} in this period$1.`) : text;
 
 // Which brew filters each tab offers (spec table); the rest don't apply there (a muted chip; they still ride the URL and links).
-const GEAR = ['type', 'brewer', 'filter', 'grinder', 'machine', 'soupbrewer', 'basket'] as const;
+const GEAR = ['type', 'brewer', 'filter', 'grinder', 'burrs', 'machine', 'soupbrewer', 'basket'] as const;
 export const BREW_FILTERS_ON: Record<Tab, readonly BrewFilterKey[]> = {
   overview: BREW_FILTER_KEYS, leaderboards: BREW_FILTER_KEYS, insights: BREW_FILTER_KEYS,
   habits: [...GEAR, 'brewDose'], consumption: [...GEAR, 'brewDose'], records: [...GEAR, 'water', 'brewDose'],
@@ -634,7 +636,7 @@ export const resetInsights = (s: InsightsUrlState): InsightsUrlState =>
 // A board's rows, plural (the singular drops the s).
 export const BOARD_NOUN: Record<Board, string> = {
   roasters: 'roasters', coffees: 'coffees', origins: 'origins', varieties: 'varieties', producers: 'producers', process: 'process groups', roast: 'roast levels',
-  water: 'waters', dripper: 'drippers', filter: 'filters', grinder: 'grinders', machine: 'machines', soupbrewer: 'soup brewers', basket: 'baskets', caffeine: 'caffeine kinds'
+  water: 'waters', dripper: 'drippers', filter: 'filters', grinder: 'grinders', burrs: 'burr sets', machine: 'machines', soupbrewer: 'soup brewers', basket: 'baskets', caffeine: 'caffeine kinds'
 };
 // A board's rows noun; the dripper board follows the account's brewer word (Dripper / Machine / Brewer).
 export const boardNoun = (b: Board, brewer: string): string => (b === 'dripper' ? `${brewer.toLowerCase()}s` : BOARD_NOUN[b]);
@@ -724,7 +726,7 @@ export function withDefaults(s: InsightsUrlState): InsightsView {
     inflow: s.inflow,
     bpd: s.bpd,
     dose: s.dose,
-    bag: s.bag, roast: s.roast, process: s.process, origin: s.origin, roaster: s.roaster, grinder: s.grinder,
+    bag: s.bag, roast: s.roast, process: s.process, origin: s.origin, roaster: s.roaster, grinder: s.grinder, burrs: s.burrs,
     type: s.type, brewer: s.brewer, filter: s.filter, machine: s.machine, soupbrewer: s.soupbrewer, basket: s.basket, water: s.water, brewDose: s.brewDose, brewTemp: s.brewTemp,
     tempBy: s.tempBy, ratioBy: s.ratioBy, doseBy: s.doseBy, timeBy: s.timeBy, bloomBy: s.bloomBy, grindBy: s.grindBy,
     temp: s.temp, ratio: s.ratio, dosing: s.dosing, time: s.time, bloom: s.bloom, grind: s.grind, pairs: s.pairs, chart: s.chart,
