@@ -1,3 +1,28 @@
+# [3.18.0](https://github.com/eric-maydeck/bean-tracker/compare/v3.17.0...v3.18.0) (2026-12-31)
+
+
+### Bug Fixes
+
+* a record's burr set wraps to two lines before it is cut ([#189](https://github.com/eric-maydeck/bean-tracker/issues/189)) ([c74bfb5](https://github.com/eric-maydeck/bean-tracker/commit/c74bfb589e5a58e76019120f2fcd53a39aeea272))
+* build the facts once on the coffee page when costs are hidden ([#189](https://github.com/eric-maydeck/bean-tracker/issues/189)) ([cff8735](https://github.com/eric-maydeck/bean-tracker/commit/cff8735a57a77983276e683c9d78a22186d9fe71))
+* burr set captions wrap to two lines, and cut tips give each burr a line ([#189](https://github.com/eric-maydeck/bean-tracker/issues/189)) ([81b02b9](https://github.com/eric-maydeck/bean-tracker/commit/81b02b99283101ac73a61c486384026d12196913))
+* burr set wording in the variables card, and checks from the branch review ([#189](https://github.com/eric-maydeck/bean-tracker/issues/189)) ([ed7999c](https://github.com/eric-maydeck/bean-tracker/commit/ed7999ce468ff53436108131a14beca8a7349e73))
+* caffeinated vs. decaf is as tall as the leaderboards beside it ([#189](https://github.com/eric-maydeck/bean-tracker/issues/189)) ([a2b4349](https://github.com/eric-maydeck/bean-tracker/commit/a2b434957525075144e71bc96d9e4f0feee163f4))
+* keep the leaderboard grid with eleven small boards ([#189](https://github.com/eric-maydeck/bean-tracker/issues/189)) ([6bf8991](https://github.com/eric-maydeck/bean-tracker/commit/6bf8991c96bedb144beed2674cef7f2000456c91))
+* keep the shot chart under its curve facts, last in the tip ([#190](https://github.com/eric-maydeck/bean-tracker/issues/190)) ([2ee1144](https://github.com/eric-maydeck/bean-tracker/commit/2ee11440c47479f61b53ba62ad52909a99dca090))
+* space before bar, and the shot chart fits a landscape phone ([#190](https://github.com/eric-maydeck/bean-tracker/issues/190)) ([7f91215](https://github.com/eric-maydeck/bean-tracker/commit/7f91215e208a0e2f29fd924f44e3abae2a1b63c5))
+* stats keep today's captions without burr sets, and pin the set labels ([#189](https://github.com/eric-maydeck/bean-tracker/issues/189)) ([f3e6bbd](https://github.com/eric-maydeck/bean-tracker/commit/f3e6bbd7dc016d178283e97e819ce0a7623162a5))
+
+
+### Features
+
+* burrs leaderboard, milestone and gear card stats link ([#189](https://github.com/eric-maydeck/bean-tracker/issues/189)) ([a6ea68a](https://github.com/eric-maydeck/bean-tracker/commit/a6ea68a86ac5c8476d4d45002fdc2d05f7ea02ad))
+* favorite grind and best brew on a coffee name the burr set ([#189](https://github.com/eric-maydeck/bean-tracker/issues/189)) ([2aea498](https://github.com/eric-maydeck/bean-tracker/commit/2aea49845e552137dba8765aab39ca5fd694be12))
+* grind figures on stats compare per grinder and burr set ([#189](https://github.com/eric-maydeck/bean-tracker/issues/189)) ([af62a52](https://github.com/eric-maydeck/bean-tracker/commit/af62a529b7a323de55aea05912a84c91f5aeb05e))
+* keep shot pressure from BQ uploads and compute curve facts ([#190](https://github.com/eric-maydeck/bean-tracker/issues/190)) ([5c79ddb](https://github.com/eric-maydeck/bean-tracker/commit/5c79ddbd406f323b79eea71f23ddd7178e189905))
+* shot chart in the best brew and recent rating tips ([#190](https://github.com/eric-maydeck/bean-tracker/issues/190)) ([2b17a76](https://github.com/eric-maydeck/bean-tracker/commit/2b17a7666963c99ba9f402d68c979dbe6b218e04))
+* stats burrs filter, and grind charts that follow it ([#189](https://github.com/eric-maydeck/bean-tracker/issues/189)) ([ebdf010](https://github.com/eric-maydeck/bean-tracker/commit/ebdf0108086392d8c3e20c966324dc7549077b53))
+
 # [3.17.0](https://github.com/eric-maydeck/bean-tracker/compare/v3.16.0...v3.17.0) (2026-12-30)
 
 
