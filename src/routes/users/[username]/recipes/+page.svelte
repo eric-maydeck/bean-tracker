@@ -241,7 +241,7 @@
           <li class="item" class:open={isOpen({ recipe: r.recipe.id })} class:flash={flashId === r.recipe.id} id="recipe-{r.recipe.id}">
             <h3 aria-labelledby="recipe-{r.recipe.id}-name" data-row-scope><a id="recipe-{r.recipe.id}-name" class="recipe-link" href="{home}/recipes/{r.slug}" data-sveltekit-preload-data="false" data-sveltekit-reset="false">{r.recipe.name}</a><CopyLinkButton /></h3>
             <PourTimeline timeline={r.timeline} label={r.description} />
-            <div>{r.description}{#if r.gearHidden}{' · '}<span class="text-muted">Gear is private</span>{/if}</div>
+            <div>{r.description}{#if r.gearHidden}{' · '}<span class="text-muted nowrap">Gear is private</span>{/if}</div>
             <ol class="steps" aria-label="Steps">
               {#each r.steps as st}
                 <li>
@@ -423,7 +423,7 @@
         <a id="picker-close" class="button button-secondary" href={brewNowHref()} data-sveltekit-replacestate data-sveltekit-reset="false">Close</a>
       </div>
       <PourTimeline timeline={bn.timeline} label={bn.description} />
-      <p class="text-muted">{bn.description}{#if data.recipes.some((r: { slug: string; gearHidden: boolean }) => r.slug === bn.slug && r.gearHidden)}{' · '}Gear is private{/if}</p>
+      <p class="text-muted">{bn.description}{#if bn.gearHidden}{' · '}<span class="nowrap">Gear is private</span>{/if}</p>
       <div class="tab-group" role="group" aria-label="Show coffees">
         <button type="button" aria-pressed={!bnBacklog} onclick={() => bnShow(false)}>Open</button>
         <button type="button" aria-pressed={bnBacklog} onclick={() => bnShow(true)}>Backlog</button>

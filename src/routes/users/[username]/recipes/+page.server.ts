@@ -125,7 +125,7 @@ export function _loadRecipes({ locals, url, params }: { locals: App.Locals; url:
 
   // ?brewnow=<recipe slug>: the open coffees to brew it with (an unknown slug is ignored; none while the Coffees section is hidden from the viewer). Counts only, never brew notes.
   let brewNow: {
-    slug: string; name: string; description: string; timeline: ReturnType<typeof recipeTimeline>;
+    slug: string; name: string; description: string; gearHidden: boolean; timeline: ReturnType<typeof recipeTimeline>;
     coffees: { slug: string; name: string; roaster: string; image: ReturnType<typeof coffeeImage>; brews: number; avg: number | null; best: boolean; status: string; gramsLeft: number | null; id: number; urgency: number | null }[];
   } | null = null;
   const pick = view.brewnow && (locals.target?.visible.has('coffees') ?? true) ? recipes.find((r) => r.slug === view.brewnow) : undefined;
@@ -149,7 +149,7 @@ export function _loadRecipes({ locals, url, params }: { locals: App.Locals; url:
         urgency: typeof c.urgency_rating === 'number' ? c.urgency_rating : null // /coffees' own rating ('Done' has none)
       };
     }).sort((a, b) => b.brews - a.brews || a.name.localeCompare(b.name));
-    brewNow = { slug: pick.slug, name: pick.recipe.name, description: pick.description, timeline: pick.timeline, coffees };
+    brewNow = { slug: pick.slug, name: pick.recipe.name, description: pick.description, gearHidden: pick.gearHidden, timeline: pick.timeline, coffees };
   }
 
   return {
