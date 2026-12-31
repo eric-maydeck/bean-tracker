@@ -1,6 +1,6 @@
 import { test, expect, type Page, type Locator } from '@playwright/test';
 import { u } from './fixtures';
-import { gotoReady, reloadReady, waitReady } from './ready';
+import { gotoReady, previewTags, reloadReady, waitReady } from './ready';
 import { takeRecoveryCode, uiDbPath, uiSharedDbPath } from './totp';
 import { localToday } from '../../src/lib/server/localToday';
 import { asDateFormat, formatDay } from '../../src/lib/localDate';
@@ -9,7 +9,7 @@ import { readFile, truncate, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ALL_VIEWPORTS, TWO_VIEWPORTS, VIEWPORTS } from './viewports';
-import { checkLayout, expectStatRowsFull, expectTipInView } from './checkLayout';
+import { checkLayout, expectGridRowsFull, expectStatRowsFull, expectTipInView } from './checkLayout';
 
 // Saves for real, so it runs last (playwright.config.ts: after perf, which runs
 // after every layout check) and puts the DB back afterwards.
@@ -1718,7 +1718,6 @@ test('burr sets: a Kind change for a set in use asks first', { tag: '@gear' }, a
   }
 });
 
-// Layout with saved sets: here, not in layout.spec.ts, because it needs rows in the DB that other states must not see.
 test('burr sets: the Burrs filter follows Grinder, and the Grind note names the pick', { tag: '@stats' }, async ({ page }) => {
   const filters = page.getByRole('dialog', { name: 'Filters' });
   const open = async () => {
@@ -1752,7 +1751,7 @@ test('burr sets: the Burrs board, and a set card\'s link to its stats', { tag: '
   const board = page.locator('[data-board="burrs"]'), jump = page.getByRole('navigation', { name: 'Jump to a board' });
   const boards = () => gotoReady(page, u('/stats?tab=leaderboards&range=all&rank=brews'));
   try {
-    for (const { viewport } of VIEWPORTS.filter((v) => TWO_VIEWPORTS.includes(v.name))) {
+    for (const { name, viewport } of VIEWPORTS.filter((v) => [...TWO_VIEWPORTS, 'w768'].includes(v.name))) {
       await page.setViewportSize(viewport);
       burrClean();
       await boards();
@@ -1769,6 +1768,16 @@ test('burr sets: the Burrs board, and a set card\'s link to its stats', { tag: '
       await expect(board).toContainText('ZP6 Special stock burrs');
       await expect(jump.getByRole('link', { name: 'Burrs', exact: true, includeHidden: true })).not.toHaveCount(0);
       await checkLayout(page);
+      // The small boards' band is now 11 cards: still 2 or 3 across with full rows (Caffeinated vs. decaf alone below 3-up).
+      const band = '.board-band:has([data-board="grinder"])';
+      await expect(page.locator(`${band} > .board`)).toHaveCount(11);
+      const cols = name === 'w1280' ? 3 : name === 'w768' ? 2 : 1;
+      expect(await page.locator(band).evaluate((e) => getComputedStyle(e).gridTemplateColumns.split(' ').length)).toBe(cols);
+      if (cols > 1) await expectGridRowsFull(page, band, cols === 2);
+      // A signed-out link preview names the set, not its slug.
+      const tags = await previewTags(page, u('/stats?burrs=example-mp-64'));
+      expect(tags['og:description']).toContain(MP);
+      expect(tags['og:description']).not.toContain('example-mp-64');
       await gotoReady(page, u('/gear?card=burrs-example-mp-64'));
       await page.locator('dialog.trophy-dialog').getByRole('link', { name: 'See stats for this gear' }).click();
       await expect(page).toHaveURL(/\/stats\?burrs=example-mp-64$/);
@@ -1777,6 +1786,7 @@ test('burr sets: the Burrs board, and a set card\'s link to its stats', { tag: '
   } finally { burrClean(); }
 });
 
+// Layout with saved sets: here, not in layout.spec.ts, because it needs rows in the DB that other states must not see.
 test('burr sets: stats grind figures name the set', { tag: '@stats' }, async ({ page }) => {
   const on = `ZP6 Special, ${LONG_SET}`;
   const MID = 'Example Cast Steel 64 SSP'; // "ZP6 Special, " + this is 38 characters, a realistic long label
