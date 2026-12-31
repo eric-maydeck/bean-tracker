@@ -36,6 +36,7 @@
   import ShareButton from '#lib/components/ShareButton.svelte';
   import { currentParams } from '#lib/pageUrlState.ts';
   import { applyFilters, COLUMNS, previewChip, isFrozen, withoutStalePlans, withoutCostView, type ColumnKey } from '#lib/coffeeFilters.ts';
+  import { roastParam } from '#lib/roastLevels.ts';
   import PreviewMeta from '#lib/components/PreviewMeta.svelte';
   import { coffeesPreview } from '#lib/linkPreview.ts';
   import {
@@ -668,7 +669,8 @@
 
 <div class="search-row coffees-search-row" class:editing={editAll}>
   <input class="search-input" placeholder="Search roaster, coffee, origin, notes…" bind:value={explicit.query} />
-  <FilterBar bind:filters={explicit.filters} coffees={source} plans={data.plans} hideCosts={data.hideCosts} roastNames={data.roastNames} />
+  <FilterBar bind:filters={explicit.filters} coffees={source} plans={data.plans} hideCosts={data.hideCosts} roastNames={data.roastNames}
+    roastSteps={data.roastLevels.map((l) => roastParam(l.degrees_of_roast))} />
   <button class="button button-secondary" type="button" onclick={refresh}>Refresh</button>
   <button class="button button-secondary" type="button" onclick={reset}>Reset</button>
   {#if data.canEdit}

@@ -536,6 +536,11 @@ describe('roast level by its number, shown by name (#349)', () => {
       { value: '2', count: 2 }, { value: '2.5', count: 1 }, { value: 'Burnt', count: 0 }, { value: null, count: 1 }
     ]);
   });
+  it('a level nothing matches is listed at 0', () => {
+    expect(valueCounts([nordic], 'roast_level', ['1.5', '2', '2.5'])).toEqual([
+      { value: '1.5', count: 0 }, { value: '2', count: 1 }, { value: '2.5', count: 0 }
+    ]);
+  });
   it('chips read the names', () => {
     expect(chipLabel(any(['2', '2.5']), [], names)).toBe('Roast: Nordic, Light');
     expect(chipTitle(any(['2', 'Burnt']), [], names)).toBe('Roast level is any of Nordic, Burnt');

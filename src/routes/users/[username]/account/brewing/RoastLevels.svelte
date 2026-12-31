@@ -24,25 +24,36 @@
   const savedKey = $derived(JSON.stringify([roast.half, roast.levels.map((l) => l.name)]));
   $effect(() => {
     savedKey;
-    untrack(() => { half = roast.half; draft = stored(); error = null; revealed.clear(); });
+    untrack(reset);
   });
+  function reset() {
+    setHalf(roast.half);
+    draft = stored();
+    error = null;
+  }
+  function setHalf(v: HalfSteps) {
+    half = v;
+    revealed.clear();
+  }
 
-  const errors = $derived(nameErrors(new Map(roast.levels.map((l) => [l.degrees, draft[l.degrees]])), half));
   const checked = $derived(new Set(checkedSteps(half)));
+  // Half rows shown while half steps are off: when there is something to do with one (a clash, or with names kept, a
+  // coffee or a rename). It then stays until saved, so it can't vanish while being typed in.
+  const revealed = new SvelteSet<number>();
   // What Save posts: every name that is valid on its own, shown or hidden, so a rename survives being hidden. A shown
   // invalid one blocks Save; a hidden one is left out and keeps its saved name.
   const valid = (step: number) => !nameProblem(draft[step]);
+  const errors = $derived(nameErrors(new Map(roast.levels.map((l) =>
+    [l.degrees, valid(l.degrees) || checked.has(l.degrees) || revealed.has(l.degrees) ? draft[l.degrees] : l.name]))));
   const sent = $derived(roast.levels.filter((l) => valid(l.degrees)));
+  const dirty = $derived(half !== roast.half || roast.levels.some((l) => draft[l.degrees] !== l.name));
   const changed = $derived(half !== roast.half || sent.some((l) => draft[l.degrees].trim() !== l.name));
   const coffeesShownAt = (step: number) => roast.levels.reduce((n, l) => n + (shownStep(l.degrees, half) === step ? l.coffees : 0), 0);
   const onHalf = $derived(roast.levels.reduce((n, l) => n + (Number.isInteger(l.degrees) ? 0 : l.coffees), 0));
-  // Keeping half-step names, a half row shows only when there is something to do with it, and then stays until saved
-  // (so it can't vanish while being typed in).
-  const revealed = new SvelteSet<number>();
-  const idle = (l: { degrees: number; name: string; coffees: number }) =>
-    half === 'keep' && !Number.isInteger(l.degrees) && !l.coffees && !errors.has(l.degrees) && draft[l.degrees] === l.name;
+  const idle = (l: (typeof roast.levels)[number]) =>
+    half !== 'on' && !Number.isInteger(l.degrees) && !errors.has(l.degrees) && (half !== 'keep' || (!l.coffees && draft[l.degrees] === l.name));
   $effect(() => {
-    if (half === 'keep') for (const l of roast.levels) if (!Number.isInteger(l.degrees) && !l.coffees && !idle(l)) revealed.add(l.degrees);
+    if (half !== 'on') for (const l of roast.levels) if (!Number.isInteger(l.degrees) && !idle(l)) revealed.add(l.degrees);
   });
   const hidden = (l: (typeof roast.levels)[number]) => idle(l) && !revealed.has(l.degrees);
   const eg = (step: number) => `${step} ${draft[step].trim() || DEFAULTS.get(step)}`;
@@ -52,8 +63,8 @@
   let asking = $state<'off' | 'change' | null>(null);
   let choice = $state<Off | null>(null);
   function toggle(v: boolean) {
-    if (v) half = 'on';
-    else if (!onHalf) half = 'up';
+    if (v) setHalf('on');
+    else if (!onHalf) setHalf('up');
     else {
       on = true;
       choice = null;
@@ -74,7 +85,7 @@
     }
   });
   function confirm() {
-    half = choice!;
+    setHalf(choice!);
     dlg?.close();
   }
 
@@ -110,7 +121,7 @@
     <ul>
       {#each roast.levels as l (l.degrees)}
         <!-- a row that isn't shown stays in the form, hidden, so its name is still sent -->
-        <li class="rl-row" hidden={hidden(l) || !checked.has(l.degrees)}>
+        <li class="rl-row" hidden={hidden(l)}>
           <span class="rl-step">{l.degrees}</span>
           <RoastBeans degrees={l.degrees} />
           <span class="rl-name">
@@ -125,6 +136,7 @@
     </ul>
     <div class="rl-actions" data-form-actions>
       <button class="button button-ghost rl-button" type="button" onclick={() => { draft = Object.fromEntries(DEFAULTS); error = null; }}>Back to defaults</button>
+      <button class="button button-secondary rl-button" type="button" disabled={!dirty} onclick={reset}>Cancel</button>
       <button class="button button-solid button-success rl-button" type="submit" disabled={!changed || errors.size > 0}>Save</button>
     </div>
   </form>
@@ -190,8 +202,9 @@
     input[type='text'] { min-height: 44px; font-size: 16px; }
     .rl-row { grid-template-columns: 1.75rem 4.5rem minmax(0, 1fr) 3.5rem; }
   }
-  /* The narrowest phones: tighter columns, so every default name still fits its field. */
+  /* The narrowest phones: tighter columns, so every default name fits its field and the buttons share a line. */
   @media (max-width: 400px) {
     .rl-row { grid-template-columns: 1.5rem 3.75rem minmax(0, 1fr) 3.5rem; gap: var(--space-1); padding-inline: var(--space-3); }
+    .rl-actions { padding-inline: var(--space-3); }
   }
 </style>

@@ -264,7 +264,8 @@ export interface ValueCount {
 }
 
 // The "Is any of" list for the current status tab. `selected` values that
-// no coffee in the tab has stay listed at 0 so they can still be unchecked.
+// no coffee in the tab has stay listed at 0 so they can still be unchecked
+// (the roast level list also passes every level).
 export function valueCounts(
   coffees: CoffeeWithComputed[],
   key: ColumnKey,

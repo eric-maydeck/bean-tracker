@@ -1906,6 +1906,12 @@ export const STATES: State[] = [
       const picker = page.getByRole('dialog', { name: 'Filter by Roast level' });
       await expect(picker.getByRole('checkbox', { name: /^Light \d/ })).toBeChecked();
       await expect(picker.getByRole('checkbox', { name: /^\d(\.5)? / })).toHaveCount(0);
+      // Every level is listed, lightest first, the ones nothing matches at 0.
+      const listed = (await picker.getByRole('checkbox').evaluateAll((els) => els.map((e) => e.closest('label')!.textContent!.replace(/\s+/g, ' ').trim())))
+        .filter((t) => !t.startsWith('(none)'));
+      expect(listed.map((t) => t.replace(/ ?\d+$/, ''))).toEqual(
+        ['Green', 'Hyperlight', 'Ultralight', 'Nordic Light', 'Nordic', 'Light', 'Light/Medium', 'Medium/Light', 'Medium', 'Medium/Dark', 'Dark']);
+      expect(listed.some((t) => / ?0$/.test(t) && !/[1-9]0$/.test(t)), 'a level with no matches shows 0').toBe(true);
       await picker.getByRole('checkbox', { name: /^Light \d/ }).click();
       await picker.getByRole('button', { name: 'Apply' }).click();
       await expect(page).toHaveURL(/roast_level=2(&|$)/);
@@ -4822,6 +4828,44 @@ export const STATES: State[] = [
       await expect(save).toBeDisabled();
       await expect(name('2 beans')).toHaveAttribute('aria-invalid', 'true');
       await expect(card.getByText('Two levels have this name')).toHaveCount(2);
+    }
+  },
+  {
+    // Rounding, a shown name that a hidden half step has blocks Save and brings that row up; renaming either clears it.
+    // Cancel puts every staged change back. Nothing saves here.
+    name: 'account roast levels hidden clash and cancel', path: () => u('/account/brewing'),
+    act: async (page) => {
+      const card = page.locator('#roast-levels');
+      const save = card.getByRole('button', { name: 'Save', exact: true });
+      const cancel = card.getByRole('button', { name: 'Cancel', exact: true });
+      const sw = card.getByRole('switch', { name: 'Half steps' });
+      const name = (n: string) => card.getByRole('textbox', { name: `Name for ${n}`, exact: true });
+      const clash = card.getByText('Two levels have this name');
+      await expect(cancel).toBeDisabled();
+      await sw.click();
+      await page.getByRole('dialog').getByRole('radio', { name: /^Round up/ }).check();
+      await page.getByRole('dialog').getByRole('button', { name: 'Turn off' }).click();
+      await expect(name('2.5 beans')).toHaveCount(0);
+      await name('2 beans').fill('Light');
+      await expect(name('2.5 beans')).toBeVisible();
+      await expect(clash).toHaveCount(2);
+      await expect(save).toBeDisabled();
+      await name('2.5 beans').fill('');
+      await expect(name('2.5 beans')).toBeVisible();
+      await expect(save).toBeDisabled();
+      await name('2.5 beans').fill('Blonde');
+      await expect(clash).toHaveCount(0);
+      await expect(save).toBeEnabled();
+      await cancel.click();
+      await expect(sw).toBeChecked();
+      await expect(name('2 beans')).toHaveValue('Nordic');
+      await expect(name('2.5 beans')).toHaveValue('Light');
+      await expect(cancel).toBeDisabled();
+      await expect(save).toBeDisabled();
+      await name('2 beans').fill('');
+      await expect(cancel).toBeEnabled();
+      const row = await card.locator('.rl-actions .button').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
+      expect(new Set(row).size, 'buttons share one line').toBe(1);
     }
   },
   {

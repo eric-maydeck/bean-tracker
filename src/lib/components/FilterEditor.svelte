@@ -37,7 +37,8 @@
     onclose,
     plans = [],
     hideCosts = false,
-    roastNames = []
+    roastNames = [],
+    roastSteps = []
   }: {
     coffees: CoffeeWithComputed[]; // current status tab: source of the "Is any of" list
     filters: Filter[]; // active filters: picking a column that has one reopens it
@@ -47,6 +48,7 @@
     plans?: PlanOption[];
     hideCosts?: boolean;
     roastNames?: RoastNames;
+    roastSteps?: string[]; // always listed, at 0 when nothing matches
   } = $props();
 
   const valueLabel = (v: string | null) => (v === null ? '(none)' : key === 'roast_level' ? roastName(v, roastNames) : v);
@@ -121,7 +123,7 @@
     if (!key || column(key).kind !== 'text') return [];
     const saved = existing(key);
     const q = search.toLowerCase();
-    return valueCounts(coffees, key, saved?.mode === 'any' ? saved.values : []).filter((v) =>
+    return valueCounts(coffees, key, [...(key === 'roast_level' ? roastSteps : []), ...(saved?.mode === 'any' ? saved.values : [])]).filter((v) =>
       valueLabel(v.value).toLowerCase().includes(q)
     );
   });

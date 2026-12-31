@@ -67,7 +67,8 @@ describe('levels', () => {
 
   it('a shown step wins over a lower hidden one with the same name', () => {
     const db = createDb(':memory:');
-    save(db, [[3, 'Nordic Light']], 'up'); // hidden 1.5 has that name too
+    save(db, [], 'up');
+    db.exec(`UPDATE roast_levels SET roast_level = 'Nordic Light' WHERE degrees_of_roast = 3`); // Save refuses this; hidden 1.5 has it too
     const id = add(db, 'Nordic Light');
     sync(db);
     expect(get(db, id)).toMatchObject({ text: 'Nordic Light', degrees: 3 });
@@ -75,7 +76,8 @@ describe('levels', () => {
 
   it('a shown step wins over a hidden one with the same name', () => {
     const db = createDb(':memory:');
-    save(db, [[2, 'Light']], 'up');
+    save(db, [], 'up');
+    db.exec(`UPDATE roast_levels SET roast_level = 'Light' WHERE degrees_of_roast = 2`);
     expect(resolveRoast(db, 'Light')).toBe(2);
     const id = add(db, 'Light');
     sync(db);
@@ -178,6 +180,16 @@ describe('saveRoastLevels', () => {
     expect(saveRoastLevels(db, new Map(), 'sideways' as HalfSteps)).toEqual(expect.any(String));
     expect(changes(db)).toBe(before);
     expect(get(db, id).text).toBe('Nordic');
+  });
+
+  it('refuses a name that a hidden half step has: the previous release finds levels by name', () => {
+    const db = createDb(':memory:');
+    for (const mode of ['on', 'up', 'down', 'keep'] as const) {
+      const before = changes(db);
+      expect(save(db, [[2, 'light']], mode)).toBe('Two levels have this name');
+      expect(changes(db)).toBe(before);
+    }
+    expect(save(db, [[2, 'Light'], [2.5, 'Blonde']], 'up')).toBeNull();
   });
 
   it('refuses a hidden name that is empty or too long', () => {

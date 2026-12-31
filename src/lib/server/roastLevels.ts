@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { RoastLevelRow } from '../types';
-import { DEFAULT_ROAST_LEVELS, checkedSteps, nameErrors, nameProblem, type HalfSteps, type RoastNames } from '../roastLevels.ts';
+import { DEFAULT_ROAST_LEVELS, checkedSteps, nameErrors, type HalfSteps, type RoastNames } from '../roastLevels.ts';
 
 const HALF_KEY = 'roast_half_steps';
 const OFF_MODES = ['up', 'down', 'keep'] as const;
@@ -57,13 +57,8 @@ function atomic(db: DatabaseSync, fn: () => void): void {
 export function saveRoastLevels(db: DatabaseSync, names: Map<number, string>, half: HalfSteps): string | null {
   if (half !== 'on' && !OFF_MODES.includes(half)) return 'Unknown half-step choice';
   const all = new Map(storedLevels(db).map((l) => [l.degrees_of_roast, (names.get(l.degrees_of_roast) ?? l.roast_level).trim()]));
-  const [error] = nameErrors(all, half).values();
+  const [error] = nameErrors(all).values();
   if (error) return error;
-  // Hidden names may repeat a shown one, but must still be names.
-  for (const name of all.values()) {
-    const problem = nameProblem(name);
-    if (problem) return problem;
-  }
   atomic(db, () => {
     const rename = db.prepare(`UPDATE roast_levels SET roast_level = ? WHERE degrees_of_roast = ? AND roast_level IS NOT ?`);
     for (const [degrees, name] of all) rename.run(name, degrees, name);

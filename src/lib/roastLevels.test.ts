@@ -27,7 +27,7 @@ describe('steps', () => {
 });
 
 describe('nameErrors', () => {
-  const errors = (edits: [number, string][], half: HalfSteps = 'on') => [...nameErrors(new Map([...defaults(), ...edits]), half).keys()];
+  const errors = (edits: [number, string][]) => [...nameErrors(new Map([...defaults(), ...edits])).keys()];
   it('a name of only hyphens and spaces is no name: the page fill would match it anywhere', () => {
     expect(errors([[2, '-'], [3, ' - -']])).toEqual([2, 3]);
   });
@@ -46,11 +46,6 @@ describe('nameErrors', () => {
     expect(errors([[2, 'light']])).toEqual([2, 2.5]);
   });
 
-  it('leaves hidden names alone while rounding', () => {
-    expect(errors([[2, 'Light']], 'up')).toEqual([]);
-    expect(errors([[2, 'Light']], 'down')).toEqual([]);
-    expect(errors([[2, 'Light']], 'keep')).toEqual([2, 2.5]);
-  });
 });
 
 describe('parseRoastParam', () => {

@@ -14,7 +14,7 @@ export function shownStep(degrees: number, half: HalfSteps): number {
   return degrees;
 }
 
-/** The steps whose names are shown, so must be valid: all 11, or the 6 whole ones while rounding. */
+/** The steps whose names are shown: all 11, or the 6 whole ones while rounding. */
 export function checkedSteps(half: HalfSteps): number[] {
   return DEFAULT_ROAST_LEVELS.map((r) => r.degrees_of_roast).filter((d) => shownStep(d, half) === d);
 }
@@ -26,8 +26,9 @@ export function nameProblem(name: string): string | null {
   return t.length > 30 ? 'Use 30 characters or fewer' : null;
 }
 
-export function nameErrors(names: ReadonlyMap<number, string>, half: HalfSteps): Map<number, string> {
-  const checked = checkedSteps(half).map((step) => ({ step, name: (names.get(step) ?? '').trim() }));
+/** All 11 names, hidden ones too: the previous release finds a level by its name, so no two may match (rollback). */
+export function nameErrors(names: ReadonlyMap<number, string>): Map<number, string> {
+  const checked = [...names].map(([step, name]) => ({ step, name: name.trim() }));
   const errors = new Map<number, string>();
   for (const { step, name } of checked) {
     const problem = nameProblem(name);

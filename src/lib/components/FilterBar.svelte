@@ -11,13 +11,15 @@
     coffees,
     plans = [],
     hideCosts = false,
-    roastNames = []
+    roastNames = [],
+    roastSteps = []
   }: {
     filters: Filter[];
     coffees: CoffeeWithComputed[]; // lit statuses, for the "Is any of" counts
     plans?: PlanOption[]; // the Subscription filter's plans
     hideCosts?: boolean; // backlog costs hidden: no Cost/g filter
     roastNames?: RoastNames; // what the Roast level values are called
+    roastSteps?: string[]; // the levels the Roast level filter always lists, matched or not
   } = $props();
 
   // 'new' = the "+ Filter" picker; a column key = that chip's editor.
@@ -74,7 +76,7 @@
     onclick={(e) => (open === 'new' ? close() : openEditor('new', e.currentTarget))}>+ Filter</button
   >
   {#if open === 'new'}
-    <FilterEditor {coffees} {filters} onapply={apply} onclose={close} {plans} {hideCosts} {roastNames} />
+    <FilterEditor {coffees} {filters} onapply={apply} onclose={close} {plans} {hideCosts} {roastNames} {roastSteps} />
   {/if}
 </div>
 
@@ -109,6 +111,7 @@
             onclose={close}
             {plans}
             {roastNames}
+            {roastSteps}
           />
         {/if}
       </span>
