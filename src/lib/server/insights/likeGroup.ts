@@ -114,8 +114,8 @@ export interface NoLike { why: string; rows: [string, string][]; fix: LikeView |
 
 // The panel for a coffee under a view, or why there is none; null when the coffee has no rated brews at all.
 // ponytail: loads every brew per coffee-page view, up to 5 likeGaps runs when there is no panel; cache if it ever shows.
-export function coffeeLike(db: DatabaseSync, id: number, v: LikeView = {}): { like: Like } | NoLike | null {
-  const { brews, bags } = loadFacts(db);
+export function coffeeLike(db: DatabaseSync, id: number, v: LikeView = {}, noCost = false): { like: Like } | NoLike | null {
+  const { brews, bags } = loadFacts(db, noCost);
   const dialIn = dialInIds(brews), twins = twinKeys(bags);
   const decaf = bags.find((b) => b.id === id)?.decaf ?? false;
   const like = likeGaps(viewRows(brews, dialIn, v, decaf), false, twins, bagSizes(viewPool(brews, dialIn, v, decaf), v.ratings ?? DEFAULTS.ratings)).get(id);

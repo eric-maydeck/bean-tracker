@@ -40,16 +40,16 @@ export const load: PageServerLoad = ({ params, url, setHeaders, locals }) => {
     error(404, 'Coffee not found');
   }
   const likeView = parseLikeView(url.searchParams);
-  const r = coffeeLike(db, coffee.id, likeView);
+  const hideCosts = hiddenCosts(db).backlog;
+  const noCost = hideCosts && !locals.canEdit; // one facts build for everything below
+  const r = coffeeLike(db, coffee.id, likeView, noCost);
   const like = r && 'like' in r ? r.like : null;
   const linked = getLinkedBean(db, coffee.id);
   const roastLevels = getRoastLevels(db);
-  const hideCosts = hiddenCosts(db).backlog;
   const computed = withComputedFields(coffee, localTodayDate());
   const credit = creditFor(coffee, getRoasterWebsite(db, coffee.roaster), coffee.roaster_image_url ?? null);
   const ownerPage = !!locals.target && isOwner(locals.target.id);
   const hideGear = gearHidden(locals); // no gear name or grind setting for this visitor (#318)
-  const noCost = hideCosts && !locals.canEdit;
   return {
     // #242: links that open the "You're leaving" dialog instead of going straight out (null = straight out).
     leaving: { product: leavingLink(db, ownerPage, coffee.product_url), credit: leavingLink(db, ownerPage, credit?.href) },
