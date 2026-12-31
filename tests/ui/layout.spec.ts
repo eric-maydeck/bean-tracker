@@ -17563,7 +17563,7 @@ test.describe('copy to my account', () => {
 // Account > Ratings (#335). The page's data is swapped on the way in (client navigation from the overview), so each state
 // gets the BQ data it needs; nothing is saved.
 test.describe('account ratings', () => {
-  const settings = { siteOn: false, scale: null, custom: null, zeroIsScore: false, showOnPages: null, commentsPublic: false, wins: 'site', shownOn: 'bq' };
+  const settings = { siteOn: false, scale: null, custom: null, zeroIsScore: false, showOnPages: null, commentsPublic: false, wins: 'site', shownOn: 'bq', sendRating: 'off', sendComment: 'off', sendZero: 'skip' };
   const bq = (source: string, max = 10, step = 0.5, suggestFive = false) => ({ inUse: { max, step }, source, suggestFive, aboveMax: null });
   const none = { settings, hasBq: false, bq: { bean: bq('unread'), brew: bq('unread') }, bqOwn: {}, aboveMax: { bean: [], brew: [] } };
   const withBq = {
@@ -17646,12 +17646,30 @@ test.describe('account ratings', () => {
     // Each picker spans a scale's two boxes, and still fits its longest option.
     const spans = await page.locator('#with-bq').evaluate((card) => {
       const span = (els: Element[]) => { const r = els.map((e) => e.getBoundingClientRect()); return [Math.round(r[0].left), Math.round(r.at(-1)!.right)]; };
-      const pickers = [...card.querySelectorAll<HTMLSelectElement>('#rating-wins, #rating-shown')];
-      const fits = pickers.map((e) => { const free = e.cloneNode(true) as HTMLElement; free.removeAttribute('id'); free.style.width = 'auto'; e.after(free); const ok = free.getBoundingClientRect().width <= e.getBoundingClientRect().width; free.remove(); return ok; });
+      const pickers = [...card.querySelectorAll<HTMLSelectElement>('select[id^="rating-"]')];
+      // A select's own width holds its longest option, so no label is cut off whichever is picked.
+      const fits = pickers.map((e) => {
+        const have = e.getBoundingClientRect().width;
+        e.style.cssText = 'width: auto; max-width: none; flex: none';
+        const over = e.getBoundingClientRect().width - have;
+        e.removeAttribute('style');
+        return Math.max(0, Math.ceil(over - 0.1));
+      });
       return { fits, spans: [...pickers.map((e) => span([e])), ...[...card.querySelectorAll('.nums')].map((n) => span([...n.querySelectorAll('input, select')]))] };
     });
-    expect(spans.fits).toEqual([true, true]);
+    expect(spans.fits, 'px each picker is short of its longest option').toEqual([0, 0, 0, 0, 0]);
     for (const s of spans.spans) expect(s, 'pickers and scale boxes line up').toEqual(spans.spans[0]);
+    // Sending a 0 (#339) needs ratings sent and 0 as a real score.
+    const zero = page.getByLabel('A rating of 0');
+    await expect(zero).toBeDisabled();
+    await expect(page.getByText('Only when ratings are sent to BQ.')).toBeVisible();
+    await page.getByLabel('Send ratings to BQ').selectOption('always');
+    await expect(page.getByText('Only when 0 is a real score.')).toBeVisible();
+    await page.getByLabel('What 0 means').selectOption('score');
+    await expect(zero).toBeEnabled();
+    await zero.selectOption('both');
+    await page.getByLabel('Send comments to BQ').selectOption('append');
+    await expect(page.locator('input[name="sendZero"]')).toHaveValue('both');
     await shot(page, info, 'account-ratings-bq');
     const fields = () => page.locator('#with-bq .nums label').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().x)));
     const xs = await fields();

@@ -12,6 +12,10 @@ export type RatingSettings = {
   commentsPublic: boolean;
   wins: 'site' | 'bq';
   shownOn: 'bq' | 'site' | 'own';
+  // What Export to BQ writes back to the linked beans (#339); 'blank': only where BQ has no rating.
+  sendRating: 'off' | 'blank' | 'always';
+  sendComment: 'off' | 'append' | 'replace';
+  sendZero: 'skip' | 'lowest' | 'note' | 'both';
 };
 
 const KEY = 'rating_settings';
@@ -36,7 +40,10 @@ export function getRatingSettings(db: DatabaseSync): RatingSettings {
     showOnPages: pick<boolean | null>(v.showOnPages, [true, false], null),
     commentsPublic: pick(v.commentsPublic, [true, false], false),
     wins: pick<RatingSettings['wins']>(v.wins, ['site', 'bq'], 'site'),
-    shownOn: pick<RatingSettings['shownOn']>(v.shownOn, ['bq', 'site', 'own'], 'bq')
+    shownOn: pick<RatingSettings['shownOn']>(v.shownOn, ['bq', 'site', 'own'], 'bq'),
+    sendRating: pick<RatingSettings['sendRating']>(v.sendRating, ['off', 'blank', 'always'], 'off'),
+    sendComment: pick<RatingSettings['sendComment']>(v.sendComment, ['off', 'append', 'replace'], 'off'),
+    sendZero: pick<RatingSettings['sendZero']>(v.sendZero, ['skip', 'lowest', 'note', 'both'], 'skip')
   };
 }
 
