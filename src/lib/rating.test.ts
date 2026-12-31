@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { likeGap } from './components/deltaColor';
 import {
 	SCALE_PRESETS,
 	averageText,
@@ -104,8 +105,9 @@ describe('formatting', () => {
 		expect(averageText(8.24, 5)).toBe('4.12');
 		expect(averageText(8.24, 100)).toBe('82');
 		expect(gapText(0.4, 10)).toBe('+0.4');
-		expect(gapText(-0.4, 5)).toBe('-0.20');
+		expect(gapText(-0.4, 5)).toBe('−0.20');
 		expect(gapText(0.4, 100)).toBe('+4');
-		expect(gapText(-0.001, 10)).toBe('+0.0');
+		expect(gapText(0.01, 10)).toBe('0.0');
+		expect(gapText(0.4, 10)).toBe(likeGap(0.4));
 	});
 });

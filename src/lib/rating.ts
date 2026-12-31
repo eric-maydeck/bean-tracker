@@ -1,3 +1,5 @@
+import { signed } from '#lib/components/deltaColor.ts';
+
 // Bean Conqueror's rating scale is 0-10; it may become per-account later.
 export const RATING_MAX = 10;
 
@@ -61,8 +63,5 @@ const averageDecimals = (max: number) => (max <= 5 ? 2 : max < 100 ? 1 : 0);
 export const averageText = (stored: number, max: number): string =>
 	fromTen(stored, max).toFixed(averageDecimals(max));
 
-export function gapText(gap: number, max: number): string {
-	const text = averageText(gap, max);
-	// The sign follows what is shown, so nothing reads "-0.0".
-	return Number(text) < 0 ? text : `+${text.replace('-', '')}`;
-}
+/** Signed like the site's other gaps: a true minus, and no sign on a gap that rounds to 0. */
+export const gapText = (gap: number, max: number): string => signed(fromTen(gap, max), averageDecimals(max));
