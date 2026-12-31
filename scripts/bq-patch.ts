@@ -154,9 +154,10 @@ async function planFromSite(main: Record<string, unknown>) {
   const db = createDb(dbPath, sharedPath); // the views and the shared attach resolve the roast levels and image copies
   const rows = db
     .prepare(
-      `SELECT c.*, rl.degrees_of_roast, b.id AS bean_uuid, ic.file AS image_file, rc.file AS roaster_image_file
+      `SELECT c.*, rn.name AS roast_level, c.roast_degrees AS degrees_of_roast, b.id AS bean_uuid, ic.file AS image_file,
+         rc.file AS roaster_image_file
        FROM coffees c
-       LEFT JOIN roast_levels rl ON rl.roast_level = c.roast_level
+       LEFT JOIN roast_names rn ON rn.degrees = c.roast_degrees
        LEFT JOIN beanconqueror_beans b ON b.coffee_id = c.id
        LEFT JOIN image_copies ic ON ic.url = c.image_url AND ic.kind = 'coffees'
        LEFT JOIN roaster_images ri ON ri.roaster = c.roaster

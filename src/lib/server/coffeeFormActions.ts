@@ -61,7 +61,9 @@ export function bagPrefill(db: DatabaseSync, formData: FormData) {
   const typed = String(formData.get('roaster') ?? '').trim();
   const roaster = typed ? ctx.spell(typed) : (bag.roaster ?? '');
   const { decaf, blend, ...rest } = bagToCoffee(db, id, { stage, roaster, gift: formData.get('gift') === '1' }, new Date().toISOString(), ctx);
-  return { prefill: { ...rest, ...beanFillPreview(db, bag.parts.map((p) => p.id)), decaf: decaf ? 1 : 0, blend: blend ? 1 : 0 } };
+  // The form posts roast_degrees back (the exact number), and lists a kept half-step level by roast_shown.
+  const roast_shown = ctx.names.find((n) => n.degrees === rest.roast_degrees)?.shown;
+  return { prefill: { ...rest, roast_shown, ...beanFillPreview(db, bag.parts.map((p) => p.id)), decaf: decaf ? 1 : 0, blend: blend ? 1 : 0 } };
 }
 
 // The review page's "Create as" choice: the status and dates a batch would give this bag. Only an unopened bag stays

@@ -6,7 +6,8 @@ import { UNMATCHED_BEAN_WHERE } from './beanconqueror';
 import { bagKey } from './beanConquerorLinks';
 import { getDistinctFieldValues, getFillHistory, type FillHistoryRow, type NewCoffeeInput } from './coffees';
 import { roasterSpeller } from '../roaster.ts';
-import { getRoastLevels, resolveRoast } from './roastLevels';
+import { getRoastNames } from './roastLevels';
+import type { RoastNames } from '../roastLevels';
 import { standardizeField } from './standards';
 
 export type Stage = 'backlog' | 'open' | 'archive';
@@ -34,6 +35,7 @@ interface Part {
   roaster: string | null;
   roast_date: string | null;
   custom_degree_of_roast: string | null;
+  degree_of_roast: number | null;
   aromatics: string | null;
   decaffeinated: number;
   blend: string | null;
@@ -106,13 +108,13 @@ export function loadBags(db: DatabaseSync, spell = accountSpeller(db)): Map<stri
 // Read once per batch.
 export interface BagContext {
   bags: Map<string, Bag>;
-  levels: Set<string>;
+  names: RoastNames;
   history: FillHistoryRow[];
   spell: (typed: string) => string;
 }
 export function bagContext(db: DatabaseSync): BagContext {
   const spell = accountSpeller(db);
-  return { bags: loadBags(db, spell), levels: new Set(getRoastLevels(db).map((l) => l.roast_level)), history: getFillHistory(db), spell };
+  return { bags: loadBags(db, spell), names: getRoastNames(db), history: getFillHistory(db), spell };
 }
 
 // Newest bag first, by Bean Conqueror's own creation time (one import shares one imported_at).
@@ -140,6 +142,18 @@ export function getReviewBags(db: DatabaseSync): ReviewBag[] {
     .sort((a, b) => ((a.bcCreatedAt ?? '') < (b.bcCreatedAt ?? '') ? 1 : (a.bcCreatedAt ?? '') > (b.bcCreatedAt ?? '') ? -1 : 0));
 }
 
+// BQ's custom roast text when it is one of the account's level names, else its number to the nearest half. BQ writes 0
+// when no roast is set.
+function beanRoast(bean: Part, names: RoastNames): { name: string; degrees: number } | null {
+  const text = standardizeField('roast_level', bean.custom_degree_of_roast, names.map((n) => n.name));
+  const named = !text.review && names.find((n) => n.name === text.value);
+  if (named) return { name: named.name, degrees: named.shown };
+  const bq = bean.degree_of_roast ?? 0;
+  const degrees = bq > 0 && bq <= 5 ? Math.round(bq * 2) / 2 : 0;
+  const level = degrees ? names.find((n) => n.degrees === degrees) : undefined;
+  return level ? { name: level.name, degrees } : null;
+}
+
 // Origin, processing and the rest of the bean's details stay blank here: fillBlankCoffeeFields writes them after linking.
 export function bagToCoffee(
   db: DatabaseSync,
@@ -150,10 +164,8 @@ export function bagToCoffee(
 ): NewCoffeeInput {
   const bag = ctx.bags.get(bagId)!;
   const [first] = bag.parts;
-  const level = standardizeField('roast_level', first.custom_degree_of_roast);
-  const roastLevel = !level.review && level.value && ctx.levels.has(level.value) ? level.value : null;
-  const degrees = resolveRoast(db, roastLevel);
-  const rest = suggestRest(o.roaster, roastLevel && degrees !== null ? { name: roastLevel, degrees } : null, ctx.history);
+  const roast = beanRoast(first, ctx.names);
+  const rest = suggestRest(o.roaster, roast, ctx.history);
   const [frozenStart, frozenEnd] = o.stage === 'backlog' || bag.frozen[1] ? bag.frozen : [null, null];
   const instant = (wall: string | null) => (wall ? wallToInstant(wall) : null);
   const opened = instant(bag.firstBrew);
@@ -162,7 +174,8 @@ export function bagToCoffee(
     coffee_name: first.name,
     origin: null,
     processing: null,
-    roast_level: roastLevel,
+    roast_level: roast?.name ?? null,
+    roast_degrees: roast?.degrees ?? null,
     tasting_notes: standardizeField('tasting_notes', first.aromatics).value,
     amount_g: bag.weightG,
     cost: bag.cost ?? (o.gift ? 0 : null),

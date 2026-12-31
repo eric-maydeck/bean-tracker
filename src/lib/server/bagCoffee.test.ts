@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { createDb } from './db';
 import { createCoffee } from './coffees';
+import { saveRoastLevels } from './roastLevels';
 import { dismissBeanConquerorBean } from './beanconqueror';
 import { bagToCoffee, getReviewBags, type Stage } from './bagCoffee';
 import { wallToInstant } from '../localDate';
@@ -132,5 +133,43 @@ describe('bagToCoffee', () => {
     });
     // No history for Nordic: the level's default.
     expect(convert(db, 'b')).toMatchObject({ roast_level: 'Nordic', decaf: false, blend: false, rest_days_low: 28, rest_days_high: 90 });
+  });
+});
+
+describe('bagToCoffee roast number (#349)', () => {
+  const level = (degreeOfRoast: number | null, customDegreeOfRoast: string | null = null, setup?: (db: ReturnType<typeof createDb>) => void) => {
+    const db = createDb(':memory:');
+    setup?.(db);
+    load(db, [bean('a', { degreeOfRoast, customDegreeOfRoast })]);
+    const c = convert(db, 'a');
+    return [c.roast_degrees, c.roast_level];
+  };
+
+  it.each([
+    [2.5, 2.5, 'Light'], [2.3, 2.5, 'Light'], [5, 5, 'Dark'], [0.5, 0.5, 'Hyperlight'],
+    [0, null, null], [0.2, null, null], [null, null, null], [9, null, null], [-1, null, null]
+  ])('BQ %s becomes %s', (bq, degrees, name) => {
+    expect(level(bq)).toEqual([degrees, name]);
+  });
+
+  it("custom text that is one of the account's names wins over the number, ignoring case", () => {
+    expect(level(1, ' my filter ', (db) => saveRoastLevels(db, new Map([[3, 'My Filter']]), 'on'))).toEqual([3, 'My Filter']);
+  });
+
+  it('other custom text falls to the number, a renamed default included', () => {
+    expect(level(1, 'Light', (db) => saveRoastLevels(db, new Map([[2.5, 'Filter']]), 'on'))).toEqual([1, 'Ultralight']);
+    expect(level(null, 'Charred')).toEqual([null, null]);
+  });
+
+  it('keeps the exact number while rounding, and shows the rounded name', () => {
+    const up = (db: ReturnType<typeof createDb>) => saveRoastLevels(db, new Map(), 'up');
+    expect(level(1.5, null, up)).toEqual([1.5, 'Nordic']);
+  });
+
+  it("suggests rest from the exact number", () => {
+    const db = createDb(':memory:');
+    saveRoastLevels(db, new Map(), 'up');
+    load(db, [bean('a', { degreeOfRoast: 1.5 })]);
+    expect(convert(db, 'a')).toMatchObject({ rest_days_low: 28, rest_days_high: 120 });
   });
 });
