@@ -263,7 +263,7 @@ export function updateCoffee(db: DatabaseSync, id: number, raw: NewCoffeeInput, 
   const blend = input.blend ? 1 : 0;
   db.prepare(
     `UPDATE coffees SET
-      roaster = ?, coffee_name = ?, origin = ?, roast_level = ${ROAST_TEXT}, roast_degrees = ?, processing = ?,
+      roaster = ?, coffee_name = ?, origin = ?, roast_level = CASE WHEN ? IS NULL AND roast_degrees IS NULL THEN roast_level ELSE ${ROAST_TEXT} END, roast_degrees = ?, processing = ?,
       amount_g = ?, cost = ?, roast_date = ?, frozen_start_date = ?, frozen_end_date = ?,
       rest_days_low = ?, rest_days_high = ?, image_url = ?, product_url = ?, image_source_url = ?, slug = ?, decaf = ?, blend = ?, updated_at = ?
     WHERE id = ?`
@@ -271,6 +271,7 @@ export function updateCoffee(db: DatabaseSync, id: number, raw: NewCoffeeInput, 
     input.roaster,
     input.coffee_name,
     input.origin,
+    input.roast_level, // blank over unmatched text (no number) keeps the text (spec 4.3)
     roastDegrees,
     roastDegrees,
     input.processing,
@@ -319,7 +320,7 @@ export type CoffeeFix = {
     | 'frozen_end_date' | 'rest_days_low' | 'rest_days_high' | 'bean_base_id' | CoffeeOriginField
     | 'amount_g' | 'cost' | 'decaf';
   from: string | number | null;
-  to: string | number;
+  to: string | number | null; // null clears (roast_level)
 };
 
 // Same as a UI edit (coffeeBatchActions' nextSlug + updateCoffee): an
@@ -331,7 +332,7 @@ export function applyCoffeeFix(db: DatabaseSync, f: CoffeeFix): string | null {
   if (f.roaster !== undefined && c.roaster !== f.roaster) return `roaster is '${c.roaster}', expected '${f.roaster}'`;
   if (c[f.field] !== f.from) return `${f.field} is '${c[f.field]}', expected '${f.from}'`;
   const to = typeof f.to === 'string' ? formatOriginField(f.field, f.to) : f.to;
-  if (f.field === 'roast_level' && resolveRoast(db, String(to)) === null) return `'${to}' is not a shown roast level`;
+  if (f.field === 'roast_level' && to !== null && resolveRoast(db, String(to)) === null) return `'${to}' is not a shown roast level`;
   const next = { ...c, [f.field]: to, decaf: f.field === 'decaf' ? f.to === 1 : c.decaf === 1, blend: c.blend === 1 };
   const base = (x: { roaster: string; coffee_name: string; roast_date: string | null }) =>
     generateBaseSlug({ roaster: x.roaster, coffeeName: x.coffee_name, roastDate: x.roast_date, createdAt: c.created_at });

@@ -74,6 +74,7 @@ export function mergeStagedCoffee(coffee: CoffeeRow, pendingFields: Record<strin
   return {
     ...coffee,
     ...pendingFields,
+    own_roast_level: ownRoastLevel(coffee),
     // FormData omits an unchecked checkbox entirely and represents a
     // checked one as the string "on" — convert back to the 0/1 integer
     // CoffeeForm's `checked={coffee?.decaf === 1}` comparison expects.
@@ -83,6 +84,12 @@ export function mergeStagedCoffee(coffee: CoffeeRow, pendingFields: Record<strin
     // The Type select stages '1' (Blend) or '0'.
     blend: pendingFields.blend === '1' ? 1 : 0
   } as CoffeeRow;
+}
+
+// The coffee's level before any staged change (which overwrites roast_level): the picker keeps offering it.
+export function ownRoastLevel(coffee: CoffeeRow | null): string | null {
+  if (!coffee) return null;
+  return 'own_roast_level' in coffee ? (coffee.own_roast_level as string | null) : coffee.roast_level;
 }
 
 // "Clone" = a pre-filled Add form for another identical bag. Only the

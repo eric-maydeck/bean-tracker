@@ -930,3 +930,24 @@ describe('roast level as a beans number (#349)', () => {
     expect(stored(id)).toEqual({ roast_level: 'Light', roast_degrees: 2.5 });
   });
 });
+
+describe('roast level edges (#349)', () => {
+  const stored = (id: number) => db.prepare(`SELECT roast_level, roast_degrees FROM coffees WHERE id = ?`).get(id);
+
+  it('saving another field keeps unmatched text that has no number', () => {
+    const { id, slug } = createCoffee(db, sampleInput({ roast_level: null }));
+    db.prepare(`UPDATE coffees SET roast_level = 'Burnt' WHERE id = ?`).run(id);
+    updateCoffee(db, id, sampleInput({ roast_level: null, cost: 30 }), slug);
+    expect(stored(id)).toEqual({ roast_level: 'Burnt', roast_degrees: null });
+    updateCoffee(db, id, sampleInput({ roast_level: 'Light' }), slug);
+    expect(stored(id)).toEqual({ roast_level: 'Light', roast_degrees: 2.5 });
+    updateCoffee(db, id, sampleInput({ roast_level: null }), slug);
+    expect(stored(id)).toEqual({ roast_level: null, roast_degrees: null });
+  });
+
+  it('a roast_level fix to null clears the level', () => {
+    const { id } = createCoffee(db, sampleInput());
+    expect(applyCoffeeFix(db, { coffee_id: id, field: 'roast_level', from: 'Light', to: null })).toBeNull();
+    expect(stored(id)).toEqual({ roast_level: null, roast_degrees: null });
+  });
+});

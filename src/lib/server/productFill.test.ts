@@ -167,6 +167,11 @@ describe('findRoastLevel', () => {
     const all = [...Array(34)].map(() => row('Shoebox', { roast_level: 'Ultralight' }));
     expect(findRoastLevel(product(), LEVELS, 'Shoebox', all)?.note).toBe('roast level from 34 Shoebox coffees');
     expect(findRoastLevel(product(), LEVELS, 'Nobody', history)).toBeNull();
+    // A usual level the picker doesn't offer (a kept half step) is passed over for the next one.
+    const offered = LEVELS.filter((l) => l !== 'Nordic Light');
+    const usual = [row('Sey', { roast_level: 'Nordic Light' }), row('Sey', { roast_level: 'Nordic Light' }), row('Sey', { roast_level: 'Light' })];
+    expect(findRoastLevel(product(), offered, 'Sey', usual)).toEqual({ level: 'Light', note: 'roast level from 1 of 3 Sey coffees' });
+    expect(findRoastLevel(product(), offered, 'Sey', usual.slice(0, 2))).toBeNull();
   });
 
   it("only trusts the page's level name if the user has used it for this roaster (or has no history)", () => {

@@ -10,12 +10,12 @@
   import type { CoffeeRow } from '#lib/types.ts';
   import { COFFEE_ORIGIN_LABELS, type CoffeeOriginField } from '#lib/types.ts';
   import type { RoastLevelRow } from '#lib/types.ts';
-  import { clonePrefill, mergeStagedCoffee, stagedRoasterDefault, stagedRoasterWebsite } from '#lib/pendingChanges.ts';
+  import { clonePrefill, mergeStagedCoffee, ownRoastLevel, stagedRoasterDefault, stagedRoasterWebsite } from '#lib/pendingChanges.ts';
   import { pickCandidate, type Candidate, type SuggestResponse } from '#lib/imageSuggest.ts';
   import { roasterDefaultFor } from '#lib/coffeeImage.ts';
   import { backdrop } from '#lib/imageBackdrop.ts';
   import { formatDate } from '#lib/formatDate.ts';
-  import { afterFailedFill, suggestRest, canReplaceRest, fieldsChanged, type RestHistoryRow, type RestSuggestion } from '#lib/coffeeFormFill.ts';
+  import { afterFailedFill, suggestRest, canReplaceRest, fieldsChanged, formLevelOptions, pickedRoast, type RestHistoryRow, type RestSuggestion } from '#lib/coffeeFormFill.ts';
   import StandardsDialog from './StandardsDialog.svelte';
   import { CHECKED_FIELDS, needsDialog, resolve, type Decision, type StdRow } from '#lib/standardsDialog.ts';
   import { toParams } from '#lib/coffeeViewState.ts';
@@ -329,19 +329,13 @@
     restNote = s?.note || null;
   }
 
-  // The picker offers whole steps only when half steps are off; a coffee's own kept half step is added in its place.
-  const levelOptions = $derived.by(() => {
-    const own = coffee?.roast_level ?? prefill?.roast_level;
-    const shown = coffee?.roast_shown ?? prefill?.roast_shown;
-    if (!own || shown == null || roastLevels.some((l) => l.roast_level === own)) return roastLevels;
-    return [...roastLevels, { roast_level: own, degrees_of_roast: shown }].sort((a, b) => a.degrees_of_roast - b.degrees_of_roast);
-  });
+  const levelOptions = $derived(
+    formLevelOptions(roastLevels, ownRoastLevel(coffee) ?? prefill?.roast_level, coffee?.roast_shown ?? prefill?.roast_shown)
+  );
 
   function roastLevelChanged() {
-    const picked = levelOptions.find((l) => l.roast_level === fieldValue('roast_level'));
-    // The coffee's own level keeps its exact number (it may show rounded).
-    const degrees = picked && ((picked.degrees_of_roast === coffee?.roast_shown ? coffee.roast_degrees : null) ?? picked.degrees_of_roast);
-    offerRest(suggestRest(fieldValue('roaster').trim() || null, picked ? { name: picked.roast_level, degrees: degrees! } : null, restHistory));
+    const level = pickedRoast(levelOptions, fieldValue('roast_level'), coffee ?? prefill);
+    offerRest(suggestRest(fieldValue('roaster').trim() || null, level, restHistory));
   }
 
   function showPreview(src: string) {

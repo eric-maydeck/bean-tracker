@@ -8,6 +8,7 @@ import {
   clonePrefill,
   stagedRoasterDefault,
   stagedRoasterWebsite,
+  ownRoastLevel,
   type PendingChange
 } from './pendingChanges';
 import type { CoffeeRow } from './types';
@@ -267,5 +268,16 @@ describe('stagedRoasterWebsite', () => {
   it('is empty with nothing staged', () => {
     expect(stagedRoasterWebsite(baseCoffee)).toBe('');
     expect(stagedRoasterWebsite(null)).toBe('');
+  });
+});
+
+describe('ownRoastLevel (#349)', () => {
+  it("is the unstaged coffee's level, also after staging another one, twice over", () => {
+    const half = { ...baseCoffee, roast_level: 'Nordic Light', roast_shown: 1.5 };
+    const staged = mergeStagedCoffee(half, { roast_level: 'Medium' });
+    expect(ownRoastLevel(half)).toBe('Nordic Light');
+    expect(ownRoastLevel(staged)).toBe('Nordic Light');
+    expect(ownRoastLevel(mergeStagedCoffee(staged, { roast_level: 'Dark' }))).toBe('Nordic Light');
+    expect(ownRoastLevel(null)).toBeNull();
   });
 });

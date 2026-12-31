@@ -2,7 +2,7 @@
 // imports) so the component can use it; unit-tested because there's no
 // component-test layer.
 
-import type { CoffeeRow } from './types';
+import type { CoffeeRow, RoastLevelRow } from './types';
 
 export type RestHistoryRow = Pick<CoffeeRow, 'id' | 'roaster' | 'roast_degrees' | 'rest_days_low' | 'rest_days_high'>;
 export interface RestSuggestion {
@@ -64,6 +64,25 @@ export function suggestRest(
   }
   const d = REST_DEFAULTS[level.degrees];
   return d ? { low: d[0], high: d[1], note: `Typical rest for ${level.name} coffees: ${d[0]} to ${d[1]} days.` } : null;
+}
+
+// The picker offers whole steps only when half steps are off; a coffee's own kept half step is added in its place.
+export function formLevelOptions(offered: RoastLevelRow[], own: string | null | undefined, shown: number | null | undefined): RoastLevelRow[] {
+  if (!own || shown == null || offered.some((l) => l.roast_level === own)) return offered;
+  return [...offered, { roast_level: own, degrees_of_roast: shown }].sort((a, b) => a.degrees_of_roast - b.degrees_of_roast);
+}
+
+// The picked level for the rest suggestion. While it is still the step of `from` (the coffee, or a clone's prefill),
+// that one's exact number stands: it may show rounded.
+export function pickedRoast(
+  options: RoastLevelRow[],
+  name: string,
+  from: { roast_degrees?: number | null; roast_shown?: number | null } | null
+): { name: string; degrees: number } | null {
+  const picked = options.find((l) => l.roast_level === name);
+  if (!picked) return null;
+  const exact = picked.degrees_of_roast === from?.roast_shown ? from.roast_degrees : null;
+  return { name, degrees: exact ?? picked.degrees_of_roast };
 }
 
 // A suggestion may only land on empty rest fields, or on fields still

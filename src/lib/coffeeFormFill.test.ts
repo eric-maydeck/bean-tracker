@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { DEFAULT_ROAST_LEVELS } from './roastLevels';
-import { afterFailedFill, suggestRest, canReplaceRest, fieldsChanged, type RestHistoryRow } from './coffeeFormFill';
+import { afterFailedFill, suggestRest, canReplaceRest, fieldsChanged, formLevelOptions, pickedRoast, type RestHistoryRow } from './coffeeFormFill';
 
 describe('afterFailedFill', () => {
   it('reverts to the last successfully filled URL and offers the tried one', () => {
@@ -95,5 +95,25 @@ describe('fieldsChanged', () => {
   it('is true when "Set as roaster default" is marked (its hidden field appears)', () => {
     const baseline = { roaster: 'Norml', image_url: 'https://img.example/logo.png' };
     expect(fieldsChanged({ ...baseline, set_roaster_default: '1' }, baseline)).toBe(true);
+  });
+});
+
+describe('formLevelOptions / pickedRoast (#349)', () => {
+  const whole = DEFAULT_ROAST_LEVELS.filter((l) => Number.isInteger(l.degrees_of_roast));
+  const names = (o: { roast_level: string }[]) => o.map((l) => l.roast_level);
+
+  it("adds the coffee's own kept half step in step order, and nothing for an offered level", () => {
+    expect(names(formLevelOptions(whole, 'Nordic Light', 1.5))).toEqual(
+      ['Green', 'Ultralight', 'Nordic Light', 'Nordic', 'Light/Medium', 'Medium', 'Dark']);
+    expect(formLevelOptions(whole, 'Medium', 4)).toBe(whole);
+    expect(formLevelOptions(whole, null, null)).toBe(whole);
+  });
+
+  it('keeps the exact number while the level is unchanged, else takes the picked step', () => {
+    const rounded = { roast_degrees: 1.5, roast_shown: 2 }; // a coffee, or a clone's prefill, under `up`
+    expect(pickedRoast(whole, 'Nordic', rounded)).toEqual({ name: 'Nordic', degrees: 1.5 });
+    expect(pickedRoast(whole, 'Medium', rounded)).toEqual({ name: 'Medium', degrees: 4 });
+    expect(pickedRoast(whole, 'Nordic', null)).toEqual({ name: 'Nordic', degrees: 2 });
+    expect(pickedRoast(whole, '', rounded)).toBeNull();
   });
 });
