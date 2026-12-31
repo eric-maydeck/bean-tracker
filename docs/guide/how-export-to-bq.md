@@ -30,7 +30,7 @@ Open [Export to BQ](/account/bean-conqueror/export), or press **Export to BQ** o
 
 ### What changes
 
-The page lists each difference between the site and BQ, and every coffee BQ doesn't have under **Not in BQ yet**. Only the ticked ones are written. Your brews, ratings, notes, gear, water and settings in BQ stay as they are, and a blank here never blanks a value in BQ.
+The page lists each difference between the site and BQ, and every coffee BQ doesn't have under **Not in BQ yet**. Only the ticked ones are written. Your brews, gear, water and settings in BQ stay as they are, so do its ratings and notes unless you [send yours](#ratings-and-comments), and a blank here never blanks a value in BQ.
 
 Roast levels go over as their exact number of beans, half steps included, even if you renamed them or switched half steps off. If two levels show the same name, the number is listed next to it, such as "Nordic (1.5)".
 
@@ -41,6 +41,7 @@ Ticked to start with:
 - a coffee archived here and open in BQ
 - decaf or blend set here and not in BQ
 - coffees that are not in BQ yet
+- ratings and notes
 
 Unticked to start with:
 
@@ -52,6 +53,20 @@ Unticked to start with:
 - a new coffee that looks like a bean already in BQ
 
 With **Hide cost data** on, a cost change is listed without its prices. Tasting notes only fill an empty flavour profile. A bag split for freezing never has its weight, cost, finished or freeze dates changed.
+
+### Ratings and comments
+
+Your own ratings and comments can go back to BQ. All three settings are under **With Bean Conqueror** on [Ratings](/account/ratings), need **Rate coffees on the site** on, and start off:
+
+- **Send ratings to BQ:** **Don't send** (the default), **Only when BQ has none** (a rating of 0 in BQ is none) or **Always, replacing BQ's**.
+- **A rating of 0:** BQ reads 0 as no rating, so for a real score of 0 choose **Don't send it** (the default), **Send BQ's lowest rating**, **Only add a note** or **Send BQ's lowest rating and add a note**. The note reads "Rated 0 out of 10 on Bean Tracker.", with your own highest rating.
+- **Send comments to BQ:** **Don't send** (the default), **Add below BQ's notes** or **Replace BQ's notes**.
+
+The list then has a **Rating** and a **Notes** change. Only ratings and comments entered on this site are sent, whichever of the two the site is set to show. A bag split for freezing gets them on every part.
+
+A rating is put on BQ's bean scale and rounded to its step, and one above 0 never rounds down to 0. When that changes it, the list says what you have here, such as "4.25 (8.7 out of 10 here)".
+
+With **Add below BQ's notes**, a comment you edit here is added again below the old one.
 
 ### Choose and download
 

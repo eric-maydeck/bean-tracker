@@ -65,6 +65,7 @@ With BQ data there is a second card:
 
 - **When a coffee has both:** which rating Stats counts and which comment the coffee's page shows, the site's or BQ's. The page always shows both ratings.
 - **Ratings are shown on:** BQ's scale (the default), your scale, or each on its own. Stats and Recaps show ratings out of 10.
+- **Send ratings to BQ**, **A rating of 0** and **Send comments to BQ:** what [Export to BQ](how-export-to-bq.md#ratings-and-comments) writes back to your beans. All off to start with.
 - **BQ bean scale** and **BQ brew scale:** read from your export or worked out from your ratings. Set one by hand if it is wrong; **Use BQ's** goes back.
 
 ## Time and dates
