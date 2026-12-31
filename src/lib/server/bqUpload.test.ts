@@ -40,8 +40,13 @@ describe('bqUpload', () => {
     }) });
     await upload(db, file(zip));
     setBqScale(db, 'bean', { max: 5, step: 0.5 });
-    await upload(db, file(zip));
+    expect((await upload(db, file(zip))).aboveMax).toEqual([]);
     expect(all(db, `SELECT rating FROM beanconqueror_beans`)).toEqual([{ rating: 8 }]);
+    setBqScale(db, 'bean', { max: 5, step: 0.5 });
+    const higher = await zipOf({ 'Beanconqueror.json': JSON.stringify({
+      SETTINGS: [{ bean_rating: 10 }], BEANS: [{ config: { uuid: 'b', unix_timestamp: 1 }, name: 'B', rating: 7 }], BREWS: []
+    }) });
+    expect((await upload(db, file(higher))).aboveMax).toEqual([expect.stringContaining('a rating of 7, above the maximum you set (5)')]);
   });
 });
 

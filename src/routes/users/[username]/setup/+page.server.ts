@@ -153,7 +153,7 @@ export const actions: Actions = {
     if (review && r.changes.untracked.total > 0) {
       redirect(303, `/users/${e.params.username}/account/bean-conqueror/review${reviewQuery({ q: '', from: 'setup' })}`);
     }
-    return { changes: r.changes, auto: r.auto, kept: r.kept, next: stepUrl(e.params.username!, openAfter(db, 'import')) };
+    return { changes: r.changes, auto: r.auto, kept: r.kept, aboveMax: r.aboveMax, next: stepUrl(e.params.username!, openAfter(db, 'import')) };
   },
   create: async (e) => {
     guard(e);

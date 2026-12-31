@@ -75,3 +75,7 @@ export const averageText = (stored: number, max: number): string =>
 
 /** Signed like the site's other gaps: a true minus, and no sign on a gap that rounds to 0. */
 export const gapText = (gap: number, max: number): string => signed(fromTen(gap, max), averageDecimals(max));
+
+/** A rating in the last export above the BQ maximum in use (the person's own, or BQ's). */
+export const aboveMaxText = (rating: number, max: number, setByYou: boolean): string =>
+	`Your export has a rating of ${rating}, above ${setByYou ? 'the maximum you set' : "BQ's maximum"} (${max}), so it counts as ${max}. Raise the maximum, then import again.`;

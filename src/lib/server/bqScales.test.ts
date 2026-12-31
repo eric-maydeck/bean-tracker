@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { bqScaleOverrides, getBqScales, readScale, setBqScale } from './bqScales';
+import { aboveMaxNotes, bqOwnScales, bqScaleOverrides, getBqScales, readScale, setBqScale } from './bqScales';
 import { parseBeanConquerorJson } from './beanConquerorJson';
 import { importBeanConquerorData } from './beanconqueror';
 import { createDb } from './db';
@@ -172,5 +172,19 @@ describe('saved BQ scales', () => {
     expect(stored(db).bean).toBe(8);
     expect(setBqScale(db, 'bean', null)).toBeNull();
     expect(stored(db).bean).toBe(10);
+  });
+});
+
+describe('for the settings page and import result', () => {
+  it("keeps BQ's own scale readable beside an override, and notes a rating above the maximum once", () => {
+    const db = createDb(':memory:');
+    expect(bqOwnScales(db)).toEqual({ bean: undefined, brew: undefined });
+    expect(aboveMaxNotes(db)).toEqual([]);
+    run(db, 4, 10);
+    setBqScale(db, 'bean', { max: 5, step: 0.5 });
+    setBqScale(db, 'brew', { max: 5, step: 0.5 });
+    expect(bqOwnScales(db).bean).toMatchObject({ max: 10, step: 1 });
+    run(db, 7, 10);
+    expect(aboveMaxNotes(db)).toEqual([expect.stringContaining('a rating of 7, above the maximum you set (5)')]);
   });
 });

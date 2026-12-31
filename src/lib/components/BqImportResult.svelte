@@ -5,10 +5,11 @@
   import { importSummary, keptNote, type KeptOutcome } from '#lib/importSummary.ts';
   import type { ImportChanges } from '#lib/server/beanconqueror.ts';
 
-  let { changes, auto, kept, review }: {
+  let { changes, auto, kept, aboveMax = [], review }: {
     changes: ImportChanges;
     auto: Parameters<typeof importSummary>[1];
     kept?: KeptOutcome;
+    aboveMax?: string[]; // ratings in the export above the BQ maximum in use
     review: string; // where "N waiting for review" leads
   } = $props();
   // Once its coffees are undone, the created and waiting counts are no longer true: drop both, keep a way to the beans.
@@ -28,10 +29,12 @@
   </ul>
 {/if}
 {#if note}<p class="note">{note}</p>{/if}
+{#each aboveMax as line (line)}<p class="note caution">{line}</p>{/each}
 
 <style>
   .headline { margin: 0; }
   .note { margin: var(--space-2) 0 0; }
+  .caution { color: var(--chip-text); }
   ul { margin: 0; padding-left: 1.2em; }
   .headline + ul { margin-top: var(--space-2); }
 </style>

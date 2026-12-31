@@ -169,7 +169,7 @@
     {@render errorLine()}
     {#if form && 'changes' in form && form.changes}
       <div class="import-result" role="status">
-        <BqImportResult changes={form.changes} auto={form.auto} kept={form.kept} review="{home}/account/bean-conqueror/review{reviewQuery({ q: '', from: 'setup' })}" />
+        <BqImportResult changes={form.changes} auto={form.auto} kept={form.kept} aboveMax={form.aboveMax} review="{home}/account/bean-conqueror/review{reviewQuery({ q: '', from: 'setup' })}" />
       </div>
     {/if}
   </div>
