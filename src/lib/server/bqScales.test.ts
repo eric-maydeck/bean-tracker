@@ -105,4 +105,40 @@ describe('saved BQ scales', () => {
     expect(getBqScales(db)).toEqual({ bean: unread, brew: unread });
     expect(bqScaleOverrides(db)).toEqual({});
   });
+
+  const seeded = (value: string) => {
+    const db = createDb(':memory:');
+    db.prepare(`INSERT INTO app_meta (key, value) VALUES ('bq_rating_scales', ?)`).run(value);
+    return db;
+  };
+  const read = { max: 5, step: 0.25, from: 'export', suggestFive: false };
+
+  it.each(['null', '{"bean":{}}', '{"bean":null}'])('reads %s as nothing read', (value) => {
+    const db = seeded(value);
+    expect(getBqScales(db)).toEqual({ bean: unread, brew: unread });
+    expect(bqScaleOverrides(db)).toEqual({});
+    expect(setBqScale(db, 'bean', null)).toEqual(expect.any(String));
+  });
+
+  it('ignores a saved override that is not a scale', () => {
+    const db = seeded(JSON.stringify({ bean: { read, set: { max: 0, step: 1 } } }));
+    expect(bqScaleOverrides(db)).toEqual({});
+    expect(getBqScales(db).bean).toMatchObject({ inUse: { max: 5, step: 0.25 }, source: 'export' });
+  });
+
+  it('keeps the good kind beside a bad one', () => {
+    const db = seeded(JSON.stringify({ bean: { read: { max: 'x', step: 1 } }, brew: { read, set: { max: 20, step: 1 } } }));
+    expect(getBqScales(db).bean).toEqual(unread);
+    expect(getBqScales(db).brew).toMatchObject({ inUse: { max: 20, step: 1 }, source: 'you' });
+  });
+
+  it('caps at 10 when removing an override leaves a rating above the read maximum', () => {
+    const db = createDb(':memory:');
+    run(db, 4, 5);
+    setBqScale(db, 'bean', { max: 10, step: 0.5 });
+    run(db, 8, 5);
+    expect(stored(db).bean).toBe(8);
+    expect(setBqScale(db, 'bean', null)).toBeNull();
+    expect(stored(db).bean).toBe(10);
+  });
 });

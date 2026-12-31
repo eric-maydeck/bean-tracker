@@ -22,13 +22,24 @@ export function readScale(max: unknown, step: unknown, ratings: number[]): ReadS
 const KEY = 'bq_rating_scales';
 type Saved = Partial<Record<RatingKind, { read: ReadScale; set?: BqScale }>>;
 
+const isScale = (v: BqScale | undefined): boolean =>
+  [v?.max, v?.step].every((n) => Number.isFinite(n) && n! > 0);
+
+// Anything saved in another shape is dropped: every reader and the parser go through here.
 function saved(db: DatabaseSync): Saved {
   const row = db.prepare(`SELECT value FROM app_meta WHERE key = ?`).get(KEY) as { value: string } | undefined;
+  let value: Saved | null = null;
   try {
-    return row ? JSON.parse(row.value) : {};
+    value = row ? JSON.parse(row.value) : null;
   } catch {
-    return {};
+    // unreadable: as if nothing were saved
   }
+  const out: Saved = {};
+  for (const kind of ['bean', 'brew'] as const) {
+    const { read, set } = value?.[kind] ?? {};
+    if (read && isScale(read)) out[kind] = { read, set: isScale(set) ? set : undefined };
+  }
+  return out;
 }
 
 const save = (db: DatabaseSync, v: Saved) =>
