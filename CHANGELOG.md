@@ -1,3 +1,29 @@
+# [3.19.0](https://github.com/eric-maydeck/bean-tracker/compare/v3.18.0...v3.19.0) (2026-12-31)
+
+
+### Bug Fixes
+
+* best brew names other burrs, and an empty burr picker keeps its start ([#189](https://github.com/eric-maydeck/bean-tracker/issues/189)) ([cc1050a](https://github.com/eric-maydeck/bean-tracker/commit/cc1050aae228ccc72c0fba73a16b54fb3578af6c))
+* brew now says a grind setting is at a value after the grinder's name ([#189](https://github.com/eric-maydeck/bean-tracker/issues/189)) ([251c427](https://github.com/eric-maydeck/bean-tracker/commit/251c42765ffccae905b86b36589e0c17e8f0350c))
+* hide burr swaps from gear-private visitors, and tip the cut burrs button ([#189](https://github.com/eric-maydeck/bean-tracker/issues/189)) ([8519708](https://github.com/eric-maydeck/bean-tracker/commit/8519708ee1c99f805c837dd55297f904a5da11b4))
+* ignore malformed saved rating scales ([#335](https://github.com/eric-maydeck/bean-tracker/issues/335)) ([5ddd995](https://github.com/eric-maydeck/bean-tracker/commit/5ddd995b0b39ca0481e747f0e6972007e48695e5))
+* keep every different bean conqueror note of a coffee ([#335](https://github.com/eric-maydeck/bean-tracker/issues/335)) ([3aaef68](https://github.com/eric-maydeck/bean-tracker/commit/3aaef6897b4da101104b7ab51aed07b3df18b3a8))
+* rating gaps use the site's signed format ([#335](https://github.com/eric-maydeck/bean-tracker/issues/335)) ([fdd40c5](https://github.com/eric-maydeck/bean-tracker/commit/fdd40c53fdddf329e3ce8539a40b57292618be4a))
+* rating scales save with other settings and refresh recap images ([#335](https://github.com/eric-maydeck/bean-tracker/issues/335)) ([c069047](https://github.com/eric-maydeck/bean-tracker/commit/c069047761c656c31958155c6897d7cc02fdf2a5))
+* tries on stock, gone burr sets and the doubled reference list on brew now ([#189](https://github.com/eric-maydeck/bean-tracker/issues/189)) ([90331b5](https://github.com/eric-maydeck/bean-tracker/commit/90331b5bd9bd8d5bbafbd5f142a2593985f831ae))
+
+
+### Features
+
+* brew now suggestions read one burr set ([#189](https://github.com/eric-maydeck/bean-tracker/issues/189)) ([c6ba56a](https://github.com/eric-maydeck/bean-tracker/commit/c6ba56a3927af0d734effe535b5d34a7d337a2ce))
+* burrs picker on brew now ([#189](https://github.com/eric-maydeck/bean-tracker/issues/189)) ([5ec1754](https://github.com/eric-maydeck/bean-tracker/commit/5ec175446dd61109d834deca7b5c23320524e374))
+* coffee rating and comment columns, kept out of page data ([#335](https://github.com/eric-maydeck/bean-tracker/issues/335)) ([b8b66a5](https://github.com/eric-maydeck/bean-tracker/commit/b8b66a55a9854ea1c48692d5a0686bf1f81ce512))
+* guide pages for sign-up and your data, linked from empty pages ([#162](https://github.com/eric-maydeck/bean-tracker/issues/162)) ([656453e](https://github.com/eric-maydeck/bean-tracker/commit/656453eba496e5263654b8a0c73fbf7f0ea90d13))
+* rating scales, conversion and formatting ([#335](https://github.com/eric-maydeck/bean-tracker/issues/335)) ([4896d6b](https://github.com/eric-maydeck/bean-tracker/commit/4896d6b00aeffe42124f4d562f83a450c4fe5965))
+* rating settings and one place for a coffee's rating ([#335](https://github.com/eric-maydeck/bean-tracker/issues/335)) ([02a713e](https://github.com/eric-maydeck/bean-tracker/commit/02a713e4ca9585e2d1f5f975706ace0750f38c56))
+* read and keep bean conqueror's rating scales ([#335](https://github.com/eric-maydeck/bean-tracker/issues/335)) ([1210886](https://github.com/eric-maydeck/bean-tracker/commit/121088666dd2cd26d2135ba4d64bf0a430f1a313))
+* stats uses the coffee's own rating and keeps comments private ([#335](https://github.com/eric-maydeck/bean-tracker/issues/335)) ([641ca3f](https://github.com/eric-maydeck/bean-tracker/commit/641ca3f4519978512ecbdf3b9948cbeca8ec1bee))
+
 # [3.18.0](https://github.com/eric-maydeck/bean-tracker/compare/v3.17.0...v3.18.0) (2026-12-31)
 
 
