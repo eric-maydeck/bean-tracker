@@ -1,10 +1,9 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { DEFAULTS, type LikeView } from '#lib/insightsUrl.ts';
 import { POOLED_MIN_BAGS, POOLED_MIN_BREWS, pooled, single, type Sample } from '#lib/sample.ts';
-import { loadFacts, type BagFact, type BrewFact } from './facts';
+import { loadFacts, roastKey, type BagFact, type BrewFact } from './facts';
 import { dialInIds, onceDialed } from './dialed';
 import { bagSizes, countsForRating } from './ratings';
-import { roastKey } from './facts';
 import { groupsFor, type LabFilters } from './lab';
 import { groupBy } from './records';
 import { bagWeight, mean, wmean } from './stats';

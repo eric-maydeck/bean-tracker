@@ -7,6 +7,9 @@ const OFF_MODES = ['up', 'down', 'keep'] as const;
 // Spellings that were imported before the list settled.
 const OLD_SPELLINGS = [{ roast_level: 'Light/Med', degrees_of_roast: 3 }, { roast_level: 'Med/Light', degrees_of_roast: 3.5 }];
 
+// A coffee's row of the account's level names, by its stored number. The coffees table is `c`.
+export const ROAST_JOIN = `LEFT JOIN roast_names rn ON rn.degrees = c.roast_degrees`;
+
 /** On until turned off; an unexpected stored value is on (as the roast_names view reads it). */
 export function getHalfSteps(db: DatabaseSync): HalfSteps {
   const row = db.prepare(`SELECT value FROM app_meta WHERE key = ?`).get(HALF_KEY) as { value: string } | undefined;

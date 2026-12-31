@@ -1912,7 +1912,7 @@ export const STATES: State[] = [
     } },
   { name: 'insights-roast-picker-names', viewports: 'two', path: () => u('/stats?tab=records&range=all&roast=2.5'),
     act: async (page) => {
-      await expect(page.locator('.coffee-chips .filter-chip')).toHaveText([/Light/]);
+      await expect(page.locator('.coffee-chips .filter-chip-label')).toHaveText(['Light']);
       await page.getByRole('button', { name: /^Filters/ }).first().click();
       const roast = page.getByRole('dialog', { name: 'Filters' }).getByRole('combobox', { name: 'Roast level' });
       await expect(roast.locator('option:checked')).toHaveText('Light');

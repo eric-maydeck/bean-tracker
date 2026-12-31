@@ -2,6 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { processGroup, type ProcessGroup } from '#lib/processGroups.ts';
 import { gearOfRow, loadToolKinds, toolColumns } from '../brewGear';
 import { grindValue, restDays, loadFacts } from '../insights/facts';
+import { ROAST_JOIN } from '../roastLevels.ts';
 import { bcLocalTime, addDays } from '../insights/time';
 import { localToday } from '../localToday';
 import { getGearDetails, loadDisowned, ownKey } from '../gearDetails';
@@ -59,7 +60,7 @@ export function loadBrewRows(db: DatabaseSync, noCost = false): BrewRow[] {
      FROM beanconqueror_brews b
      JOIN beanconqueror_beans bean ON bean.id = b.bean_id
      JOIN coffees c ON c.id = bean.coffee_id
-     LEFT JOIN roast_names rn ON rn.degrees = c.roast_degrees
+     ${ROAST_JOIN}
      LEFT JOIN beanconqueror_grinders g ON g.id = b.mill_id
      LEFT JOIN beanconqueror_methods m ON m.id = b.preparation_id
      LEFT JOIN beanconqueror_waters w ON w.id = b.water_id
@@ -192,7 +193,7 @@ export function coffeeDetails(db: DatabaseSync, slug: string, today: string): Co
             c.processing, c.origin, rn.name AS roast_level, c.decaf, c.status,
             (SELECT COALESCE(SUM(b.ground_coffee_g), 0) FROM beanconqueror_brews b
              JOIN beanconqueror_beans bean ON bean.id = b.bean_id WHERE bean.coffee_id = c.id) AS used
-     FROM coffees c LEFT JOIN roast_names rn ON rn.degrees = c.roast_degrees WHERE c.slug = ?`
+     FROM coffees c ${ROAST_JOIN} WHERE c.slug = ?`
   ).get(slug) as { id: number; slug: string; roaster: string; coffee_name: string; roast_date: string | null; fs: string | null;
     fe: string | null; amount_g: number | null; processing: string | null; origin: string | null; roast_level: string | null; decaf: number; status: CoffeeDetails['status']; used: number } | undefined;
   if (!c) return null;

@@ -64,7 +64,6 @@ for (const c of siteCoffees) {
   const uuid = links.get(id)?.find((u) => bqBeans.has(u)) ?? links.get(id)?.[0] ?? null;
   const b = portions[0];
   const sum = (key: string) => portions.some((p) => num(p[key]) !== null) ? Math.round(portions.reduce((t, p) => t + (num(p[key]) ?? 0), 0) * 100) / 100 : null;
-  const site: Row = { ...c };
   let bq: Row | null = null;
   const diff: string[] = [];
   if (b) {
@@ -78,7 +77,7 @@ for (const c of siteCoffees) {
     };
     if (!same(c.coffee_name, bq.coffee_name)) diff.push(`coffee_name: site "${c.coffee_name}" vs bq "${bq.coffee_name}"`);
     else if (c.coffee_name !== bq.coffee_name) keep[id] = ['coffee_name'];
-    if (site.roast_degree !== bq.roast_degree) diff.push(`roast_level: site ${c.roast_level ?? 'blank'} (${site.roast_degree ?? '?'}) vs bq ${bq.roast_degree ?? 'blank'}`);
+    if (c.roast_degree !== bq.roast_degree) diff.push(`roast_level: site ${c.roast_level ?? 'blank'} (${c.roast_degree ?? '?'}) vs bq ${bq.roast_degree ?? 'blank'}`);
     if (Math.abs(((c.cost as number) ?? 0) - ((bq.cost as number) ?? 0)) > 0.005 || (c.cost == null) !== (bq.cost == null)) diff.push(`cost: site ${c.cost ?? 'blank'} vs bq ${bq.cost ?? 'blank'}`);
     if ((c.amount_g ?? null) !== bq.amount_g) diff.push(`amount_g: site ${c.amount_g ?? 'blank'} vs bq ${bq.amount_g ?? 'blank'}`);
     if (c.processing && bq.processing && !same(c.processing, bq.processing)) diff.push(`processing: site "${c.processing}" vs bq "${bq.processing}"`);
@@ -91,7 +90,7 @@ for (const c of siteCoffees) {
   if (c.processing && conciseProcess(c.processing as string) !== c.processing) {
     diff.push(`processing_long: "${c.processing}" would become "${conciseProcess(c.processing as string) ?? 'blank'}"`);
   }
-  coffees.push({ id, slug: c.slug, roaster: c.roaster, coffee_name: c.coffee_name, status: c.status, site, bean_uuid: uuid, ...(portions.length > 1 ? { portions: portions.length } : {}), bq, differences: diff });
+  coffees.push({ id, slug: c.slug, roaster: c.roaster, coffee_name: c.coffee_name, status: c.status, site: c, bean_uuid: uuid, ...(portions.length > 1 ? { portions: portions.length } : {}), bq, differences: diff });
 }
 
 mkdirSync(join(values.out, 'batches'), { recursive: true });

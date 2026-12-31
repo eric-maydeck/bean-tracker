@@ -1,5 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { roastParam } from '#lib/roastLevels.ts';
+import { ROAST_JOIN } from '../roastLevels.ts';
 import { processGroup, type ProcessGroup } from '#lib/processGroups.ts';
 import { generalHardness, carbonateHardness, isZeroWater } from '#lib/water.ts';
 import { BREWER_LABEL, brewGroup, isMachine, isSoupBrewer, brewerKindLabel, brewerListLabel, type BrewerNoun, type BrewerType, type BrewGroup } from '#lib/insightsUrl.ts';
@@ -286,7 +287,7 @@ function buildFacts(db: DatabaseSync, noCost: boolean): { brews: BrewFact[]; bag
        FROM beanconqueror_brews b
        LEFT JOIN beanconqueror_beans bean ON bean.id = b.bean_id
        LEFT JOIN coffees c ON c.id = bean.coffee_id
-       LEFT JOIN roast_names rn ON rn.degrees = c.roast_degrees
+       ${ROAST_JOIN}
        LEFT JOIN beanconqueror_methods m ON m.id = b.preparation_id
        LEFT JOIN beanconqueror_grinders g ON g.id = b.mill_id
        LEFT JOIN gear_details gd ON gd.kind = 'grinder' AND gd.name = g.name
@@ -391,7 +392,7 @@ function buildFacts(db: DatabaseSync, noCost: boolean): { brews: BrewFact[]; bag
 
   const bagRows = db
     .prepare(`SELECT id, status, roaster, coffee_name, slug, origin, producer, variety, region, processing, rn.name AS roast_level, rn.shown AS roast_shown, roast_degrees, decaf, roast_date, cost, amount_g, frozen_start_date, frozen_end_date,
-            rest_days_low, rest_days_high, opened_date, subscription_id FROM coffees LEFT JOIN roast_names rn ON rn.degrees = coffees.roast_degrees`)
+            rest_days_low, rest_days_high, opened_date, subscription_id FROM coffees c ${ROAST_JOIN}`)
     .all() as unknown as BagRow[];
   const ratings = coffeeRatings(db);
   const bags = bagRows.map((r): BagFact => ({

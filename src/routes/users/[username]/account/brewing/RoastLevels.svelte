@@ -124,7 +124,7 @@
       {/each}
     </ul>
     <div class="rl-actions" data-form-actions>
-      <button class="button button-ghost rl-button" type="button" onclick={() => (draft = Object.fromEntries(DEFAULTS))}>Back to defaults</button>
+      <button class="button button-ghost rl-button" type="button" onclick={() => { draft = Object.fromEntries(DEFAULTS); error = null; }}>Back to defaults</button>
       <button class="button button-solid button-success rl-button" type="submit" disabled={!changed || errors.size > 0}>Save</button>
     </div>
   </form>

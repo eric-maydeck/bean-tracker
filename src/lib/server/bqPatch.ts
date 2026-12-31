@@ -310,7 +310,6 @@ export function buildPatchPlan(
 
   for (const c of coffees) {
     const label = `coffee ${c.id}`;
-    if (c.roast_level && c.degrees_of_roast == null) unexpected.push(`${label}: roast level has no degree`);
     const beans = beansOf.get(c.id) ?? [];
     const skip = new Set([...(keep[String(c.id)] ?? []), ...(beans.length > 1 ? PER_PORTION : [])]);
     const usable = FIELDS.filter((f) => !skip.has(f.keep) && !blank(f.get(c)));

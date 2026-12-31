@@ -59,6 +59,13 @@ describe('waiting links', () => {
     const st = fromParams(new URL(href, 'http://x').searchParams);
     return applyFilters(coffees.map((r) => withComputedFields(r, parseDate(today))), st.filters).map((r) => r.id).sort();
   };
+  it('a roast row links the number of a renamed level, and (none) for Unknown (#349)', () => {
+    const roasted = bags.map((b) => (b.id === 1 ? { ...b, roastLevel: 'Cinnamon', roastShown: 1.5 } : b));
+    const rows = whatsWaiting(roasted, new Map(), 1).by.roast;
+    const values = (label: string) => new URL(rows.find((r) => r.label === label)!.href!, 'http://x').searchParams.getAll('roast_level');
+    expect(values('Cinnamon')).toEqual(['1.5']);
+    expect(values('Unknown')).toEqual(['(none)']);
+  });
   it('a roaster or origin row lists its backlog bags; Other and an Unknown group follow the rule', () => {
     const w = whatsWaiting(bags, new Map(), 1);
     const beta = w.by.roaster.find((r) => r.label === 'Beta')!;

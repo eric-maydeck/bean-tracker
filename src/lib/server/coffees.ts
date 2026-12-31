@@ -12,7 +12,7 @@ import { formatOriginField } from '../originFormat.ts';
 import { formatLocked } from './standards.ts';
 import { currentAccountId, imgBase, isOwner } from './db.ts';
 import { getSharedDb } from './sharedDb.ts';
-import { resolveRoast } from './roastLevels.ts';
+import { resolveRoast, ROAST_JOIN } from './roastLevels.ts';
 
 export interface NewCoffeeInput extends CoffeeOriginFields {
   subscription_id?: number | null;
@@ -44,7 +44,6 @@ const ORDER_BY_NAME = `ORDER BY c.roaster COLLATE NOCASE, c.coffee_name COLLATE 
 
 // roast_level is read as the account's shown name of the stored number (the later alias wins over c.*'s text column).
 const ROAST_COLUMNS = `rn.name AS roast_level, rn.shown AS roast_shown`;
-const ROAST_JOIN = `LEFT JOIN roast_names rn ON rn.degrees = c.roast_degrees`;
 // The writers keep the text column equal to that name (only a rollback to the previous release reads it).
 const ROAST_TEXT = `(SELECT name FROM roast_names WHERE degrees = ?)`;
 

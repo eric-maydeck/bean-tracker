@@ -307,9 +307,9 @@ describe('buildPatchPlan', () => {
     expect(plan({ bean_uuid: 'gone' }).unexpected).toHaveLength(1);
   });
 
-  it('derived uuid already in the export is unexpected; roast level with no degree too', () => {
-    const r = buildPatchPlan([site({ id: 7, bean_uuid: null, roast_level: 'X' })], mainOf(bean(coffeeBeanUuid(7))), {});
-    expect(r.unexpected).toHaveLength(2);
+  it('derived uuid already in the export is unexpected', () => {
+    const r = buildPatchPlan([site({ id: 7, bean_uuid: null })], mainOf(bean(coffeeBeanUuid(7))), {});
+    expect(r.unexpected).toHaveLength(1);
     expect(r.plan.newBeans).toEqual([]);
   });
 

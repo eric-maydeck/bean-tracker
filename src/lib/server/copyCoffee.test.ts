@@ -46,16 +46,19 @@ describe('copyCoffee', () => {
   });
 
   it("copies the exact roast number and shows the viewer's own name", () => {
-    asViewer(() => saveRoastLevels(getDb(), new Map([[2, 'Viewer Two']]), 'up'));
-    const slug = asSource(() => {
-      saveRoastLevels(getDb(), new Map([[1.5, 'Source Secret']]), 'on');
-      return createCoffee(getDb(), base({ coffee_name: 'Exact', roast_level: 'Source Secret' })).slug;
-    });
-    const out = copy(slug) as { href: string };
-    const stored = asViewer(() => getDb().prepare(`SELECT roast_degrees, roast_level FROM coffees WHERE slug = ?`).get(out.href.split('/').pop()!));
-    expect(stored).toEqual({ roast_degrees: 1.5, roast_level: 'Viewer Two' });
-    asViewer(() => saveRoastLevels(getDb(), new Map([[2, 'Nordic']]), 'on'));
-    asSource(() => saveRoastLevels(getDb(), new Map([[1.5, 'Nordic Light']]), 'on'));
+    try {
+      asViewer(() => saveRoastLevels(getDb(), new Map([[2, 'Viewer Two']]), 'up'));
+      const slug = asSource(() => {
+        saveRoastLevels(getDb(), new Map([[1.5, 'Source Secret']]), 'on');
+        return createCoffee(getDb(), base({ coffee_name: 'Exact', roast_level: 'Source Secret' })).slug;
+      });
+      const out = copy(slug) as { href: string };
+      const stored = asViewer(() => getDb().prepare(`SELECT roast_degrees, roast_level FROM coffees WHERE slug = ?`).get(out.href.split('/').pop()!));
+      expect(stored).toEqual({ roast_degrees: 1.5, roast_level: 'Viewer Two' });
+    } finally {
+      asViewer(() => saveRoastLevels(getDb(), new Map([[2, 'Nordic']]), 'on'));
+      asSource(() => saveRoastLevels(getDb(), new Map([[1.5, 'Nordic Light']]), 'on'));
+    }
   });
 
   it('leaves the rating and comment behind', () => {

@@ -1,5 +1,6 @@
 // The readable files in the account download (#160). `db` is the account.db snapshot the zip carries, so they agree with
 // it: plain tables only, no shared defaults, and values as stored (grams, Celsius).
+import { ROAST_JOIN } from './roastLevels.ts';
 import type { DatabaseSync } from 'node:sqlite';
 import { csvCell } from './audit.ts';
 import { bcLocalTime } from './insights/time.ts';
@@ -53,7 +54,7 @@ export function coffeesCsv(db: DatabaseSync, home: string): string {
   ];
   // The account's own name for each number (the later roast_level wins over the text copy in c.*).
   const coffees = rows(db, `SELECT c.*, rn.name AS roast_level FROM coffees c
-    LEFT JOIN roast_names rn ON rn.degrees = c.roast_degrees ORDER BY c.id`);
+    ${ROAST_JOIN} ORDER BY c.id`);
   return csv(columns.map(([h]) => h), coffees.map((c) => columns.map(([, get]) => get(c))));
 }
 

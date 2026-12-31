@@ -9,7 +9,7 @@ import { counts, type ExportCoffee, type ExportNew, type ExportView, type Pick }
 import { getBrewingZone } from './db.ts';
 import { hiddenCosts } from './costHiding.ts';
 import { readKept } from './keptExport.ts';
-import { getRoastNames } from './roastLevels.ts';
+import { getRoastNames, ROAST_JOIN } from './roastLevels.ts';
 import { bcRoastDate } from './beanConquerorJson.ts';
 import { coffeeBeanUuid, madeSince } from './bqBeanUuid.ts';
 import {
@@ -117,7 +117,7 @@ async function load(db: DatabaseSync, id: number): Promise<Loaded | null> {
   const beans = new Map((bq.main.BEANS as Rec[]).map((b): [string, Rec] => [uuidOf(b), b]));
   const coffees = db.prepare(
     `SELECT c.*, rn.name AS roast_level, c.roast_degrees AS degrees_of_roast, NULL AS bean_uuid, NULL AS photo
-     FROM coffees c LEFT JOIN roast_names rn ON rn.degrees = c.roast_degrees
+     FROM coffees c ${ROAST_JOIN}
      ORDER BY c.roaster COLLATE NOCASE, c.coffee_name COLLATE NOCASE, c.id`
   ).all() as unknown as ExportedCoffee[];
   const linksOf = new Map<number, string[]>();
