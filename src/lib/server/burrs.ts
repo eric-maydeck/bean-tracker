@@ -66,7 +66,8 @@ export function burrChoices(db: DatabaseSync, grinder: string | null,
   const fallback = now?.burrs ?? null;
   // localTime is wall time in the brewing zone, saved_at a UTC instant: compare them as wall times, to the minute.
   const start = last && !(now && localDateTime(now.saved_at) > last.localTime.slice(0, 16)) ? (last.burrs?.[0] ?? null) : fallback;
-  return { options, start: options.includes(start) ? start : options.includes(fallback) ? fallback : options[0] ?? null };
+  // Nothing to offer (the only set is no longer owned): keep the start, or all the grinder's brews drop out.
+  return { options, start: !options.length || options.includes(start) ? start : options.includes(fallback) ? fallback : options[0] ?? null };
 }
 
 const setName = (v: unknown): string | null => {

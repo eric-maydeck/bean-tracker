@@ -211,3 +211,14 @@ describe('burrChoices', () => {
     expect(burrChoices(db, 'G', [brew(['B'])], today)).toEqual({ options: ['A', 'C'], start: 'A' });
   });
 });
+
+describe('burrChoices with nothing to offer', () => {
+  it('keeps the latest brew\'s set, else the default, when the only set is no longer owned and stock is not listed', () => {
+    const db = createDb(':memory:');
+    saveGrinderBurrs(db, 'G', { sets: ['A'], history: [{ burrs: 'A', from: null }] }, new Date('2026-01-01T00:00:00Z'));
+    setOwned(db, 'burrs', 'A', false);
+    const brews = [{ grinder: 'G', burrs: ['A'], localTime: '2026-06-10T08:00' }];
+    expect(burrChoices(db, 'G', brews, '2026-06-20')).toEqual({ options: [], start: 'A' });
+    expect(burrChoices(db, 'G', [], '2026-06-20')).toEqual({ options: [], start: 'A' });
+  });
+});

@@ -4,7 +4,7 @@ import { daysBetween } from '../insights/time';
 import { normalizeRoastLevel } from '../insights/facts';
 import { processGroup } from '#lib/processGroups.ts';
 import { recipeHref } from '#lib/recipeSlug.ts';
-import { burrLabel, onBurrs } from '#lib/grindOn.ts';
+import { burrLabel, grinderLabel, onBurrs } from '#lib/grindOn.ts';
 import type { BrewRow, CoffeeDetails, GearClass } from './load';
 import type { Confidence } from '#lib/brewNowConfidence.ts';
 
@@ -393,13 +393,15 @@ export function thisCoffeeSummary(target: CoffeeDetails, rows: BrewRow[], gear: 
   if (!rated.length) return [];
   const out: string[] = [];
   const latest = (a: BrewRow, b: BrewRow) => b.localTime.localeCompare(a.localTime) || b.id - a.id;
-  const on = rated.filter((r) => onBurrs(r, gear) && lin(r.grind) !== null);
+  // With no grinder to choose, the brews without one.
+  const on = rated.filter((r) => (gear.grinder === null ? r.grinder === null : onBurrs(r, gear)) && lin(r.grind) !== null);
   const best = [...(on.length ? on : rated)].sort((a, b) => Number(b.best) - Number(a.best) || b.rating! - a.rating! || latest(a, b))[0];
   out.push(`${brews(rated.length)} rated, ${range(rated.map((r) => r.rating!))}`);
-  out.push(`Best brew: ${[[best.grindOn ?? best.grinder, best.grind].filter(Boolean).join(' ') || (best.gearHidden ? '' : 'no grind logged'), best.tempC ? `${num(best.tempC)}°C` : '', `rated ${best.rating}`].filter(Boolean).join(', ')}`);
+  const two = (best.burrs?.length ?? 0) > 1; // its setting can't be put on either set
+  out.push(`Best brew: ${[[grinderLabel(best, gear), two ? null : best.grind].filter(Boolean).join(' ') || (best.gearHidden || two ? '' : 'no grind logged'), best.tempC ? `${num(best.tempC)}°C` : '', `rated ${best.rating}`].filter(Boolean).join(', ')}`);
   if (on.length >= 4) { // best is then one of `on`
     const r = spearman(on.map((x) => lin(x.grind)!), on.map((x) => x.rating!));
-    if (r !== null && Math.abs(r) >= 0.4) out.push(`On the ${best.grindOn ?? best.grinder}, ratings rise with ${r > 0 ? 'coarser' : 'finer'} settings`);
+    if (gear.grinder && r !== null && Math.abs(r) >= 0.4) out.push(`On the ${grinderLabel(best, gear)}, ratings rise with ${r > 0 ? 'coarser' : 'finer'} settings`);
     const b = lin(best.grind)!, ok = (x: BrewRow) => x.rating! >= best.rating! - 1;
     const edge = (sign: 1 | -1) => on.filter((x) => (lin(x.grind)! - b) * sign >= 0 && ok(x)).map((x) => x.grind!).sort((x, y) => (lin(x)! - lin(y)!) * -sign)[0];
     const hi = edge(1), lo = edge(-1);
