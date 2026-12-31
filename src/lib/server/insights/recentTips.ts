@@ -121,12 +121,12 @@ export function brewTip(b: BrewFact, name: string | null, bag: BagFact | undefin
         b.tempC !== null ? ['Water temp', `${+b.tempC.toFixed(1)}°C`] : null,
         b.brewTimeSeconds ? ['Brew time', mmss(b.brewTimeSeconds)] : null
       ]],
-      ['Curve', curveRows(b)],
       ['Rating', [
         b.brewIndex && same.length ? ['Brew', `${b.brewIndex} of ${same.length}`] : null,
         place && ratedAll.length > 1 ? ['Rank', place === 1 ? `Best of ${ratedAll.length}` : `${ord(place)} best of ${ratedAll.length}`] : null,
         delta !== null ? ['Since previous brew', `${delta > 0 ? '+' : delta < 0 ? '−' : ''}${r1(Math.abs(delta))}`, deltaInk(delta)] : null
-      ]]
+      ]],
+      ['Curve', curveRows(b)] // last: the chart goes under it (TipBody)
     ),
     chart: b.group === 'filter' ? undefined : x?.chart,
     note: x?.notes ? cutNote(x.notes) : undefined
