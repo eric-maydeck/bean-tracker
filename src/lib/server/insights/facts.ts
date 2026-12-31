@@ -9,6 +9,7 @@ import { gearOfRow, loadBrewTypeOverrides, loadToolKinds, toolColumns } from '..
 import { brewBurrs, loadGrinderBurrs } from '../burrs';
 import { coffeeRatings } from '../coffeeRating.ts';
 import type { CurveFacts } from '../shotCurve';
+import { burrLabel } from '#lib/grindOn.ts';
 
 // Method names are "Dripper - Filter".
 
@@ -370,7 +371,7 @@ function buildFacts(db: DatabaseSync, noCost: boolean): { brews: BrewFact[]; bag
   for (const b of brews) {
     const [set, second] = b.burrs!;
     b.grindOn = b.grinder === null || used.get(b.grinder)!.size < 2 ? b.grinder
-      : second ? null : set ? `${b.grinder}, ${set}` : `${b.grinder} stock burrs`;
+      : second ? null : burrLabel(b.grinder, set ?? null);
   }
 
   const span = new Map<number, { first: string; last: string }>();

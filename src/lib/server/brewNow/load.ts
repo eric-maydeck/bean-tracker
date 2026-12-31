@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { processGroup, type ProcessGroup } from '#lib/processGroups.ts';
 import { gearOfRow, loadToolKinds, toolColumns } from '../brewGear';
-import { grindValue, restDays, normalizeRoastLevel } from '../insights/facts';
+import { grindValue, restDays, normalizeRoastLevel, loadFacts } from '../insights/facts';
 import { bcLocalTime, addDays } from '../insights/time';
 import { localToday } from '../localToday';
 import { getGearDetails, loadDisowned, ownKey } from '../gearDetails';
@@ -18,8 +18,10 @@ export interface BrewRow {
   recipeId: number | null; recipeName: string | null; recipeSlug?: string | null; rating: number | null; best: boolean; notes: string | null;
   // Archived in BQ, or that piece no longer owned: still evidence, never offered.
   decaf: boolean; grinderArchived: boolean; dripperArchived: boolean; filterArchived: boolean;
+  // From the brew's fact: its burr sets (empty = stock) and the grinder's name for grind figures (null: two sets, or none).
+  burrs?: string[]; grindOn?: string | null;
   gearHidden?: true; // gear and grind setting blanked for this viewer (withoutGear)
-  grinderGone: boolean; // no longer owned: its settings are still listed, labelled as reference only
+  grinderGone: boolean; // it, or the brew's one set, no longer owned: its settings are still listed, labelled as reference only
 }
 // Pool key: 'cone' / 'any' or the name itself (own-data gear, or a dripper with no shape on file).
 export interface GearClass {
@@ -46,7 +48,7 @@ interface Raw {
 const pos = (n: number | null) => (n && n > 0 ? n : null);
 
 // Every brew on a linked coffee, once. Archived and no-longer-owned gear stays: its brews are evidence (R1 only hides it from lists).
-export function loadBrewRows(db: DatabaseSync): BrewRow[] {
+export function loadBrewRows(db: DatabaseSync, noCost = false): BrewRow[] {
   const rows = db.prepare(
     `SELECT b.id, b.bc_created_at AS at, c.id AS coffee_id, c.slug, c.roaster, c.coffee_name, c.origin, c.processing, c.roast_level,
             c.roast_date, c.frozen_start_date AS fs, c.frozen_end_date AS fe, g.name AS grinder, b.grind_setting AS grind,
@@ -67,7 +69,9 @@ export function loadBrewRows(db: DatabaseSync): BrewRow[] {
   const kinds = loadToolKinds(db);
   const disowned = loadDisowned(db);
   const gone = (kind: string, name: string | null) => !!name && disowned.has(ownKey(kind, name));
+  const facts = new Map(loadFacts(db, noCost).brews.map((b) => [b.id, b]));
   return rows.map((r) => {
+    const { burrs = [], grindOn } = facts.get(r.id)!;
     const { dripper, filter } = gearOfRow(r, kinds); // not spread: its tools and filter list would reach the page
     const localTime = bcLocalTime(r.at);
     const grind = r.grind?.trim() || null;
@@ -78,7 +82,8 @@ export function loadBrewRows(db: DatabaseSync): BrewRow[] {
       grinder: r.grinder, grind, grindNum: grindValue(grind), dripper, filter,
       tempC: pos(r.temp), dose: pos(r.dose), waterG: pos(r.water_g), water: r.water,
       recipeId: r.recipe_id, recipeName: r.recipe_name, recipeSlug: r.recipe_id === null ? null : slugs.get(r.recipe_id) ?? null, rating: pos(r.rating), best: r.best === 1, notes: r.notes?.trim() || null,
-      decaf: r.decaf === 1, grinderArchived: r.grinder_archived === 1 || gone('grinder', r.grinder), grinderGone: gone('grinder', r.grinder),
+      decaf: r.decaf === 1, grinderArchived: r.grinder_archived === 1 || gone('grinder', r.grinder), grinderGone: gone('grinder', r.grinder) || (burrs.length === 1 && gone('burrs', burrs[0])),
+      burrs, grindOn,
       dripperArchived: r.method_archived === 1 || gone('dripper', dripper), filterArchived: r.method_archived === 1 || gone('filter', filter)
     };
   });
@@ -110,7 +115,7 @@ export function loadGearClass(db: DatabaseSync): GearClass {
 // The rows for a visitor who may not see the account's gear (#318): no gear name on any of them, so nothing worked out from them can
 // name it. The grind setting goes too: "1.4.3" or "8.0" alone can give the grinder away.
 export const withoutGear = (rows: BrewRow[]): BrewRow[] =>
-  rows.map((r) => ({ ...r, grinder: null, grind: null, grindNum: null, dripper: null, filter: null, gearHidden: true }));
+  rows.map((r) => ({ ...r, grinder: null, grind: null, grindNum: null, dripper: null, filter: null, burrs: [], grindOn: null, gearHidden: true }));
 
 // Gear for the pickers, archived (R1) and no longer owned left out. Rows arrive oldest first. Grinders: used in the last 365 days, newest first.
 // Drippers: the last 365 days by use, the rest of the non-archived ones as `otherDrippers`.

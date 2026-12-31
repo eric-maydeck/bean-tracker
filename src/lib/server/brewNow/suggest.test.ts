@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { suggest, dosePlan, thisCoffeeSummary, tierOf, grindStep, similarCoffees, type Gear, type RecipeChoice } from './suggest';
 import type { BrewRow, CoffeeDetails, GearClass } from './load';
+import { burrLabel } from '#lib/grindOn.ts';
 
 let id = 0;
 const brew = (o: Partial<BrewRow> = {}): BrewRow => ({
@@ -362,5 +363,75 @@ describe('recipe-aware suggestions', () => {
     const rows = [...onRec(1), brew({ recipeId: 2, recipeName: 'Other', recipeSlug: 'other' }), brew({ recipeId: 2, recipeName: 'Other', recipeSlug: 'other' })];
     expect(get(withRec(rows, rec()), 'recipe')).toMatchObject({ value: 'BBS', link: '/recipes/bbs', reason: 'Your choice' });
     expect(get(withRec([], rec()), 'recipe')).toMatchObject({ value: 'BBS', tier: null, evidence: [], reason: 'Your choice' });
+  });
+});
+
+describe('burr sets', () => {
+  const on = (set: string | null, grind: string, o: Partial<BrewRow> = {}) => brew({ grind, burrs: set ? [set] : [], grindOn: burrLabel('ZP6', set), ...o });
+  const three = (set: string | null, grind: string, o: Partial<BrewRow> = {}) => [on(set, grind, o), on(set, grind, o), on(set, grind, o)];
+  const rows = [...three('A', '5.0', { tempC: 90 }), ...three('B', '9.0', { tempC: 94, dose: 18, waterG: 300 }), ...three(null, '7.0', { recipeId: 2, recipeName: 'Rec Two' })];
+  const picked = (burrs: string | null): Gear => ({ ...gear, burrs });
+  const two = () => brew({ grind: '1.0', burrs: ['A', 'B'], grindOn: null });
+
+  it('the grind row reads the picked set only', () => {
+    for (const [set, value] of [['A', '5.0'], ['B', '9.0'], [null, '7.0']] as const) {
+      const g = get(run([...rows, two()], picked(set)), 'grind');
+      expect(g.value).toBe(value);
+      expect(g.reason).toBe('Median of 3 brews, this coffee');
+      expect(g.evidence.map((r) => r.grind)).toEqual([value, value, value]);
+      expect(g.synopsis.join(' ')).not.toContain('grinder');
+    }
+  });
+
+  it('the grind step comes from the picked set\'s bags only', () => {
+    // best at 5.6 and ratings climbing coarser: "up to" is one step on; A moves 0.3 a brew, B 2.0
+    const climb = ['4.7', '5.0', '5.3', '5.6'].map((g, i) => on('A', g, { rating: 6 + i, best: i === 3, localTime: `2026-10-0${i + 1}T08:00` }));
+    const wide = ['1.0', '3.0', '5.0', '7.0', '9.0', '11.0'].map((g, i) => on('B', g, { localTime: `2026-09-0${i + 1}T08:00` }));
+    expect(get(run([...climb, ...wide], picked('A')), 'grind').value).toBe('5.6–5.9');
+  });
+
+  it('no other row changes with the burrs', () => {
+    const rest = (set: string | null) => run(rows, picked(set)).rows.filter((r) => r.setting !== 'grind');
+    expect(rest('B')).toEqual(rest('A'));
+    expect(rest(null)).toEqual(rest('A'));
+  });
+
+  it('other grinders and the reference list hold one entry per grinder and set, two-ticked brews in none', () => {
+    const all = [...rows, two(), ...three(null, '20', { grinder: 'EG-1', grindOn: 'EG-1' })];
+    expect(run(all, picked('A')).otherGrinders.map((o) => [o.grinder, o.grind])).toEqual([['EG-1', '20'], ['ZP6 stock burrs', '7.0'], ['ZP6, B', '9.0']]);
+    const none = get(run(all, picked('C')), 'grind');
+    expect(none.reference!.map((r) => [r.grinder, r.grind])).toEqual([['ZP6, A', '5.0'], ['ZP6, B', '9.0'], ['ZP6 stock burrs', '7.0'], ['EG-1', '20']]);
+  });
+
+  it('a set with no brews yet says so, and names the old brews stock burrs', () => {
+    const old = [brew({ burrs: [], grindOn: 'ZP6' }), brew({ burrs: [], grindOn: 'ZP6' })];
+    const g = get(run(old, picked('C')), 'grind');
+    expect(g).toMatchObject({ value: null, reason: 'No data on these burrs yet' });
+    expect(g.reference).toEqual([{ grinder: 'ZP6 stock burrs', grind: '5.5', gone: false }]);
+  });
+
+  it('brews on the set that do not fit the brewer say burrs only where the grinder has other sets', () => {
+    const flat = { dripper: 'Gabi', filter: 'Cafec Abaca' };
+    const elsewhere = [on('A', '5.0', flat), brew({ burrs: ['B'], grindOn: 'ZP6, B' })];
+    expect(get(run(elsewhere, picked('A')), 'grind').reason).toBe('No V60 brews on these burrs yet');
+    expect(get(run([...elsewhere, brew({ dripper: null, grinder: 'EG-1' })], { ...picked('A'), dripper: null }), 'grind').reason).toBe('No matching brews on these burrs yet');
+    expect(get(run([on('A', '5.0', flat), brew()], picked('A')), 'grind').reason).toBe('No V60 brews on these burrs yet');
+    expect(get(run([on('A', '5.0', flat), brew({ grinder: 'EG-1' })], picked('A')), 'grind').reason).toBe('No V60 brews on this grinder yet');
+  });
+
+  it('similar coffees\' grind range reads the picked set only', () => {
+    const like = [...rows, two()].map((r) => ({ ...r, coffeeId: 2, coffeeName: 'Other' }));
+    expect(similarCoffees(target, like, picked('A'), gc)[0].grindRange).toEqual(['5.0', '5.0']);
+    expect(similarCoffees(target, like, picked(null), gc)[0].grindRange).toEqual(['7.0', '7.0']);
+  });
+
+  it('this coffee\'s summary reads the picked set only and names it', () => {
+    const climb = ['4.0', '4.5', '5.0', '5.5', '6.0'].map((g, i) => on('A', g, { rating: [5, 6, 7, 8, 5][i] }));
+    const up = ['4.0', '4.5', '5.0', '5.5'].map((g, i) => on('A', g, { rating: 5 + i }));
+    const loud = three('B', '9.0', { rating: 10, best: true });
+    const out = thisCoffeeSummary(target, [...climb, ...loud], picked('A'), false);
+    expect(out[1]).toBe('Best brew: ZP6, A 5.5, 94°C, rated 8');
+    expect(out).toContain('Ratings dropped above 5.5');
+    expect(thisCoffeeSummary(target, [...up, ...loud], picked('A'), false)).toContain('On the ZP6, A, ratings rise with coarser settings');
   });
 });

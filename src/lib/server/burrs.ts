@@ -1,10 +1,10 @@
 // A grinder's burr sets and dated default, keyed by its raw BQ name. `db` is always the account db, never shared.db.
 import type { DatabaseSync } from 'node:sqlite';
-import { defaultOn, tidy, withoutSet, type BurrDefault, type GrinderBurrs } from '#lib/burrHistory.ts';
+import { defaultOn, stockListed, tidy, withoutSet, type BurrDefault, type GrinderBurrs } from '#lib/burrHistory.ts';
 import { KIND_LABEL, parseGearValues, TOOL_KINDS, type GearKind, type GearValues } from '#lib/gear.ts';
 import { bqToolNames, loadToolKinds, splitTools, type ToolKind } from './brewGear.ts';
-import { burrCard, getGearDetails, moveToolCard, saveGearDetails, setOwned, setToolKind, storeToolKind } from './gearDetails.ts';
-import { isDay } from '../localDate.ts';
+import { burrCard, getGearDetails, loadDisowned, moveToolCard, ownKey, saveGearDetails, setOwned, setToolKind, storeToolKind } from './gearDetails.ts';
+import { isDay, localDateTime } from '../localDate.ts';
 
 const rowsOf = (db: DatabaseSync, grinder: string) => ({
   sets: db.prepare(`SELECT burrs FROM grinder_burr_sets WHERE grinder = ? ORDER BY rowid`).all(grinder) as { burrs: string }[],
@@ -49,6 +49,24 @@ export function brewBurrs(ticked: readonly string[], grinder: string | null, loc
   if (ticked.length) return [...ticked];
   const burrs = grinder === null ? null : defaultOn(all.get(grinder)?.history ?? [], localDate);
   return burrs === null ? [] : [burrs];
+}
+
+// The Burrs picker's choices (null = stock) and its starting one: the latest brew's set, unless the default in force
+// today was saved after it (the person has just said what is in the grinder).
+export function burrChoices(db: DatabaseSync, grinder: string | null,
+  brews: readonly { grinder: string | null; burrs?: string[]; localTime: string }[], today: string): { options: (string | null)[]; start: string | null } {
+  const g = grinder === null ? undefined : loadGrinderBurrs(db).get(grinder);
+  if (!g?.sets.length) return { options: [], start: null };
+  const mine = brews.filter((b) => b.grinder === grinder);
+  const disowned = loadDisowned(db);
+  const options: (string | null)[] = g.sets.filter((s) => !disowned.has(ownKey('burrs', s)));
+  if (stockListed(g.history) && (defaultOn(g.history, today) === null || mine.some((b) => !b.burrs?.length))) options.push(null);
+  const last = mine.reduce<(typeof mine)[number] | null>((a, b) => (!a || b.localTime > a.localTime ? b : a), null);
+  const now = rowsOf(db, grinder!).history.findLast((e) => e.from_date <= today); // '' (from the beginning) sorts first
+  const fallback = now?.burrs ?? null;
+  // localTime is wall time in the brewing zone, saved_at a UTC instant: compare them as wall times, to the minute.
+  const start = last && !(now && localDateTime(now.saved_at) > last.localTime.slice(0, 16)) ? (last.burrs?.[0] ?? null) : fallback;
+  return { options, start: options.includes(start) ? start : options.includes(fallback) ? fallback : options[0] ?? null };
 }
 
 const setName = (v: unknown): string | null => {

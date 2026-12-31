@@ -4,6 +4,7 @@ import { daysBetween } from '../insights/time';
 import { normalizeRoastLevel } from '../insights/facts';
 import { processGroup } from '#lib/processGroups.ts';
 import { recipeHref } from '#lib/recipeSlug.ts';
+import { burrLabel, onBurrs } from '#lib/grindOn.ts';
 import type { BrewRow, CoffeeDetails, GearClass } from './load';
 import type { Confidence } from '#lib/brewNowConfidence.ts';
 
@@ -29,7 +30,7 @@ export interface Suggestion {
   recipeRank: number[]; // recipe ids in the recipe pick, highest summed weight first (never uses the chosen recipe)
   switchable: boolean; // the chosen recipe has a temp or ratio that differs from what "Your brews" shows
 }
-export interface Gear { grinder: string | null; dripper: string | null; filter: string | null }
+export interface Gear { grinder: string | null; dripper: string | null; filter: string | null; burrs?: string | null } // burrs: null or absent = stock, or no sets
 export interface SimilarCoffee {
   slug: string; roaster: string; coffeeName: string; tier: 2 | 3 | 4; brews: number; avgRating: number | null;
   grindRange: [string, string] | null; tempRange: [number, number] | null; topRecipe: string | null;
@@ -128,6 +129,11 @@ export function suggest(target: CoffeeDetails, rows: BrewRow[], gear: Gear, gc: 
   const usedRecipe = (r: BrewRow) => !!recipe && r.recipeId === recipe.id;
   const recipeFactor = (r: BrewRow) => (usedRecipe(r) ? RECIPE_WEIGHT : 1);
   const tiers = new Map(rows.map((r) => [r, tierOf(target, r)]));
+  // What a brew's grind setting is compared by: grinder and burr set. The picked grinder always names the set, as grindOn
+  // is the bare name while only one has brews. null: no grinder, or two sets ticked.
+  const gearKey = gear.grinder ? burrLabel(gear.grinder, gear.burrs ?? null) : null;
+  const key = (r: BrewRow): string | null => !r.grinder || (r.burrs?.length ?? 0) > 1 ? null
+    : r.grinder === gear.grinder ? burrLabel(r.grinder, r.burrs?.[0] ?? null) : r.grindOn === undefined ? r.grinder : r.grindOn;
   const rated = rows.filter((r) => r.rating !== null);
   const tg = processGroup(target.processing);
   const phrase = (t: Tier) => ['', 'of this coffee', `of similar ${target.roaster} coffees`, `of other ${target.roaster} coffees`, target.decaf ? 'of similar decafs' : 'of similar coffees', 'of other coffees'][t];
@@ -152,7 +158,7 @@ export function suggest(target: CoffeeDetails, rows: BrewRow[], gear: Gear, gc: 
   const gearHas = rated.some((r) => compat(r, gear, gc));
   const pick = (has: (r: BrewRow) => boolean, o: PickOpts = {}): Pick | null => {
     const loose = !gearHas && !o.anyGear, max = o.maxTier ?? 5;
-    const pool = rated.filter((r) => has(r) && (o.grinder === undefined || r.grinder === o.grinder) && (loose || o.anyGear || compat(r, gear, gc)));
+    const pool = rated.filter((r) => has(r) && (o.grinder === undefined || key(r) === o.grinder) && (loose || o.anyGear || compat(r, gear, gc)));
     const at = (t: number) => pool.filter((r) => tiers.get(r) === t);
     const first = ([1, 2, 3, 4, 5] as Tier[]).find((t) => t <= max && at(t).length);
     if (!first) return null;
@@ -259,10 +265,11 @@ export function suggest(target: CoffeeDetails, rows: BrewRow[], gear: Gear, gc: 
   // E4: brews with a dose near the suggested one count more for grind.
   const doseFactor = (r: BrewRow) => (brewDose !== null && r.dose !== null ? 1 / (1 + Math.abs(r.dose - brewDose) / 2) : 1);
 
-  // Grind: only the chosen grinder's brews, in its own scale. `plain` keeps a single setting (no range) for reference lists.
+  // Grind: only the chosen grinder and burrs' brews, in their own scale. `plain` keeps a single setting (no range) for reference lists.
   const grindPick = (grinder: string, maxTier?: Tier) => pick((r) => lin(r.grind) !== null, { rest: true, grinder, maxTier, factor: (r) => doseFactor(r) * recipeFactor(r) });
   const grindOn = (grinder: string, maxTier?: Tier, plain = false): { p: Pick; value: string; reason: string; extras: string[] } => {
-    const p = grindPick(grinder, maxTier)!, k = parts(rows.filter((r) => r.grinder === grinder).map((r) => r.grind));
+    const p = grindPick(grinder, maxTier)!, dial = p.set[0].grinder!;
+    const k = parts(rows.filter((r) => r.grinder === dial).map((r) => r.grind)); // the notation is the dial's, whatever the burrs
     const own = p.set.filter((r) => tiers.get(r) === p.tier);
     const med = weightedMedian(p.set.map((x) => lin(x.grind)!), p.set.map((x) => p.w.get(x)!));
     const doseNote = () => { // E4: the evidence's typical dose vs the one suggested
@@ -280,7 +287,7 @@ export function suggest(target: CoffeeDetails, rows: BrewRow[], gear: Gear, gc: 
       const all = own.map((x) => lin(x.grind)!);
       const dir = r !== null && Math.abs(r) >= 0.4 ? Math.sign(r) : 0; // + : higher settings rate higher (higher = coarser, R15)
       if ((dir > 0 && s >= Math.max(...all)) || (dir < 0 && s <= Math.min(...all))) {
-        const far = fmtGrind(s + dir * grindStep(rows, grinder), k), best = start.best ? 'Best' : 'Top rated';
+        const far = fmtGrind(s + dir * grindStep(rows.filter((r) => key(r) === grinder), dial), k), best = start.best ? 'Best' : 'Top rated';
         const cup = `Your ${start.best ? 'best cup' : 'top-rated cup'} of this coffee was at ${start.grind}, and ratings climbed as you went ${dir > 0 ? 'coarser' : 'finer'}`;
         const trend = [cup, dir > 0
           ? 'Coarser grinds usually bring more clarity and a lighter body, but going much further risks a thin, sour cup (under-extraction)'
@@ -294,22 +301,24 @@ export function suggest(target: CoffeeDetails, rows: BrewRow[], gear: Gear, gc: 
     }
     return { p, value: fmtGrind(med, k), reason: `Median of ${src(p)}`, extras: [`Higher settings are coarser, which brings more clarity and a lighter body, and lower ones are finer, with more sweetness and body`, ...doseNote()] };
   };
-  const isGone = (grinder: string) => rows.some((r) => r.grinder === grinder && r.grinderGone);
+  const isGone = (grinder: string) => rows.some((r) => key(r) === grinder && r.grinderGone);
   const grindRow = (): Row => {
-    if (gear.grinder && grindPick(gear.grinder)) {
-      const g = grindOn(gear.grinder);
+    if (gearKey && grindPick(gearKey)) {
+      const g = grindOn(gearKey);
       return row('grind', g.p, g.value, g.reason, null, g.extras);
     }
-    const reference = [...new Set(rated.flatMap((r) => (r.grinder && r.grinder !== gear.grinder && lin(r.grind) !== null ? r.grinder : [])))]
+    const reference = [...new Set(rated.flatMap((r) => (key(r) !== gearKey && lin(r.grind) !== null ? key(r) ?? [] : [])))]
       .filter((grinder) => grindPick(grinder))
       .map((grinder) => ({ grinder, grind: grindOn(grinder, undefined, true).value, gone: isGone(grinder) }));
-    const hasBrews = gear.grinder && rows.some((r) => r.grinder === gear.grinder);
-    const reason = !hasBrews ? 'No data on this grinder yet' : gear.dripper ? `No ${gear.dripper} brews on this grinder yet` : 'No matching brews on this grinder yet';
+    const mine = gear.grinder ? rows.filter((r) => r.grinder === gear.grinder) : [];
+    const noun = mine.some((r) => key(r) !== gearKey) ? 'these burrs' : 'this grinder';
+    const hasBrews = mine.some((r) => key(r) === gearKey);
+    const reason = !hasBrews ? `No data on ${noun} yet` : gear.dripper ? `No ${gear.dripper} brews on ${noun} yet` : `No matching brews on ${noun} yet`;
     return { setting: 'grind', value: null, reason, tier: null, confidence: 'guess', synopsis: [], evidence: [], link: null, reference };
   };
-  // E8: other grinders' best / typical setting from tier 1-3 brews, as plain reference.
+  // E8: other grinders' (and burr sets') best / typical setting from tier 1-3 brews, as plain reference.
   // One no longer owned stays, labelled; one only archived in BQ is left out.
-  const otherGrinders = [...new Set(rated.flatMap((r) => (r.grinder && (!r.grinderArchived || r.grinderGone) && r.grinder !== gear.grinder && lin(r.grind) !== null ? r.grinder : [])))]
+  const otherGrinders = [...new Set(rated.flatMap((r) => ((!r.grinderArchived || r.grinderGone) && key(r) !== gearKey && lin(r.grind) !== null ? key(r) ?? [] : [])))]
     .flatMap((grinder) => {
       if (!grindPick(grinder, 3)) return [];
       const g = grindOn(grinder, 3, true);
@@ -377,20 +386,20 @@ export function suggest(target: CoffeeDetails, rows: BrewRow[], gear: Gear, gc: 
   };
 }
 
-// E7: what this coffee's own brews say, for the chosen grinder. Notes only when asked for (they are admin-only, R9).
+// E7: what this coffee's own brews say, for the chosen grinder and burrs. Notes only when asked for (they are admin-only, R9).
 export function thisCoffeeSummary(target: CoffeeDetails, rows: BrewRow[], gear: Gear, withNotes: boolean): string[] {
   const mine = rows.filter((r) => tierOf(target, r) === 1);
   const rated = mine.filter((r) => r.rating !== null);
   if (!rated.length) return [];
   const out: string[] = [];
   const latest = (a: BrewRow, b: BrewRow) => b.localTime.localeCompare(a.localTime) || b.id - a.id;
-  const on = rated.filter((r) => r.grinder === gear.grinder && lin(r.grind) !== null);
+  const on = rated.filter((r) => onBurrs(r, gear) && lin(r.grind) !== null);
   const best = [...(on.length ? on : rated)].sort((a, b) => Number(b.best) - Number(a.best) || b.rating! - a.rating! || latest(a, b))[0];
   out.push(`${brews(rated.length)} rated, ${range(rated.map((r) => r.rating!))}`);
-  out.push(`Best brew: ${[[best.grinder, best.grind].filter(Boolean).join(' ') || (best.gearHidden ? '' : 'no grind logged'), best.tempC ? `${num(best.tempC)}°C` : '', `rated ${best.rating}`].filter(Boolean).join(', ')}`);
-  if (on.length >= 4 && best.grinder === gear.grinder) {
+  out.push(`Best brew: ${[[best.grindOn ?? best.grinder, best.grind].filter(Boolean).join(' ') || (best.gearHidden ? '' : 'no grind logged'), best.tempC ? `${num(best.tempC)}°C` : '', `rated ${best.rating}`].filter(Boolean).join(', ')}`);
+  if (on.length >= 4) { // best is then one of `on`
     const r = spearman(on.map((x) => lin(x.grind)!), on.map((x) => x.rating!));
-    if (r !== null && Math.abs(r) >= 0.4) out.push(`On the ${gear.grinder}, ratings rise with ${r > 0 ? 'coarser' : 'finer'} settings`);
+    if (r !== null && Math.abs(r) >= 0.4) out.push(`On the ${best.grindOn ?? best.grinder}, ratings rise with ${r > 0 ? 'coarser' : 'finer'} settings`);
     const b = lin(best.grind)!, ok = (x: BrewRow) => x.rating! >= best.rating! - 1;
     const edge = (sign: 1 | -1) => on.filter((x) => (lin(x.grind)! - b) * sign >= 0 && ok(x)).map((x) => x.grind!).sort((x, y) => (lin(x)! - lin(y)!) * -sign)[0];
     const hi = edge(1), lo = edge(-1);
@@ -413,7 +422,7 @@ export function similarCoffees(target: CoffeeDetails, rows: BrewRow[], gear: Gea
   for (const r of rows) if (tierOf(target, r) >= 2 && tierOf(target, r) <= 4) if (compat(r, gear, gc)) by.set(r.coffeeId, [...(by.get(r.coffeeId) ?? []), r]);
   return [...by.values()].map((bs): SimilarCoffee => {
     const r0 = bs[0], rs = bs.flatMap((b) => b.rating ?? []);
-    const g = bs.filter((b) => b.grinder !== null && b.grinder === gear.grinder && lin(b.grind) !== null).sort((a, b) => lin(a.grind)! - lin(b.grind)!);
+    const g = bs.filter((b) => onBurrs(b, gear) && lin(b.grind) !== null).sort((a, b) => lin(a.grind)! - lin(b.grind)!);
     const t = bs.flatMap((b) => b.tempC ?? []);
     const rc = new Map<string, number>();
     for (const b of bs) if (b.recipeName) rc.set(b.recipeName, (rc.get(b.recipeName) ?? 0) + 1);
