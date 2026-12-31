@@ -17520,7 +17520,7 @@ test.describe('account ratings', () => {
   const shot = async (page: Page, info: TestInfo, name: string) => {
     for (const theme of ['dark', 'light']) {
       await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
-      await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished))); // colors fade to the theme's
+      await page.evaluate(() => Promise.allSettled(document.getAnimations().map((a) => a.finished))); // colors fade to the theme's; settled, since an element removed mid-animation rejects
       await checkLayout(page);
       if (SHOTS) await page.screenshot({ path: `.ui-test/screenshots/${name}-${theme}-${info.project.name}.png`, fullPage: true });
     }
@@ -18045,7 +18045,7 @@ test.describe('rating tile', () => {
       await page.locator('.rating-group').scrollIntoViewIfNeeded();
       for (const theme of ['dark', 'light']) {
         await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
-        await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+        await page.evaluate(() => Promise.allSettled(document.getAnimations().map((a) => a.finished)));
         await checkLayout(page);
         if (SHOTS) await page.screenshot({ path: `.ui-test/screenshots/${name}-${theme}-${info.project.name}.png` });
       }
