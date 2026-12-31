@@ -9,17 +9,20 @@ import { accountBrewerWords, brewerWords } from '#lib/server/insights/facts.ts';
 import { getRedirectSlug, getCoffeeBySlug, openCoffee, unopenCoffee } from '#lib/server/coffees.ts';
 import { coffeeImage } from '#lib/coffeeImage.ts';
 import { localToday } from '#lib/server/localToday.ts';
+import { burrChoices } from '#lib/server/burrs.ts';
+import { loadFacts } from '#lib/server/insights/facts.ts';
+import { hiddenCosts } from '#lib/server/costHiding.ts';
 import { loadBrewRows, loadGearClass, gearOptions, withoutGear, coffeeGearDefaults, coffeeDetails } from '#lib/server/brewNow/load.ts';
 import { suggest, similarCoffees, thisCoffeeSummary, tierOf } from '#lib/server/brewNow/suggest.ts';
 import { findRoasterRecipe, getRoasterRecipe } from '#lib/server/brewNow/roasterRecipe.ts';
 import { getBrewDoses, getBrewRatios } from '#lib/server/brewNow/prefs.ts';
 import { loadBrewRecipes, orderRecipes, suggestedRecipe, fitsDripper, brewSteps } from '#lib/server/brewNow/recipe.ts';
-import { parseBrewNowView } from './brewNowUrl';
+import { parseBrewNowView, parseBrewNowBurrs } from './brewNowUrl';
 
 // The chosen gear and its suggestion, from the view params only: the page and ?/brewThis both derive them here.
 // `hideGear`: a visitor of an account whose Gear is private gets no gear at all, in the lists or from the URL.
-function derive(db: ReturnType<typeof getDb>, coffee: NonNullable<ReturnType<typeof coffeeDetails>>, url: URL, today: string, hideGear = false) {
-  const rows = hideGear ? withoutGear(loadBrewRows(db)) : loadBrewRows(db), own = rows.filter((r) => tierOf(coffee, r) === 1);
+function derive(db: ReturnType<typeof getDb>, coffee: NonNullable<ReturnType<typeof coffeeDetails>>, url: URL, today: string, hideGear = false, noCost = false) {
+  const all = loadBrewRows(db, noCost), rows = hideGear ? withoutGear(all) : all, own = rows.filter((r) => tierOf(coffee, r) === 1);
   const brewer = hideGear ? brewerWords([]) : accountBrewerWords(db);
   const recipes = loadBrewRecipes(db, hideGear);
   const base = gearOptions(rows, today);
@@ -36,10 +39,16 @@ function derive(db: ReturnType<typeof getDb>, coffee: NonNullable<ReturnType<typ
   // E9: the filter lists follow the dripper.
   const gc = loadGearClass(db);
   const { filters, otherFilters } = gearOptions(rows, today, view.dripper ?? gearDefaults.dripper, gc);
-  const options = { ...base, filters, otherFilters, doses, ratios };
   // A filter that is in neither list for this dripper still loads, but falls back to the dripper's default.
   const filter = view.filter && [...filters, ...otherFilters, gearDefaults.filter].includes(view.filter) ? view.filter : null;
-  const gear = { grinder: view.grinder ?? gearDefaults.grinder, dripper: view.dripper ?? gearDefaults.dripper, filter: filter ?? gearDefaults.filter };
+  const grinder = view.grinder ?? gearDefaults.grinder;
+  // The burrs in that grinder: the URL's pick, else the starting ones. Set even with no picker, or a lone set's brews match nothing.
+  const choices = hideGear ? { options: [], start: null } : burrChoices(db, grinder, loadFacts(db, noCost).brews, today);
+  const burrs = choices.options.length > 1 ? choices.options.map((b) => b ?? 'stock') : [];
+  const startBurrs = burrs.length ? choices.start ?? 'stock' : null;
+  const pickedBurrs = parseBrewNowBurrs(url, burrs);
+  const gear = { grinder, dripper: view.dripper ?? gearDefaults.dripper, filter: filter ?? gearDefaults.filter,
+    ...(!hideGear && { burrs: pickedBurrs === null ? choices.start : pickedBurrs === 'stock' ? null : pickedBurrs }) };
   const chosenDR = { dose: view.dose ?? null, ratio: view.ratio ?? null };
   const sug0 = suggest(coffee, rows, gear, gc, doses, today, ratios, chosenDR);
   // The recipe the brews point to (that fits this dripper), unless one is picked; its temp / ratio feed a second pass.
@@ -49,8 +58,9 @@ function derive(db: ReturnType<typeof getDb>, coffee: NonNullable<ReturnType<typ
   let sug = pass(false);
   const from = view.from === 'recipe' && sug.switchable ? ('recipe' as const) : null; // ignored when the switch is not shown
   if (from) sug = pass(true);
-  const defaults = { ...gearDefaults, dose: sug.suggestedDose, ratio: sug.suggestedRatio, recipe: suggested?.slug ?? null }; // what the URL omits
-  return { rows, own, brewer, options, defaults, view, gear, gc, sug, recipes, recipe, from, sug0, suggested };
+  const options = { ...base, filters, otherFilters, doses, ratios, burrs };
+  const defaults = { ...gearDefaults, burrs: startBurrs, dose: sug.suggestedDose, ratio: sug.suggestedRatio, recipe: suggested?.slug ?? null }; // what the URL omits
+  return { rows, own, brewer, options, defaults, view, burrs: pickedBurrs ?? startBurrs, gear, gc, sug, recipes, recipe, from, sug0, suggested };
 }
 
 // The roaster's own site as a bare host (what the search was restricted to), or null when none is on file.
@@ -79,13 +89,14 @@ export const load: PageServerLoad = ({ params, url, setHeaders, locals }) => {
     error(404, 'Coffee not found');
   }
   const hideGear = gearHidden(locals);
-  const { rows, own, brewer, options, defaults, view, gear, gc, sug, sug0, recipes, recipe, from, suggested } = derive(db, coffee, url, today, hideGear);
+  const noCost = hiddenCosts(db).backlog && !locals.canEdit; // as on the coffee page: one facts build
+  const { rows, own, brewer, options, defaults, view, burrs, gear, gc, sug, sug0, recipes, recipe, from, suggested } = derive(db, coffee, url, today, hideGear, noCost);
   const amounts = view.amounts ?? null;
   const water = sug.dose && sug.ratio ? { total: Math.round(sug.dose * sug.ratio), mode: amounts === 'pour' ? ('pour' as const) : ('total' as const) } : null;
   const fitNote = recipe && !fitsDripper(recipe, gear.dripper)
     ? `Saved for the ${recipe.drippers.join(' or ')}${gear.dripper ? `; you picked the ${gear.dripper}` : ''}.` : null;
   // A grind that differed is still listed, without its settings.
-  const marks = marksFor(db, coffee.id).map((m) => (!hideGear ? m : { ...m, gear: { grinder: null, dripper: null, filter: null },
+  const marks = marksFor(db, coffee.id, noCost).map((m) => (!hideGear ? m : { ...m, gear: { grinder: null, dripper: null, filter: null },
     diffs: m.diffs.map((d) => (d.setting === 'grind' ? { ...d, suggested: null, actual: null } : d)) }));
   const roaster = coffee.roaster.trim().toLowerCase();
   const mine = [...own].reverse(); // rows are oldest first
@@ -94,7 +105,7 @@ export const load: PageServerLoad = ({ params, url, setHeaders, locals }) => {
   return {
     image: coffeeImage(getCoffeeBySlug(db, params.slug)!, ''),
     brewer, gearHidden: hideGear,
-    coffee, gear, defaults, options, why: view.why, from, amounts, chosenRecipe: view.recipe ?? null, // the URL's own pick (null = following the suggestion)
+    coffee, gear, burrs, defaults, options, why: view.why, from, amounts, chosenRecipe: view.recipe ?? null, // the URL's own pick (null = following the suggestion)
     suggestedRecipe: suggested && { slug: suggested.slug, name: suggested.name },
     recipes: orderRecipes(recipes, sug0.recipeRank, rows, gear.dripper).map((r) => ({ slug: r.slug, name: r.name, fits: fitsDripper(r, gear.dripper) })),
     recipe: recipe && { slug: recipe.slug, name: recipe.name, description: recipe.description, notes: recipe.notes, timeline: recipe.timeline,
@@ -121,9 +132,9 @@ export const actions: Actions = {
     if (!coffee) error(404, 'Coffee not found');
     const f = await request.formData();
     const url = new URL('http://x/');
-    for (const k of ['grinder', 'dripper', 'filter', 'dose', 'ratio', 'recipe', 'from']) { const v = f.get(k); if (typeof v === 'string' && v) url.searchParams.set(k, v); }
-    const { gear, sug } = derive(db, coffee, url, localToday());
-    addMark(db, { coffeeId: coffee.id, gear, suggestion: sug, now: new Date() });
+    for (const k of ['grinder', 'burrs', 'dripper', 'filter', 'dose', 'ratio', 'recipe', 'from']) { const v = f.get(k); if (typeof v === 'string' && v) url.searchParams.set(k, v); }
+    const { gear, options, sug } = derive(db, coffee, url, localToday());
+    addMark(db, { coffeeId: coffee.id, gear, storeBurrs: options.burrs.length > 0, suggestion: sug, now: new Date() });
     const { id } = db.prepare(`SELECT last_insert_rowid() AS id`).get() as { id: number }; // the page's Undo deletes this mark
     return { marked: true as const, markId: id };
   },

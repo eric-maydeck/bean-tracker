@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { localDateTime } from '#lib/localDate.ts';
 import { bcLocalTime } from '../insights/time';
+import { onBurrs } from '#lib/grindOn.ts';
 import { loadBrewRows, type BrewRow } from './load';
 import { lin, fmtRatio, type Gear, type Setting, type Suggestion } from './suggest';
 
@@ -9,14 +10,16 @@ type Values = Partial<Record<Setting, string | null>>;
 export interface MarkView {
   id: number; markedLocal: string; status: 'pending' | 'linked' | 'skipped' | 'expired'; gear: Gear;
   diffs: { setting: Setting; suggested: string | null; actual: string | null }[]; rating: number | null; brewId: number | null;
+  grindOther?: 'grinder' | 'burrs'; // why its grind isn't compared
 }
 
 // Only the suggested values are kept (no evidence, no notes: they are private).
-export function addMark(db: DatabaseSync, m: { coffeeId: number; gear: Gear; suggestion: Suggestion; now: Date }): void {
+// burrs: a set's name, '' = stock, null = there was nothing to pick (so only the grinder is checked later).
+export function addMark(db: DatabaseSync, m: { coffeeId: number; gear: Gear; storeBurrs?: boolean; suggestion: Suggestion; now: Date }): void {
   const iso = m.now.toISOString();
   const values: Values = Object.fromEntries(m.suggestion.rows.map((r) => [r.setting, r.setting === 'dose' ? (r.value?.split(' · ')[0] ?? null) : r.value])); // dose stored without its water
-  db.prepare(`INSERT INTO brew_now_marks (coffee_id, marked_at, marked_local, grinder, dripper, filter, suggestion) VALUES (?, ?, ?, ?, ?, ?, ?)`)
-    .run(m.coffeeId, iso, localDateTime(iso), m.gear.grinder, m.gear.dripper, m.gear.filter, JSON.stringify(values));
+  db.prepare(`INSERT INTO brew_now_marks (coffee_id, marked_at, marked_local, grinder, dripper, filter, burrs, suggestion) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(m.coffeeId, iso, localDateTime(iso), m.gear.grinder, m.gear.dripper, m.gear.filter, m.storeBurrs ? (m.gear.burrs ?? '') : null, JSON.stringify(values));
 }
 
 const DAY_MS = 864e5;
@@ -74,21 +77,28 @@ const actualOf = (b: BrewRow): Values => ({
   recipe: b.recipeName, water: b.water?.trim() || null
 });
 
-export function marksFor(db: DatabaseSync, coffeeId: number): MarkView[] {
-  const marks = db.prepare(`SELECT id, marked_local, grinder, dripper, filter, suggestion, brew_id, status FROM brew_now_marks
+// A grind setting means nothing on another grinder or other burrs: why the two can't be compared, if they can't.
+function grindOtherOf(mark: { grinder: string | null; burrs: string | null }, brew: BrewRow): MarkView['grindOther'] {
+  if (brew.grinder !== mark.grinder) return 'grinder';
+  if (mark.burrs !== null && !onBurrs(brew, { grinder: mark.grinder, burrs: mark.burrs || null })) return 'burrs';
+}
+
+export function marksFor(db: DatabaseSync, coffeeId: number, noCost = false): MarkView[] {
+  const marks = db.prepare(`SELECT id, marked_local, grinder, dripper, filter, burrs, suggestion, brew_id, status FROM brew_now_marks
     WHERE coffee_id = ? ORDER BY marked_local DESC, id DESC LIMIT 5`).all(coffeeId) as unknown as
-    { id: number; marked_local: string; grinder: string | null; dripper: string | null; filter: string | null; suggestion: string; brew_id: number | null; status: MarkView['status'] }[];
-  const linked = marks.some((m) => m.brew_id !== null) ? new Map(loadBrewRows(db).filter((r) => r.coffeeId === coffeeId).map((r) => [r.id, r])) : new Map<number, BrewRow>();
+    { id: number; marked_local: string; grinder: string | null; dripper: string | null; filter: string | null; burrs: string | null; suggestion: string; brew_id: number | null; status: MarkView['status'] }[];
+  const linked = marks.some((m) => m.brew_id !== null) ? new Map(loadBrewRows(db, noCost).filter((r) => r.coffeeId === coffeeId).map((r) => [r.id, r])) : new Map<number, BrewRow>();
   return marks.map((m) => {
     const brew = m.brew_id === null ? undefined : linked.get(m.brew_id);
     const suggested = JSON.parse(m.suggestion) as Values, actual = brew ? actualOf(brew) : null;
+    const grindOther = brew && suggested.grind && actual?.grind ? grindOtherOf(m, brew) : undefined;
     return {
       id: m.id, markedLocal: m.marked_local, status: m.status === 'linked' && !brew ? 'pending' : m.status, // R11: brew gone
  gear: { grinder: m.grinder, dripper: m.dripper, filter: m.filter },
       diffs: actual ? SETTINGS.map((s) => ({ setting: s, suggested: suggested[s]?.trim() ?? null, actual: actual[s]?.trim() ?? null }))
-        .filter((d) => !same(d.setting, d.suggested, d.actual) && (d.suggested !== null || d.actual !== null)
+        .filter((d) => !(d.setting === 'grind' && grindOther) && !same(d.setting, d.suggested, d.actual) && (d.suggested !== null || d.actual !== null)
           && !(d.setting === 'recipe' && brew!.recipeId === null) && !(d.setting === 'ratio' && d.suggested === null)) : [], // the recipe match lands after the pour readings
-      rating: brew?.rating ?? null, brewId: m.brew_id
+      rating: brew?.rating ?? null, brewId: m.brew_id, ...(grindOther && { grindOther })
     };
   });
 }
@@ -98,6 +108,7 @@ export function biasLine(marks: MarkView[]): string | null {
   const linked = marks.filter((m) => m.status === 'linked' && m.brewId !== null);
   if (linked.length < 2) return null;
   const deltas = (s: Setting, parse: (v: string) => number | null) => linked.flatMap((m) => {
+    if (s === 'grind' && m.grindOther) return []; // not compared, so not "followed" either
     const d = m.diffs.find((x) => x.setting === s);
     if (!d) return [0];
     const a = d.suggested === null ? null : parse(d.suggested), b = d.actual === null ? null : parse(d.actual);

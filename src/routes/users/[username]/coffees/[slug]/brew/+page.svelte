@@ -11,6 +11,7 @@
   import type { BrewRow } from '#lib/server/brewNow/load.ts';
   import type { Setting } from '#lib/server/brewNow/suggest.ts';
   import { brewNowParams } from './brewNowUrl';
+  import { burrLabel, grinderLabel } from '#lib/grindOn.ts';
   import { CONFIDENCE_LABEL } from '#lib/brewNowConfidence.ts';
   import GrindTrend from './GrindTrend.svelte';
   import { recipeSteps } from './recipeSteps';
@@ -20,7 +21,7 @@
   import { cutTip } from './cutTip';
   import { recipeHref } from '#lib/recipeSlug.ts';
   import PourTimeline from '#lib/components/PourTimeline.svelte';
-  import { labelTip } from '#lib/components/labelTip.ts';
+  import { labelTip, truncTip } from '#lib/components/labelTip.ts';
   import TipBody from '#lib/components/TipBody.svelte';
   const home = $derived(page.data.home);
 
@@ -35,24 +36,27 @@
   const toggle = (kind: 'basis' | 'plan' | 'prefs', el: Element) => (pop = pop?.kind === kind ? null : { kind, el });
   const BADGE = { high: 'badge-fresh', moderate: 'badge-neutral', low: 'badge-warm', guess: 'badge-warm' } as const;
 
-  type Patch = Partial<{ grinder: string | null; dripper: string | null; filter: string | null; why: Setting | null; dose: number | null; ratio: number | null; recipe: string | null; from: 'recipe' | null; amounts: 'pour' | null }>;
+  type Patch = Partial<{ grinder: string | null; burrs: string | null; dripper: string | null; filter: string | null; why: Setting | null; dose: number | null; ratio: number | null; recipe: string | null; from: 'recipe' | null; amounts: 'pour' | null }>;
   function go(patch: Patch) {
-    const q = brewNowParams({ grinder: data.gear.grinder, dripper: data.gear.dripper, filter: data.gear.filter, why: data.why,
+    const q = brewNowParams({ grinder: data.gear.grinder, burrs: data.burrs, dripper: data.gear.dripper, filter: data.gear.filter, why: data.why,
       dose: data.suggestion.dose, ratio: data.suggestion.ratio, recipe: data.chosenRecipe, from: data.from, amounts: data.amounts, ...patch }, data.defaults); // dose / ratio in use ride along; defaults drop out
     goto(page.url.pathname + (q ? `?${q}` : '') + page.url.hash, { replace: true, reset: false }); // reset: false keeps the scroll even with a hash
   }
-  const dripperFirst = (key: string): Patch => (key === 'dripper' ? { filter: null } : {});
+  // A new dripper drops the filter picked for the old one, and a new grinder its burrs.
+  const resets = (key: string): Patch => (key === 'dripper' ? { filter: null } : key === 'grinder' ? { burrs: null } : {});
   // Up to three chips (names that fit one line); the rest sit behind an "Other" dropdown button, whose label becomes
   // the pick when it comes from there.
   const picks = $derived([
     { key: 'grinder', label: 'Grinder', main: data.options.grinders, other: [] as string[], cur: data.gear.grinder },
+    { key: 'burrs', label: 'Burrs', main: data.options.burrs, other: [] as string[], cur: data.burrs },
     { key: 'dripper', label: data.brewer.label, main: data.options.drippers, other: data.options.otherDrippers, cur: data.gear.dripper },
     { key: 'filter', label: 'Filter', main: data.options.filters, other: data.options.otherFilters, cur: data.gear.filter },
     { key: 'recipe', label: 'Recipe', main: data.recipes.filter((r: { fits: boolean }) => r.fits).map((r: { slug: string }) => r.slug), other: [] as string[], cur: data.recipe?.slug ?? null }
   ] as const);
-  const shownPicks = $derived(data.gearHidden ? picks.filter((p) => p.key === 'recipe') : picks); // a visitor who may not see the gear has none to pick
-  const nameOf = (key: string, o: string) => (key === 'recipe' ? data.recipes.find((r: { slug: string }) => r.slug === o)?.name ?? data.recipe?.name ?? o : o); // recipe options are slugs
-  const pick = (key: string, o: string) => (key === 'recipe' ? { recipe: o } : { [key]: o, ...dripperFirst(key) });
+  // A visitor who may not see the gear has none to pick; Burrs is listed only when there are two or more.
+  const shownPicks = $derived(picks.filter((p) => (data.gearHidden ? p.key === 'recipe' : p.key !== 'burrs' || p.main.length > 0)));
+  const nameOf = (key: string, o: string) => (key === 'recipe' ? data.recipes.find((r: { slug: string }) => r.slug === o)?.name ?? data.recipe?.name ?? o : key === 'burrs' && o === 'stock' ? 'Stock burrs' : o); // recipe options are slugs
+  const pick = (key: string, o: string) => (key === 'recipe' ? { recipe: o } : { [key]: o, ...resets(key) });
   const CHIP_MAX = 3, CHIP_LEN = 22;
   const split = (p: { key: string; main: readonly string[]; other: readonly string[]; cur: string | null }) => {
     const all = [...new Set([...(p.cur && !p.main.includes(p.cur) && !p.other.includes(p.cur) ? [p.cur] : []), ...p.main, ...p.other])];
@@ -62,6 +66,9 @@
   };
   let menu = $state<{ key: string; flip: boolean } | null>(null);
   const openMenu = (key: string, el: Element) => (menu = menu?.key === key ? null : { key, flip: el.getBoundingClientRect().left > innerWidth / 2 });
+  // The other-grinders list also holds the picked grinder's other sets, named after it.
+  const otherBurrs = $derived(!!data.gear.grinder && data.suggestion.otherGrinders.some((g: { grinder: string }) =>
+    g.grinder === burrLabel(data.gear.grinder!, null) || g.grinder.startsWith(`${data.gear.grinder}, `)));
   const fmtRatio = (n: number) => `1:${Math.round(n * 10) / 10}`;
   // "enough for 3 more brews" opens the plan for the rest of the bag.
   const planSplit = (reason: string) => reason.match(/^(.*?)(\d+ more brews?)(.*)$/) ?? null;
@@ -110,7 +117,7 @@
   <div class="ev-scroll">
     <ul class="ev" class:nogear={data.gearHidden}>
       {#each list as b (b.id)}
-        {@const grinder = [b.grind, b.grinder].filter(Boolean).join(' · ') || 'No grinder'} <!-- setting first: a cut cell hides the grinder name, not the setting -->
+        {@const grinder = [b.grind, grinderLabel(b, data.gear)].filter(Boolean).join(' · ') || 'No grinder'} <!-- setting first: a cut cell hides the grinder name, not the setting -->
         {@const gear = gearText(b) || `No ${data.brewer.label.toLowerCase()}`}
         <li>
           <div class="ev-line">
@@ -134,11 +141,11 @@
     <section class="bn-card" aria-labelledby="this-coffee-text">
       <HeadingAnchor id="this-coffee">This coffee</HeadingAnchor>
       <div class="split" class:solo={data.gearHidden}>
-        <GrindTrend brews={asc} grinder={data.gear.grinder} summary={data.thisCoffeeSummary} />
+        <GrindTrend brews={asc} gear={data.gear} summary={data.thisCoffeeSummary} />
         <table class="mine">
           <thead><tr><th>Date</th><th>Temp</th><th>Rating</th><th>Recipe</th></tr></thead>
           {#each data.thisCoffee as b (b.id)} <!-- one tbody per brew: its gear and note take their own lines under it -->
-            {@const gear = [[b.grinder, b.grind].filter(Boolean).join(' '), gearText(b)].filter(Boolean).join(' · ')}
+            {@const gear = [[grinderLabel(b, data.gear), b.grind].filter(Boolean).join(' '), gearText(b)].filter(Boolean).join(' · ')}
             <tbody id="brew-{b.id}" class:best={b.best}>
               <tr>
                 <td class="date">{formatDate(b.localTime)}</td>
@@ -222,9 +229,9 @@
           {#if sp.rest.length}
             <span class="pk2-menu-wrap">
               <button type="button" class="pk2-chip pk2-drop" aria-pressed={restPick} aria-haspopup="menu" aria-expanded={menu?.key === p.key}
-                onclick={(e) => openMenu(p.key, e.currentTarget)}>{restPick ? nameOf(p.key, p.cur!) : 'Other'} <Icon name="caret-down" /></button>
+                onclick={(e) => openMenu(p.key, e.currentTarget)}><span class="pk2-cut" use:truncTip>{restPick ? nameOf(p.key, p.cur!) : 'Other'}</span> <Icon name="caret-down" /></button>
               {#if menu?.key === p.key}
-                <ul class="pk2-menu" class:flip={menu.flip} role="menu" aria-label="Other {p.label.toLowerCase()}s">
+                <ul class="pk2-menu" class:flip={menu.flip} role="menu" aria-label={p.key === 'burrs' ? 'Other burrs' : `Other ${p.label.toLowerCase()}s`}>
                   {#each sp.rest as o (o)}
                     <li role="none"><button type="button" role="menuitem" class="pk2-item" aria-current={o === p.cur} onclick={() => { menu = null; go(pick(p.key, o)); }}>{nameOf(p.key, o)}</button></li>
                   {/each}
@@ -306,7 +313,7 @@
             </ul>
           {/if}
           {#if r.setting === 'grind' && data.suggestion.otherGrinders.length}
-            <p class="others">On your other grinders</p>
+            <p class="others">On your other {otherBurrs ? 'burrs and grinders' : 'grinders'}</p>
             <ul class="ref">
               {#each data.suggestion.otherGrinders as g (g.grinder)}{@render grinderLine(g)}{/each}
             </ul>
@@ -350,6 +357,7 @@
     {#if data.canEdit}
       <form class="mark" method="POST" action="?/brewThis" bind:this={brewForm} use:enhance={() => { submitting = true; return async ({ result, update }) => { try { await update({ reset: false, navigate: false }); if (result.type === 'success') { const id = (result.data as { markId?: number } | undefined)?.markId; showToast('Marked. Your next BQ brew of this coffee will be compared.', id === undefined ? {} : { undo: () => post('deleteMark', { id: String(id) }) }); } } finally { submitting = false; } }; }}>
         {#each ['grinder', 'dripper', 'filter'] as const as k (k)}{#if data.gear[k]}<input type="hidden" name={k} value={data.gear[k]} />{/if}{/each}
+        {#if data.burrs}<input type="hidden" name="burrs" value={data.burrs} />{/if}
         {#if data.recipe}<input type="hidden" name="recipe" value={data.recipe.slug} />{/if}
         {#if data.from}<input type="hidden" name="from" value={data.from} />{/if}
         {#if data.suggestion.dose !== null}<input type="hidden" name="dose" value={data.suggestion.dose} />{/if}
@@ -405,9 +413,11 @@
             {:else}
               {#if m.brewId !== null}<a href="#brew-{m.brewId}">Brew</a>{/if}
               {#if m.rating !== null}<span class="rate">{m.rating}</span>{/if}
+              {#if m.grindOther}<span>Grind: {data.gearHidden ? 'differed (private)' : `on ${m.grindOther === 'burrs' ? 'other burrs' : 'another grinder'}`}</span>{/if}
               {#each m.diffs as d (d.setting)}
                 <span>{LABEL[d.setting]}: {data.gearHidden && d.setting === 'grind' ? 'differed (private)' : `${d.suggested ?? 'none'} → ${d.actual ?? 'none'}`}</span>
-              {:else}<span>Followed the suggestion</span>{/each}
+              {/each}
+              {#if !m.diffs.length && !m.grindOther}<span>Followed the suggestion</span>{/if}
             {/if}
           </li>
         {/each}
@@ -511,13 +521,16 @@
   .pk2-chips { display: flex; flex-wrap: wrap; gap: var(--space-2); flex: 1; }
   .pk2-chip { min-height: 44px; padding: 0 var(--space-4); border: 1px solid var(--color-border); border-radius: 999px; background: var(--color-surface); color: var(--color-text); font: inherit; white-space: nowrap; cursor: pointer; }
   .pk2-chip[aria-pressed='true'] { background: var(--color-accent); border-color: var(--color-accent); color: var(--color-accent-contrast); }
-  .pk2-drop { display: inline-flex; align-items: center; gap: var(--space-1); }
+  .pk2-drop { display: inline-flex; align-items: center; gap: var(--space-1); max-width: 100%; } /* a long burr set name is cut (full in the tip and the menu) */
+  .pk2-cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .pk2-drop :global(svg) { width: 0.9em; height: 0.9em; flex: none; }
-  .pk2-menu-wrap { position: relative; display: inline-block; }
-  .pk2-menu { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; margin: 0; padding: var(--space-1); list-style: none; min-width: 12rem; max-width: min(20rem, calc(100vw - 2 * var(--space-4)));
+  .pk2-menu-wrap { position: relative; display: inline-block; min-width: 0; }
+  /* A long picked name is cut rather than pushing its chips under the label. */
+  .pk2-chips:has(.pk2-drop[aria-pressed='true']) { min-width: 0; }
+  .pk2-menu { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; margin: 0; padding: var(--space-1); list-style: none; width: max-content; min-width: 12rem; max-width: min(20rem, calc(100vw - 2 * var(--space-4)));
     max-height: 50vh; overflow-y: auto; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius); box-shadow: var(--shadow-hover); }
   .pk2-menu.flip { left: auto; right: 0; }
-  .pk2-item { display: block; width: 100%; min-height: 44px; padding: 0 var(--space-3); border: 0; border-radius: calc(var(--radius) - 2px); background: none; color: var(--color-text); font: inherit; text-align: left; white-space: nowrap; cursor: pointer; }
+  .pk2-item { display: block; width: 100%; min-height: 44px; padding: 0 var(--space-3); border: 0; border-radius: calc(var(--radius) - 2px); background: none; color: var(--color-text); font: inherit; text-align: left; cursor: pointer; }
   .pk2-item[aria-current='true'] { background: color-mix(in srgb, var(--color-accent) 14%, var(--color-surface)); font-weight: 600; }
   @media (hover: hover) { .pk2-item:hover { background: color-mix(in srgb, var(--color-accent) 12%, var(--color-surface)); } }
   .tiplabel { background: none; border: 0; padding: 0; font: inherit; text-align: left; cursor: help; text-decoration: underline dotted; text-underline-offset: 2px; min-height: 44px; }

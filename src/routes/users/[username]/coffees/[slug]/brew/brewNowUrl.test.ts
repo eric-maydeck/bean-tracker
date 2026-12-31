@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseBrewNowView, brewNowParams } from './brewNowUrl';
+import { parseBrewNowView, parseBrewNowBurrs, brewNowParams } from './brewNowUrl';
 
 const opts = { grinders: ['Alpha', 'Beta'], drippers: ['Cone'], filters: ['Paper', 'Mesh'], doses: [15, 18], ratios: [16, 16.5] };
 const none = { grinder: null, dripper: null, filter: null, dose: null, ratio: null };
@@ -62,5 +62,25 @@ describe('brew-now url', () => {
     const o = { ...opts, recipes: ['bbs', '4sy'] };
     const v = { grinder: null, dripper: null, filter: null, why: null, dose: null, ratio: null, recipe: 'bbs', from: 'recipe' as const, amounts: 'pour' as const };
     expect(parseBrewNowView(u(brewNowParams(v, { ...none, recipe: '4sy' })), o)).toEqual(v);
+  });
+});
+
+describe('brew-now url: burrs', () => {
+  const sets = ['Set A', 'stock'];
+  it('takes a set name or stock in any case, and ignores an unknown one', () => {
+    expect(parseBrewNowBurrs(u('burrs=set+a'), sets)).toBe('Set A');
+    expect(parseBrewNowBurrs(u('burrs=STOCK'), sets)).toBe('stock');
+    expect(parseBrewNowBurrs(u('burrs=Set+Z'), sets)).toBeNull();
+    expect(parseBrewNowBurrs(u('burrs=Set+A'), [])).toBeNull();
+    expect(parseBrewNowBurrs(u(''), sets)).toBeNull();
+  });
+  it('is left out when it equals the default and kept beside the other params', () => {
+    const d = { grinder: 'Alpha', dripper: 'Cone', filter: 'Paper', burrs: 'stock' };
+    const v = { grinder: null, dripper: null, filter: null, why: null };
+    expect(brewNowParams({ ...v, burrs: 'stock' }, d)).toBe('');
+    expect(brewNowParams({ ...v, burrs: null }, d)).toBe('');
+    const q = brewNowParams({ ...v, filter: 'Mesh', why: 'grind', burrs: 'Set A' }, d);
+    expect(q).toBe('burrs=Set+A&filter=Mesh&why=grind');
+    expect(parseBrewNowBurrs(u(q), sets)).toBe('Set A');
   });
 });

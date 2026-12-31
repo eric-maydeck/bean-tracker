@@ -338,6 +338,7 @@ describe('undoImport', () => {
     ['grinder with a dated default', (db: Db) => db.exec(`INSERT INTO grinder_burr_defaults VALUES ('K6', '2026-03-01', NULL, 'x')`), 'beanconqueror_grinders'],
     ["tool that is a grinder's burr set", (db: Db) => db.exec(`INSERT INTO grinder_burr_sets VALUES ('Other', 'Paper')`), 'beanconqueror_methods'],
     ["tool that is a grinder's default", (db: Db) => db.exec(`INSERT INTO grinder_burr_defaults VALUES ('Other', '', 'Paper', 'x')`), 'beanconqueror_methods'],
+    ['set only a brew mark names', (db: Db) => db.prepare(`INSERT INTO brew_now_marks (coffee_id, marked_at, marked_local, burrs, suggestion) VALUES (?, 'x', 'x', 'Paper', '{}')`).run(coffee(db)), 'beanconqueror_methods'],
     ['accepted water warning', (db: Db) => db.exec(`UPDATE beanconqueror_waters SET warning_accepted = '[]'`), 'beanconqueror_waters']
   ])('keeps gear the account uses: %s', (_, use, table) => {
     const db = fresh();
