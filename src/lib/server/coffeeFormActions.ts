@@ -11,6 +11,7 @@ import { beanFillPreview, fillBlankCoffeeFields } from './beanconqueror';
 import type { NewCoffeeInput } from './coffees';
 import { linkBeanConquerorBean, BeanLinkError } from './beanConquerorLinks';
 import { forgetSize } from './accountSize';
+import { parseRatingForm, saveCoffeeRating } from './coffeeRating';
 import { undoCoffees, UndoError } from './importBatches';
 
 // Sync on purpose: handleCoffeeCreateAndLink runs it inside a transaction,
@@ -20,6 +21,8 @@ import { undoCoffees, UndoError } from './importBatches';
 export function handleCoffeeCreate(db: DatabaseSync, formData: FormData, extra?: Partial<NewCoffeeInput>) {
   try {
     const input = { ...parseCoffeeForm(formData), ...extra };
+    const rated = parseRatingForm(db, formData);
+    if ('error' in rated) return fail(400, { error: rated.error });
     db.exec('SAVEPOINT coffee_create');
     try {
       // Before createCoffee, so its dedupe sees the new default and the coffee inherits it. The owner's shared writes are
@@ -28,6 +31,7 @@ export function handleCoffeeCreate(db: DatabaseSync, formData: FormData, extra?:
       if (input.set_roaster_default) setRoasterImage(curationDb(), input.roaster, input.image_url!);
       if (input.roaster_website) setRoasterWebsite(curationDb(), input.roaster, input.roaster_website);
       const { id, slug } = createCoffee(db, input);
+      saveCoffeeRating(db, id, rated.ok);
       db.exec('RELEASE coffee_create');
       return { success: true as const, id, slug };
     } catch (err) {

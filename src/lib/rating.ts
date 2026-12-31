@@ -23,6 +23,9 @@ const clean = (x: number) => +x.toFixed(10);
 export const toTen = (value: number, max: number): number => (value * RATING_MAX) / max;
 export const fromTen = (stored: number, max: number): number => (stored * max) / RATING_MAX;
 
+/** The coffee form's Rating group: what the inputs need and what they start with. */
+export type RatingField = { scale: Scale; zeroIsScore: boolean; value: string; comment: string };
+
 /** Valid ratings are the minimum plus whole steps, and always the maximum. */
 export function isOnScale(value: number, { min, max, step }: Scale): boolean {
 	const steps = (value - min) / step;

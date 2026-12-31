@@ -268,6 +268,7 @@
         origins={data.origins}
         processingMethods={data.processingMethods}
         restHistory={data.restHistory}
+        rating={data.rating}
         subscriptions={data.subscriptions}
         formError={form !== staleForm && form && 'error' in form && form.error ? String(form.error) : null}
         beanConquerorId={createBag.id}

@@ -725,7 +725,7 @@
     bind:this={modalRef}
     mode="edit"
     coffee={formCoffee}
-    formProps={formProps}
+    formProps={{ ...formProps, rating: data.rating?.form }}
     formError={commitError}
     {saving}
     hasStaged={pending.has(data.coffee.id)}
@@ -744,7 +744,7 @@
   <CoffeeEditModal
     mode={adding ? 'add' : 'clone'}
     prefill={clonePrefillData}
-    formProps={formProps}
+    formProps={{ ...formProps, rating: data.rating?.form && { ...data.rating.form, value: '', comment: '' } }}
     formError={form?.error ?? null}
     oncancel={() => (clonePrefillData = null)}
     onsuccess={cloneCreated}

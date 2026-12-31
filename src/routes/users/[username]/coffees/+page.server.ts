@@ -11,6 +11,8 @@ import { requireOwner } from '#lib/server/auth.ts';
 import { handleCoffeeCreate } from '#lib/server/coffeeFormActions.ts';
 import { setupIncomplete } from '#lib/server/setup.ts';
 import { queueFillMissing } from '#lib/server/imageFills.ts';
+import { ratingForm, rawRatings } from '#lib/server/coffeeRating.ts';
+import { ratingInputValue } from '#lib/rating.ts';
 
 export const load: PageServerLoad = ({ locals, params }) => {
   params.username; // rerun when the account in the url changes
@@ -23,7 +25,16 @@ export const load: PageServerLoad = ({ locals, params }) => {
   const open = rows(getOpenCoffees(db));
   const archive = rows(getArchivedCoffees(db));
   const roastLevels = getRoastLevels(db);
+  // The edit form's rating inputs: the owner only, and only the coffees that have a rating or comment.
+  const rating = locals.canEdit ? ratingForm(db) : null;
+  const ratings = Object.fromEntries(
+    [...(rating ? rawRatings(db) : [])]
+      .filter(([, r]) => r.rating !== null || r.comment !== null)
+      .map(([id, r]) => [id, { value: ratingInputValue(r.rating, rating!), comment: r.comment ?? '' }])
+  );
   return {
+    ratingForm: rating,
+    ratings,
     hideCosts,
     backlog,
     open,

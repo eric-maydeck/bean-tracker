@@ -17650,4 +17650,113 @@ test.describe('rating tile', () => {
     await expect(number).not.toHaveValue('');
     await checkLayout(page);
   });
+
+  // The same rating and comment as a group in the coffee form (#335).
+  test.describe('rating in the coffee form', () => {
+    const modal = (page: Page) => page.locator('.modal');
+    const box = (page: Page) => page.getByRole('spinbutton', { name: 'Your rating, 1-10' });
+    const comment = (page: Page) => page.getByLabel('Comment', { exact: true });
+    const remove = (page: Page) => page.getByRole('button', { name: 'Remove rating' });
+    const show = async (page: Page, info: TestInfo, name: string) => {
+      await page.locator('.rating-group').scrollIntoViewIfNeeded();
+      for (const theme of ['dark', 'light']) {
+        await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
+        await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+        await checkLayout(page);
+        if (SHOTS) await page.screenshot({ path: `.ui-test/screenshots/${name}-${theme}-${info.project.name}.png` });
+      }
+    };
+
+    test('rating-form', { tag: ['@coffees', '@two'] }, async ({ page }, info) => {
+      test.setTimeout(90_000);
+      const a = await ratingAccount(page, 'form', info, { scale: '10' });
+      const db = () => new DatabaseSync(`.ui-test/main/users/${a.id}/account.db`, { timeout: 5000 });
+      const stored = () => {
+        const d = db();
+        const row = d.prepare(`SELECT rating, rating_comment AS comment FROM coffees WHERE slug = 'both'`).get();
+        d.close();
+        return { ...row };
+      };
+      const seed = db();
+      seed.exec('UPDATE coffees SET cost = 18'); // else every Save asks about the missing cost
+      seed.close();
+      await gotoReady(page, a.coffee('both'));
+      const edit = page.getByRole('button', { name: 'Edit', exact: true });
+      await edit.click();
+      await expect(box(page)).toHaveValue('8.5');
+      await expect(comment(page)).toHaveValue(COMMENT);
+      await expect(modal(page).locator('fieldset legend').last()).toHaveText('Rating');
+      await show(page, info, 'coffee-form-rating');
+      // Remove rating only clears the box; Cancel asks, and nothing was saved.
+      await remove(page).click();
+      await expect(box(page)).toHaveValue('');
+      await expect(remove(page)).toHaveCount(0);
+      page.once('dialog', (d) => d.accept());
+      await modal(page).getByRole('button', { name: 'Cancel', exact: true }).click();
+      await expect(modal(page)).toHaveCount(0);
+      expect(stored()).toEqual({ rating: 8.37, comment: COMMENT });
+      // An untouched rating survives a save; a bad one blocks it.
+      await edit.click();
+      await comment(page).fill('Better cold.');
+      await modal(page).getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(modal(page)).toHaveCount(0);
+      expect(stored()).toEqual({ rating: 8.37, comment: 'Better cold.' });
+      await edit.click();
+      await box(page).fill('11');
+      await modal(page).getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(modal(page).locator('.rating-error')).toHaveText('Use 1 to 10 in steps of 0.5.');
+      await box(page).fill('6');
+      await modal(page).getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(modal(page)).toHaveCount(0);
+      await expect(tile(page).locator('.tile-big')).toHaveText('6/10');
+
+      // Clone starts blank.
+      await page.locator('.detail-clone').click();
+      await expect(box(page)).toHaveValue('');
+      await expect(comment(page)).toHaveValue('');
+      await show(page, info, 'coffee-form-rating-blank');
+
+      // A row's staged rating comes back with its form, and Discard drops it.
+      await gotoReady(page, `/users/${a.name}/coffees?status=open&view=cards`);
+      const card = page.locator('.card').filter({ hasText: 'Rated On Both' });
+      const toolbar = page.locator('.coffees-search-row');
+      const openRow = async () => {
+        await toolbar.getByRole('button', { name: 'Edit', exact: true }).click();
+        await card.getByRole('button', { name: 'Edit', exact: true }).click();
+      };
+      await openRow();
+      await box(page).fill('7.0');
+      await show(page, info, 'coffees-inline-rating');
+      // The open form replaces the card's text, so it is found by its button.
+      await page.getByRole('button', { name: 'Update' }).click();
+      await card.getByRole('button', { name: 'Edit', exact: true }).click();
+      await expect(box(page)).toHaveValue('7');
+      await toolbar.getByRole('button', { name: 'Discard changes' }).click();
+      await openRow();
+      await expect(box(page)).toHaveValue('6');
+      await toolbar.getByRole('button', { name: 'Discard changes' }).click();
+
+      // A maximum off the step grid has no native step check: the form is still not sent.
+      const d = db();
+      d.prepare(`UPDATE app_meta SET value = ? WHERE key = 'rating_settings'`).run(JSON.stringify({ siteOn: true, scale: 'bq' }));
+      d.prepare(`INSERT OR REPLACE INTO app_meta (key, value) VALUES ('bq_rating_scales', ?)`).run(JSON.stringify({ bean: { read: { max: 10, step: 0.75 } } }));
+      d.close();
+      await gotoReady(page, a.coffee('both'));
+      await edit.click();
+      await modal(page).getByRole('spinbutton', { name: /^Your rating/ }).fill('1');
+      await modal(page).getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(modal(page).locator('.rating-error')).toBeVisible();
+      await expect(modal(page)).toBeVisible();
+      expect(stored().rating).toBe(6);
+
+      // Site ratings off: no group.
+      const off = db();
+      off.prepare(`UPDATE app_meta SET value = ? WHERE key = 'rating_settings'`).run(JSON.stringify({ siteOn: false }));
+      off.close();
+      await gotoReady(page, a.coffee('both'));
+      await edit.click();
+      await expect(modal(page).getByLabel('Roaster', { exact: true })).toBeVisible();
+      await expect(modal(page).locator('.rating-group')).toHaveCount(0);
+    });
+  });
 });
