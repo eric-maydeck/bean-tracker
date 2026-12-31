@@ -8,6 +8,7 @@ import { getSharedDb } from './sharedDb';
 import { bagPrefill, handleCoffeeCreate, handleCoffeeCreateAndLink } from './coffeeFormActions';
 import { commitBags } from './bagBatch';
 import { importBeanConquerorData } from './beanconqueror';
+import { getRatingSettings, saveRatingSettings } from './coffeeRating';
 import { saveRoastLevels } from './roastLevels';
 
 function formData(fields: Record<string, string>): FormData {
@@ -274,6 +275,36 @@ function freshAccountDb() {
   db.exec(`DROP TRIGGER IF EXISTS no_insert; DELETE FROM beanconqueror_beans; DELETE FROM coffees; DELETE FROM main.roaster_images; DELETE FROM main.roaster_websites`);
   return db;
 }
+
+describe('handleCoffeeCreate ratings (#335)', () => {
+  const rated = (o: Record<string, string>) => formData({ ...validFields, rating_scale: '1-10-0.5', ...o });
+  const stored = (db: DatabaseSync) => db.prepare(`SELECT rating, rating_comment FROM coffees`).all().map((r) => ({ ...r }));
+  const site = (db: DatabaseSync) => saveRatingSettings(db, { ...getRatingSettings(db), siteOn: true, scale: '10' });
+
+  it('stores the rating and comment with the coffee', () => {
+    const db = createDb(':memory:');
+    site(db);
+    handleCoffeeCreate(db, rated({ rating: '8.5', rating_comment: ' Juicy ' }));
+    expect(stored(db)).toEqual([{ rating: 8.5, rating_comment: 'Juicy' }]);
+  });
+
+  it.each([
+    ['off the scale', { rating: '8.2' }, /steps of 0\.5/],
+    ['typed on another scale', { rating: '4', rating_scale: '1-5-0.25' }, /scale changed/]
+  ])('saves nothing when the rating is %s', (_, fields, message) => {
+    const db = createDb(':memory:');
+    site(db);
+    const result = handleCoffeeCreate(db, rated(fields));
+    expect((result as ActionFailure<{ error: string }>).data.error).toMatch(message);
+    expect(stored(db)).toEqual([]);
+  });
+
+  it('leaves a coffee without the fields unrated', () => {
+    const db = createDb(':memory:');
+    handleCoffeeCreate(db, formData(validFields));
+    expect(stored(db)).toEqual([{ rating: null, rating_comment: null }]);
+  });
+});
 
 describe('handleCoffeeCreate roast level (#349)', () => {
   it('refuses a name that was renamed away', () => {

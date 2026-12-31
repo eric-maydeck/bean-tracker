@@ -2,6 +2,7 @@ import { R } from '#lib/paths.ts';
 import { weightedMedian, spearman } from '../insights/stats';
 import { daysBetween } from '../insights/time';
 import { processGroup } from '#lib/processGroups.ts';
+import { bqRatingText, RATING_MAX } from '#lib/rating.ts';
 import { recipeHref } from '#lib/recipeSlug.ts';
 import { burrLabel, grinderLabel, onBurrs } from '#lib/grindOn.ts';
 import type { BrewRow, CoffeeDetails, GearClass } from './load';
@@ -92,7 +93,12 @@ const compat = (r: BrewRow, g: Gear, gc: GearClass) =>
   gc.dripper(r.dripper) === gc.dripper(g.dripper) && gc.filter(r.filter) === gc.filter(g.filter);
 const brews = (n: number) => `${n} ${n === 1 ? 'brew' : 'brews'}`;
 const num = (n: number) => String(Math.round(n * 10) / 10);
-const range = (xs: number[]) => (Math.min(...xs) === Math.max(...xs) ? num(xs[0]) : `${num(Math.min(...xs))}–${num(Math.max(...xs))}`);
+// A rating on the brew scale in use (#335), for text only: ranking keeps the stored 10. On 10 it keeps the one decimal it always had.
+const rangeEnd = (r: number, max: number) => (max === RATING_MAX ? num(r) : bqRatingText(r, max));
+const ratingRange = (xs: number[], max: number) => {
+  const lo = Math.min(...xs), hi = Math.max(...xs);
+  return lo === hi ? rangeEnd(lo, max) : `${rangeEnd(lo, max)}–${rangeEnd(hi, max)}`;
+};
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
 export const fmtRatio = (r: number) => `1:${num(r)}`;
@@ -124,7 +130,7 @@ interface PickOpts { anyGear?: boolean; /* dose / ratio: the same whatever gear 
 
 export interface Chosen { dose: number | null; ratio: number | null }
 export function suggest(target: CoffeeDetails, rows: BrewRow[], gear: Gear, gc: GearClass, doses: number[], today: string,
-  ratios: number[] = [], chosen: Chosen = { dose: null, ratio: null }, recipe: RecipeChoice | null = null): Suggestion {
+  ratios: number[] = [], chosen: Chosen = { dose: null, ratio: null }, recipe: RecipeChoice | null = null, ratingMax = RATING_MAX): Suggestion {
   const usedRecipe = (r: BrewRow) => !!recipe && r.recipeId === recipe.id;
   const recipeFactor = (r: BrewRow) => (usedRecipe(r) ? RECIPE_WEIGHT : 1);
   const tiers = new Map(rows.map((r) => [r, tierOf(target, r)]));
@@ -199,7 +205,7 @@ export function suggest(target: CoffeeDetails, rows: BrewRow[], gear: Gear, gc: 
   const synopsis = (p: Pick, setting: Setting, extras: string[]): string[] => {
     const rs = p.set.map((r) => r.rating!);
     const out = [...extras, ...lurk(p, setting)].map((x) => x.replace(/\.?$/, '.')).slice(0, 4);
-    return out.length >= 2 ? out : [`This comes from ${basisText(p)}, rated ${range(rs).replace('–', ' to ')}.`, ...out];
+    return out.length >= 2 ? out : [`This comes from ${basisText(p)}, rated ${ratingRange(rs, ratingMax).replace('–', ' to ')}.`, ...out];
   };
   const row = (setting: Setting, p: Pick, value: string, reason: string, link: string | null = null, extras: string[] = []): Row => {
     used.push(p);
@@ -386,7 +392,7 @@ export function suggest(target: CoffeeDetails, rows: BrewRow[], gear: Gear, gc: 
 }
 
 // E7: what this coffee's own brews say, for the chosen grinder and burrs. Notes only when asked for (they are admin-only, R9).
-export function thisCoffeeSummary(target: CoffeeDetails, rows: BrewRow[], gear: Gear, withNotes: boolean): string[] {
+export function thisCoffeeSummary(target: CoffeeDetails, rows: BrewRow[], gear: Gear, withNotes: boolean, ratingMax = RATING_MAX): string[] {
   const mine = rows.filter((r) => tierOf(target, r) === 1);
   const rated = mine.filter((r) => r.rating !== null);
   if (!rated.length) return [];
@@ -395,17 +401,17 @@ export function thisCoffeeSummary(target: CoffeeDetails, rows: BrewRow[], gear: 
   // With no grinder to choose, the brews without one.
   const on = rated.filter((r) => (gear.grinder === null ? r.grinder === null : onBurrs(r, gear)) && lin(r.grind) !== null);
   const best = [...(on.length ? on : rated)].sort((a, b) => Number(b.best) - Number(a.best) || b.rating! - a.rating! || latest(a, b))[0];
-  out.push(`${brews(rated.length)} rated, ${range(rated.map((r) => r.rating!))}`);
+  out.push(`${brews(rated.length)} rated, ${ratingRange(rated.map((r) => r.rating!), ratingMax)}`);
   const two = (best.burrs?.length ?? 0) > 1; // its setting can't be put on either set
-  out.push(`Best brew: ${[[grinderLabel(best, gear), two ? null : best.grind].filter(Boolean).join(' at ') || (best.gearHidden || two ? '' : 'no grind logged'), best.tempC ? `${num(best.tempC)}°C` : '', `rated ${best.rating}`].filter(Boolean).join(', ')}`);
+  out.push(`Best brew: ${[[grinderLabel(best, gear), two ? null : best.grind].filter(Boolean).join(' at ') || (best.gearHidden || two ? '' : 'no grind logged'), best.tempC ? `${num(best.tempC)}°C` : '', `rated ${bqRatingText(best.rating!, ratingMax)}`].filter(Boolean).join(', ')}`);
   if (on.length >= 4) { // best is then one of `on`
     const r = spearman(on.map((x) => lin(x.grind)!), on.map((x) => x.rating!));
     if (gear.grinder && r !== null && Math.abs(r) >= 0.4) out.push(`On the ${grinderLabel(best, gear)}, ratings rise with ${r > 0 ? 'coarser' : 'finer'} settings`);
     const b = lin(best.grind)!, ok = (x: BrewRow) => x.rating! >= best.rating! - 1;
     const edge = (sign: 1 | -1) => on.filter((x) => (lin(x.grind)! - b) * sign >= 0 && ok(x)).map((x) => x.grind!).sort((x, y) => (lin(x)! - lin(y)!) * -sign)[0];
     const hi = edge(1), lo = edge(-1);
-    if (on.some((x) => lin(x.grind)! > lin(hi)! && !ok(x))) out.push(`Ratings dropped above ${hi}`);
-    if (on.some((x) => lin(x.grind)! < lin(lo)! && !ok(x))) out.push(`Ratings dropped below ${lo}`);
+    if (on.some((x) => lin(x.grind)! > lin(hi)! && !ok(x))) out.push(`Ratings dropped above grind setting ${hi}`);
+    if (on.some((x) => lin(x.grind)! < lin(lo)! && !ok(x))) out.push(`Ratings dropped below grind setting ${lo}`);
   }
   if (withNotes) {
     const noted = mine.filter((r) => r.notes).sort(latest).slice(0, 3);

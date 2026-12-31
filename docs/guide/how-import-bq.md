@@ -33,6 +33,10 @@ Each new bag becomes a coffee right away, and the result says how many. A bag th
 
 BQ saves an empty cost as 0, so a cost of 0 is left blank. If a bag was a gift, tick **Gift (free)** in the review to record a cost of 0.
 
+## Rating scales
+
+Each import reads BQ's bean and brew rating scales, so a 4 on a scale of 5 counts as a 4 of 5, not of 10. When the export doesn't say, the scale is worked out from your ratings. Check or correct it under [Ratings](how-account-settings.md#ratings).
+
 ## Undo
 
 **Last created** on the Bean Conqueror and review pages has an **Undo** for 7 days, or until you create more. It removes the coffees that were created and the links that were made. Coffees you changed since are kept, and your brews and beans stay imported. To remove a whole import, ask an admin.

@@ -24,7 +24,7 @@ describe('offLimits', () => {
   it.each([
     ['/users/sam/coffees', 'POST', '?/save'], ['/users/sam/coffees', 'GET', ''], ['/users/sam/coffees/abc/brew', 'POST', ''],
     ['/users/sam/gear', 'POST', '?/save'], ['/users/sam/api/gear', 'POST', ''], ['/users/sam/api/coffees/commit-batch', 'POST', ''],
-    ['/users/sam/account/time', 'POST', '?/save'], ['/users/sam/account/profile', 'POST', '?/displayName'], ['/s', 'POST', ''], ['/users/sam/account', 'POST', '?/dismissSetup'],
+    ['/users/sam/account/time', 'POST', '?/save'], ['/users/sam/account/ratings', 'POST', ''], ['/users/sam/account/profile', 'POST', '?/displayName'], ['/s', 'POST', ''], ['/users/sam/account', 'POST', '?/dismissSetup'],
     ['/users/sam/account/privacy', 'GET', ''], ['/users/sam/account/data', 'GET', ''], ['/users/sam/account/data/export', 'GET', ''],
     ['/users/sam/account/bean-conqueror', 'POST', '?/linkBeanConqueror'], ['/users/sam/account/bean-conqueror', 'GET', ''],
     ['/users/sam/account/bean-conqueror', 'POST', '?/undoBatch'], ['/users/sam/account/bean-conqueror/review', 'GET', ''],

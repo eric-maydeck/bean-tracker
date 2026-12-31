@@ -8,6 +8,7 @@
   import { originWithFlag } from '#lib/countryFlags.ts';
   import { formatDate } from '#lib/formatDate.ts';
   import { formatGrams } from '#lib/grams.ts';
+  import { averageText, bqRatingText, RATING_MAX } from '#lib/rating.ts';
   import type { BrewRow } from '#lib/server/brewNow/load.ts';
   import type { Setting } from '#lib/server/brewNow/suggest.ts';
   import { brewNowParams } from './brewNowUrl';
@@ -30,6 +31,10 @@
   let submitting = $state(false); // blocks a double tap on Brew this
   const LABEL: Record<Setting, string> = { grind: 'Grind', temp: 'Temp', dose: 'Dose', ratio: 'Ratio', recipe: 'Recipe', water: 'Water' };
   const c = $derived(data.coffee);
+  // Ratings here are brew ratings, shown on the chosen brew scale (#335). An average on 10 reads as it always did ("8", not "8.0").
+  const brewMax = $derived(page.data.ratingShown.brew.max);
+  const single = (r: number) => bqRatingText(r, brewMax);
+  const average = (r: number) => (brewMax === RATING_MAX ? String(Math.round(r * 10) / 10) : averageText(r, brewMax));
   const asc = $derived([...data.thisCoffee].sort((a, b) => a.localTime.localeCompare(b.localTime)));
   // One sticky popover at a time: the basis footer's coffees, or the dose reason's plan for the rest of the bag.
   let pop = $state<{ kind: 'basis' | 'plan' | 'prefs'; el: Element } | null>(null);
@@ -132,7 +137,7 @@
             <span class="c">{b.tempC ? `${b.tempC}°C` : 'No temp'}</span>
             {#if !data.gearHidden}<span class="c" use:cutTip={gear}>{gear}</span>{/if}
             <span class="c" class:muted={!b.recipeName} use:cutTip={b.recipeName ?? 'Not using saved recipe'}>{#if b.recipeName && b.recipeSlug}<a href={at(home, recipeHref(b.recipeSlug))}>{b.recipeName}</a>{:else}{b.recipeName ?? 'Not using saved recipe'}{/if}</span>
-            <span class="c ev-r">{#if b.best}<span class="badge badge-fresh">Best</span>{/if} <strong>{b.rating ?? '–'}</strong></span>
+            <span class="c ev-r">{#if b.best}<span class="badge badge-fresh">Best</span>{/if} <strong>{b.rating === null ? '–' : single(b.rating)}</strong></span>
           </div>
           {#if b.notes}<p class="note">{b.notes}</p>{/if}
         </li>
@@ -155,7 +160,7 @@
               <tr>
                 <td class="date">{formatDate(b.localTime)}</td>
                 <td>{b.tempC ? `${b.tempC}°C` : '–'}</td>
-                <td class="rate">{b.rating ?? '–'}</td>
+                <td class="rate">{b.rating === null ? '–' : single(b.rating)}</td>
                 <td>{b.recipeName ?? '–'}{#if b.best}<span class="badge badge-fresh">Best</span>{/if}</td>
               </tr>
               {#if gear}<tr><td colspan="4">{gear}</td></tr>{/if}
@@ -412,7 +417,7 @@
             {:else if m.status === 'skipped'}<span class="badge badge-neutral">Skipped</span>
             {:else}
               {#if m.brewId !== null}<a href="#brew-{m.brewId}">Brew</a>{/if}
-              {#if m.rating !== null}<span class="rate">{m.rating}</span>{/if}
+              {#if m.rating !== null}<span class="rate">{single(m.rating)}</span>{/if}
               {#if m.grindOther}<span>Grind: {data.gearHidden ? 'differed (private)' : `on ${m.grindOther === 'burrs' ? 'other burrs' : 'another grinder'}`}</span>{/if}
               {#each m.diffs as d (d.setting)}
                 <span>{LABEL[d.setting]}: {data.gearHidden && d.setting === 'grind' ? 'differed (private)' : `${d.suggested ?? 'none'} → ${d.actual ?? 'none'}`}</span>
@@ -435,7 +440,7 @@
           <li>
             <a href="{home}/coffees/{s.slug}">{s.roaster} {s.coffeeName}</a>
             <span>{s.brews} {s.brews === 1 ? 'brew' : 'brews'}</span>
-            {#if s.avgRating !== null}<span class="rate">{Math.round(s.avgRating * 10) / 10}</span>{/if}
+            {#if s.avgRating !== null}<span class="rate">{average(s.avgRating)}</span>{/if}
             {#if s.grindRange}<span>grind {s.grindRange[0] === s.grindRange[1] ? s.grindRange[0] : `${s.grindRange[0]} to ${s.grindRange[1]}`}</span>{/if}
             {#if s.tempRange}<span>{s.tempRange[0] === s.tempRange[1] ? s.tempRange[0] : `${s.tempRange[0]} to ${s.tempRange[1]}`}°C</span>{/if}
             {#if s.topRecipe}<span>{s.topRecipe}</span>{/if}

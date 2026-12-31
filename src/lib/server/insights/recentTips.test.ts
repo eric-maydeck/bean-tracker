@@ -66,6 +66,28 @@ describe('brewTip burrs (#189)', () => {
   });
 });
 
+describe('brewTip on a chosen brew scale (#335)', () => {
+  const all = [brew({ id: 1, localTime: '1', rating: 8.6 }), brew({ id: 2, localTime: '2', rating: 8.2, dose: 18 })];
+  const tip = (brewMax?: number) => brewTip(all[1], 'Kenya', undefined, { all, brewMax }, undefined);
+  const since = (brewMax?: number) => rows(tip(brewMax))['Since previous brew'];
+
+  it('converts the gap, with the decimals of an average on that scale', () => {
+    expect([since(5), since(10), since(100)]).toEqual(['\u22120.20', '\u22120.4', '\u22124']);
+    // The gap is all that changes, and its ink still follows the stored numbers.
+    const off = (brewMax?: number) => flat(tip(brewMax)).filter(([l]) => l !== 'Since previous brew');
+    expect(off(100)).toEqual(off());
+    expect(flat(tip(5)).find(([l]) => l === 'Since previous brew')![2]).toBe('ink-worse');
+  });
+
+  it('is on 10 without one, as the Stats tips call it', () => {
+    expect(since()).toBe('\u22120.4');
+    expect(rows(recent(all, [bag({})]).brews[0].tip)['Since previous brew']).toBe('\u22120.4');
+    // A gap too small to show keeps its sign, as before.
+    const close = [brew({ id: 1, localTime: '1', rating: 8 }), brew({ id: 2, localTime: '2', rating: 8.01 })];
+    expect(rows(brewTip(close[1], 'Kenya', undefined, { all: close }, undefined))['Since previous brew']).toBe('+0.0');
+  });
+});
+
 describe('recent tips', () => {
   const all = [
     brew({ id: 1, localTime: '2026-09-01T08:00', localDate: '2026-09-01', rating: 7, brewIndex: 1, restDays: 5 }),

@@ -260,7 +260,7 @@ describe('thisCoffeeSummary (E7)', () => {
   it('best brew, trend and the drop-off; notes only on request', () => {
     const s = thisCoffeeSummary(target, rows, gear, false);
     expect(s).toContain('Best brew: ZP6 at 1.6.0, 94°C, rated 9');
-    expect(s).toContain('Ratings dropped above 1.6.5');
+    expect(s).toContain('Ratings dropped above grind setting 1.6.5');
     expect(s.join(' ')).not.toContain('sour');
     expect(s.length).toBeLessThanOrEqual(5);
     expect(thisCoffeeSummary(target, rows, gear, true).join(' ')).toContain('too sour, try finer');
@@ -431,7 +431,7 @@ describe('burr sets', () => {
     const loud = three('B', '9.0', { rating: 10, best: true });
     const out = thisCoffeeSummary(target, [...climb, ...loud], picked('A'), false);
     expect(out[1]).toBe('Best brew: ZP6, A at 5.5, 94°C, rated 8');
-    expect(out).toContain('Ratings dropped above 5.5');
+    expect(out).toContain('Ratings dropped above grind setting 5.5');
     expect(thisCoffeeSummary(target, [...up, ...loud], picked('A'), false)).toContain('On the ZP6, A, ratings rise with coarser settings');
   });
 });
@@ -452,6 +452,27 @@ describe('this coffee\'s best brew line and grind lines', () => {
   it('with no grinder to choose, reads the brews without one and leaves out the trend', () => {
     const none = ['4.0', '4.5', '5.0', '5.5', '6.0'].map((grind, i) => brew({ grinder: null, grind, rating: [5, 6, 7, 8, 5][i] }));
     const out = thisCoffeeSummary(target, [...none, brew({ rating: 10, best: true })], { ...gear, grinder: null }, false);
-    expect(out).toEqual(['6 brews rated, 5–10', 'Best brew: 5.5, 94°C, rated 8', 'Ratings dropped above 5.5', 'Ratings dropped below 5.0']);
+    expect(out).toEqual(['6 brews rated, 5–10', 'Best brew: 5.5, 94°C, rated 8', 'Ratings dropped above grind setting 5.5', 'Ratings dropped below grind setting 5.0']);
+  });
+});
+
+describe('ratings in the text use the brew maximum they are given (#335)', () => {
+  const rows = [brew({ rating: 7 }), brew({ rating: 7.5 }), brew({ rating: 8.5, best: true })];
+  const with_ = (max?: number) => suggest(target, rows, gear, gc, [15, 18, 20], '2026-10-28', undefined, undefined, undefined, max);
+  const words = (s: ReturnType<typeof with_>) => s.rows.flatMap((r) => r.synopsis).join(' ');
+
+  it('the summary', () => {
+    expect(thisCoffeeSummary(target, rows, gear, false, 100).slice(0, 2)).toEqual(['3 brews rated, 70–85', 'Best brew: ZP6 at 5.5, 94°C, rated 85']);
+    expect(thisCoffeeSummary(target, rows, gear, false, 5)[0]).toBe('3 brews rated, 3.5–4.25');
+    expect(thisCoffeeSummary(target, rows, gear, false)).toEqual(thisCoffeeSummary(target, rows, gear, false, 10));
+    // On 10 the text keeps its one decimal.
+    expect(thisCoffeeSummary(target, [brew({ rating: 8.25 })], gear, false)[0]).toBe('1 brew rated, 8.3');
+  });
+  it('the synopsis, with suggestions, tiers and order unchanged', () => {
+    expect(words(with_(100))).toContain('rated 70 to 85');
+    expect(words(with_())).toContain('rated 7 to 8.5');
+    const bare = (s: ReturnType<typeof with_>) => ({ ...s, rows: s.rows.map(({ synopsis: _, ...r }) => r) });
+    expect(bare(with_(100))).toEqual(bare(with_()));
+    expect(with_(10)).toEqual(with_());
   });
 });

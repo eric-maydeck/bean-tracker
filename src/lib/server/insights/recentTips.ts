@@ -2,6 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { deltaInk } from '#lib/components/deltaColor.ts';
 import { formatGrams } from '#lib/grams.ts';
 import { usd } from '#lib/money.ts';
+import { averageText, RATING_MAX } from '#lib/rating.ts';
 import { mmss } from '#lib/recipes.ts';
 import { BREWER_LABEL, brewerKindLabel, brewerListLabel } from '#lib/insightsUrl.ts';
 import { r1, shotSummary } from '#lib/shotSummary.ts';
@@ -20,9 +21,10 @@ export type RecentExtra = {
   brews: Map<number, { notes?: string; recipe?: string; chart?: ShotSeries }>;
   bags: Map<number, { farm?: string; notes?: string }>;
 };
-// `all`: every brew (the tips compare within a coffee whatever the page filters); `dialIn`: dialInIds; `day`: the account's date format.
+// `all`: every brew (the tips compare within a coffee whatever the page filters); `dialIn`: dialInIds; `day`: the account's date format;
+// `brewMax`: the brew scale gaps show on (the coffee page's; Stats leaves it on 10, #343).
 export type RecentCtx = {
-  all?: readonly BrewFact[]; dialIn?: ReadonlySet<number>; day?: (iso: string) => string;
+  all?: readonly BrewFact[]; dialIn?: ReadonlySet<number>; day?: (iso: string) => string; brewMax?: number;
   extra?: (brewIds: number[], bagIds: number[]) => RecentExtra;
 };
 
@@ -125,7 +127,7 @@ export function brewTip(b: BrewFact, name: string | null, bag: BagFact | undefin
       ['Rating', [
         b.brewIndex && same.length ? ['Brew', `${b.brewIndex} of ${same.length}`] : null,
         place && ratedAll.length > 1 ? ['Rank', place === 1 ? `Best of ${ratedAll.length}` : `${ord(place)} best of ${ratedAll.length}`] : null,
-        delta !== null ? ['Since previous brew', `${delta > 0 ? '+' : delta < 0 ? '−' : ''}${r1(Math.abs(delta))}`, deltaInk(delta)] : null
+        delta !== null ? ['Since previous brew', `${delta > 0 ? '+' : delta < 0 ? '−' : ''}${averageText(Math.abs(delta), ctx.brewMax ?? RATING_MAX)}`, deltaInk(delta)] : null
       ]],
       ['Curve', curveRows(b)] // last: the chart goes under it (TipBody)
     ),

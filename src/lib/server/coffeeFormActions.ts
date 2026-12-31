@@ -12,6 +12,7 @@ import { beanFillPreview, fillBlankCoffeeFields } from './beanconqueror';
 import type { NewCoffeeInput } from './coffees';
 import { linkBeanConquerorBean, BeanLinkError } from './beanConquerorLinks';
 import { forgetSize } from './accountSize';
+import { parseRatingForm, saveCoffeeRating } from './coffeeRating';
 import { undoCoffees, UndoError } from './importBatches';
 
 // Sync on purpose: handleCoffeeCreateAndLink runs it inside a transaction,
@@ -21,6 +22,8 @@ import { undoCoffees, UndoError } from './importBatches';
 export function handleCoffeeCreate(db: DatabaseSync, formData: FormData, extra?: Partial<NewCoffeeInput>) {
   try {
     const input = { ...parseCoffeeForm(formData), ...extra };
+    const rated = parseRatingForm(db, formData);
+    if ('error' in rated) return fail(400, { error: rated.error });
     // A clone posts its source's exact number (untrusted): kept while the level is the one the form opened with, or,
     // without that field, while the number shows the submitted name.
     const step = getRoastNames(db).find((n) => String(n.degrees) === formData.get('roast_degrees'));
@@ -35,6 +38,7 @@ export function handleCoffeeCreate(db: DatabaseSync, formData: FormData, extra?:
       if (input.set_roaster_default) setRoasterImage(curationDb(), input.roaster, input.image_url!);
       if (input.roaster_website) setRoasterWebsite(curationDb(), input.roaster, input.roaster_website);
       const { id, slug } = createCoffee(db, { ...input, roast_degrees: input.roast_degrees ?? exact });
+      saveCoffeeRating(db, id, rated.ok);
       db.exec('RELEASE coffee_create');
       return { success: true as const, id, slug };
     } catch (err) {

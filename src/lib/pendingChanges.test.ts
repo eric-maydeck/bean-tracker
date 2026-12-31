@@ -8,6 +8,7 @@ import {
   clonePrefill,
   stagedRoasterDefault,
   stagedRoasterWebsite,
+  stagedRating,
   ownRoastLevel,
   type PendingChange
 } from './pendingChanges';
@@ -268,6 +269,31 @@ describe('stagedRoasterWebsite', () => {
   it('is empty with nothing staged', () => {
     expect(stagedRoasterWebsite(baseCoffee)).toBe('');
     expect(stagedRoasterWebsite(null)).toBe('');
+  });
+});
+
+describe('a staged rating (#335)', () => {
+  const fields = { roaster: 'Sey', coffee_name: 'X', rating: '8.5', rating_comment: 'Nice', rating_scale: '1-10-0.5' };
+
+  it('is read back when the row form is reopened, gone after Discard, and never cloned', () => {
+    const pending = new Map<number, PendingChange>();
+    stageFieldChange(pending, 1, fields);
+    const merged = mergeStagedCoffee(baseCoffee, pending.get(1)?.fields);
+    expect(stagedRating(merged)).toEqual({ value: '8.5', comment: 'Nice', scale: '1-10-0.5' });
+    expect(JSON.stringify(clonePrefill(merged))).not.toMatch(/rating|Nice/);
+    clearPending(pending, 1);
+    expect(stagedRating(mergeStagedCoffee(baseCoffee, pending.get(1)?.fields))).toBeNull();
+  });
+
+  it('holds only the fields that were staged, and a later stage without them drops them', () => {
+    const pending = new Map<number, PendingChange>();
+    const staged = () => stagedRating(mergeStagedCoffee(baseCoffee, pending.get(1)?.fields));
+    stageFieldChange(pending, 1, { roaster: 'Sey', rating_comment: '' });
+    expect(staged()).toEqual({ value: undefined, comment: '', scale: undefined });
+    stageFieldChange(pending, 1, { roaster: 'Sey', rating: '', rating_scale: '1-10-0.5' });
+    expect(staged()).toEqual({ value: '', comment: undefined, scale: '1-10-0.5' });
+    stageFieldChange(pending, 1, { roaster: 'Sey' });
+    expect(staged()).toBeNull();
   });
 });
 

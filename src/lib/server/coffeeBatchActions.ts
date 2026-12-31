@@ -19,6 +19,7 @@ import { curationDb, currentAccountId, isOwner } from './db';
 import { getSharedDb } from './sharedDb';
 import { setRoasterImage } from './roasterImages';
 import { setRoasterWebsite } from './roasterWebsites';
+import { parseRatingForm, rawRatings, saveCoffeeRating } from './coffeeRating';
 import { slugify, slugExists, generateBaseSlug, uniqueSlug, isAutoSlug } from './slug';
 
 export type CoffeeStatusAction = 'open' | 'unopen' | 'freeze' | 'thaw' | 'archive' | 'unarchive' | 'delete';
@@ -61,6 +62,11 @@ export function validateCoffeeBatch(db: DatabaseSync, changes: CoffeeBatchChange
         continue;
       }
       throw err;
+    }
+    const rated = parseRatingForm(db, formData, rawRatings(db, [change.id]).get(change.id));
+    if ('error' in rated) {
+      errors.push({ id: change.id, error: rated.error });
+      continue;
     }
     const rawSlug = parseSlugField(formData);
     if (!rawSlug) {
@@ -181,6 +187,8 @@ export function commitCoffeeBatch(db: DatabaseSync, changes: CoffeeBatchChange[]
       if (change.fields) {
         const formData = toFormData(change.fields);
         const input = parseCoffeeForm(formData);
+        const rated = parseRatingForm(db, formData, rawRatings(db, [change.id]).get(change.id));
+        if ('error' in rated) throw new Error(`${before.coffee_name}: ${rated.error}`);
         assertRoastLevel(db, input);
         // Before updateCoffee, so its dedupe sees the new default (input.roaster is the roaster typed in this save).
         // An account's own default rolls back with the batch; the owner's was written before BEGIN (above).
@@ -192,6 +200,7 @@ export function commitCoffeeBatch(db: DatabaseSync, changes: CoffeeBatchChange[]
         if (!rawSlug) throw new Error(`Missing slug for coffee ${change.id}`);
         const slug = nextSlug(db, before, input, slugify(rawSlug));
         updateCoffee(db, change.id, input, slug);
+        saveCoffeeRating(db, change.id, rated.ok);
         slugs[change.id] = slug;
       }
       if (change.statusAction) {

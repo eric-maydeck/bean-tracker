@@ -14,7 +14,7 @@
 <h1>Account</h1>
 <p class="lead">Your profile, privacy and settings.</p>
 
-<!-- Same rules as the /stats tiles (ui-rules 28, 44, 55): a fixed column count, every tile the same size, titles and first caption lines level. -->
+<!-- Same rules as the /stats tiles (ui-rules 28, 44, 55): a fixed column count, every tile the same size, titles and first caption lines level. A short last row is centered. -->
 <div class="acct-tiles">
   {#each data.tiles.filter((t: { slug: string }) => !(page.data.viewingAs && t.slug === 'security')) as t (t.slug)}
     {@const p = ACCOUNT_PAGES.find((x) => x.slug === t.slug)!}
@@ -28,8 +28,9 @@
 </div>
 
 <style>
-  .acct-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-3); }
+  .acct-tiles { --cols: 3; --gap: var(--space-3); display: flex; flex-wrap: wrap; justify-content: center; gap: var(--gap); }
   .acct-tile {
+    width: calc((100% - (var(--cols) - 1) * var(--gap)) / var(--cols));
     display: grid; grid-template-rows: 1.75rem 2.5em 3.2em 2.6em; align-content: start; justify-items: center; text-align: center; gap: var(--space-1);
     min-width: 0; min-height: 11rem; box-sizing: border-box; padding: var(--space-4) var(--space-3); text-decoration: none; color: inherit;
     background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius);
@@ -47,12 +48,8 @@
   .at-cap { color: var(--color-text-muted); font-size: 0.9rem; line-height: 1.5; }
   /* The stat line sits at the tile's foot, level across a row, in the accent color. */
   .at-stat { align-self: end; color: var(--color-accent); font-size: 0.85rem; font-weight: 600; line-height: 1.4; }
-  /* A lone last tile sits centered under the middle column (3 across) or the middle of the row (2 across). */
-  .acct-tile:last-child:nth-child(3n + 1) { grid-column: 2; }
   @media (max-width: 640px) {
-    .acct-tiles { grid-template-columns: repeat(2, 1fr); gap: var(--space-2); }
-    .acct-tile:last-child:nth-child(3n + 1) { grid-column: auto; }
-    .acct-tile:last-child:nth-child(odd) { grid-column: 1 / -1; justify-self: center; width: calc((100% - var(--space-2)) / 2); }
+    .acct-tiles { --cols: 2; --gap: var(--space-2); }
     .acct-tile { padding: var(--space-3) var(--space-2); min-height: 10rem; }
     .at-title { font-size: 1.15rem; }
   }

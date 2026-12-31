@@ -53,7 +53,7 @@ On a person's page, the **Help** section has **View as** followed by their name.
 - It works only when the person has turned help on, or you are the owner (the owner can always view, and the person gets a note that you did). You can't view as yourself, as another admin (as an admin) or as a disabled or deleted account. The button is greyed out with the reason.
 - A bar at the top says **Viewing as** and their name. Press **Stop** to end it and return to their page in Admin. It also ends when you sign out, when help runs out, or when the account is disabled or deleted.
 - You can edit their coffees, recipes and settings as they would, except sign-in details (security, passwords, Discord, their username during setup), privacy and help, the Bean Conqueror upload key and deleting the account. Those controls say "Not available while viewing as someone". Admin is closed while you view.
-- The log records when you started and stopped, and every change you save while viewing, under your name on their account.
+- The log records when you started and stopped, and every change you save while viewing, under your name on their account. Saving their Ratings settings also sends them an alert.
 
 ## Help someone with their account
 

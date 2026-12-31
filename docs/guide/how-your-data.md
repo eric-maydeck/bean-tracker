@@ -17,9 +17,11 @@ Press **Download**. You get a zip with your data and images. It has no passwords
 - `README.txt`: what each file is.
 - `account.db`: your database (SQLite).
 - `brews.csv`: one row per brew, for any spreadsheet.
-- `coffees.csv`: one row per coffee, for any spreadsheet.
+- `coffees.csv`: one row per coffee, for any spreadsheet, with **Rating (out of 10)** and **Comment**.
 - `data.json`: your coffees, brews, beans, recipes, gear, water and subscriptions as JSON.
 - `images/`: your pictures.
+
+Site ratings in these files are out of 10, whatever scale you use.
 
 To put your coffees and corrections into the BQ app, use [Export to BQ](how-export-to-bq.md#export-everything) instead.
 
