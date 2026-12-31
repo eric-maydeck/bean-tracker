@@ -4,6 +4,7 @@ import { getSharedDb } from '#lib/server/sharedDb.ts';
 import { createAccount, findByUsername } from '#lib/server/accounts.ts';
 import { getDb } from '#lib/server/db.ts';
 import { getRatingSettings } from '#lib/server/coffeeRating.ts';
+import { getActiveAlerts } from '#lib/server/alerts.ts';
 import { bqScaleOverrides, readScale, saveReadScales } from '#lib/server/bqScales.ts';
 import { actions, load } from './+page.server';
 
@@ -14,10 +15,10 @@ type Data = { settings: ReturnType<typeof getRatingSettings>; hasBq: boolean; bq
 const data = () => loadAs(true, acct()) as unknown as Data;
 
 const FIELDS = { siteOn: 'true', scale: '100', zero: 'unrated', showOnPages: '', comments: 'private', wins: 'site', shownOn: 'bq' };
-const save = async (fields: Record<string, string | undefined> = {}, canEdit = true) => {
+const save = async (fields: Record<string, string | undefined> = {}, canEdit = true, actingAdmin: object | null = null) => {
   const body = new FormData();
   for (const [k, v] of Object.entries({ ...FIELDS, ...fields })) if (v !== undefined) body.append(k, v);
-  return actions.default({ locals: { canEdit, account: canEdit ? acct() : null }, request: new Request(url, { method: 'POST', body }) } as never);
+  return actions.default({ locals: { canEdit, account: canEdit ? acct() : null, actingAdmin }, request: new Request(url, { method: 'POST', body }) } as never);
 };
 const refused = async (fields: Record<string, string | undefined>) => {
   const r = await save(fields);
@@ -46,6 +47,17 @@ describe('load', () => {
 });
 
 describe('save', () => {
+  it('tells the person when an admin viewing as them saves, once while it shows, and not for a refused or own save', async () => {
+    const said = () => getActiveAlerts(getDb()).map((a) => a.message);
+    const admin = { username: 'ada', displayName: 'Ada' };
+    await save();
+    await save({ scale: 'nope' }, true, admin);
+    expect(said()).toEqual([]);
+    await save({}, true, admin);
+    await save({ scale: '5' }, true, admin);
+    expect(said()).toEqual(['Ada changed your ratings settings.']);
+  });
+
   it('round-trips every field', async () => {
     imported();
     expect(await save({

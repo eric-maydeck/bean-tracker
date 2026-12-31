@@ -3,6 +3,7 @@ import type { Actions, PageServerLoad } from './$types';
 import { requireOwner } from '#lib/server/auth.ts';
 import { requireAccountPage } from '#lib/server/accountPage.ts';
 import { getDb } from '#lib/server/db.ts';
+import { alertPerson } from '#lib/server/viewAs.ts';
 import { applyRatingSettings, getRatingSettings, ratingScales, type RatingSettings } from '#lib/server/coffeeRating.ts';
 import { aboveMaxNotes, bqOwnScales, getBqScales, type RatingKind } from '#lib/server/bqScales.ts';
 import type { BqScale } from '#lib/rating.ts';
@@ -59,6 +60,8 @@ export const actions: Actions = {
       bq[kind] = set ? { max: num(`${kind}Max`), step: num(`${kind}Step`) } : null;
     }
     const refused = ok ? applyRatingSettings(db, settings, bq) : RELOAD;
-    return refused ? fail(400, { ratingsError: refused }) : { ratingsSaved: true as const };
+    if (refused) return fail(400, { ratingsError: refused });
+    if (locals.actingAdmin) alertPerson(db, locals.actingAdmin, 'changed your ratings settings.');
+    return { ratingsSaved: true as const };
   }
 };
