@@ -481,7 +481,7 @@
   <ShareButton icon />
 </div>
 
-  <article class="coffee-page">
+  <article class="coffee-page" class:rated={!!data.rating}>
     <section class="banner" class:no-photo={!detailImage} style:background-color={detailImage?.fill} style:--dark={detailImage?.banner ?? '#000'} style:--fill={detailImage?.fill}>
       {#if detailImage}
         <img class="banner-photo" src={detailImage.src} alt={detailImage.alt} style:background-color={detailImage.fill} />
@@ -630,7 +630,7 @@
     <!-- A rating tile alone takes half the row, not all of it. -->
     <div class="tiles second" class:four={row2 === 4} style:--cols={row2 === 1 && data.rating ? 2 : row2}>
       {#if data.rating}
-        {#key data.coffee.id}<RatingTile rating={data.rating} url="{home}/coffees/{data.coffee.slug}" />{/key}
+        {#key data.coffee.id}<RatingTile rating={data.rating} url="{home}/coffees/{data.coffee.slug}" owner={data.canEdit} />{/key}
       {/if}
       {#if topGrind}
         <div class="tile" data-tile="grind">
@@ -1297,6 +1297,10 @@
       align-items: flex-start;
       gap: var(--space-1);
       min-height: 4.6rem;
+    }
+    /* The rating tile's side lines fill the stacked area: every tile gets the same space under it, so details stay level. */
+    .coffee-page.rated .tiles :global(.tile-main) {
+      margin-bottom: var(--space-1);
     }
     .tiles :global(.tile-big) {
       font-size: 1.75rem;

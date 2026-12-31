@@ -43,7 +43,7 @@ export default defineConfig({
     command: `${rmDir('.ui-test/main')} && npx vite-node --config scripts/vite-node.config.mjs scripts/ui-seed.ts .ui-test/main && ${
       process.env.UI_BUILD === 'prod'
         ? `npx vite build && PORT=${PORT} ORIGIN=http://localhost:${PORT} node build`
-        : `npx vite dev --port ${PORT} --strictPort`
+        : `npx vite dev --port ${PORT} --strictPort --bypass-lock`
     }`,
     url: `http://localhost:${PORT}/login`,
     reuseExistingServer: false,
@@ -51,7 +51,7 @@ export default defineConfig({
     env: { CONFIG_PATH: 'tests/ui/fixtures/config.yaml', DATA_DIR: '.ui-test/main', ADMIN_PASSWORD_HASH, OWNER_USERNAME: 'tester', DISCORD_CLIENT_ID: '', DISCORD_CLIENT_SECRET: '', TOTP_KEY, SESSION_SECRET: 'ui-test-only-session-secret' }
   }, {
     // A brand-new empty database (never seeded), for tests/ui/emptyDb.spec.ts. Dev server only.
-    command: `${rmDir('.ui-test/empty')} && npx vite dev --port ${EMPTY_PORT} --strictPort`,
+    command: `${rmDir('.ui-test/empty')} && npx vite dev --port ${EMPTY_PORT} --strictPort --bypass-lock`,
     url: `http://localhost:${EMPTY_PORT}/login`,
     reuseExistingServer: false,
     timeout: 120_000,

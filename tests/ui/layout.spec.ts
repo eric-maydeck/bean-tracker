@@ -17483,6 +17483,14 @@ test.describe('rating tile', () => {
   const tiles = (page: Page) => page.locator('.tiles.second > .tile');
   const tile = (page: Page) => page.locator('[data-tile="rating"]');
   const dialog = (page: Page) => page.locator('dialog.rating-dialog');
+  // Stacked tiles (phones, tablets) keep the side lines off the detail lines.
+  async function expectSideClear(page: Page) {
+    const gap = await tile(page).evaluate((t) => {
+      const side = t.querySelector('.tile-side > span:last-child')!.getBoundingClientRect(), main = getComputedStyle(t.querySelector('.tile-main')!);
+      return main.flexDirection === 'column' ? t.querySelector('.tile-detail')!.getBoundingClientRect().top - side.bottom : null;
+    });
+    if (gap !== null) expect(gap, 'space under the side lines').toBeGreaterThanOrEqual(3);
+  }
   // Tiles that share a visual row have their headers, numbers, detail slots and number insets level.
   async function expectTilesAligned(page: Page) {
     const at = await tiles(page).evaluateAll((els) => els.map((el) => {
@@ -17511,6 +17519,7 @@ test.describe('rating tile', () => {
     await expect(tile(page).locator('.tile-side > span')).toHaveText(['Site', 'BQ: 8/10']);
     await expect(tile(page).locator('.tile-detail')).toHaveText(COMMENT);
     await expectTilesAligned(page);
+    await expectSideClear(page);
     await expectBothSchemes(page);
     // Four across at their narrowest, where a long header wraps.
     const size = page.viewportSize()!;
@@ -17527,6 +17536,7 @@ test.describe('rating tile', () => {
     await gotoReady(page, a.coffee('bq'));
     await expect(tile(page).locator('.tile-big')).toHaveText('7/10');
     await expect(tile(page).locator('.tile-side > span')).toHaveText(['BQ']);
+    await expect(tile(page).locator('.tile-detail')).toHaveText('No comment yet');
     await expect(tile(page).getByRole('button', { name: 'Rate', exact: true })).toBeVisible();
     await expectTilesAligned(page);
     await checkLayout(page);
@@ -17534,6 +17544,7 @@ test.describe('rating tile', () => {
     await gotoReady(page, a.coffee('unrated'));
     await expect(tile(page).locator('.tile-big')).toHaveText('—');
     await expect(tile(page).locator('.tile-side')).toHaveText('Not rated yet');
+    await expect(tile(page).locator('.tile-detail')).toHaveText('No comment yet');
     await expectTilesAligned(page);
     await checkLayout(page);
 
@@ -17565,6 +17576,7 @@ test.describe('rating tile', () => {
     expect(clamp[1], 'and is clamped').toBeGreaterThan(0);
     await expectTilesAligned(page);
     await checkLayout(page);
+    await expectReadWindow(page);
 
     await tile(page).getByRole('button', { name: 'Edit rating' }).click();
     const dlg = dialog(page);
@@ -17591,6 +17603,46 @@ test.describe('rating tile', () => {
     await expect(dlg.getByRole('button', { name: 'Save' })).toBeEnabled();
     await dlg.getByRole('button', { name: 'Cancel' }).click();
     await expect(dlg).toHaveCount(0);
+  });
+
+  // A cut comment is a button that opens the whole text, read-only, by mouse or keyboard.
+  async function expectReadWindow(page: Page) {
+    const button = tile(page).getByRole('button', { name: 'Read the whole comment' });
+    const target = (await button.boundingBox())!;
+    expect(target.height, 'tap target').toBeGreaterThanOrEqual(44);
+    await button.focus();
+    await page.keyboard.press('Enter');
+    const dlg = dialog(page);
+    await expect(dlg.getByRole('heading', { name: 'Comment' })).toBeFocused();
+    await expect(dlg.locator('.full')).toHaveText(LONG_COMMENT);
+    await expect(dlg.getByRole('button')).toHaveText(['Close']);
+    const box = (await dlg.boundingBox())!, close = (await dlg.getByRole('button').boundingBox())!, vp = page.viewportSize()!;
+    expect(box.y, 'inside the screen').toBeGreaterThanOrEqual(0);
+    expect(close.y + close.height, 'Close stays on screen').toBeLessThanOrEqual(vp.height);
+    await checkLayout(page);
+    await dlg.getByRole('button', { name: 'Close' }).click();
+    await expect(dlg).toHaveCount(0);
+  }
+
+  test('rating-comment-cut', { tag: ['@coffees', '@two'] }, async ({ page }, info) => {
+    const medium = 'Peach and black tea, best around day 20, a little thin when brewed hot, sweeter as it cools, and lovely over ice too.';
+    const a = await ratingAccount(page, 'cut', info, { commentsPublic: true }, LONG_COMMENT);
+    const db = new DatabaseSync(`.ui-test/main/users/${a.id}/account.db`, { timeout: 5000 });
+    db.prepare(`UPDATE coffees SET rating_comment = ? WHERE slug = 'bare'`).run(medium);
+    db.close();
+    // Cut or not follows the width, without a reload. Text that fits is plain text.
+    await gotoReady(page, a.coffee('bare'));
+    const button = tile(page).getByRole('button', { name: 'Read the whole comment' });
+    await page.setViewportSize({ width: 360, height: 800 });
+    await expect(button).toHaveCount(1);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(button).toHaveCount(0);
+    await expect(tile(page).locator('.tile-detail')).toHaveText(medium);
+    // Signed out, the same.
+    await page.context().clearCookies();
+    await page.setViewportSize(info.project.use.viewport!);
+    await gotoReady(page, a.coffee('both'));
+    await expectReadWindow(page);
   });
 
   test('rating-save-undo', { tag: ['@coffees', '@two'] }, async ({ page }, info) => {
@@ -17626,6 +17678,60 @@ test.describe('rating tile', () => {
     expect(stored()).toEqual({ rating: null, comment: COMMENT });
     await toast('Rating removed.').getByRole('button', { name: 'Undo' }).click();
     await expect(tile(page).locator('.tile-big')).toHaveText('8.5/10');
+
+    // Only what changed is posted, so a save from a page that is behind keeps the newer value of the other field.
+    const write = (sql: string, ...v: (string | number | null)[]) => {
+      const db = new DatabaseSync(`.ui-test/main/users/${a.id}/account.db`, { timeout: 5000 });
+      db.prepare(sql).run(...v);
+      db.close();
+    };
+    const save = async () => {
+      await dialog(page).getByRole('button', { name: 'Save' }).click();
+      await expect(dialog(page)).toHaveCount(0);
+    };
+    await open();
+    write(`UPDATE coffees SET rating = 6 WHERE slug = 'both'`);
+    await dialog(page).getByLabel('Comment').fill('Comment only.');
+    await save();
+    expect(stored()).toEqual({ rating: 6, comment: 'Comment only.' });
+    await expect(tile(page).locator('.tile-big')).toHaveText('6/10');
+    await open();
+    write(`UPDATE coffees SET rating_comment = 'Written elsewhere.' WHERE slug = 'both'`);
+    await dialog(page).getByRole('spinbutton').fill('9');
+    await save();
+    expect(stored()).toEqual({ rating: 9, comment: 'Written elsewhere.' });
+    // Remove rating takes a changed comment with it.
+    await open();
+    await dialog(page).getByLabel('Comment').fill('Wrong coffee.');
+    await dialog(page).getByRole('button', { name: 'Remove rating' }).click();
+    await expect(dialog(page)).toHaveCount(0);
+    expect(stored()).toEqual({ rating: null, comment: 'Wrong coffee.' });
+    write(`UPDATE coffees SET rating = 9 WHERE slug = 'both'`);
+
+    // Typed key by key: half-typed values are never wiped or called wrong.
+    const type = async (slug: string, text: string) => {
+      await gotoReady(page, a.coffee(slug));
+      await tile(page).getByRole('button', { name: 'Rate', exact: true }).click();
+      await dialog(page).getByRole('spinbutton').pressSequentially(text);
+      await expect(dialog(page).getByRole('spinbutton')).toHaveValue(text);
+      await expect(dialog(page).getByRole('alert')).toHaveCount(0);
+      await expect(dialog(page).getByRole('button', { name: 'Save' })).toBeEnabled();
+    };
+    await type('unrated', '8.5');
+    write(`UPDATE app_meta SET value = ? WHERE key = 'rating_settings'`, JSON.stringify({ siteOn: true, scale: '5' }));
+    await type('unrated', '4.25');
+    // The window's buttons: on a phone Save and Cancel share a row, and Remove rating has the next one.
+    write(`UPDATE app_meta SET value = ? WHERE key = 'rating_settings'`, JSON.stringify({ siteOn: true, scale: '10' }));
+    await gotoReady(page, a.coffee('both'));
+    await open();
+    const boxes = await Promise.all(['Save', 'Cancel', 'Remove rating'].map(async (name) => (await dialog(page).getByRole('button', { name }).boundingBox())!));
+    expect(Math.abs(boxes[0].y - boxes[1].y), 'Save and Cancel share a row').toBeLessThanOrEqual(1);
+    if (page.viewportSize()!.width <= 640) {
+      expect(boxes[2].y, 'Remove rating below').toBeGreaterThan(boxes[0].y + boxes[0].height);
+      expect(Math.abs(boxes[2].width - (boxes[1].x + boxes[1].width - boxes[0].x)), 'the full row').toBeLessThanOrEqual(1);
+    } else expect(Math.abs(boxes[2].y - boxes[0].y), 'one row').toBeLessThanOrEqual(1);
+
+    await dialog(page).getByRole('button', { name: 'Cancel' }).click();
 
     // A refused save keeps the window and what was typed.
     await open();

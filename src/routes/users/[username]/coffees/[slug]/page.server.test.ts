@@ -418,6 +418,17 @@ describe('coffee page rating tile (#335)', () => {
     expect(stored(id)).toEqual({ rating: null, comment: 'keep' });
   });
 
+  it('a comment posted alone keeps a rating stored since the page loaded, and the reverse', async () => {
+    const { id, slug } = rated(9, null, 'old');
+    settings({ siteOn: true });
+    getDb().prepare(`UPDATE coffees SET rating = 6 WHERE id = ?`).run(id); // saved elsewhere
+    await actions.rate(post(slug, { comment: 'new' }));
+    expect(stored(id)).toEqual({ rating: 6, comment: 'new' });
+    getDb().prepare(`UPDATE coffees SET rating_comment = 'elsewhere' WHERE id = ?`).run(id);
+    await actions.rate(post(slug, { rating: '7', scale: '1-10-0.5' }));
+    expect(stored(id)).toEqual({ rating: 7, comment: 'elsewhere' });
+  });
+
   it('rate refuses what the form cannot store', async () => {
     const { id, slug } = rated(9, null);
     settings({ siteOn: true });
