@@ -1,21 +1,21 @@
 <script lang="ts">
   // The coffee page's Rating tile and its window (#335). The tile uses the second tile row's classes, styled in +page.svelte.
   import RatingInput from '#lib/components/RatingInput.svelte';
-  import { labelTip } from '#lib/components/labelTip.ts';
   import { postAction } from '#lib/postAction.ts';
   import { COMMENT_MAX, scaleKey } from '#lib/rating.ts';
   import { showToast } from '#lib/toast.svelte.ts';
   import { refreshTracked } from '#lib/urlState.ts';
   import type { PageData } from './$types';
 
-  let { rating, url }: { rating: NonNullable<PageData['rating']>; url: string } = $props();
+  let { rating, url, owner }: { rating: NonNullable<PageData['rating']>; url: string; owner: boolean } = $props();
 
   const SOURCE = { site: 'Site', bq: 'BQ' } as const;
   const rated = $derived(!!rating.form?.value);
-  const tip = $derived(rating.comment ? { title: '', lines: rating.comment.split('\n'), wide: true } : null);
 
   let dlg = $state<HTMLDialogElement>();
-  let open = $state(false);
+  let open = $state<'rate' | 'read' | null>(null);
+  let cut = $state(false); // the tile shows only part of the comment
+  let opened = $state({ value: '', comment: '' }); // what the window started with: the page may refresh behind it
   let value = $state('');
   let comment = $state('');
   let inputError = $state<string | null>(null);
@@ -23,11 +23,11 @@
   let busy = $state(false);
 
   function openWindow() {
-    value = rating.form!.value;
-    comment = rating.form!.comment;
+    opened = { value: rating.form!.value, comment: rating.form!.comment };
+    ({ value, comment } = opened);
     inputError = null;
     failed = '';
-    open = true;
+    open = 'rate';
   }
   $effect(() => {
     if (open && dlg && !dlg.open) {
@@ -38,7 +38,18 @@
 
   // "4" typed over "4.0" is no change.
   const sameNumber = (a: string, b: string) => a === b || (a !== '' && b !== '' && Number(a) === Number(b));
-  const changed = $derived(!!rating.form && (!sameNumber(value, rating.form.value) || comment.trim() !== rating.form.comment));
+  // Only what was changed here is posted: a field left alone keeps whatever is stored now.
+  const changes = $derived({ ...(!sameNumber(value, opened.value) && { rating: value }), ...(comment.trim() !== opened.comment && { comment }) });
+  const changed = $derived(Object.keys(changes).length > 0);
+
+  function measure(node: HTMLElement) {
+    void rating.comment; // a new text in the same box must be measured again
+    const check = () => { if (node.isConnected) cut = node.scrollHeight > node.clientHeight + 1 || node.scrollWidth > node.clientWidth + 1; };
+    const resized = new ResizeObserver(check); // fires once on observe
+    resized.observe(node);
+    document.fonts.ready.then(check);
+    return () => resized.disconnect();
+  }
 
   async function send(fields: Record<string, string>) {
     busy = true;
@@ -80,29 +91,43 @@
       {/if}
     </span>
   </div>
-  <div class="tile-detail" use:labelTip={tip}>{rating.comment}</div>
+  <div class="comment-slot">
+    {#if cut}
+      <button type="button" class="comment-button" aria-haspopup="dialog" aria-label="Read the whole comment" onclick={() => (open = 'read')}><span class="tile-detail" {@attach measure}>{rating.comment}</span></button>
+    {:else}
+      <!-- visitors get nothing for no comment: a private one must not read as none -->
+      <div class="tile-detail" {@attach measure}>{rating.comment ?? (owner ? 'No comment yet' : '')}</div>
+    {/if}
+  </div>
 </div>
 
-{#if open && rating.form}
+{#if open === 'read' ? rating.comment : open && rating.form}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (Escape closes a modal dialog by itself) -->
-  <dialog class="rating-dialog" aria-labelledby="rating-title" bind:this={dlg} onclose={() => (open = false)} onpointerdown={(e) => (pressedBackdrop = e.target === dlg)} onclick={(e) => e.target === dlg && pressedBackdrop && dlg?.close()}>
+  <dialog class="rating-dialog" aria-labelledby="rating-title" bind:this={dlg} onclose={() => (open = null)} onpointerdown={(e) => (pressedBackdrop = e.target === dlg)} onclick={(e) => e.target === dlg && pressedBackdrop && dlg?.close()}>
     <!-- the padding is on the body, so a press on the dialog itself is the backdrop -->
     <div class="body">
-      <h2 id="rating-title" tabindex="-1">Rating</h2>
-      <RatingInput scale={rating.form.scale} bind:value bind:error={inputError} />
-      <div class="form-field">
-        <label for="rating-comment">Comment</label>
-        <textarea id="rating-comment" rows="4" maxlength={COMMENT_MAX} bind:value={comment}></textarea>
-        {#if comment.length >= 1900}<span class="text-muted count">{comment.length.toLocaleString('en-US')} / {COMMENT_MAX.toLocaleString('en-US')}</span>{/if}
-      </div>
-      {#if rating.otherComment}<p class="text-muted note">{rating.otherComment === 'bq' ? 'BQ also has notes' : 'You also have a comment here'}</p>{/if}
-      {#if rating.hiddenFromVisitors}<p class="text-muted note">Visitors don't see this</p>{/if}
-      {#if failed}<p class="badge badge-urgent failed" role="alert">{failed}</p>{/if}
-      <div class="dlg-buttons" data-button-row>
-        <button type="button" class="button button-success button-solid" disabled={busy || !!inputError || !changed} onclick={() => send({ rating: value, comment })}>Save</button>
-        <button type="button" class="button button-ghost" onclick={() => dlg?.close()}>Cancel</button>
-        {#if rated}<button type="button" class="button button-danger button-ghost" disabled={busy} onclick={() => send({ rating: '' })}>Remove rating</button>{/if}
-      </div>
+      <h2 id="rating-title" tabindex="-1">{open === 'read' ? 'Comment' : 'Rating'}</h2>
+      {#if open === 'read'}
+        <p class="full">{rating.comment}</p>
+        <div class="dlg-buttons" data-button-row>
+          <button type="button" class="button button-ghost" onclick={() => dlg?.close()}>Close</button>
+        </div>
+      {:else}
+        <RatingInput scale={rating.form!.scale} bind:value bind:error={inputError} />
+        <div class="form-field">
+          <label for="rating-comment">Comment</label>
+          <textarea id="rating-comment" rows="4" maxlength={COMMENT_MAX} bind:value={comment}></textarea>
+          {#if comment.length >= 1900}<span class="text-muted count">{comment.length.toLocaleString('en-US')} / {COMMENT_MAX.toLocaleString('en-US')}</span>{/if}
+        </div>
+        {#if rating.otherComment}<p class="text-muted note">{rating.otherComment === 'bq' ? 'BQ also has notes' : 'You also have a comment here'}</p>{/if}
+        {#if rating.hiddenFromVisitors}<p class="text-muted note">Visitors don't see this</p>{/if}
+        {#if failed}<p class="badge badge-urgent failed" role="alert">{failed}</p>{/if}
+        <div class="dlg-buttons" data-button-row>
+          <button type="button" class="button button-success button-solid" disabled={busy || !!inputError || !changed} onclick={() => send(changes)}>Save</button>
+          <button type="button" class="button button-ghost" onclick={() => dlg?.close()}>Cancel</button>
+          {#if rated}<button type="button" class="button button-danger button-ghost" disabled={busy} onclick={() => send({ ...changes, rating: '' })}>Remove rating</button>{/if}
+        </div>
+      {/if}
     </div>
   </dialog>
 {/if}
@@ -120,6 +145,14 @@
   .count { align-self: flex-end; font-size: 0.8rem; font-variant-numeric: tabular-nums; }
   textarea { resize: vertical; }
   .failed { justify-self: start; margin: 0; white-space: normal; }
-  .dlg-buttons { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: var(--space-2); }
+  .dlg-buttons { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: var(--space-2); }
   .dlg-buttons .button { margin: 0; min-height: 44px; }
+  @media (max-width: 640px) {
+    .dlg-buttons { grid-auto-flow: row; grid-template-columns: 1fr 1fr; }
+    .dlg-buttons .button-danger, .dlg-buttons .button:only-child { grid-column: 1 / -1; }
+  }
+  .full { margin: 0; max-height: calc(100dvh - 11rem); overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .comment-slot { display: flex; flex-direction: column; margin-top: auto; }
+  /* The cut text itself, as a button: the padding makes a 44px target and the margin takes it back. */
+  .comment-button { display: block; width: 100%; margin: -6px 0; padding: 6px 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 </style>
