@@ -209,7 +209,7 @@
 
 <style>
   /* The BQ card: a picker is as wide as a scale's two boxes together. */
-  form { --box: 5.75rem; } /* the least that fits "Lowest rating and a note" */
+  form { --box: 6rem; } /* the least that fits "Lowest rating and a note" */
   [data-scale] .nums :is(input, select) { width: var(--box); }
   .pick { width: calc(2 * var(--box) + var(--space-2)); }
   .nums { --h: 2.25rem; display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: flex-end; gap: var(--space-2); }
@@ -227,7 +227,7 @@
   p.err.under { margin-left: calc(var(--space-4) + var(--space-6)); } /* under its indented row */
   form > p.err { margin-inline: 0; }
   @media (max-width: 640px) {
-    form { --box: 6.6rem; } /* larger text there */
+    form { --box: 6.8rem; } /* larger text there */
     .nums { --h: 44px; justify-content: flex-start; }
     .aside { width: auto; order: 0; }
   }
