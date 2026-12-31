@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { DatabaseSync } from 'node:sqlite';
 import { schema } from './schema.ts';
-import { brewsCsv, coffeesCsv, dataJson } from './accountData.ts';
+import { brewsCsv, coffeesCsv, DATA_README, dataJson } from './accountData.ts';
 
 const fresh = () => {
   const db = new DatabaseSync(':memory:');
@@ -45,6 +45,18 @@ describe('account data files', () => {
     const cols = (db.prepare(`SELECT name FROM pragma_table_info('coffees')`).all() as { name: string }[]).map((c) => c.name);
     const hidden = ['id', 'slug', 'bean_base_id', 'image_source_url', 'drank']; // drank shows as Status
     expect(parse(coffeesCsv(db, ''))[0].length).toBe(cols.length - hidden.length + 2); // + roast degree, page
+  });
+
+  it('rating and comment are in the download, on 10', () => {
+    const db = fresh();
+    const id = coffee(db, 'Rated');
+    db.prepare(`UPDATE coffees SET rating = 8.5, rating_comment = 'Juicy, again' WHERE id = ?`).run(id);
+    const csv = coffeesCsv(db, '');
+    const head = parse(csv)[0];
+    expect(head.slice(head.indexOf('Tasting notes') + 1, head.indexOf('Tasting notes') + 3)).toEqual(['Rating (out of 10)', 'Comment']);
+    expect(records(csv)[0]).toMatchObject({ 'Rating (out of 10)': '8.5', Comment: 'Juicy, again' });
+    expect(JSON.parse(dataJson(db)).coffees[0]).toMatchObject({ rating: 8.5, rating_comment: 'Juicy, again' });
+    expect(DATA_README).toContain('Ratings are out of 10');
   });
 
   it('every brew and coffee has a row', () => {

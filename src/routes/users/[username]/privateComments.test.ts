@@ -1,0 +1,67 @@
+// A private coffee comment (and BQ's bean notes) must be in nothing a visitor is sent (#335).
+// One test per route that returns coffees. Stats is not here yet.
+import { beforeAll, describe, expect, it } from 'vitest';
+import { getDb } from '#lib/server/db.ts';
+import { createCoffee } from '#lib/server/coffees.ts';
+import { saveRecipe } from '#lib/server/recipes.ts';
+import { SECTIONS } from '#lib/server/visibility.ts';
+import { load as coffees } from './coffees/+page.server';
+import { load as coffee } from './coffees/[slug]/+page.server';
+import { load as brew } from './coffees/[slug]/brew/+page.server';
+import { GET as go } from './coffees/[slug]/go/+server';
+import { load as recipes } from './recipes/+page.server';
+import { load as recipe } from './recipes/[slug]/+page.server';
+import { load as onDeck } from './on-deck/+page.server';
+import { load as pick } from './pick/+page.server';
+import { GET as search } from './api/coffees/search/+server';
+
+const STATUSES = ['backlog', 'open', 'archive'] as const;
+const slugs = {} as Record<(typeof STATUSES)[number], string>;
+
+beforeAll(() => {
+  const db = getDb();
+  for (const status of STATUSES) {
+    const { id, slug } = createCoffee(db, {
+      roaster: 'Fixture Roasters', coffee_name: `Coffee ${status}`, origin: null, roast_level: null, processing: null, amount_g: 250,
+      cost: null, roast_date: null, frozen_start_date: null, frozen_end_date: null, rest_days_low: null, rest_days_high: null,
+      image_url: null, product_url: 'https://example.com/bag', status
+    });
+    slugs[status] = slug;
+    db.prepare(`UPDATE coffees SET rating = 8.5, rating_comment = 'PRIVATE-COMMENT' WHERE id = ?`).run(id);
+    db.prepare(`INSERT INTO beanconqueror_beans (id, name, roaster, notes, coffee_id, imported_at) VALUES (?, 'Bean', 'Fixture Roasters', 'PRIVATE-BQ-NOTE', ?, 'x')`)
+      .run(`bean-${status}`, id);
+    db.prepare(`INSERT INTO beanconqueror_brews (bc_created_at, bean_id, ground_coffee_g, water_amount_g, rating, imported_at) VALUES ('2026-01-02T08:30:00.000Z', ?, 15, 250, 4, 'x')`)
+      .run(`bean-${status}`);
+  }
+  saveRecipe(db, { name: 'Fixture', tags: [], def: { drippers: [], aliases: [], temperatureC: null, ratio: null, notes: null, steps: [] } as never });
+});
+
+// A visitor who may open every section, but not private data.
+const locals = { canEdit: false, canSeePrivate: false, account: null, target: { id: 1, username: 'x', visible: new Set(SECTIONS) } };
+const event = (path: string, params: Record<string, string> = {}) =>
+  ({ locals, params: { username: 'x', ...params }, url: new URL(`http://x/users/x/${path}`), setHeaders: () => {} }) as never;
+// Maps and Sets would stringify to {} and hide what they hold.
+const sent = (data: unknown) => JSON.stringify(data, (_k, v) => (v instanceof Map || v instanceof Set ? [...v] : v));
+
+async function check(data: unknown, expected = 'Coffee open') {
+  const text = sent(await data);
+  expect(text).toContain(expected); // the coffees are really in there
+  expect(text).not.toContain('PRIVATE-COMMENT');
+  expect(text).not.toContain('PRIVATE-BQ-NOTE');
+}
+
+describe('a visitor never gets a private comment or BQ bean notes', () => {
+  it('coffees list', () => check(coffees(event('coffees'))));
+  it.each(STATUSES)('coffee page (%s)', (s) => check(coffee(event(`coffees/${slugs[s]}`, { slug: slugs[s] })), `Coffee ${s}`));
+  it.each(STATUSES)('brew page (%s)', (s) => check(brew(event(`coffees/${slugs[s]}/brew`, { slug: slugs[s] })), `Coffee ${s}`));
+  it('recipes, Brew now with open coffees', () => check(recipes(event('recipes?brewnow=fixture'))));
+  it('recipes, Brew now with the backlog', () => check(recipes(event('recipes?brewnow=fixture&bnstatus=backlog')), 'Coffee backlog'));
+  it('one recipe, Brew now', () => check(recipe(event('recipes/fixture?brewnow=fixture', { slug: 'fixture' }))));
+  it('on deck', () => check(onDeck(event('on-deck'))));
+  it('pick', () => check(pick(event('pick'))));
+  it('search endpoint', async () => check((await search()).json()));
+  it('go only redirects', async () => {
+    await expect(Promise.resolve(go(event(`coffees/${slugs.open}/go?to=product`, { slug: slugs.open })))).rejects
+      .toMatchObject({ status: 303, location: `/users/x/coffees/${slugs.open}?leave=product` });
+  });
+});
