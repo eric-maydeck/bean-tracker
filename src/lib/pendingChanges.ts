@@ -71,9 +71,12 @@ export function hasPending(pending: Map<number, PendingChange>): boolean {
 // into <input value=...> attributes, which stringifies regardless.
 export function mergeStagedCoffee(coffee: CoffeeRow, pendingFields: Record<string, string> | undefined): CoffeeRow {
   if (!pendingFields) return coffee;
+  const { roast_level: level, opened_roast_level: opened } = pendingFields;
   return {
     ...coffee,
     ...pendingFields,
+    // A level the staged form did not change follows a later rename.
+    ...(opened !== undefined && level?.toLowerCase() === opened.toLowerCase() && { roast_level: coffee.roast_level }),
     own_roast_level: ownRoastLevel(coffee),
     // FormData omits an unchecked checkbox entirely and represents a
     // checked one as the string "on" — convert back to the 0/1 integer
@@ -98,7 +101,9 @@ export function ownRoastLevel(coffee: CoffeeRow | null): string | null {
 // (a new backlog coffee; createCoffee de-duplicates the slug).
 export function clonePrefill(coffee: CoffeeRow): Partial<CoffeeRow> {
   const { roaster, coffee_name, origin, roast_level, roast_degrees, roast_shown, processing, amount_g, cost, roast_date, rest_days_low, rest_days_high, image_url, product_url, image_source_url, decaf, blend } = coffee;
-  return { roaster, coffee_name, origin, roast_level, roast_degrees, roast_shown, processing, amount_g, cost, roast_date, rest_days_low, rest_days_high, image_url, product_url, image_source_url, decaf, blend, ...Object.fromEntries(COFFEE_ORIGIN_FIELDS.map((f) => [f, coffee[f]])) };
+  // A staged or typed pick replaces the level but not the stored number: the clone must not carry that one over.
+  const exact = roast_level === ownRoastLevel(coffee) && { roast_degrees, roast_shown };
+  return { roaster, coffee_name, origin, roast_level, ...exact, processing, amount_g, cost, roast_date, rest_days_low, rest_days_high, image_url, product_url, image_source_url, decaf, blend, ...Object.fromEntries(COFFEE_ORIGIN_FIELDS.map((f) => [f, coffee[f]])) };
 }
 
 // "Set as roaster default" is staged like any field (CoffeeForm's hidden

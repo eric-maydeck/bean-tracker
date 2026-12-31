@@ -281,3 +281,22 @@ describe('ownRoastLevel (#349)', () => {
     expect(ownRoastLevel(null)).toBeNull();
   });
 });
+
+describe('the roast level a staged form opened with (#349)', () => {
+  const coffee = { ...baseCoffee, roast_level: 'Northern', roast_degrees: 1.5, roast_shown: 2 } as CoffeeRow;
+
+  it('a staged form that did not change it shows the current name', () => {
+    const merged = mergeStagedCoffee(coffee, { roast_level: 'Nordic', opened_roast_level: 'nordic' });
+    expect(merged.roast_level).toBe('Northern');
+    expect(clonePrefill(merged)).toMatchObject({ roast_level: 'Northern', roast_degrees: 1.5, roast_shown: 2 });
+  });
+
+  it('a clone of a changed pick does not carry the old number', () => {
+    const merged = mergeStagedCoffee(coffee, { roast_level: 'Medium', opened_roast_level: 'Northern' });
+    expect(merged.roast_level).toBe('Medium');
+    const prefill = clonePrefill(merged);
+    expect(prefill.roast_level).toBe('Medium');
+    expect(prefill.roast_degrees).toBeUndefined();
+    expect(prefill.roast_shown).toBeUndefined();
+  });
+});

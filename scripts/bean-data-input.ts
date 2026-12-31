@@ -32,6 +32,7 @@ try {
   fail(`--out ${values.out} is not git-ignored: real data must stay out of git`);
 }
 const { createDb } = await import('../src/lib/server/db');
+const { ROAST_JOIN } = await import('../src/lib/server/roastLevels');
 
 type Row = Record<string, unknown>;
 const db = createDb(values.db!);
@@ -56,7 +57,7 @@ const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : n
 const coffees: Row[] = [];
 const keep: Record<string, string[]> = {};
 const siteCoffees = all(`SELECT c.*, rn.name AS roast_level, c.roast_degrees AS roast_degree FROM coffees c
-  LEFT JOIN roast_names rn ON rn.degrees = c.roast_degrees ORDER BY c.id`);
+  ${ROAST_JOIN} ORDER BY c.id`);
 for (const c of siteCoffees) {
   const id = c.id as number;
   // The oldest portion the export still has speaks for the bag; amounts are summed, finished = all of them.

@@ -28,13 +28,16 @@ export interface ValidatedCoffeeInput extends CoffeeOriginFields {
   roaster_website: string | null;
   // Absent = the form didn't send the field (list inline edit, Add): leave the column alone.
   subscription_id?: number | null;
+  // The level name the form opened with; absent = the post had no such field.
+  opened_roast_level?: string | null;
 }
 
 export class CoffeeFormError extends Error {}
 
-// A form can be open while a level is renamed: say so rather than save the coffee without one.
-export function assertRoastLevel(db: DatabaseSync, name: string | null): void {
-  if (name && resolveRoast(db, name) === null) throw new CoffeeFormError(`"${name}" isn't one of your roast levels`);
+// A form can be open while a level is renamed: say so rather than save the coffee without one. The level the form
+// opened with is not a pick, so it needn't exist any more.
+export function assertRoastLevel(db: DatabaseSync, { roast_level: name, opened_roast_level: opened }: Pick<ValidatedCoffeeInput, 'roast_level' | 'opened_roast_level'>): void {
+  if (name && name.toLowerCase() !== opened?.toLowerCase() && resolveRoast(db, name) === null) throw new CoffeeFormError(`"${name}" isn't one of your roast levels`);
 }
 
 function textField(formData: FormData, key: string): string | null {
@@ -119,6 +122,7 @@ export function parseCoffeeForm(formData: FormData): ValidatedCoffeeInput {
     coffee_name: coffeeName,
     origin: textField(formData, 'origin'),
     roast_level: textField(formData, 'roast_level'),
+    opened_roast_level: formData.has('opened_roast_level') ? textField(formData, 'opened_roast_level') : undefined,
     processing: textField(formData, 'processing'),
     amount_g: amountG,
     cost,

@@ -20,6 +20,8 @@ export interface NewCoffeeInput extends CoffeeOriginFields {
   coffee_name: string;
   origin: string | null;
   roast_level: string | null;
+  // The level name the edit or clone form opened with; absent = the post had no such field.
+  opened_roast_level?: string | null;
   roast_degrees?: number | null; // only createCoffee reads it, and it wins over the name
   processing: string | null;
   amount_g: number | null;
@@ -253,8 +255,10 @@ export function updateCoffee(db: DatabaseSync, id: number, raw: NewCoffeeInput, 
   const before = db.prepare(`SELECT c.slug, c.roast_degrees AS degrees, rn.name AS roast FROM coffees c ${ROAST_JOIN} WHERE c.id = ?`)
     .get(id) as { slug: string; degrees: number | null; roast: string | null } | undefined;
   const oldSlug = before?.slug;
-  // The shown name of the number it already has keeps that number (a rounded or kept half step stays exact).
-  const roastDegrees = input.roast_level?.toLowerCase() === before?.roast?.toLowerCase()
+  // The level the form opened with (else the one the number shows now) is no change: the number stays exact, whether it
+  // shows rounded or its name has moved since.
+  const opened = input.opened_roast_level === undefined ? before?.roast : input.opened_roast_level;
+  const roastDegrees = input.roast_level?.toLowerCase() === opened?.toLowerCase()
     ? (before?.degrees ?? null)
     : resolveRoast(db, input.roast_level);
   const now = new Date().toISOString();

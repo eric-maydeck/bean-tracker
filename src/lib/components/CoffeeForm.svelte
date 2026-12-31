@@ -2,7 +2,7 @@
   import { page } from '$app/state';
   import { usd } from '#lib/money.ts';
   import { amountAfterPlanChange, costAfterPlanChange, type CostMemo, type SubscriptionOption } from '#lib/planBagCost.ts';
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import ImageSuggest from './ImageSuggest.svelte';
   import BeanBaseSearch, { CREDIT_URL } from './BeanBaseSearch.svelte';
   import type { BeanCard } from '#lib/server/beanBase.ts';
@@ -112,6 +112,15 @@
   // later), matching "the value it had when the form rendered".
   let slugLocked = $state(true);
   const initialSlug = coffee?.slug ?? '';
+
+  // The level name the form opened with, posted so that a rename or a half-step switch made meanwhile is not read as a
+  // new pick. Taken again only when the coffee itself is saved (by any path): a rename leaves updated_at alone.
+  // savedAt passes on only a changed value, so a reload of the same row leaves the level as taken.
+  const savedAt = $derived(coffee?.updated_at);
+  const openedLevel = $derived.by(() => {
+    void savedAt;
+    return untrack(() => ownRoastLevel(coffee) ?? prefill?.roast_level ?? '');
+  });
 
   type FillVariant = { label: string; grams: number | null; costUsd: number | null; originalPrice: string | null };
 
@@ -530,7 +539,8 @@
   {#if beanConquerorId}
     <input type="hidden" name="beanconqueror_id" value={beanConquerorId} />
   {/if}
-  <!-- A clone's exact number; the server takes it only while the picked name still shows it. -->
+  <input type="hidden" name="opened_roast_level" value={openedLevel} />
+  <!-- A clone's exact number; the server takes it only while the level is still the one the form opened with. -->
   {#if !coffee && prefill?.roast_degrees != null}
     <input type="hidden" name="roast_degrees" value={prefill.roast_degrees} />
   {/if}

@@ -2460,11 +2460,15 @@ test('a kept half step stays in the picker, and saving another field keeps its n
       await expect(select.locator('option')).toHaveText(['—', 'Green', 'Ultralight', 'Nordic Light', 'Nordic', 'Light/Medium', 'Medium', 'Dark']);
       await checkLayout(page);
       await page.locator('.modal #cost').fill(v.name === 'w1280' ? '31' : '30');
+      // Renamed while the form is open: the name it opened with is no new pick.
+      write(`UPDATE roast_levels SET roast_level = 'Passing' WHERE degrees_of_roast = 1.5`);
       await page.locator('.modal').getByRole('button', { name: 'Save', exact: true }).click();
       await expect.poll(read(`SELECT roast_degrees, cost FROM coffees WHERE coffee_name = ?`, NAME))
         .toEqual({ roast_degrees: 1.5, cost: v.name === 'w1280' ? 31 : 30 });
+      write(`UPDATE roast_levels SET roast_level = 'Nordic Light' WHERE degrees_of_roast = 1.5`);
     }
   } finally {
+    write(`UPDATE roast_levels SET roast_level = 'Nordic Light' WHERE degrees_of_roast = 1.5`);
     write(`DELETE FROM app_meta WHERE key = 'roast_half_steps'`);
     write(`UPDATE coffees SET roast_level = ?, roast_degrees = ?, cost = ? WHERE coffee_name = ?`,
       before.roast_level, before.roast_degrees, before.cost, NAME);

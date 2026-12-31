@@ -21,7 +21,12 @@ import { undoCoffees, UndoError } from './importBatches';
 export function handleCoffeeCreate(db: DatabaseSync, formData: FormData, extra?: Partial<NewCoffeeInput>) {
   try {
     const input = { ...parseCoffeeForm(formData), ...extra };
-    assertRoastLevel(db, input.roast_level);
+    // A clone posts its source's exact number (untrusted): kept while the level is the one the form opened with, or,
+    // without that field, while the number shows the submitted name.
+    const step = getRoastNames(db).find((n) => String(n.degrees) === formData.get('roast_degrees'));
+    const opened = input.opened_roast_level === undefined ? step?.name : input.opened_roast_level;
+    const exact = input.roast_level?.toLowerCase() === opened?.toLowerCase() ? step?.degrees : undefined;
+    if (exact === undefined) assertRoastLevel(db, { roast_level: input.roast_level });
     db.exec('SAVEPOINT coffee_create');
     try {
       // Before createCoffee, so its dedupe sees the new default and the coffee inherits it. The owner's shared writes are
@@ -29,11 +34,7 @@ export function handleCoffeeCreate(db: DatabaseSync, formData: FormData, extra?:
       // (that would hold a lock until COMMIT and block this write), including inside CreateAndLink's BEGIN.
       if (input.set_roaster_default) setRoasterImage(curationDb(), input.roaster, input.image_url!);
       if (input.roaster_website) setRoasterWebsite(curationDb(), input.roaster, input.roaster_website);
-      // A clone posts its source's exact number (untrusted): kept only while the submitted name is what that step shows.
-      const exact = getRoastNames(db).find(
-        (n) => String(n.degrees) === formData.get('roast_degrees') && n.name.toLowerCase() === input.roast_level?.toLowerCase()
-      );
-      const { id, slug } = createCoffee(db, { ...input, roast_degrees: input.roast_degrees ?? exact?.degrees });
+      const { id, slug } = createCoffee(db, { ...input, roast_degrees: input.roast_degrees ?? exact });
       db.exec('RELEASE coffee_create');
       return { success: true as const, id, slug };
     } catch (err) {

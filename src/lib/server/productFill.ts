@@ -12,7 +12,6 @@ import { beanBaseCreditUrl } from './beanBase';
 import type { DatabaseSync } from 'node:sqlite';
 import { accentsFrom, buildVocab, standardizeField, useVocab, type StdField } from './standards';
 import { getRoastNames } from './roastLevels';
-import { DEFAULT_ROAST_LEVELS } from '../roastLevels';
 
 export interface UsdRates {
   date: string;
@@ -171,7 +170,9 @@ export function findRoastLevel(
   p: ProductData,
   levels: string[],
   roaster: string | null,
-  history: FillHistoryRow[]
+  history: FillHistoryRow[],
+  // Every stored name: with half steps off "Nordic Light" on a page must not read as "Nordic".
+  all: string[] = levels
 ): { level: string; note?: string } | null {
   const counts = new Map<string, number>();
   let total = 0;
@@ -186,16 +187,16 @@ export function findRoastLevel(
   // user's Ultralight/Hyperlight, not Light).
   const trusted = (l: string) => total === 0 || counts.has(l);
 
-  const byLength = [...levels].sort((a, b) => b.length - a.length);
+  const byLength = [...all].sort((a, b) => b.length - a.length);
   const roastLabel = p.attributes['roast level'] ?? p.attributes['roast'] ?? p.attributes['roast profile'] ?? '';
   for (const text of [p.tags.join(' , '), roastLabel, p.title ?? '']) {
     const hit = byLength.find((l) => phrase(l).test(text));
-    if (hit && trusted(hit)) return { level: hit };
+    if (hit && levels.includes(hit) && trusted(hit)) return { level: hit };
   }
   // Descriptions are tasting notes ("light body", "green apple"), so only
   // an explicit "<level> roast" counts there.
   const described = byLength.find((l) => new RegExp(`${phrase(l).source}\\s+roast`, 'i').test(p.description));
-  if (described && trusted(described)) return { level: described };
+  if (described && levels.includes(described) && trusted(described)) return { level: described };
 
   const [level, count] = [...counts].filter(([l]) => levels.includes(l)).sort((a, b) => b[1] - a[1])[0] ?? [];
   if (!level || !count) return null;
@@ -275,14 +276,13 @@ export interface FillContext {
   url: string;
   history: FillHistoryRow[];
   roastLevels: string[];
-  // The number behind each name, for the rest suggestion; default: the default names'.
-  roastDegrees?: ReadonlyMap<string, number>;
+  allRoastLevels: string[];
+  // The number behind each name, for the rest suggestion.
+  roastDegrees: ReadonlyMap<string, number>;
   origins: string[];
   processing: string[];
   rates: UsdRates | null;
 }
-
-const DEFAULT_DEGREES: ReadonlyMap<string, number> = new Map(DEFAULT_ROAST_LEVELS.map((l) => [l.roast_level, l.degrees_of_roast]));
 
 export function buildFill(p: ProductData, ctx: FillContext): FillSuccess {
   const currency = p.currency ?? 'USD';
@@ -309,8 +309,8 @@ export function buildFill(p: ProductData, ctx: FillContext): FillSuccess {
     ? pickVariant(variants.map((v) => v.grams), preferred >= 0 ? preferred : null, roaster, ctx.history)
     : null;
   const chosen = selected != null ? variants[selected] : null;
-  const roast = findRoastLevel(p, ctx.roastLevels, roaster, ctx.history);
-  const degrees = roast && (ctx.roastDegrees ?? DEFAULT_DEGREES).get(roast.level);
+  const roast = findRoastLevel(p, ctx.roastLevels, roaster, ctx.history, ctx.allRoastLevels);
+  const degrees = roast && ctx.roastDegrees.get(roast.level);
   const rest = suggestRest(roaster, roast && degrees != null ? { name: roast.level, degrees } : null, ctx.history);
 
   const fields: FillFields = {};

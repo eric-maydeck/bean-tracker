@@ -16,7 +16,7 @@ export function getHalfSteps(db: DatabaseSync): HalfSteps {
   return OFF_MODES.find((m) => m === row?.value) ?? 'on';
 }
 
-const storedLevels = (db: DatabaseSync) =>
+export const storedLevels = (db: DatabaseSync) =>
   db.prepare(`SELECT roast_level, degrees_of_roast FROM roast_levels ORDER BY degrees_of_roast`).all() as unknown as RoastLevelRow[];
 
 /** What a picker offers: all 11, or the 6 whole steps when half steps are off. */
