@@ -8,6 +8,7 @@
   import { formatDate } from '#lib/formatDate.ts';
   import Stamp from '#lib/components/Stamp.svelte';
   import { formatGrams } from '#lib/grams.ts';
+  import { averageText } from '#lib/rating.ts';
   import { backdrop } from '#lib/imageBackdrop.ts';
   import { hostOf } from '#lib/imageSuggest.ts';
   import type { GearUrlState } from '#lib/gearUrl.ts';
@@ -82,6 +83,8 @@
   const grinderKey = (name: string) => list.find((t) => t.kind === 'grinder' && t.name === name)?.key;
   // Every field and select the edit form has, in its order and two to a row; blanks show a dash. Gear with nothing filled in shows a note instead.
   const specs = (t: Trophy) => cardFields(t.kind, { tool: t.tool, adjustableSpeed: t.adjustableSpeed, brewType: t.brewType ?? undefined }).filter((f) => !(page.data.hideCosts && f.type === 'money')); // costs hidden: the Cost spec is gone (the edit form keeps its input)
+  // Brew ratings on the chosen brew scale (#335). The best one keeps the average's decimals, as it always has.
+  const average = (r: number) => averageText(r, page.data.ratingShown.brew.max);
   const head = (t: Trophy) => specs(t).filter((f) => COMMON_FIELDS.some((c) => c.key === f.key)).length; // 4, or 3 with costs hidden
   const hasSpecs = (t: Trophy) => specs(t).some((f) => t.values[f.key] !== undefined);
   const withLabel = (t: Trophy) => (t.favoriteKind === 'grinder' ? 'Favorite grinder' : t.kind === 'dripper' ? (t.favoriteKind === 'basket' ? 'Favorite basket' : 'Favorite filter') : `Favorite ${(page.data.brewer.byName[t.favorite?.name ?? ''] ?? page.data.brewer.label).toLowerCase()}`);
@@ -94,7 +97,7 @@
   {#if !t.brews}<p class="no-brews">No brews yet</p>{:else}
   <div class="trophy-figs">
     <span class="fig fig-avg">
-      {#if t.rating === null}<b class="none">No ratings</b>{:else}<b class="hl-value">{t.rating.toFixed(1)}</b><i>avg</i>{/if}
+      {#if t.rating === null}<b class="none">No ratings</b>{:else}<b class="hl-value">{average(t.rating)}</b><i>avg</i>{/if}
     </span>
     <span class="fig-row">
       <span class="fig"><b>{t.brews}</b><i>{t.brews === 1 ? 'brew' : 'brews'}</i></span>
@@ -151,8 +154,8 @@
       <div class="stat"><span class="stat-label">Brewed</span><span class="stat-value">{formatGrams(t.grams)}</span></div>
       <div class="stat"><span class="stat-label">Avg dose</span><span class="stat-value">{(t.grams / t.brews).toFixed(1)}g</span></div>
       <div class="stat"><span class="stat-label">Average</span>
-        <span class="stat-value">{t.rating === null ? 'No ratings' : t.rating.toFixed(1)}{#if t.rating !== null && t.sample.small}{' '}<SampleNote s={t.sample} />{/if}</span></div>
-      {#if t.best !== null}<div class="stat"><span class="stat-label">Best rating</span><span class="stat-value">{t.best.toFixed(1)}</span></div>{/if}
+        <span class="stat-value">{t.rating === null ? 'No ratings' : average(t.rating)}{#if t.rating !== null && t.sample.small}{' '}<SampleNote s={t.sample} />{/if}</span></div>
+      {#if t.best !== null}<div class="stat"><span class="stat-label">Best rating</span><span class="stat-value">{average(t.best)}</span></div>{/if}
     </div>
   </section>
 {/snippet}

@@ -44,7 +44,8 @@
   import type { CoffeeRow } from '#lib/types.ts';
   import { formatBag, formatGrams } from '#lib/grams.ts';
   import SampleNote from '#lib/components/SampleNote.svelte';
-  import { deltaInk, likeGap } from '#lib/components/deltaColor.ts';
+  import { deltaInk } from '#lib/components/deltaColor.ts';
+  import { averageText, bqRatingText, gapText } from '#lib/rating.ts';
   import CopyDialog from '#lib/components/CopyDialog.svelte';
   import { showCopyButton } from '#lib/copyToAccount.ts';
   import SeeDetails from './SeeDetails.svelte';
@@ -213,6 +214,11 @@
   const BAG_SEGMENTS: MeterSegment[] = [{ key: 'Low', tone: 'red', pct: 25 }, { key: 'Half', tone: 'yellow', pct: 25 }, { key: 'Plenty', tone: 'green', pct: 50 }];
   const roastSteps = $derived(roastStep(data.roastLevels.find((r) => r.roast_level === data.coffee.roast_level)?.degrees_of_roast));
   // Favorites: the top grinder (the best-rated, else the first) and a tip with every grinder's favorite (and a better-rated bag of the same coffee, with a link).
+  // Ratings here are brew ratings, shown on the chosen brew scale (#335); colors and picks keep the stored numbers.
+  const brewMax = $derived(page.data.ratingShown.brew.max);
+  const single = (r: number) => bqRatingText(r, brewMax);
+  const average = (r: number) => averageText(r, brewMax);
+  const gap = (g: number) => gapText(g, brewMax);
   const topGrind = $derived(data.favoriteGrind.find((g) => g.best) ?? data.favoriteGrind[0] ?? null);
   const gearLine = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(' · ');
   const others = $derived(data.favoriteGrind.filter((g) => g.other));
@@ -224,12 +230,12 @@
       ...data.favoriteGrind.map((g) => ({
         title: g.on,
         rows: g.best
-          ? [['Setting', g.best.setting ?? '—'], ['Rating', String(g.best.rating)], ...(g.best.dripper ? [['Dripper', g.best.dripper]] : []), ...(g.best.filter ? [['Filter', g.best.filter]] : []), ['Brewed', formatDate(g.best.date)]] as [string, string][]
+          ? [['Setting', g.best.setting ?? '—'], ['Rating', single(g.best.rating)], ...(g.best.dripper ? [['Dripper', g.best.dripper]] : []), ...(g.best.filter ? [['Filter', g.best.filter]] : []), ['Brewed', formatDate(g.best.date)]] as [string, string][]
           : [['Brews', `${g.brews}, no ratings`]] as [string, string][]
       })),
       ...others.map((g) => {
         const o = g.other!;
-        return { title: `Higher-rated bag on ${g.on}`, rows: [['Setting', o.setting ?? '—'], ['Rating', String(o.rating)], ['Roasted', formatDate(o.roastDate ?? '—')], [page.data.brewer.byName[o.dripper ?? ''] ?? page.data.brewer.label, o.dripper ?? '—'], ...(o.filter ? [['Filter', o.filter]] : []), ['Brewed', formatDate(o.date)]] as [string, string][] };
+        return { title: `Higher-rated bag on ${g.on}`, rows: [['Setting', o.setting ?? '—'], ['Rating', single(o.rating)], ['Roasted', formatDate(o.roastDate ?? '—')], [page.data.brewer.byName[o.dripper ?? ''] ?? page.data.brewer.label, o.dripper ?? '—'], ...(o.filter ? [['Filter', o.filter]] : []), ['Brewed', formatDate(o.date)]] as [string, string][] };
       })
     ]
   });
@@ -238,7 +244,7 @@
   const bestLong = $derived(!!bestTip?.groups?.some((g) => g.rows.some(([l]) => l === 'Burrs')));
   // Vs like coffees' tip rows: the sample caveat when small. The sentence and links are in the tip's body (the page markup).
   const likeTip = $derived<Tip>(data.like
-    ? { title: 'Vs like coffees', rows: [['Score', data.like.score.toFixed(1)], ['Group average', data.like.groupMean.toFixed(1)], ['Place', data.like.place]], ...(data.like.sample.small ? { sample: { s: data.like.sample } } : {}) }
+    ? { title: 'Vs like coffees', rows: [['Score', average(data.like.score)], ['Group average', average(data.like.groupMean)], ['Place', data.like.place]], ...(data.like.sample.small ? { sample: { s: data.like.sample } } : {}) }
     : { title: 'Why no comparison', rows: data.noLike?.rows ?? [] });
   // The second row of tiles: how many of Rating, Favorite grind, Best brew and Vs like coffees there are (each takes an equal share of the row).
   const row2 = $derived((data.rating ? 1 : 0) + (topGrind ? 1 : 0) + (data.bestBrew ? 1 : 0) + (data.like || data.noLike ? 1 : 0));
@@ -640,7 +646,7 @@
           </div>
           <div class="tile-main">
             <span class="tile-big">{topGrind.best?.setting ?? '—'}</span>
-            <span class="tile-side">{#if topGrind.best}<span class="ell">Rated <b>{topGrind.best.rating}</b></span>{:else}<span class="ell">{topGrind.brews} {topGrind.brews === 1 ? 'brew' : 'brews'}</span>{/if}</span>
+            <span class="tile-side">{#if topGrind.best}<span class="ell">Rated <b>{single(topGrind.best.rating)}</b></span>{:else}<span class="ell">{topGrind.brews} {topGrind.brews === 1 ? 'brew' : 'brews'}</span>{/if}</span>
           </div>
           <div class="tile-detail rows"><span use:truncTip={grindTipLines(topGrind.on, grinderNames)}>{topGrind.on}</span><span>{topGrind.best?.dripper ?? topGrind.best?.filter ?? ''}</span></div>
         </div>
@@ -653,7 +659,7 @@
             <SeeDetails what="Best brew" tip={bestTip ?? undefined} values={bestLong} />
           </div>
           <div class="tile-main">
-            <span class="tile-big">{bb.rating}</span>
+            <span class="tile-big">{single(bb.rating)}</span>
             <span class="tile-side"><span class="ell">{formatDate(bb.date)}</span></span>
           </div>
           <div class="tile-detail rows">{#if data.gearHidden}<span>Gear is private</span>{:else}<span use:truncTip={grindTipLines(gearLine(bb.setting, bb.on), grinderNames)}>{gearLine(bb.setting, bb.on)}</span><span>{bb.dripper ?? ''}</span>{/if}</div>
@@ -678,8 +684,8 @@
           {#if data.like}
             {@const l = data.like}
             <div class="tile-main">
-              <span class="tile-big">{l.score.toFixed(1)}</span>
-              <span class="tile-side"><span class="ell"><b class={deltaInk(l.gap)}>{likeGap(l.gap)}</b> vs {l.groupMean.toFixed(1)}</span></span>
+              <span class="tile-big">{average(l.score)}</span>
+              <span class="tile-side"><span class="ell"><b class={deltaInk(l.gap)}>{gap(l.gap)}</b> vs {average(l.groupMean)}</span></span>
             </div>
             <div class="tile-detail rows"><span>{l.place}</span><span class:sample-warn={l.sample.small}>{#if l.sample.small}<Icon name="warning" /> {chipLabel(l.sample)}{/if}</span></div>
           {:else if data.noLike}

@@ -7,6 +7,7 @@ covers:
   - /users/[username]/account/brewing
   - /users/[username]/account/privacy
   - /users/[username]/account/profile
+  - /users/[username]/account/ratings
   - /users/[username]/account/security
   - /users/[username]/account/time
 ---
@@ -44,6 +45,21 @@ New here? [Sign up and set up](how-sign-up.md) covers the first-time setup steps
 - **Doses and Ratios:** add or remove (the x) the doses and ratios offered on [Brew now](how-brew-now.md), up to 6 of each. Until you edit the list, ratios come from your own most common ones.
 - **Household size:** the number of people you share coffee with. Per-person stats divide your totals evenly by it.
 - **Default caffeine filter:** used when the Stats Caffeine filter is on Default.
+
+## Ratings
+
+[Ratings](/account/ratings) sets how you rate coffees and how ratings are shown. Press **Save** to keep changes.
+
+- **Rate coffees on the site:** gives each coffee a rating and a comment ([Rate a coffee](how-edit-coffee.md#rate-a-coffee)). Off keeps what you saved.
+- **Rating scale:** **Match BQ** (with BQ data), 1-10, 1-5, 1-100 or your own minimum, maximum and step. **What 0 means** applies to a scale that starts at 0.
+- **Show coffee ratings on coffee pages:** the rating and comment on each coffee's page. It follows the first switch until you set it. People who can open your Stats can still see ratings there.
+- **Comments are:** **Private** (the default) or **Public with your Coffees section**.
+
+With BQ data there is a second card:
+
+- **When a coffee has both:** use the site's rating and comment, or BQ's.
+- **Ratings are shown on:** BQ's scale (the default), your scale, or each on its own. Stats and Recaps show ratings out of 10.
+- **BQ bean scale** and **BQ brew scale:** read from your export or worked out from your ratings. Set one by hand if it is wrong; **Use BQ's** goes back.
 
 ## Time and dates
 

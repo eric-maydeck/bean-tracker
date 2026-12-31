@@ -15,6 +15,15 @@ You need to be signed in.
 1. Open the coffee with the page icon on its card or row.
 2. Press **Edit**, change the fields and save.
 
+## Rate a coffee
+
+Turn on **Rate coffees on the site** first ([Ratings settings](how-account-settings.md#ratings)).
+
+- **On the coffee's page:** press **Rate** (**Edit** once rated) on the **Rating** tile. Type a number under **Your rating** or move the slider, add a **Comment**, and press **Save**. **Remove rating** takes the rating off at once and keeps the comment. A toast offers **Undo**.
+- **In the coffee form** (adding or editing): the **Rating** group, after Timeline, has the same number box and slider, a comment and **Remove rating**, which takes effect when you save the form. Leave the rating alone and it stays as it is. A clone starts without one.
+
+Comments are private unless **Comments are** is set to **Public with your Coffees section**.
+
 ## Edit many at once
 
 1. On [Coffees](/coffees) press **Edit**. The rows become editable.
