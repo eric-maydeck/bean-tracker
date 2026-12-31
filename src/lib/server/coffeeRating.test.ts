@@ -1,5 +1,9 @@
-import { describe, it, expect } from 'vitest';
-import { canSeeComments, coffeeRatings, effective, getRatingSettings, ratingScales, saveRatingSettings, type RatingSettings } from './coffeeRating';
+import { describe, it, expect, vi } from 'vitest';
+import {
+  applyRatingSettings, canSeeComments, coffeeRatings, effective, getRatingSettings, parseRatingInput, ratingForm, ratingScales,
+  rawRatings, restoreCoffeeRating, saveCoffeeRating, saveRatingSettings, type RawRating, type RatingSettings
+} from './coffeeRating';
+import { bqScaleOverrides, getBqScales } from './bqScales';
 import { createDb } from './db';
 
 type Db = ReturnType<typeof createDb>;
@@ -238,5 +242,176 @@ describe('canSeeComments', () => {
     const db = createDb(':memory:');
     set(db, { commentsPublic });
     expect(canSeeComments(db, { canSeePrivate, visible: visible && new Set(visible) })).toBe(out);
+  });
+});
+
+describe('parseRatingInput', () => {
+  const none: RawRating = { rating: null, comment: null };
+  const stored: RawRating = { rating: 8.3, comment: 'peach' };
+  const on = (s: Partial<RatingSettings> = {}) => {
+    const db = createDb(':memory:');
+    set(db, { siteOn: true, ...s });
+    return db;
+  };
+
+  it.each([
+    ['10', '1-10-0.5', '8.5', 8.5],
+    ['100', '1-100-1', '85', 8.5],
+    ['10', '1-10-0.5', '  ', null]
+  ] as const)('on the %s scale (%s) reads %j as %j', (name, scale, rating, out) => {
+    expect(parseRatingInput(on({ scale: name }), { rating, scale }, none)).toEqual({ ok: { rating: out, comment: null } });
+  });
+
+  it.each(['8.3', 'abc', '11', '0', 'Infinity'])('refuses %j on 1-10 by 0.5', (rating) => {
+    expect(parseRatingInput(on(), { rating, scale: '1-10-0.5' }, none)).toEqual({ error: 'Use 1 to 10 in steps of 0.5.' });
+  });
+
+  it('keeps an untouched rating that is off the steps', () => {
+    const db = on();
+    const post = (rating: string) => parseRatingInput(db, { rating, scale: '1-10-0.5' }, stored);
+    expect(post('8.5')).toEqual({ ok: stored });
+    expect(post('8.50')).toEqual({ ok: stored });
+    expect(post('8')).toEqual({ ok: { rating: 8, comment: 'peach' } });
+    expect(post('')).toEqual({ ok: { rating: null, comment: 'peach' } });
+  });
+
+  it('reads 0 as unrated, or as a score when asked to', () => {
+    const post = (zeroIsScore: boolean) => parseRatingInput(
+      on({ scale: 'custom', custom: { min: 0, max: 5, step: 1 }, zeroIsScore }), { rating: '0', scale: '0-5-1' }, stored);
+    expect(post(false)).toEqual({ ok: { rating: null, comment: 'peach' } });
+    expect(post(true)).toEqual({ ok: { rating: 0, comment: 'peach' } });
+  });
+
+  it('keeps what was not posted', () => {
+    const db = on();
+    expect(parseRatingInput(db, {}, stored)).toEqual({ ok: stored });
+    expect(parseRatingInput(db, { comment: 'plum' }, stored)).toEqual({ ok: { rating: 8.3, comment: 'plum' } });
+    expect(parseRatingInput(db, { rating: '7', scale: '1-10-0.5' }, stored)).toEqual({ ok: { rating: 7, comment: 'peach' } });
+  });
+
+  it.each(['1-5-0.25', undefined])('refuses a rating posted for scale %j', (scale) => {
+    expect(parseRatingInput(on(), { rating: '5', scale }, none))
+      .toEqual({ error: 'Your rating scale changed. Reload the page and try again.' });
+  });
+
+  it('refuses a rating or a comment with site ratings off, and passes a form without them', () => {
+    const db = createDb(':memory:');
+    expect(parseRatingInput(db, { rating: '8', scale: '1-10-0.5' }, stored)).toEqual({ error: expect.any(String) });
+    expect(parseRatingInput(db, { comment: '' }, stored)).toEqual({ error: expect.any(String) });
+    expect(parseRatingInput(db, {}, stored)).toEqual({ ok: stored });
+  });
+
+  it('trims a comment, keeps its line breaks, and takes blank as none', () => {
+    const db = on();
+    const post = (comment: string) => parseRatingInput(db, { comment }, stored);
+    expect(post('  one\r\ntwo \n')).toEqual({ ok: { rating: 8.3, comment: 'one\ntwo' } });
+    expect(post(' \n ')).toEqual({ ok: { rating: 8.3, comment: null } });
+    expect(post('x'.repeat(2000))).toMatchObject({ ok: {} });
+    expect(post('x'.repeat(2001))).toEqual({ error: 'Comments can be at most 2,000 characters.' });
+  });
+});
+
+describe('saving a rating', () => {
+  const at = (db: Db) => db.prepare(`SELECT created_at, updated_at FROM coffees WHERE id = 1`).get() as { created_at: string; updated_at: string };
+  const version = (db: Db) => (db.prepare(`SELECT n FROM facts_version`).get() as { n: number }).n;
+  const next = { rating: 7.77, comment: 'plum' };
+
+  it('returns before and after, stamps the coffee and refreshes the facts', () => {
+    const db = createDb(':memory:');
+    coffee(db, 1, 8.3);
+    const v = version(db);
+    expect(saveCoffeeRating(db, 1, next)).toEqual({ before: { rating: 8.3, comment: null }, after: next });
+    expect([...rawRatings(db, [1])]).toEqual([[1, next]]);
+    expect(at(db).updated_at > '2026-01-01').toBe(true);
+    expect(version(db)).toBeGreaterThan(v);
+  });
+
+  it('writes nothing when nothing changed', () => {
+    const db = createDb(':memory:');
+    coffee(db, 1, 8.3, 'peach');
+    saveCoffeeRating(db, 1, { rating: 8.3, comment: 'peach' });
+    expect(at(db).updated_at).toBe('2026-01-01');
+  });
+
+  it('looks edited even when saved in the instant the coffee was created', () => {
+    vi.useFakeTimers({ now: new Date('2026-03-01T10:00:00.000Z') });
+    try {
+      const db = createDb(':memory:');
+      coffee(db, 1);
+      db.exec(`UPDATE coffees SET created_at = '2026-03-01T10:00:00.000Z', updated_at = '2026-03-01T10:00:00.000Z'`);
+      saveCoffeeRating(db, 1, next);
+      expect(at(db).updated_at).not.toBe(at(db).created_at);
+      db.exec(`UPDATE coffees SET updated_at = created_at`);
+      restoreCoffeeRating(db, 1, { rating: null, comment: null }, next);
+      expect(at(db).updated_at).not.toBe(at(db).created_at);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('restores the exact stored values, unless they changed since', () => {
+    const db = createDb(':memory:');
+    coffee(db, 1, 25 / 3);
+    const first = saveCoffeeRating(db, 1, next);
+    expect(restoreCoffeeRating(db, 1, first.before, first.after)).toBe(true);
+    expect(rawRatings(db).get(1)).toEqual({ rating: 25 / 3, comment: null });
+
+    const second = saveCoffeeRating(db, 1, next);
+    saveCoffeeRating(db, 1, { rating: 7.77, comment: 'other' });
+    expect(restoreCoffeeRating(db, 1, second.before, second.after)).toBe(false);
+    expect(rawRatings(db).get(1)).toEqual({ rating: 7.77, comment: 'other' });
+  });
+});
+
+describe('ratingForm', () => {
+  it('is the entry scale with site ratings on, else nothing', () => {
+    const db = createDb(':memory:');
+    expect(ratingForm(db)).toBeNull();
+    set(db, { siteOn: true, scale: '100', zeroIsScore: true });
+    expect(ratingForm(db)).toEqual({ scale: { min: 1, max: 100, step: 1 }, zeroIsScore: true });
+  });
+});
+
+describe('applyRatingSettings', () => {
+  const next: RatingSettings = { ...DEFAULTS, siteOn: true, scale: '5' };
+  const imported = () => {
+    const db = createDb(':memory:');
+    withBq(db);
+    db.exec(`UPDATE beanconqueror_beans SET rating = 8`);
+    db.exec(`INSERT INTO beanconqueror_brews (id, rating, bc_created_at, imported_at) VALUES (1, 8, '2026-01-01', '2026-01-01')`);
+    return db;
+  };
+  const beanRating = (db: Db) => (db.prepare(`SELECT rating FROM beanconqueror_beans`).get() as { rating: number }).rating;
+
+  it('saves the settings and the overrides together', () => {
+    const db = imported();
+    expect(applyRatingSettings(db, next, { bean: { max: 10, step: 0.5 } })).toBeNull();
+    expect(getRatingSettings(db)).toEqual(next);
+    expect(bqScaleOverrides(db)).toEqual({ bean: { max: 10, step: 0.5 } });
+    expect(beanRating(db)).toBe(4);
+  });
+
+  it('changes nothing when the brew scale is refused', () => {
+    const db = imported();
+    const before = getRatingSettings(db);
+    expect(applyRatingSettings(db, next, { bean: { max: 10, step: 0.5 }, brew: { max: 5, step: 1 } })).toEqual(expect.any(String));
+    expect(getRatingSettings(db)).toEqual(before);
+    expect(bqScaleOverrides(db)).toEqual({});
+    expect(beanRating(db)).toBe(8);
+    expect(getBqScales(db).bean.inUse).toEqual({ max: 5, step: 0.25 });
+  });
+
+  it('refuses a bad custom scale with its message', () => {
+    const db = createDb(':memory:');
+    expect(applyRatingSettings(db, { ...next, scale: 'custom', custom: { min: 0, max: 5, step: 3 } }, {}))
+      .toBe('The step must divide the range exactly.');
+    expect(applyRatingSettings(db, { ...next, scale: 'custom' }, {})).toBe('Minimum, maximum and step must all be numbers.');
+    expect(getRatingSettings(db)).toEqual(DEFAULTS);
+  });
+
+  it('refuses an override before any import', () => {
+    const db = createDb(':memory:');
+    expect(applyRatingSettings(db, next, { brew: { max: 20, step: 1 } })).toEqual(expect.any(String));
+    expect(getRatingSettings(db)).toEqual(DEFAULTS);
   });
 });

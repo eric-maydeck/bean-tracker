@@ -1,7 +1,7 @@
 // The account's rating settings, and the one place that says what a coffee's rating and comment are.
 import type { DatabaseSync } from 'node:sqlite';
-import { customScaleError, SCALE_PRESETS, type BqScale, type Scale } from '../rating.ts';
-import { getBqScales } from './bqScales.ts';
+import { customScaleError, isOnScale, ratingInputValue, SCALE_PRESETS, scaleKey, toTen, type BqScale, type Scale } from '../rating.ts';
+import { getBqScales, setBqScale, type RatingKind } from './bqScales.ts';
 
 export type RatingSettings = {
   siteOn: boolean;
@@ -43,6 +43,35 @@ export function getRatingSettings(db: DatabaseSync): RatingSettings {
 export function saveRatingSettings(db: DatabaseSync, s: RatingSettings): void {
   db.prepare(`INSERT INTO app_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`)
     .run(KEY, JSON.stringify(s));
+}
+
+/**
+ * Saves the settings and BQ scale overrides together (null removes one, a kind left out is kept).
+ * Returns why not, or null.
+ */
+export function applyRatingSettings(
+  db: DatabaseSync, s: RatingSettings, bq: Partial<Record<RatingKind, BqScale | null>>
+): string | null {
+  if (s.scale === 'custom') {
+    const bad = s.custom ? customScaleError(s.custom) : 'Minimum, maximum and step must all be numbers.';
+    if (bad) return bad;
+  }
+  db.exec('BEGIN');
+  try {
+    saveRatingSettings(db, s);
+    for (const kind of ['bean', 'brew'] as const) {
+      const refused = bq[kind] === undefined ? null : setBqScale(db, kind, bq[kind]);
+      if (refused) {
+        db.exec('ROLLBACK');
+        return refused;
+      }
+    }
+    db.exec('COMMIT');
+    return null;
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
 }
 
 /** The scale the owner enters on, and the ones each kind of rating is shown on. */
@@ -105,6 +134,75 @@ export function coffeeRatings(db: DatabaseSync, coffeeIds?: number[]) {
     comment: effective(c.rating_comment?.trim() || null, [...(bqNotes.get(c.id) ?? [])].join('\n') || null, s)
   }]));
 }
+
+/** What the site's rating inputs need, or null with site ratings off. */
+export function ratingForm(db: DatabaseSync): { scale: Scale; zeroIsScore: boolean } | null {
+  const s = getRatingSettings(db);
+  return s.siteOn ? { scale: ratingScales(db, s).site, zeroIsScore: s.zeroIsScore } : null;
+}
+
+export type RawRating = { rating: number | null; comment: string | null };
+
+/** The stored values themselves, for the owner only: never send them to a visitor. */
+export function rawRatings(db: DatabaseSync, ids?: number[]): Map<number, RawRating> {
+  const rows = db
+    .prepare(`SELECT id, rating, rating_comment AS comment FROM coffees ${ids ? 'WHERE id IN (SELECT value FROM json_each(?))' : ''}`)
+    .all(...(ids ? [JSON.stringify(ids)] : [])) as ({ id: number } & RawRating)[];
+  return new Map(rows.map(({ id, rating, comment }) => [id, { rating, comment }]));
+}
+
+const COMMENT_MAX = 2000;
+
+/** What a posted rating and comment should be stored as; a field not posted keeps the stored value. */
+export function parseRatingInput(
+  db: DatabaseSync, i: { rating?: string; comment?: string; scale?: string }, stored: RawRating
+): { ok: RawRating } | { error: string } {
+  if (i.rating === undefined && i.comment === undefined) return { ok: stored };
+  const form = ratingForm(db);
+  if (!form) return { error: 'Site ratings are off. Reload the page and try again.' };
+  const next = { ...stored };
+  if (i.comment !== undefined) {
+    // Forms post CRLF, which would count each line break twice.
+    next.comment = i.comment.replace(/\r\n?/g, '\n').trim() || null;
+    if ((next.comment?.length ?? 0) > COMMENT_MAX) return { error: 'Comments can be at most 2,000 characters.' };
+  }
+  if (i.rating !== undefined) {
+    const { scale, zeroIsScore } = form;
+    if (i.scale !== scaleKey(scale)) return { error: 'Your rating scale changed. Reload the page and try again.' };
+    const posted = i.rating.trim();
+    const shown = ratingInputValue(stored.rating, form);
+    // Untouched: the stored value may be finer than the box shows.
+    if (posted === shown || (posted && shown && Number(posted) === Number(shown))) return { ok: next };
+    const value = Number(posted);
+    if (posted && !isOnScale(value, scale)) return { error: `Use ${scale.min} to ${scale.max} in steps of ${scale.step}.` };
+    next.rating = !posted || (value === 0 && !zeroIsScore) ? null : toTen(value, scale.max);
+  }
+  return { ok: next };
+}
+
+// Writes `next` only over `was`. The coffee must then look edited, or an import's Undo would delete it (importBatches.ts),
+// so updated_at is kept off created_at even within the same millisecond.
+function writeRating(db: DatabaseSync, id: number, was: RawRating, next: RawRating): boolean {
+  const now = Date.now();
+  return db.prepare(
+    `UPDATE coffees SET rating = ?, rating_comment = ?, updated_at = CASE created_at WHEN ? THEN ? ELSE ? END
+     WHERE id = ? AND rating IS ? AND rating_comment IS ?`
+  ).run(
+    next.rating, next.comment, new Date(now).toISOString(), new Date(now + 1).toISOString(), new Date(now).toISOString(),
+    id, was.rating, was.comment
+  ).changes > 0;
+}
+
+/** No transaction of its own: callers already hold one. */
+export function saveCoffeeRating(db: DatabaseSync, id: number, next: RawRating): { before: RawRating; after: RawRating } {
+  const before = rawRatings(db, [id]).get(id)!;
+  if (before.rating !== next.rating || before.comment !== next.comment) writeRating(db, id, before, next);
+  return { before, after: next };
+}
+
+/** Undo: false, and nothing written, when the stored values are no longer `after`. */
+export const restoreCoffeeRating = (db: DatabaseSync, id: number, before: RawRating, after: RawRating): boolean =>
+  writeRating(db, id, after, before);
 
 export const canSeeComments = (db: DatabaseSync, viewer: { canSeePrivate: boolean; visible?: ReadonlySet<string> }): boolean =>
   viewer.canSeePrivate || (getRatingSettings(db).commentsPublic && !!viewer.visible?.has('coffees'));

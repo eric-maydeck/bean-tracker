@@ -3,7 +3,8 @@ import type { DatabaseSync } from 'node:sqlite';
 import { BQ_STEPS, fromTen, isOnScale, RATING_MAX, type BqScale } from '../rating.ts';
 
 export type RatingKind = 'bean' | 'brew';
-export type ReadScale = BqScale & { from: 'export' | 'ratings'; suggestFive: boolean };
+// `highest`: the highest rating as the export has it, 0 for none. Scales saved before it was kept have none.
+export type ReadScale = BqScale & { from: 'export' | 'ratings'; suggestFive: boolean; highest?: number };
 
 /** `max` and `step` as in the export's SETTINGS; `ratings` as written there, 0 meaning unrated. */
 export function readScale(max: unknown, step: unknown, ratings: number[]): ReadScale {
@@ -15,7 +16,8 @@ export function readScale(max: unknown, step: unknown, ratings: number[]): ReadS
     step: positive(step) ? step
       : (BQ_STEPS.find((s) => rated.every((r) => isOnScale(r, { min: 0, max: Infinity, step: s }))) ?? 0.1),
     from: positive(max) ? 'export' : 'ratings',
-    suggestFive: !positive(max) && rated.length >= 10 && highest <= 5
+    suggestFive: !positive(max) && rated.length >= 10 && highest <= 5,
+    highest
   };
 }
 
@@ -55,7 +57,9 @@ export function getBqScales(db: DatabaseSync) {
     const { read, set } = all[kind] ?? {};
     const { max, step } = set ?? read ?? UNREAD;
     const source: 'export' | 'ratings' | 'you' | 'unread' = set ? 'you' : (read?.from ?? 'unread');
-    return { inUse: { max, step }, source, suggestFive: !set && !!read?.suggestFive };
+    // Over the maximum in use, a rating counts as the maximum.
+    const aboveMax = read?.highest! > max ? read!.highest! : null;
+    return { inUse: { max, step }, source, suggestFive: !set && !!read?.suggestFive, aboveMax };
   };
   return { bean: one('bean'), brew: one('brew') };
 }

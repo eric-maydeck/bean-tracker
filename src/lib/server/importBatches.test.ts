@@ -11,6 +11,7 @@ import {
 } from './importBatches';
 import { autoCreate, commitBags, type BagRow } from './bagBatch';
 import { createCoffee, deleteCoffee } from './coffees';
+import { saveCoffeeRating } from './coffeeRating';
 import { linkBeanConquerorBean, unlinkBeanConquerorBean } from './beanConquerorLinks';
 import { saveGearDetails, setOwned } from './gearDetails';
 import { linkMarks } from './brewNow/outcome';
@@ -279,6 +280,17 @@ describe('undoImport', () => {
     });
     expect(coffeeOf(db, 'a')).toBe(kept);
     expect(q(db, `SELECT undone_at FROM bq_batches WHERE id = ${batchId}`)).toEqual([{ undone_at: null }]);
+    fkClean(db);
+  });
+
+  it('keeps a coffee rated since the import', () => {
+    const db = fresh();
+    const id = imp(db, full());
+    make(db, 'a', 'b');
+    const rated = coffeeOf(db, 'a')!;
+    saveCoffeeRating(db, rated, { rating: 8, comment: null });
+    expect(undoImport(db, id)).toMatchObject({ beans: 1, coffees: 1, keptBags: 1 });
+    expect(coffeeOf(db, 'a')).toBe(rated);
     fkClean(db);
   });
 

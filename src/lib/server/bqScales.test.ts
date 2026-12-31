@@ -8,7 +8,7 @@ type Db = ReturnType<typeof createDb>;
 
 describe('readScale', () => {
   it('takes the scale from the export', () => {
-    expect(readScale(5, 0.25, [3])).toEqual({ max: 5, step: 0.25, from: 'export', suggestFive: false });
+    expect(readScale(5, 0.25, [3])).toEqual({ max: 5, step: 0.25, from: 'export', suggestFive: false, highest: 3 });
   });
 
   it.each([
@@ -46,16 +46,35 @@ const stored = (db: Db) => ({
   bean: (db.prepare(`SELECT rating FROM beanconqueror_beans`).get() as { rating: number }).rating,
   brew: (db.prepare(`SELECT rating FROM beanconqueror_brews`).get() as { rating: number }).rating
 });
-const unread = { inUse: { max: 10, step: 0.5 }, source: 'unread', suggestFive: false };
+const unread = { inUse: { max: 10, step: 0.5 }, source: 'unread', suggestFive: false, aboveMax: null };
 
 describe('saved BQ scales', () => {
   it('saves what an import read, and keeps the earlier one when the import rolls back', () => {
     const db = createDb(':memory:');
     run(db, 4, 5);
-    const read = { inUse: { max: 5, step: 1 }, source: 'export', suggestFive: false };
+    const read = { inUse: { max: 5, step: 1 }, source: 'export', suggestFive: false, aboveMax: null };
     expect(getBqScales(db)).toEqual({ bean: read, brew: read });
     expect(() => run(db, 4, 10, () => { throw new Error('no'); })).toThrow('no');
     expect(getBqScales(db).bean).toEqual(read);
+  });
+
+  it('flags an export rating above the maximum in use', () => {
+    const db = createDb(':memory:');
+    run(db, 4, 10);
+    setBqScale(db, 'bean', { max: 5, step: 1 });
+    expect(getBqScales(db).bean.aboveMax).toBeNull();
+    run(db, 7, 10);
+    expect(getBqScales(db).bean.aboveMax).toBe(7);
+    expect(getBqScales(db).brew.aboveMax).toBeNull();
+    setBqScale(db, 'bean', null);
+    expect(getBqScales(db).bean.aboveMax).toBeNull();
+  });
+
+  it('has no highest rating to compare on a scale saved before it was kept', () => {
+    const db = createDb(':memory:');
+    db.prepare(`INSERT INTO app_meta (key, value) VALUES ('bq_rating_scales', ?)`)
+      .run(JSON.stringify({ bean: { read: { max: 5, step: 1, from: 'export' } } }));
+    expect(getBqScales(db).bean.aboveMax).toBeNull();
   });
 
   it('refuses an override before any import', () => {
@@ -70,7 +89,7 @@ describe('saved BQ scales', () => {
     run(db, 4);
     expect(setBqScale(db, 'bean', { max: 5, step: 0.25 })).toBeNull();
     expect(stored(db)).toEqual({ bean: 8, brew: 4 });
-    expect(getBqScales(db).bean).toEqual({ inUse: { max: 5, step: 0.25 }, source: 'you', suggestFive: false });
+    expect(getBqScales(db).bean).toEqual({ inUse: { max: 5, step: 0.25 }, source: 'you', suggestFive: false, aboveMax: null });
     expect(setBqScale(db, 'bean', { max: 5, step: 1 })).toBeNull();
     expect(stored(db)).toEqual({ bean: 8, brew: 4 });
     expect(setBqScale(db, 'bean', null)).toBeNull();

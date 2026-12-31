@@ -8,6 +8,8 @@ import {
 	fromTen,
 	gapText,
 	isOnScale,
+	ratingInputValue,
+	scaleKey,
 	siteRatingText,
 	snapToScale,
 	toTen,
@@ -93,6 +95,26 @@ describe('customScaleError', () => {
 		expect(customScaleError(scale(0, Infinity, 1))).toBe(bad.at(-1));
 		expect(customScaleError(scale(0, 5, NaN))).toBe(bad.at(-1));
 		expect(customScaleError(scale(0, 5, 1e9))).toBe(bad[4]);
+	});
+});
+
+describe('scaleKey and ratingInputValue', () => {
+	const f = (s: Scale, zeroIsScore = false) => ({ scale: s, zeroIsScore });
+
+	it('names a scale by its three numbers', () => {
+		expect(scaleKey(ten)).toBe('1-10-0.5');
+	});
+
+	it('starts the box on the step nearest the stored rating', () => {
+		expect(ratingInputValue(8.3, f(ten))).toBe('8.5');
+		expect(ratingInputValue(8.5, f(SCALE_PRESETS['100']))).toBe('85');
+		expect(ratingInputValue(null, f(ten))).toBe('');
+	});
+
+	it('shows a stored 0 only where 0 is a score', () => {
+		expect(ratingInputValue(0, f(scale(0, 5, 1), true))).toBe('0');
+		expect(ratingInputValue(0, f(scale(0, 5, 1)))).toBe('');
+		expect(ratingInputValue(0, f(ten, true))).toBe('');
 	});
 });
 

@@ -48,6 +48,16 @@ export function customScaleError({ min, max, step }: Scale): string | null {
 	return null;
 }
 
+/** Posted with every rating, so one typed on a scale that changed since is refused. */
+export const scaleKey = ({ min, max, step }: Scale): string => `${min}-${max}-${step}`;
+
+/** What the rating box starts with; posting it back leaves the stored rating alone. */
+export function ratingInputValue(stored: number | null, f: { scale: Scale; zeroIsScore: boolean }): string {
+	// A stored 0 is a rating only where 0 is a score.
+	if (stored === null || (stored === 0 && !(f.zeroIsScore && f.scale.min === 0))) return '';
+	return siteRatingText(stored, f.scale);
+}
+
 /** A site rating, rounded to the step of the scale it is shown on. A real 0 stays 0; above 0 never shows as 0. */
 export function siteRatingText(stored: number, s: Scale): string {
 	if (stored === 0) return '0';
