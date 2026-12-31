@@ -147,6 +147,8 @@ describe('volume', () => {
   });
   it('gear tour = distinct brewers on one bag', () =>
     expect(run('gearTour', ['A - x', 'B - y', 'A - x'].map((m) => brew({ coffeeId: 1, brewer: m })))?.value).toBe(2));
+  it('gear tour: no brewer at all (gear hidden) is no record, not 0', () =>
+    expect(run('gearTour', [brew({ coffeeId: 1 }), brew({ coffeeId: 1 })])).toBeNull());
   it('gearTour counts the bag\'s brewers by their kind: drippers for pour-overs, brewers when mixed', () => {
     const two = (t2: 'pourover' | 'espresso') => [brew({ coffeeId: 1, brewer: 'A - x', dripper: 'A', brewerType: 'pourover' }), brew({ coffeeId: 1, brewer: 'B - y', dripper: 'B', brewerType: t2 })];
     expect(run('gearTour', two('pourover'))?.detail).toBe('2 drippers');

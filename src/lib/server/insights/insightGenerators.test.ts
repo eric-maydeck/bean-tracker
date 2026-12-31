@@ -698,6 +698,8 @@ describe('brew variables myth', () => {
     expect(f.series!.every((x) => Math.abs(x.value) <= 0.1)).toBe(true);
     expect(f.body).toBe('Within a bag, ratio, dose and ZP6 grind barely change the rating.');
   });
+  it('gear hidden: no card, since without grind it could claim what the full data does not (#326)', () =>
+    expect(gen('variablesMyth', mk(10), [], { gearHidden: true })).toBeNull());
   it('no card when every |r| rounds to 0.00', () => expect(gen('variablesMyth', mk(10, undefined, [7.9, 8.1, 8.1, 7.9]))).toBeNull());
   it('a variable that matters: no myth', () => expect(gen('variablesMyth', mk(10, [15, 17, 17, 15]))).toBeNull());
   it('null under 30 brews', () => expect(gen('variablesMyth', mk(7))).toBeNull());

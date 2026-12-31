@@ -382,7 +382,7 @@ export const RECORDS: RecordDef[] = [
       detail: [plural(distinct(s.brews.map((b) => b.dripper)), brewerListLabel(s.brews.filter((b) => b.dripper).map((b) => b.brewerType)).toLowerCase()), plural(distinct(s.brews.map((b) => b.water)), 'water')]
         .filter((x) => !x.startsWith('0 ')).join(' · '),
       holder: bagHolder(c.bags, s.coffeeId, s.last)
-    }))),
+    })).filter((x) => x.value > 0)), // 0: no brewer known (gear hidden)
   volume('mostVariety', 'Most-brewed variety', 'max', 'grams', byGrams('varieties', 1, boardHref('varieties', 'grams'))),
   volume('mostProducer', 'Most-brewed producer', 'max', 'grams', byGrams('producers', 1, boardHref('producers', 'grams'))),
 

@@ -59,6 +59,7 @@ export interface GenCtx {
   // Pour findings (tab=insights only; absent = none): the Pours tab over the same scored brews, and the roast levels at or
   // under 1.5 on the roast scale (Hyperlight, Ultralight, Nordic Light).
   pours?: { facts: ReadonlyMap<number, PourFact>; tab: PoursTab | null; veryLight: ReadonlySet<string> };
+  gearHidden?: boolean; // the facts carry no gear (loadFactsNoGear)
 }
 export type Generator = (c: GenCtx) => Finding | Finding[] | null;
 
@@ -856,6 +857,7 @@ const backlogWaitMyth: Generator = (c) => {
 
 // |r| of each brew variable vs demeaned rating (grind as its rank within one grinder and burr set); one card when all ≤ 0.1.
 const variablesMyth: Generator = (c) => {
+  if (c.gearHidden) return null; // without grind it could claim what the full data does not
   const all = demeaned(counted(c));
   // Each brew group (filter, espresso, soup) is tested on its own; the first one that qualifies (most brews first) is the card.
   const groups = groupsOf(all);

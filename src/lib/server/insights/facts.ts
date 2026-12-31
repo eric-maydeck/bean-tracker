@@ -265,6 +265,18 @@ export function loadFacts(db: DatabaseSync, noCost = false, coffeeId?: number): 
   // brewIndex and first/last brew are per coffee, so the slice equals a direct query for that coffee.
   return { brews: all.brews.filter((b) => b.coffeeId === coffeeId), bags: all.bags.filter((b) => b.id === coffeeId) };
 }
+// The same without gear, for a visitor who may not see it (#326). brewerType and group were worked out before blanking.
+export function loadFactsNoGear(db: DatabaseSync, noCost = false): { brews: BrewFact[]; bags: BagFact[] } {
+  return cached(db, `facts-nogear:${noCost ? 1 : 0}`, () => {
+    const { brews, bags } = loadFacts(db, noCost);
+    return {
+      brews: brews.map((b): BrewFact => ({
+        ...b, brewer: null, dripper: null, filter: null, filters: [], tools: {}, burrs: [], grinder: null, grindOn: null, grind: null, rpm: null, profile: null
+      })),
+      bags
+    };
+  });
+}
 function buildFacts(db: DatabaseSync, noCost: boolean): { brews: BrewFact[]; bags: BagFact[] } {
   const rows = db
     .prepare(
