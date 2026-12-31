@@ -7,7 +7,7 @@ import { hiddenCosts, withoutGearCosts } from '#lib/server/costHiding.ts';
 import { trophyCase, gearArchive, gearPanel } from '#lib/server/insights/trophies.ts';
 import { recapTiles } from '#lib/server/recaps/recap.ts';
 import { getDb, getDateFormat, getHouseholdSize, getDefaultCaffeine, lastImportedAt } from '#lib/server/db.ts';
-import { loadFacts, brewerWords, groupsOf, burrNames } from '#lib/server/insights/facts.ts';
+import { loadFacts, loadFactsNoGear, brewerWords, groupsOf, burrNames } from '#lib/server/insights/facts.ts';
 import {
   localToday, periodBounds, previousPeriod, comparePeriod, compareFits, trackedDays, daysBetween, byFits, inPeriod, yearsSince, type Period
 } from '#lib/server/insights/time.ts';
@@ -23,6 +23,7 @@ import { recordsTab } from '#lib/server/insights/records.ts';
 import { milestonesTab } from '#lib/server/insights/milestones.ts';
 import { recentExtra } from '#lib/server/insights/recentTips.ts';
 import { canSeeComments } from '#lib/server/coffeeRating.ts';
+import { gearHidden } from '#lib/server/visibility.ts';
 import { formatDay, DEFAULT_DATE_FORMAT } from '#lib/localDate.ts';
 import { dialInIds, onceDialed } from '#lib/server/insights/dialed.ts';
 import { insightsTab } from '#lib/server/insights/insightGenerators.ts';
@@ -43,7 +44,8 @@ export const load: PageServerLoad = ({ url, locals, params }) => {
   const db = getDb();
   // "Hide costs in stats": the facts carry no price, so no tab computes a money figure; the money tiles, Spend tab and links go too.
   const hideCosts = hiddenCosts(db).stats;
-  const { brews: loaded, bags: everyBag } = loadFacts(db, hideCosts);
+  const hideGear = gearHidden(locals); // then the facts carry no gear name or grind setting, so no tab can show one (#326)
+  const { brews: loaded, bags: everyBag } = (hideGear ? loadFactsNoGear : loadFacts)(db, hideCosts);
   const everyBrew = withDoseBands(loaded); // the Dose filter's bands are per group
   const householdSize = getHouseholdSize(db);
   const today = localToday();
@@ -178,7 +180,8 @@ export const load: PageServerLoad = ({ url, locals, params }) => {
   let poursData: ReturnType<typeof poursTab> = null;
   let pourCtx: NonNullable<Parameters<typeof insightsTab>[0]['pours']> | undefined;
   if (pours && (s.tab === 'pours' || s.tab === 'insights')) {
-    const { facts, recipes } = loadPourFacts(db, everyBrew.filter((b) => pourType(b.brewerType)));
+    // With gear whatever the viewer: the dripper decides whether pour speed counts. No name leaves here; poursTab gets `scored`.
+    const { facts, recipes } = loadPourFacts(db, loadFacts(db, hideCosts).brews.filter((b) => pourType(b.brewerType)));
     const calibrated = s.ratings === 'current';
     poursData = poursTab(ratedIn(scored, period, s.ratings), facts, recipes, calibrated ? { allRows: ratedIn(scored, period, 'all') } : {});
     if (s.tab === 'insights') {
@@ -251,7 +254,7 @@ export const load: PageServerLoad = ({ url, locals, params }) => {
       : null,
     records: s.tab === 'records' ? recordsTab(scored, bags, { group, noCost: hideCosts, unscored: brews, wholeUnscored: whole, whole: wholeScored, period, prev, ratings: s.ratings, size, today }) : null,
     milestones:
-      s.tab === 'milestones' ? milestonesTab(brews, bags, { period, prev, ratings: s.ratings, kinds: s.kinds, today, gearKeys: new Map(trophyCase(everyBrew, gearArchive(db), today).map((t) => [`${t.kind}\0${t.name}`, t.key])) }) : null,
+      s.tab === 'milestones' ? milestonesTab(brews, bags, { period, prev, ratings: s.ratings, kinds: s.kinds, today, gearKeys: new Map((hideGear ? [] : trophyCase(everyBrew, gearArchive(db), today)).map((t) => [`${t.kind}\0${t.name}`, t.key])) }) : null,
     insights:
       s.tab === 'insights'
         ? insightsTab(
@@ -270,7 +273,8 @@ export const load: PageServerLoad = ({ url, locals, params }) => {
               logged: loggedGrams(whole),
               period: { from: period.start ?? dataStart ?? today, to: period.end },
               dataStart: dataStart ?? today,
-              pours: pourCtx
+              pours: pourCtx,
+              gearHidden: hideGear
             },
             s.theme
           )
@@ -300,13 +304,14 @@ export const load: PageServerLoad = ({ url, locals, params }) => {
     pours: poursData,
     statsPours: pours, // the page's own value overrides the layout's
     water: s.tab === 'water' ? waterTab(scored, bags, labCtx) : null,
-    gear: s.tab === 'gear' ? gearTab(scored, bags, {
+    gearHidden: hideGear,
+    gear: s.tab === 'gear' && !hideGear ? gearTab(scored, bags, {
         ...labCtx, speedBy: s.speedBy,
         // A usage chart ignores its own kind's filter.
         usage: (k) => { const xs = whole.filter(matchesBrew(exceptOwn(bf, k))); return s.dial === 'all' ? xs : onceDialed(xs, dialIn); }
       }) : null,
     // The Your gear panel: the same all-time call as /gear, so it agrees with that page whatever the Period.
-    gearPanel: s.tab === 'gear' ? gearPanel(trophyCase(everyBrew, gearArchive(db), today, { ratings: 'current', scored: onceDialed(everyBrew, dialIn) }, withoutGearCosts(getGearDetails(db), hideCosts))) : null,
+    gearPanel: s.tab === 'gear' && !hideGear ? gearPanel(trophyCase(everyBrew, gearArchive(db), today, { ratings: 'current', scored: onceDialed(everyBrew, dialIn) }, withoutGearCosts(getGearDetails(db), hideCosts))) : null,
     recaps: s.tab === 'recaps' && (locals?.target?.visible.has('recaps') ?? true) ? recapTiles(db, today, canSeePrivate, period) : null,
     // The last-brews and finished-bags lists show every coffee and its rating, whatever the Caffeine filter says.
     recent: s.tab === 'overview' ? recent(ownBrews, cafBags, 50, { all: everyBrew, dialIn, day: (d) => formatDay(d, canEdit ? getDateFormat(db) : DEFAULT_DATE_FORMAT), extra: (b, g) => recentExtra(db, b, g, canSeeComments(db, { canSeePrivate, visible: locals?.target?.visible })) }) : null,
