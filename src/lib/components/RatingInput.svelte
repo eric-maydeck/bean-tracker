@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { isOnScale, sliderMarks, snapToScale, type Scale } from '#lib/rating.ts';
+  import { isOnScale, offScaleText, sliderMarks, snapToScale, type Scale } from '#lib/rating.ts';
 
   let {
     scale,
@@ -22,7 +22,7 @@
   let typing = $state(false);
   const problem = $derived(
     unreadable || (value !== '' && !isOnScale(Number(value), scale))
-      ? `Use ${scale.min} to ${scale.max} in steps of ${scale.step}.`
+      ? offScaleText(scale)
       : null
   );
   const message = $derived(typing ? null : problem);

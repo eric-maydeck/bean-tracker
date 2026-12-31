@@ -59,8 +59,11 @@
         dlg?.close();
         const undo = () => postAction(`${at}?/restoreRating`, { before: JSON.stringify(before), after: JSON.stringify(after) })
           .catch((e: Error) => { throw new Error((e.cause as string) ?? e.message); });
-        showToast(before.rating !== null && after.rating === null ? 'Rating removed.' : 'Rating saved.',
-          before.rating !== after.rating || before.comment !== after.comment ? { undo } : {});
+        // A posted rating that leaves none both sides was a 0 where 0 means no rating.
+        const said = before.rating !== null && after.rating === null ? 'Rating removed.'
+          : !fields.rating || before.rating !== null || after.rating !== null ? 'Rating saved.'
+          : before.comment !== after.comment ? 'Comment saved.' : '0 means no rating on your scale.';
+        showToast(said, before.rating !== after.rating || before.comment !== after.comment ? { undo } : {});
         await refreshTracked();
       });
     } catch (e) {
@@ -69,6 +72,11 @@
     busy = false;
   }
   let pressedBackdrop = false;
+  // Escape, the backdrop and Cancel ask before dropping what was typed, as the coffee form does.
+  function leave() {
+    if (open === 'rate' && changed && !confirm('You have unsaved changes. Discard them?')) return;
+    dlg?.close();
+  }
 </script>
 
 <div class="tile" data-tile="rating">
@@ -100,8 +108,8 @@
 </div>
 
 {#if open === 'read' ? rating.comment : open && rating.form}
-  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (Escape closes a modal dialog by itself) -->
-  <dialog class="rating-dialog" aria-labelledby="rating-title" bind:this={dlg} onclose={() => (open = null)} onpointerdown={(e) => (pressedBackdrop = e.target === dlg)} onclick={(e) => e.target === dlg && pressedBackdrop && dlg?.close()}>
+  <!-- svelte-ignore a11y_no_noninteractive_element_interactions (a modal dialog handles Escape and its backdrop) -->
+  <dialog class="rating-dialog" aria-labelledby="rating-title" bind:this={dlg} onclose={() => (open = null)} oncancel={(e) => { e.preventDefault(); leave(); }} onkeydown={(e) => e.key === 'Escape' && (e.preventDefault(), leave())} onpointerdown={(e) => (pressedBackdrop = e.target === dlg)} onclick={(e) => e.target === dlg && pressedBackdrop && leave()}>
     <!-- the padding is on the body, so a press on the dialog itself is the backdrop -->
     <div class="body">
       <h2 id="rating-title" tabindex="-1">{open === 'read' ? 'Comment' : 'Rating'}</h2>
@@ -122,7 +130,7 @@
         {#if failed}<p class="badge badge-urgent failed" role="alert">{failed}</p>{/if}
         <div class="dlg-buttons" data-button-row>
           <button type="button" class="button button-success button-solid" disabled={busy || !!inputError || !changed} onclick={() => send(changes)}>Save</button>
-          <button type="button" class="button button-ghost" onclick={() => dlg?.close()}>Cancel</button>
+          <button type="button" class="button button-ghost" onclick={leave}>Cancel</button>
           {#if rated}<button type="button" class="button button-danger button-ghost" disabled={busy} onclick={() => send({ ...changes, rating: '' })}>Remove rating</button>{/if}
         </div>
       {/if}

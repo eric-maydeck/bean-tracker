@@ -52,7 +52,7 @@ New here? [Sign up and set up](how-sign-up.md) covers the first-time setup steps
 
 - **Rate coffees on the site:** gives each coffee a rating and a comment ([Rate a coffee](how-edit-coffee.md#rate-a-coffee)). Off keeps what you saved.
 - **Rating scale:** **Match BQ** (with BQ data), 1-10, 1-5, 1-100 or your own minimum, maximum and step. **What 0 means** applies to a scale that starts at 0.
-- **Show coffee ratings on coffee pages:** the rating and comment on each coffee's page. It follows the first switch until you set it. People who can open your Stats can still see ratings there.
+- **Show coffee ratings on coffee pages:** the rating and comment on each coffee's page. It follows the first switch until you set it. Stats still shows ratings when this is off, to people who can open your Stats.
 - **Comments are:** **Private** (the default) or **Public with your Coffees section**.
 
 With BQ data there is a second card:

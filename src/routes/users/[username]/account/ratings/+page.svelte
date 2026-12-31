@@ -9,7 +9,7 @@
   let { data, form } = $props();
 
   const KINDS = ['bean', 'brew'] as const;
-  const SOURCE = { export: 'Read from your export.', ratings: 'Worked out from your ratings.', you: 'Set by you.', unread: 'Not read yet: your next import reads it' };
+  const SOURCE = { export: 'Read from your export.', ratings: 'Worked out from your ratings.', you: 'Set by you.', unread: 'Not read yet: your next import reads it.' };
   const OFF = 'Turn on site ratings to change this.';
 
   // What the form holds for what is saved. Numbers are kept as typed; null is "not picked".
@@ -114,7 +114,7 @@
         <option value="score">A real score of 0</option>
       </select>
     </SettingRow>
-    <SettingRow label="Show coffee ratings on coffee pages" help="The rating and the comment on each coffee's page.">
+    <SettingRow label="Show coffee ratings on coffee pages" help="The rating and the comment on each coffee's page. Stats still shows ratings when this is off.">
       <Switch name="sw-pages" bind:checked={() => showOnPages, (x) => (v.showOnPages = data.settings.showOnPages === null && x === v.siteOn ? null : x)} label="Show coffee ratings on coffee pages" />
     </SettingRow>
     <SettingRow label="Comments are" help={commentsOff ? OFF : "Who can read a coffee's comment."} for="rating-comments" stack disabled={commentsOff}>
@@ -127,7 +127,7 @@
 
   {#if data.hasBq}
     <SettingCard title="With Bean Conqueror" id="with-bq">
-      <SettingRow label="When a coffee has both" help={v.siteOn ? 'Applies to ratings and comments' : OFF} for="rating-wins" disabled={!v.siteOn}>
+      <SettingRow label="When a coffee has both" help={v.siteOn ? 'Applies to ratings and comments.' : OFF} for="rating-wins" disabled={!v.siteOn}>
         <select class="ctl-select" id="rating-wins" bind:value={v.wins} disabled={!v.siteOn}>
           <option value="site">Use the site's</option>
           <option value="bq">Use BQ's</option>

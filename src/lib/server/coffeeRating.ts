@@ -1,6 +1,6 @@
 // The account's rating settings, and the one place that says what a coffee's rating and comment are.
 import type { DatabaseSync } from 'node:sqlite';
-import { COMMENT_MAX, customScaleError, isOnScale, ratingInputValue, SCALE_PRESETS, scaleKey, toTen, type BqScale, type Scale } from '../rating.ts';
+import { COMMENT_MAX, customScaleError, isOnScale, offScaleText, ratingInputValue, SCALE_PRESETS, scaleKey, toTen, type BqScale, type Scale } from '../rating.ts';
 import { getBqScales, setBqScale, type RatingKind } from './bqScales.ts';
 
 export type RatingSettings = {
@@ -172,7 +172,7 @@ export function parseRatingInput(
     // Untouched: the stored value may be finer than the box shows.
     if (posted === shown || (posted && shown && Number(posted) === Number(shown))) return { ok: next };
     const value = Number(posted);
-    if (posted && !isOnScale(value, scale)) return { error: `Use ${scale.min} to ${scale.max} in steps of ${scale.step}.` };
+    if (posted && !isOnScale(value, scale)) return { error: offScaleText(scale) };
     next.rating = !posted || (value === 0 && !zeroIsScore) ? null : toTen(value, scale.max);
   }
   return { ok: next };

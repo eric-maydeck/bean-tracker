@@ -17349,6 +17349,21 @@ test.describe('account ratings', () => {
     }
   };
 
+  test('account-ratings-save', { tag: ['@account', '@two'] }, async ({ page }, info) => {
+    await page.context().clearCookies(); // signing in over the admin's session would end it for the tests after
+    await signInAsVisitor(page, 'rates', info);
+    await gotoReady(page, '/account/ratings');
+    await flip(page, 'Rate coffees on the site', true);
+    await page.getByLabel('Rating scale').selectOption('5');
+    await save(page).click();
+    await expect(page.locator('.toast', { hasText: 'Ratings saved.' })).toBeVisible();
+    await expect(save(page)).toBeDisabled();
+    await page.reload();
+    await expect(page.getByLabel('Rating scale')).toHaveValue('5');
+    await expect(sw(page, 'Rate coffees on the site')).toBeChecked();
+    await checkLayout(page);
+  });
+
   test('account-ratings-no-bq', { tag: ['@account'] }, async ({ page }, info) => {
     await open(page, none);
     await expect(page.locator('#with-bq')).toHaveCount(0);
@@ -17437,7 +17452,7 @@ test.describe('account ratings', () => {
     await gotoReady(page, u('/account/ratings'));
     await expect(page.getByLabel('BQ bean maximum')).toBeDisabled();
     await expect(page.getByLabel('When a coffee has both')).toBeDisabled();
-    await expect(page.getByText('Not read yet: your next import reads it')).toHaveCount(2);
+    await expect(page.getByText('Not read yet: your next import reads it.')).toHaveCount(2);
     await shot(page, info, 'account-ratings-unread');
   });
 });
@@ -17601,6 +17616,7 @@ test.describe('rating tile', () => {
     await number.fill('90');
     await expect(dlg.getByRole('alert')).toHaveCount(0);
     await expect(dlg.getByRole('button', { name: 'Save' })).toBeEnabled();
+    page.once('dialog', (d) => void d.accept());
     await dlg.getByRole('button', { name: 'Cancel' }).click();
     await expect(dlg).toHaveCount(0);
   });
@@ -17643,6 +17659,47 @@ test.describe('rating tile', () => {
     await page.setViewportSize(info.project.use.viewport!);
     await gotoReady(page, a.coffee('both'));
     await expectReadWindow(page);
+  });
+
+  test('rating-zero-discard', { tag: ['@coffees', '@two'] }, async ({ page }, info) => {
+    const a = await ratingAccount(page, 'zero', info, { scale: 'custom', custom: { min: 0, max: 10, step: 0.5 }, zeroIsScore: false });
+    const toast = (text: string) => page.locator('.toast', { hasText: text });
+    const dlg = dialog(page);
+    const rate = () => tile(page).getByRole('button', { name: 'Rate', exact: true }).click();
+    await gotoReady(page, a.coffee('unrated'));
+
+    // 0 means no rating here, and the toast says so.
+    await rate();
+    await dlg.getByRole('spinbutton').fill('0');
+    await dlg.getByRole('button', { name: 'Save' }).click();
+    await expect(toast('0 means no rating on your scale.')).toBeVisible();
+    await expect(toast('0 means no rating').getByRole('button', { name: 'Undo' })).toHaveCount(0);
+    await expect(tile(page).locator('.tile-big')).toHaveText('—');
+
+    // Something typed: Escape, the backdrop and Cancel ask first.
+    await rate();
+    await dlg.getByLabel('Comment').fill('Half typed.');
+    for (const leave of [() => page.keyboard.press('Escape'), () => page.mouse.click(5, 5), () => dlg.getByRole('button', { name: 'Cancel' }).click()]) {
+      let asked = '';
+      page.once('dialog', (d) => { asked = d.message(); void d.dismiss(); });
+      await leave();
+      await expect.poll(() => asked).toBe('You have unsaved changes. Discard them?');
+      await expect(dlg.getByLabel('Comment')).toHaveValue('Half typed.');
+    }
+    page.once('dialog', (d) => void d.accept());
+    await page.keyboard.press('Escape');
+    await expect(dlg).toHaveCount(0);
+    // Nothing typed: it closes at once (an unexpected confirm would be refused, and the window would stay).
+    await rate();
+    await page.keyboard.press('Escape');
+    await expect(dlg).toHaveCount(0);
+
+    // A comment saved with that 0 is what was saved.
+    await rate();
+    await dlg.getByRole('spinbutton').fill('0');
+    await dlg.getByLabel('Comment').fill('Not for me.');
+    await dlg.getByRole('button', { name: 'Save' }).click();
+    await expect(toast('Comment saved.').getByRole('button', { name: 'Undo' })).toBeVisible();
   });
 
   test('rating-save-undo', { tag: ['@coffees', '@two'] }, async ({ page }, info) => {
