@@ -1,3 +1,14 @@
+# [3.21.0](https://github.com/eric-maydeck/bean-tracker/compare/v3.20.0...v3.21.0) (2026-12-31)
+
+### Features
+
+* boards share rows and no hidden-brews note when gear is private ([#326](https://github.com/eric-maydeck/bean-tracker/issues/326)) ([668e684](https://github.com/eric-maydeck/bean-tracker/commit/668e684bde6513241b528fe2f01a0260af05ce81))
+* brew facts without gear for visitors ([#326](https://github.com/eric-maydeck/bean-tracker/issues/326)) ([cb98167](https://github.com/eric-maydeck/bean-tracker/commit/cb981674edb35fee3fefc1aa0f00a0e61faa5dec))
+* recaps leave private gear out for visitors ([#326](https://github.com/eric-maydeck/bean-tracker/issues/326)) ([f345325](https://github.com/eric-maydeck/bean-tracker/commit/f3453256a8a5fbfaa8f74e6925f2ecd202652b00))
+* recipes leave private gear out for visitors ([#326](https://github.com/eric-maydeck/bean-tracker/issues/326)) ([f85af0f](https://github.com/eric-maydeck/bean-tracker/commit/f85af0fedd976cf81342d9dd082c79fc377f0648))
+* stats leaves private gear out of a visitor's data ([#326](https://github.com/eric-maydeck/bean-tracker/issues/326)) ([f1433a3](https://github.com/eric-maydeck/bean-tracker/commit/f1433a3129e3f4968f08f2d3280d50203921e194))
+* stats says when gear is private ([#326](https://github.com/eric-maydeck/bean-tracker/issues/326)) ([ad1321c](https://github.com/eric-maydeck/bean-tracker/commit/ad1321c86c0dab276ccabbce53f3c13153ce9136))
+
 # [3.20.0](https://github.com/eric-maydeck/bean-tracker/compare/v3.19.0...v3.20.0) (2026-12-31)
 
 ### Bug Fixes
