@@ -79,6 +79,8 @@ export function applySchema(db: DatabaseSync): void {
   ensureColumn(db, 'coffees', 'subscription_id', 'INTEGER REFERENCES subscriptions(id) ON DELETE SET NULL');
   for (const f of COFFEE_ORIGIN_FIELDS) ensureColumn(db, 'coffees', f, 'TEXT');
   ensureColumn(db, 'coffees', 'bean_base_id', 'TEXT');
+  ensureColumn(db, 'coffees', 'rating', 'REAL'); // on 10
+  ensureColumn(db, 'coffees', 'rating_comment', 'TEXT');
   const blendJustAdded = ensureColumn(db, 'coffees', 'blend', 'INTEGER NOT NULL DEFAULT 0'); // legacyFixes marks the one real blend then
   ensureColumn(db, 'subscriptions', 'updated_at', 'TEXT');
   ensureColumn(db, 'subscriptions', 'renewal_day', 'INTEGER');

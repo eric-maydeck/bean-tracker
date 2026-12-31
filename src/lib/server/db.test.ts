@@ -490,6 +490,19 @@ describe('createDb origin columns', () => {
   });
 });
 
+describe('createDb rating columns', () => {
+  it('an existing DB gains rating and rating_comment and keeps its rows', () => {
+    const raw = new DatabaseSync(':memory:');
+    raw.exec(sharedTablesSchema);
+    raw.exec(`CREATE TABLE coffees (id INTEGER PRIMARY KEY, roaster TEXT NOT NULL, coffee_name TEXT NOT NULL,
+      processing TEXT, roast_date TEXT, slug TEXT, status TEXT NOT NULL DEFAULT 'backlog', drank INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`);
+    raw.exec(`INSERT INTO coffees (roaster, coffee_name, slug, created_at, updated_at) VALUES ('R', 'Old', 'old', 'x', 'x')`);
+    applySchema(raw);
+    expect(raw.prepare(`SELECT coffee_name, rating, rating_comment FROM coffees`).all()).toEqual([{ coffee_name: 'Old', rating: null, rating_comment: null }]);
+  });
+});
+
 describe('lastImportedAt', () => {
   it('is null before any upload, then the stored time', () => {
     const db = createDb(':memory:');

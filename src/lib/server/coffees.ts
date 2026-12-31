@@ -63,6 +63,16 @@ const listSelect = () => `SELECT c.*, ri.image_url AS roaster_image_url, f.fill 
   FROM coffees c LEFT JOIN roaster_images ri ON ri.roaster = c.roaster
   LEFT JOIN image_fills f ON f.url = COALESCE(NULLIF(c.image_url, ''), ri.image_url)`;
 
+// The rating and the private comment never leave through a row: pages are built from these rows, for visitors too (#335).
+function unrated(row: unknown): CoffeeRow | undefined {
+  if (row) {
+    delete (row as Record<string, unknown>).rating;
+    delete (row as Record<string, unknown>).rating_comment;
+  }
+  return row as CoffeeRow | undefined;
+}
+const unratedAll = (rows: unknown[]) => rows.map((r) => unrated(r)!);
+
 // Every coffee, trimmed to what the search needs (no cost or dates).
 export function getSearchRows(db: DatabaseSync): SearchRow[] {
   const rows = db.prepare(`${listSelect()} ${ORDER_BY_NAME}`).all() as unknown as CoffeeRow[];
@@ -78,19 +88,19 @@ export function getSearchRows(db: DatabaseSync): SearchRow[] {
 }
 
 export function getBacklogCoffees(db: DatabaseSync): CoffeeRow[] {
-  return db.prepare(`${listSelect()} WHERE c.status = 'backlog' ${ORDER_BY_NAME}`).all() as unknown as CoffeeRow[];
+  return unratedAll(db.prepare(`${listSelect()} WHERE c.status = 'backlog' ${ORDER_BY_NAME}`).all());
 }
 
 export function getOpenCoffees(db: DatabaseSync): CoffeeRow[] {
-  return db.prepare(`${listSelect()} WHERE c.status = 'open' ${ORDER_BY_NAME}`).all() as unknown as CoffeeRow[];
+  return unratedAll(db.prepare(`${listSelect()} WHERE c.status = 'open' ${ORDER_BY_NAME}`).all());
 }
 
 export function getArchivedCoffees(db: DatabaseSync): CoffeeRow[] {
-  return db.prepare(`${listSelect()} WHERE c.status = 'archive' ${ORDER_BY_NAME}`).all() as unknown as CoffeeRow[];
+  return unratedAll(db.prepare(`${listSelect()} WHERE c.status = 'archive' ${ORDER_BY_NAME}`).all());
 }
 
 export function getNonArchivedCoffees(db: DatabaseSync): CoffeeRow[] {
-  return db.prepare(`${listSelect()} WHERE c.status != 'archive' ${ORDER_BY_NAME}`).all() as unknown as CoffeeRow[];
+  return unratedAll(db.prepare(`${listSelect()} WHERE c.status != 'archive' ${ORDER_BY_NAME}`).all());
 }
 
 const DISTINCT_VALUE_COLUMNS = ['roaster', 'origin', 'processing'] as const;
@@ -133,11 +143,11 @@ export function getFillHistory(db: DatabaseSync): FillHistoryRow[] {
 }
 
 export function getCoffeeById(db: DatabaseSync, id: number): CoffeeRow | undefined {
-  return db.prepare(`SELECT * FROM coffees WHERE id = ?`).get(id) as CoffeeRow | undefined;
+  return unrated(db.prepare(`SELECT * FROM coffees WHERE id = ?`).get(id));
 }
 
 export function getCoffeeBySlug(db: DatabaseSync, slug: string): CoffeeRow | undefined {
-  return db.prepare(`${listSelect()} WHERE c.slug = ?`).get(slug) as CoffeeRow | undefined;
+  return unrated(db.prepare(`${listSelect()} WHERE c.slug = ?`).get(slug));
 }
 
 export function getRedirectSlug(db: DatabaseSync, oldSlug: string): string | undefined {

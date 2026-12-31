@@ -219,6 +219,12 @@ describe('clonePrefill', () => {
     });
   });
 
+  it('never carries over a rating or comment', () => {
+    const prefill = clonePrefill({ ...source, rating: 8.5, rating_comment: 'PRIVATE-COMMENT' } as CoffeeRow);
+    expect(prefill).not.toHaveProperty('rating');
+    expect(prefill).not.toHaveProperty('rating_comment');
+  });
+
   it('never carries over frozen dates, status, lifecycle dates, slug, or id', () => {
     const prefill = clonePrefill(source);
     for (const key of ['id', 'slug', 'status', 'frozen_start_date', 'frozen_end_date', 'opened_date', 'moved_date', 'drank', 'created_at', 'updated_at']) {

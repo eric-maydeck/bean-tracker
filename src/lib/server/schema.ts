@@ -52,6 +52,8 @@ CREATE TABLE IF NOT EXISTS coffees (
   certification TEXT,
   tasting_notes TEXT,
   bean_base_id TEXT,
+  rating REAL, -- on 10; NULL = unrated
+  rating_comment TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
