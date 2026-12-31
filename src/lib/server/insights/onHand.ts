@@ -1,6 +1,6 @@
 import { computeDaysSinceRoast, computeDrinkAfter, computeUrgencyRating, diffDays, parseDate, type UrgencyInput } from '../urgency';
 import { consumption, gramsOnHand, loggedGrams, remaining } from './overview';
-import { WAIT_BUCKETS, roastLevelLabels, waitBucket, windowState, type BagFact, type BrewFact } from './facts';
+import { WAIT_BUCKETS, roastKeyOf, waitBucket, windowState, type BagFact, type BrewFact } from './facts';
 import type { Period } from './time';
 import { country, processLabels } from './leaderboards';
 import { groupBy } from './records';
@@ -79,7 +79,7 @@ export function whatsWaiting(bags: readonly BagFact[], logged: Map<number, numbe
       // Unknown = whatever country() maps to no country: the group's own raw values (blank, "n/a", " N/A "), as processLabels does.
       origin: by((b) => country(b.origin), (l) => ({ column: 'origin', mode: 'any', values: l === null ? [...new Set(rows.filter((r) => country(r.b.origin) === null).map((r) => r.b.origin || null))] : [l] })),
       process: by((b) => b.processGroup, (l) => { const v = processLabels(rows.map((r) => r.b), l ?? ''); return v.length ? { column: 'processing', mode: 'any', values: v } : null; }),
-      roast: by((b) => b.roastLevel, (l) => ({ column: 'roast_level', mode: 'any', values: l === null ? [null] : roastLevelLabels(l) })),
+      roast: by((b) => b.roastLevel, (l) => ({ column: 'roast_level', mode: 'any', values: [l === null ? null : roastKeyOf(rows.map((r) => r.b), l)] })),
       caffeine: by((b) => (b.decaf ? 'Decaf' : 'Caffeinated'), (l) => ({ column: 'decaf', mode: 'bool', value: l === 'Decaf' }))
     },
     sub, oneOff: rows.reduce((s, r) => s + r.g, 0) - sub

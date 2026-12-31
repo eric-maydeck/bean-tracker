@@ -1897,6 +1897,27 @@ export const STATES: State[] = [
     } },
   { name: 'coffees-compact', path: () => u('/coffees?status=all&view=compact') },
   { name: 'coffees-list', path: () => u('/coffees?status=all&view=list') },
+  // Roast level filters carry the beans number; people read the level's name (#349). An old link by name converts.
+  { name: 'coffees-roast-filter-names', viewports: 'two', path: () => u('/coffees?status=all&view=cards&roast_level=Nordic&roast_level=2.5'),
+    act: async (page) => {
+      const chip = page.getByRole('button', { name: 'Roast: Nordic, Light', exact: true });
+      await expect(chip).toBeVisible();
+      await chip.click();
+      const picker = page.getByRole('dialog', { name: 'Filter by Roast level' });
+      await expect(picker.getByRole('checkbox', { name: /^Light \d/ })).toBeChecked();
+      await expect(picker.getByRole('checkbox', { name: /^\d(\.5)? / })).toHaveCount(0);
+      await picker.getByRole('checkbox', { name: /^Light \d/ }).click();
+      await picker.getByRole('button', { name: 'Apply' }).click();
+      await expect(page).toHaveURL(/roast_level=2(&|$)/);
+    } },
+  { name: 'insights-roast-picker-names', viewports: 'two', path: () => u('/stats?tab=records&range=all&roast=2.5'),
+    act: async (page) => {
+      await expect(page.locator('.coffee-chips .filter-chip')).toHaveText([/Light/]);
+      await page.getByRole('button', { name: /^Filters/ }).first().click();
+      const roast = page.getByRole('dialog', { name: 'Filters' }).getByRole('combobox', { name: 'Roast level' });
+      await expect(roast.locator('option:checked')).toHaveText('Light');
+      await expect(roast).toHaveValue('2.5');
+    } },
   {
     // Icon-only buttons name themselves in the site's label tip (ui-rules 36, 39): on mouse hover and keyboard focus,
     // never on a tap or click (which just acts).
@@ -12512,14 +12533,14 @@ export const STATES: State[] = [
       if (step !== 'note') {
         await note.getByRole('button', { name: 'See all' }).click();
         await expect(page).toHaveURL(/[?&]avg=raw/);
-        for (const p of ['ratings=all', 'dial=all', 'process=Washed', 'roast=Light', 'range=all', 'tab=leaderboards'])
+        for (const p of ['ratings=all', 'dial=all', 'process=Washed', 'roast=2.5', 'range=all', 'tab=leaderboards']) // the link's name rewritten as its number (#349)
           expect(page.url()).toContain(p);
         await expect(note).toHaveText('Showing everything, including low-confidence rows. Back to defaults');
       }
       if (step === 'back') {
         await note.getByRole('button', { name: 'Back to defaults' }).click();
         await expect(page).not.toHaveURL(/avg=|ratings=|dial=/);
-        for (const p of ['process=Washed', 'roast=Light', 'range=all', 'tab=leaderboards']) expect(page.url()).toContain(p);
+        for (const p of ['process=Washed', 'roast=2.5', 'range=all', 'tab=leaderboards']) expect(page.url()).toContain(p);
         await expect(note).toHaveText(/See all$/);
       }
       if (page.viewportSize()!.width >= 1280)

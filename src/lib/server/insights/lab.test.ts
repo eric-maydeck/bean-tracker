@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { roastOf } from './testRoast';
 import { brewGroup } from '#lib/insightsUrl.ts';
 import { restZ, strengthOf } from './stats';
 import { breakdown, brewingTab, emptyStat, fillGrind, trimBlank, cellOf, groupsFor, matchesCoffee, labFn, mostUsedOn, labOptions, withDoseBands, matchesBrew, exceptOwn, ladder, HEAD_FIT, MAYBE_FIT, TIE_MARGIN, mightBe, thinOf, tieHead, pairedDeltas, ratedIn, SLICE_OF, sweetSpotsTab, verdictOf, waterTab, gearTab, ranked } from './lab';
@@ -10,7 +11,7 @@ const brew = (o: Partial<BrewFact>): BrewFact => ({
   id: ++n, coffeeId: 1, localTime: '2026-09-15T08:00', localDate: '2026-09-15', backfilled: false, dose: null, rating: null, roaster: null,
   origin: null, processGroup: 'Washed', roastLevel: null, decaf: false, brewer: null, brewerType: 'pourover', waterG: null, ratio: null,
   grind: null, dripper: null, filter: null, water: null, waterProfile: null, restDays: null, costPerBrew: null, brewTimeSeconds: null,
-  bloomSeconds: null, grinder: null, hasNote: false, brewIndex: 0, tempC: null, ...o, group: o.group ?? brewGroup(o.brewerType ?? 'pourover')
+  bloomSeconds: null, grinder: null, hasNote: false, brewIndex: 0, tempC: null, ...roastOf(o.roastLevel), ...o, group: o.group ?? brewGroup(o.brewerType ?? 'pourover')
 });
 // k brews of one bag at one temp, ratings r-0.1 / r / r+0.1 cycling (non-zero SDs).
 const many = (k: number, coffeeId: number, tempC: number, r: number, o: Partial<BrewFact> = {}) =>
@@ -364,14 +365,14 @@ describe('breakdown', () => {
 
 const bag = (o: Partial<BagFact>): BagFact => ({
   id: 1, status: 'open', purchaseDate: null, cost: null, amountG: null, roaster: 'R', name: 'C', slug: null, processing: null,
-  origin: null, processGroup: 'Washed', roastLevel: null, decaf: false, firstBrew: null, lastBrew: null, bagRating: null, subscriptionId: null, ...o
+  origin: null, processGroup: 'Washed', roastLevel: null, decaf: false, firstBrew: null, lastBrew: null, bagRating: null, subscriptionId: null, ...roastOf(o.roastLevel), ...o
 });
 describe('labOptions', () => {
   const bags = [1, 2, 3, 4].map((id) => bag({ id, slug: `s${id}`, roastLevel: id < 4 ? 'Light' : 'Medium', processGroup: 'Natural',
     origin: 'Kenya', roaster: `R${id}`, firstBrew: '2026-09-01', status: id === 1 ? 'archive' : 'open' }));
   const o = labOptions([...many(3, 1, 91, 8, { grinder: 'ZP6 (1ZPresso)' }), ...many(5, 2, 91, 8, { grinder: 'A4Z (Femobook)' })], bags);
   it('roast levels need ≥ 3 bags; other values any brewed bag', () => {
-    expect(o.roasts).toEqual(['Light']);
+    expect(o.roasts).toEqual(['2.5']);
     expect(o.roasters).toEqual(['R1', 'R2', 'R3', 'R4']);
   });
   it('grinders: most rated brews first, slugged', () =>
@@ -390,7 +391,7 @@ describe('labOptions', () => {
     expect(x.drippers).toEqual(['V60']);
   });
   it('bags: every slugged bag, on-hand flagged', () =>
-    expect(o.bags[0]).toEqual({ slug: 's1', label: 'R1 C', onHand: false, roast: 'Light', process: 'Natural' }));
+    expect(o.bags[0]).toEqual({ slug: 's1', label: 'R1 C', onHand: false, roast: '2.5', process: 'Natural' }));
 });
 
 describe('sweetSpotsTab', () => {
@@ -531,7 +532,7 @@ describe('brewingTab', () => {
   it('rest heatmap: a row per roast level, cells = bag-mean per band less the roast level\'s mean', () => {
     const r = tab().rest!;
     expect(r.cols).toEqual(['0–21 d', '22–30 d', '31–45 d']); // trimmed to the bands with data
-    expect(r.rows).toEqual(['Light', 'Nordic']);
+    expect(r.rows).toEqual(['Nordic', 'Light']); // lightest first, not by name
     // Each bag: 7.24 / 7.54 / 7.24 by band, mean 7.34.
     expect(r.cells[0].map((c) => c!.delta)).toEqual([-0.1, 0.2, -0.1].map((x) => expect.closeTo(x)));
     expect(r.cells[0][1]).toMatchObject({ solid: true, bags: 3, brews: 30 });
@@ -552,7 +553,7 @@ describe('brewingTab', () => {
   });
   it('rest heatmap: thin cells stay (faded), best only among ≥ 2 solid cells; a roast level needs 3 bags and 2 bands', () => {
     const at = (id: number, roastLevel: string, rest: number, n: number, ratings: number[]) =>
-      Array.from({ length: n }, (_, i) => brew({ coffeeId: id, roastLevel, restDays: rest, rating: ratings[i % ratings.length] }));
+      Array.from({ length: n }, (_, i) => brew({ coffeeId: id, roastLevel, roastShown: { Solo: 1, Thin: 2, Duo: 3 }[roastLevel], restDays: rest, rating: ratings[i % ratings.length] }));
     // Thin: bags 1-3 have 10 + 10 brews in two bands and 2 at 31–45 d (6 brews < 30). Solo: one solid band, one thin.
     const thin = [1, 2, 3].flatMap((id) => [...at(id, 'Thin', 10, 10, [7, 8]), ...at(id, 'Thin', 25, 10, [8, 9]), ...at(id, 'Thin', 35, 2, [7])]);
     const solo = [4, 5, 6].flatMap((id) => [...at(id, 'Solo', 10, 10, [7, 8]), ...at(id, 'Solo', 25, 2, [8])]);
