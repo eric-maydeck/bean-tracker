@@ -61,9 +61,9 @@ function curveRows(b: BrewFact): (TipRow | null)[] {
   if (!c) return [];
   const n = (x: number) => `${+x.toFixed(1)}`;
   return [
-    c.peakBar !== null ? ['Peak pressure', `${n(c.peakBar)}bar`] : null,
+    c.peakBar !== null ? ['Peak pressure', `${n(c.peakBar)} bar`] : null,
     row('After the peak', afterPeak(c)),
-    c.preS !== null && c.preBar !== null ? [b.group === 'soup' ? 'Soak' : 'Pre-infusion', `${Math.round(c.preS)}s at ${n(c.preBar)}bar`] : null,
+    c.preS !== null && c.preBar !== null ? [b.group === 'soup' ? 'Soak' : 'Pre-infusion', `${Math.round(c.preS)}s at ${n(c.preBar)} bar`] : null,
     c.avgFlow !== null ? ['Average flow', `${n(c.avgFlow)}g/s`] : null
   ];
 }

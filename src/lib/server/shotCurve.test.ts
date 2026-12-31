@@ -135,7 +135,7 @@ describe('storing an uploaded shot', () => {
     saveShot(db, upload(9));
     expect(loadFacts(db).brews[0].curve).toMatchObject({ peakBar: 9, preS: null });
     const t = tip(db);
-    expect(t.groups!.find((g) => g.title === 'Curve')!.rows).toEqual([['Peak pressure', '9bar'], ['After the peak', 'Holds'], ['Average flow', '1.5g/s']]);
+    expect(t.groups!.find((g) => g.title === 'Curve')!.rows).toEqual([['Peak pressure', '9 bar'], ['After the peak', 'Holds'], ['Average flow', '1.5g/s']]);
     expect(t.chart!.p!.length).toBe(t.chart!.w.length);
   });
   it('without pressure: flow and weight only', () => {

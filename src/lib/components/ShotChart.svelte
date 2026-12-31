@@ -22,7 +22,7 @@
   );
   const path = (ys: number[], top: number) => ys.map((y, i) => `${i ? 'L' : 'M'}${((i * s.dt * 100) / dur).toFixed(2)} ${(100 - (y * 100) / top).toFixed(2)}`).join('');
   const label = $derived(
-    `Shot chart over ${Math.round(dur)}s: ${s.p ? `pressure up to ${max(s.p)}bar, ` : ''}flow up to ${max(s.f)}g/s, ${max(s.w)}g in the cup`
+    `Shot chart over ${Math.round(dur)}s: ${s.p ? `pressure up to ${max(s.p)} bar, ` : ''}flow up to ${max(s.f)}g/s, ${max(s.w)}g in the cup`
   );
 </script>
 
@@ -121,9 +121,15 @@
     stroke-dasharray: 0.1 4;
     stroke-width: 2.5;
   }
-  @media (max-width: 40rem), (max-height: 30rem) {
+  @media (max-width: 40rem) {
     .plot {
       height: 6.5rem;
+    }
+  }
+  /* Under its facts in one column of a tip that can't scroll: a 333px phone in landscape has to fit it all. */
+  @media (max-height: 30rem) {
+    .plot {
+      height: 5.5rem;
     }
   }
 </style>
