@@ -10,6 +10,7 @@ import { STORE_ZONE, setBrewingZone as setProcessZone, setZoneResolver, DATE_FOR
 import { COFFEE_ORIGIN_FIELDS } from '../types.ts';
 import { backfillBeanConquerorLinks } from './beanConquerorLinks.ts';
 import { applyLegacyFixes } from './legacyFixes.ts';
+import { syncRoastLevels } from './roastLevels.ts';
 import { generateBaseSlug, uniqueSlug } from './slug.ts';
 
 // Returns true the moment the column is actually added, false if it already
@@ -79,6 +80,8 @@ export function applySchema(db: DatabaseSync): void {
   ensureColumn(db, 'coffees', 'subscription_id', 'INTEGER REFERENCES subscriptions(id) ON DELETE SET NULL');
   for (const f of COFFEE_ORIGIN_FIELDS) ensureColumn(db, 'coffees', f, 'TEXT');
   ensureColumn(db, 'coffees', 'bean_base_id', 'TEXT');
+  ensureColumn(db, 'coffees', 'roast_level', 'TEXT');
+  ensureColumn(db, 'coffees', 'roast_degrees', 'REAL');
   ensureColumn(db, 'coffees', 'rating', 'REAL'); // on 10
   ensureColumn(db, 'coffees', 'rating_comment', 'TEXT');
   const blendJustAdded = ensureColumn(db, 'coffees', 'blend', 'INTEGER NOT NULL DEFAULT 0'); // legacyFixes marks the one real blend then
@@ -133,7 +136,13 @@ export function applySchema(db: DatabaseSync): void {
     throw e;
   }
   // Owner-only fixes: skipped on a database this code created (see legacyFixes.ts).
-  if (!db.prepare(`SELECT 1 FROM app_meta WHERE key = 'fresh_db'`).get()) applyLegacyFixes(db, blendJustAdded);
+  const legacy = !db.prepare(`SELECT 1 FROM app_meta WHERE key = 'fresh_db'`).get();
+  // Number each coffee's roast level from its text, every boot; again after the frozen fixes, which write the text.
+  syncRoastLevels(db, !legacy);
+  if (legacy) {
+    applyLegacyFixes(db, blendJustAdded);
+    syncRoastLevels(db);
+  }
   // image_copies' kind CHECK gained 'gear' (gear showcase): SQLite can't alter a CHECK, so rebuild an older table once.
   if (!(db.prepare(`SELECT sql FROM sqlite_master WHERE name = 'image_copies'`).get() as { sql: string }).sql.includes("'gear'")) {
     db.exec(`BEGIN; ALTER TABLE image_copies RENAME TO image_copies_old;

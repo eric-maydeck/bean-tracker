@@ -1,0 +1,47 @@
+// Roast levels (#349): 11 steps of BQ's 0-5 roast scale. A coffee stores the number; each account names the steps and
+// can turn half steps off, which only changes what is shown. Pure: pages import it too.
+
+export type HalfSteps = 'on' | 'up' | 'down' | 'keep';
+
+export const DEFAULT_ROAST_LEVELS: readonly { roast_level: string; degrees_of_roast: number }[] = [
+  'Green', 'Hyperlight', 'Ultralight', 'Nordic Light', 'Nordic', 'Light', 'Light/Medium', 'Medium/Light', 'Medium', 'Medium/Dark', 'Dark'
+].map((roast_level, i) => ({ roast_level, degrees_of_roast: i / 2 }));
+
+/** The step a number shows as. Down keeps 0.5 at 1: 0 is Green. */
+export function shownStep(degrees: number, half: HalfSteps): number {
+  if (half === 'up') return Math.ceil(degrees);
+  if (half === 'down') return degrees > 0 ? Math.max(Math.floor(degrees), 1) : 0;
+  return degrees;
+}
+
+/** The steps whose names are shown, so must be valid: all 11, or the 6 whole ones while rounding. */
+export function checkedSteps(half: HalfSteps): number[] {
+  return DEFAULT_ROAST_LEVELS.map((r) => r.degrees_of_roast).filter((d) => shownStep(d, half) === d);
+}
+
+export function nameErrors(names: ReadonlyMap<number, string>, half: HalfSteps): Map<number, string> {
+  const checked = checkedSteps(half).map((step) => ({ step, name: (names.get(step) ?? '').trim() }));
+  const errors = new Map<number, string>();
+  for (const { step, name } of checked) {
+    if (!name) errors.set(step, 'Give this level a name');
+    else if (name.length > 30) errors.set(step, 'Use 30 characters or fewer');
+    else if (checked.some((o) => o.step !== step && o.name.toLowerCase() === name.toLowerCase()))
+      errors.set(step, 'Two levels have this name');
+  }
+  return errors;
+}
+
+export const roastParam = (shown: number): string => String(shown);
+
+export type RoastNames = { degrees: number; shown: number; name: string }[];
+
+/** A link's roast value (number, own name or default name) as the number of the step it shows as. */
+export function parseRoastParam(raw: string, names: RoastNames): string | null {
+  const t = raw.trim().toLowerCase();
+  const fallback = DEFAULT_ROAST_LEVELS.find((d) => d.roast_level.toLowerCase() === t)?.degrees_of_roast;
+  const row =
+    names.find((n) => roastParam(n.degrees) === t) ??
+    names.find((n) => n.name.toLowerCase() === t) ??
+    names.find((n) => n.degrees === fallback);
+  return row ? roastParam(row.shown) : null;
+}

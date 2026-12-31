@@ -3,8 +3,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { csvCell } from './audit.ts';
 import { bcLocalTime } from './insights/time.ts';
-import { getRoastLevels } from './roastLevels.ts';
-import { getSharedDb } from './sharedDb.ts';
 import { subscriptionOf } from './subscriptions.ts';
 
 type Value = string | number | null;
@@ -17,7 +15,8 @@ const yesNo = (v: Value) => (v ? 'yes' : 'no');
 
 /** `home` is the account's site path (/users/<username>), for each coffee's page link. */
 export function coffeesCsv(db: DatabaseSync, home: string): string {
-  const degrees = new Map(getRoastLevels(getSharedDb()).map((r) => [r.roast_level, r.degrees_of_roast]));
+  // The account's own list, all 11 steps: a kept half-step name must still find its number.
+  const degrees = new Map(rows(db, 'SELECT roast_level, degrees_of_roast FROM roast_levels').map((r) => [r.roast_level, r.degrees_of_roast]));
   const columns: [string, (c: Row) => Value][] = [
     ['Roaster', (c) => c.roaster],
     ['Coffee', (c) => c.coffee_name],

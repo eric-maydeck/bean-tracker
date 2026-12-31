@@ -1,5 +1,7 @@
 // Per-account tables. The four override tables (roaster_images, roaster_websites, image_copies, gear_details) also exist
 // in shared.db (sharedTablesSchema, the owner-curated defaults); an account row overrides the shared one.
+import { DEFAULT_ROAST_LEVELS } from '../roastLevels.ts';
+
 // Facts cache (insights/facts.ts): every table that feeds the insights facts bumps facts_version, so any write path
 // (imports, edits, scripts, other connections) invalidates the cached facts without touching write code.
 const factsVersion = (tables: string[], qual = '') => `
@@ -11,7 +13,7 @@ export const factsTriggers = (tables: string[], qual = ''): string => tables.fla
   `CREATE TRIGGER IF NOT EXISTS ${qual}facts_${t}_${op.toLowerCase()} AFTER ${op} ON ${t} BEGIN UPDATE facts_version SET n = n + 1; END;`)).join('\n');
 export const FACT_TABLES = [
   'coffees', 'beanconqueror_beans', 'beanconqueror_methods', 'beanconqueror_method_tools', 'beanconqueror_brew_tools', 'beanconqueror_grinders',
-  'beanconqueror_waters', 'beanconqueror_brews', 'brewer_types', 'tool_kinds', 'gear_details', 'gear_disowned', 'grinder_burr_sets', 'grinder_burr_defaults', 'brew_pour_readings', 'recipes', 'brew_recipe_matches', 'app_meta'
+  'beanconqueror_waters', 'beanconqueror_brews', 'brewer_types', 'tool_kinds', 'gear_details', 'gear_disowned', 'grinder_burr_sets', 'grinder_burr_defaults', 'brew_pour_readings', 'recipes', 'brew_recipe_matches', 'app_meta', 'roast_levels'
 ];
 
 export const schema = `
@@ -20,7 +22,10 @@ CREATE TABLE IF NOT EXISTS coffees (
   roaster TEXT NOT NULL,
   coffee_name TEXT NOT NULL,
   origin TEXT,
+  -- A copy of the shown level name, kept only so the previous release can run after a rollback: the site reads
+  -- roast_degrees (server/roastLevels.ts). Dropping it is a follow-up to #349.
   roast_level TEXT,
+  roast_degrees REAL, -- BQ's 0-5 roast scale; NULL = no level
   processing TEXT,
   amount_g REAL,
   cost REAL,
@@ -416,6 +421,18 @@ CREATE TABLE IF NOT EXISTS bq_batches (
   data TEXT NOT NULL,
   undone_at INTEGER
 );
+-- This account's names for the 11 roast steps. It shadows the shared table of the same name; the key keeps renamed rows.
+CREATE TABLE IF NOT EXISTS roast_levels (degrees_of_roast REAL PRIMARY KEY, roast_level TEXT NOT NULL);
+INSERT OR IGNORE INTO roast_levels (degrees_of_roast, roast_level) VALUES
+  ${DEFAULT_ROAST_LEVELS.map((r) => `(${r.degrees_of_roast}, '${r.roast_level}')`).join(', ')};
+-- What each stored number shows as (the same rule as shownStep in lib/roastLevels.ts).
+CREATE VIEW IF NOT EXISTS roast_names AS
+SELECT l.degrees_of_roast AS degrees, s.degrees_of_roast AS shown, s.roast_level AS name
+FROM roast_levels l JOIN roast_levels s ON s.degrees_of_roast =
+  CASE (SELECT value FROM app_meta WHERE key = 'roast_half_steps')
+    WHEN 'up' THEN CAST(l.degrees_of_roast + 0.5 AS INTEGER)
+    WHEN 'down' THEN MAX(CAST(l.degrees_of_roast AS INTEGER), l.degrees_of_roast > 0)
+    ELSE l.degrees_of_roast END;
 ` + factsVersion(FACT_TABLES, 'main.');
 
 // Tables that live only in shared.db (read through the attached `shared` schema), plus the shared default copy of the four

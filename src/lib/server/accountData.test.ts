@@ -44,7 +44,7 @@ describe('account data files', () => {
     const db = fresh();
     const cols = (db.prepare(`SELECT name FROM pragma_table_info('coffees')`).all() as { name: string }[]).map((c) => c.name);
     const hidden = ['id', 'slug', 'bean_base_id', 'image_source_url', 'drank']; // drank shows as Status
-    expect(parse(coffeesCsv(db, ''))[0].length).toBe(cols.length - hidden.length + 2); // + roast degree, page
+    expect(parse(coffeesCsv(db, ''))[0].length).toBe(cols.length - hidden.length + 1); // + page; roast_degrees shows as Roast degree
   });
 
   it('rating and comment are in the download, on 10', () => {
