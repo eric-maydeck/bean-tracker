@@ -1,3 +1,49 @@
+# [3.20.0](https://github.com/eric-maydeck/bean-tracker/compare/v3.19.0...v3.20.0) (2026-12-31)
+
+### Bug Fixes
+
+* a clone keeps the exact roast number ([#349](https://github.com/eric-maydeck/bean-tracker/issues/349)) ([20fadd1](https://github.com/eric-maydeck/bean-tracker/commit/20fadd1c8964ae60e95f4ec6393024f99a9acd16))
+* a renamed level stays showing in a reopened form ([#349](https://github.com/eric-maydeck/bean-tracker/issues/349)) ([7259b6b](https://github.com/eric-maydeck/bean-tracker/commit/7259b6ba4d18e6f7d254b67add6f5de325e31ad5))
+* a roast level name needs more than hyphens ([#349](https://github.com/eric-maydeck/bean-tracker/issues/349)) ([2303127](https://github.com/eric-maydeck/bean-tracker/commit/2303127e3a2ddccea9c54641e99cedef8ce59589))
+* an open form keeps a coffee's roast when levels change ([#349](https://github.com/eric-maydeck/bean-tracker/issues/349)) ([5156322](https://github.com/eric-maydeck/bean-tracker/commit/5156322156b72d1a8ee03eb7c2fcbd64b8c491c3))
+* ask before dropping a typed rating, and say when 0 saves none ([#335](https://github.com/eric-maydeck/bean-tracker/issues/335)) ([1531023](https://github.com/eric-maydeck/bean-tracker/commit/1531023611b7a3270769a9a4abffbd1c814162dd))
+* count coffees at their exact roast step ([#349](https://github.com/eric-maydeck/bean-tracker/issues/349)) ([217fe71](https://github.com/eric-maydeck/bean-tracker/commit/217fe7162d948fd839fe5bb68ab122d98552cbec))
+* fewer notches on a narrow rating slider, and the scale's step on the overview ([#335](https://github.com/eric-maydeck/bean-tracker/issues/335)) ([99f0896](https://github.com/eric-maydeck/bean-tracker/commit/99f0896649ec4e7415cbc01f8051a36cb166defe))
+* fit default roast names on the narrowest phones, dark radios ([#349](https://github.com/eric-maydeck/bean-tracker/issues/349)) ([e35383d](https://github.com/eric-maydeck/bean-tracker/commit/e35383d4d306786277c44851a15a311d7a3755b4))
+* hidden roast level names survive a save ([#349](https://github.com/eric-maydeck/bean-tracker/issues/349)) ([ecdf3cf](https://github.com/eric-maydeck/bean-tracker/commit/ecdf3cf88d6ca4ede098a50a1bba992dbe67ca69))
+* keep bq's exact roast number when its text agrees ([#349](https://github.com/eric-maydeck/bean-tracker/issues/349)) ([5c7300b](https://github.com/eric-maydeck/bean-tracker/commit/5c7300bd0ad7175b0a361ddaf583896c34abecec))
+* keep typed decimals and tidy the ratings settings page ([#335](https://github.com/eric-maydeck/bean-tracker/issues/335)) ([a4fc158](https://github.com/eric-maydeck/bean-tracker/commit/a4fc158a89b418d5103d44d81c6014f4058a206e))
+* let an admin viewing as someone save their ratings settings ([#335](https://github.com/eric-maydeck/bean-tracker/issues/335)) ([536a977](https://github.com/eric-maydeck/bean-tracker/commit/536a977084817e124589ad822c01cf00a81e186c))
+* post only rating changes and open a long comment in a window ([#335](https://github.com/eric-maydeck/bean-tracker/issues/335)) ([d8a11f4](https://github.com/eric-maydeck/bean-tracker/commit/d8a11f428939b3cfcb1eecbf2332fa74c899562b))
+* post only rating changes from the coffee form ([#335](https://github.com/eric-maydeck/bean-tracker/issues/335)) ([c23c65a](https://github.com/eric-maydeck/bean-tracker/commit/c23c65a31c73a9064d9b05475dd4810ad545cd43))
+* review notes for own roast levels ([#349](https://github.com/eric-maydeck/bean-tracker/issues/349)) ([e5a6eb9](https://github.com/eric-maydeck/bean-tracker/commit/e5a6eb9254e67a3e4c9ea758bbd84e1c6ba0861a))
+* roast level edge cases in the form and fixes ([#349](https://github.com/eric-maydeck/bean-tracker/issues/349)) ([95f5f89](https://github.com/eric-maydeck/bean-tracker/commit/95f5f89d5640a259342f63f9db717b77b8fb35f1))
+* roast levels card review notes ([#349](https://github.com/eric-maydeck/bean-tracker/issues/349)) ([96312ae](https://github.com/eric-maydeck/bean-tracker/commit/96312ae6448f65606d90e5af15eaf58b22880980))
+* say grind setting in brew now's rating notes ([#335](https://github.com/eric-maydeck/bean-tracker/issues/335)) ([de16373](https://github.com/eric-maydeck/bean-tracker/commit/de16373b0dc833080eafddead985fce6131c6126))
+* say that stats still shows ratings, and finish two help lines ([#335](https://github.com/eric-maydeck/bean-tracker/issues/335)) ([4b5d922](https://github.com/eric-maydeck/bean-tracker/commit/4b5d9223f5fc36430ba27ff1b3136e927ddd2c6c))
+* scope tick styles and step the rating box by the scale ([#335](https://github.com/eric-maydeck/bean-tracker/issues/335)) ([2cb7710](https://github.com/eric-maydeck/bean-tracker/commit/2cb7710f2a98ca3560ff68a9a9570e2e98bcd961))
+* the open form's roast follows a data reload ([#349](https://github.com/eric-maydeck/bean-tracker/issues/349)) ([f795d9e](https://github.com/eric-maydeck/bean-tracker/commit/f795d9e338551148099d541aa4ad2fa5e495ff68))
+* the roast levels cancel button is red like other discards ([#349](https://github.com/eric-maydeck/bean-tracker/issues/349)) ([cd1ff46](https://github.com/eric-maydeck/bean-tracker/commit/cd1ff46427fe7e4fcd5e5f24f44e72318361c6fc))
+
+### Features
+
+* bq import and export use the exact roast number ([#349](https://github.com/eric-maydeck/bean-tracker/issues/349)) ([23fec4e](https://github.com/eric-maydeck/bean-tracker/commit/23fec4edbe2cb0e7673f8976b68b25ae07ee77eb))
+* brew now shows ratings on the chosen scale ([#335](https://github.com/eric-maydeck/bean-tracker/issues/335)) ([85a2a41](https://github.com/eric-maydeck/bean-tracker/commit/85a2a4170a806aff6b8cc552eab10d5772b2d09d))
+* cancel on the roast levels card, and no name shared with a hidden level ([#349](https://github.com/eric-maydeck/bean-tracker/issues/349)) ([9ab337c](https://github.com/eric-maydeck/bean-tracker/commit/9ab337c684fb0307552088d1cce1a8d25ca0b6ca))
+* coffees store the roast level as a beans number ([#349](https://github.com/eric-maydeck/bean-tracker/issues/349)) ([5222da8](https://github.com/eric-maydeck/bean-tracker/commit/5222da8d183e729a7f838d4c0278fce74834f6b7))
+* per-account roast level names and half-step setting ([#349](https://github.com/eric-maydeck/bean-tracker/issues/349)) ([028e61e](https://github.com/eric-maydeck/bean-tracker/commit/028e61e8f2eb7b36d57a6efcf59e6b628f9dfaf8))
+* rate a coffee on its page ([#335](https://github.com/eric-maydeck/bean-tracker/issues/335)) ([e50aff8](https://github.com/eric-maydeck/bean-tracker/commit/e50aff8f179351f40129758020ddcac5c8d9c202))
+* rating in the coffee form ([#335](https://github.com/eric-maydeck/bean-tracker/issues/335)) ([4e66d9f](https://github.com/eric-maydeck/bean-tracker/commit/4e66d9f8243658117f43067674b85fad85b9bd7f))
+* rating input with a slider and notches ([#335](https://github.com/eric-maydeck/bean-tracker/issues/335)) ([bd36557](https://github.com/eric-maydeck/bean-tracker/commit/bd3655700a582a067957cd271bb7d20dd1550fff))
+* ratings outside stats use the chosen scale ([#335](https://github.com/eric-maydeck/bean-tracker/issues/335)) ([d8354ec](https://github.com/eric-maydeck/bean-tracker/commit/d8354ec5882a7049c163ec3b2724db92b0a44ca4))
+* ratings settings page ([#335](https://github.com/eric-maydeck/bean-tracker/issues/335)) ([9953a09](https://github.com/eric-maydeck/bean-tracker/commit/9953a09023bff4bf0913c11e4292f4b2aee06a6d))
+* rename roast levels and turn half steps off ([#349](https://github.com/eric-maydeck/bean-tracker/issues/349)) ([5a5ccc1](https://github.com/eric-maydeck/bean-tracker/commit/5a5ccc1bf67ba6b3526b405bfbff422ff5170af2))
+* roast level links carry the beans number ([#349](https://github.com/eric-maydeck/bean-tracker/issues/349)) ([7b13fa4](https://github.com/eric-maydeck/bean-tracker/commit/7b13fa4cd378cde7c6fcdbd06fd6d60b62cbaf45))
+* save coffee ratings and rating settings ([#335](https://github.com/eric-maydeck/bean-tracker/issues/335)) ([bedc11c](https://github.com/eric-maydeck/bean-tracker/commit/bedc11c6c8191d51b7bbfac9f709e7189d1f7394))
+* show site and BQ ratings as equals, each with its own color ([#335](https://github.com/eric-maydeck/bean-tracker/issues/335)) ([6e3f132](https://github.com/eric-maydeck/bean-tracker/commit/6e3f132afe1f0804ce61d8f187f7b96b5ad558da))
+* site ratings in brown and BQ's in slate blue, and pickers as wide as the scale boxes ([#335](https://github.com/eric-maydeck/bean-tracker/issues/335)) ([dfe6465](https://github.com/eric-maydeck/bean-tracker/commit/dfe64655c3f277a1ea35a012d24859296c71782c))
+* tell the person when an admin changes their ratings settings ([#335](https://github.com/eric-maydeck/bean-tracker/issues/335)) ([6d41084](https://github.com/eric-maydeck/bean-tracker/commit/6d41084f7548667b3e80cb51111062bffe04f12a))
+
 # [3.19.0](https://github.com/eric-maydeck/bean-tracker/compare/v3.18.0...v3.19.0) (2026-12-31)
 
 
