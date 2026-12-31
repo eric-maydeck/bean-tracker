@@ -189,10 +189,10 @@
   const hasSmallNote = (b: Board) => !!small[b] && boards[b].length > 0 && !unranked(b) && b !== 'caffeine';
   const notesOf = (b: Board) => [hasSmallNote(b) ? smallLine(b).lead + smallLine(b).show : '', boards[b].some((r) => r.beanRated) ? BEAN_NOTE : ''].filter(Boolean);
   // The note lines to reserve under a card, per layout: the fullest set (most lines, then most text) among the cards that
-  // share its visual row when the band has `cols` columns (cards in order, Caffeinated vs. decaf apart). A row where no card
+  // share its visual row when the band has `cols` columns (cards in order; Caffeinated vs. decaf has its own row at 2). A row where no card
   // shows a note reserves nothing. Which layout shows is CSS: .twin-2 / .twin-3 (a band of 2 or 6 to 11 cards; 1 column otherwise).
   const twinNotes = (b: Board, cards: Board[], cols: 2 | 3) => {
-    const flow: Board[] = cards.filter((x) => x !== 'caffeine');
+    const flow = cards.filter((x) => cols === 3 || x !== 'caffeine');
     const at = flow.indexOf(b);
     if (at < 0) return [];
     const row = flow.slice(at - (at % cols), at - (at % cols) + cols).map(notesOf);
@@ -291,7 +291,7 @@
   <!-- rank=like: a zero-centred bar, scaled to the board's largest |gap| (signed values, ui gate P4). -->
   {@const span = Math.max(...rows.map((r) => Math.abs(r.value)), 1e-9)}
   {@const { switchable, pick, view } = bv}
-  <!-- Caffeine is always Over time, in a fixed-height chart, and spans its row (CSS): no List, Lowest first or Expand. -->
+  <!-- Caffeine is always Over time: no List, Lowest first or Expand. Alone in its row its chart is 200px; beside other cards it is as tall as they are (CSS). -->
   {@const wide = pick === 'wide'}
   <section class="chart-panel board" class:fill={unranked(b)} class:open={isOpen} class:timeview={view === 'time'} class:fixed class:wide data-board={b} style:--rows={size}
     data-lines={view === 'time' ? (isOpen ? pool.length : Math.min(size, pool.length)) : undefined}>
@@ -337,7 +337,7 @@
             {#if !fixed}<button class="icon-button expand" aria-label={wide ? 'Shrink chart' : 'Expand chart'} aria-pressed={wide} use:labelTip={wide ? 'Shrink chart' : 'Expand chart'}
               onclick={() => setView(b, wide ? 'time' : 'wide')}><Icon name={wide ? 'arrows-in-simple' : 'arrows-out-simple'} /></button>{/if}
             <Chart type="line" kind="timeline" padTop={roomy.current && !fixed ? 36 : 0} labels={sr.labels} values={lines[0].values} datasetLabel={lines[0].label}
-              series={lines.slice(1)} legend dashGaps integer={rank === 'brews'} format={(v) => fmt(v)} height={fixed ? 200 : 'fill'} />
+              series={lines.slice(1)} legend dashGaps integer={rank === 'brews'} format={(v) => fmt(v)} height="fill" />
           </div>
           <p class="chart-note">{RANK_LABEL[rank]} per {sr.by}, {lines.length === pool.length ? (lines.length > 1 ? `all ${lines.length} ` : '') : `${isLow ? 'lowest' : 'top'} ${lines.length} `}{boardNoun(b, page.data.brewer.dripperLabel)}{#if lines.some((l) => gappy(l.values))}{' · '}Dashed: {sr.by}s with no data{/if}{#if fixed && ordered.some((r) => r.sample?.small)}{' · '}Few brews: {ordered.filter((r) => r.sample?.small).map((r) => r.label).join(', ')}{/if}</p>
         {:else}<p class="board-note">{emptyLine('No data in this period.')}</p>{/if}
@@ -375,15 +375,13 @@
     <!-- Notes sit right under the rows, so a band's note lines start at the same y (rows are level). Each card takes its own height;
          the hidden twin is the band's fullest set of note lines as they are now (nothing for an expanded state that isn't showing),
          so no card has an empty strip. A stacked band needs none (CSS). -->
-    {#if ownNotes.length || (!fixed && (twinNotes(b, cards, 2).length || twinNotes(b, cards, 3).length))}
+    {#if ownNotes.length || twinNotes(b, cards, 2).length || twinNotes(b, cards, 3).length}
       <div class="notes">
         <div class="notes-real">
           {#if hasSmallNote(b)}<p class="chart-note small-note">{smallLine(b).lead}<button class="link-like" onclick={() => choose({ avg: showingAll(b) ? undefined : rank === 'like' ? 'raw' : SHOW_ALL_AVG })}>{smallLine(b).show}</button></p>{/if}
           {#if ownBean}<p class="chart-note bean-note">{BEAN_NOTE}</p>{/if}
         </div>
-        {#if !fixed}
-          {#each [2, 3] as const as cols (cols)}<div class="notes-twin twin-{cols}" aria-hidden="true">{#each twinNotes(b, cards, cols) as t, i (i)}<p class="chart-note">{t}</p>{/each}</div>{/each}
-        {/if}
+        {#each [2, 3] as const as cols (cols)}<div class="notes-twin twin-{cols}" aria-hidden="true">{#each twinNotes(b, cards, cols) as t, i (i)}<p class="chart-note">{t}</p>{/each}</div>{/each}
       </div>
     {/if}
     <!-- The footer exists only for a Show all button. A band with one reserves that space in its other cards (.has-foot,
@@ -516,7 +514,7 @@
       grid-column: 1 / -1;
     }
   }
-  /* Below 3-up, Caffeinated vs. decaf (a fixed-height chart that never stretches) takes its own row, so it never sits beside a
+  /* Below 3-up, Caffeinated vs. decaf (a 200px chart there) takes its own row, so it never sits beside a
      taller list; the card before it then follows the lone-last-card rule. */
   @container insights (max-width: 995.98px) {
     .board-band > .board.fixed,
@@ -707,7 +705,7 @@
     flex: 1 1 0;
     min-height: max(12rem, var(--legend-need, 0px)); /* Chart.svelte sets --legend-need: a long legend grows the card rather than clip */
   }
-  /* Caffeine: the chart's own height, not the List's (it has no List). */
+  /* Caffeine alone in its row: the chart's own height, not the List's (it has no List). */
   .fixed .board-body.time {
     min-height: 0;
   }
@@ -718,6 +716,24 @@
   .fixed .time-chart {
     flex: none;
     height: 200px;
+  }
+  /* 3-up it shares its row (unless it is the lone last card, 3n+1): the same head, body and footer space as the cards beside it. */
+  @container insights (min-width: 996px) {
+    .fixed:not(:nth-child(3n + 1)) .board-body.time {
+      min-height: calc(var(--rows) * var(--row-h));
+    }
+    .fixed:not(:nth-child(3n + 1)) .board-head {
+      min-height: 2.25rem;
+    }
+    .fixed:not(:nth-child(3n + 1)) .time-chart {
+      flex: 1 1 0;
+      height: auto;
+    }
+    .has-foot > .fixed:not(:nth-child(3n + 1))::after {
+      content: '';
+      display: block;
+      height: 2.75rem;
+    }
   }
   .time-chart :global(.chart-container) {
     position: absolute;
@@ -767,7 +783,7 @@
     outline: 2px solid var(--color-accent);
     outline-offset: 2px;
   }
-  /* Caffeine spans its own row: nothing to level with. */
+  /* Caffeine alone in its row has nothing to level with; 3-up it gets the same space (the .fixed rules above). */
   .has-foot > .board:not(.fixed):not(:has(.board-foot))::after {
     content: '';
     display: block;
