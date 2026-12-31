@@ -119,7 +119,9 @@
   // A level picked here (by hand or a fill) stays selected when a data reload moves the coffee's own.
   const currentLevel = $derived(coffee?.roast_level ?? prefill?.roast_level);
   let pickedLevel = $state<string | null>(null);
-  const keepPick = (value: string) => (pickedLevel = value === currentLevel ? null : value);
+  const keepPick = (value: string) => (pickedLevel = value === (currentLevel ?? '') ? null : value);
+  // A picked or staged level may have been renamed away since; a BQ prefill's unknown name still falls to blank.
+  const heldLevel = $derived(pickedLevel ?? coffee?.roast_level);
 
   type FillVariant = { label: string; grams: number | null; costUsd: number | null; originalPrice: string | null };
 
@@ -789,8 +791,8 @@
           </option>
         {/each}
         <!-- Renamed away since it was picked: keep it showing, so the save says so instead of clearing the level. -->
-        {#if pickedLevel && !levelOptions.some((l) => l.roast_level === pickedLevel)}
-          <option value={pickedLevel} selected>{pickedLevel}</option>
+        {#if heldLevel && !levelOptions.some((l) => l.roast_level === heldLevel)}
+          <option value={heldLevel} selected>{heldLevel}</option>
         {/if}
       </select>
     </div>

@@ -2542,3 +2542,52 @@ test('an open row form posts the level its untouched select shows, across a data
       before.roast_level, before.roast_degrees, before.cost, NAME);
   }
 });
+
+test('a level renamed after it was picked or staged keeps showing, never blank (#349)', { tag: '@coffees' }, async ({ page }) => {
+  const run = (sql: string, ...args: (string | number | null)[]) => {
+    const db = new DatabaseSync(uiDbPath('main'), { timeout: 5000 });
+    try { db.prepare(sql).run(...args); } finally { db.close(); }
+  };
+  const rename = (name: string) => run(`UPDATE roast_levels SET roast_level = ? WHERE degrees_of_roast = 4`, name);
+  const refresh = async () => {
+    await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+    await expect(page.locator('.refresh-toast')).toHaveText('Updated');
+  };
+  const before = read(`SELECT roast_level, roast_degrees FROM coffees WHERE coffee_name = ?`, NAME)() as
+    { roast_level: string; roast_degrees: number };
+  const card = page.locator('.card').filter({ hasText: NAME });
+  const select = page.locator('.card form #roast_level');
+  const open = async () => {
+    await gotoReady(page, u('/coffees?status=all&view=cards'));
+    await page.getByRole('button', { name: 'Edit', exact: true }).first().click(); // the toolbar's
+    await card.getByRole('button', { name: 'Edit', exact: true }).click();
+  };
+  try {
+    for (const v of VIEWPORTS.filter((x) => TWO_VIEWPORTS.includes(x.name))) {
+      await page.setViewportSize(v.viewport);
+      // Staged, reopened, then renamed in another tab.
+      run(`UPDATE coffees SET roast_level = 'Light', roast_degrees = 2.5 WHERE coffee_name = ?`, NAME);
+      await open();
+      await select.selectOption('Medium');
+      await page.locator('.card form').getByRole('button', { name: 'Update', exact: true }).click();
+      await card.getByRole('button', { name: 'Edit', exact: true }).click();
+      await expect(select).toHaveValue('Medium');
+      rename('City');
+      await refresh();
+      await expect(select).toHaveValue('Medium');
+      rename('Medium');
+
+      // No level, one picked and put back: a level set in another tab shows after a reload.
+      run(`UPDATE coffees SET roast_level = NULL, roast_degrees = NULL WHERE coffee_name = ?`, NAME);
+      await open();
+      await select.selectOption('Medium');
+      await select.selectOption('');
+      run(`UPDATE coffees SET roast_level = 'Light', roast_degrees = 2.5 WHERE coffee_name = ?`, NAME);
+      await refresh();
+      await expect(select).toHaveValue('Light');
+    }
+  } finally {
+    rename('Medium');
+    run(`UPDATE coffees SET roast_level = ?, roast_degrees = ? WHERE coffee_name = ?`, before.roast_level, before.roast_degrees, NAME);
+  }
+});
