@@ -37,7 +37,7 @@ export function recentExtra(db: DatabaseSync, brewIds: number[], bagIds: number[
   if (bagIds.length) {
     const ratings = comments ? coffeeRatings(db, bagIds) : null;
     for (const r of db.prepare(`SELECT id, farm FROM coffees WHERE id IN (${marks(bagIds)})`).all(...bagIds) as { id: number; farm: string | null }[])
-      out.bags.set(r.id, { farm: r.farm?.trim() || undefined, notes: ratings?.get(r.id)?.comment?.value.trim() });
+      out.bags.set(r.id, { farm: r.farm?.trim() || undefined, notes: ratings?.get(r.id)?.comment?.value });
   }
   return out;
 }

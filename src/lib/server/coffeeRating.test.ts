@@ -86,6 +86,7 @@ describe('effective', () => {
     [on, 8, 6, { value: 8, source: 'site', other: 6 }],
     [{ siteOn: true, wins: 'bq' } as const, 8, 6, { value: 6, source: 'bq', other: 8 }],
     [on, 0, 6, { value: 0, source: 'site', other: 6 }],
+    [{ siteOn: true, wins: 'bq' } as const, 8, null, { value: 8, source: 'site', other: null }],
     [on, null, null, null]
   ])('%j with site %j and BQ %j', (s, site, bq, out) => {
     expect(effective<number>(site, bq, s)).toEqual(out);
@@ -175,7 +176,7 @@ describe('coffeeRatings', () => {
     expect(one(db)).toEqual({ rating: null, comment: null });
   });
 
-  it('takes the highest rating of a bag and the first non-blank notes', () => {
+  it('takes the highest rating of a bag and its non-blank notes', () => {
     const db = createDb(':memory:');
     coffee(db, 1);
     bean(db, 'a', 1, 6, '  ', '2026-01-01');
@@ -183,13 +184,22 @@ describe('coffeeRatings', () => {
     expect(one(db)).toEqual({ rating: { value: 8, source: 'bq', other: null }, comment: { value: 'peach', source: 'bq', other: null } });
   });
 
-  it('orders notes by creation time, then id', () => {
+  it('takes the highest rating wherever it is in the bag', () => {
+    const db = createDb(':memory:');
+    coffee(db, 1);
+    bean(db, 'a', 1, 8, null, '2026-01-01');
+    bean(db, 'b', 1, 6, null, '2026-01-02');
+    expect(one(db)!.rating!.value).toBe(8);
+  });
+
+  it('keeps each different note once, by creation time, then id', () => {
     const db = createDb(':memory:');
     coffee(db, 1);
     bean(db, 'a', 1, null, 'late', '2026-01-02');
     bean(db, 'c', 1, null, 'second', '2026-01-01');
     bean(db, 'b', 1, null, 'first', '2026-01-01');
-    expect(one(db)!.comment!.value).toBe('first');
+    bean(db, 'd', 1, null, ' first ', '2026-01-03');
+    expect(one(db)!.comment!.value).toBe('first\nsecond\nlate');
   });
 
   it('decides rating and comment apart', () => {

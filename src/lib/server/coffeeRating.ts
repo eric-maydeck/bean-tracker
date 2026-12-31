@@ -84,7 +84,7 @@ export function coffeeRatings(db: DatabaseSync, coffeeIds?: number[]) {
   const only = (column: string) => (coffeeIds ? `${column} IN (SELECT value FROM json_each(?))` : '1');
 
   const bqRating = new Map<number, number>();
-  const bqNotes = new Map<number, string>();
+  const bqNotes = new Map<number, Set<string>>(); // a set: the portions of a frozen bag carry copies of the same note
   const beans = db
     .prepare(
       `SELECT coffee_id, rating, notes FROM beanconqueror_beans
@@ -93,7 +93,8 @@ export function coffeeRatings(db: DatabaseSync, coffeeIds?: number[]) {
     .all(...ids) as { coffee_id: number; rating: number | null; notes: string | null }[];
   for (const b of beans) {
     if (b.rating! > (bqRating.get(b.coffee_id) ?? 0)) bqRating.set(b.coffee_id, b.rating!);
-    if (b.notes?.trim() && !bqNotes.has(b.coffee_id)) bqNotes.set(b.coffee_id, b.notes);
+    const note = b.notes?.trim();
+    if (note) bqNotes.set(b.coffee_id, (bqNotes.get(b.coffee_id) ?? new Set()).add(note));
   }
 
   const coffees = db
@@ -101,7 +102,7 @@ export function coffeeRatings(db: DatabaseSync, coffeeIds?: number[]) {
     .all(...ids) as { id: number; rating: number | null; rating_comment: string | null }[];
   return new Map(coffees.map((c) => [c.id, {
     rating: effective(c.rating === 0 && !zeroCounts ? null : c.rating, bqRating.get(c.id) ?? null, s),
-    comment: effective(c.rating_comment?.trim() ? c.rating_comment : null, bqNotes.get(c.id) ?? null, s)
+    comment: effective(c.rating_comment?.trim() || null, [...(bqNotes.get(c.id) ?? [])].join('\n') || null, s)
   }]));
 }
 
