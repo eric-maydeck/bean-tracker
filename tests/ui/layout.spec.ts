@@ -8,7 +8,7 @@ import { uiSharedDbPath } from './totp';
 import { waitReady } from './ready';
 import { truncate, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { stringify } from 'devalue';
+import { stringify, unflatten } from 'devalue';
 import { join } from 'node:path';
 import { INSIGHTS_TABS, iso, expectRectsClose, controlRects, scrollPastBar, expectShortRow, expandBar, expectPullTab, pinnedBottomOf, anchorGap, tapBackToTop, expectAtTopFolded, cbarAct, isPhone, expectSpacerMatchesBody, outerHeight } from './collapsibleBar';
 import { PART, PARTS } from './viewports';
@@ -17363,7 +17363,12 @@ test.describe('account ratings', () => {
     await expect(page.getByText('Only for a scale that starts at 0.')).toBeVisible();
     await expect(sw(page, 'Show coffee ratings on coffee pages')).toBeChecked(); // follows until touched
     await page.getByLabel('Rating scale').selectOption('100');
-    await expect(page.getByText('A coffee you rated 8.5 shows as 85')).toBeVisible();
+    await expect(page.getByText('A coffee rated 8.5 out of 10 shows as 85')).toBeVisible();
+    // Flipped and flipped back, "show on pages" is unset again.
+    await flip(page, 'Show coffee ratings on coffee pages', false);
+    await expect(page.locator('input[name="showOnPages"]')).toHaveValue('false');
+    await flip(page, 'Show coffee ratings on coffee pages', true);
+    await expect(page.locator('input[name="showOnPages"]')).toHaveValue('');
     await expect(page.getByRole('option', { name: 'Match BQ' })).toHaveCount(0);
     await shot(page, info, 'account-ratings-no-bq');
   });
@@ -17386,6 +17391,9 @@ test.describe('account ratings', () => {
     expect(await fields(), 'fields keep their place').toEqual(xs);
     await expect(page.locator('input[name="beanScale"]')).toHaveValue('bq');
     await expect(page.locator('input[name="brewScale"]')).toHaveValue('set');
+    await page.getByLabel('BQ brew maximum').fill('');
+    await page.getByLabel('BQ brew maximum').pressSequentially('7.5');
+    await expect(page.locator('input[name="brewMax"]')).toHaveValue('7.5');
   });
 
   test('account-ratings-custom-error', { tag: ['@account'] }, async ({ page }, info) => {
@@ -17393,11 +17401,35 @@ test.describe('account ratings', () => {
     await page.getByLabel('Rating scale').selectOption('custom');
     await page.getByLabel('Minimum', { exact: true }).fill('0');
     await page.getByLabel('Maximum', { exact: true }).fill('5');
-    await page.getByLabel('Step', { exact: true }).first().fill('3');
+    const step = page.getByLabel('Step', { exact: true }).first();
+    await step.fill('');
+    await step.pressSequentially('0.5');
+    await expect(step).toHaveValue('0.5');
+    await expect(page.getByText('A coffee rated 8.5 out of 10 shows as 4.5')).toBeVisible();
+    await step.fill('3');
     await expect(page.getByRole('alert')).toHaveText('The step must divide the range exactly.');
-    await expect(page.getByText('A coffee you rated')).toHaveCount(0);
+    await expect(page.getByText('A coffee rated')).toHaveCount(0);
     await expect(save(page)).toBeDisabled();
     await shot(page, info, 'account-ratings-custom-error');
+    // Site ratings off: the broken scale isn't posted and doesn't hold Save back.
+    await flip(page, 'Rate coffees on the site', false);
+    await expect(save(page)).toBeEnabled();
+    await expect(page.locator('input[name="scale"]')).toHaveValue('10');
+    await expect(page.locator('input[name="step"]')).toHaveCount(0);
+  });
+
+  test('account-ratings-review-above-max', { tag: ['@account'] }, async ({ page }, info) => {
+    await page.route('**/bean-conqueror/review/__data.json*', async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      const node = body.nodes.at(-1);
+      node.data = JSON.parse(stringify({ ...(unflatten(node.data) as object), aboveMax: withBq.aboveMax.bean }));
+      await route.fulfill({ response, json: body });
+    });
+    await gotoReady(page, u('/account/bean-conqueror'));
+    await page.locator('#bean-matching').getByRole('link', { name: 'Review', exact: true }).click();
+    await expect(page.getByText('above the maximum you set (5)')).toBeVisible();
+    await shot(page, info, 'account-ratings-review-above-max');
   });
 
   // The seed's own account: site ratings off, BQ data from before scales were read.

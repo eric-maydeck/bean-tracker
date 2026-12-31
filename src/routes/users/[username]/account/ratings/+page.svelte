@@ -26,11 +26,19 @@
   }
   let v = $state(init(data));
 
+  const num = (t: string) => (t.trim() ? Number(t) : NaN);
+  const typed = (x: { min: string; max: string; step: string }): Scale => ({ min: num(x.min), max: num(x.max), step: num(x.step) });
+
   // The fields the form posts. A BQ scale is posted only when changed.
   function fields(x: ReturnType<typeof init>): [string, string][] {
+    // With site ratings off a broken custom scale can't be fixed, so the saved scale is posted instead.
+    const keep = !x.siteOn && x.scale === 'custom' && !!customScaleError(typed(x));
+    const { scale: was, custom } = data.settings;
+    const scale = keep ? (was === 'custom' && !custom ? null : was) : x.scale;
+    const c = keep ? custom : x;
     return [
-      ['siteOn', String(x.siteOn)], ['scale', x.scale ?? ''],
-      ...(x.scale === 'custom' ? [['min', x.min], ['max', x.max], ['step', x.step]] as [string, string][] : []),
+      ['siteOn', String(x.siteOn)], ['scale', scale ?? ''],
+      ...(scale === 'custom' ? [['min', String(c!.min)], ['max', String(c!.max)], ['step', String(c!.step)]] as [string, string][] : []),
       ['zero', x.zeroIsScore ? 'score' : 'unrated'], ['showOnPages', String(x.showOnPages ?? '')],
       ['comments', x.commentsPublic ? 'public' : 'private'], ['wins', x.wins], ['shownOn', x.shownOn],
       ...KINDS.flatMap((k): [string, string][] => {
@@ -43,17 +51,17 @@
   }
   const dirty = $derived(JSON.stringify(fields(v)) !== JSON.stringify(fields(init(data))));
 
-  const num = (t: string) => (t.trim() ? Number(t) : NaN);
   const picked = $derived(v.scale === null || (v.scale === 'bq' && !data.hasBq) ? (data.hasBq ? 'bq' : '10') : v.scale);
   const bqShown = (k: 'bean' | 'brew') => (v[k].useBq ? data.bqOwn[k]! : { max: num(v[k].max), step: num(v[k].step) });
   const site = $derived<Scale>(
     picked === 'bq' ? { min: 0, ...bqShown('bean') }
-    : picked === 'custom' ? { min: num(v.min), max: num(v.max), step: num(v.step) }
+    : picked === 'custom' ? typed(v)
     : SCALE_PRESETS[picked]
   );
   const customError = $derived(picked === 'custom' ? customScaleError(site) : null);
-  // A stored 8.5 out of 10, on the scale picked here. A no-break space holds the line while there is nothing to say.
-  const example = $derived(!customError && site.max > 0 && site.step > 0 ? `A coffee you rated 8.5 shows as ${siteRatingText(8.5, site)}` : '\u00a0');
+  // A stored 8.5 out of 10, on the scale picked here; no line while the scale is invalid.
+  const example = $derived(!customError && site.max > 0 && site.step > 0 ? `A coffee rated 8.5 out of 10 shows as ${siteRatingText(8.5, site)}` : '');
+  const anyAside = $derived(KINDS.some((k) => data.bq[k].suggestFive || data.bq[k].source === 'you'));
   const showOnPages = $derived(v.showOnPages ?? v.siteOn);
   // Without BQ data a comment only shows with site ratings on.
   const commentsOff = $derived(!v.siteOn && !data.hasBq);
@@ -90,24 +98,24 @@
       </select>
     </SettingRow>
     {#if picked === 'custom'}
-      <SettingRow label="Custom scale" help="Ratings go from the minimum to the maximum in whole steps." child stack disabled={!v.siteOn}>
+      <SettingRow label="Custom scale" help="The lowest and highest rating, and the step between ratings." child stack disabled={!v.siteOn}>
         <div class="nums">
-          <label>Minimum<input type="number" step="any" inputmode="decimal" bind:value={() => v.min, (x) => (v.min = String(x ?? ''))} disabled={!v.siteOn} /></label>
-          <label>Maximum<input type="number" step="any" inputmode="decimal" bind:value={() => v.max, (x) => (v.max = String(x ?? ''))} disabled={!v.siteOn} /></label>
-          <label>Step<input type="number" step="any" inputmode="decimal" bind:value={() => v.step, (x) => (v.step = String(x ?? ''))} disabled={!v.siteOn} /></label>
+          <label>Minimum<input type="number" step="any" inputmode="decimal" value={v.min} oninput={(e) => (v.min = e.currentTarget.value)} disabled={!v.siteOn} /></label>
+          <label>Maximum<input type="number" step="any" inputmode="decimal" value={v.max} oninput={(e) => (v.max = e.currentTarget.value)} disabled={!v.siteOn} /></label>
+          <label>Step<input type="number" step="any" inputmode="decimal" value={v.step} oninput={(e) => (v.step = e.currentTarget.value)} disabled={!v.siteOn} /></label>
         </div>
       </SettingRow>
       {#if customError && v.siteOn}<p class="badge badge-urgent err under" role="alert">{customError}</p>{/if}
     {/if}
-    <SettingRow label="What 0 means" for="rating-zero" child disabled={!v.siteOn || site.min !== 0}
-      help={!v.siteOn ? OFF : site.min !== 0 ? 'Only for a scale that starts at 0.' : 'What entering 0 does.'}>
+    <SettingRow label="What 0 means" for="rating-zero" child stack disabled={!v.siteOn || site.min !== 0}
+      help={!v.siteOn ? OFF : site.min !== 0 ? 'Only for a scale that starts at 0.' : 'What a rating of 0 is saved as.'}>
       <select class="ctl-select" id="rating-zero" disabled={!v.siteOn || site.min !== 0} value={v.zeroIsScore ? 'score' : 'unrated'} onchange={(e) => (v.zeroIsScore = e.currentTarget.value === 'score')}>
-        <option value="unrated">Unrated</option>
-        <option value="score">A score</option>
+        <option value="unrated">No rating, like BQ</option>
+        <option value="score">A real score of 0</option>
       </select>
     </SettingRow>
     <SettingRow label="Show coffee ratings on coffee pages" help="The rating and the comment on each coffee's page.">
-      <Switch name="sw-pages" bind:checked={() => showOnPages, (x) => (v.showOnPages = x)} label="Show coffee ratings on coffee pages" />
+      <Switch name="sw-pages" bind:checked={() => showOnPages, (x) => (v.showOnPages = data.settings.showOnPages === null && x === v.siteOn ? null : x)} label="Show coffee ratings on coffee pages" />
     </SettingRow>
     <SettingRow label="Comments are" help={commentsOff ? OFF : "Who can read a coffee's comment."} for="rating-comments" stack disabled={commentsOff}>
       <select class="ctl-select" id="rating-comments" disabled={commentsOff} value={v.commentsPublic ? 'public' : 'private'} onchange={(e) => (v.commentsPublic = e.currentTarget.value === 'public')}>
@@ -141,17 +149,21 @@
           <SettingRow label="BQ {k} scale" stack
             help={v[k].useBq ? "BQ's own, once you save." : `${SOURCE[bq.source]}${bq.suggestFive ? ' Your ratings never go above 5.' : ''}`}>
             <div class="nums">
-              {#if bq.suggestFive}
-                <button type="button" class="button button-secondary aside" onclick={() => (v[k].max = '5')}>Is your scale 5?</button>
-              {/if}
-              {#if bq.source === 'you'}
-                <button type="button" class="toggle-chip aside" aria-pressed={v[k].useBq} onclick={() => (v[k].useBq = !v[k].useBq)}>Use BQ's</button>
-              {/if}
               <label>Maximum<input type="number" step="1" inputmode="numeric" aria-label="BQ {k} maximum" disabled={locked}
-                bind:value={() => (v[k].useBq ? String(data.bqOwn[k]!.max) : v[k].max), (x) => (v[k].max = String(x ?? ''))} /></label>
+                value={v[k].useBq ? String(data.bqOwn[k]!.max) : v[k].max} oninput={(e) => (v[k].max = e.currentTarget.value)} /></label>
               <label>Step<select class="ctl-select" aria-label="BQ {k} step" disabled={locked} value={step} onchange={(e) => (v[k].step = e.currentTarget.value)}>
                 {#each [...new Set([...BQ_STEPS.map(String), step])] as s (s)}<option value={s}>{s}</option>{/each}
               </select></label>
+              {#if anyAside}
+                <span class="aside">
+                  {#if bq.suggestFive}
+                    <button type="button" class="button button-secondary" onclick={() => (v[k].max = '5')}>Is your scale 5?</button>
+                  {/if}
+                  {#if bq.source === 'you'}
+                    <button type="button" class="toggle-chip" aria-pressed={v[k].useBq} onclick={() => (v[k].useBq = !v[k].useBq)}>Use BQ's</button>
+                  {/if}
+                </span>
+              {/if}
             </div>
           </SettingRow>
           {#each data.aboveMax[k] as line (line)}<p class="above">{line}</p>{/each}
@@ -161,7 +173,7 @@
   {/if}
 
   {#if form && 'ratingsError' in form && form.ratingsError}<p class="badge badge-urgent err" role="alert">{form.ratingsError}</p>{/if}
-  <div class="form-actions"><button class="button button-solid button-success" type="submit" disabled={!dirty || !!customError}>Save</button></div>
+  <div class="form-actions"><button class="button button-solid button-success" type="submit" disabled={!dirty || (!!customError && v.siteOn)}>Save</button></div>
 </form>
 
 <style>
@@ -169,9 +181,10 @@
   .nums label { display: flex; flex-direction: column; font-size: 0.8rem; color: var(--color-text-muted); }
   .nums input { box-sizing: border-box; width: 5rem; height: var(--h); }
   .nums select { height: var(--h); min-width: 5rem; }
-  .nums input:disabled { background: var(--color-bg); border-style: dashed; border-color: var(--color-text-muted); color: var(--color-text-muted); cursor: not-allowed; }
   .nums button { height: var(--h); margin: 0; padding-block: 0; }
-  .nums .toggle-chip { font: inherit; font-size: 0.85rem; width: 5.5rem; }
+  .nums .toggle-chip { font: inherit; font-size: 0.85rem; }
+  /* One width for either button, held empty too, so the fields line up across the two rows. */
+  .aside, .aside button { width: 8.5rem; }
   .nums .toggle-chip:not([aria-pressed='true']) { color: var(--color-text); }
   .above { margin: 0; padding: 0 var(--space-4) var(--space-3); color: var(--chip-text); }
   p.err { white-space: normal; max-width: 100%; border-radius: var(--radius); padding: 0.3rem 0.8rem; margin: 0 var(--space-4) var(--space-3); }
@@ -179,7 +192,6 @@
   form > p.err { margin-inline: 0; }
   @media (max-width: 640px) {
     .nums { --h: 44px; justify-content: flex-start; }
-    /* The fields line up across the two rows; the odd button follows them. */
-    .aside { order: 1; }
+    .aside { width: auto; }
   }
 </style>

@@ -6,6 +6,7 @@ import { createAccount, updateAccount } from '#lib/server/accounts.ts';
 import { bqUpload } from '#lib/server/bqUpload.ts';
 import { forgetSize } from '#lib/server/accountSize.ts';
 import { markStep, startSetup } from '#lib/server/setup.ts';
+import { saveReadScales, setBqScale, readScale } from '#lib/server/bqScales.ts';
 import { bagZip } from '#lib/server/fixtures/beanconqueror/zipBags.ts';
 import { actions, load } from './+page.server';
 
@@ -25,7 +26,7 @@ const post = (fields: Record<string, string>, canEdit = true) => {
   return { params: { username: 'rev' }, locals: { canEdit, account: canEdit ? account : null }, request: new Request('http://x/review', { method: 'POST', body }) } as never;
 };
 const failed = (r: unknown) => (isActionFailure(r) ? { status: r.status, data: r.data } : r);
-type Data = { bags: { id: string }[]; coffees: { coffee_name: string }[]; lastImport: unknown; lastBatch: unknown; next: unknown };
+type Data = { bags: { id: string }[]; coffees: { coffee_name: string }[]; lastImport: unknown; aboveMax: string[]; lastBatch: unknown; next: unknown };
 const data = (search = '') => load(page(search)) as unknown as Data;
 const coffeeCount = () => (getDb().prepare(`SELECT COUNT(*) n FROM coffees`).get() as { n: number }).n;
 const rows = (...ids: string[]) => JSON.stringify(ids.map((bagId) => ({ bagId, stage: 'backlog' })));
@@ -54,6 +55,15 @@ describe('review: load and actions', () => {
 
     expect(failed(await actions.createBags(post({ rows: rows('a') })))).toEqual({ status: 400, data: { error: 'a: it is already linked to a coffee' } });
     getDb().prepare(`DELETE FROM coffees`).run(); // back to nothing for the tests below
+  });
+
+  it('says when the last export had a rating above the maximum', () => {
+    expect(data().aboveMax).toEqual([]);
+    const scales = { bean: readScale(10, 1, [7]), brew: readScale(10, 1, []) };
+    saveReadScales(getDb(), scales);
+    setBqScale(getDb(), 'bean', { max: 5, step: 1 });
+    saveReadScales(getDb(), scales); // the next import, with the override in place
+    expect(data().aboveMax).toEqual([expect.stringContaining('a rating of 7, above the maximum you set (5)')]);
   });
 
   it('bagPrefill answers for a waiting bag only', async () => {
