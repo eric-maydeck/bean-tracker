@@ -1,0 +1,125 @@
+import { describe, expect, it } from 'vitest';
+import { likeGap } from './components/deltaColor';
+import {
+	SCALE_PRESETS,
+	averageText,
+	bqRatingText,
+	customScaleError,
+	fromTen,
+	gapText,
+	isOnScale,
+	siteRatingText,
+	snapToScale,
+	toTen,
+	type Scale
+} from './rating';
+
+const ten = SCALE_PRESETS['10'];
+const scale = (min: number, max: number, step: number): Scale => ({ min, max, step });
+
+describe('conversion', () => {
+	it('stores on 10 and reads back', () => {
+		expect(toTen(8, 10)).toBe(8);
+		expect(toTen(4, 5)).toBe(8);
+		expect(toTen(85, 100)).toBe(8.5);
+		expect(fromTen(8.5, 100)).toBe(85);
+	});
+
+	it('never loses the entered number, whatever scale it was shown on in between', () => {
+		const scales = [...Object.values(SCALE_PRESETS), scale(0, 5, 0.75), scale(0, 7, 0.25)];
+		for (const own of scales) {
+			const values: number[] = [];
+			for (let i = 0; own.min + i * own.step < own.max - 1e-9; i++) values.push(+(own.min + i * own.step).toFixed(2));
+			values.push(own.max);
+			for (const v of values) {
+				const stored = toTen(v, own.max);
+				for (const other of scales) {
+					const text = siteRatingText(stored, other);
+					// A real 0 stays 0, even where the scale starts above it.
+					expect(stored === 0 ? text === '0' : isOnScale(Number(text), other), `${v} of ${own.max} as ${text}`).toBe(true);
+				}
+				expect(siteRatingText(stored, own), `${v} of ${own.max}`).toBe(String(v));
+			}
+		}
+	});
+});
+
+describe('isOnScale', () => {
+	it('accepts the minimum plus whole steps, and the maximum', () => {
+		expect(isOnScale(0.3, scale(0, 1, 0.1))).toBe(true);
+		expect(isOnScale(5, scale(0, 5, 0.75))).toBe(true);
+		expect(isOnScale(4.75, scale(0, 5, 0.75))).toBe(false);
+		expect(isOnScale(0, ten)).toBe(false);
+		expect(isOnScale(10.5, ten)).toBe(false);
+		expect(isOnScale(NaN, ten)).toBe(false);
+	});
+});
+
+describe('snapToScale', () => {
+	it('gives the nearest valid rating, clamped and without float noise', () => {
+		expect(snapToScale(8.6, ten)).toBe(8.5);
+		expect(snapToScale(4.9, scale(0, 5, 0.75))).toBe(5);
+		expect(snapToScale(-3, ten)).toBe(1);
+		expect(snapToScale(0.31, scale(0, 1, 0.1))).toBe(0.3);
+	});
+
+	it('leaves every valid rating of a fine scale as it is', () => {
+		for (const s of [scale(0, 1000, 0.1), scale(0, 1, 0.0001)]) {
+			const off = Array.from({ length: 10001 }, (_, i) => +(i * s.step).toFixed(4))
+				.filter((v) => snapToScale(v, s) !== v || !isOnScale(v, s));
+			expect(off).toEqual([]);
+		}
+	});
+});
+
+describe('customScaleError', () => {
+	it('passes a good scale', () => {
+		expect(customScaleError(scale(0, 7, 0.25))).toBeNull();
+		expect(customScaleError(scale(0, 1, 0.1))).toBeNull();
+	});
+
+	it('has its own message for each broken rule', () => {
+		const bad = [
+			scale(-1, 5, 1),
+			scale(5, 5, 1),
+			scale(0, 1001, 1),
+			scale(0, 5, 0),
+			scale(0, 5, 0.75),
+			scale(0, 1000, 0.05),
+			scale(NaN, 5, 1)
+		].map(customScaleError);
+		expect(bad.every(Boolean)).toBe(true);
+		expect(new Set(bad).size).toBe(bad.length);
+		expect(customScaleError(scale(0, Infinity, 1))).toBe(bad.at(-1));
+		expect(customScaleError(scale(0, 5, NaN))).toBe(bad.at(-1));
+		expect(customScaleError(scale(0, 5, 1e9))).toBe(bad[4]);
+	});
+});
+
+describe('formatting', () => {
+	it('rounds a site rating to the shown step, never to 0 when above it', () => {
+		expect(siteRatingText(8.6, ten)).toBe('8.5');
+		expect(siteRatingText(8.5, SCALE_PRESETS['100'])).toBe('85');
+		expect(siteRatingText(0.1, scale(0, 10, 1))).toBe('1');
+		expect(siteRatingText(0, scale(0, 10, 1))).toBe('0');
+		expect(siteRatingText(0, ten)).toBe('0');
+	});
+
+	it('keeps a BQ rating off the step grid', () => {
+		expect(bqRatingText(7.75, 10)).toBe('7.75');
+		expect(bqRatingText(8, 10)).toBe('8');
+		expect(bqRatingText(7.77, 100)).toBe('77.7');
+		expect(bqRatingText(7.5, 5)).toBe('3.75');
+	});
+
+	it('picks an average and gap precision by the maximum', () => {
+		expect(averageText(8.24, 10)).toBe('8.2');
+		expect(averageText(8.24, 5)).toBe('4.12');
+		expect(averageText(8.24, 100)).toBe('82');
+		expect(gapText(0.4, 10)).toBe('+0.4');
+		expect(gapText(-0.4, 5)).toBe('−0.20');
+		expect(gapText(0.4, 100)).toBe('+4');
+		expect(gapText(0.01, 10)).toBe('0.0');
+		expect(gapText(0.4, 10)).toBe(likeGap(0.4));
+	});
+});

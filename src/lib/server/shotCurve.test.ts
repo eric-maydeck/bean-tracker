@@ -115,7 +115,7 @@ describe('storing an uploaded shot', () => {
   const stored = (db: ReturnType<typeof createDb>) => (db.prepare(`SELECT pressure FROM beanconqueror_brew_flows`).get() as { pressure: string | null }).pressure;
   const tip = (db: ReturnType<typeof createDb>) => {
     const [b] = loadFacts(db).brews;
-    return brewTip(b, 'N', undefined, {}, recentExtra(db, [b.id], []).brews.get(b.id));
+    return brewTip(b, 'N', undefined, {}, recentExtra(db, [b.id], [], false).brews.get(b.id));
   };
 
   it('keeps pressure on the 0.05s grid in 0.01bar, negatives 0, and a re-upload overwrites it', () => {

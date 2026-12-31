@@ -128,6 +128,11 @@ describe('leaderboard', () => {
     const [r] = leaderboard(scored, [], SEPT, 'coffees', 'rating', 'all', 'min3');
     expect(r).toMatchObject({ value: 8, brews: 3, sample: { brews: 4, small: false } });
   });
+  it('a bean rating of 0 is a rating: the bag ranks last at 0, not left out', () => {
+    const bs = [brew({ coffeeId: 1, rating: 8 }), brew({ coffeeId: 2 })];
+    const rows = leaderboard(bs, [bag({ id: 1 }), bag({ id: 2, bagRating: 0 })], SEPT, 'coffees', 'rating', 'all', 'raw');
+    expect(rows.map((r) => [r.key, r.value, r.beanRated])).toEqual([['1', 8, undefined], ['2', 0, true]]);
+  });
   it('spend: bags bought in the period, by purchase date not brew date', () =>
     expect(vals(leaderboard(BREWS, BAGS, SEPT, 'roasters', 'spend', 'all', 'raw'))).toEqual([['Moonwake', 40 + 0 + 25], ['Sey', 25]]));
   it('ppg skips bags without cost or amount; a free bag counts', () => {

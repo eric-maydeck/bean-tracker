@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { importBeanConquerorData, type ImportChanges } from './beanconqueror';
 import { MAX_UPLOAD_BYTES, parseBeanConquerorJson, readBeanConquerorZip, regularZip } from './beanConquerorJson';
+import { bqScaleOverrides } from './bqScales';
 import { exportWallTime, isOlderThanKept, keepExport, OlderExportError } from './keptExport';
 import type { KeptOutcome } from '../importSummary';
 import { linkMarks } from './brewNow/outcome';
@@ -44,7 +45,8 @@ export async function bqUpload(db: DatabaseSync, file: FormDataEntryValue | null
   const data = await file.arrayBuffer();
   let parsed;
   try {
-    parsed = parseBeanConquerorJson(await readBeanConquerorZip(data));
+    // An override changed during the awaits before the import applies from the next one; accepted.
+    parsed = parseBeanConquerorJson(await readBeanConquerorZip(data), bqScaleOverrides(db));
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : 'Could not parse that Bean Conqueror export' };
   }

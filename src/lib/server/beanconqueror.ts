@@ -4,6 +4,7 @@ import { buildVocab, standardizeCoffee } from './standards.ts';
 import {
   autoLinkBeanConquerorBeans, bagKey, foldDeletedOriginals, linkBeanConquerorBags, linkDerivedBeans
 } from './beanConquerorLinks';
+import { saveReadScales, type RatingKind, type ReadScale } from './bqScales.ts';
 
 export interface ParsedBean {
   id: string;
@@ -131,6 +132,7 @@ export interface ParsedBeanConquerorData {
   methods: ParsedMethod[];
   grinders: ParsedGrinder[];
   brews: ParsedBrew[];
+  scales?: Record<RatingKind, ReadScale>;
 }
 
 // Every column the brew upsert writes, in value order (see brewValues).
@@ -210,6 +212,7 @@ export function importBeanConquerorData(
       grinders: snapshot(db, 'beanconqueror_grinders', 'id')
     });
     const before = snapshots();
+    if (parsed.scales) saveReadScales(db, parsed.scales);
     for (const b of parsed.beans) {
       db.prepare(
         `INSERT INTO beanconqueror_beans (

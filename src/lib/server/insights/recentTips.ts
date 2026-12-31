@@ -5,6 +5,7 @@ import { usd } from '#lib/money.ts';
 import { mmss } from '#lib/recipes.ts';
 import { BREWER_LABEL, brewerKindLabel, brewerListLabel } from '#lib/insightsUrl.ts';
 import { r1, shotSummary } from '#lib/shotSummary.ts';
+import { coffeeRatings } from '../coffeeRating.ts';
 import { expandFlow, expandPressure } from '../bcFlow';
 import { afterPeak, shotSeries, type ShotSeries } from '../shotCurve';
 import { burrsOf, type BagFact, type BrewFact } from './facts';
@@ -25,7 +26,8 @@ export type RecentCtx = {
   extra?: (brewIds: number[], bagIds: number[]) => RecentExtra;
 };
 
-export function recentExtra(db: DatabaseSync, brewIds: number[], bagIds: number[]): RecentExtra {
+// `comments`: the viewer may see coffee comments (canSeeComments); without it no bag has notes.
+export function recentExtra(db: DatabaseSync, brewIds: number[], bagIds: number[], comments: boolean): RecentExtra {
   const marks = (ids: number[]) => ids.map(() => '?').join(',');
   const out: RecentExtra = { brews: new Map(), bags: new Map() };
   if (brewIds.length)
@@ -38,10 +40,9 @@ export function recentExtra(db: DatabaseSync, brewIds: number[], bagIds: number[
     ).all(...brewIds) as { id: number; notes: string | null; recipe: string | null; how: string | null; weights: string | null; pressure: string | null }[])
       out.brews.set(r.id, { notes: r.notes?.trim() || undefined, recipe: r.recipe ? r.recipe + (r.how === 'modified' ? ' (modified)' : '') : undefined, chart: chartOf(r.weights, r.pressure) });
   if (bagIds.length) {
-    // DISTINCT: the portions of a frozen bag carry copies of the same note.
-    const notesOf = db.prepare(`SELECT DISTINCT trim(notes) n FROM beanconqueror_beans WHERE coffee_id = ? AND trim(COALESCE(notes, '')) <> ''`);
+    const ratings = comments ? coffeeRatings(db, bagIds) : null;
     for (const r of db.prepare(`SELECT id, farm FROM coffees WHERE id IN (${marks(bagIds)})`).all(...bagIds) as { id: number; farm: string | null }[])
-      out.bags.set(r.id, { farm: r.farm?.trim() || undefined, notes: (notesOf.all(r.id) as { n: string }[]).map((x) => x.n).join('\n') || undefined });
+      out.bags.set(r.id, { farm: r.farm?.trim() || undefined, notes: ratings?.get(r.id)?.comment?.value });
   }
   return out;
 }
@@ -160,7 +161,7 @@ export function bagTip(g: BagFact, ctx: RecentCtx, x: { farm?: string; notes?: s
         drippers.length ? [`${brewerWord}s`, drippers.join(', ')] : null
       ]],
       ['Ratings', [
-        g.bagRating ? ['Coffee rating', r1(g.bagRating)] : null,
+        g.bagRating !== null ? ['Coffee rating', r1(g.bagRating)] : null,
         best ? ['Best brew', `${r1(best.rating!)} on ${day(best.localDate)}`] : null,
         rs.length ? ['Average brew', r1(mean(rs.map((o) => o.rating!)))] : null,
         dialed.length && dialed.length < rs.length ? ['Average once dialed in', r1(mean(dialed.map((o) => o.rating!)))] : null

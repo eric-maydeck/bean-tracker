@@ -846,3 +846,34 @@ describe('applyCoffeeFix origin format', () => {
     expect(getCoffeeById(db, id)!.elevation).toBe('1,500 masl');
   });
 });
+
+describe('rating and comment stay out of rows (#335)', () => {
+  const rated = (db: DatabaseSync, status: 'backlog' | 'open' | 'archive') => {
+    const made = createCoffee(db, sampleInput({ status }));
+    db.prepare(`UPDATE coffees SET rating = 8.5, rating_comment = 'PRIVATE-COMMENT' WHERE id = ?`).run(made.id);
+    return made;
+  };
+
+  it('no reader returns either key', () => {
+    const db = createDb(':memory:');
+    const backlog = rated(db, 'backlog');
+    rated(db, 'open');
+    rated(db, 'archive');
+    const rows = [
+      ...getBacklogCoffees(db), ...getOpenCoffees(db), ...getArchivedCoffees(db), ...getNonArchivedCoffees(db),
+      getCoffeeBySlug(db, backlog.slug)!, getCoffeeById(db, backlog.id)!
+    ];
+    expect(rows).toHaveLength(7);
+    for (const row of rows) {
+      expect('rating' in row).toBe(false);
+      expect('rating_comment' in row).toBe(false);
+    }
+  });
+
+  it('updateCoffee leaves both stored values', () => {
+    const db = createDb(':memory:');
+    const { id, slug } = rated(db, 'backlog');
+    updateCoffee(db, id, sampleInput({ coffee_name: 'Renamed' }), slug);
+    expect(db.prepare(`SELECT rating, rating_comment FROM coffees WHERE id = ?`).get(id)).toEqual({ rating: 8.5, rating_comment: 'PRIVATE-COMMENT' });
+  });
+});

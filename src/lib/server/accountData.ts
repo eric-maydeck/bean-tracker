@@ -46,6 +46,8 @@ export function coffeesCsv(db: DatabaseSync, home: string): string {
     ['Harvest', (c) => c.harvest_time],
     ['Certification', (c) => c.certification],
     ['Tasting notes', (c) => c.tasting_notes],
+    ['Rating (out of 10)', (c) => c.rating],
+    ['Comment', (c) => c.rating_comment],
     ['Image address', (c) => c.image_url],
     ['Product address', (c) => c.product_url],
     ['Added', (c) => c.created_at],
@@ -120,5 +122,6 @@ export const DATA_README = [
   'images/            your pictures',
   '',
   'Weights are in grams, temperatures in Celsius, dates are year-month-day.',
+  'Ratings are out of 10 in coffees.csv and data.json.',
   ''
 ].join('\r\n');

@@ -6,6 +6,7 @@ import { setCostHiding } from '#lib/server/costHiding.ts';
 import { POOL } from './pool';
 import { recap } from './recap';
 import { loadYear, toGenCtx, dataStamp } from './year';
+import { readScale, saveReadScales, setBqScale } from '../bqScales';
 
 function seed() {
   const db = createDb(':memory:');
@@ -82,6 +83,15 @@ describe('dataStamp', () => {
     setHouseholdSize(db, 3);
     seen.push(dataStamp(db));
     expect(new Set(seen).size).toBe(4);
+  });
+  it('changes when a BQ brew scale rewrites ratings', () => {
+    const { db } = seed();
+    const nothingSaved = dataStamp(db);
+    saveReadScales(db, { bean: readScale(10, 0.5, []), brew: readScale(10, 0.5, []) });
+    const read = dataStamp(db);
+    expect(read).not.toBe(nothingSaved);
+    expect(setBqScale(db, 'brew', { max: 20, step: 1 })).toBeNull();
+    expect(dataStamp(db)).not.toBe(read);
   });
   it('changes when "Hide costs in stats" turns on, so a cached card with a cost is never served', () => {
     const { db } = seed();

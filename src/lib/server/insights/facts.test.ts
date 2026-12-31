@@ -13,6 +13,7 @@ import { setBrewerType } from '#lib/server/brewGear.ts';
 import { saveGrinderBurrs } from '#lib/server/burrs.ts';
 import { createCoffee } from '#lib/server/coffees.ts';
 import { createSubscription } from '#lib/server/subscriptions.ts';
+import { getRatingSettings, saveRatingSettings, type RatingSettings } from '#lib/server/coffeeRating.ts';
 
 // [name, preparation_tools, dripper, filter]: every prod method on 2026-10-09.
 const METHODS: [string, string, string, string][] = [
@@ -422,6 +423,19 @@ describe('loadFacts', () => {
     db.prepare(`UPDATE beanconqueror_beans SET rating = 4.5`).run();
     ({ brews, bags } = loadFacts(db));
     expect(bags.find((b) => b.id === coffeeId)!.bagRating).toBe(4.5);
+  });
+
+  it('bagRating is the coffee\'s effective rating, re-read after a setting change (#335)', () => {
+    const { db, coffeeId } = seed();
+    db.prepare(`UPDATE beanconqueror_beans SET rating = 7`).run();
+    db.prepare(`UPDATE coffees SET rating = 9 WHERE id = ?`).run(coffeeId);
+    const bagRating = () => loadFacts(db).bags.find((b) => b.id === coffeeId)!.bagRating;
+    const set = (o: Partial<RatingSettings>) => saveRatingSettings(db, { ...getRatingSettings(db), ...o });
+    expect(bagRating()).toBe(7);
+    set({ siteOn: true });
+    expect(bagRating()).toBe(9);
+    set({ wins: 'bq' });
+    expect(bagRating()).toBe(7);
   });
 
   it('an empty database has no facts', () => expect(loadFacts(createDb(':memory:'))).toEqual({ brews: [], bags: [] }));
