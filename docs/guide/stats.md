@@ -14,7 +14,7 @@ Long names on a chart end in "…"; hover or tap a bar to see the full name.
 
 ## Summary
 
-- [Overview](/stats?tab=overview): the headline numbers, and your most recent brews and finished coffees. A recent brew whose BQ bean isn't linked to a coffee yet shows the bean's name and roaster from BQ; click the name for a **Link the coffee** link to [Not yet tracked](how-link-coffees.md).
+- [Overview](/stats?tab=overview): the headline numbers, and your most recent brews and finished coffees. A recent brew whose BQ bean isn't linked to a coffee yet shows the bean's name and roaster from BQ; click the name for a **Link the coffee** link to [Not yet tracked](how-link-coffees.md). The rating of an espresso or soup brew with [uploaded flow data](how-upload-flow.md) opens a tip with its curve figures and a chart of pressure, flow and weight against time.
 - [On hand](/stats?tab=onhand): what is in the cupboard and how long it will last.
 - [Leaderboards](/stats?tab=leaderboards): your top coffees, roasters and more.
 

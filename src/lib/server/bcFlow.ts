@@ -12,6 +12,8 @@ export interface CompactFlow {
   stepMs: 50;
   /** w[0] = first point in decigrams, w[i] = delta from point i-1 (integers). */
   w: number[];
+  /** Pressure on the same grid from t=0, delta-coded integers in 0.01 bar; absent without a sensor. */
+  p?: number[];
 }
 
 const num = (x: unknown): number | null => {
@@ -24,11 +26,11 @@ const num = (x: unknown): number | null => {
  * the 4 samples of second 0, at 0, .25, .5, .75. Samples are ranked in file order (the index number is
  * not used). The `timestamp` field is ignored.
  */
-export function flowSamples(weight: unknown): { t: number[]; g: number[] } {
+export function flowSamples(series: unknown, field = 'actual_smoothed_weight'): { t: number[]; g: number[] } {
   const bySec = new Map<number, number[]>();
-  for (const s of Array.isArray(weight) ? weight : []) {
+  for (const s of Array.isArray(series) ? series : []) {
     const m = /^(\d+)\.(\d+)$/.exec(String((s as { brew_time?: unknown })?.brew_time ?? ''));
-    const g = num((s as { actual_smoothed_weight?: unknown })?.actual_smoothed_weight);
+    const g = num((s as Record<string, unknown> | null)?.[field]);
     if (!m || g === null) continue;
     const sec = Number(m[1]);
     if (!bySec.has(sec)) bySec.set(sec, []);
@@ -46,6 +48,24 @@ export function flowSamples(weight: unknown): { t: number[]; g: number[] } {
   return { t, g };
 }
 
+const deltas = (pts: number[]) => pts.map((x, i) => (i ? x - pts[i - 1] : x));
+const gridSize = (t: number[]) => Math.min(Math.floor(t[t.length - 1] * PER_S + 1e-9) + 1, MAX_FLOW_POINTS);
+
+// The pressure series on the grid (linear, held flat before the first sample), negatives 0, in 0.01 bar. It keeps its own
+// length: the pump's drop-off can run past the last weight.
+function compactPressure(series: unknown): number[] | null {
+  const { t, g } = flowSamples(series, 'actual_pressure');
+  if (!t.length) return null;
+  let j = 0;
+  return deltas(Array.from({ length: gridSize(t) }, (_, b) => {
+    const T = b / PER_S;
+    while (j + 1 < t.length && t[j + 1] <= T) j++;
+    let at = g[j];
+    if (T > t[j] && j + 1 < t.length) at += ((T - t[j]) / (t[j + 1] - t[j])) * (g[j + 1] - g[j]);
+    return Math.max(0, Math.round(at * 100));
+  }));
+}
+
 /**
  * 0.05 s grid from t=0. Each point is the raw curve linearly interpolated at the grid time (no time
  * bias on ramps), except that a bucket holding a sample > 20 g away from that keeps the farthest one, so
@@ -54,7 +74,7 @@ export function flowSamples(weight: unknown): { t: number[]; g: number[] } {
 export function compactFlow(brewFlow: unknown): CompactFlow | null {
   const { t, g } = flowSamples((brewFlow as { weight?: unknown })?.weight);
   if (!t.length) return null;
-  const n = Math.min(Math.floor(t[t.length - 1] * PER_S + 1e-9) + 1, MAX_FLOW_POINTS);
+  const n = gridSize(t);
   const pts: number[] = [];
   let k = 0;
   let j = 0;
@@ -71,11 +91,17 @@ export function compactFlow(brewFlow: unknown): CompactFlow | null {
     }
     pts.push(Math.abs(far - v0) > SPIKE_DEV ? far : v0);
   }
-  return { v: 1, stepMs: 50, w: pts.map((p, i) => (i ? p - pts[i - 1] : p)) };
+  const p = compactPressure((brewFlow as { pressureFlow?: unknown }).pressureFlow);
+  return { v: 1, stepMs: 50, w: deltas(pts), ...(p && { p }) };
 }
 
 export function expandFlow(c: CompactFlow): { t: number[]; g: number[] } {
   let acc = 0;
   const g = c.w.map((d) => (acc += d) / 10);
   return { t: g.map((_, i) => i / PER_S), g };
+}
+
+export function expandPressure(p: number[]): number[] {
+  let acc = 0;
+  return p.map((d) => (acc += d) / 100);
 }
