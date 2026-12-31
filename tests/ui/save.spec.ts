@@ -608,6 +608,7 @@ test('account roast levels: rename and each choice save, Undo restores', { tag: 
     { id: number; roast_level: string | null; roast_degrees: number | null }[];
   const restore = (rows: ReturnType<typeof coffees>) => withDb((d) => {
     d.prepare(`UPDATE roast_levels SET roast_level = 'Nordic' WHERE degrees_of_roast = 2`).run();
+    d.prepare(`UPDATE roast_levels SET roast_level = 'Nordic Light' WHERE degrees_of_roast = 1.5`).run();
     d.prepare(`DELETE FROM app_meta WHERE key = 'roast_half_steps'`).run();
     const set = d.prepare(`UPDATE coffees SET roast_level = ?, roast_degrees = ? WHERE id = ?`);
     for (const r of rows) set.run(r.roast_level, r.roast_degrees, r.id);
@@ -664,6 +665,21 @@ test('account roast levels: rename and each choice save, Undo restores', { tag: 
         await expect(sw).not.toBeChecked();
         restore(rows);
       }
+
+      // A half step renamed and then hidden keeps its rename through Save.
+      await reloadReady(page);
+      const half = card.getByRole('textbox', { name: 'Name for 1.5 beans', exact: true });
+      await half.fill('Fjord');
+      await sw.click();
+      await dlg.getByRole('radio', { name: /^Round up/ }).check();
+      await dlg.getByRole('button', { name: 'Turn off' }).click();
+      await expect(half).toHaveCount(0);
+      await save.click();
+      await expect.poll(mode).toEqual({ value: 'up' });
+      await reloadReady(page);
+      await sw.click();
+      await expect(half).toHaveValue('Fjord');
+      restore(rows);
 
       // No coffee on a half step: the switch turns off without asking, and Change still offers the choices.
       withDb((d) => d.exec(`UPDATE coffees SET roast_degrees = CAST(roast_degrees AS INTEGER) WHERE roast_degrees IS NOT NULL`));

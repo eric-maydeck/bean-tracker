@@ -77,7 +77,7 @@
 </svelte:head>
 
 <h1>Brewing</h1>
-<p class="lead">The choices Brew now offers, and how stats count them.</p>
+<p class="lead">The choices Brew now offers, how stats count them, and what you call each roast level.</p>
 
 <SettingCard title="Doses (g)" id="doses">
   <ul class="bn-list">

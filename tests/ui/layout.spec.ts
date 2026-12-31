@@ -4857,6 +4857,7 @@ export const STATES: State[] = [
       }
       expect(await counts()).toEqual(want);
       await card.getByRole('button', { name: 'Change' }).click();
+      await expect(dlg.getByRole('heading')).toHaveText('Coffees on a half step');
       await expect(dlg.getByRole('radio', { checked: true })).toHaveValue(mode);
       await dlg.getByRole('button', { name: 'Cancel' }).click();
       await expect(card.getByRole('button', { name: 'Change' })).toBeFocused();

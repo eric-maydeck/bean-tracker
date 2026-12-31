@@ -28,8 +28,10 @@
 
   const errors = $derived(nameErrors(new Map(roast.levels.map((l) => [l.degrees, draft[l.degrees]])), half));
   const checked = $derived(new Set(checkedSteps(half)));
-  // What Save posts: the shown rows, plus a hidden name put back to its default (Back to defaults).
-  const sent = $derived(roast.levels.filter((l) => checked.has(l.degrees) || draft[l.degrees] === DEFAULTS.get(l.degrees)));
+  // What Save posts: every name that is valid on its own, shown or hidden, so a rename survives being hidden. A shown
+  // invalid one blocks Save; a hidden one is left out and keeps its saved name.
+  const valid = (step: number) => draft[step].trim().length >= 1 && draft[step].trim().length <= 30;
+  const sent = $derived(roast.levels.filter((l) => valid(l.degrees)));
   const changed = $derived(half !== roast.half || sent.some((l) => draft[l.degrees].trim() !== l.name));
   const coffeesShownAt = (step: number) => roast.levels.reduce((n, l) => n + (shownStep(l.degrees, half) === step ? l.coffees : 0), 0);
   const onHalf = $derived(roast.levels.reduce((n, l) => n + (Number.isInteger(l.degrees) ? 0 : l.coffees), 0));
@@ -100,20 +102,18 @@
     <div class="rl-row rl-head" aria-hidden="true"><span class="rl-beans">Beans</span><span>Name</span><span class="rl-count">Coffees</span></div>
     <ul>
       {#each roast.levels as l (l.degrees)}
-        {#if sent.includes(l)}
-          <!-- under keep a row with nothing to show stays in the form, hidden: its name is still checked, so still sent -->
-          <li class="rl-row" hidden={hidden(l) || !checked.has(l.degrees)}>
-            <span class="rl-step">{l.degrees}</span>
-            <RoastBeans degrees={l.degrees} />
-            <span class="rl-name">
-              <input name="name-{l.degrees}" type="text" autocomplete="off" bind:value={draft[l.degrees]}
-                aria-label="Name for {l.degrees} {l.degrees === 1 ? 'bean' : 'beans'}"
-                aria-invalid={errors.has(l.degrees)} aria-describedby={errors.has(l.degrees) ? `rl-error-${l.degrees}` : undefined} />
-              {#if errors.has(l.degrees)}<span class="rl-error" id="rl-error-{l.degrees}">{errors.get(l.degrees)}</span>{/if}
-            </span>
-            <span class="rl-count">{coffeesShownAt(l.degrees)}</span>
-          </li>
-        {/if}
+        <!-- a row that isn't shown stays in the form, hidden, so its name is still sent -->
+        <li class="rl-row" hidden={hidden(l) || !checked.has(l.degrees)}>
+          <span class="rl-step">{l.degrees}</span>
+          <RoastBeans degrees={l.degrees} />
+          <span class="rl-name">
+            <input name={valid(l.degrees) ? `name-${l.degrees}` : undefined} type="text" autocomplete="off" bind:value={draft[l.degrees]}
+              aria-label="Name for {l.degrees} {l.degrees === 1 ? 'bean' : 'beans'}"
+              aria-invalid={errors.has(l.degrees)} aria-describedby={errors.has(l.degrees) ? `rl-error-${l.degrees}` : undefined} />
+            {#if errors.has(l.degrees)}<span class="rl-error" id="rl-error-{l.degrees}">{errors.get(l.degrees)}</span>{/if}
+          </span>
+          <span class="rl-count">{coffeesShownAt(l.degrees)}</span>
+        </li>
       {/each}
     </ul>
     <div class="rl-actions">
@@ -128,7 +128,7 @@
   <dialog class="rl-dialog" aria-labelledby="rl-title" bind:this={dlg} onclose={() => (asking = null)}
     onpointerdown={(e) => (pressedBackdrop = e.target === dlg)} onclick={(e) => e.target === dlg && pressedBackdrop && dlg?.close()}>
     <div class="rl-dialog-body">
-      <h2 id="rl-title" tabindex="-1">Turn off half steps?</h2>
+      <h2 id="rl-title" tabindex="-1">{asking === 'off' ? 'Turn off half steps?' : 'Coffees on a half step'}</h2>
       <p>{onHalf} {onHalf === 1 ? 'coffee is' : 'coffees are'} on a half step.</p>
       <div role="radiogroup" aria-labelledby="rl-title">
         <label><input type="radio" name="rl-choice" value="up" bind:group={choice} /><span><b>Round up</b><span>1.5 shows as {eg(2)}</span></span></label>
