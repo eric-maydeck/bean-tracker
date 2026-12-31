@@ -19,7 +19,7 @@ const CLOSED = [
 const OPEN_WRITE = [
   re('(?:coffees|on-deck|pick|subscriptions|gear|water|recipes|stats|recaps|shots)'),
   re('api/(?:coffees|gear|pick|recaps|subscriptions)'),
-  re('account/(?:time|brewing)'), /^(?:\/users\/[^/]+)?\/account\/?$/,
+  re('account/(?:time|brewing|ratings)'), /^(?:\/users\/[^/]+)?\/account\/?$/,
   /^\/view-as\/stop\/?$/, /^\/s\/?$/, /^\/csp-report\/?$/
 ];
 // Pages whose actions are picked one by one (the page itself is open; its upload key, privacy and password actions are not).
