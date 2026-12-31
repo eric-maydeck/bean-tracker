@@ -2,6 +2,8 @@
 // Bean Conqueror's regular export (Beanconqueror.zip, JSON) → ParsedBeanConquerorData.
 import JSZip from 'jszip';
 import { STORE_ZONE } from '../localDate.ts';
+import { toTen, type BqScale } from '../rating.ts';
+import { readScale, type RatingKind } from './bqScales.ts';
 import type {
   ParsedBean, ParsedBeanConquerorData, ParsedBeanOrigin, ParsedBrew, ParsedGrinder, ParsedMethod, ParsedWater
 } from './beanconqueror';
@@ -54,7 +56,10 @@ const created = (e: Obj) => {
 const label = (v: unknown) =>
   text(v)?.toLowerCase().split('_').map((w) => w[0].toUpperCase() + w.slice(1)).join(' ') ?? null;
 
-export function parseBeanConquerorJson(files: BeanConquerorJsonFiles): ParsedBeanConquerorData {
+export function parseBeanConquerorJson(
+  files: BeanConquerorJsonFiles,
+  overrides: Partial<Record<RatingKind, BqScale>> = {}
+): ParsedBeanConquerorData {
   const main = obj(files.main);
   if (!Array.isArray(main.BEANS) || !Array.isArray(main.BREWS)) {
     throw new Error("That file doesn't look like a Bean Conqueror export (no BEANS or BREWS in Beanconqueror.json)");
@@ -67,20 +72,26 @@ export function parseBeanConquerorJson(files: BeanConquerorJsonFiles): ParsedBea
     if (!Array.isArray(f)) throw new Error('A Beanconqueror_Beans file is not a list of beans');
     return list(f);
   });
-  // BQ rates on SETTINGS' scale (5 or 10); stored on 10. No usable scale: as written.
-  const scaled = (key: string) => {
-    const scale = num(obj(list(main.SETTINGS)[0])[key]);
+  const allBeans = [...list(main.BEANS), ...extraBeans];
+  const allBrews = [...list(main.BREWS), ...extraBrews];
+  const settings = obj(list(main.SETTINGS)[0]);
+  const read = (kind: RatingKind, entries: Obj[]) =>
+    readScale(settings[`${kind}_rating`], settings[`${kind}_rating_steps`], entries.flatMap((e) => num(e.rating) ?? []));
+  const scales = { bean: read('bean', allBeans), brew: read('brew', allBrews) };
+  // Stored on 10, from the person's scale if set, else the one read.
+  const scaled = (kind: RatingKind) => {
+    const { max } = overrides[kind] ?? scales[kind];
     return (v: unknown) => {
       const r = num(v);
-      return r != null && scale != null && scale > 0 ? Math.min(10, (r * 10) / scale) : r;
+      return r == null ? r : Math.min(10, toTen(r, max));
     };
   };
-  const beanRating = scaled('bean_rating');
-  const brewRating = scaled('brew_rating');
+  const beanRating = scaled('bean');
+  const brewRating = scaled('brew');
 
   const beans: ParsedBean[] = [];
   const beanOrigins: ParsedBeanOrigin[] = [];
-  for (const b of [...list(main.BEANS), ...extraBeans]) {
+  for (const b of allBeans) {
     const id = uuid(b);
     const name = text(b.name);
     if (!id || !name) continue;
@@ -147,7 +158,7 @@ export function parseBeanConquerorJson(files: BeanConquerorJsonFiles): ParsedBea
   const millIds = new Set(grinders.map((g) => g.id));
   const known = (ids: Set<string>, v: unknown) => { const id = text(v); return id && ids.has(id) ? id : null; };
   const waterName = new Map(waters.map((w) => [w.id, w.name]));
-  const brews: ParsedBrew[] = [...list(main.BREWS), ...extraBrews].flatMap((br) => {
+  const brews: ParsedBrew[] = allBrews.flatMap((br) => {
     const bcUuid = uuid(br);
     const bcCreatedAt = created(br);
     if (!bcUuid || !bcCreatedAt) return [];
@@ -186,7 +197,7 @@ export function parseBeanConquerorJson(files: BeanConquerorJsonFiles): ParsedBea
     }];
   });
 
-  return { beans, beanOrigins, methods, grinders, brews, waters };
+  return { beans, beanOrigins, methods, grinders, brews, waters, scales };
 }
 
 // = the deployment's BODY_SIZE_LIMIT; the regular export is ~140 KB.

@@ -242,6 +242,22 @@ describe('split bean files and rating scales', () => {
     expect(read({ SETTINGS: [{ brew_rating: 10 }], BREWS: [entry('r', { rating: 7 })] }).brews[0].rating).toBe(7);
     expect(read({ BREWS: [entry('r', { rating: 4 })] }).brews[0].rating).toBe(4);
   });
+
+  it('converts by 5, and works a missing scale out of the ratings of every file', () => {
+    expect(read({ SETTINGS: [{ brew_rating: 5 }], BREWS: [entry('r', { rating: 7 })] }).brews[0].rating).toBe(10);
+    const p = read({ BREWS: [entry('r1', { rating: 12 })] }, [entry('r2', { rating: 18 })]);
+    expect(p.brews.map((b) => b.rating)).toEqual([6, 9]);
+    expect(p.scales!.brew).toMatchObject({ max: 20, step: 1, from: 'ratings' });
+  });
+
+  it('converts an overridden kind by the override, still reporting what was read', () => {
+    const p = parseBeanConquerorJson({
+      main: { SETTINGS: [{ bean_rating: 5, brew_rating: 5 }], BEANS: [entry('b', { name: 'B', rating: 4 })], BREWS: [entry('r', { rating: 4 })] },
+      brewFiles: [], beanFiles: []
+    }, { bean: { max: 10, step: 0.5 } });
+    expect([p.beans[0].rating, p.brews[0].rating]).toEqual([4, 8]);
+    expect(p.scales!.bean).toMatchObject({ max: 5, from: 'export' });
+  });
 });
 
 describe('JSON import over an xlsx-imported database', () => {

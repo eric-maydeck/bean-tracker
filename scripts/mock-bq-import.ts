@@ -6,6 +6,7 @@ import { getDb, withOwner } from '../src/lib/server/db.ts';
 import { importBeanConquerorData } from '../src/lib/server/beanconqueror.ts';
 import { parseBeanConquerorJson, readBeanConquerorZip } from '../src/lib/server/beanConquerorJson.ts';
 import { FLOW_STEP_MS, compactFlow } from '../src/lib/server/bcFlow.ts';
+import { bqScaleOverrides } from '../src/lib/server/bqScales.ts';
 import { saveGrinderBurrs } from '../src/lib/server/burrs.ts';
 import { mockEspressoExport } from '../src/lib/server/fixtures/beanconqueror/mockEspresso.ts';
 import { zipOf } from '../src/lib/server/fixtures/beanconqueror/fixture.ts';
@@ -19,7 +20,7 @@ if (!under('.preview-data') && !under('.ui-test')) {
 const { zipFiles, flowFiles } = mockEspressoExport({ size: 'full' });
 process.env.DATA_DIR = path;
 const db = withOwner(getDb);
-const parsed = parseBeanConquerorJson(await readBeanConquerorZip(await zipOf(zipFiles)));
+const parsed = parseBeanConquerorJson(await readBeanConquerorZip(await zipOf(zipFiles)), bqScaleOverrides(db));
 const changes = importBeanConquerorData(db, parsed);
 // The default isn't in a BQ export: one that changed once, so the other sets' ticks are the exceptions.
 saveGrinderBurrs(db, 'Pelt 38', {
