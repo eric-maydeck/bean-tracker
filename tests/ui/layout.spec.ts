@@ -3150,9 +3150,9 @@ export const STATES: State[] = [
     name: 'water-slider-ticks',
     path: () => u('/water'),
     act: async (page) => {
-      const labels = page.locator('.water-tick-label');
+      const labels = page.locator('.tick-label');
       await expect(labels).toHaveCount(12);
-      const box = (await page.locator('.water-slider input').boundingBox())!;
+      const box = (await page.locator('.tick-slider input').boundingBox())!;
       const rects = await labels.evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => ({ l: r.left, r: r.right })));
       rects.forEach((r, i) => {
         expect(r.l, `label ${i} inside left`).toBeGreaterThanOrEqual(box.x - 0.5);
@@ -3161,11 +3161,11 @@ export const STATES: State[] = [
       });
       // The 600 mL tick sits under the thumb when the slider is at 600.
       await page.getByLabel('Water slider (mL)').fill('600');
-      const thumbX = await page.locator('.water-slider input').evaluate((el: HTMLInputElement) => {
+      const thumbX = await page.locator('.tick-slider input').evaluate((el: HTMLInputElement) => {
         const r = el.getBoundingClientRect();
         return r.left + 12 + ((+el.value - +el.min) / (+el.max - +el.min)) * (r.width - 24);
       });
-      const tick = (await page.locator('.water-tick-major').nth(5).boundingBox())!;
+      const tick = (await page.locator('.tick-major').nth(5).boundingBox())!;
       expect(Math.abs(tick.x - thumbX)).toBeLessThan(1.5);
     }
   },

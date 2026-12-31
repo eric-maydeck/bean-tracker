@@ -236,12 +236,12 @@
     <input type="number" inputmode="numeric" min={MIN_ML} max={MAX_ML} step="1" aria-label="Water (mL)" value={raw} oninput={(e) => setMl(e.currentTarget.value)} />
   </label>
 </div>
-<div class="form-field group-field water-slider">
+<div class="form-field group-field tick-slider">
   <input type="range" min={MIN_ML} max={SLIDER_MAX} step="any" aria-label="Water slider (mL)" aria-valuetext="{volume}mL" value={Math.min(volume, SLIDER_MAX)} oninput={snapSlider} onkeydown={stepSlider} />
-  <div class="water-ticks" aria-hidden="true">
+  <div class="ticks" aria-hidden="true">
     {#each TICKS as t (t)}
-      <span class="water-tick" class:water-tick-major={t % 100 === 0} style:left="{((t - MIN_ML) / (SLIDER_MAX - MIN_ML)) * 100}%">
-        {#if t % 100 === 0}<span class="water-tick-label">{t}</span>{/if}
+      <span class="tick" class:tick-major={t % 100 === 0} style:left="{((t - MIN_ML) / (SLIDER_MAX - MIN_ML)) * 100}%">
+        {#if t % 100 === 0}<span class="tick-label">{t}</span>{/if}
       </span>
     {/each}
   </div>
@@ -374,72 +374,6 @@
   .water-mineral input {
     width: 100%;
     min-width: 0;
-  }
-  /* Slider with a scale: the thumb is a fixed width so ticks can follow its travel
-     (centre runs from half a thumb in from each end). */
-  .water-slider {
-    --thumb: 24px;
-    margin-bottom: 0;
-  }
-  .water-slider input[type='range'] {
-    appearance: none;
-    width: 100%;
-    height: var(--thumb);
-    margin: 0;
-    padding: 0;
-    background: transparent;
-  }
-  .water-slider input[type='range']::-webkit-slider-runnable-track {
-    height: 4px;
-    border-radius: 2px;
-    background: var(--color-border);
-  }
-  .water-slider input[type='range']::-moz-range-track {
-    height: 4px;
-    border-radius: 2px;
-    background: var(--color-border);
-  }
-  .water-slider input[type='range']::-webkit-slider-thumb {
-    appearance: none;
-    width: var(--thumb);
-    height: var(--thumb);
-    margin-top: calc((4px - var(--thumb)) / 2);
-    border: 0;
-    border-radius: 50%;
-    background: var(--color-accent);
-  }
-  .water-slider input[type='range']::-moz-range-thumb {
-    width: var(--thumb);
-    height: var(--thumb);
-    box-sizing: border-box;
-    border: 0;
-    border-radius: 50%;
-    background: var(--color-accent);
-  }
-  .water-ticks {
-    position: relative;
-    height: 1.6rem;
-    margin: 0 calc(var(--thumb) / 2);
-  }
-  .water-tick {
-    position: absolute;
-    top: 0;
-    width: 1px;
-    height: 5px;
-    background: var(--color-text-muted);
-  }
-  .water-tick-major {
-    height: 9px;
-  }
-  .water-tick-label {
-    position: absolute;
-    top: 11px;
-    left: 0;
-    transform: translateX(-50%);
-    font-size: 0.65rem;
-    line-height: 1;
-    color: var(--color-text-muted);
-    font-variant-numeric: tabular-nums;
   }
 
   /* Results: a headline card of drop counts, then minerals and hardness cards (side by side from 768px). */

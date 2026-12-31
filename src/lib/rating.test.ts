@@ -9,6 +9,7 @@ import {
 	gapText,
 	isOnScale,
 	siteRatingText,
+	sliderMarks,
 	snapToScale,
 	toTen,
 	type Scale
@@ -121,5 +122,42 @@ describe('formatting', () => {
 		expect(gapText(0.4, 100)).toBe('+4');
 		expect(gapText(0.01, 10)).toBe('0.0');
 		expect(gapText(0.4, 10)).toBe(likeGap(0.4));
+	});
+});
+
+describe('slider marks', () => {
+	it('numbers a wide interval and notches a narrower one', () => {
+		const half = sliderMarks(ten);
+		expect(half.labeled).toEqual([1, 2, 4, 6, 8, 10]);
+		expect(half.small.slice(0, 5)).toEqual([1.5, 2.5, 3, 3.5, 4.5]);
+		const five = sliderMarks(SCALE_PRESETS['5']);
+		expect(five.labeled).toEqual([1, 2, 3, 4, 5]);
+		expect(five.small).toHaveLength(12);
+		const hundred = sliderMarks(SCALE_PRESETS['100']);
+		expect(hundred.labeled).toEqual([1, 20, 40, 60, 80, 100]);
+		expect(hundred.small).toEqual([5, 10, 15, 25, 30, 35, 45, 50, 55, 65, 70, 75, 85, 90, 95]);
+		expect(sliderMarks(scale(0, 10, 0.25)).small.slice(0, 3)).toEqual([0.5, 1, 1.5]);
+	});
+
+	it('falls back to every n-th step where no round interval fits', () => {
+		const m = sliderMarks(scale(0, 5, 0.75));
+		expect(m.labeled).toEqual([0, 1.5, 3, 4.5, 5]);
+		expect(m.small).toEqual([0.75, 2.25, 3.75]);
+	});
+
+	it('stays short on a scale with thousands of steps', () => {
+		const m = sliderMarks(scale(0, 1000, 0.1));
+		expect(m.small.length + m.labeled.length).toBeLessThanOrEqual(23);
+		expect(m.labeled).toEqual([0, 200, 400, 600, 800, 1000]);
+	});
+
+	it('only marks real ratings', () => {
+		for (const s of [...Object.values(SCALE_PRESETS), scale(0, 5, 0.75), scale(0.1, 0.8, 0.1)]) {
+			const { small, labeled } = sliderMarks(s);
+			for (const v of [...small, ...labeled]) {
+				expect(isOnScale(v, s), `${v} on ${s.min}-${s.max}`).toBe(true);
+				expect(String(v).length, `${v} has no float noise`).toBeLessThanOrEqual(5);
+			}
+		}
 	});
 });
