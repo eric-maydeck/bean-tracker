@@ -121,7 +121,8 @@ async function closeNavDrawer(page: Page) {
 }
 
 interface Seed {
-  slugs: { long: string; linked: string; frozen: string; decaf: string; wide: string; lab: string; labTwo: string; sey: string; skip: string; brew: string; brewNew: string } & Record<GramsKey, string>;
+  shotDay: string;
+  slugs: { long: string; linked: string; frozen: string; decaf: string; wide: string; lab: string; labTwo: string; sey: string; skip: string; brew: string; brewNew: string; shot: string } & Record<GramsKey, string>;
   names: { long: string; everyAction: string } & Record<GramsKey, string>;
   recipes: { bbsKey: string; bbjKey: string; bbfKey: string; recipeId: number };
 }
@@ -381,6 +382,20 @@ async function expectChipsFit(page: Page, scope = 'main') {
   expect(bad).toEqual([]);
 }
 // Every toggle group names itself with a small label and is a named role=group (the in-tile switch is named by its caption).
+// A shot tip (#190): the chart draws all three lines, and the tip is inside the screen with nothing cut off.
+async function expectShotChart(page: Page) {
+  const tip = page.locator('.cell-tip:popover-open');
+  await expect(tip.getByRole('img', { name: /^Shot chart over \d+s: pressure up to/ })).toBeVisible();
+  await expect(tip.locator('.shot-chart path.line')).toHaveCount(3);
+  await expect(tip).toContainText('Pre-infusion');
+  const out = await tip.evaluate((e) => {
+    const t = e.getBoundingClientRect();
+    const over = [...e.querySelectorAll('.shot-chart, .shot-chart span, .shot-chart li, .tip-rows')].filter((c) => { const r = c.getBoundingClientRect(); return r.left < t.left - 0.5 || r.right > t.right + 0.5 || r.top < t.top - 0.5 || r.bottom > t.bottom + 0.5; }).map((c) => c.textContent);
+    return { over, screen: t.left >= -1 && t.top >= -1 && t.right <= innerWidth + 1 && t.bottom <= innerHeight + 1, box: `${Math.round(t.width)}x${Math.round(t.height)} at ${Math.round(t.top)}` };
+  });
+  expect(out.over, `outside the tip ${out.box}`).toEqual([]);
+  expect(out.screen, `the tip on screen: ${out.box}`).toBe(true);
+}
 async function expectGroupsLabelled(page: Page) {
   const unnamed = await page.locator('.tab-group:not(.rating-switch):not(.filter-columns)').evaluateAll((gs) =>
     gs.filter((g) => !g.closest('dialog,.filter-editor') && !g.parentElement?.matches('.form-field') ||
@@ -9781,6 +9796,20 @@ export const STATES: State[] = [
       await page.locator('[data-section="spots-cards"] .mode-tip-button').first().click();
       await expect(page.locator('.mode-tip:popover-open')).toContainText('Likely / Possible: the gap is 2×+ / 1.5–2× its margin of error (about 95% / 87% sure).');
       await expect(page.locator('.mode-tip:popover-open')).toContainText('Early: ahead or looking tied, but too few bags to call.');
+    } },
+  // The shot chart (#190): in a shot's rating tip on Recent, and in Best brew's "See details". The tip stays on screen, chart and all.
+  { name: 'shot-chart-recent', path: () => u('/stats?tab=overview&recent=50'),
+    act: async (page, s) => {
+      const row = page.locator('section.recent .board-rows').first().locator('.board-row', { hasText: 'Mountain Water Decaf' }).filter({ hasText: s.shotDay });
+      const val = row.locator('.val');
+      await val.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+      if (touch()) await val.tap(); else await val.hover();
+      await expectShotChart(page);
+    } },
+  { name: 'shot-chart-best', path: (s) => `/users/otheruser/coffees/${s.slugs.shot}`,
+    act: async (page) => {
+      await page.locator('[data-tile="best"]').getByRole('button', { name: /^See details/ }).click();
+      await expectShotChart(page);
     } },
   {
     // Overview's Recent panel: last 10 brews (bar = rating on the 10 scale) and last 10 coffees finished.

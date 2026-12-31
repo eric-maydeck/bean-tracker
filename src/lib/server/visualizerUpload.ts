@@ -45,10 +45,10 @@ export function parseShot(json: unknown): { uuid: string; flow: CompactFlow } {
 export function saveShot(db: DatabaseSync, shot: { uuid: string; flow: CompactFlow }): { id: string } {
   const now = new Date().toISOString();
   db.prepare(
-    `INSERT INTO beanconqueror_brew_flows (bc_uuid, format, step_ms, points, weights, uploaded_at) VALUES (?, ?, ?, ?, ?, ?)
+    `INSERT INTO beanconqueror_brew_flows (bc_uuid, format, step_ms, points, weights, pressure, uploaded_at) VALUES (?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(bc_uuid) DO UPDATE SET format = excluded.format, step_ms = excluded.step_ms, points = excluded.points,
-       weights = excluded.weights, uploaded_at = excluded.uploaded_at`
-  ).run(shot.uuid, shot.flow.v, shot.flow.stepMs, shot.flow.w.length, JSON.stringify(shot.flow.w), now);
+       weights = excluded.weights, pressure = excluded.pressure, uploaded_at = excluded.uploaded_at`
+  ).run(shot.uuid, shot.flow.v, shot.flow.stepMs, shot.flow.w.length, JSON.stringify(shot.flow.w), shot.flow.p ? JSON.stringify(shot.flow.p) : null, now);
   setMeta(db, LAST_UPLOAD_KEY, now);
   try {
     readBrew(db, shot.uuid);

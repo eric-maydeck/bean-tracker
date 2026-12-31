@@ -83,7 +83,7 @@ Summarises the numbered rules in `docs/ui-rules.md`.
 - One place per action. Do not offer the same control in two spots.
 - One term per concept, used everywhere (for example "Sign in" and "Sign out", never mixed with "Log out").
 - Alike things look alike: menu items share icon and button style; icons come from the one set.
-- Units attach to the number: `30s`, `18g`, `91°C`, `1:16.7`. An initialism such as masl is not a unit: `1,500 masl`.
+- Units attach to the number: `30s`, `18g`, `91°C`, `1:16.7`. An initialism such as masl is not a unit: `1,500 masl`. "bar" is a word and takes a space: `9.8 bar`.
 - Seamless controls: swapping a control or showing other data on a toggle keeps sizes, positions, plot area and axes fixed. Content pushes things down only when it really changes (added text or lines). A swapped button label keeps the button's dimensions.
 - Fill panel space: visible empty space inside a panel that groups tiles or charts is a defect. Add content or change the layout.
 - Data-agnostic layouts: rules key off available width and content, never a known dataset or one screen size. Check thin data and large data, and sizes between the breakpoints.
