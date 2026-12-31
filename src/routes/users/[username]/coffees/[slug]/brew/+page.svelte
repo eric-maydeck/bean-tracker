@@ -150,7 +150,7 @@
         <table class="mine">
           <thead><tr><th>Date</th><th>Temp</th><th>Rating</th><th>Recipe</th></tr></thead>
           {#each data.thisCoffee as b (b.id)} <!-- one tbody per brew: its gear and note take their own lines under it -->
-            {@const gear = [[grinderLabel(b, data.gear), b.grind].filter(Boolean).join(' '), gearText(b)].filter(Boolean).join(' · ')}
+            {@const gear = [[grinderLabel(b, data.gear), b.grind].filter(Boolean).join(' at '), gearText(b)].filter(Boolean).join(' · ')}
             <tbody id="brew-{b.id}" class:best={b.best}>
               <tr>
                 <td class="date">{formatDate(b.localTime)}</td>

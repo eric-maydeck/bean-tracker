@@ -398,7 +398,7 @@ export function thisCoffeeSummary(target: CoffeeDetails, rows: BrewRow[], gear: 
   const best = [...(on.length ? on : rated)].sort((a, b) => Number(b.best) - Number(a.best) || b.rating! - a.rating! || latest(a, b))[0];
   out.push(`${brews(rated.length)} rated, ${range(rated.map((r) => r.rating!))}`);
   const two = (best.burrs?.length ?? 0) > 1; // its setting can't be put on either set
-  out.push(`Best brew: ${[[grinderLabel(best, gear), two ? null : best.grind].filter(Boolean).join(' ') || (best.gearHidden || two ? '' : 'no grind logged'), best.tempC ? `${num(best.tempC)}°C` : '', `rated ${best.rating}`].filter(Boolean).join(', ')}`);
+  out.push(`Best brew: ${[[grinderLabel(best, gear), two ? null : best.grind].filter(Boolean).join(' at ') || (best.gearHidden || two ? '' : 'no grind logged'), best.tempC ? `${num(best.tempC)}°C` : '', `rated ${best.rating}`].filter(Boolean).join(', ')}`);
   if (on.length >= 4) { // best is then one of `on`
     const r = spearman(on.map((x) => lin(x.grind)!), on.map((x) => x.rating!));
     if (gear.grinder && r !== null && Math.abs(r) >= 0.4) out.push(`On the ${grinderLabel(best, gear)}, ratings rise with ${r > 0 ? 'coarser' : 'finer'} settings`);

@@ -259,7 +259,7 @@ describe('thisCoffeeSummary (E7)', () => {
     brew({ grind: grind as string, rating: rating as number, best: i === 2, notes: i === 4 ? 'too sour, try finer' : null, localTime: `2026-10-0${i + 1}T08:00` }));
   it('best brew, trend and the drop-off; notes only on request', () => {
     const s = thisCoffeeSummary(target, rows, gear, false);
-    expect(s).toContain('Best brew: ZP6 1.6.0, 94°C, rated 9');
+    expect(s).toContain('Best brew: ZP6 at 1.6.0, 94°C, rated 9');
     expect(s).toContain('Ratings dropped above 1.6.5');
     expect(s.join(' ')).not.toContain('sour');
     expect(s.length).toBeLessThanOrEqual(5);
@@ -430,7 +430,7 @@ describe('burr sets', () => {
     const up = ['4.0', '4.5', '5.0', '5.5'].map((g, i) => on('A', g, { rating: 5 + i }));
     const loud = three('B', '9.0', { rating: 10, best: true });
     const out = thisCoffeeSummary(target, [...climb, ...loud], picked('A'), false);
-    expect(out[1]).toBe('Best brew: ZP6, A 5.5, 94°C, rated 8');
+    expect(out[1]).toBe('Best brew: ZP6, A at 5.5, 94°C, rated 8');
     expect(out).toContain('Ratings dropped above 5.5');
     expect(thisCoffeeSummary(target, [...up, ...loud], picked('A'), false)).toContain('On the ZP6, A, ratings rise with coarser settings');
   });
@@ -441,7 +441,7 @@ describe('this coffee\'s best brew line and grind lines', () => {
   const line = (rows: BrewRow[], g: Gear = picked) => thisCoffeeSummary(target, rows, g, false)[1];
 
   it('names another burr set on the picked grinder, even while grindOn is the bare name', () => {
-    expect(line([brew({ burrs: [], grindOn: 'ZP6' })])).toBe('Best brew: ZP6 stock burrs 5.5, 94°C, rated 7');
+    expect(line([brew({ burrs: [], grindOn: 'ZP6' })])).toBe('Best brew: ZP6 stock burrs at 5.5, 94°C, rated 7');
   });
 
   it('gives no grind setting for two ticked sets', () => {
