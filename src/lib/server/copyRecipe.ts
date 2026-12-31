@@ -1,14 +1,15 @@
 import { getDb } from './db';
 import { listRecipes, saveRecipe } from './recipes';
 import { recipeIdBySlug, recipeSlugs } from '#lib/recipeSlug.ts';
-import { readFromAccount, type CopyTarget } from './copySource';
+import { withoutDrippers } from '#lib/recipes.ts';
+import { readFromAccount, type CopyTarget, type copySource } from './copySource';
 import type { CopyOutcome } from './copyCoffee';
 
 const MAX_RECIPE_NAME = 40;
 export type RecipeConflict = { kind: 'recipe'; name: string; suggested: string };
 
-/** Copy a recipe (name, steps, drippers, aliases; no locks) into the viewer's recipes (#231). Call inside the viewer's account. */
-export function copyRecipe(viewer: CopyTarget, source: CopyTarget, slug: string, name?: string): CopyOutcome<RecipeConflict> {
+/** Copy a recipe (name, steps, drippers unless the source's gear is hidden, aliases; no locks) into the viewer's recipes (#231). Call inside the viewer's account. */
+export function copyRecipe(viewer: CopyTarget, source: NonNullable<ReturnType<typeof copySource>>, slug: string, name?: string): CopyOutcome<RecipeConflict> {
   const dst = getDb();
   const r = readFromAccount(source.id, () => {
     const rs = listRecipes(getDb());
@@ -26,7 +27,7 @@ export function copyRecipe(viewer: CopyTarget, source: CopyTarget, slug: string,
     for (let n = 2; taken.has(suggested.toLowerCase()); n++) suggested = fit(` (from ${source.username}) ${n}`);
     return { conflict: { kind: 'recipe', name: wanted, suggested } };
   }
-  const id = saveRecipe(dst, { name: wanted, tags: r.tags, def: r.def });
+  const id = saveRecipe(dst, { name: wanted, tags: r.tags, def: source.gearHidden ? withoutDrippers(r.def) : r.def });
   const mine = recipeSlugs(listRecipes(dst)).get(id)!;
   return { ok: true, href: `/users/${viewer.username}/recipes/${mine}` };
 }

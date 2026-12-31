@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { createDb } from '../db';
 import { saveRecipe } from '../recipes';
-import { withDefaults } from '#lib/recipes.ts';
+import { FLOW_CONTROL_DRIPPERS, withDefaults } from '#lib/recipes.ts';
 import { recipeSlugs } from '#lib/recipeSlug.ts';
 import { recipeSteps } from '#lib/recipeSteps.ts';
 import type { BrewRow } from './load';
@@ -24,6 +24,16 @@ describe('loadBrewRecipes', () => {
     const [r] = loadBrewRecipes(db);
     expect(r).toMatchObject({ id, slug: recipeSlugs([{ id, name: 'Rec A' }]).get(id), name: 'Rec A', notes: 'hi', tempC: 93,
       ratios: [15, 16], drippers: ['V60 02'], hasAmounts: true });
+  });
+});
+
+describe('hidden gear (#326)', () => {
+  it('draws the chart without the recipe\'s brewers', () => {
+    const { db, add } = mk();
+    add('Flow', { drippers: [...FLOW_CONTROL_DRIPPERS] });
+    const kinds = (hide?: boolean) => loadBrewRecipes(db, hide)[0].timeline.pours.map((p) => p.kind);
+    expect(kinds()).toContain('medium');
+    expect(kinds(true)).not.toContain('medium');
   });
 });
 

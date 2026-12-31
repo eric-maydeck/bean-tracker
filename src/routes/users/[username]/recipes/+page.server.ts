@@ -6,7 +6,7 @@ import {
   MIN_GROUP, RecipeError, recipeBrewTimes, brewCount, brewsFor, deleteRecipe, discoverGroups, dismissStructure, getNoteWords, setNoteWords, listDrippers, listRecipes, lockedDrippers, matchedBy, saveRecipe,
   smallGroupCount, undismissStructure
 } from '#lib/server/recipes.ts';
-import { describeRecipe, flowNote, parseRecipeInput, parseRecipeDef, recipeTimeline } from '#lib/recipes.ts';
+import { describeRecipe, flowNote, parseRecipeInput, parseRecipeDef, recipeTimeline, withoutDrippers } from '#lib/recipes.ts';
 import { recipeSteps, tempNotesLine } from '#lib/recipeSteps.ts';
 import { describeReading, type PourReading } from '#lib/pours.ts';
 import { parseNoteWords } from '#lib/agitation.ts';
@@ -15,6 +15,8 @@ import { recipeIdBySlug, recipeSlugs } from '#lib/recipeSlug.ts';
 import { getBacklogCoffees, getOpenCoffees } from '#lib/server/coffees.ts';
 import { loadBrewRows } from '#lib/server/brewNow/load.ts';
 import { coffeeImage } from '#lib/coffeeImage.ts';
+import { gearHidden } from '#lib/server/visibility.ts';
+import { hiddenCosts } from '#lib/server/costHiding.ts';
 import { withComputedFields } from '#lib/server/urgency.ts';
 import { localTodayDate } from '#lib/server/localToday.ts';
 
@@ -42,7 +44,10 @@ export function _loadRecipes({ locals, url, params }: { locals: App.Locals; url:
         .all() as { id: number; logged: number; matched: number; modified: number; avg: number | null; n: number }[]
     ).map((r) => [r.id, r])
   );
-  const all = listRecipes(db);
+  const hideGear = gearHidden(locals);
+  const saved = listRecipes(db);
+  const tied = new Set(hideGear ? saved.filter((r) => r.def.drippers.length).map((r) => r.id) : []);
+  const all = hideGear ? saved.map((r) => ({ ...r, def: withoutDrippers(r.def) })) : saved;
   const slugs = recipeSlugs(all);
   const times = recipeBrewTimes(db);
   const focusId = slug === undefined ? null : recipeIdBySlug(all, slug);
@@ -53,6 +58,7 @@ export function _loadRecipes({ locals, url, params }: { locals: App.Locals; url:
       return {
         recipe,
         slug: slugs.get(recipe.id)!,
+        gearHidden: tied.has(recipe.id),
         brewTime: times.get(recipe.id) ?? null,
         description: describeRecipe(recipe.def),
         steps: recipeSteps(recipe.def),
@@ -126,7 +132,7 @@ export function _loadRecipes({ locals, url, params }: { locals: App.Locals; url:
   if (pick) {
     const key = (roaster: string, name: string) => `${roaster.trim().toLowerCase()}\n${name.trim().toLowerCase()}`;
     const mine = new Map<string, { n: number; rated: number[]; best: boolean }>();
-    for (const b of loadBrewRows(db)) {
+    for (const b of loadBrewRows(db, hiddenCosts(db).stats)) { // the cached facts other pages build
       if (b.recipeId !== pick.recipe.id) continue;
       const m = mine.get(key(b.roaster, b.coffeeName)) ?? { n: 0, rated: [], best: false };
       m.n++;
@@ -151,15 +157,15 @@ export function _loadRecipes({ locals, url, params }: { locals: App.Locals; url:
     brewNow,
     focusId,
     groups,
-    drippers: listDrippers(db),
-    locked: lockedDrippers(db),
+    drippers: admin ? listDrippers(db) : [], // only the editor reads these two
+    locked: admin ? lockedDrippers(db) : [],
     unlisted,
     minGroup: MIN_GROUP,
     brewsTotal: view.brews ? brewCount(db, view.brews) : 0,
     smallGroups: admin ? smallGroupCount(db) : 0,
     hiddenCount: admin ? (db.prepare(`SELECT COUNT(*) n FROM dismissed_structures`).get() as { n: number }).n : 0,
     hidden,
-    brews: view.brews ? brewsFor(db, view.brews, view.order) : null,
+    brews: view.brews ? brewsFor(db, view.brews, view.order).map((b) => (hideGear ? { ...b, dripper: null, gear: null } : b)) : null,
     view,
     noteWords: admin ? getNoteWords(db) : [],
     totals: { read: t.read, lowConfidence: t.low, notesOnly }

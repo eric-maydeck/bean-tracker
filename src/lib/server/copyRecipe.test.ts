@@ -35,7 +35,7 @@ function addBrew() {
   return draftFromReadings([r], [null]);
 }
 const defOf = () => asSource(() => addBrew());
-const copy = (slug: string, name?: string) => asViewer(() => copyRecipe(V, S, slug, name));
+const copy = (slug: string, name?: string, gearHidden = false) => asViewer(() => copyRecipe(V, { ...S, gearHidden }, slug, name));
 const slugOf = (name: string) => asSource(() => {
   const rs = listRecipes(getDb());
   return recipeSlugs(rs).get(rs.find((r) => r.name === name)!.id)!;
@@ -63,6 +63,15 @@ describe('copyRecipe', () => {
     expect(asViewer(() => lockedDrippers(getDb()))).toEqual([]);
     const slug = asViewer(() => recipeSlugs(listRecipes(getDb())).get(r.id)!);
     expect(out.href).toBe(`/users/cr-viewer/recipes/${slug}`);
+  });
+
+  it('leaves the brewers out when the source\'s gear is hidden', () => {
+    const def = { ...defOf(), drippers: ['V60'] };
+    asSource(() => saveRecipe(getDb(), { name: 'Shy', tags: ['shy'], def }));
+    expect(copy(slugOf('Shy'), undefined, true)).toMatchObject({ ok: true });
+    const r = asViewer(() => listRecipes(getDb()).find((x) => x.name === 'Shy')!);
+    expect(r.def).toEqual({ ...def, drippers: [] });
+    expect(r.tags).toEqual(['shy']);
   });
 
   it('asks on a name clash, then suffixes', () => {

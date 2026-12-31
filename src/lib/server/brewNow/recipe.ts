@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { describeRecipe, recipeTimeline } from '#lib/recipes.ts';
+import { describeRecipe, recipeTimeline, withoutDrippers } from '#lib/recipes.ts';
 import { recipeSlugs } from '#lib/recipeSlug.ts';
 import { hasStepAmounts, recipeSteps, type StepAmounts, type StepLine } from '#lib/recipeSteps.ts';
 import type { Timeline } from '#lib/pours.ts';
@@ -16,11 +16,11 @@ export interface BrewRecipe {
 export function loadBrewRecipes(db: DatabaseSync, hideGear = false): BrewRecipe[] {
   const all = listRecipes(db);
   const slugs = recipeSlugs(all);
-  return all.map(({ id, name, def }) => {
-    const drippers = hideGear ? [] : def.drippers;
+  return all.map((r) => {
+    const { id, name } = r, def = hideGear ? withoutDrippers(r.def) : r.def;
     return {
-      id, slug: slugs.get(id)!, name, description: describeRecipe({ ...def, drippers }), notes: def.notes, timeline: recipeTimeline(def),
-      tempC: def.tempC, ratios: def.ratio.targets, drippers, hasAmounts: hasStepAmounts(def)
+      id, slug: slugs.get(id)!, name, description: describeRecipe(def), notes: def.notes, timeline: recipeTimeline(def),
+      tempC: def.tempC, ratios: def.ratio.targets, drippers: def.drippers, hasAmounts: hasStepAmounts(def)
     };
   });
 }
