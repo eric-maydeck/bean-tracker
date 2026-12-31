@@ -19,12 +19,19 @@ export function checkedSteps(half: HalfSteps): number[] {
   return DEFAULT_ROAST_LEVELS.map((r) => r.degrees_of_roast).filter((d) => shownStep(d, half) === d);
 }
 
+/** Why a name can't be used on its own, else null. */
+export function nameProblem(name: string): string | null {
+  const t = name.trim();
+  if (!t) return 'Give this level a name';
+  return t.length > 30 ? 'Use 30 characters or fewer' : null;
+}
+
 export function nameErrors(names: ReadonlyMap<number, string>, half: HalfSteps): Map<number, string> {
   const checked = checkedSteps(half).map((step) => ({ step, name: (names.get(step) ?? '').trim() }));
   const errors = new Map<number, string>();
   for (const { step, name } of checked) {
-    if (!name) errors.set(step, 'Give this level a name');
-    else if (name.length > 30) errors.set(step, 'Use 30 characters or fewer');
+    const problem = nameProblem(name);
+    if (problem) errors.set(step, problem);
     else if (checked.some((o) => o.step !== step && o.name.toLowerCase() === name.toLowerCase()))
       errors.set(step, 'Two levels have this name');
   }

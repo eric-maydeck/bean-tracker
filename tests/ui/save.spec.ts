@@ -595,6 +595,128 @@ test('recap banner: geometry, dismiss records it', { tag: '@recaps' }, async ({ 
   }
 });
 
+// Roast levels on Account > Brewing (#349): real saves, at the phone and a desktop. Puts the levels back afterwards.
+test('account roast levels: rename and each choice save, Undo restores', { tag: '@account' }, async ({ page }) => {
+  test.setTimeout(90_000); // two viewports, three choices each
+  const withDb = <T>(fn: (d: DatabaseSync) => T): T => {
+    const d = new DatabaseSync(uiDbPath('main'), { timeout: 5000 });
+    try { return fn(d); } finally { d.close(); }
+  };
+  const mode = read(`SELECT value FROM app_meta WHERE key = 'roast_half_steps'`);
+  const step2 = read(`SELECT roast_level FROM roast_levels WHERE degrees_of_roast = 2`);
+  const coffees = () => withDb((d) => d.prepare(`SELECT id, roast_level, roast_degrees FROM coffees ORDER BY id`).all()) as
+    { id: number; roast_level: string | null; roast_degrees: number | null }[];
+  const restore = (rows: ReturnType<typeof coffees>) => withDb((d) => {
+    d.prepare(`UPDATE roast_levels SET roast_level = 'Nordic' WHERE degrees_of_roast = 2`).run();
+    d.prepare(`UPDATE roast_levels SET roast_level = 'Nordic Light' WHERE degrees_of_roast = 1.5`).run();
+    d.prepare(`DELETE FROM app_meta WHERE key = 'roast_half_steps'`).run();
+    const set = d.prepare(`UPDATE coffees SET roast_level = ?, roast_degrees = ? WHERE id = ?`);
+    for (const r of rows) set.run(r.roast_level, r.roast_degrees, r.id);
+  });
+  const card = page.locator('#roast-levels');
+  const save = card.getByRole('button', { name: 'Save', exact: true });
+  const sw = card.getByRole('switch', { name: 'Half steps' });
+  const name = card.getByRole('textbox', { name: 'Name for 2 beans', exact: true });
+  const dlg = page.getByRole('dialog');
+  const toast = page.getByRole('status').filter({ hasText: 'Roast levels saved.' });
+  const undo = async () => {
+    await toast.getByRole('button', { name: 'Undo' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Undone.' }).last()).toBeVisible();
+  };
+  let rows: ReturnType<typeof coffees> | undefined;
+  try {
+    for (const v of VIEWPORTS.filter((v) => TWO_VIEWPORTS.includes(v.name))) {
+      await page.setViewportSize(v.viewport);
+      await gotoReady(page, u('/account/brewing'));
+      rows ??= coffees();
+
+      await name.fill('Scandi');
+      await save.click();
+      await expect(toast).toBeVisible();
+      await expect.poll(step2).toEqual({ roast_level: 'Scandi' });
+      await reloadReady(page);
+      await expect(name).toHaveValue('Scandi');
+      await name.fill('Nordic');
+      await save.click();
+      await expect(save).toBeDisabled();
+      await undo();
+      await expect.poll(step2).toEqual({ roast_level: 'Scandi' });
+      await expect(name).toHaveValue('Scandi');
+      await name.fill('Nordic');
+      await save.click();
+      await expect.poll(step2).toEqual({ roast_level: 'Nordic' });
+
+      for (const [choice, label] of [['up', /^Round up/], ['down', /^Round down/], ['keep', /^Keep their/]] as const) {
+        await reloadReady(page);
+        await sw.click();
+        await dlg.getByRole('radio', { name: label }).check();
+        await dlg.getByRole('button', { name: 'Turn off' }).click();
+        await save.click();
+        await expect.poll(mode).toEqual({ value: choice });
+        await reloadReady(page);
+        await expect(sw).not.toBeChecked();
+        await sw.click();
+        await expect(dlg).toHaveCount(0);
+        await save.click();
+        await expect.poll(mode).toBeUndefined();
+        await expect(save).toBeDisabled();
+        await undo();
+        await expect.poll(mode).toEqual({ value: choice });
+        await expect(sw).not.toBeChecked();
+        restore(rows);
+      }
+
+      // A half step renamed and then hidden keeps its rename through Save.
+      await reloadReady(page);
+      const half = card.getByRole('textbox', { name: 'Name for 1.5 beans', exact: true });
+      await half.fill('Fjord');
+      await sw.click();
+      await dlg.getByRole('radio', { name: /^Round up/ }).check();
+      await dlg.getByRole('button', { name: 'Turn off' }).click();
+      await expect(half).toHaveCount(0);
+      await save.click();
+      await expect.poll(mode).toEqual({ value: 'up' });
+      await reloadReady(page);
+      await sw.click();
+      await expect(half).toHaveValue('Fjord');
+      restore(rows);
+
+      // An invalid hidden name neither blocks Save nor is sent.
+      await reloadReady(page);
+      await half.fill('');
+      await expect(save).toBeDisabled();
+      await sw.click();
+      await dlg.getByRole('radio', { name: /^Round up/ }).check();
+      await dlg.getByRole('button', { name: 'Turn off' }).click();
+      await save.click();
+      await expect.poll(mode).toEqual({ value: 'up' });
+      await reloadReady(page);
+      await sw.click();
+      await expect(half).toHaveValue('Nordic Light');
+      restore(rows);
+
+      withDb((d) => d.exec(`UPDATE coffees SET roast_degrees = CAST(roast_degrees AS INTEGER) WHERE roast_degrees IS NOT NULL;
+        UPDATE coffees SET roast_degrees = 2.5 WHERE id = (SELECT MIN(id) FROM coffees)`));
+      await reloadReady(page);
+      await sw.click();
+      await expect(dlg).toContainText('1 coffee is on a half step.');
+      await page.keyboard.press('Escape');
+
+      // No coffee on a half step: the switch turns off without asking, and Change still offers the choices.
+      withDb((d) => d.exec(`UPDATE coffees SET roast_degrees = CAST(roast_degrees AS INTEGER) WHERE roast_degrees IS NOT NULL`));
+      await reloadReady(page);
+      await sw.click();
+      await expect(dlg).toHaveCount(0);
+      await expect(sw).not.toBeChecked();
+      await expect(card.getByText('Half steps round up.')).toBeVisible();
+      await expect(card.getByRole('button', { name: 'Change' })).toBeVisible();
+      restore(rows);
+    }
+  } finally {
+    if (rows) restore(rows);
+  }
+});
+
 // Household panel on Account: a real save toasts with Undo, which restores the old size (layout checks stub this).
 test('account household: save toasts, Undo restores', { tag: '@stats' }, async ({ page }) => {
   await gotoReady(page, u('/account/brewing'));
