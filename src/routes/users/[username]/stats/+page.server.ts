@@ -7,7 +7,7 @@ import { hiddenCosts, withoutGearCosts } from '#lib/server/costHiding.ts';
 import { trophyCase, gearArchive, gearPanel } from '#lib/server/insights/trophies.ts';
 import { recapTiles } from '#lib/server/recaps/recap.ts';
 import { getDb, getDateFormat, getHouseholdSize, getDefaultCaffeine, lastImportedAt } from '#lib/server/db.ts';
-import { loadFacts, brewerWords, groupsOf } from '#lib/server/insights/facts.ts';
+import { loadFacts, brewerWords, groupsOf, burrNames } from '#lib/server/insights/facts.ts';
 import {
   localToday, periodBounds, previousPeriod, comparePeriod, compareFits, trackedDays, daysBetween, byFits, inPeriod, yearsSince, type Period
 } from '#lib/server/insights/time.ts';
@@ -56,7 +56,7 @@ export const load: PageServerLoad = ({ url, locals, params }) => {
   const opts = labOptions(everyBrew, everyBag);
   const parsed = parseInsightsUrl(url.searchParams, years, brewYears, fits, householdSize, fitsBy, today, {
     bags: opts.bags.map((b) => b.slug), roasts: opts.roasts, processes: opts.processes, origins: opts.origins, roasters: opts.roasters,
-    grinders: opts.grinders.map((g) => g.slug), machines: opts.machines.map((g) => g.slug), soupbrewers: opts.soupbrewers.map((g) => g.slug), baskets: opts.baskets.map((g) => g.slug),
+    grinders: opts.grinders.map((g) => g.slug), burrs: opts.burrs.map((g) => g.slug), machines: opts.machines.map((g) => g.slug), soupbrewers: opts.soupbrewers.map((g) => g.slug), baskets: opts.baskets.map((g) => g.slug),
     drippers: opts.drippers, filters: opts.filters, waters: opts.waters, doses: opts.doses, temps: opts.temps, types: opts.types
   });
   // Old links (dripper=<name>, Records' brewer=<type>) open under today's names: the address bar says type= / brewer=.
@@ -85,8 +85,6 @@ export const load: PageServerLoad = ({ url, locals, params }) => {
   // The Recaps group's flag (recapsTab) comes from the root layout; tab=recaps itself always renders (an empty state says why).
   const canEdit = !!locals?.canEdit, canSeePrivate = !!locals?.canSeePrivate;
   const lab = (LAB_TABS as readonly string[]).includes(s.tab) ? opts : null;
-  const grinder = lab ? (lab.grinders.find((g) => g.slug === s.grinder) ?? lab.grinders[0])?.name ?? null : null;
-  const grindOn = mostUsedOn(everyBrew, grinder); // the burr set the grind charts show: all time, unfiltered
   const period = periodBounds(s.range, today);
   // Once dialed (dialed.ts): rating views get the brews with each bag's dial-in ratings nulled; positions are
   // over the whole history, so this runs before any Period. Dial-in views, Milestones and counts use `brews`.
@@ -101,10 +99,14 @@ export const load: PageServerLoad = ({ url, locals, params }) => {
     : caffeine === 'all' ? everyBrew : everyBrew.map((b) => (b.decaf ? { ...b, rating: null } : b));
   // The brew filters narrow brews after the coffee filters and after `dialIn`, so a brew keeps its
   // whole-bag position. `whole` is what whole-bag figures read (on hand, time to clear, Net, What-if, settle).
-  // The URL carries the grinder as a slug; brews carry its name.
+  // The URL carries gear as slugs; brews carry names.
   const bf = activeBrewFilters(s);
-  for (const [k, list] of [['grinder', opts.grinders], ['machine', opts.machines], ['soupbrewer', opts.soupbrewers], ['basket', opts.baskets]] as const)
+  for (const [k, list] of [['grinder', opts.grinders], ['burrs', opts.burrs], ['machine', opts.machines], ['soupbrewer', opts.soupbrewers], ['basket', opts.baskets]] as const)
     if (bf[k]) bf[k] = list.find((g) => g.slug === bf[k])!.name; // the parser kept only listed slugs
+  // The burr set the grind charts show (all time, no other filter): the most rated of the Burrs and Grinder picks,
+  // else of the most used grinder.
+  const grinder = lab && (lab.grinders.find((g) => g.slug === s.grinder) ?? (bf.burrs ? undefined : lab.grinders[0]))?.name;
+  const grindOn = lab ? mostUsedOn(everyBrew.filter((b) => (!grinder || b.grinder === grinder) && (!bf.burrs || burrNames(b).includes(bf.burrs)))) : null;
   const whole = pool.filter(matches);
   // The Brew group switch: the groups in the period under the other brew filters (the Dose filter belongs to one group). The
   // pick, else the group with most brews. A Dose band of another group is dropped.
@@ -204,7 +206,7 @@ export const load: PageServerLoad = ({ url, locals, params }) => {
     defaultCaffeine,
     // What applied on this tab, and the pickers' values (from the unfiltered data, every tab).
     brewFilters: bf,
-    brewOptions: { types: opts.types, grinders: opts.grinders, machines: opts.machines, soupbrewers: opts.soupbrewers, baskets: opts.baskets, drippers: opts.drippers, filters: opts.filters, waters: opts.waters, doses: opts.dosesBy[group] ?? [], dosesBy: opts.dosesBy, temps: opts.temps },
+    brewOptions: { types: opts.types, grinders: opts.grinders, burrs: opts.burrs, machines: opts.machines, soupbrewers: opts.soupbrewers, baskets: opts.baskets, drippers: opts.drippers, filters: opts.filters, waters: opts.waters, doses: opts.dosesBy[group] ?? [], dosesBy: opts.dosesBy, temps: opts.temps },
     groups, group,
     // The Dripper, Machine, Soup brewer and Basket boards a person has any brew for (every brew, whatever the filters).
     gearBoards: (['dripper', 'machine', 'soupbrewer', 'basket'] as const).filter((b) => everyBrew.some((x) => BREW_KEY[b](x))),

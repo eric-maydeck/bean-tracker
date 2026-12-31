@@ -105,10 +105,14 @@
     machine: data.brewOptions.machines.map((g) => g.slug), soupbrewer: data.brewOptions.soupbrewers.map((g) => g.slug),
     basket: data.brewOptions.baskets.map((g) => g.slug),
     brewDose: data.brewOptions.doses, brewTemp: data.brewOptions.temps,
-    grinder: data.brewOptions.grinders.map((g) => g.slug)
+    grinder: data.brewOptions.grinders.map((g) => g.slug), burrs: data.brewOptions.burrs.map((g) => g.slug)
   });
-  // The Grinder, Machine, Soup brewer and Basket values are slugs; its label is the name.
-  const brewText = (k: BrewFilterKey, v: string) => (k === 'grinder' || k === 'machine' || k === 'soupbrewer' || k === 'basket' ? (data.brewOptions[`${k}s`].find((g) => g.slug === v)?.name ?? v) : brewFilterText(k, v));
+  // The Grinder, Burrs, Machine, Soup brewer and Basket values are slugs; the label is the name.
+  const GEAR_NAMES = $derived<Partial<Record<BrewFilterKey, { slug: string; name: string }[]>>>({
+    grinder: data.brewOptions.grinders, burrs: data.brewOptions.burrs, machine: data.brewOptions.machines,
+    soupbrewer: data.brewOptions.soupbrewers, basket: data.brewOptions.baskets
+  });
+  const brewText = (k: BrewFilterKey, v: string) => GEAR_NAMES[k]?.find((g) => g.slug === v)?.name ?? brewFilterText(k, v);
   const brewSelects = $derived(BREW_FILTERS_ON[s.tab].filter((k) => BREW_OPTIONS[k].length));
   const brewChips = $derived(BREW_FILTER_KEYS.filter((k) => s[k]));
   const badgeCount = $derived(coffeeChips.length + brewChips.filter((k) => BREW_FILTERS_ON[s.tab].includes(k)).length);
@@ -639,7 +643,7 @@
 <PreviewMeta
   preview={insightsPreview({
     tab: s.tab, owner: page.data.site.contactName, tabLabel: TAB_LABEL[s.tab], period: periodLabel, brews: data.tiles.brews, avgRating: data.tiles.avgRating,
-    filters: [...coffeeChips.map(([, v]) => v), ...brewChips.map((k) => brewFilterText(k, s[k]!))],
+    filters: [...coffeeChips.map(([, v]) => v), ...brewChips.map((k) => brewText(k, s[k]!))],
     chart: s.chart, rank: s.rank, low: s.low, perPerson: perPersonOn, boards: data.boards, records: data.records,
     ctx: { data, s, periodLabel, compareLabel, perPerson: perPersonOn },
     line: data.onHand ? `${plural(data.onHand.tiles.bagsWaiting, 'bag')} waiting · ${formatGrams(data.onHand.tiles.gramsWaiting)}${data.hideCosts ? '' : ` · ${usd(data.onHand.tiles.tiedUp)} tied up`}` : !data.spend ? undefined : `Spent ${usd(data.spend.tiles.spent)} · ${plural(data.spend.tiles.bags, 'bag')}${data.spend.tiles.avgPpg === null ? '' : ` · ${usd(data.spend.tiles.avgPpg)}/g avg`}`

@@ -1719,6 +1719,35 @@ test('burr sets: a Kind change for a set in use asks first', { tag: '@gear' }, a
 });
 
 // Layout with saved sets: here, not in layout.spec.ts, because it needs rows in the DB that other states must not see.
+test('burr sets: the Burrs filter follows Grinder, and the Grind note names the pick', { tag: '@stats' }, async ({ page }) => {
+  const filters = page.getByRole('dialog', { name: 'Filters' });
+  const open = async () => {
+    await gotoReady(page, u('/stats?tab=brewing&range=all'));
+    await page.getByRole('button', { name: /^Filters/ }).click();
+    await expect(filters).toBeVisible();
+  };
+  try {
+    for (const { viewport } of VIEWPORTS.filter((v) => TWO_VIEWPORTS.includes(v.name))) {
+      await page.setViewportSize(viewport);
+      burrClean();
+      await open();
+      await expect(filters.getByLabel('Grinder', { exact: true })).toBeVisible();
+      await expect(filters.getByLabel('Burrs', { exact: true })).toHaveCount(0);
+      addSet(MP, { burrSize: 64 }, 'ZP6 Special');
+      addDefault(MP, new Date(Date.now() - 22 * 86_400_000).toISOString().slice(0, 10)); // stock burrs before, the set since
+      await open();
+      const labels = await filters.locator('select').evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')));
+      expect(labels[labels.indexOf('Grinder') + 1]).toBe('Burrs');
+      await checkLayout(page);
+      await filters.getByLabel('Burrs', { exact: true }).selectOption({ label: MP });
+      await filters.getByRole('button', { name: 'Apply' }).click();
+      await expect(page).toHaveURL(/[?&]burrs=example-mp-64(&|$)/);
+      await expect(page.locator('.filter-chip', { hasText: MP })).toBeVisible();
+      await expect(page.locator('[data-section="brewing-grind"] .chart-note')).toHaveText(`ZP6 Special, ${MP}`);
+    }
+  } finally { burrClean(); }
+});
+
 test('burr sets: stats grind figures name the set', { tag: '@stats' }, async ({ page }) => {
   const on = `ZP6 Special, ${LONG_SET}`;
   const MID = 'Example Cast Steel 64 SSP'; // "ZP6 Special, " + this is 38 characters, a realistic long label
