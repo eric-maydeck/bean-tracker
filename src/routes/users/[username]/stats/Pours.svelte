@@ -177,7 +177,7 @@
   <section class="chart-panel">
     <p class="hl-empty">{emptyLine('No rated brews with pour readings in this period.')}</p>
     {@render ratingsNote()}
-    {#if page.data.canEdit}<p class="chart-note empty-link"><a href="{home}/recipes">Set up recipes</a></p>{/if}
+    {#if page.data.canEdit}<p class="chart-note empty-link"><a href="{home}/recipes">Set up recipes</a> · <a href="/help/how-upload-flow">How to upload flow data</a></p>{/if}
   </section>
 {:else}
   {#if t.recipes.length}

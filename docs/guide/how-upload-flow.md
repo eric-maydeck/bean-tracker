@@ -14,7 +14,7 @@ Every account has its own upload key, so each person on the site sends from thei
 3. Choose a custom server and enter the address from that page.
 4. Enter the username shown there. For the password, tap **Generate key** on that page and copy the key into BQ (it is shown once).
 5. Turn on **Upload each brewing automatically**.
-6. Tap **Upload all brews** once to send past brews.
+6. Tap **Upload all brews** once to send past brews. It sends only brews BQ hasn't uploaded before, so any you already sent to another server are skipped; edit and save a brew in BQ to send it again.
 
 You will see "Flow data for N of M brews" and the last upload time on that page. Only brews recorded with a scale have flow. If you lose the key, tap **Regenerate key** and enter the new one in BQ; the old key stops working. A flow can arrive before its brew; the page counts those as waiting until you [import the zip](how-import-bq.md).
 

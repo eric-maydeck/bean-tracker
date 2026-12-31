@@ -51,7 +51,7 @@
 
   // Where each step's settings live afterwards (the coffee step has no settings page).
   const LATER = { signin: 'security', name: 'profile', privacy: 'privacy', basics: 'time', import: 'bean-conqueror', coffee: '' } as const;
-  const HELP = { privacy: '/help/how-account-settings', basics: '/help/how-account-settings', name: '/help/how-account-settings', signin: '/help/how-account-settings', import: '/help/how-import-bq', coffee: '/help/how-add-coffee' } as const;
+  const HELP = { privacy: '/help/how-account-settings#privacy', basics: '/help/how-sign-up#the-setup-steps', name: '/help/how-account-settings#profile', signin: '/help/how-account-settings#sign-in-and-security', import: '/help/how-import-bq', coffee: '/help/how-add-coffee' } as const;
 </script>
 
 <svelte:head><title>Bean Tracker - Set up your account</title></svelte:head>
@@ -61,7 +61,7 @@
 
 {#snippet links()}
   <p class="text-muted helper">
-    <a href={HELP[data.step]} target="_blank" rel="noopener">How this works</a> · <a href="{home}/account/{LATER[data.step]}" target="_blank" rel="noopener">Change this later in your account</a>{#if data.step === 'coffee'} · <a href="/help#first-steps" target="_blank" rel="noopener">First steps in the guide</a>{/if}
+    <a href={HELP[data.step]} target="_blank" rel="noopener">How this works</a> · <a href="{home}/account/{LATER[data.step]}" target="_blank" rel="noopener">Change this later in your account</a>{#if data.step === 'coffee'} · <a href="/help/how-sign-up#bring-in-your-coffee" target="_blank" rel="noopener">What to do next</a>{/if}
   </p>
 {/snippet}
 {#snippet errorLine()}{#if failure}<p class="badge badge-urgent" role="alert">{failure}</p>{/if}{/snippet}

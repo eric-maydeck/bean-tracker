@@ -5,21 +5,17 @@ covers:
   - /users/[username]/account
   - /users/[username]/account/bean-conqueror
   - /users/[username]/account/brewing
-  - /users/[username]/account/data
   - /users/[username]/account/privacy
   - /users/[username]/account/profile
   - /users/[username]/account/security
   - /users/[username]/account/time
-  - /users/[username]/setup
 ---
 
 # Change your account settings
 
 Open [Account](/account) (on a phone, open **Menu**, then **Account**). The overview has a tile for each subpage below, and the menu lists them too. Selects (on Brewing and Time and dates) and adding or removing a dose or ratio save as soon as you change them, with a toast that has **Undo**. Everything else, including every switch on Privacy, waits until you press **Save**.
 
-## First-time setup
-
-A new account gets a six-step setup: **Sign in** (link Discord or set a password that meets the rules below), **Your name**, **Privacy**, **Basics** (time zone, date format, household size and default caffeine filter), **Import from BQ** and **Add a coffee**. Skip any step. Skipped Privacy and Basics stay open (Import from BQ and Add a coffee are optional, so skipping them finishes them); Sign in and Your name can be revisited until you finish. Each step says where to change it later: [Sign-in and security](/account/security), [Profile](/account/profile), [Privacy](/account/privacy), [Time and dates](/account/time) and [Bean Conqueror](/account/bean-conqueror). Until the open steps are done or you press **Dismiss**, the Account overview offers **Finish setting up** and lists what is still open.
+New here? [Sign up and set up](how-sign-up.md) covers the first-time setup steps.
 
 ## Profile
 
@@ -77,16 +73,4 @@ A checklist under the field lists the rules and ticks them off as you type; "Har
 
 ## Your data
 
-[Your data](/account/data) is the last tile on the Account overview and the last entry in the Account menu. It lets you take a copy of everything or delete your account. Once an account is deleted, its pages show "This account isn't available".
-
-- **Download my data:** a zip with your data and images. It has no passwords or other sign-in details. Inside:
-  - `Beanconqueror.zip`: your latest BQ export, there once one has been kept at an import.
-  - `README.txt`: what each file is.
-  - `account.db`: your database (SQLite).
-  - `brews.csv`: one row per brew, for any spreadsheet.
-  - `coffees.csv`: one row per coffee, for any spreadsheet.
-  - `data.json`: your coffees, brews, beans, recipes, gear, water and subscriptions as JSON.
-  - `images/`: your pictures.
-- **Delete my account:** enter your password (Discord-only accounts need a recent sign-in), then pick **Delete** or **Delete now**. Download first if you want a copy.
-  - **Delete (restorable for 90 days on request):** your account is switched off and your username is held. If you ask, an admin can restore it within 90 days, with everything back, including two-factor sign-in. After 90 days it is erased.
-  - **Delete now:** erases everything at once. This cannot be undone.
+[Your data](/account/data) is the last tile on the Account overview. See [Download or delete your account](how-your-data.md).
