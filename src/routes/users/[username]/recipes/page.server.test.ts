@@ -295,9 +295,18 @@ describe('recipes page', () => {
     it('?brewnow= is the same with costs hidden', () => {
       const ids = seed();
       const slug = (load(event(false)) as Data).recipes.find((r: Row) => r.recipe.id === ids.id).slug as string;
+      const coffee = db.prepare(`INSERT INTO coffees (slug, roaster, coffee_name, status, created_at, updated_at) VALUES ('costly', 'Sey', 'Costly', 'open', 'x', 'x')`).run().lastInsertRowid;
+      db.prepare(`INSERT INTO beanconqueror_beans (id, name, roaster, imported_at, coffee_id) VALUES ('costly', 'Costly', 'Sey', 'x', ?)`).run(coffee);
+      const brew = db.prepare(`INSERT INTO beanconqueror_brews (bc_created_at, bean_id, rating, best_brew, imported_at) VALUES ('2026-03-01T08:00:00Z', 'costly', 9, 1, 'x')`).run().lastInsertRowid;
+      db.prepare(`INSERT INTO brew_recipe_matches (brew_id, recipe_id, how) VALUES (?, ?, 'match')`).run(brew, ids.id);
       const before = (load(event(false, `?brewnow=${slug}`)) as Data).brewNow;
+      expect(before.coffees).toMatchObject([{ name: 'Costly', brews: 1, avg: 9, best: true }]);
       setCostHiding(db, { all: true, backlog: true, stats: true });
       expect((load(event(false, `?brewnow=${slug}`)) as Data).brewNow).toEqual(before);
+      db.prepare(`DELETE FROM brew_recipe_matches WHERE brew_id = ?`).run(brew);
+      db.prepare(`DELETE FROM beanconqueror_brews WHERE id = ?`).run(brew);
+      db.prepare(`DELETE FROM beanconqueror_beans WHERE id = 'costly'`).run();
+      db.prepare(`DELETE FROM coffees WHERE id = ?`).run(coffee);
     });
   });
 
