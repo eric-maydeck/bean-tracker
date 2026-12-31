@@ -5,7 +5,7 @@ import { likeGap as gapText } from '#lib/components/deltaColor.ts'; // like gaps
 import { formatGrams } from '#lib/grams.ts';
 import { formatDays } from '#lib/hours.ts';
 import type { WhatIf } from '#lib/insightsWhatIf.ts';
-import { grindValue, groupsOf, restDays, type BagFact, type BrewFact } from './facts';
+import { burrsOf, grindOf, grindValue, groupsOf, restDays, type BagFact, type BrewFact } from './facts';
 import { bagSizes, countsForRating, fullBags } from './ratings';
 import { SETTLE_WINDOW, settleWithin } from './dialed';
 import { bagWeight, brewZ, demeaned, effN, mean, wmean, weightedMedian, MIN_BAGS, MIN_BREWS, partialR, pearson, rBand, restZ, sd, spearman, solidBar, strengthOf, type Strength } from './stats';
@@ -854,26 +854,28 @@ const backlogWaitMyth: Generator = (c) => {
   });
 };
 
-// |r| of each brew variable vs demeaned rating (grind as its rank within one grinder); one card when all ≤ 0.1.
+// |r| of each brew variable vs demeaned rating (grind as its rank within one grinder and burr set); one card when all ≤ 0.1.
 const variablesMyth: Generator = (c) => {
   const all = demeaned(counted(c));
   // Each brew group (filter, espresso, soup) is tested on its own; the first one that qualifies (most brews first) is the card.
   const groups = groupsOf(all);
   for (const group of groups) {
     const rows = all.filter((r) => r.group === group);
-    const rs: { name: string; r: number; n: number }[] = [];
-    const add = (name: string, pts: number[][]) => {
+    const rs: { name: string; r: number; n: number; say?: string }[] = []; // say: the sentence's wording, when not the name
+    const add = (name: string, pts: number[][], say?: string) => {
       const r = pts.length >= MIN_BREWS ? pearson(pts.map((p) => p[0]), pts.map((p) => p[1])) : null;
-      if (r !== null) rs.push({ name, r, n: pts.length });
+      if (r !== null) rs.push({ name, r, n: pts.length, say });
     };
     const VARS: [string, (b: BrewFact) => number | null][] = [
       ['ratio', (b) => b.ratio], ['dose', (b) => (b.dose && b.dose > 0 ? b.dose : null)], ['bloom', (b) => b.bloomSeconds], ['time', (b) => b.brewTimeSeconds]
     ];
     for (const [name, f] of VARS) add(name, rows.flatMap((r) => { const v = f(r); return v === null ? [] : [[v, r.dm]]; }));
-    for (const [grinder, g] of groupBy(rows.filter((r) => grindValue(r.grind) !== null), (r) => r.grinder)) {
+    for (const [grindOn, g] of groupBy(rows.filter((r) => grindValue(r.grind) !== null), grindOf)) {
       const pos = (s: string) => grindValue(s)!;
       const settings = [...new Set(g.map((r) => r.grind!))].sort((a, b) => pos(a) - pos(b));
-      add(`${grinder} grind`, g.map((r) => [settings.indexOf(r.grind!), r.dm]));
+      // A split grinder's label has a comma, which the sentence's list would read as two items.
+      const split = burrsOf(g[0]) !== null;
+      add(`${grindOn} grind`, g.map((r) => [settings.indexOf(r.grind!), r.dm]), split ? `grind on ${g[0].grinder} with ${g[0].burrs?.[0] ?? 'stock burrs'}` : undefined);
     }
     if (rs.length < 2) continue;
     const max = Math.max(...rs.map((x) => Math.abs(x.r)));
@@ -884,7 +886,7 @@ const variablesMyth: Generator = (c) => {
     return myth({
       key: 'variablesMyth', theme: 'dialin', headline: `Your ${groups.length > 1 ? `${GROUP_LABEL[group].toLowerCase()} ` : ''}brew variables barely move the rating`, value: 'No link',
       headPoints: [['Strongest link', `|r| ≤ ${max.toFixed(2)} ± ${num(rBand(Math.min(...rs.map((x) => x.n))))}`]],
-      body: `Within a bag, ${list(names.map((n) => (/^[A-Z][a-z]/.test(n) ? n[0].toLowerCase() + n.slice(1) : n)))} barely change the rating.`,
+      body: `Within a bag, ${list(names.map((n, i) => rs[i].say ?? (/^[A-Z][a-z]/.test(n) ? n[0].toLowerCase() + n.slice(1) : n)))} barely change the rating.`,
       sample: `${rows.length} brews`, href: `${LB}&open=grinder`,
       ...bars(rs.map((x, i) => ({ label: names[i], value: x.r })), true, true)
     });

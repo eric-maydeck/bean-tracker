@@ -3059,6 +3059,26 @@ button .sample-chip {
   max-width: 100%;
   text-decoration: inherit; /* an inline-block would drop the tip's dotted underline */
 }
+/* A long grinder and burr set in a tile's caption wraps to two lines, then is cut (its tip has it whole). The span, not the
+   item: the item's separator dot hangs outside it. A clipped block moves an inline-block's baseline, hence the top
+   alignment. The caption takes the card's width, not its longest name's: without it nothing is cut. */
+.hl-card[data-burrs] .hl-caption {
+  align-self: stretch;
+  min-width: 0;
+}
+.hl-card[data-burrs] .hl-caption .stat-label {
+  min-width: 0;
+}
+.hl-card[data-burrs] .cap-item {
+  vertical-align: top;
+}
+.hl-card[data-burrs] .cap-part {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
 .cap-item::before {
   content: ' · ';
   white-space: pre;

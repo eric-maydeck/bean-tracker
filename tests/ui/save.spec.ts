@@ -1719,6 +1719,153 @@ test('burr sets: a Kind change for a set in use asks first', { tag: '@gear' }, a
 });
 
 // Layout with saved sets: here, not in layout.spec.ts, because it needs rows in the DB that other states must not see.
+test('burr sets: stats grind figures name the set', { tag: '@stats' }, async ({ page }) => {
+  const on = `ZP6 Special, ${LONG_SET}`;
+  const MID = 'Example Cast Steel 64 SSP'; // "ZP6 Special, " + this is 38 characters, a realistic long label
+  try {
+    addSet(LONG_SET, {}, 'ZP6 Special');
+    addSet(MID, { burrSize: 64 }, 'ZP6 Special');
+    addDefault(LONG_SET);
+    const recent = new Date(Date.now() - 22 * 86_400_000).toISOString().slice(0, 10); // the seeded brews of the last three weeks
+    addDefault(MID, recent);
+    const tip = page.locator('.cell-tip:popover-open');
+    const cutBy = (e: Element) => e.scrollHeight - e.clientHeight > 1 || e.scrollWidth - e.clientWidth > 1;
+    // A cut caption's tip has one line each: grinder, then burr set.
+    const tipOf = async (part: Locator, lines: string[], name: string) => {
+      expect(await part.evaluate(cutBy)).toBe(true);
+      await part.hover();
+      await expect(tip.locator('li')).toHaveText(lines);
+      if (process.env.UI_SHOTS === 'all') for (const theme of ['dark', 'light']) { // ends light, the run's theme
+        await page.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
+        await page.waitForTimeout(400); // the cards' color transition
+        await page.screenshot({ path: `.ui-test/screenshots/burr-tip-${name}-${theme}-${page.viewportSize()!.width}.png` });
+      }
+      await page.mouse.move(1, 1);
+      await expect(tip).toBeHidden();
+    };
+    const shot = async (name: string, el: Locator) => {
+      if (process.env.UI_SHOTS !== 'all') return;
+      await el.screenshot({ path: `.ui-test/screenshots/burr-stats-${name}-${page.viewportSize()!.width}.png` });
+    };
+    for (const { viewport } of VIEWPORTS.filter((v) => TWO_VIEWPORTS.includes(v.name))) {
+      await page.setViewportSize(viewport);
+      await gotoReady(page, u('/stats?tab=brewing&range=all&grinder=zp6-special'));
+      const grind = page.locator('.lab-chart', { has: page.locator('.chart-note', { hasText: on }) });
+      await expect(grind).toHaveCount(2); // Grind and Grind drift
+      await checkLayout(page);
+      await shot('grind', grind.first());
+      await shot('drift', grind.last());
+      await gotoReady(page, u('/stats?tab=sweetspots&range=all&grinder=zp6-special'));
+      const card = page.locator('#spot-grind');
+      await expect(card.locator('.hl-caption')).toContainText(on);
+      await expect(card.locator('[data-plot] .bar').first()).toBeAttached();
+      await checkLayout(page);
+      await shot('spot', page.locator('.spot-grid'));
+      // The group on the line under a clamped name starts its line: no dot before it.
+      await expect(card.locator('.cap-item').last()).toHaveAttribute('data-start', '');
+      if (viewport.width === 480) await tipOf(card.locator('.cap-part', { hasText: LONG_SET }), ['Grind', 'ZP6 Special', LONG_SET, 'Filter'], 'spot');
+      await gotoReady(page, u('/stats?tab=records&range=all'));
+      for (const [end, set] of [['Fine', LONG_SET], ['Coarse', LONG_SET], ['Fine', MID], ['Coarse', MID]]) {
+        const tile = page.locator('.hl-card', { has: page.locator('.hl-caption', { hasText: `${end === 'Fine' ? 'Finest' : 'Coarsest'} grind` }) }).filter({ hasText: `ZP6 Special, ${set}` });
+        await expect(tile).toHaveCount(1);
+      }
+      if (viewport.width === 480) {
+        const mid = `ZP6 Special, ${MID}`;
+        expect(mid).toHaveLength(38);
+        const parts = page.locator('.cap-part', { hasText: mid });
+        await expect(parts).toHaveCount(2); // Finest and Coarsest
+        for (const part of await parts.all()) {
+          expect(await part.evaluate(cutBy)).toBe(false);
+        }
+        await tipOf(page.locator('.cap-part', { hasText: LONG_SET }).first(), ['Finest grind', 'ZP6 Special', LONG_SET], 'records');
+      }
+      await checkLayout(page);
+      await shot('records', page.locator('.hl-card', { hasText: on }).first().locator('..'));
+    }
+    // The 38-character set as the most used one: it is what Sweet spots shows, whole.
+    burrDb((db) => db.exec('DELETE FROM grinder_burr_defaults'));
+    addDefault(MID);
+    addDefault(LONG_SET, recent);
+    for (const { viewport } of VIEWPORTS.filter((v) => TWO_VIEWPORTS.includes(v.name))) {
+      await page.setViewportSize(viewport);
+      await gotoReady(page, u('/stats?tab=sweetspots&range=all&grinder=zp6-special'));
+      const part = page.locator('#spot-grind .cap-part', { hasText: `ZP6 Special, ${MID}` });
+      expect(await part.evaluate(cutBy)).toBe(false);
+      await checkLayout(page);
+      await shot('spot-mid', page.locator('.spot-grid'));
+    }
+  } finally { burrClean(); }
+});
+
+// El Dorado (8 brews, all ZP6) split across two sets, plus a twin bag that beats it on both: every label the tiles and tip can show.
+test('burr sets: the coffee page names the set', { tag: '@coffees' }, async ({ page }) => {
+  const SLUG = '2026-the-picky-chemist-el-dorado-double-ferment-gesha', TWIN = 'burr-twin';
+  const MID = 'Example Cast Steel 64 SSP';
+  const long = `ZP6 Special, ${LONG_SET}`, mid = `ZP6 Special, ${MID}`;
+  const mine = `bean_id IN (SELECT b.id FROM beanconqueror_beans b JOIN coffees c ON c.id = b.coffee_id WHERE c.slug = '${SLUG}')`;
+  // The third latest brew day: MID from then (3 brews, best 8), LONG_SET before it (5 brews, best 9).
+  const from = (read(`SELECT substr(bc_created_at, 1, 10) AS d FROM beanconqueror_brews WHERE ${mine} ORDER BY bc_created_at DESC LIMIT 1 OFFSET 2`)() as { d: string }).d;
+  try {
+    addSet(LONG_SET, {}, 'ZP6 Special');
+    addSet(MID, {}, 'ZP6 Special');
+    addDefault(LONG_SET);
+    addDefault(MID, from);
+    burrDb((db) => {
+      const at = '2026-08-01T00:00:00.000Z';
+      db.exec(`UPDATE beanconqueror_brews SET grind_setting = '4.5' WHERE ${mine}`);
+      db.prepare(`INSERT INTO coffees (roaster, coffee_name, roast_date, slug, status, created_at, updated_at) VALUES ('The Picky Chemist', 'El Dorado Double Ferment Gesha', '2026-08-01', ?, 'archive', ?, ?)`).run(TWIN, at, at);
+      db.prepare(`INSERT INTO beanconqueror_beans (id, name, roaster, imported_at, coffee_id) VALUES ('bean-burr-twin', 'El Dorado Double Ferment Gesha', 'The Picky Chemist', ?, (SELECT id FROM coffees WHERE slug = ?))`).run(at, TWIN);
+      const brew = db.prepare(`INSERT INTO beanconqueror_brews (bc_created_at, bean_id, preparation_id, mill_id, grind_setting, rating, imported_at) VALUES (?, 'bean-burr-twin', 'm1', 'g1', '4.2', ?, ?)`);
+      brew.run('2026-08-10T08:00:00.000Z', 9.8, at); // on LONG_SET
+      brew.run(`${from}T08:00:00.000Z`, 9.7, at); // on MID
+    });
+    const tip = page.locator('.cell-tip:popover-open');
+    for (const { viewport } of VIEWPORTS.filter((v) => TWO_VIEWPORTS.includes(v.name))) {
+      const shot = async (name: string) => {
+        if (process.env.UI_SHOTS === 'all') await page.screenshot({ path: `.ui-test/screenshots/burr-coffee-${name}-${viewport.width}.png` });
+      };
+      await page.setViewportSize(viewport);
+      await gotoReady(page, u(`/coffees/${SLUG}`));
+      const grind = page.locator('[data-tile="grind"]'), best = page.locator('[data-tile="best"]');
+      await expect(grind.locator('.tile-detail > span').first()).toHaveText(long);
+      await expect(best.locator('.tile-detail > span').first()).toHaveText(`4.5 · ${long}`);
+      await checkLayout(page);
+      await grind.scrollIntoViewIfNeeded();
+      await shot('tiles');
+      // Cut in the tile: the full name is in its tip.
+      const cut = grind.locator('.tile-detail > span').first();
+      expect(await cut.evaluate((e) => e.scrollWidth > e.clientWidth + 1)).toBe(true);
+      await cut.click();
+      await expect(tip.locator('li')).toHaveText(['ZP6 Special', LONG_SET]);
+      await shot('line-tip');
+      await page.mouse.click(1, 1);
+      await expect(tip).toBeHidden();
+      await best.locator('.tile-detail > span').first().click();
+      await expect(tip.locator('li')).toHaveText(['4.5', 'ZP6 Special', LONG_SET]);
+      await page.mouse.click(1, 1);
+      await expect(tip).toBeHidden();
+      await grind.getByRole('button', { name: /^See details/ }).click();
+      await expect(tip.locator('.tip-group')).toHaveText([long, mid, `Higher-rated bag on ${long}`, `Higher-rated bag on ${mid}`]);
+      await expect(tip.getByRole('link')).toHaveText([`See coffee (${long})`, `See coffee (${mid})`]);
+      await expectTipInView(page, tip);
+      await checkLayout(page);
+      await shot('grind-tip');
+      await page.keyboard.press('Escape');
+      await best.getByRole('button', { name: /^See details/ }).click();
+      await expect(tip.locator('dt', { hasText: 'Burrs' }).locator('+ dd')).toHaveText(LONG_SET);
+      // The long value wraps; it never squeezes the labels out.
+      expect(await tip.locator('dt').evaluateAll((es) => es.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent))).toEqual([]);
+      await expectTipInView(page, tip);
+      await checkLayout(page);
+      await shot('best-tip');
+    }
+  } finally {
+    burrClean();
+    burrDb((db) => db.exec(`UPDATE beanconqueror_brews SET grind_setting = NULL WHERE ${mine};
+      DELETE FROM beanconqueror_brews WHERE bean_id = 'bean-burr-twin'; DELETE FROM beanconqueror_beans WHERE id = 'bean-burr-twin'; DELETE FROM coffees WHERE slug = '${TWIN}'`));
+  }
+});
+
 test('burr sets: cards and a full grinder form hold their layout', { tag: '@gear' }, async ({ page }) => {
   try {
     burrDb((db) => db.exec(`INSERT INTO beanconqueror_method_tools (uuid, method_id, name) VALUES ('tool-burr-test', 'm1', '${SSP}')`));

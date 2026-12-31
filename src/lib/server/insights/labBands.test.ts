@@ -11,6 +11,10 @@ const brew = (o: Partial<BrewFact>): BrewFact => ({
 const label = (v: LabVar, o: Partial<BrewFact>, grinder?: string | null) => bandOf(v, brew(o), grinder)?.label ?? null;
 
 describe('bandOf', () => {
+  it('grind compares the brew\'s burr set, not only its grinder (#189)', () => {
+    const b = brew({ grinder: 'G', grindOn: 'G, B', grind: '4.0' });
+    expect([bandOf('grindExact', b, 'G, B')?.label, bandOf('grindExact', b, 'G'), bandOf('grindExact', brew({ grinder: 'G', grindOn: null, grind: '4.0' }), 'G')]).toEqual(['4.0', null, null]);
+  });
   it('temp bands: every edge', () => {
     expect([89.9, 90, 92.9, 93, 94.9, 95, 99].map((t) => label('temp', { tempC: t }))).toEqual(
       ['< 90°C', '90–92°C', '90–92°C', '93–94°C', '93–94°C', '95+°C', '95+°C']);

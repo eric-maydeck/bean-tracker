@@ -95,6 +95,13 @@ describe('grinder burr storage', () => {
 });
 
 describe('removeBurrSet', () => {
+  it('leaves the same name kept under another kind (#189)', () => {
+    const db = createDb(':memory:');
+    db.prepare(`INSERT INTO tool_kinds (name, kind, updated_at) VALUES ('A', 'filter', 'x')`).run();
+    saveGrinderBurrs(db, 'G', { sets: ['A'], history: [] });
+    expect(removeBurrSet(db, db, 'A')).toEqual({ G: { sets: ['A'], history: [] } });
+    expect(db.prepare(`SELECT kind FROM tool_kinds WHERE name = 'A'`).all()).toEqual([{ kind: 'filter' }]);
+  });
   // A failure part way through can be tried again, and Undo still gets what the grinders had.
   it.each(['gear_details', 'gear_disowned'])('retries after a failed delete from %s', (table) => {
     const db = createDb(':memory:');

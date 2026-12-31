@@ -50,7 +50,8 @@
   import SeeDetails from './SeeDetails.svelte';
   import { chipLabel } from '#lib/sample.ts';
   import LeavingLink from './LeavingLink.svelte';
-  import { labelTip } from '#lib/components/labelTip.ts';
+  import { labelTip, truncTip } from '#lib/components/labelTip.ts';
+  import { grindTipLines } from '#lib/grindTipLines.ts';
   import TextTip from '#lib/components/TextTip.svelte';
   import type { Tip } from '#lib/components/TipBody.svelte';
   import { DIAL_LABEL, RATINGS_LABEL, insightsParams, type LikeView } from '#lib/insightsUrl.ts';
@@ -214,23 +215,26 @@
   const topGrind = $derived(data.favoriteGrind.find((g) => g.best) ?? data.favoriteGrind[0] ?? null);
   const gearLine = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(' · ');
   const others = $derived(data.favoriteGrind.filter((g) => g.other));
+  const grinderNames = $derived(data.favoriteGrind.map((g) => g.grinder));
   const grindTip = $derived<Tip>({
     wide: true,
     title: 'Favorite grind setting',
     groups: [
       ...data.favoriteGrind.map((g) => ({
-        title: g.grinder,
+        title: g.on,
         rows: g.best
           ? [['Setting', g.best.setting ?? '—'], ['Rating', String(g.best.rating)], ...(g.best.dripper ? [['Dripper', g.best.dripper]] : []), ...(g.best.filter ? [['Filter', g.best.filter]] : []), ['Brewed', formatDate(g.best.date)]] as [string, string][]
           : [['Brews', `${g.brews}, no ratings`]] as [string, string][]
       })),
       ...others.map((g) => {
         const o = g.other!;
-        return { title: `Higher-rated bag on ${g.grinder}`, rows: [['Setting', o.setting ?? '—'], ['Rating', String(o.rating)], ['Roasted', formatDate(o.roastDate ?? '—')], [page.data.brewer.byName[o.dripper ?? ''] ?? page.data.brewer.label, o.dripper ?? '—'], ...(o.filter ? [['Filter', o.filter]] : []), ['Brewed', formatDate(o.date)]] as [string, string][] };
+        return { title: `Higher-rated bag on ${g.on}`, rows: [['Setting', o.setting ?? '—'], ['Rating', String(o.rating)], ['Roasted', formatDate(o.roastDate ?? '—')], [page.data.brewer.byName[o.dripper ?? ''] ?? page.data.brewer.label, o.dripper ?? '—'], ...(o.filter ? [['Filter', o.filter]] : []), ['Brewed', formatDate(o.date)]] as [string, string][] };
       })
     ]
   });
   const bestTip = $derived<Tip | null>(data.bestBrew ? (data.bestBrew.tip as Tip) : null);
+  // A burr set's name is long: its row wraps, instead of the labels giving way to it.
+  const bestLong = $derived(!!bestTip?.groups?.some((g) => g.rows.some(([l]) => l === 'Burrs')));
   // Vs like coffees' tip rows: the sample caveat when small. The sentence and links are in the tip's body (the page markup).
   const likeTip = $derived<Tip>(data.like
     ? { title: 'Vs like coffees', rows: [['Score', data.like.score.toFixed(1)], ['Group average', data.like.groupMean.toFixed(1)], ['Place', data.like.place]], ...(data.like.sample.small ? { sample: { s: data.like.sample } } : {}) }
@@ -627,13 +631,13 @@
         <div class="tile" data-tile="grind">
           <div class="tile-headrow">
             <span class="stat-label tile-head">Favorite grind</span>
-            <SeeDetails what="Favorite grind" tip={grindTip}>{#each others as g (g.grinder)}<a class="see-coffee" href="{home}/coffees/{g.other!.slug}">See coffee{others.length > 1 ? ` (${g.grinder})` : ''}</a>{/each}</SeeDetails>
+            <SeeDetails what="Favorite grind" tip={grindTip}>{#each others as g, i (g.on + i)}<a class="see-coffee" href="{home}/coffees/{g.other!.slug}">See coffee{others.length > 1 ? ` (${g.on})` : ''}</a>{/each}</SeeDetails>
           </div>
           <div class="tile-main">
             <span class="tile-big">{topGrind.best?.setting ?? '—'}</span>
             <span class="tile-side">{#if topGrind.best}<span class="ell">Rated <b>{topGrind.best.rating}</b></span>{:else}<span class="ell">{topGrind.brews} {topGrind.brews === 1 ? 'brew' : 'brews'}</span>{/if}</span>
           </div>
-          <div class="tile-detail rows"><span>{topGrind.grinder}</span><span>{topGrind.best?.dripper ?? topGrind.best?.filter ?? ''}</span></div>
+          <div class="tile-detail rows"><span use:truncTip={grindTipLines(topGrind.on, grinderNames)}>{topGrind.on}</span><span>{topGrind.best?.dripper ?? topGrind.best?.filter ?? ''}</span></div>
         </div>
       {/if}
       {#if data.bestBrew}
@@ -641,13 +645,13 @@
         <div class="tile" data-tile="best">
           <div class="tile-headrow">
             <span class="stat-label tile-head">Best brew</span>
-            <SeeDetails what="Best brew" tip={bestTip ?? undefined} />
+            <SeeDetails what="Best brew" tip={bestTip ?? undefined} values={bestLong} />
           </div>
           <div class="tile-main">
             <span class="tile-big">{bb.rating}</span>
             <span class="tile-side"><span class="ell">{formatDate(bb.date)}</span></span>
           </div>
-          <div class="tile-detail rows">{#if data.gearHidden}<span>Gear is private</span>{:else}<span>{gearLine(bb.setting, bb.grinder)}</span><span>{bb.dripper ?? ''}</span>{/if}</div>
+          <div class="tile-detail rows">{#if data.gearHidden}<span>Gear is private</span>{:else}<span use:truncTip={grindTipLines(gearLine(bb.setting, bb.on), grinderNames)}>{gearLine(bb.setting, bb.on)}</span><span>{bb.dripper ?? ''}</span>{/if}</div>
         </div>
       {/if}
       {#if data.like || data.noLike}

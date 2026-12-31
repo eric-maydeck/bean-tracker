@@ -29,7 +29,7 @@ import { getRoastLevels } from '#lib/server/roastLevels.ts';
 import { loadPourFacts, poursTab } from '#lib/server/insights/pours.ts';
 import { setupIncomplete } from '#lib/server/setup.ts';
 import { enoughRated } from '#lib/sample.ts';
-import { labOptions, withDoseBands, matchesBrew, exceptOwn, matchesCoffee, ratedIn, bothCaffeineKinds, sweetSpotsTab, brewingTab, waterTab, gearTab } from '#lib/server/insights/lab.ts';
+import { labOptions, withDoseBands, matchesBrew, exceptOwn, matchesCoffee, ratedIn, bothCaffeineKinds, sweetSpotsTab, brewingTab, mostUsedOn, waterTab, gearTab } from '#lib/server/insights/lab.ts';
 import { BOARDS, RANGES, BYS, LAB_TABS, EXACT_PARAM, VIEW_BOARDS, boardAvg, parseInsightsUrl, pourType, withoutCostView, withDefaults, compareOptions, isCustom, ratingsMenuOn, activeBrewFilters } from '#lib/insightsUrl.ts';
 
 // Public, like /stats.
@@ -86,6 +86,7 @@ export const load: PageServerLoad = ({ url, locals, params }) => {
   const canEdit = !!locals?.canEdit, canSeePrivate = !!locals?.canSeePrivate;
   const lab = (LAB_TABS as readonly string[]).includes(s.tab) ? opts : null;
   const grinder = lab ? (lab.grinders.find((g) => g.slug === s.grinder) ?? lab.grinders[0])?.name ?? null : null;
+  const grindOn = mostUsedOn(everyBrew, grinder); // the burr set the grind charts show: all time, unfiltered
   const period = periodBounds(s.range, today);
   // Once dialed (dialed.ts): rating views get the brews with each bag's dial-in ratings nulled; positions are
   // over the whole history, so this runs before any Period. Dial-in views, Milestones and counts use `brews`.
@@ -285,12 +286,12 @@ export const load: PageServerLoad = ({ url, locals, params }) => {
     roastMix: ratingsMenuOn(s) && s.rank !== 'like' ? roastMix(scored.filter((b) => inPeriod(b.localDate, period)), s.ratings) : null,
     lab,
     coffeeOptions: { roasts: opts.roasts, processes: opts.processes, origins: opts.origins, roasters: opts.roasters },
-    grinder,
+    grindOn,
     sweetSpots: s.tab === 'sweetspots'
-      ? sweetSpotsTab(scored, bags, { ...labCtx, group: groups.length >= 2 ? group : undefined, grinder, filters: coffees, all: (s.dial === 'all' ? pool : onceDialed(pool, dialIn)).filter(matchesBrew(bf)) })
+      ? sweetSpotsTab(scored, bags, { ...labCtx, group: groups.length >= 2 ? group : undefined, grindOn, filters: coffees, all: (s.dial === 'all' ? pool : onceDialed(pool, dialIn)).filter(matchesBrew(bf)) })
       : null,
     brewing: s.tab === 'brewing'
-      ? brewingTab(scored, { ...labCtx, group, all: brews, whole, bags, brewFilters: bf, grinder, exact: Object.fromEntries(Object.entries(EXACT_PARAM).map(([v, k]) => [v, s[k] === 'exact'])),
+      ? brewingTab(scored, { ...labCtx, group, all: brews, whole, bags, brewFilters: bf, grindOn, exact: Object.fromEntries(Object.entries(EXACT_PARAM).map(([v, k]) => [v, s[k] === 'exact'])),
           by: { temp: s.tempBy, ratio: s.ratioBy, dose: s.doseBy, time: s.timeBy, bloom: s.bloomBy, grind: s.grindBy } })
       : null,
     pours: poursData,

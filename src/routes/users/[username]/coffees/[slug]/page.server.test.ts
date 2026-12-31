@@ -8,6 +8,7 @@ import { isRedirect, isActionFailure } from '@sveltejs/kit';
 
 import { getDb, setDefaultCaffeine } from '#lib/server/db.ts';
 import { setCostHiding } from '#lib/server/costHiding.ts';
+import { saveGrinderBurrs } from '#lib/server/burrs.ts';
 import { createCoffee, updateCoffee, getRedirectSlug, type NewCoffeeInput } from '#lib/server/coffees.ts';
 import { load, actions } from './+page.server';
 import { load as insightsLoad } from '../../stats/+page.server';
@@ -265,11 +266,28 @@ describe('coffee page when Gear is private', () => {
     const at = (canSeePrivate: boolean, visible: string[]) => load({ params: { slug: mine.slug }, url: new URL('http://x/'), setHeaders: () => {}, locals: { canEdit: canSeePrivate, canSeePrivate, target: { id: 1, visible: new Set(visible) } } } as never) as any;
     const hidden = at(false, ['coffees']);
     expect(JSON.stringify(hidden)).not.toMatch(/Secret Cone|Own Cone|Own Mill|1\.4\.3/);
-    expect(hidden).toMatchObject({ gearHidden: true, favoriteGrind: [], bestBrew: { rating: 9, grinder: null, setting: null, dripper: null } });
+    expect(hidden).toMatchObject({ gearHidden: true, favoriteGrind: [], bestBrew: { rating: 9, on: null, setting: null, dripper: null } });
     expect(hidden.bestBrew.tip.groups.map((g: { title: string }) => g.title)).not.toContain('Gear');
     for (const d of [at(false, ['coffees', 'gear']), at(true, ['coffees', 'gear'])]) {
       expect(d.brewer.byName).toHaveProperty('Secret Cone');
-      expect(d).toMatchObject({ gearHidden: false, favoriteGrind: [{ grinder: 'Own Mill', best: { setting: '1.4.3', dripper: 'Own Cone' } }], bestBrew: { grinder: 'Own Mill', setting: '1.4.3' } });
+      expect(d).toMatchObject({ gearHidden: false, favoriteGrind: [{ grinder: 'Own Mill', best: { setting: '1.4.3', dripper: 'Own Cone' } }], bestBrew: { on: 'Own Mill', setting: '1.4.3' } });
+    }
+  });
+
+  it('sends a visitor no burr set name either, on a grinder split over two sets (#189)', () => {
+    const db = getDb();
+    db.exec(`INSERT INTO beanconqueror_grinders (id, name, imported_at) VALUES ('bs', 'Split Mill', 'x')`);
+    saveGrinderBurrs(db, 'Split Mill', { sets: ['Hidden Flat 64', 'Hidden Conical 48'], history: [{ burrs: 'Hidden Flat 64', from: null }, { burrs: 'Hidden Conical 48', from: '2026-09-02' }] });
+    const c = createCoffee(db, sampleInput({ coffee_name: 'Burr Words', roaster: 'Roaster G' }));
+    db.prepare(`INSERT INTO beanconqueror_beans (id, name, imported_at, coffee_id) VALUES ('bsb', 'C', 'x', ?)`).run(c.id);
+    for (const [day, rating] of [[1, 8], [2, 9]])
+      db.prepare(`INSERT INTO beanconqueror_brews (bc_created_at, bean_id, mill_id, rating, imported_at) VALUES (?, 'bsb', 'bs', ?, 'x')`).run(`2026-09-0${day}T08:00:00`, rating);
+    const at = (canSeePrivate: boolean) => JSON.stringify(load({ params: { slug: c.slug }, url: new URL('http://x/'), setHeaders: () => {}, locals: { canEdit: canSeePrivate, canSeePrivate, target: { id: 1, visible: new Set(canSeePrivate ? ['coffees', 'gear'] : ['coffees']) } } } as never));
+    const names = ['Split Mill', 'Hidden Flat 64', 'Hidden Conical 48'];
+    const owner = at(true), visitor = at(false);
+    for (const n of names) {
+      expect(owner).toContain(n);
+      expect(visitor).not.toContain(n);
     }
   });
 });
