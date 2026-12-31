@@ -11,6 +11,7 @@ import { suggestRest } from '../coffeeFormFill';
 import { beanBaseCreditUrl } from './beanBase';
 import type { DatabaseSync } from 'node:sqlite';
 import { accentsFrom, buildVocab, standardizeField, useVocab, type StdField } from './standards';
+import { getRoastNames } from './roastLevels';
 
 export interface UsdRates {
   date: string;
@@ -169,7 +170,9 @@ export function findRoastLevel(
   p: ProductData,
   levels: string[],
   roaster: string | null,
-  history: FillHistoryRow[]
+  history: FillHistoryRow[],
+  // Every stored name: with half steps off "Nordic Light" on a page must not read as "Nordic".
+  all: string[] = levels
 ): { level: string; note?: string } | null {
   const counts = new Map<string, number>();
   let total = 0;
@@ -184,18 +187,18 @@ export function findRoastLevel(
   // user's Ultralight/Hyperlight, not Light).
   const trusted = (l: string) => total === 0 || counts.has(l);
 
-  const byLength = [...levels].sort((a, b) => b.length - a.length);
+  const byLength = [...all].sort((a, b) => b.length - a.length);
   const roastLabel = p.attributes['roast level'] ?? p.attributes['roast'] ?? p.attributes['roast profile'] ?? '';
   for (const text of [p.tags.join(' , '), roastLabel, p.title ?? '']) {
     const hit = byLength.find((l) => phrase(l).test(text));
-    if (hit && trusted(hit)) return { level: hit };
+    if (hit && levels.includes(hit) && trusted(hit)) return { level: hit };
   }
   // Descriptions are tasting notes ("light body", "green apple"), so only
   // an explicit "<level> roast" counts there.
   const described = byLength.find((l) => new RegExp(`${phrase(l).source}\\s+roast`, 'i').test(p.description));
-  if (described && trusted(described)) return { level: described };
+  if (described && levels.includes(described) && trusted(described)) return { level: described };
 
-  const [level, count] = [...counts].sort((a, b) => b[1] - a[1])[0] ?? [];
+  const [level, count] = [...counts].filter(([l]) => levels.includes(l)).sort((a, b) => b[1] - a[1])[0] ?? [];
   if (!level || !count) return null;
   const of = count === total ? `${count}` : `${count} of ${total}`;
   return { level, note: `roast level from ${of} ${roaster} coffees` };
@@ -273,6 +276,9 @@ export interface FillContext {
   url: string;
   history: FillHistoryRow[];
   roastLevels: string[];
+  allRoastLevels: string[];
+  // The number behind each name, for the rest suggestion.
+  roastDegrees: ReadonlyMap<string, number>;
   origins: string[];
   processing: string[];
   rates: UsdRates | null;
@@ -303,8 +309,9 @@ export function buildFill(p: ProductData, ctx: FillContext): FillSuccess {
     ? pickVariant(variants.map((v) => v.grams), preferred >= 0 ? preferred : null, roaster, ctx.history)
     : null;
   const chosen = selected != null ? variants[selected] : null;
-  const roast = findRoastLevel(p, ctx.roastLevels, roaster, ctx.history);
-  const rest = suggestRest(roaster, roast?.level ?? null, ctx.history);
+  const roast = findRoastLevel(p, ctx.roastLevels, roaster, ctx.history, ctx.allRoastLevels);
+  const degrees = roast && ctx.roastDegrees.get(roast.level);
+  const rest = suggestRest(roaster, roast && degrees != null ? { name: roast.level, degrees } : null, ctx.history);
 
   const fields: FillFields = {};
   const put = <K extends keyof FillFields>(key: K, value: FillFields[K] | null | undefined) => {
@@ -385,9 +392,10 @@ const STD_FIELDS = ['origin', 'roast_level', 'processing', 'variety', 'region', 
 // The one standardizer for fill values, shared by Fill from URL and the Bean Base picker so they cannot drift.
 export function fillStandardizer(db: DatabaseSync): StdFn {
   const vocab = buildVocab(db.prepare('SELECT producer, farm, variety, region FROM coffees').all());
+  const roastNames = getRoastNames(db).map((n) => n.name);
   return (field, v) => {
     if (!STD_FIELDS.includes(field)) return { value: v };
-    const r = standardizeField(field as StdField, v);
+    const r = standardizeField(field as StdField, v, roastNames);
     return r.review ? r : { value: useVocab(field, r.value, vocab) };
   };
 }

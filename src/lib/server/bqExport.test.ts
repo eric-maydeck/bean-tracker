@@ -8,6 +8,8 @@ import { bqDateFromLocal, NEW_BEAN_TEMPLATE } from './bqPatch';
 import { coffeeBeanUuid } from './bqBeanUuid';
 import { keepExport, keptPath, readKept } from './keptExport';
 import { createCoffee, deleteCoffee } from './coffees';
+import { commitBags } from './bagBatch';
+import { resolveRoast, saveRoastLevels } from './roastLevels';
 import { setCostHiding } from './costHiding';
 import { linkBeanConquerorBean } from './beanConquerorLinks';
 import { importBeanConquerorData } from './beanconqueror';
@@ -40,6 +42,8 @@ const coffee = (over: Rec = {}, name = 'Alpha'): number => {
 };
 const set = (coffeeId: number, over: Rec) => {
   for (const [k, v] of Object.entries(over)) db.prepare(`UPDATE coffees SET ${k} = ? WHERE id = ?`).run(v as string, coffeeId);
+  // A level is stored as its number.
+  if ('roast_level' in over) set(coffeeId, { roast_degrees: resolveRoast(db, over.roast_level as string) });
 };
 // Stores the beans in the site's DB and links them to the coffee (one frozen group when several).
 const link = (coffeeId: number, ...uuids: string[]) => {
@@ -174,6 +178,43 @@ describe('defaults', () => {
     expect(await row(0)).toEqual([null, 'Light']);
   });
 
+  it.each(['up', 'down', 'keep'] as const)('a rename and half steps off (%s) change nothing that matched before', async (half) => {
+    const beans = Array.from({ length: 11 }, (_, i) => {
+      link(coffee({ roast_degrees: i / 2 }, `C${i}`), `u${i}`);
+      return bq(`u${i}`, { name: `C${i}`, roast_range: i / 2 });
+    });
+    await keep(beans);
+    expect((await view()).coffees).toEqual([]);
+    saveRoastLevels(db, new Map([[1, 'One'], [2, 'Two']]), half);
+    expect((await view()).coffees).toEqual([]);
+  });
+
+  it('sends the exact number, and shows numbers when both sides have the same name', async () => {
+    const c = coffee({ roast_degrees: 2 });
+    link(c, 'u1');
+    await keep([bq('u1', { roast_range: 1.5 })]);
+    saveRoastLevels(db, new Map(), 'up');
+    const [r] = (await view()).coffees[0].rows;
+    expect([r.from, r.to]).toEqual(['Nordic (1.5)', 'Nordic (2)']);
+    set(c, { roast_degrees: 3.5 });
+    const [other] = (await view()).coffees[0].rows;
+    expect([other.from, other.to]).toEqual(['Nordic', 'Medium']);
+    expect((await builtBeans())[0].roast_range).toBe(3.5);
+  });
+
+  it('every step round-trips into an empty account, 0 coming back blank', async () => {
+    saveRoastLevels(db, new Map(), 'down');
+    for (let i = 0; i <= 10; i++) coffee({ roast_degrees: i / 2 }, `C${String(i).padStart(2, '0')}`);
+    await keep([]);
+    const { main, beanFiles } = await readBeanConquerorZip(Buffer.from((await buildExport(db, id())).zip));
+    const empty = createDb(':memory:');
+    const parsed = parseBeanConquerorJson({ main, beanFiles, brewFiles: [] });
+    importBeanConquerorData(empty, parsed);
+    commitBags(empty, parsed.beans.map((b) => ({ bagId: b.id, stage: 'backlog' as const })));
+    const got = empty.prepare(`SELECT roast_degrees AS d FROM coffees ORDER BY coffee_name`).all() as { d: number | null }[];
+    expect(got.map((r) => r.d)).toEqual([null, 0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5]);
+  });
+
   it('shows both values in plain words', async () => {
     const c = coffee({ status: 'archive', blend: 1, roast_date: '2026-03-01' });
     link(c, 'u1');
@@ -222,14 +263,16 @@ it('a part of a frozen group is never given the bag totals, even as the only lin
 it('notes what cannot be exported, naming the coffee', async () => {
   const gone = coffee({}, 'Gone');
   link(gone, 'u-gone');
-  const odd = coffee({ roast_level: 'Charred', farm: 'F' }, 'Odd');
+  // Text the site couldn't match (no number): no level, and nothing to note.
+  const odd = coffee({ farm: 'F' }, 'Odd');
+  db.prepare(`UPDATE coffees SET roast_level = 'Charred' WHERE id = ?`).run(odd);
   link(odd, 'u-odd');
   const own = coffee({}, 'Own');
   const ownBean = bq(coffeeBeanUuid(own), { name: 'Own', config: { uuid: coffeeBeanUuid(own), unix_timestamp: Math.floor(Date.now() / 1000) } });
   await keep([bq('u-odd', { name: 'Odd' }), ownBean]);
   const v = await view();
-  expect(v.notes).toHaveLength(3);
-  for (const name of ['Gone', 'Odd', 'Own']) expect(v.notes.filter((n) => n.includes(name))).toHaveLength(1);
+  expect(v.notes).toHaveLength(2);
+  for (const name of ['Gone', 'Own']) expect(v.notes.filter((n) => n.includes(name))).toHaveLength(1);
   expect(v.newBeans).toEqual([]);
   expect(v.coffees.flatMap((x) => x.rows.map((r) => r.key))).toEqual([`${odd}:farm`]);
 });

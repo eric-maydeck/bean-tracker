@@ -27,6 +27,8 @@ function coffee(over: Partial<CoffeeWithComputed> = {}): CoffeeWithComputed {
     coffee_name: `Coffee ${id}`,
     origin: 'Ethiopia',
     roast_level: 'Light',
+    roast_degrees: 2.5,
+    roast_shown: 2.5,
     processing: 'Washed',
     amount_g: 250,
     cost: 20,
@@ -97,10 +99,10 @@ describe('applyFilters', () => {
   });
 
   it('text filters read the right field for every text column', () => {
-    const c = coffee({ roaster: 'Onyx', coffee_name: 'Geometry', roast_level: 'Medium' });
+    const c = coffee({ roaster: 'Onyx', coffee_name: 'Geometry', roast_level: 'Medium', roast_shown: 4 });
     expect(applyFilters([c], [{ column: 'roaster', mode: 'any', values: ['Onyx'] }])).toEqual([c]);
     expect(applyFilters([c], [{ column: 'coffee_name', mode: 'contains', text: 'geo' }])).toEqual([c]);
-    expect(applyFilters([c], [{ column: 'roast_level', mode: 'any', values: ['Medium'] }])).toEqual([c]);
+    expect(applyFilters([c], [{ column: 'roast_level', mode: 'any', values: ['4'] }])).toEqual([c]);
   });
 
   it('Decaf Yes/No', () => {
@@ -509,5 +511,38 @@ describe('withoutCostView', () => {
   it('shown, hands the same state back', () => {
     const s = { filters: [cost], sort: { key: 'cost_per_gram', dir: 'asc' } };
     expect(withoutCostView(s, false)).toBe(s);
+  });
+});
+
+describe('roast level by its number, shown by name (#349)', () => {
+  const names = [{ degrees: 1.5, shown: 1.5, name: 'Nordic Light' }, { degrees: 2, shown: 2, name: 'Nordic' }, { degrees: 2.5, shown: 2.5, name: 'Light' }];
+  const nordic = coffee({ roast_level: 'Nordic', roast_degrees: 2, roast_shown: 2 });
+  const rounded = coffee({ roast_level: 'Nordic', roast_degrees: 1.5, roast_shown: 2 });
+  const light = coffee();
+  const none = coffee({ roast_level: null, roast_degrees: null, roast_shown: null });
+  const all = [light, nordic, rounded, none];
+  const any = (values: (string | null)[]): Filter => ({ column: 'roast_level', mode: 'any', values });
+
+  it('matches the shown step, rounded coffees included', () => {
+    expect(applyFilters(all, [any(['2'])])).toEqual([nordic, rounded]);
+    expect(applyFilters(all, [any([null])])).toEqual([none]);
+    expect(applyFilters(all, [any(['Burnt'])])).toEqual([]);
+  });
+  it('a text search matches names', () => {
+    expect(applyFilters(all, [{ column: 'roast_level', mode: 'contains', text: 'nord' }])).toEqual([nordic, rounded]);
+  });
+  it('lists the levels the coffees show, ordered by beans', () => {
+    expect(valueCounts(all, 'roast_level', ['Burnt'])).toEqual([
+      { value: '2', count: 2 }, { value: '2.5', count: 1 }, { value: 'Burnt', count: 0 }, { value: null, count: 1 }
+    ]);
+  });
+  it('a level nothing matches is listed at 0', () => {
+    expect(valueCounts([nordic], 'roast_level', ['1.5', '2', '2.5'])).toEqual([
+      { value: '1.5', count: 0 }, { value: '2', count: 1 }, { value: '2.5', count: 0 }
+    ]);
+  });
+  it('chips read the names', () => {
+    expect(chipLabel(any(['2', '2.5']), [], names)).toBe('Roast: Nordic, Light');
+    expect(chipTitle(any(['2', 'Burnt']), [], names)).toBe('Roast level is any of Nordic, Burnt');
   });
 });

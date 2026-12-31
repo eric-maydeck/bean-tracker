@@ -9,6 +9,7 @@ import { bagPrefill, handleCoffeeCreate, handleCoffeeCreateAndLink } from './cof
 import { commitBags } from './bagBatch';
 import { importBeanConquerorData } from './beanconqueror';
 import { getRatingSettings, saveRatingSettings } from './coffeeRating';
+import { saveRoastLevels } from './roastLevels';
 
 function formData(fields: Record<string, string>): FormData {
   const fd = new FormData();
@@ -147,6 +148,17 @@ describe('Edit first', () => {
     handleCoffeeCreateAndLink(form, posted(out.prefill, stage));
     expect(row(form)).toEqual(row(batch));
     expect(row(form)).toMatchObject({ variety: 'gesha', farm: 'La Loma', origin: expect.stringMatching(/colombia/i) });
+  });
+
+  it.each(['up', 'keep'] as const)('saved unchanged keeps the exact roast number (half steps %s)', (half) => {
+    const db = richDb();
+    saveRoastLevels(db, new Map(), half);
+    db.prepare(`UPDATE beanconqueror_beans SET custom_degree_of_roast = NULL, degree_of_roast = 1.5`).run();
+    const out = bagPrefill(db, formData({ id: 'r1', stage: 'open', roaster: 'Fennel' })) as { prefill: Record<string, unknown> };
+    // The form's picker lists the prefilled level from roast_shown when it isn't a whole step.
+    expect(out.prefill).toMatchObject({ roast_degrees: 1.5, roast_shown: half === 'up' ? 2 : 1.5 });
+    expect(handleCoffeeCreateAndLink(db, posted(out.prefill, 'open'))).toMatchObject({ success: true });
+    expect(row(db)).toMatchObject({ roast_degrees: 1.5 });
   });
 
   it('keeps what the person typed over what BQ has', () => {
@@ -291,5 +303,75 @@ describe('handleCoffeeCreate ratings (#335)', () => {
     const db = createDb(':memory:');
     handleCoffeeCreate(db, formData(validFields));
     expect(stored(db)).toEqual([{ rating: null, rating_comment: null }]);
+  });
+});
+
+describe('handleCoffeeCreate roast level (#349)', () => {
+  it('refuses a name that was renamed away', () => {
+    const db = createDb(':memory:');
+    saveRoastLevels(db, new Map([[2, 'Northern']]), 'on');
+    const result = handleCoffeeCreate(db, formData({ ...validFields, roast_level: 'Nordic' }));
+    expect(isActionFailure(result) && result.data).toEqual({ error: '"Nordic" isn\'t one of your roast levels' });
+    expect(db.prepare(`SELECT COUNT(*) AS n FROM coffees`).get()).toEqual({ n: 0 });
+  });
+});
+
+describe('a clone keeps the exact roast number (#349)', () => {
+  const rounding = () => {
+    const db = createDb(':memory:');
+    saveRoastLevels(db, new Map(), 'up');
+    return db;
+  };
+  const degrees = (db: DatabaseSync) =>
+    (db.prepare(`SELECT roast_degrees AS d FROM coffees ORDER BY id`).all() as { d: number }[]).map((r) => r.d);
+  // What the clone form posts for a 1.5 coffee, which shows as "Nordic" under up.
+  const clone = { ...validFields, roast_level: 'Nordic', roast_degrees: '1.5' };
+
+  it('keeps it on add, also through the add-and-link path, each time', () => {
+    const db = rounding();
+    handleCoffeeCreate(db, formData(clone));
+    handleCoffeeCreateAndLink(db, formData({ ...clone, roast_level: 'nordic' }));
+    expect(degrees(db)).toEqual([1.5, 1.5]);
+  });
+
+  it('takes the picked level when it is another one', () => {
+    const db = rounding();
+    handleCoffeeCreate(db, formData({ ...clone, roast_level: 'Medium' }));
+    expect(degrees(db)).toEqual([4]);
+  });
+
+  it('falls back to the name for a number that is no step or not shown by that name', () => {
+    const db = rounding();
+    for (const roast_degrees of ['7', '4', '1.25', '', 'x']) handleCoffeeCreate(db, formData({ ...clone, roast_degrees }));
+    expect(degrees(db)).toEqual([2, 2, 2, 2, 2]);
+  });
+
+  // The clone form also posts the name it opened with.
+  const opened = { ...clone, opened_roast_level: 'Nordic' };
+
+  it('keeps it when the level changed under the open form', () => {
+    const db = rounding();
+    handleCoffeeCreate(db, formData(opened));
+    saveRoastLevels(db, new Map([[2, 'Northern'], [3, 'Nordic']]), 'up');
+    handleCoffeeCreate(db, formData(opened));
+    saveRoastLevels(db, new Map([[3, 'Bright']]), 'up');
+    handleCoffeeCreateAndLink(db, formData(opened));
+    expect(degrees(db)).toEqual([1.5, 1.5, 1.5]);
+  });
+
+  it('resolves a changed pick by name, even the name the number now shows', () => {
+    const db = rounding();
+    handleCoffeeCreate(db, formData({ ...opened, opened_roast_level: 'Medium' }));
+    expect(degrees(db)).toEqual([2]);
+    const result = handleCoffeeCreate(db, formData({ ...opened, roast_level: 'Gone' }));
+    expect(isActionFailure(result) && result.data).toEqual({ error: '"Gone" isn\'t one of your roast levels' });
+  });
+
+  it('an unchanged name with no usable number must still exist', () => {
+    const db = rounding();
+    handleCoffeeCreate(db, formData({ ...opened, roast_degrees: '7' }));
+    expect(degrees(db)).toEqual([2]);
+    const result = handleCoffeeCreate(db, formData({ ...opened, roast_level: 'Gone', opened_roast_level: 'Gone', roast_degrees: '' }));
+    expect(isActionFailure(result)).toBe(true);
   });
 });

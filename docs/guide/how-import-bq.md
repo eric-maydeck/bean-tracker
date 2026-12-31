@@ -27,6 +27,7 @@ Each new bag becomes a coffee right away, and the result says how many. A bag th
 ## What a coffee gets from BQ
 
 - Its name, roaster, roast date, weight, cost, origin details and tasting notes, where BQ has them.
+- Its roast level, from the roast slider in BQ. BQ also saves 0 when no roast is set, so 0 is left blank. If the custom roast text in BQ is the name of one of [your roast levels](how-account-settings.md#brewing), that level is used.
 - A stage: finished in BQ goes to Archive, already brewed goes to Open, and the rest go to Backlog. The opened and archived dates come from your first and last brew.
 - A bag that is still frozen in BQ arrives frozen.
 

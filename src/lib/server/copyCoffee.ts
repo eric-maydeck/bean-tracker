@@ -58,7 +58,8 @@ export function copyCoffee(viewer: CopyTarget, source: CopyTarget, slug: string,
   }
 
   const input = {
-    roaster, coffee_name: c.coffee_name, origin: c.origin, roast_level: c.roast_level, processing: c.processing,
+    // The number only: the viewer's own names show it, and the source's never reach the viewer.
+    roaster, coffee_name: c.coffee_name, origin: c.origin, roast_level: null, roast_degrees: c.roast_degrees, processing: c.processing,
     amount_g: c.amount_g, cost: hideCost ? null : c.cost, roast_date: null, frozen_start_date: null, frozen_end_date: null,
     rest_days_low: null, rest_days_high: null, image_url: c.image_url, product_url: c.product_url,
     image_source_url: c.image_source_url, decaf: !!c.decaf, blend: !!c.blend, bean_base_id: c.bean_base_id, status: 'backlog'

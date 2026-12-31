@@ -212,7 +212,7 @@
   const freshSegments = $derived<MeterSegment[]>((fresh?.segments ?? []).map((s) => ({ key: s.state, tone: TONE[s.state], pct: s.pct })));
   // Bag bar: red under 25% left, yellow to 50%, green above.
   const BAG_SEGMENTS: MeterSegment[] = [{ key: 'Low', tone: 'red', pct: 25 }, { key: 'Half', tone: 'yellow', pct: 25 }, { key: 'Plenty', tone: 'green', pct: 50 }];
-  const roastSteps = $derived(roastStep(data.roastLevels.find((r) => r.roast_level === data.coffee.roast_level)?.degrees_of_roast));
+  const roastSteps = $derived(roastStep(data.coffee.roast_shown));
   // Favorites: the top grinder (the best-rated, else the first) and a tip with every grinder's favorite (and a better-rated bag of the same coffee, with a link).
   // Ratings here are brew ratings, shown on the chosen brew scale (#335); colors and picks keep the stored numbers.
   const brewMax = $derived(page.data.ratingShown.brew.max);

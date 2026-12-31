@@ -60,7 +60,7 @@ describe('freshBag', () => {
 
 const fact = (o: Partial<BagFact>): BagFact => ({
   id: 0, status: 'backlog', purchaseDate: '2026-09-15', cost: null, amountG: 250, roaster: 'R', name: 'C', slug: null, processing: null,
-  origin: null, processGroup: 'Washed', roastLevel: null, decaf: false, firstBrew: null, lastBrew: null, bagRating: null,
+  origin: null, processGroup: 'Washed', roastLevel: null, roastShown: null, roastDegrees: null, decaf: false, firstBrew: null, lastBrew: null, bagRating: null,
   subscriptionId: null, ...o
 });
 const dose = (coffeeId: number, localDate: string, d: number) => ({ coffeeId, localDate, dose: d } as BrewFact);

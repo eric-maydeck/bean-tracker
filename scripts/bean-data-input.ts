@@ -32,11 +32,12 @@ try {
   fail(`--out ${values.out} is not git-ignored: real data must stay out of git`);
 }
 const { createDb } = await import('../src/lib/server/db');
+const { ROAST_JOIN } = await import('../src/lib/server/roastLevels');
 
 type Row = Record<string, unknown>;
 const db = createDb(values.db!);
 const all = (sql: string) => db.prepare(sql).all() as Row[];
-const degrees = new Map(all('SELECT roast_level, degrees_of_roast d FROM roast_levels').map((r) => [r.roast_level as string, r.d as number]));
+const levels = Object.fromEntries(all('SELECT roast_level, degrees_of_roast d FROM roast_levels').map((r) => [r.roast_level as string, r.d as number]));
 // A frozen bag links several beans (portions) to one coffee, oldest first.
 const links = new Map<number, string[]>();
 for (const r of all('SELECT id, coffee_id FROM beanconqueror_beans WHERE coffee_id IS NOT NULL ORDER BY bc_created_at, id')) {
@@ -55,14 +56,15 @@ const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : n
 
 const coffees: Row[] = [];
 const keep: Record<string, string[]> = {};
-for (const c of all('SELECT * FROM coffees ORDER BY id')) {
+const siteCoffees = all(`SELECT c.*, rn.name AS roast_level, c.roast_degrees AS roast_degree FROM coffees c
+  ${ROAST_JOIN} ORDER BY c.id`);
+for (const c of siteCoffees) {
   const id = c.id as number;
   // The oldest portion the export still has speaks for the bag; amounts are summed, finished = all of them.
   const portions = (links.get(id) ?? []).filter((u) => bqBeans.has(u)).map((u) => bqBeans.get(u)!);
   const uuid = links.get(id)?.find((u) => bqBeans.has(u)) ?? links.get(id)?.[0] ?? null;
   const b = portions[0];
   const sum = (key: string) => portions.some((p) => num(p[key]) !== null) ? Math.round(portions.reduce((t, p) => t + (num(p[key]) ?? 0), 0) * 100) / 100 : null;
-  const site: Row = { ...c, roast_degree: degrees.get(c.roast_level as string) ?? null };
   let bq: Row | null = null;
   const diff: string[] = [];
   if (b) {
@@ -76,7 +78,7 @@ for (const c of all('SELECT * FROM coffees ORDER BY id')) {
     };
     if (!same(c.coffee_name, bq.coffee_name)) diff.push(`coffee_name: site "${c.coffee_name}" vs bq "${bq.coffee_name}"`);
     else if (c.coffee_name !== bq.coffee_name) keep[id] = ['coffee_name'];
-    if (site.roast_degree !== bq.roast_degree) diff.push(`roast_level: site ${c.roast_level ?? 'blank'} (${site.roast_degree ?? '?'}) vs bq ${bq.roast_degree ?? 'blank'}`);
+    if (c.roast_degree !== bq.roast_degree) diff.push(`roast_level: site ${c.roast_level ?? 'blank'} (${c.roast_degree ?? '?'}) vs bq ${bq.roast_degree ?? 'blank'}`);
     if (Math.abs(((c.cost as number) ?? 0) - ((bq.cost as number) ?? 0)) > 0.005 || (c.cost == null) !== (bq.cost == null)) diff.push(`cost: site ${c.cost ?? 'blank'} vs bq ${bq.cost ?? 'blank'}`);
     if ((c.amount_g ?? null) !== bq.amount_g) diff.push(`amount_g: site ${c.amount_g ?? 'blank'} vs bq ${bq.amount_g ?? 'blank'}`);
     if (c.processing && bq.processing && !same(c.processing, bq.processing)) diff.push(`processing: site "${c.processing}" vs bq "${bq.processing}"`);
@@ -89,12 +91,12 @@ for (const c of all('SELECT * FROM coffees ORDER BY id')) {
   if (c.processing && conciseProcess(c.processing as string) !== c.processing) {
     diff.push(`processing_long: "${c.processing}" would become "${conciseProcess(c.processing as string) ?? 'blank'}"`);
   }
-  coffees.push({ id, slug: c.slug, roaster: c.roaster, coffee_name: c.coffee_name, status: c.status, site, bean_uuid: uuid, ...(portions.length > 1 ? { portions: portions.length } : {}), bq, differences: diff });
+  coffees.push({ id, slug: c.slug, roaster: c.roaster, coffee_name: c.coffee_name, status: c.status, site: c, bean_uuid: uuid, ...(portions.length > 1 ? { portions: portions.length } : {}), bq, differences: diff });
 }
 
 mkdirSync(join(values.out, 'batches'), { recursive: true });
 writeFileSync(join(values.out, 'coffees.json'), JSON.stringify(coffees, null, 2));
-writeFileSync(join(values.out, 'roast_levels.json'), JSON.stringify(Object.fromEntries(degrees), null, 2));
+writeFileSync(join(values.out, 'roast_levels.json'), JSON.stringify(levels, null, 2));
 // keep.json also collects fields-export's decisions: merge, never drop an entry.
 const keepPath = join(values.out, 'keep.json');
 const prior: Record<string, string[]> = existsSync(keepPath) ? JSON.parse(readFileSync(keepPath, 'utf8')) : {};

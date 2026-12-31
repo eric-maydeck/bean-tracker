@@ -40,9 +40,15 @@ New here? [Sign up and set up](how-sign-up.md) covers the first-time setup steps
 
 ## Brewing
 
-[Brewing](/account/brewing) is what Brew now offers and how stats count it.
+[Brewing](/account/brewing) is what Brew now offers, what your roast levels are called and how stats count it.
 
 - **Doses and Ratios:** add or remove (the x) the doses and ratios offered on [Brew now](how-brew-now.md), up to 6 of each. Until you edit the list, ratios come from your own most common ones.
+- **Roast levels:** type your own name for any level (up to 30 characters, no two the same) and press **Save**, or **Cancel** to undo what you changed since the last save. Coffees keep their beans and show the new name. **Back to defaults** fills in the original names. Switch **Half steps** off to choose between whole beans only. If you have coffees on a half step, you pick what happens to them:
+  - **Round up:** 1.5 shows as 2.
+  - **Round down:** 1.5 shows as 1. 0.5 goes up to 1.
+  - **Keep their half-step names:** those coffees look the same as before; only the choices on the coffee form change.
+
+  This only changes what you see. The exact number is kept and still goes to BQ, so switching half steps back on brings everything back. A hidden half step's name still counts as taken: if you reuse it, its row comes back so you can rename one of the two.
 - **Household size:** the number of people you share coffee with. Per-person stats divide your totals evenly by it.
 - **Default caffeine filter:** used when the Stats Caffeine filter is on Default.
 

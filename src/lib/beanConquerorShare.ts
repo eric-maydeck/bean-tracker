@@ -10,7 +10,7 @@ import protobuf from 'protobufjs';
 // source with `protobuf.parse()` sidesteps that entirely: no runtime
 // fetch or filesystem access needed in any environment.
 import protoSource from './beanconquerorBean.proto?raw';
-import type { CoffeeRow, RoastLevelRow } from './types';
+import type { CoffeeRow } from './types';
 
 // protobufjs defaults to two behaviors that don't match Bean Conqueror's
 // real field names and this module's test expectations:
@@ -44,14 +44,6 @@ function loadRoot(): protobuf.Root {
   return cachedRoot;
 }
 
-// roast_range is a double since BQ v8.8.0 (was a uint64 in v8.7.0 and earlier, hence
-// the old Math.floor), so the half-step degrees (2.5 etc.) are sent exactly.
-function degreeOfRoastFor(roastLevel: string | null, roastLevels: RoastLevelRow[]): number {
-  if (!roastLevel) return 0;
-  const match = roastLevels.find((r) => r.roast_level === roastLevel);
-  return match ? match.degrees_of_roast : 0;
-}
-
 // `Buffer` isn't defined in the browser — it's a Node global that
 // SvelteKit doesn't polyfill for client code, confirmed via a live click
 // of the "Send to Bean Conqueror" button (`ReferenceError: Buffer is not
@@ -69,7 +61,7 @@ function bytesToBase64(bytes: Uint8Array): string {
 }
 
 // Server-only in practice: protobufjs compiles encoders with `new Function`, which the page CSP blocks.
-export function buildShareUrl(coffee: CoffeeRow, roastLevels: RoastLevelRow[]): string {
+export function buildShareUrl(coffee: CoffeeRow): string {
   const root = loadRoot();
   const BeanProto = root.lookupType('beanconqueror.BeanProto');
 
@@ -86,7 +78,8 @@ export function buildShareUrl(coffee: CoffeeRow, roastLevels: RoastLevelRow[]): 
     external_images: coffee.image_url?.startsWith('http') ? [coffee.image_url] : undefined,
     // BeanMix: BLEND (2) when the name says so, else SINGLE_ORIGIN (1).
     beanMix: coffee.blend === 1 ? 2 : 1,
-    roast_range: degreeOfRoastFor(coffee.roast_level, roastLevels),
+    // The exact stored number, also when it shows rounded. A double since BQ v8.8.0, so half steps survive.
+    roast_range: coffee.roast_degrees ?? 0,
     // Always Filter (BeanRoastingType.FILTER): every coffee here is brewed as filter.
     bean_roasting_type: 1,
     bean_information: [

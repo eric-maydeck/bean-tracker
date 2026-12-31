@@ -1,7 +1,8 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { processGroup, type ProcessGroup } from '#lib/processGroups.ts';
 import { gearOfRow, loadToolKinds, toolColumns } from '../brewGear';
-import { grindValue, restDays, normalizeRoastLevel, loadFacts } from '../insights/facts';
+import { grindValue, restDays, loadFacts } from '../insights/facts';
+import { ROAST_JOIN } from '../roastLevels.ts';
 import { bcLocalTime, addDays } from '../insights/time';
 import { localToday } from '../localToday';
 import { getGearDetails, loadDisowned, ownKey } from '../gearDetails';
@@ -51,7 +52,7 @@ const pos = (n: number | null) => (n && n > 0 ? n : null);
 // Every brew on a linked coffee, once. Archived and no-longer-owned gear stays: its brews are evidence (R1 only hides it from lists).
 export function loadBrewRows(db: DatabaseSync, noCost = false): BrewRow[] {
   const rows = db.prepare(
-    `SELECT b.id, b.bc_created_at AS at, c.id AS coffee_id, c.slug, c.roaster, c.coffee_name, c.origin, c.processing, c.roast_level,
+    `SELECT b.id, b.bc_created_at AS at, c.id AS coffee_id, c.slug, c.roaster, c.coffee_name, c.origin, c.processing, rn.name AS roast_level,
             c.roast_date, c.frozen_start_date AS fs, c.frozen_end_date AS fe, g.name AS grinder, b.grind_setting AS grind,
             m.name AS method, m.preparation_tools AS tools, ${toolColumns()}, b.brew_temperature AS temp, b.ground_coffee_g AS dose,
             b.water_amount_g AS water_g, COALESCE(w.name, b.water) AS water, rec.id AS recipe_id, rec.name AS recipe_name,
@@ -59,6 +60,7 @@ export function loadBrewRows(db: DatabaseSync, noCost = false): BrewRow[] {
      FROM beanconqueror_brews b
      JOIN beanconqueror_beans bean ON bean.id = b.bean_id
      JOIN coffees c ON c.id = bean.coffee_id
+     ${ROAST_JOIN}
      LEFT JOIN beanconqueror_grinders g ON g.id = b.mill_id
      LEFT JOIN beanconqueror_methods m ON m.id = b.preparation_id
      LEFT JOIN beanconqueror_waters w ON w.id = b.water_id
@@ -79,7 +81,7 @@ export function loadBrewRows(db: DatabaseSync, noCost = false): BrewRow[] {
     const grinderOff = gone('grinder', r.grinder), setOff = burrs.length === 1 && gone('burrs', burrs[0]);
     return {
       id: r.id, coffeeId: r.coffee_id, slug: r.slug ?? '', roaster: r.roaster, coffeeName: r.coffee_name, origin: r.origin,
-      processGroup: processGroup(r.processing), roastLevel: normalizeRoastLevel(r.roast_level), localTime,
+      processGroup: processGroup(r.processing), roastLevel: r.roast_level, localTime,
       restDays: restDays(r.roast_date, r.fs, r.fe, localTime.slice(0, 10)),
       grinder: r.grinder, grind, grindNum: grindValue(grind), dripper, filter,
       tempC: pos(r.temp), dose: pos(r.dose), waterG: pos(r.water_g), water: r.water,
@@ -188,10 +190,10 @@ export function coffeeGearDefaults(rows: BrewRow[], mine: BrewRow[], dripper?: s
 export function coffeeDetails(db: DatabaseSync, slug: string, today: string): CoffeeDetails | null {
   const c = db.prepare(
     `SELECT c.id, c.slug, c.roaster, c.coffee_name, c.roast_date, c.frozen_start_date AS fs, c.frozen_end_date AS fe, c.amount_g,
-            c.processing, c.origin, c.roast_level, c.decaf, c.status,
+            c.processing, c.origin, rn.name AS roast_level, c.decaf, c.status,
             (SELECT COALESCE(SUM(b.ground_coffee_g), 0) FROM beanconqueror_brews b
              JOIN beanconqueror_beans bean ON bean.id = b.bean_id WHERE bean.coffee_id = c.id) AS used
-     FROM coffees c WHERE c.slug = ?`
+     FROM coffees c ${ROAST_JOIN} WHERE c.slug = ?`
   ).get(slug) as { id: number; slug: string; roaster: string; coffee_name: string; roast_date: string | null; fs: string | null;
     fe: string | null; amount_g: number | null; processing: string | null; origin: string | null; roast_level: string | null; decaf: number; status: CoffeeDetails['status']; used: number } | undefined;
   if (!c) return null;

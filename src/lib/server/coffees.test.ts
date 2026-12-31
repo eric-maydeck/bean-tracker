@@ -14,6 +14,8 @@ import {
   getNonArchivedCoffees,
   getCoffeeById,
   getCoffeeBySlug,
+  getSearchRows,
+  getFillHistory,
   openCoffee,
   unopenCoffee,
   freezeCoffee,
@@ -29,6 +31,7 @@ import {
   type CoffeeFixBatch,
   type NewCoffeeInput
 } from './coffees';
+import { saveRoastLevels } from './roastLevels';
 import { withComputedFields } from './urgency';
 import { createSubscription } from './subscriptions';
 import { setRoasterImage } from './roasterImages';
@@ -608,10 +611,9 @@ describe('applyCoffeeFixes (product page backfill)', () => {
 
   it('fixes a roast_level to the roast_levels spelling, guarded by from', () => {
     const { id, slug } = add();
-    db.prepare(`UPDATE coffees SET roast_level = 'Med/Light' WHERE id = ?`).run(id);
     const r = applyCoffeeFixes(db, batch({ fixes: [
-      { coffee_id: id, roaster: 'Sey', field: 'roast_level', from: 'Med/Light', to: 'Medium/Light' },
-      { coffee_id: id, roaster: 'Sey', field: 'roast_level', from: 'Light/Med', to: 'Light/Medium' }
+      { coffee_id: id, roaster: 'Sey', field: 'roast_level', from: 'Light', to: 'Medium/Light' },
+      { coffee_id: id, roaster: 'Sey', field: 'roast_level', from: 'Light', to: 'Light/Medium' }
     ] }));
     expect(r?.fixed).toBe(1);
     expect(r?.skipped[0]).toContain("roast_level is 'Medium/Light'");
@@ -875,5 +877,77 @@ describe('rating and comment stay out of rows (#335)', () => {
     const { id, slug } = rated(db, 'backlog');
     updateCoffee(db, id, sampleInput({ coffee_name: 'Renamed' }), slug);
     expect(db.prepare(`SELECT rating, rating_comment FROM coffees WHERE id = ?`).get(id)).toEqual({ rating: 8.5, rating_comment: 'PRIVATE-COMMENT' });
+  });
+});
+
+describe('roast level as a beans number (#349)', () => {
+  const stored = (id: number) =>
+    db.prepare(`SELECT roast_level, roast_degrees FROM coffees WHERE id = ?`).get(id);
+  const roast = (id: number) => {
+    const c = getCoffeeById(db, id)!;
+    return { roast_level: c.roast_level, roast_degrees: c.roast_degrees, roast_shown: c.roast_shown };
+  };
+
+  it('create stores the number; every read gives the current name', () => {
+    const { id, slug } = createCoffee(db, sampleInput());
+    expect(roast(id)).toEqual({ roast_level: 'Light', roast_degrees: 2.5, roast_shown: 2.5 });
+    expect(saveRoastLevels(db, new Map([[2.5, 'Bright']]), 'on')).toBeNull();
+    expect(roast(id).roast_level).toBe('Bright');
+    expect(getCoffeeBySlug(db, slug)!.roast_level).toBe('Bright');
+    expect(getBacklogCoffees(db)[0].roast_level).toBe('Bright');
+    expect(getSearchRows(db)[0].roast_level).toBe('Bright');
+    expect(getFillHistory(db)[0]).toMatchObject({ roast_level: 'Bright', roast_degrees: 2.5 });
+  });
+
+  it('rounding up: the shown name keeps the exact number, another name stores its step', () => {
+    const { id, slug } = createCoffee(db, sampleInput({ roast_level: 'Nordic Light' }));
+    saveRoastLevels(db, new Map(), 'up');
+    expect(roast(id)).toEqual({ roast_level: 'Nordic', roast_degrees: 1.5, roast_shown: 2 });
+    updateCoffee(db, id, sampleInput({ roast_level: 'nordic', cost: 30 }), slug);
+    expect(stored(id)).toEqual({ roast_level: 'Nordic', roast_degrees: 1.5 });
+    updateCoffee(db, id, sampleInput({ roast_level: 'Medium' }), slug);
+    expect(stored(id)).toEqual({ roast_level: 'Medium', roast_degrees: 4 });
+  });
+
+  it('createCoffee takes an exact number over the name; updateCoffee ignores one', () => {
+    const { id, slug } = createCoffee(db, sampleInput({ roast_degrees: 1.5 }));
+    expect(stored(id)).toEqual({ roast_level: 'Nordic Light', roast_degrees: 1.5 });
+    updateCoffee(db, id, sampleInput({ roast_level: 'Nordic Light', roast_degrees: 5 }), slug);
+    expect(stored(id)).toEqual({ roast_level: 'Nordic Light', roast_degrees: 1.5 });
+  });
+
+  it('a name the account does not use stores nothing', () => {
+    const { id, slug } = createCoffee(db, sampleInput({ roast_level: 'Weird' }));
+    expect(stored(id)).toEqual({ roast_level: null, roast_degrees: null });
+    updateCoffee(db, id, sampleInput({ roast_level: ' light ' }), slug);
+    expect(stored(id)).toEqual({ roast_level: 'Light', roast_degrees: 2.5 });
+  });
+
+  it('a one-field fix to a name the account does not use is skipped, not blanked', () => {
+    const { id } = createCoffee(db, sampleInput());
+    saveRoastLevels(db, new Map([[4, 'Middle']]), 'on');
+    expect(applyCoffeeFix(db, { coffee_id: id, field: 'roast_level', from: 'Light', to: 'Medium' })).toMatch(/roast level/);
+    expect(stored(id)).toEqual({ roast_level: 'Light', roast_degrees: 2.5 });
+  });
+});
+
+describe('roast level edges (#349)', () => {
+  const stored = (id: number) => db.prepare(`SELECT roast_level, roast_degrees FROM coffees WHERE id = ?`).get(id);
+
+  it('saving another field keeps unmatched text that has no number', () => {
+    const { id, slug } = createCoffee(db, sampleInput({ roast_level: null }));
+    db.prepare(`UPDATE coffees SET roast_level = 'Burnt' WHERE id = ?`).run(id);
+    updateCoffee(db, id, sampleInput({ roast_level: null, cost: 30 }), slug);
+    expect(stored(id)).toEqual({ roast_level: 'Burnt', roast_degrees: null });
+    updateCoffee(db, id, sampleInput({ roast_level: 'Light' }), slug);
+    expect(stored(id)).toEqual({ roast_level: 'Light', roast_degrees: 2.5 });
+    updateCoffee(db, id, sampleInput({ roast_level: null }), slug);
+    expect(stored(id)).toEqual({ roast_level: null, roast_degrees: null });
+  });
+
+  it('a roast_level fix to null clears the level', () => {
+    const { id } = createCoffee(db, sampleInput());
+    expect(applyCoffeeFix(db, { coffee_id: id, field: 'roast_level', from: 'Light', to: null })).toBeNull();
+    expect(stored(id)).toEqual({ roast_level: null, roast_degrees: null });
   });
 });

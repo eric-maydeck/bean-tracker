@@ -12,12 +12,12 @@
   import type { CoffeeRow } from '#lib/types.ts';
   import { COFFEE_ORIGIN_LABELS, type CoffeeOriginField } from '#lib/types.ts';
   import type { RoastLevelRow } from '#lib/types.ts';
-  import { clonePrefill, mergeStagedCoffee, stagedRating, stagedRoasterDefault, stagedRoasterWebsite } from '#lib/pendingChanges.ts';
+  import { clonePrefill, mergeStagedCoffee, ownRoastLevel, stagedRating, stagedRoasterDefault, stagedRoasterWebsite } from '#lib/pendingChanges.ts';
   import { pickCandidate, type Candidate, type SuggestResponse } from '#lib/imageSuggest.ts';
   import { roasterDefaultFor } from '#lib/coffeeImage.ts';
   import { backdrop } from '#lib/imageBackdrop.ts';
   import { formatDate } from '#lib/formatDate.ts';
-  import { afterFailedFill, suggestRest, canReplaceRest, fieldsChanged, type RestHistoryRow, type RestSuggestion } from '#lib/coffeeFormFill.ts';
+  import { afterFailedFill, suggestRest, canReplaceRest, fieldsChanged, formLevelOptions, pickedRoast, type RestHistoryRow, type RestSuggestion } from '#lib/coffeeFormFill.ts';
   import StandardsDialog from './StandardsDialog.svelte';
   import { CHECKED_FIELDS, needsDialog, resolve, type Decision, type StdRow } from '#lib/standardsDialog.ts';
   import { toParams } from '#lib/coffeeViewState.ts';
@@ -132,6 +132,16 @@
   let slugLocked = $state(true);
   const initialSlug = coffee?.slug ?? '';
 
+  // The level name the untouched select shows, posted so that a rename or a half-step switch made meanwhile is not read
+  // as a new pick. It follows the data as the select does, so a reload moves both.
+  const openedLevel = $derived(ownRoastLevel(coffee) ?? prefill?.roast_level ?? '');
+  // A level picked here (by hand or a fill) stays selected when a data reload moves the coffee's own.
+  const currentLevel = $derived(coffee?.roast_level ?? prefill?.roast_level);
+  let pickedLevel = $state<string | null>(null);
+  const keepPick = (value: string) => (pickedLevel = value === (currentLevel ?? '') ? null : value);
+  // A picked or staged level may have been renamed away since; a BQ prefill's unknown name still falls to blank.
+  const heldLevel = $derived(pickedLevel ?? coffee?.roast_level);
+
   type FillVariant = { label: string; grams: number | null; costUsd: number | null; originalPrice: string | null };
 
   let filling = $state(false);
@@ -233,6 +243,7 @@
   function setField(name: string, value: string | number) {
     const el = formEl.elements.namedItem(name);
     if (el instanceof HTMLInputElement || el instanceof HTMLSelectElement) el.value = String(value);
+    if (name === 'roast_level') keepPick(String(value));
     if (name === 'roaster' || name === 'image_url' || name === 'coffee_name') syncImageFields();
   }
 
@@ -350,8 +361,14 @@
     restNote = s?.note || null;
   }
 
+  const levelOptions = $derived(
+    formLevelOptions(roastLevels, ownRoastLevel(coffee) ?? prefill?.roast_level, coffee?.roast_shown ?? prefill?.roast_shown)
+  );
+
   function roastLevelChanged() {
-    offerRest(suggestRest(fieldValue('roaster').trim() || null, fieldValue('roast_level') || null, restHistory));
+    keepPick(fieldValue('roast_level'));
+    const level = pickedRoast(levelOptions, fieldValue('roast_level'), coffee ?? prefill);
+    offerRest(suggestRest(fieldValue('roaster').trim() || null, level, restHistory));
   }
 
   function showPreview(src: string) {
@@ -537,6 +554,7 @@
       if (result.type === 'success') {
         // The form may stay open and reset: whatever it holds next is unchecked again.
         lastChecked = cloned ? captureFields() : {};
+        pickedLevel = null;
         onsuccess?.();
       }
     };
@@ -547,6 +565,11 @@
   {/if}
   {#if beanConquerorId}
     <input type="hidden" name="beanconqueror_id" value={beanConquerorId} />
+  {/if}
+  <input type="hidden" name="opened_roast_level" value={openedLevel} />
+  <!-- A clone's exact number; the server takes it only while the level is still the one the form opened with. -->
+  {#if !coffee && prefill?.roast_degrees != null}
+    <input type="hidden" name="roast_degrees" value={prefill.roast_degrees} />
   {/if}
 
   <datalist id="roaster-suggestions">
@@ -785,11 +808,15 @@
       <label for="roast_level">Roast level</label>
       <select id="roast_level" name="roast_level" onchange={roastLevelChanged}>
         <option value="">—</option>
-        {#each roastLevels as level (level.roast_level)}
-          <option value={level.roast_level} selected={(coffee?.roast_level ?? prefill?.roast_level) === level.roast_level}>
+        {#each levelOptions as level (level.roast_level)}
+          <option value={level.roast_level} selected={(pickedLevel ?? currentLevel) === level.roast_level}>
             {level.roast_level}
           </option>
         {/each}
+        <!-- Renamed away since it was picked: keep it showing, so the save says so instead of clearing the level. -->
+        {#if heldLevel && !levelOptions.some((l) => l.roast_level === heldLevel)}
+          <option value={heldLevel} selected>{heldLevel}</option>
+        {/if}
       </select>
     </div>
 

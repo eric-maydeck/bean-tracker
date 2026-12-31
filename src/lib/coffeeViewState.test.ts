@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { toParams, fromParams, isUntouched, resetView, loadViewState, serializeViewState, toggleStatus, litStatuses, VIEW_TTL_MS, type CoffeeViewState } from './coffeeViewState';
 import type { Filter } from './coffeeFilters';
+import { DEFAULT_ROAST_LEVELS, shownStep, type HalfSteps, type RoastNames } from './roastLevels';
 
 const roundTrip = (s: CoffeeViewState, known?: Parameters<typeof fromParams>[1]) =>
   fromParams(new URLSearchParams(toParams(s).toString()), known);
@@ -214,5 +215,33 @@ describe('producer and variety filters', () => {
       { column: 'variety', mode: 'any', values: ['SL28'] }
     ]);
     expect(roundTrip(s).filters).toEqual(s.filters);
+  });
+});
+
+describe('roast levels in filter state (#349)', () => {
+  const names = (half: HalfSteps, rename: Record<number, string> = {}): RoastNames => {
+    const name = (d: number) => rename[d] ?? DEFAULT_ROAST_LEVELS.find((l) => l.degrees_of_roast === d)!.roast_level;
+    return DEFAULT_ROAST_LEVELS.map(({ degrees_of_roast: d }) => ({ degrees: d, shown: shownStep(d, half), name: name(shownStep(d, half)) }));
+  };
+  const parse = (q: string, n: RoastNames) => fromParams(new URLSearchParams(q), {}, n);
+  const state = (values: (string | null)[]) => [{ column: 'roast_level', mode: 'any', values }];
+
+  it('a number or a name in any case is the number, and stays one after a rename', () => {
+    for (const n of [names('on'), names('on', { 2.5: 'Cinnamon' })])
+      for (const q of ['roast_level=2.5', 'roast_level=Light', 'roast_level=light']) {
+        expect(parse(q, n).filters).toEqual(state(['2.5']));
+        expect(toParams(parse(q, n)).toString()).toBe('roast_level=2.5');
+      }
+  });
+  it('keeps an unknown name and (none); ~text stays a name search', () => {
+    expect(parse('roast_level=Burnt&roast_level=(none)', names('on')).filters).toEqual(state(['Burnt', null]));
+    expect(parse('roast_level=~nord', names('on')).filters).toEqual([{ column: 'roast_level', mode: 'contains', text: 'nord' }]);
+  });
+  it('rounding half steps: a half number means the level it shows as, listed once', () => {
+    expect(parse('roast_level=1.5&roast_level=2&roast_level=Nordic+Light', names('up')).filters).toEqual(state(['2']));
+  });
+  it('a remembered view holding a name converts', () => {
+    const raw = JSON.stringify({ version: 2, params: 'roast_level=Nordic', lastUsed: 1 });
+    expect(loadViewState(raw, 2, names('on')).filters).toEqual(state(['2']));
   });
 });

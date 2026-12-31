@@ -32,6 +32,8 @@ Open [Export to BQ](/account/bean-conqueror/export), or press **Export to BQ** o
 
 The page lists each difference between the site and BQ, and every coffee BQ doesn't have under **Not in BQ yet**. Only the ticked ones are written. Your brews, ratings, notes, gear, water and settings in BQ stay as they are, and a blank here never blanks a value in BQ.
 
+Roast levels go over as their exact number of beans, half steps included, even if you renamed them or switched half steps off. If two levels show the same name, the number is listed next to it, such as "Nordic (1.5)".
+
 Ticked to start with:
 
 - anything that is blank in BQ, except as listed below

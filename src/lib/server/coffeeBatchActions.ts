@@ -14,7 +14,7 @@ import {
   deleteCoffee,
   type NewCoffeeInput
 } from './coffees';
-import { parseCoffeeForm, parseSlugField, CoffeeFormError } from './coffeeFormValidation';
+import { parseCoffeeForm, parseSlugField, assertRoastLevel, CoffeeFormError } from './coffeeFormValidation';
 import { curationDb, currentAccountId, isOwner } from './db';
 import { getSharedDb } from './sharedDb';
 import { setRoasterImage } from './roasterImages';
@@ -55,7 +55,7 @@ export function validateCoffeeBatch(db: DatabaseSync, changes: CoffeeBatchChange
     if (!change.fields) continue;
     const formData = toFormData(change.fields);
     try {
-      parseCoffeeForm(formData);
+      assertRoastLevel(db, parseCoffeeForm(formData));
     } catch (err) {
       if (err instanceof CoffeeFormError) {
         errors.push({ id: change.id, error: err.message });
@@ -189,6 +189,7 @@ export function commitCoffeeBatch(db: DatabaseSync, changes: CoffeeBatchChange[]
         const input = parseCoffeeForm(formData);
         const rated = parseRatingForm(db, formData, rawRatings(db, [change.id]).get(change.id));
         if ('error' in rated) throw new Error(`${before.coffee_name}: ${rated.error}`);
+        assertRoastLevel(db, input);
         // Before updateCoffee, so its dedupe sees the new default (input.roaster is the roaster typed in this save).
         // An account's own default rolls back with the batch; the owner's was written before BEGIN (above).
         if (!ownerBatch) {

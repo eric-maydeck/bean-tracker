@@ -4,7 +4,7 @@ import { getDb } from '#lib/server/db.ts';
 import { localTodayDate } from '#lib/server/localToday.ts';
 import { getBacklogCoffees, getOpenCoffees, getArchivedCoffees, getDistinctFieldValues } from '#lib/server/coffees.ts';
 import { getRoasterImages } from '#lib/server/roasterImages.ts';
-import { getRoastLevels } from '#lib/server/roastLevels.ts';
+import { getRoastLevels, getRoastNames } from '#lib/server/roastLevels.ts';
 import { withComputedFields } from '#lib/server/urgency.ts';
 import { hiddenCosts, withoutCoffeeCosts } from '#lib/server/costHiding.ts';
 import { requireOwner } from '#lib/server/auth.ts';
@@ -40,6 +40,7 @@ export const load: PageServerLoad = ({ locals, params }) => {
     open,
     archive,
     roastLevels,
+    roastNames: getRoastNames(db),
     wizard: setupIncomplete(db),
     subscriptions: locals.canEdit ? getSubscriptionOptions(db) : [],
     plans: getSubscriptionOptions(db).map(({ id, label }) => ({ id, label })), // public: the Subscription filter

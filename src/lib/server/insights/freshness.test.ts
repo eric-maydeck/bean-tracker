@@ -5,7 +5,7 @@ import type { BagFact, BrewFact } from './facts';
 const P = { start: '2026-09-01', end: '2026-09-30' };
 const bag = (o: Partial<BagFact>): BagFact => ({
   id: 1, status: 'open', purchaseDate: '2026-08-01', cost: null, amountG: null, roaster: 'R', name: 'C', slug: null, processing: null,
-  origin: null, processGroup: 'Washed', roastLevel: null, decaf: false, firstBrew: null, lastBrew: null, bagRating: null,
+  origin: null, processGroup: 'Washed', roastLevel: null, roastShown: null, roastDegrees: null, decaf: false, firstBrew: null, lastBrew: null, bagRating: null,
   subscriptionId: null, ...o
 });
 const brew = (o: Partial<BrewFact>): BrewFact => ({ id: 1, coffeeId: 1, roaster: 'R', localDate: '2026-09-10', rating: 8, dose: 18, brewIndex: 1, restDays: null, ...o }) as BrewFact;

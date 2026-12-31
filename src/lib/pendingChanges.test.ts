@@ -9,6 +9,7 @@ import {
   stagedRoasterDefault,
   stagedRoasterWebsite,
   stagedRating,
+  ownRoastLevel,
   type PendingChange
 } from './pendingChanges';
 import type { CoffeeRow } from './types';
@@ -19,6 +20,8 @@ const baseCoffee: CoffeeRow = {
   coffee_name: 'Ethiopia Guji',
   origin: 'Ethiopia',
   roast_level: 'Light',
+  roast_degrees: 2.5,
+  roast_shown: 2.5,
   processing: 'Washed',
   amount_g: 250,
   cost: 20,
@@ -207,6 +210,8 @@ describe('clonePrefill', () => {
       coffee_name: 'Ethiopia Guji',
       origin: 'Ethiopia',
       roast_level: 'Light',
+      roast_shown: 2.5,
+      roast_degrees: 2.5,
       processing: 'Washed',
       amount_g: 250,
       cost: 20,
@@ -289,5 +294,41 @@ describe('a staged rating (#335)', () => {
     expect(staged()).toEqual({ value: '', comment: undefined, scale: '1-10-0.5' });
     stageFieldChange(pending, 1, { roaster: 'Sey' });
     expect(staged()).toBeNull();
+  });
+});
+
+describe('ownRoastLevel (#349)', () => {
+  it("is the unstaged coffee's level, also after staging another one, twice over", () => {
+    const half = { ...baseCoffee, roast_level: 'Nordic Light', roast_shown: 1.5 };
+    const staged = mergeStagedCoffee(half, { roast_level: 'Medium' });
+    expect(ownRoastLevel(half)).toBe('Nordic Light');
+    expect(ownRoastLevel(staged)).toBe('Nordic Light');
+    expect(ownRoastLevel(mergeStagedCoffee(staged, { roast_level: 'Dark' }))).toBe('Nordic Light');
+    expect(ownRoastLevel(null)).toBeNull();
+  });
+});
+
+describe('the roast level a staged form opened with (#349)', () => {
+  const coffee = { ...baseCoffee, roast_level: 'Northern', roast_degrees: 1.5, roast_shown: 2 } as CoffeeRow;
+
+  it('a staged form that did not change it shows the current name', () => {
+    const merged = mergeStagedCoffee(coffee, { roast_level: 'Nordic', opened_roast_level: 'nordic' });
+    expect(merged.roast_level).toBe('Northern');
+    expect(clonePrefill(merged)).toMatchObject({ roast_level: 'Northern', roast_degrees: 1.5, roast_shown: 2 });
+  });
+
+  it('the visible level wins over an earlier staged pick when set back', () => {
+    const staged = mergeStagedCoffee(coffee, { roast_level: 'Medium', opened_roast_level: 'Northern' });
+    const merged = mergeStagedCoffee(staged, { roast_level: 'Northern', opened_roast_level: 'Northern' });
+    expect(clonePrefill(merged)).toMatchObject({ roast_level: 'Northern', roast_degrees: 1.5, roast_shown: 2 });
+  });
+
+  it('a clone of a changed pick does not carry the old number', () => {
+    const merged = mergeStagedCoffee(coffee, { roast_level: 'Medium', opened_roast_level: 'Northern' });
+    expect(merged.roast_level).toBe('Medium');
+    const prefill = clonePrefill(merged);
+    expect(prefill.roast_level).toBe('Medium');
+    expect(prefill.roast_degrees).toBeUndefined();
+    expect(prefill.roast_shown).toBeUndefined();
   });
 });

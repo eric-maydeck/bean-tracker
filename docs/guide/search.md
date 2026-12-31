@@ -21,7 +21,7 @@ The same search is in the nav bar (the menu drawer on a phone) and on each coffe
 
 ## Filters
 
-**+ Filter** offers a column, such as roaster, origin, roast level, decaf, frozen, In BQ, weight, roast date, rest state or subscription. Text columns take values or a "contains" match, number and date columns a range, yes/no columns a switch. Each filter becomes a chip: open it to change it, or remove it with its x.
+**+ Filter** offers a column, such as roaster, origin, roast level, decaf, frozen, In BQ, weight, roast date, rest state or subscription. Text columns take values or a "contains" match (roast level lists all your levels, even ones with no matches), number and date columns a range, yes/no columns a switch. Each filter becomes a chip: open it to change it, or remove it with its x.
 
 ## Views and sorting
 
