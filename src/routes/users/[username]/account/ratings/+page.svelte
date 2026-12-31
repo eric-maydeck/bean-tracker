@@ -117,7 +117,7 @@
     <SettingRow label="Show coffee ratings on coffee pages" help="The rating and the comment on each coffee's page. Stats still shows ratings when this is off.">
       <Switch name="sw-pages" bind:checked={() => showOnPages, (x) => (v.showOnPages = data.settings.showOnPages === null && x === v.siteOn ? null : x)} label="Show coffee ratings on coffee pages" />
     </SettingRow>
-    <SettingRow label="Comments are" help={commentsOff ? OFF : "Who can read a coffee's comment."} for="rating-comments" stack disabled={commentsOff}>
+    <SettingRow label="Comments are" help={commentsOff ? OFF : `Who can read a coffee's comment${data.hasBq ? ', including your BQ notes on it' : ''}.`} for="rating-comments" stack disabled={commentsOff}>
       <select class="ctl-select" id="rating-comments" disabled={commentsOff} value={v.commentsPublic ? 'public' : 'private'} onchange={(e) => (v.commentsPublic = e.currentTarget.value === 'public')}>
         <option value="private">Private</option>
         <option value="public">Public with your Coffees section</option>
