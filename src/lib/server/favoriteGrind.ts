@@ -30,7 +30,8 @@ const brewOf = (r: Row, kinds: Map<string, ToolKind>): GrindBrew => {
 const better = (a: Row, b: Row) => b.rating! > a.rating! || (b.rating === a.rating && b.at > a.at);
 const bestOf = (rows: Row[]) => rows.reduce<Row | null>((m, r) => (r.rating! > 0 && (!m || better(m, r)) ? r : m), null);
 
-export function favoriteGrind(db: DatabaseSync, coffeeId: number): FavoriteGrind[] {
+// `noCost`: as the best brew reads the facts, so the two share one cached build.
+export function favoriteGrind(db: DatabaseSync, coffeeId: number, noCost = false): FavoriteGrind[] {
   const mine = db.prepare(`${BREWS} c.id = ?`).all(coffeeId) as Row[];
   const others = db
     .prepare(
@@ -40,7 +41,7 @@ export function favoriteGrind(db: DatabaseSync, coffeeId: number): FavoriteGrind
     .all(coffeeId, coffeeId, coffeeId) as Row[];
   const out: FavoriteGrind[] = [];
   const kinds = loadToolKinds(db);
-  const grindOn = new Map(loadFacts(db).brews.map((b) => [b.id, b.grindOn]));
+  const grindOn = new Map(loadFacts(db, noCost).brews.map((b) => [b.id, b.grindOn]));
   const onOf = (r: Row) => (r.grinder === null ? 'Unknown grinder' : grindOn.get(r.id) ?? null); // null: two sets ticked
   for (const mill of new Set(mine.map((r) => r.mill))) {
     const ofMill = mine.filter((r) => r.mill === mill);

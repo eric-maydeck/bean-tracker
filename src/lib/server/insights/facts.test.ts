@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { setBrewingZone } from '#lib/localDate.ts';
-import { parseMethod, normalizeRoastLevel, restDays, costPerBrew, seconds, loadFacts, rpmOf, brewerType, accountBrewerWords, accountBrewerFacts, brewerWords, grindKey, grindValue, waitBucket, windowState, groupsOf, byGroup, tempC, grindOf, burrsOf } from './facts';
+import { parseMethod, normalizeRoastLevel, restDays, costPerBrew, seconds, loadFacts, rpmOf, brewerType, accountBrewerWords, accountBrewerFacts, brewerWords, grindKey, grindValue, waitBucket, windowState, groupsOf, byGroup, tempC, grindOf, burrsOf, burrNames } from './facts';
 import type { BrewFact } from './facts';
 import type { BrewGroup } from '#lib/insightsUrl.ts';
 import { createDb } from '#lib/server/db.ts';
@@ -571,6 +571,11 @@ describe('the grind compare key (#189)', () => {
   it('no grinder: neither', () => {
     const b = load([['Beta'], [], null])[2];
     expect([grindOf(b), burrsOf(b)]).toEqual([null, null]);
+  });
+  it('burrNames: the sets on the brew; stock burrs only where the grinder is split', () => {
+    expect(load([[], ['Beta'], ['Alpha', 'Beta']], null).map(burrNames)).toEqual([['Mill stock burrs'], ['Beta'], ['Alpha', 'Beta']]);
+    expect(load([[], []], null).map(burrNames)).toEqual([[], []]);
+    expect(load([['Beta'], null], null).map(burrNames)).toEqual([['Beta'], []]);
   });
   it('no burr sets: every brew compares under its grinder', () => {
     const bs = load([[], [], null], null);

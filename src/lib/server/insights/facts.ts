@@ -420,6 +420,12 @@ export function tempC(t: number | null): number | null {
 }
 
 export const grindOf = (b: BrewFact): string | null => (b.grindOn === undefined ? b.grinder : b.grindOn);
+// The names a brew answers to under the Burrs filter: its sets, or "<grinder> stock burrs" where that grinder is split.
+export const burrNames = (b: BrewFact): string[] => {
+  if (b.burrs?.length) return b.burrs;
+  const on = grindOf(b);
+  return on !== null && on !== b.grinder ? [on] : [];
+};
 // The burrs to show beside the grinder, only where it has two or more sets.
 export const burrsOf = (b: BrewFact): string | null =>
   b.grinder === null || grindOf(b) === b.grinder ? null : b.burrs?.join(', ') || 'Stock burrs';

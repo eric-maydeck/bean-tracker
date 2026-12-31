@@ -40,11 +40,12 @@ export const load: PageServerLoad = ({ params, url, setHeaders, locals }) => {
     error(404, 'Coffee not found');
   }
   const likeView = parseLikeView(url.searchParams);
-  const r = coffeeLike(db, coffee.id, likeView);
+  const hideCosts = hiddenCosts(db).backlog;
+  const noCost = hideCosts && !locals.canEdit; // one facts build for everything below
+  const r = coffeeLike(db, coffee.id, likeView, noCost);
   const like = r && 'like' in r ? r.like : null;
   const linked = getLinkedBean(db, coffee.id);
   const roastLevels = getRoastLevels(db);
-  const hideCosts = hiddenCosts(db).backlog;
   const computed = withComputedFields(coffee, localTodayDate());
   const credit = creditFor(coffee, getRoasterWebsite(db, coffee.roaster), coffee.roaster_image_url ?? null);
   const ownerPage = !!locals.target && isOwner(locals.target.id);
@@ -66,8 +67,8 @@ export const load: PageServerLoad = ({ params, url, setHeaders, locals }) => {
     processingMethods: getDistinctFieldValues(db, 'processing'),
     roasterImages: getRoasterImages(db),
     beanConqueror: linked,
-    favoriteGrind: hideGear ? [] : favoriteGrind(db, coffee.id),
-    bestBrew: !linked ? null : bestBrew(db, coffee.id, coffee.coffee_name, hideCosts && !locals.canEdit, (d) => formatDay(d, locals.canEdit ? getDateFormat(db) : DEFAULT_DATE_FORMAT), {
+    favoriteGrind: hideGear ? [] : favoriteGrind(db, coffee.id, noCost),
+    bestBrew: !linked ? null : bestBrew(db, coffee.id, coffee.coffee_name, noCost, (d) => formatDay(d, locals.canEdit ? getDateFormat(db) : DEFAULT_DATE_FORMAT), {
       gear: !hideGear,
       notes: locals.canSeePrivate || !!locals.target?.visible.has('stats'),
       recipe: locals.canSeePrivate || !!locals.target?.visible.has('recipes')

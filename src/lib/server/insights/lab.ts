@@ -2,7 +2,7 @@ import { R } from '#lib/paths.ts';
 import { pooled, single, type Sample } from '#lib/sample.ts';
 import { BREWER_TYPES, isMachine, isSoupBrewer, type BrewGroup, MON, BREW_FILTER_KEYS, brewerListLabel, type BrewerType, type BrewFilterKey, type BrewFilters, type Ratings, type Slice } from '#lib/insightsUrl.ts';
 import { slugify, gearSlugs } from '#lib/slugify.ts';
-import { byGroup, grindKey, grindOf, groupsOf, type BagFact, type BrewFact } from './facts';
+import { burrNames, byGroup, grindKey, grindOf, groupsOf, type BagFact, type BrewFact } from './facts';
 import { monthlyMulti, settleGroups, type Multi } from './insightGenerators';
 import { BREW_NO_LABELS, MINERALS, REST_LABELS, bandOf, doseBand, groupEdges, grindSteps, mineralOf, type Band, type GroupEdges, type LabVar, type Mineral } from './labBands';
 import { bagSizes, countsForRating, ratedGroups } from './ratings';
@@ -23,12 +23,12 @@ export const bothCaffeineKinds = (brews: readonly BrewFact[], period: Period, ra
 export type BandFn = (b: BrewFact) => Band | null;
 export const labFn = (v: LabVar, grindOn: string | null = null, edges: GroupEdges = {}): BandFn => (b) => bandOf(v, b, grindOn, edges);
 
-// The burr set the grind charts show: the grinder's one with the most rated brews, ties by name.
-export function mostUsedOn(brews: readonly BrewFact[], grinder: string | null): string | null {
+// The burr set the grind charts show: the one with the most rated brews among `brews`, ties by name.
+export function mostUsedOn(brews: readonly BrewFact[]): string | null {
   const rated = new Map<string, number>();
   for (const b of brews) {
     const on = grindOf(b);
-    if (b.grinder === grinder && on !== null) rated.set(on, (rated.get(on) ?? 0) + Number((b.rating ?? 0) > 0));
+    if (on !== null) rated.set(on, (rated.get(on) ?? 0) + Number((b.rating ?? 0) > 0));
   }
   return [...rated].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ?? null;
 }
@@ -298,6 +298,7 @@ export interface LabOptions {
   bags: { slug: string; label: string; onHand: boolean; roast: string | null; process: string }[];
   roasts: string[]; processes: string[]; origins: string[]; roasters: string[];
   grinders: { slug: string; name: string }[]; // every grinder with a brew, most rated brews first: [0] is the default
+  burrs: { slug: string; name: string }[]; // burr sets with a brew, plus split grinders' stock burrs; sorted like grinders
   machines: { slug: string; name: string }[]; soupbrewers: { slug: string; name: string }[]; baskets: { slug: string; name: string }[]; // sorted like grinders
   drippers: string[]; // the Dripper side: neither a machine nor a soup brewer
   filters: string[]; waters: string[];
@@ -312,14 +313,18 @@ export interface LabOptions {
 export function labOptions(brews: readonly BrewFact[], bags: readonly BagFact[]): LabOptions {
   // Every grinder with any brew (a grinder with only unrated brews still filters), the most rated brews first.
   const rated = (g: BrewFact[]) => g.filter((b) => b.rating! > 0).length;
-  const named = (groups: Iterable<[string | null, BrewFact[]]>) => {
+  const named = (groups: Iterable<[string | null, BrewFact[]]>, fixed = new Map<string, string>()) => { // fixed: name -> its own slug
     const names = [...groups].filter(([name]) => name).sort((a, b) => rated(b[1]) - rated(a[1]) || a[0]!.localeCompare(b[0]!)).map(([name]) => name!);
-    const slugs = gearSlugs(names);
-    return names.map((name) => ({ slug: slugs.get(name)!, name }));
+    const slugs = gearSlugs(names.filter((n) => !fixed.has(n)), fixed.values());
+    return names.map((name) => ({ slug: fixed.get(name) ?? slugs.get(name)!, name }));
   };
   const byDripper = (keep: (t: BrewerType) => boolean) => named(groupBy(brews.filter((b) => keep(b.brewerType)), (b) => b.dripper));
   const baskets = new Map<string, BrewFact[]>();
   for (const b of brews) for (const k of b.tools?.basket ?? []) { const g = baskets.get(k); if (g) g.push(b); else baskets.set(k, [b]); }
+  const burrs = new Map<string, BrewFact[]>();
+  for (const b of brews) for (const k of burrNames(b)) { const g = burrs.get(k); if (g) g.push(b); else burrs.set(k, [b]); }
+  const grinders = named(groupBy(brews, (b) => b.grinder));
+  const stockSlugs = new Map(grinders.map((g) => [`${g.name} stock burrs`, `${g.slug}-stock`]));
   const brewed = bags.filter((b) => b.firstBrew);
   const values = (f: (b: BagFact) => string | null, min = 1) =>
     [...groupBy(brewed, f)].filter(([, g]) => g.length >= min).map(([k]) => k).sort((a, b) => a.localeCompare(b));
@@ -335,7 +340,7 @@ export function labOptions(brews: readonly BrewFact[], bags: readonly BagFact[])
   return {
     bags: bags.filter((b) => b.slug).map((b) => ({ slug: b.slug!, label: `${b.roaster} ${b.name}`, onHand: b.status !== 'archive', roast: b.roastLevel, process: b.processGroup })),
     roasts: values((b) => b.roastLevel, MIN_BAGS), processes: values((b) => b.processGroup), origins: values((b) => b.origin), roasters: values((b) => b.roaster),
-    grinders: named(groupBy(brews, (b) => b.grinder)),
+    grinders, burrs: named(burrs, stockSlugs),
     machines: byDripper(isMachine), soupbrewers: byDripper(isSoupBrewer), baskets: named(baskets),
     drippers: uniq((b) => (isMachine(b.brewerType) || isSoupBrewer(b.brewerType) ? null : b.dripper)), filters: groupsOf(brews).includes('filter') ? uniq((b) => b.filter) : [], waters: uniq((b) => b.water),
     doses: [...new Set(Object.values(dosesBy).flat())], dosesBy,
@@ -347,7 +352,7 @@ export function labOptions(brews: readonly BrewFact[], bags: readonly BagFact[])
 // The brew filters: each set key must match; a missing value never does.
 export const matchesBrew = (f: BrewFilters) => (b: BrewFact): boolean =>
   (!f.type || b.brewerType === f.type) && (!f.brewer || b.dripper === f.brewer) && (!f.filter || b.filter === f.filter) &&
-  (!f.grinder || b.grinder === f.grinder) && (!f.machine || (isMachine(b.brewerType) && b.dripper === f.machine)) && (!f.soupbrewer || (isSoupBrewer(b.brewerType) && b.dripper === f.soupbrewer)) && (!f.basket || !!b.tools?.basket?.includes(f.basket)) && (!f.water || b.water === f.water) && (!f.brewDose || doseSlug(b) === f.brewDose) &&
+  (!f.grinder || b.grinder === f.grinder) && (!f.burrs || burrNames(b).includes(f.burrs)) && (!f.machine || (isMachine(b.brewerType) && b.dripper === f.machine)) && (!f.soupbrewer || (isSoupBrewer(b.brewerType) && b.dripper === f.soupbrewer)) && (!f.basket || !!b.tools?.basket?.includes(f.basket)) && (!f.water || b.water === f.water) && (!f.brewDose || doseSlug(b) === f.brewDose) &&
   (!f.brewTemp || (b.tempC !== null && b.tempC === Number(f.brewTemp)));
 // A control's own filter doesn't narrow its own options.
 export const exceptOwn = (f: BrewFilters, k: BrewFilterKey | string): BrewFilters => {

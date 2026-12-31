@@ -337,7 +337,7 @@ describe('/stats load', () => {
     expect(run().boards).toBeNull();
     const d = run('?tab=leaderboards&rank=grams');
     expect(d.explicit).toMatchObject({ tab: 'leaderboards', rank: 'grams' });
-    expect(Object.keys(d.boards)).toHaveLength(15);
+    expect(Object.keys(d.boards)).toHaveLength(16);
     expect(d.boards.roasters).toEqual([expect.objectContaining({ label: 'R', value: 15, bags: 1, brews: 1 })]);
   });
 
@@ -809,7 +809,47 @@ describe('brew filters', () => {
       UPDATE beanconqueror_brews SET mill_id = 'gb', grind_setting = '2.0'`);
     saveGrinderBurrs(db, 'Mill', { sets: ['Alpha', 'Beta'], history: [{ burrs: 'Alpha', from: null }, { burrs: 'Beta', from: today }] });
     for (const tab of ['brewing', 'sweetspots']) expect(run(`?tab=${tab}&range=30d`).grindOn).toBe('Mill, Alpha');
+    saveGrinderBurrs(db, 'Mill', { sets: ['Alpha'], history: [{ burrs: null, from: null }, { burrs: 'Alpha', from: today }] });
+    expect(run('?tab=brewing&burrs=mill-stock').grindOn).toBe('Mill stock burrs');
     db.exec('DELETE FROM grinder_burr_sets; DELETE FROM grinder_burr_defaults');
+  });
+  it('the Burrs filter, and the grind charts that follow it (#189)', () => {
+    // Mill: 3 brews on Alpha (the default), 1 ticking Beta. Second: 2 ticking Beta. Third: 1 ticking Gamma.
+    seed([1, 2, 3, 4, 5, 6, 7].map((i) => [addDays(today, -i), 15] as [string, number]));
+    const db = getDb();
+    db.exec(`DELETE FROM beanconqueror_grinders; DELETE FROM beanconqueror_methods; DELETE FROM beanconqueror_method_tools; DELETE FROM beanconqueror_brew_tools;
+      INSERT INTO beanconqueror_grinders (id, name, imported_at) VALUES ('gm', 'Mill', 'x'), ('gs', 'Second', 'x'), ('gt', 'Third', 'x');
+      INSERT INTO beanconqueror_methods (id, name, imported_at) VALUES ('m', 'V60', 'x');
+      INSERT INTO beanconqueror_method_tools (uuid, method_id, name) VALUES ('Beta', 'm', 'Beta'), ('Gamma', 'm', 'Gamma');
+      INSERT INTO tool_kinds (name, kind, updated_at) VALUES ('Beta', 'burrs', 'x'), ('Gamma', 'burrs', 'x');
+      UPDATE beanconqueror_brews SET bc_uuid = 'u' || rowid, preparation_id = 'm', grind_setting = '2.0', mill_id = 'gm'`);
+    const ids = (db.prepare(`SELECT bc_uuid FROM beanconqueror_brews ORDER BY bc_created_at`).all() as { bc_uuid: string }[]).map((r) => r.bc_uuid);
+    const mill = db.prepare(`UPDATE beanconqueror_brews SET mill_id = ? WHERE bc_uuid = ?`), tick = db.prepare(`INSERT INTO beanconqueror_brew_tools (brew_uuid, tool_uuid) VALUES (?, ?)`);
+    tick.run(ids[3], 'Beta');
+    for (const i of [4, 5]) { mill.run('gs', ids[i]); tick.run(ids[i], 'Beta'); }
+    mill.run('gt', ids[6]); tick.run(ids[6], 'Gamma');
+    saveGrinderBurrs(db, 'Mill', { sets: ['Alpha', 'Beta'], history: [{ burrs: 'Alpha', from: null }] });
+    const on = (q: string) => run(`?tab=brewing&range=all${q}`).grindOn;
+    expect(on('')).toBe('Mill, Alpha');
+    expect(on('&burrs=alpha')).toBe('Mill, Alpha');
+    expect(on('&burrs=beta')).toBe('Second'); // the grinder Beta is used on most: it has only ever had Beta
+    expect(on('&burrs=beta&grinder=mill')).toBe('Mill, Beta');
+    for (const tab of ['brewing', 'sweetspots']) {
+      const d = run(`?tab=${tab}&range=all&grinder=mill&burrs=gamma`);
+      expect([d.grindOn, d.brewFilters]).toEqual([null, { grinder: 'Mill', burrs: 'Gamma' }]);
+    }
+    const d = run('?range=all&burrs=beta');
+    expect([d.tiles.brews, d.brewFilters, d.grindOn]).toEqual([3, { burrs: 'Beta' }, null]);
+    expect(d.brewOptions.burrs.map((g: { slug: string }) => g.slug)).toEqual(['alpha', 'beta', 'gamma']);
+    expect(run('?range=all&burrs=nope').explicit.burrs).toBeUndefined();
+    // The Burrs board (the two-ticked case is in leaderboards.test), shown only to an account with burr sets.
+    const board = () => run('?tab=leaderboards&range=all&rank=brews');
+    const b = board();
+    expect(b.gearBoards).toContain('burrs');
+    expect(b.boards.burrs.map((r: { label: string }) => r.label).sort()).toEqual(['Alpha', 'Beta', 'Gamma']);
+    db.exec('DELETE FROM grinder_burr_sets; DELETE FROM grinder_burr_defaults; DELETE FROM tool_kinds; DELETE FROM beanconqueror_brew_tools; DELETE FROM beanconqueror_method_tools');
+    const none = board();
+    expect([none.gearBoards.includes('burrs'), none.boards.burrs]).toEqual([false, []]);
   });
   it('a brew filter that empties the period', () => {
     seedBrews();
