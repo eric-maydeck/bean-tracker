@@ -15,7 +15,14 @@ const viewerA = () => ({ id: A, role: 'user' as const });
 describe('copySource', () => {
   it('finds a public section', () => {
     setVisibility(getSharedDb(), B, 'public', ['recipes']);
-    expect(copySource(viewerA(), 'b', 'recipes')).toEqual({ id: B, username: 'b' });
+    expect(copySource(viewerA(), 'b', 'recipes')).toEqual({ id: B, username: 'b', gearHidden: true });
+  });
+  it('says whether the source\'s gear is hidden from the viewer', () => {
+    setVisibility(getSharedDb(), B, 'public', ['recipes', 'gear']);
+    expect(copySource(viewerA(), 'b', 'recipes')?.gearHidden).toBe(false);
+    setVisibility(getSharedDb(), B, 'public', ['recipes']);
+    expect(copySource(viewerA(), 'b', 'recipes')?.gearHidden).toBe(true);
+    expect(copySource({ id: A, role: 'admin' }, 'b', 'recipes')?.gearHidden).toBe(false);
   });
   it('refuses a private account or section', () => {
     setVisibility(getSharedDb(), B, 'private', ['recipes']);
