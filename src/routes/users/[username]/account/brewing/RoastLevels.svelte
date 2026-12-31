@@ -2,13 +2,14 @@
   // Account > Brewing: rename the roast levels and turn half steps off (#349). Everything is staged until Save.
   import { untrack } from 'svelte';
   import { enhance } from '$app/forms';
+  import { SvelteSet } from 'svelte/reactivity';
   import SettingCard from '#lib/components/SettingCard.svelte';
   import SettingRow from '#lib/components/SettingRow.svelte';
   import Switch from '#lib/components/Switch.svelte';
   import RoastBeans from '#lib/components/RoastBeans.svelte';
   import { showToast } from '#lib/toast.svelte.ts';
   import { postAction } from '#lib/postAction.ts';
-  import { DEFAULT_ROAST_LEVELS, checkedSteps, nameErrors, shownStep, type HalfSteps } from '#lib/roastLevels.ts';
+  import { DEFAULT_ROAST_LEVELS, checkedSteps, nameErrors, nameProblem, shownStep, type HalfSteps } from '#lib/roastLevels.ts';
 
   type Off = Exclude<HalfSteps, 'on'>;
   let { roast }: { roast: { half: HalfSteps; levels: { degrees: number; name: string; coffees: number }[] } } = $props();
@@ -23,21 +24,27 @@
   const savedKey = $derived(JSON.stringify([roast.half, roast.levels.map((l) => l.name)]));
   $effect(() => {
     savedKey;
-    untrack(() => { half = roast.half; draft = stored(); error = null; });
+    untrack(() => { half = roast.half; draft = stored(); error = null; revealed.clear(); });
   });
 
   const errors = $derived(nameErrors(new Map(roast.levels.map((l) => [l.degrees, draft[l.degrees]])), half));
   const checked = $derived(new Set(checkedSteps(half)));
   // What Save posts: every name that is valid on its own, shown or hidden, so a rename survives being hidden. A shown
   // invalid one blocks Save; a hidden one is left out and keeps its saved name.
-  const valid = (step: number) => draft[step].trim().length >= 1 && draft[step].trim().length <= 30;
+  const valid = (step: number) => !nameProblem(draft[step]);
   const sent = $derived(roast.levels.filter((l) => valid(l.degrees)));
   const changed = $derived(half !== roast.half || sent.some((l) => draft[l.degrees].trim() !== l.name));
   const coffeesShownAt = (step: number) => roast.levels.reduce((n, l) => n + (shownStep(l.degrees, half) === step ? l.coffees : 0), 0);
   const onHalf = $derived(roast.levels.reduce((n, l) => n + (Number.isInteger(l.degrees) ? 0 : l.coffees), 0));
-  // Keeping half-step names, a half row shows only when there is something to do with it.
-  const hidden = (l: { degrees: number; name: string; coffees: number }) =>
+  // Keeping half-step names, a half row shows only when there is something to do with it, and then stays until saved
+  // (so it can't vanish while being typed in).
+  const revealed = new SvelteSet<number>();
+  const idle = (l: { degrees: number; name: string; coffees: number }) =>
     half === 'keep' && !Number.isInteger(l.degrees) && !l.coffees && !errors.has(l.degrees) && draft[l.degrees] === l.name;
+  $effect(() => {
+    if (half === 'keep') for (const l of roast.levels) if (!Number.isInteger(l.degrees) && !l.coffees && !idle(l)) revealed.add(l.degrees);
+  });
+  const hidden = (l: (typeof roast.levels)[number]) => idle(l) && !revealed.has(l.degrees);
   const eg = (step: number) => `${step} ${draft[step].trim() || DEFAULTS.get(step)}`;
 
   // The switch. Turning it off with coffees on a half step asks first, and stays on until answered.
@@ -89,7 +96,7 @@
 <SettingCard title="Roast levels" id="roast-levels">
   <p class="help">Call each level what you like. Beans match the roast slider in BQ.</p>
   <!-- autocomplete off: Firefox otherwise restores the old switch and names over the page on reload -->
-  <form method="POST" action="?/saveRoastLevels" autocomplete="off" use:enhance={save}>
+  <form method="POST" action="?/saveRoastLevels" autocomplete="off" use:enhance={save} oninput={() => (error = null)}>
     <input type="hidden" name="half" value={half} />
     <SettingRow label="Half steps" help="Choose between whole beans only when off.">
       <Switch name="half-on" bind:checked={on} label="Half steps" onchange={toggle} />
@@ -116,7 +123,7 @@
         </li>
       {/each}
     </ul>
-    <div class="rl-actions">
+    <div class="rl-actions" data-form-actions>
       <button class="button button-ghost rl-button" type="button" onclick={() => (draft = Object.fromEntries(DEFAULTS))}>Back to defaults</button>
       <button class="button button-solid button-success rl-button" type="submit" disabled={!changed || errors.size > 0}>Save</button>
     </div>

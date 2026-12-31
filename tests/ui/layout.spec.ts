@@ -4859,8 +4859,22 @@ export const STATES: State[] = [
       await card.getByRole('button', { name: 'Change' }).click();
       await expect(dlg.getByRole('heading')).toHaveText('Coffees on a half step');
       await expect(dlg.getByRole('radio', { checked: true })).toHaveValue(mode);
+      await dlg.getByRole('radio', { name: mode === 'up' ? /^Round down/ : /^Round up/ }).check();
       await dlg.getByRole('button', { name: 'Cancel' }).click();
+      await expect(card.getByText({ up: 'Half steps round up.', down: 'Half steps round down.', keep: 'Coffees on a half step keep their names.' }[mode])).toBeVisible();
       await expect(card.getByRole('button', { name: 'Change' })).toBeFocused();
+      if (mode === 'keep') {
+        // A half row that a clash brought up stays, even once its name is back to the saved one.
+        const whole = card.getByRole('textbox', { name: 'Name for 3 beans', exact: true });
+        const half = card.getByRole('textbox', { name: 'Name for 3.5 beans', exact: true });
+        await expect(half).toHaveCount(0);
+        await whole.fill('Medium/Light');
+        await expect(half).toBeVisible();
+        await half.fill('Other');
+        await half.fill('Medium/Light');
+        await whole.fill('Light/Medium');
+        await expect(half).toBeVisible();
+      }
       await sw.click();
       await expect(dlg).toHaveCount(0);
       await expect(rows).toHaveCount(11);

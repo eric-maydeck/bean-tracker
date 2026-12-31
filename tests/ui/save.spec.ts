@@ -681,6 +681,27 @@ test('account roast levels: rename and each choice save, Undo restores', { tag: 
       await expect(half).toHaveValue('Fjord');
       restore(rows);
 
+      // An invalid hidden name neither blocks Save nor is sent.
+      await reloadReady(page);
+      await half.fill('');
+      await expect(save).toBeDisabled();
+      await sw.click();
+      await dlg.getByRole('radio', { name: /^Round up/ }).check();
+      await dlg.getByRole('button', { name: 'Turn off' }).click();
+      await save.click();
+      await expect.poll(mode).toEqual({ value: 'up' });
+      await reloadReady(page);
+      await sw.click();
+      await expect(half).toHaveValue('Nordic Light');
+      restore(rows);
+
+      withDb((d) => d.exec(`UPDATE coffees SET roast_degrees = CAST(roast_degrees AS INTEGER) WHERE roast_degrees IS NOT NULL;
+        UPDATE coffees SET roast_degrees = 2.5 WHERE id = (SELECT MIN(id) FROM coffees)`));
+      await reloadReady(page);
+      await sw.click();
+      await expect(dlg).toContainText('1 coffee is on a half step.');
+      await page.keyboard.press('Escape');
+
       // No coffee on a half step: the switch turns off without asking, and Change still offers the choices.
       withDb((d) => d.exec(`UPDATE coffees SET roast_degrees = CAST(roast_degrees AS INTEGER) WHERE roast_degrees IS NOT NULL`));
       await reloadReady(page);

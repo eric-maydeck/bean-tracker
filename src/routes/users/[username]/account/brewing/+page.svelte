@@ -125,7 +125,8 @@
 </SettingCard>
 <p class="text-muted">Up to 6 doses and 6 ratios, offered on each coffee's Brew now page. You have <a href={at(page.data.home, R.recipes)}>{data.recipeCount} {data.recipeCount === 1 ? 'recipe' : 'recipes'}</a>.</p>
 
-<RoastLevels roast={data.roast} />
+<!-- keyed: the staged names must not follow to another account -->
+{#key page.params.username}<RoastLevels roast={data.roast} />{/key}
 
 <SettingCard title="Stats" id="household">
   <form method="POST" action="?/updateHouseholdSize" use:enhance={saveHousehold}>
