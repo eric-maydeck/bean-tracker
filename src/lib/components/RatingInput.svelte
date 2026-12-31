@@ -65,7 +65,8 @@
     <div class="tick-slider rating-slider" class:unrated={value === ''}>
       <input type="range" min={scale.min} max={scale.max} step="any" aria-label="{label}, slider" aria-valuetext={value === '' ? 'Not rated' : `${value} of ${scale.max}`} value={current} oninput={(e) => pick(e.currentTarget, +e.currentTarget.value)} onclick={(e) => value === '' && pick(e.currentTarget, current)} onkeydown={arrows} />
       <div class="ticks" aria-hidden="true">
-        {#each marks.small as v (v)}<span class="tick" style:left={at(v)}></span>{/each}
+        {#each marks.small as v (v)}<span class="tick wide" style:left={at(v)}></span>{/each}
+        {#each marks.few as v (v)}<span class="tick narrow" style:left={at(v)}></span>{/each}
         {#each marks.labeled as v (v)}
           <span class="tick tick-major" style:left={at(v)}><span class="tick-label">{v}</span></span>
         {/each}
@@ -92,6 +93,19 @@
   .rating-slider {
     flex: 1;
     min-width: 0;
+    container-type: inline-size;
+  }
+  .narrow {
+    display: none;
+  }
+  /* A narrow slider (the coffee form's column, a phone) gets fewer notches. */
+  @container (max-width: 250px) {
+    .wide {
+      display: none;
+    }
+    .narrow {
+      display: block;
+    }
   }
   .rating-slider input[type='range'] {
     height: 44px;

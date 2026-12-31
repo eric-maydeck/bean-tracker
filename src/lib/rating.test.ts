@@ -162,6 +162,12 @@ describe('slider marks', () => {
 		expect(sliderMarks(scale(0, 10, 0.25)).small.slice(0, 3)).toEqual([0.5, 1, 1.5]);
 	});
 
+	it('has about half the short notches for a narrow slider', () => {
+		expect(sliderMarks(ten).few).toEqual([3, 5, 7, 9]);
+		expect(sliderMarks(SCALE_PRESETS['100']).few).toEqual([10, 30, 50, 70, 90]);
+		expect(sliderMarks(scale(0, 100, 5)).few).toEqual([10, 30, 50, 70, 90]);
+	});
+
 	it('falls back to every n-th step where no round interval fits', () => {
 		const m = sliderMarks(scale(0, 5, 0.75));
 		expect(m.labeled).toEqual([0, 1.5, 3, 4.5, 5]);

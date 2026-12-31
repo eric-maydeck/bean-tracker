@@ -57,7 +57,7 @@ export const load: PageServerLoad = ({ locals, url, params }) => {
       stat: [count(getBrewDoses(db).length, 'dose'), count(getBrewRatios(db).ratios.length, 'ratio'), count(listRecipes(db).length, 'recipe')]
     },
     ratings: {
-      caption: [rating.siteOn ? `On, ${site.min}-${site.max}` : 'Off'],
+      caption: [rating.siteOn ? `On, ${site.min}-${site.max} in steps of ${site.step}` : 'Off'],
       stat: [(rating.showOnPages ?? rating.siteOn) ? 'Shown on coffee pages' : 'Not on coffee pages']
     },
     'bean-conqueror': {

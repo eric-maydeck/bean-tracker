@@ -87,8 +87,8 @@ export const averageText = (stored: number, max: number): string =>
 /** Signed like the site's other gaps: a true minus, and no sign on a gap that rounds to 0. */
 export const gapText = (gap: number, max: number): string => signed(fromTen(gap, max), averageDecimals(max));
 
-/** Slider notches: short ones at a round interval, long numbered ones at a wider one. */
-export function sliderMarks(s: Scale): { small: number[]; labeled: number[] } {
+/** Slider notches: short ones at a round interval (`few`: a wider one, for a narrow slider), long numbered ones at a wider one still. */
+export function sliderMarks(s: Scale): { small: number[]; few: number[]; labeled: number[] } {
 	const { min, max, step } = s;
 	// An endless maximum keeps a maximum that is off the step grid from counting as a round mark.
 	const onGrid = (v: number) => isOnScale(v, { min, max: Infinity, step });
@@ -109,7 +109,8 @@ export function sliderMarks(s: Scale): { small: number[]; labeled: number[] } {
 	};
 	const gap = ((max - min) / 12) * (1 - EPS);
 	const labeled = [min, ...every(6).filter((v) => v - min >= gap && max - v >= gap), max];
-	return { small: every(21).filter((v) => !labeled.includes(v)), labeled };
+	const short = (limit: number) => every(limit).filter((v) => !labeled.includes(v));
+	return { small: short(21), few: short(11), labeled };
 }
 
 /** A rating in the last export above the BQ maximum in use (the person's own, or BQ's). */

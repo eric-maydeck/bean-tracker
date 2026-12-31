@@ -77,9 +77,9 @@ describe('account overview load', () => {
   it('ratings: off, or on with the site scale; the stat says whether coffee pages show them', () => {
     expect(tile('ratings')).toMatchObject({ caption: ['Off'], stat: ['Not on coffee pages'] });
     saveRatingSettings(getDb(), { ...getRatingSettings(getDb()), siteOn: true });
-    expect(tile('ratings')).toMatchObject({ caption: ['On, 1-10'], stat: ['Shown on coffee pages'] });
+    expect(tile('ratings')).toMatchObject({ caption: ['On, 1-10 in steps of 0.5'], stat: ['Shown on coffee pages'] });
     saveRatingSettings(getDb(), { ...getRatingSettings(getDb()), scale: '100', showOnPages: false });
-    expect(tile('ratings')).toMatchObject({ caption: ['On, 1-100'], stat: ['Not on coffee pages'] });
+    expect(tile('ratings')).toMatchObject({ caption: ['On, 1-100 in steps of 1'], stat: ['Not on coffee pages'] });
   });
 
   it('bean conqueror: no upload yet and no stat; then beans to match, or all matched', () => {

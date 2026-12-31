@@ -127,7 +127,7 @@
 
   {#if data.hasBq}
     <SettingCard title="With Bean Conqueror" id="with-bq">
-      <SettingRow label="When a coffee has both" help={v.siteOn ? 'Applies to ratings and comments.' : OFF} for="rating-wins" disabled={!v.siteOn}>
+      <SettingRow label="When a coffee has both" help={v.siteOn ? 'Which rating Stats counts, and which comment a coffee shows.' : OFF} for="rating-wins" disabled={!v.siteOn}>
         <select class="ctl-select" id="rating-wins" bind:value={v.wins} disabled={!v.siteOn}>
           <option value="site">Use the site's</option>
           <option value="bq">Use BQ's</option>
@@ -177,6 +177,7 @@
 </form>
 
 <style>
+  #rating-wins, #rating-shown { width: 13rem; } /* one width for the card's two pickers */
   .nums { --h: 2.25rem; display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: flex-end; gap: var(--space-2); }
   .nums label { display: flex; flex-direction: column; font-size: 0.8rem; color: var(--color-text-muted); }
   .nums input { box-sizing: border-box; width: 5rem; height: var(--h); }
