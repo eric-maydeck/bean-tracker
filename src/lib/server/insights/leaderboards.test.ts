@@ -1,20 +1,21 @@
 import { dialInIds, onceDialed } from './dialed';
+import { roastOf } from './testRoast';
 import { describe, it, expect } from 'vitest';
 import { RATINGS_SETTLED_FROM } from './ratings';
 import { fromParams } from '#lib/coffeeViewState.ts';
 import { BOARDS } from '#lib/insightsUrl.ts';
 import { BREW_KEY, boardSeries, cutBoards, fieldCoverage, smallHidden, hiddenRows, leaderboard, leaderboards, pageFilters, topRegions, withMovement, type BoardRow } from './leaderboards';
-import { roastLevelLabels, type BrewFact, type BagFact } from './facts';
+import type { BrewFact, BagFact } from './facts';
 
 const brew = (o: Partial<BrewFact>): BrewFact => ({
   id: 0, coffeeId: 1, localTime: '', localDate: '2026-09-15', backfilled: false, dose: 15, rating: null, roaster: 'Sey', origin: 'Kenya',
-  processGroup: 'Washed', roastLevel: 'Light', decaf: false, brewer: null, brewerType: 'pourover', group: 'filter', waterG: null, ratio: null, grind: null, dripper: 'V60', filter: 'Cafec Abaca', grinder: 'ZP6',
-  water: 'Lotus', waterProfile: null, restDays: null, costPerBrew: null, brewTimeSeconds: null, bloomSeconds: null, hasNote: false, brewIndex: 0, tempC: null, ...o
+  processGroup: 'Washed', roastLevel: 'Light', ...roastOf('Light'), decaf: false, brewer: null, brewerType: 'pourover', group: 'filter', waterG: null, ratio: null, grind: null, dripper: 'V60', filter: 'Cafec Abaca', grinder: 'ZP6',
+  water: 'Lotus', waterProfile: null, restDays: null, costPerBrew: null, brewTimeSeconds: null, bloomSeconds: null, hasNote: false, brewIndex: 0, tempC: null, ...roastOf(o.roastLevel), ...o
 });
 const bag = (o: Partial<BagFact>): BagFact => ({
   id: 1, status: 'open', purchaseDate: '2026-09-10', cost: 25, amountG: 250, roaster: 'Sey', name: 'Kiambu', slug: 'sey-kiambu',
-  processing: 'Washed', origin: 'Kenya', processGroup: 'Washed', roastLevel: 'Light', decaf: false, firstBrew: null,
-  lastBrew: null, bagRating: null, subscriptionId: null, ...o
+  processing: 'Washed', origin: 'Kenya', processGroup: 'Washed', roastLevel: 'Light', ...roastOf('Light'), decaf: false, firstBrew: null,
+  lastBrew: null, bagRating: null, subscriptionId: null, ...roastOf(o.roastLevel), ...o
 });
 const SEPT = { start: '2026-09-01', end: '2026-09-30' };
 const AUG = { start: '2026-08-01', end: '2026-08-31' };
@@ -184,9 +185,12 @@ describe('leaderboard', () => {
     expect(coffees.map((r) => r.sample)).toEqual([{ bags: 1, brews: 4, small: false, one: true }, { bags: 1, brews: 4, small: false, one: true }, { bags: 1, brews: 3, small: true, one: true }]);
     expect(leaderboard(bs, [], SEPT, 'roasters', 'brews', 'all', 'raw')[0].sample).toBeUndefined();
   });
-  it('roast level link includes alias labels', () => {
-    const [r] = leaderboard([brew({ roastLevel: 'Light/Medium' })], [], SEPT, 'roast', 'brews', 'all', 'raw');
-    expect(r.href).toBe('/coffees?status=open&status=archive&roast_level=Light%2FMedium&roast_level=Light%2FMed');
+  it('roast level link carries the beans number, not the name (#349)', () => {
+    const light = { roastLevel: 'Light/Medium', roastShown: 3 };
+    const [r] = leaderboard([brew(light)], [bag(light)], SEPT, 'roast', 'brews', 'all', 'raw');
+    expect(r.label).toBe('Light/Medium');
+    expect(r.href).toBe('/coffees?status=open&status=archive&roast_level=3');
+    expect(pageFilters({ roast: '3' }, [])).toEqual([{ column: 'roast_level', mode: 'any', values: ['3'] }]);
   });
   it('attribute boards link to the filtered coffee list, Backlog left out', () => {
     const [r] = leaderboard(BREWS, BAGS, SEPT, 'roasters', 'brews', 'all', 'raw');
@@ -429,8 +433,7 @@ describe('pageFilters', () => {
     const bags = [bag({ id: 1, processing: 'Washed' }), bag({ id: 2, processing: 'Fully washed' }), bag({ id: 3, processing: 'Natural', processGroup: 'Natural' })];
     expect(pageFilters({ process: 'Washed' }, bags)).toEqual([{ column: 'processing', mode: 'any', values: ['Washed', 'Fully washed'] }]);
   });
-  it('expands a roast alias, maps origin and roaster', () => {
-    expect(pageFilters({ roast: 'Light/Medium' }, [])).toEqual([{ column: 'roast_level', mode: 'any', values: roastLevelLabels('Light/Medium') }]);
+  it('maps origin and roaster', () => {
     expect(pageFilters({ origin: 'Kenya', roaster: 'Sey' }, [])).toEqual([
       { column: 'origin', mode: 'any', values: ['Kenya'] }, { column: 'roaster', mode: 'any', values: ['Sey'] }
     ]);

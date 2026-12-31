@@ -1,11 +1,12 @@
 import { describe, it, expect } from 'vitest';
+import { roastOf } from './testRoast';
 import { spendTiles, spendTab, ppgOf, pricedPpg, type Plan, type SpendCtx } from './spend';
 import type { BagFact, BrewFact } from './facts';
 
 const bag = (o: Partial<BagFact>): BagFact => ({
   id: 0, status: 'open', purchaseDate: '2026-09-10', cost: null, amountG: null, roaster: 'R', name: 'C', slug: null, processing: null,
   origin: null, processGroup: 'Washed', roastLevel: null, decaf: false, firstBrew: null, lastBrew: null, bagRating: null,
-  subscriptionId: null, ...o
+  subscriptionId: null, ...roastOf(o.roastLevel), ...o
 });
 const SEPT = { start: '2026-09-01', end: '2026-09-30' };
 const bags = [
@@ -197,7 +198,7 @@ describe('spendTab reportCard', () => {
   it('rating is the bag-weighted raw mean and like the gap to other roasters, each with a sample', () => {
     const mk = (id: number, roaster: string) => bag({ id, roaster, name: `C${id}`, cost: 10, amountG: 100, roastLevel: 'Light', purchaseDate: '2026-09-05' });
     const brews = (id: number, roaster: string, n: number, rating: number) =>
-      Array.from({ length: n }, (_, i) => ({ id: id * 100 + i, coffeeId: id, roaster, roastLevel: 'Light', processGroup: 'Washed', origin: null, localDate: '2026-09-10', rating, dose: 18 }) as BrewFact);
+      Array.from({ length: n }, (_, i) => ({ id: id * 100 + i, coffeeId: id, roaster, roastLevel: 'Light', ...roastOf('Light'), processGroup: 'Washed', origin: null, localDate: '2026-09-10', rating, dose: 18 }) as BrewFact);
     const bs2 = [mk(1, 'A'), mk(2, 'A'), mk(10, 'X'), mk(11, 'X'), mk(12, 'X')];
     const br = [...brews(1, 'A', 4, 8), ...brews(2, 'A', 2, 6), ...brews(10, 'X', 4, 7), ...brews(11, 'X', 4, 7), ...brews(12, 'X', 4, 7)];
     const a = spendTab(br, br, bs2, ctx).reportCard.find((r) => r.roaster === 'A')!;

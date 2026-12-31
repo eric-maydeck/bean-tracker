@@ -4,6 +4,7 @@ import type { ProductData } from './productParse';
 import { parseShopifyProduct, parseHtmlProduct } from './productParse';
 import type { FillHistoryRow } from './coffees';
 import { standardizeField, type StdField } from './standards';
+import { DEFAULT_ROAST_LEVELS } from '../roastLevels';
 import { parseGrams, cleanName, stripSiteSuffix, findOrigin, findProcessing, findRoaster, findRoastLevel, pickVariant, toUsd, formatMoney, buildFill, mergeBeanBase, standardizeBeanBase, findOriginDetail, type UsdRates, type FillContext } from './productFill';
 
 export function product(overrides: Partial<ProductData> = {}): ProductData {
@@ -114,7 +115,7 @@ describe('findProcessing', () => {
 });
 
 const row = (roaster: string, o: Partial<FillHistoryRow> = {}): FillHistoryRow => ({
-  id: 0, roaster, product_url: null, roast_level: null, amount_g: null, rest_days_low: null, rest_days_high: null, ...o
+  id: 0, roaster, product_url: null, roast_level: null, roast_degrees: null, amount_g: null, rest_days_low: null, rest_days_high: null, ...o
 });
 const LEVELS = ['Green', 'Hyperlight', 'Ultralight', 'Nordic Light', 'Nordic', 'Light', 'Light/Medium', 'Medium/Light', 'Medium', 'Medium/Dark', 'Dark'];
 
@@ -141,6 +142,14 @@ describe('findRoaster', () => {
 });
 
 describe('findRoastLevel', () => {
+  it('does not take a shorter level out of one that is not offered (#349)', () => {
+    const whole = LEVELS.filter((l) => !['Nordic Light', 'Light/Medium'].includes(l));
+    const p = product({ title: 'Kenya Nordic Light' });
+    expect(findRoastLevel(p, whole, null, [], LEVELS)).toBeNull();
+    const history = [{ roaster: 'Acme', roast_level: 'Dark' }] as Parameters<typeof findRoastLevel>[3];
+    expect(findRoastLevel(p, whole, 'Acme', history, LEVELS)).toEqual({ level: 'Dark', note: 'roast level from 1 Acme coffees' });
+  });
+
   it('takes a whole-phrase level from tags / roast label / title, longest first', () => {
     expect(findRoastLevel(product({ tags: ['Ultralight'] }), LEVELS, null, [])).toEqual({ level: 'Ultralight' });
     expect(findRoastLevel(product({ title: 'Kenya Medium/Light' }), LEVELS, null, [])).toEqual({ level: 'Medium/Light' });
@@ -167,6 +176,11 @@ describe('findRoastLevel', () => {
     const all = [...Array(34)].map(() => row('Shoebox', { roast_level: 'Ultralight' }));
     expect(findRoastLevel(product(), LEVELS, 'Shoebox', all)?.note).toBe('roast level from 34 Shoebox coffees');
     expect(findRoastLevel(product(), LEVELS, 'Nobody', history)).toBeNull();
+    // A usual level the picker doesn't offer (a kept half step) is passed over for the next one.
+    const offered = LEVELS.filter((l) => l !== 'Nordic Light');
+    const usual = [row('Sey', { roast_level: 'Nordic Light' }), row('Sey', { roast_level: 'Nordic Light' }), row('Sey', { roast_level: 'Light' })];
+    expect(findRoastLevel(product(), offered, 'Sey', usual)).toEqual({ level: 'Light', note: 'roast level from 1 of 3 Sey coffees' });
+    expect(findRoastLevel(product(), offered, 'Sey', usual.slice(0, 2))).toBeNull();
   });
 
   it("only trusts the page's level name if the user has used it for this roaster (or has no history)", () => {
@@ -223,7 +237,8 @@ describe('formatMoney', () => {
 
 const fx = (name: string) => readFileSync(new URL(`./fixtures/product-pages/${name}`, import.meta.url), 'utf8');
 const ctx = (o: Partial<FillContext> = {}): FillContext => ({
-  url: 'https://example.coffee/products/x', history: [], roastLevels: LEVELS, origins: [], processing: [], rates: RATES, ...o
+  url: 'https://example.coffee/products/x', history: [], roastLevels: LEVELS, allRoastLevels: LEVELS,
+  roastDegrees: new Map(DEFAULT_ROAST_LEVELS.map((l) => [l.roast_level, l.degrees_of_roast])), origins: [], processing: [], rates: RATES, ...o
 });
 
 describe('buildFill tasting notes', () => {
@@ -338,7 +353,7 @@ describe('buildFill', () => {
 
   it("adds the rest window when a roast level resolves, from this roaster's history", () => {
     const history = [180, 180, 70].map((low, i) =>
-      row('XLIII', { id: i + 1, roast_level: 'Hyperlight', rest_days_low: low, rest_days_high: 365 })
+      row('XLIII', { id: i + 1, roast_level: 'Hyperlight', roast_degrees: 0.5, rest_days_low: low, rest_days_high: 365 })
     );
     const r = buildFill(product({ title: 'Kinini', vendor: 'XLIII', tags: ['Hyperlight'] }), ctx({ history }));
     expect(r.fields).toMatchObject({ roaster: 'XLIII', roast_level: 'Hyperlight', rest_days_low: 180, rest_days_high: 365 });

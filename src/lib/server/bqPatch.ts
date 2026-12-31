@@ -175,7 +175,7 @@ export type PatchCoffee = {
   product_url: string | null;
   roast_date: string | null;
   roast_level: string | null;
-  degrees_of_roast: number | null; // from roast_levels for this coffee's roast_level
+  degrees_of_roast: number | null; // the coffee's exact roast_degrees
   amount_g: number | null;
   cost: number | null;
   decaf: number | null;
@@ -310,7 +310,6 @@ export function buildPatchPlan(
 
   for (const c of coffees) {
     const label = `coffee ${c.id}`;
-    if (c.roast_level && c.degrees_of_roast == null) unexpected.push(`${label}: roast level has no degree`);
     const beans = beansOf.get(c.id) ?? [];
     const skip = new Set([...(keep[String(c.id)] ?? []), ...(beans.length > 1 ? PER_PORTION : [])]);
     const usable = FIELDS.filter((f) => !skip.has(f.keep) && !blank(f.get(c)));

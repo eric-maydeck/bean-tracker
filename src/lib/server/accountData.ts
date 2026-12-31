@@ -1,10 +1,9 @@
 // The readable files in the account download (#160). `db` is the account.db snapshot the zip carries, so they agree with
 // it: plain tables only, no shared defaults, and values as stored (grams, Celsius).
+import { ROAST_JOIN } from './roastLevels.ts';
 import type { DatabaseSync } from 'node:sqlite';
 import { csvCell } from './audit.ts';
 import { bcLocalTime } from './insights/time.ts';
-import { getRoastLevels } from './roastLevels.ts';
-import { getSharedDb } from './sharedDb.ts';
 import { subscriptionOf } from './subscriptions.ts';
 
 type Value = string | number | null;
@@ -17,14 +16,13 @@ const yesNo = (v: Value) => (v ? 'yes' : 'no');
 
 /** `home` is the account's site path (/users/<username>), for each coffee's page link. */
 export function coffeesCsv(db: DatabaseSync, home: string): string {
-  const degrees = new Map(getRoastLevels(getSharedDb()).map((r) => [r.roast_level, r.degrees_of_roast]));
   const columns: [string, (c: Row) => Value][] = [
     ['Roaster', (c) => c.roaster],
     ['Coffee', (c) => c.coffee_name],
     ['Status', (c) => c.status],
     ['Origin', (c) => c.origin],
     ['Roast level', (c) => c.roast_level],
-    ['Roast degree', (c) => degrees.get(c.roast_level as string) ?? null],
+    ['Roast degree', (c) => c.roast_degrees],
     ['Processing', (c) => c.processing],
     ['Decaf', (c) => yesNo(c.decaf)],
     ['Blend', (c) => yesNo(c.blend)],
@@ -54,7 +52,10 @@ export function coffeesCsv(db: DatabaseSync, home: string): string {
     ['Last updated', (c) => c.updated_at],
     ['Page', (c) => (c.slug ? `${home}/coffees/${c.slug}` : null)]
   ];
-  return csv(columns.map(([h]) => h), rows(db, 'SELECT * FROM coffees ORDER BY id').map((c) => columns.map(([, get]) => get(c))));
+  // The account's own name for each number (the later roast_level wins over the text copy in c.*).
+  const coffees = rows(db, `SELECT c.*, rn.name AS roast_level FROM coffees c
+    ${ROAST_JOIN} ORDER BY c.id`);
+  return csv(columns.map(([h]) => h), coffees.map((c) => columns.map(([, get]) => get(c))));
 }
 
 /** Dated in the brewing zone, so call inside the account's context. */
@@ -94,7 +95,7 @@ const TABLES = {
   brewTools: 'beanconqueror_brew_tools', methods: 'beanconqueror_methods', methodTools: 'beanconqueror_method_tools',
   grinders: 'beanconqueror_grinders', waters: 'beanconqueror_waters', recipes: 'recipes', subscriptions: 'subscriptions',
   gear: 'gear_details', gearNotOwned: 'gear_disowned', brewerTypes: 'brewer_types', toolKinds: 'tool_kinds',
-  burrSets: 'grinder_burr_sets', burrDefaults: 'grinder_burr_defaults'
+  burrSets: 'grinder_burr_sets', burrDefaults: 'grinder_burr_defaults', roastLevels: 'roast_levels'
 };
 
 /** `sharedGear`: shared.db, for the owner's export only. The owner's gear cards are saved there (curationDb); the

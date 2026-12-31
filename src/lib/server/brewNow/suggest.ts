@@ -1,7 +1,6 @@
 import { R } from '#lib/paths.ts';
 import { weightedMedian, spearman } from '../insights/stats';
 import { daysBetween } from '../insights/time';
-import { normalizeRoastLevel } from '../insights/facts';
 import { processGroup } from '#lib/processGroups.ts';
 import { recipeHref } from '#lib/recipeSlug.ts';
 import { burrLabel, grinderLabel, onBurrs } from '#lib/grindOn.ts';
@@ -41,14 +40,14 @@ export type Tier = 1 | 2 | 3 | 4 | 5;
 const norm = (s: string | null) => (s ?? '').trim().toLowerCase();
 const OTHER = 'Other / Unknown';
 
-// R2: the target's raw processing / roast level are normalized here; BrewRow already holds normalized ones.
+// R2: the target's raw processing is normalized here; BrewRow already holds normalized ones.
 export function tierOf(target: CoffeeDetails, row: BrewRow): Tier {
   const sameRoaster = norm(target.roaster) === norm(row.roaster);
   if (sameRoaster && norm(target.coffeeName) === norm(row.coffeeName)) return 1;
   const pg = processGroup(target.processing), samePg = pg !== OTHER && pg === row.processGroup;
   const sameOrigin = !!target.origin && norm(target.origin) === norm(row.origin);
   if (sameRoaster) return sameOrigin || samePg ? 2 : 3;
-  const roast = normalizeRoastLevel(target.roastLevel);
+  const roast = target.roastLevel;
   return samePg && !!roast && roast === row.roastLevel && target.decaf === row.decaf ? 4 : 5;
 }
 

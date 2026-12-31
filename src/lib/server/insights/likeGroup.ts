@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { DEFAULTS, type LikeView } from '#lib/insightsUrl.ts';
 import { POOLED_MIN_BAGS, POOLED_MIN_BREWS, pooled, single, type Sample } from '#lib/sample.ts';
-import { loadFacts, type BagFact, type BrewFact } from './facts';
+import { loadFacts, roastKey, type BagFact, type BrewFact } from './facts';
 import { dialInIds, onceDialed } from './dialed';
 import { bagSizes, countsForRating } from './ratings';
 import { groupsFor, type LabFilters } from './lab';
@@ -20,7 +20,7 @@ export interface Like {
 // A bag's ladder fields; no roast level → no ladder (the widest step is roast level). An unknown process is no key.
 const filtersOf = (b: BrewFact): LabFilters | null =>
   b.roastLevel ? {
-    roast: b.roastLevel, process: b.processGroup === 'Other / Unknown' ? undefined : b.processGroup,
+    roast: roastKey(b)!, process: b.processGroup === 'Other / Unknown' ? undefined : b.processGroup,
     origin: b.origin ?? undefined, roaster: b.roaster ?? undefined
   } : null;
 
@@ -45,7 +45,7 @@ export function likeGaps(
   const byBag = groupBy(rows, (b) => b.coffeeId);
   const score = new Map([...byBag].map(([id, bs]) => [id, mean(bs.map((b) => b.rating!))]));
   const weight = new Map([...byBag].map(([id, bs]) => [id, bagWeight(bs.length)]));
-  const byRoast = groupBy([...byBag.values()].map((bs) => bs[0]), (b) => b.roastLevel);
+  const byRoast = groupBy([...byBag.values()].map((bs) => bs[0]), roastKey);
   const out = new Map<number, Like>();
   for (const [id, bs] of byBag) {
     const f = filtersOf(bs[0]);

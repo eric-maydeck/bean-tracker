@@ -51,8 +51,8 @@ describe('account connections', () => {
 
   it('account file has no shared-only tables', () => {
     const names = (getDb().prepare(`SELECT name FROM main.sqlite_master WHERE type = 'table'`).all() as { name: string }[]).map((r) => r.name);
-    for (const t of ['image_fills', 'roast_levels', 'roaster_recipes', 'search_usage', 'short_links']) expect(names).not.toContain(t);
-    for (const t of ['roaster_images', 'gear_details', 'roaster_websites', 'image_copies']) expect(names).toContain(t);
+    for (const t of ['image_fills', 'roaster_recipes', 'search_usage', 'short_links']) expect(names).not.toContain(t);
+    for (const t of ['roast_levels', 'roaster_images', 'gear_details', 'roaster_websites', 'image_copies']) expect(names).toContain(t);
   });
 
   it('knows the owner', () => {

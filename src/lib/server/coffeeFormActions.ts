@@ -1,11 +1,12 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { fail } from '@sveltejs/kit';
 import { createCoffee } from './coffees';
+import { getRoastNames } from './roastLevels';
 import { STATUSES } from '../coffeeViewState';
 import { currentAccountId, curationDb } from './db';
 import { setRoasterImage } from './roasterImages';
 import { setRoasterWebsite } from './roasterWebsites';
-import { parseCoffeeForm, CoffeeFormError } from './coffeeFormValidation';
+import { parseCoffeeForm, assertRoastLevel, CoffeeFormError } from './coffeeFormValidation';
 import { bagContext, bagToCoffee, type Stage } from './bagCoffee';
 import { beanFillPreview, fillBlankCoffeeFields } from './beanconqueror';
 import type { NewCoffeeInput } from './coffees';
@@ -20,6 +21,12 @@ import { undoCoffees, UndoError } from './importBatches';
 export function handleCoffeeCreate(db: DatabaseSync, formData: FormData, extra?: Partial<NewCoffeeInput>) {
   try {
     const input = { ...parseCoffeeForm(formData), ...extra };
+    // A clone posts its source's exact number (untrusted): kept while the level is the one the form opened with, or,
+    // without that field, while the number shows the submitted name.
+    const step = getRoastNames(db).find((n) => String(n.degrees) === formData.get('roast_degrees'));
+    const opened = input.opened_roast_level === undefined ? step?.name : input.opened_roast_level;
+    const exact = input.roast_level?.toLowerCase() === opened?.toLowerCase() ? step?.degrees : undefined;
+    if (exact === undefined) assertRoastLevel(db, { roast_level: input.roast_level });
     db.exec('SAVEPOINT coffee_create');
     try {
       // Before createCoffee, so its dedupe sees the new default and the coffee inherits it. The owner's shared writes are
@@ -27,7 +34,7 @@ export function handleCoffeeCreate(db: DatabaseSync, formData: FormData, extra?:
       // (that would hold a lock until COMMIT and block this write), including inside CreateAndLink's BEGIN.
       if (input.set_roaster_default) setRoasterImage(curationDb(), input.roaster, input.image_url!);
       if (input.roaster_website) setRoasterWebsite(curationDb(), input.roaster, input.roaster_website);
-      const { id, slug } = createCoffee(db, input);
+      const { id, slug } = createCoffee(db, { ...input, roast_degrees: input.roast_degrees ?? exact });
       db.exec('RELEASE coffee_create');
       return { success: true as const, id, slug };
     } catch (err) {
@@ -55,7 +62,9 @@ export function bagPrefill(db: DatabaseSync, formData: FormData) {
   const typed = String(formData.get('roaster') ?? '').trim();
   const roaster = typed ? ctx.spell(typed) : (bag.roaster ?? '');
   const { decaf, blend, ...rest } = bagToCoffee(db, id, { stage, roaster, gift: formData.get('gift') === '1' }, new Date().toISOString(), ctx);
-  return { prefill: { ...rest, ...beanFillPreview(db, bag.parts.map((p) => p.id)), decaf: decaf ? 1 : 0, blend: blend ? 1 : 0 } };
+  // The form posts roast_degrees back (the exact number), and lists a kept half-step level by roast_shown.
+  const roast_shown = ctx.names.find((n) => n.degrees === rest.roast_degrees)?.shown;
+  return { prefill: { ...rest, roast_shown, ...beanFillPreview(db, bag.parts.map((p) => p.id)), decaf: decaf ? 1 : 0, blend: blend ? 1 : 0 } };
 }
 
 // The review page's "Create as" choice: the status and dates a batch would give this bag. Only an unopened bag stays

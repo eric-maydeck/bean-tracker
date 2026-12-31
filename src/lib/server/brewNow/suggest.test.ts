@@ -26,7 +26,7 @@ describe('tiers', () => {
     expect(tierOf(target, brew({ coffeeName: 'Other' }))).toBe(2);
     expect(tierOf(target, brew({ coffeeName: 'Other', origin: 'Peru', processGroup: 'Natural' }))).toBe(3);
     expect(tierOf(target, brew({ roaster: 'Tim', coffeeName: 'X', origin: 'Peru' }))).toBe(4);
-    expect(tierOf({ ...target, processing: 'Washed', roastLevel: 'Light/Med' }, brew({ roaster: 'Tim', coffeeName: 'X', roastLevel: 'Light/Medium' }))).toBe(4);
+    expect(tierOf({ ...target, processing: 'Washed', roastLevel: 'Light/Medium' }, brew({ roaster: 'Tim', coffeeName: 'X', roastLevel: 'Light/Medium' }))).toBe(4);
     expect(tierOf(target, brew({ roaster: 'Tim', coffeeName: 'X', roastLevel: 'Dark' }))).toBe(5);
   });
   it('decaf is a similarity key for tier 4', () => {

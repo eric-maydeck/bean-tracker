@@ -2,6 +2,8 @@
 // Rule G4: a value we can't parse confidently is returned unchanged with `review` set, never guessed.
 import type { DatabaseSync } from 'node:sqlite';
 import { COFFEE_ORIGIN_LABELS } from '../types.ts';
+import { DEFAULT_ROAST_LEVELS } from '../roastLevels.ts';
+import { getRoastNames } from './roastLevels.ts';
 import { CHECKED_FIELDS, LOCKED_FIELDS, MISSING_KEY_FIELDS, type StdRow } from '../standardsDialog.ts';
 
 export type StdField =
@@ -41,7 +43,6 @@ const PROCESSING_ALIAS: Record<string, string> = {
 const NOTE_ALIAS: Record<string, string> = {
   canteloupe: 'Cantaloupe', 'rooibus tea': 'Rooibos Tea', 'naval orange': 'Navel Orange', 'lemon-lime': 'Lemon Lime', 'sencha tea': 'Sencha'
 };
-const ROAST_RANK = ['hyperlight', 'ultralight', 'nordic', 'nordic light', 'light', 'medium', 'dark'];
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const month = (s: string) => {
   const t = s.toLowerCase().replace(/\.$/, '');
@@ -79,10 +80,11 @@ function harvest(v: string): Std {
   return { value: `${month(a[1])} ${ya} - ${month(b[1])} ${b[2]}` };
 }
 
-function roast(v: string): Std {
-  const parts = v.split(/\s*\/\s*/).map((p) => p.toLowerCase().replace(/\s+/g, ' '));
-  if (parts.some((p) => !ROAST_RANK.includes(p))) return { value: v, review: 'unknown roast level' };
-  return { value: parts.sort((a, b) => ROAST_RANK.indexOf(a) - ROAST_RANK.indexOf(b)).map(titleCase).join('/') };
+// Only the listed names, each kept in its own spelling (case and spacing, around a slash too, don't count).
+function roast(v: string, levels: readonly string[]): Std {
+  const key = (s: string) => s.toLowerCase().replace(/\s*\/\s*/g, '/').replace(/\s+/g, ' ');
+  const hit = levels.find((l) => key(l) === key(v));
+  return hit ? { value: hit } : { value: v, review: 'unknown roast level' };
 }
 
 function processing(v: string): Std {
@@ -138,7 +140,9 @@ export function splitProducerFarm(
   return m[2] === ' - ' ? { review: `producer split at " - " but "${tail}" is not a farm` } : null;
 }
 
-export function standardizeField(field: StdField, value: string | null, site?: string | null): Std {
+const DEFAULT_ROAST_NAMES = DEFAULT_ROAST_LEVELS.map((l) => l.roast_level);
+
+export function standardizeField(field: StdField, value: string | null, roastLevels: readonly string[] = DEFAULT_ROAST_NAMES, site?: string | null): Std {
   let v = value?.trim() ?? '';
   if (field === 'origin') v = v.replace(/\p{RI}{2}/gu, '').trim(); // BQ writes "<flag> Ethiopia"
   if (!v || PLACEHOLDER.test(v)) return { value: null };
@@ -146,7 +150,7 @@ export function standardizeField(field: StdField, value: string | null, site?: s
   switch (field) {
     case 'elevation': r = elevation(v); break;
     case 'harvest_time': r = harvest(v); break;
-    case 'roast_level': r = roast(v); break;
+    case 'roast_level': r = roast(v, roastLevels); break;
     case 'processing': r = processing(v); break;
     case 'variety': r = variety(v); break;
     case 'producer': r = producer(v); break;
@@ -156,7 +160,7 @@ export function standardizeField(field: StdField, value: string | null, site?: s
     case 'origin': r = v.includes('/') ? { value: v, review: 'origin lists more than one country' } : { value: v }; break;
   }
   if (site && !r.review) {
-    const s = standardizeField(field, site); // G1: the site's spelling wins on a case/accent-only difference
+    const s = standardizeField(field, site, roastLevels); // G1: the site's spelling wins on a case/accent-only difference
     if (s.value && !s.review && r.value && fold(s.value) === fold(r.value)) return { value: s.value };
   }
   return r;
@@ -307,6 +311,7 @@ export function proposeStandards(db: DatabaseSync, input: ProposeInput): StdRow[
     if (!cur || accents(name.normalize('NFD')) > accents(cur.name.normalize('NFD'))) roasters.set(fold(name), { name, n });
   }
 
+  const roastNames = getRoastNames(db).map((n) => n.name);
   const rows: StdRow[] = [];
   const val = (f: string) => (input.values[f] ?? '').trim();
   const add = (field: string, now: string | null, proposed: string | null, kind: StdRow['kind'], extra: Partial<StdRow> = {}) =>
@@ -335,7 +340,7 @@ export function proposeStandards(db: DatabaseSync, input: ProposeInput): StdRow[
           if (sp && 'review' in sp) { add(f, v, null, 'unconverted', { note: sp.review }); continue; }
           if (sp) { pv = sp.producer; add('farm', null, useVocab('farm', sp.farm, vocab), 'choice'); }
         }
-        let r = f === 'farm' ? { value: pv } as Std : standardizeField(f as StdField, pv);
+        let r = f === 'farm' ? { value: pv } as Std : standardizeField(f as StdField, pv, roastNames);
         if (r.review) { add(f, v, null, 'unconverted', { note: r.review }); continue; }
         if (f === 'region') r = { value: noCountry(r.value, val('origin')) };
         const proposed = useVocab(f, r.value, vocab);

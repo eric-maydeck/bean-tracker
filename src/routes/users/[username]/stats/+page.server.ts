@@ -26,7 +26,7 @@ import { canSeeComments } from '#lib/server/coffeeRating.ts';
 import { formatDay, DEFAULT_DATE_FORMAT } from '#lib/localDate.ts';
 import { dialInIds, onceDialed } from '#lib/server/insights/dialed.ts';
 import { insightsTab } from '#lib/server/insights/insightGenerators.ts';
-import { getRoastLevels } from '#lib/server/roastLevels.ts';
+import { getRoastNames } from '#lib/server/roastLevels.ts';
 import { loadPourFacts, poursTab } from '#lib/server/insights/pours.ts';
 import { setupIncomplete } from '#lib/server/setup.ts';
 import { enoughRated } from '#lib/sample.ts';
@@ -55,8 +55,9 @@ export const load: PageServerLoad = ({ url, locals, params }) => {
   // The lab's picker values come from the data. Parsed with them on every tab (O(n)), so a non-lab tab
   // keeps the lab picks in `explicit` and switching back restores them.
   const opts = labOptions(everyBrew, everyBag);
+  const roastNames = getRoastNames(db);
   const parsed = parseInsightsUrl(url.searchParams, years, brewYears, fits, householdSize, fitsBy, today, {
-    bags: opts.bags.map((b) => b.slug), roasts: opts.roasts, processes: opts.processes, origins: opts.origins, roasters: opts.roasters,
+    bags: opts.bags.map((b) => b.slug), roasts: opts.roasts, roastNames, processes: opts.processes, origins: opts.origins, roasters: opts.roasters,
     grinders: opts.grinders.map((g) => g.slug), burrs: opts.burrs.map((g) => g.slug), machines: opts.machines.map((g) => g.slug), soupbrewers: opts.soupbrewers.map((g) => g.slug), baskets: opts.baskets.map((g) => g.slug),
     drippers: opts.drippers, filters: opts.filters, waters: opts.waters, doses: opts.doses, temps: opts.temps, types: opts.types
   });
@@ -182,7 +183,7 @@ export const load: PageServerLoad = ({ url, locals, params }) => {
     const calibrated = s.ratings === 'current';
     poursData = poursTab(ratedIn(scored, period, s.ratings), facts, recipes, calibrated ? { allRows: ratedIn(scored, period, 'all') } : {});
     if (s.tab === 'insights') {
-      pourCtx = { facts, tab: poursData, veryLight: new Set(getRoastLevels(db).filter((r) => r.degrees_of_roast <= 1.5).map((r) => r.roast_level)) };
+      pourCtx = { facts, tab: poursData };
       poursData = null;
     }
   }
@@ -288,6 +289,7 @@ export const load: PageServerLoad = ({ url, locals, params }) => {
       : null,
     roastMix: ratingsMenuOn(s) && s.rank !== 'like' ? roastMix(scored.filter((b) => inPeriod(b.localDate, period)), s.ratings) : null,
     lab,
+    roastNames,
     coffeeOptions: { roasts: opts.roasts, processes: opts.processes, origins: opts.origins, roasters: opts.roasters },
     grindOn,
     sweetSpots: s.tab === 'sweetspots'

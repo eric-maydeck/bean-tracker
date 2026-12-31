@@ -2,7 +2,7 @@ import { R } from '#lib/paths.ts';
 import { pooled, single, type Sample } from '#lib/sample.ts';
 import { BREWER_TYPES, isMachine, isSoupBrewer, type BrewGroup, MON, BREW_FILTER_KEYS, brewerListLabel, type BrewerType, type BrewFilterKey, type BrewFilters, type Ratings, type Slice } from '#lib/insightsUrl.ts';
 import { slugify, gearSlugs } from '#lib/slugify.ts';
-import { burrNames, byGroup, grindKey, grindOf, groupsOf, type BagFact, type BrewFact } from './facts';
+import { burrNames, byGroup, grindKey, grindOf, groupsOf, type BagFact, type BrewFact, roastKey } from './facts';
 import { monthlyMulti, settleGroups, type Multi } from './insightGenerators';
 import { BREW_NO_LABELS, MINERALS, REST_LABELS, bandOf, doseBand, groupEdges, grindSteps, mineralOf, type Band, type GroupEdges, type LabVar, type Mineral } from './labBands';
 import { bagSizes, countsForRating, ratedGroups } from './ratings';
@@ -338,8 +338,8 @@ export function labOptions(brews: readonly BrewFact[], bags: readonly BagFact[])
     dosesBy[g] = [...low].sort((x, y) => x[1] - y[1]).map(([s]) => s);
   }
   return {
-    bags: bags.filter((b) => b.slug).map((b) => ({ slug: b.slug!, label: `${b.roaster} ${b.name}`, onHand: b.status !== 'archive', roast: b.roastLevel, process: b.processGroup })),
-    roasts: values((b) => b.roastLevel, MIN_BAGS), processes: values((b) => b.processGroup), origins: values((b) => b.origin), roasters: values((b) => b.roaster),
+    bags: bags.filter((b) => b.slug).map((b) => ({ slug: b.slug!, label: `${b.roaster} ${b.name}`, onHand: b.status !== 'archive', roast: roastKey(b), process: b.processGroup })),
+    roasts: values(roastKey, MIN_BAGS).sort((a, b) => Number(a) - Number(b)), processes: values((b) => b.processGroup), origins: values((b) => b.origin), roasters: values((b) => b.roaster), // by beans, not as text
     grinders, burrs: named(burrs, stockSlugs),
     machines: byDripper(isMachine), soupbrewers: byDripper(isSoupBrewer), baskets: named(baskets),
     drippers: uniq((b) => (isMachine(b.brewerType) || isSoupBrewer(b.brewerType) ? null : b.dripper)), filters: groupsOf(brews).includes('filter') ? uniq((b) => b.filter) : [], waters: uniq((b) => b.water),
@@ -364,21 +364,21 @@ export const exceptOwn = (f: BrewFilters, k: BrewFilterKey | string): BrewFilter
 
 const SETTLE_DIM = { roast: 'roastLevel', process: 'processGroup', dripper: 'dripper', water: 'water' } as const;
 export interface LabFilters { roast?: string; process?: string; origin?: string; roaster?: string }
-type CoffeeFields = Pick<BrewFact, 'roastLevel' | 'processGroup' | 'origin' | 'roaster'>;
+type CoffeeFields = Pick<BrewFact, 'roastShown' | 'processGroup' | 'origin' | 'roaster'>;
 // The Coffees filter, page-wide: a brew or a bag (same field names) matches every set field.
 export const matchesCoffee = (f: LabFilters) => (b: CoffeeFields) =>
-  (!f.roast || b.roastLevel === f.roast) && (!f.process || b.processGroup === f.process) && (!f.origin || b.origin === f.origin) && (!f.roaster || b.roaster === f.roaster);
+  (!f.roast || roastKey(b) === f.roast) && (!f.process || b.processGroup === f.process) && (!f.origin || b.origin === f.origin) && (!f.roaster || b.roaster === f.roaster);
 // Tier 2 groups, narrowest first: roast + process + roaster + origin → roast + process + roaster → roast +
 // process → roast level (spec; levels with an Any filter are skipped or deduped by name). With no Roast
 // level set the widest group is all coffees.
 const LEVELS: (keyof LabFilters)[][] = [['roast', 'process', 'origin', 'roaster'], ['roast', 'process', 'roaster'], ['roast', 'process'], ['roast']];
-const groupName = (g: LabFilters) =>
+const groupName = (g: LabFilters) => // g.roast: the level's name here
   `${[g.process, g.roast].filter(Boolean).join(' ') || 'all'} coffees${g.origin ? ` from ${g.origin}` : ''}${g.roaster ? ` by ${g.roaster}` : ''}`;
 export function groupsFor(rows: readonly BrewFact[], f: LabFilters): Group[] {
   const seen = new Set<string>();
   return LEVELS.flatMap((keys) => {
     const g: LabFilters = Object.fromEntries(keys.filter((k) => f[k]).map((k) => [k, f[k]]));
-    const name = groupName(g);
+    const name = groupName({ ...g, roast: g.roast && (rows.find((b) => roastKey(b) === g.roast)?.roastLevel ?? g.roast) });
     if (seen.has(name)) return [];
     seen.add(name);
     return [{ name, brews: rows.filter(matchesCoffee(g)) }];
@@ -507,8 +507,8 @@ export function brewingTab(brews: readonly BrewFact[], c: {
     const bm = bagBandMeans(g, rest);
     const cells = REST_LABELS.map((l) => { const s = bm.get(l); return s ? cellOf({ delta: mean(s.means) - center, solid: isSolid(s), brews: s.brews, bags: s.means.length }) : null; });
     // A roast level needs ≥ MIN_BAGS bags (as the Roast picker and breakdowns).
-    return label && new Set(g.map((b) => b.coffeeId)).size >= MIN_BAGS && cells.filter(Boolean).length >= 2 ? [{ label, cells }] : [];
-  }).sort((a, b) => a.label.localeCompare(b.label));
+    return label && new Set(g.map((b) => b.coffeeId)).size >= MIN_BAGS && cells.filter(Boolean).length >= 2 ? [{ label, shown: g[0].roastShown!, cells }] : [];
+  }).sort((a, b) => a.shown - b.shown); // lightest first
   // Rest windows: only leading/trailing blank ones are dropped (trimBlank, ordered).
   const restMap = levels.length ? trimBlank({ rows: levels.map((l) => l.label), cols: [...REST_LABELS], cells: levels.map((l) => l.cells) }, true) : null;
   const bestOf = (row: (Cell | null)[]) => {

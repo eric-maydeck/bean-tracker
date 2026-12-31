@@ -4,7 +4,7 @@ import { coffeeImage } from '#lib/coffeeImage.ts';
 import type { PickCoffee } from '#lib/pick/types.ts';
 
 // Pick's pool input: every non-archived coffee. Frozen (started, not ended) overrides open/backlog.
-export function buildPickCoffees(rows: CoffeeRow[], today: Date, degrees: Map<string, number> = new Map()): PickCoffee[] {
+export function buildPickCoffees(rows: CoffeeRow[], today: Date): PickCoffee[] {
   return rows.map((row) => {
     const c = withComputedFields(row, today);
     return {
@@ -22,7 +22,7 @@ export function buildPickCoffees(rows: CoffeeRow[], today: Date, degrees: Map<st
       roastLevel: c.roast_level ?? null,
       processing: c.processing ?? null,
       info: {
-        degrees: (c.roast_level && degrees.get(c.roast_level)) || 0,
+        degrees: c.roast_shown ?? 0,
         costPerGram: c.cost_per_gram, amountG: c.amount_g, gramsLeft: c.grams_left ?? null,
         roastDate: c.roast_date, daysSinceRoast: c.days_since_roast, drinkAfter: c.drink_after, drinkBefore: c.drink_before,
         status: c.status,

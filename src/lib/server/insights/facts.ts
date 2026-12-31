@@ -1,4 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { roastParam } from '#lib/roastLevels.ts';
+import { ROAST_JOIN } from '../roastLevels.ts';
 import { processGroup, type ProcessGroup } from '#lib/processGroups.ts';
 import { generalHardness, carbonateHardness, isZeroWater } from '#lib/water.ts';
 import { BREWER_LABEL, brewGroup, isMachine, isSoupBrewer, brewerKindLabel, brewerListLabel, type BrewerNoun, type BrewerType, type BrewGroup } from '#lib/insightsUrl.ts';
@@ -109,14 +111,13 @@ export function grindKey(grind: string | null): number[] | null {
 // ponytail: settings with a part ≥ 1000 or more than 3 parts lose resolution.
 export const grindValue = (grind: string | null): number | null => grindKey(grind)?.reduce((s, n, i) => s + n / 1000 ** i, 0) ?? null;
 
-// Belt and braces next to the coffee_corrections_2026_10_b migration: a
-// future stray label still sorts on the roast_levels scale.
-const ROAST_LEVEL_ALIASES: Record<string, string> = { 'Light/Med': 'Light/Medium', 'Med/Light': 'Medium/Light' };
-export const normalizeRoastLevel = (level: string | null): string | null => (level ? (ROAST_LEVEL_ALIASES[level] ?? level) : null);
-// Every stored label that normalizes to `level`: the level itself plus its aliases.
-export const roastLevelLabels = (level: string): string[] => [
-  level, ...Object.keys(ROAST_LEVEL_ALIASES).filter((a) => ROAST_LEVEL_ALIASES[a] === level)
-];
+// A brew's or bag's roast as filters and URLs carry it: the number of the step it shows as (#349).
+export const roastKey = (x: { roastShown: number | null }): string | null => (x.roastShown == null ? null : roastParam(x.roastShown));
+// The same for a level known only by its shown name (boards and groups are keyed by name).
+export const roastKeyOf = (xs: readonly { roastLevel: string | null; roastShown: number | null }[], level: string): string | null => {
+  const x = xs.find((o) => o.roastLevel === level);
+  return x ? roastKey(x) : null;
+};
 
 // Days off roast at the brew, minus freezer days before it (an open freeze
 // runs to the brew).
@@ -170,7 +171,9 @@ export interface BrewFact {
   variety?: string | null;
   region?: string | null;
   processGroup: ProcessGroup;
-  roastLevel: string | null;
+  roastLevel: string | null; // the account's shown name
+  roastShown: number | null; // the step it shows as
+  roastDegrees: number | null; // exact, on BQ's 0-5 scale
   decaf: boolean;
   brewer: string | null; // full method name, e.g. "V60 - Cafec Abaca"
   brewerType: BrewerType;
@@ -224,6 +227,8 @@ export interface BagFact {
   region?: string | null;
   processGroup: ProcessGroup;
   roastLevel: string | null;
+  roastShown: number | null;
+  roastDegrees: number | null;
   decaf: boolean;
   frozenStart?: string | null; // freezer span, for rest days of a bag nobody brewed yet
   frozenEnd?: string | null;
@@ -241,7 +246,7 @@ interface BrewRow {
   method: string | null; tools: string | null; ticked: string | null; mtools: string | null; grinder: string | null; water: string | null; water_id: string | null;
   calcium: number | null; magnesium: number | null; sodium: number | null; potassium: number | null; chloride: number | null; sulfate: number | null; notes: string | null;
   water_note: string | null; stored_gh: number | null; stored_kh: number | null;
-  coffee_id: number | null; roaster: string | null; origin: string | null; producer: string | null; variety: string | null; region: string | null; processing: string | null; roast_level: string | null;
+  coffee_id: number | null; roaster: string | null; origin: string | null; producer: string | null; variety: string | null; region: string | null; processing: string | null; roast_level: string | null; roast_shown: number | null; roast_degrees: number | null;
   decaf: number | null; roast_date: string | null; frozen_start_date: string | null; frozen_end_date: string | null;
   cost: number | null; amount_g: number | null; water_amount_g: number | null; grind_setting: string | null; style: string | null;
   brew_temperature: number | null; grind_speed_rpm: number | null; has_adjustable_speed: number | null; gear_fields: string | null;
@@ -251,7 +256,7 @@ interface BrewRow {
 
 interface BagRow {
   id: number; status: BagFact['status']; roaster: string; coffee_name: string; slug: string | null; origin: string | null; producer: string | null; variety: string | null; region: string | null; processing: string | null;
-  roast_level: string | null; decaf: number; roast_date: string | null; cost: number | null; amount_g: number | null;
+  roast_level: string | null; roast_shown: number | null; roast_degrees: number | null; decaf: number; roast_date: string | null; cost: number | null; amount_g: number | null;
   frozen_start_date: string | null; frozen_end_date: string | null;
   rest_days_low: number | null; rest_days_high: number | null; opened_date: string | null; subscription_id: number | null;
 }
@@ -273,7 +278,7 @@ function buildFacts(db: DatabaseSync, noCost: boolean): { brews: BrewFact[]; bag
               COALESCE(w.name, b.water) AS water, w.id AS water_id,
               w.calcium, w.magnesium, w.sodium, w.potassium, w.chloride, w.sulfate,
               w.note AS water_note, w.stored_gh, w.stored_kh,
-              c.id AS coffee_id, c.roaster, c.origin, c.producer, c.variety, c.region, c.processing, c.roast_level, c.decaf, c.roast_date,
+              c.id AS coffee_id, c.roaster, c.origin, c.producer, c.variety, c.region, c.processing, rn.name AS roast_level, rn.shown AS roast_shown, c.roast_degrees, c.decaf, c.roast_date,
               c.frozen_start_date, c.frozen_end_date, c.cost, c.amount_g,
               b.water_amount_g, b.grind_setting, b.notes, m.preparation_style AS style,
               b.grind_speed_rpm, g.has_adjustable_speed, gd.fields AS gear_fields,
@@ -282,6 +287,7 @@ function buildFacts(db: DatabaseSync, noCost: boolean): { brews: BrewFact[]; bag
        FROM beanconqueror_brews b
        LEFT JOIN beanconqueror_beans bean ON bean.id = b.bean_id
        LEFT JOIN coffees c ON c.id = bean.coffee_id
+       ${ROAST_JOIN}
        LEFT JOIN beanconqueror_methods m ON m.id = b.preparation_id
        LEFT JOIN beanconqueror_grinders g ON g.id = b.mill_id
        LEFT JOIN gear_details gd ON gd.kind = 'grinder' AND gd.name = g.name
@@ -320,7 +326,9 @@ function buildFacts(db: DatabaseSync, noCost: boolean): { brews: BrewFact[]; bag
       variety: r.variety,
       region: r.region,
       processGroup: processGroup(r.processing),
-      roastLevel: normalizeRoastLevel(r.roast_level),
+      roastLevel: r.roast_level,
+      roastShown: r.roast_shown,
+      roastDegrees: r.roast_degrees,
       decaf: r.decaf === 1,
       brewer: r.method,
       brewerType: type,
@@ -383,8 +391,8 @@ function buildFacts(db: DatabaseSync, noCost: boolean): { brews: BrewFact[]; bag
   }
 
   const bagRows = db
-    .prepare(`SELECT id, status, roaster, coffee_name, slug, origin, producer, variety, region, processing, roast_level, decaf, roast_date, cost, amount_g, frozen_start_date, frozen_end_date,
-            rest_days_low, rest_days_high, opened_date, subscription_id FROM coffees`)
+    .prepare(`SELECT id, status, roaster, coffee_name, slug, origin, producer, variety, region, processing, rn.name AS roast_level, rn.shown AS roast_shown, roast_degrees, decaf, roast_date, cost, amount_g, frozen_start_date, frozen_end_date,
+            rest_days_low, rest_days_high, opened_date, subscription_id FROM coffees c ${ROAST_JOIN}`)
     .all() as unknown as BagRow[];
   const ratings = coffeeRatings(db);
   const bags = bagRows.map((r): BagFact => ({
@@ -402,7 +410,9 @@ function buildFacts(db: DatabaseSync, noCost: boolean): { brews: BrewFact[]; bag
     variety: r.variety,
     region: r.region,
     processGroup: processGroup(r.processing),
-    roastLevel: normalizeRoastLevel(r.roast_level),
+    roastLevel: r.roast_level,
+    roastShown: r.roast_shown,
+    roastDegrees: r.roast_degrees,
     decaf: r.decaf === 1,
     frozenStart: r.frozen_start_date,
     frozenEnd: r.frozen_end_date,

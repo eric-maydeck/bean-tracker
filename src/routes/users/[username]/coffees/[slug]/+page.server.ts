@@ -61,7 +61,7 @@ export const load: PageServerLoad = ({ params, url, setHeaders, locals }) => {
     credit,
     roastLevels,
     // Built here, not in the browser: protobufjs's runtime codegen needs eval, which the CSP blocks.
-    bqShareUrl: buildShareUrl(hideCosts && !locals.canEdit ? { ...coffee, cost: null } : coffee, roastLevels),
+    bqShareUrl: buildShareUrl(hideCosts && !locals.canEdit ? { ...coffee, cost: null } : coffee),
     roasters: getDistinctFieldValues(db, 'roaster'),
     origins: getDistinctFieldValues(db, 'origin'),
     processingMethods: getDistinctFieldValues(db, 'processing'),

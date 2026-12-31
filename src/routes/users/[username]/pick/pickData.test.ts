@@ -3,6 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { createDb } from '#lib/server/db.ts';
 import { createCoffee, getNonArchivedCoffees, openCoffee, type NewCoffeeInput } from '#lib/server/coffees.ts';
 import { buildPickCoffees } from './pickData';
+import { saveRoastLevels } from '#lib/server/roastLevels.ts';
 
 function sampleInput(overrides: Partial<NewCoffeeInput> = {}): NewCoffeeInput {
   return {
@@ -44,11 +45,12 @@ describe('buildPickCoffees', () => {
     expect(typeof by.Warm.urgency).toBe('number');
   });
 
-  it('carries the /coffees card fields in info, the roast degrees from the level map', () => {
+  it('carries the /coffees card fields in info, the roast degrees as shown', () => {
     createCoffee(db, sampleInput({ coffee_name: 'Roasty', roast_date: '2026-09-05', roast_level: 'Light' }));
-    const c = buildPickCoffees(getNonArchivedCoffees(db), today, new Map([['Light', 2.5]]))[0];
+    const c = buildPickCoffees(getNonArchivedCoffees(db), today)[0];
     expect(c.info).toMatchObject({ degrees: 2.5, roastDate: '2026-09-05', daysSinceRoast: 12, status: 'backlog' });
-    expect(buildPickCoffees(getNonArchivedCoffees(db), today)[0].info?.degrees).toBe(0);
+    saveRoastLevels(db, new Map(), 'up');
+    expect(buildPickCoffees(getNonArchivedCoffees(db), today)[0].info?.degrees).toBe(3);
   });
 
   it('carries the coffee page origin details, null where blank', () => {

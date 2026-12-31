@@ -38,7 +38,8 @@ const OK: [StdField, string, string | null][] = [
   ['processing', 'N/A', null],
   ['processing', '????????', null],
   ['processing', 'Anaerobic Natural', 'Anaerobic Natural'],
-  ['roast_level', 'Medium/Light', 'Light/Medium'],
+  ['roast_level', 'Medium/Light', 'Medium/Light'],
+  ['roast_level', 'medium / light', 'Medium/Light'],
   ['roast_level', 'nordic light', 'Nordic Light'],
   ['origin', 'N/A', null],
   ['origin', 'Colombia', 'Colombia'],
@@ -100,10 +101,15 @@ describe('standardizeField', () => {
     expect(standardizeField(field, v)).toEqual({ value: v, review: expect.any(String) });
   });
 
+  it("keeps a renamed level in the account's own spelling (#349)", () => {
+    expect(standardizeField('roast_level', 'my FILTER roast', ['My Filter Roast'])).toEqual({ value: 'My Filter Roast' });
+    expect(standardizeField('roast_level', 'Medium/Light', ['My Filter Roast']).review).toBe('unknown roast level');
+  });
+
   it('G1: the site spelling wins on a case/accent-only difference', () => {
-    expect(standardizeField('producer', 'Marlon Bolanos', 'Marlon Bolaños').value).toBe('Marlon Bolaños');
-    expect(standardizeField('variety', 'SL34, sl28', 'SL28, SL34').value).toBe('SL28, SL34');
-    expect(standardizeField('variety', 'Gesha', 'Pink Bourbon').value).toBe('Gesha');
+    expect(standardizeField('producer', 'Marlon Bolanos', undefined, 'Marlon Bolaños').value).toBe('Marlon Bolaños');
+    expect(standardizeField('variety', 'SL34, sl28', undefined, 'SL28, SL34').value).toBe('SL28, SL34');
+    expect(standardizeField('variety', 'Gesha', undefined, 'Pink Bourbon').value).toBe('Gesha');
   });
 });
 

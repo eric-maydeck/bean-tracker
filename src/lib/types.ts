@@ -14,7 +14,9 @@ export interface CoffeeRow extends CoffeeOriginFields {
   roaster: string;
   coffee_name: string;
   origin: string | null;
-  roast_level: string | null;
+  roast_level: string | null; // the account's shown name for roast_degrees (#349)
+  roast_degrees: number | null; // exact, on BQ's 0-5 scale
+  roast_shown: number | null; // the step it shows as (half steps off rounds it)
   processing: string | null;
   amount_g: number | null;
   cost: number | null;

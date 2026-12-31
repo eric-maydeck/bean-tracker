@@ -1,4 +1,5 @@
 import { likeGap } from '#lib/components/deltaColor.ts';
+import { roastOf } from './testRoast';
 import { describe, it, expect } from 'vitest';
 import { leaderboard } from './leaderboards';
 import { GENERATORS, monthlyMulti, insightsTab, settleGroups, settlePositions, rescueOdds, settleEvidence, POUR_FINDINGS_MAX, type Finding, type GenCtx, type Generator } from './insightGenerators';
@@ -13,11 +14,11 @@ import type { Recipe } from '#lib/recipes.ts';
 const brew = (o: Partial<BrewFact>): BrewFact => ({
   id: 0, coffeeId: 1, localTime: '', localDate: '2026-09-15', backfilled: false, dose: null, rating: null, roaster: null, origin: null,
   processGroup: 'Washed', roastLevel: null, decaf: false, brewer: null, brewerType: 'pourover', group: 'filter', waterG: null, ratio: null, grind: null, dripper: null, filter: null, water: null, waterProfile: null,
-  restDays: null, costPerBrew: null, brewTimeSeconds: null, bloomSeconds: null, grinder: null, hasNote: false, brewIndex: 0, tempC: null, ...o
+  restDays: null, costPerBrew: null, brewTimeSeconds: null, bloomSeconds: null, grinder: null, hasNote: false, brewIndex: 0, tempC: null, ...roastOf(o.roastLevel), ...o
 });
 const bag = (o: Partial<BagFact>): BagFact => ({
   id: 1, status: 'open', purchaseDate: null, cost: null, amountG: null, roaster: 'R', name: 'C', slug: null, processing: null,
-  origin: null, processGroup: 'Washed', roastLevel: null, decaf: false, firstBrew: null, lastBrew: null, bagRating: null, subscriptionId: null, ...o
+  origin: null, processGroup: 'Washed', roastLevel: null, decaf: false, firstBrew: null, lastBrew: null, bagRating: null, subscriptionId: null, ...roastOf(o.roastLevel), ...o
 });
 const ctx = (brews: BrewFact[], bags: BagFact[] = [], o: Partial<GenCtx> = {}): GenCtx => ({
   brews, bags, prevBrews: null, ratings: 'all', today: '2026-10-11', householdSize: 2, onHandG: 0, logged: loggedGrams(brews),
@@ -1158,7 +1159,7 @@ describe('pour findings', () => {
         }
     }
     const tab = poursTab(rows, facts, recipes);
-    return { rows, ctx: ctx(rows, [], { pours: { facts, tab, veryLight: new Set(['Ultralight']) } }) };
+    return { rows, ctx: ctx(rows, [], { pours: { facts, tab } }) };
   }
   const keys = (c: GenCtx) => all(c).map((f) => f!.key).filter((k) => k.startsWith('pours:'));
 
@@ -1191,11 +1192,14 @@ describe('pour findings', () => {
     expect(keys(c)).toEqual([]);
   });
   it('very light roasts under 31 days: its own agitation slice', () => {
-    const lit = world(1.2, 6, { roastLevel: 'Ultralight', restDays: 20 }).ctx;
+    const lit = world(1.2, 6, { roastDegrees: 1, restDays: 20 }).ctx;
     expect(keys(lit)).toContain('pours:agitation:veryLight');
     expect((all(lit).find((f) => f!.key === 'pours:agitation:veryLight') as Finding).headline).toBe('High agitation beats low on very light roasts under 31 days by 1.2');
-    const rested = world(1.2, 6, { roastLevel: 'Ultralight', restDays: 45 }).ctx;
+    const rested = world(1.2, 6, { roastDegrees: 1, restDays: 45 }).ctx;
     expect(keys(rested)).not.toContain('pours:agitation:veryLight');
+    // By the exact number (#349): 1.5 counts even where it shows as 2 (half steps rounded up); 2 does not.
+    expect(keys(world(1.2, 6, { roastDegrees: 1.5, roastShown: 2, restDays: 20 }).ctx)).toContain('pours:agitation:veryLight');
+    expect(keys(world(1.2, 6, { roastDegrees: 2, roastShown: 2, restDays: 20 }).ctx)).not.toContain('pours:agitation:veryLight');
   });
   it('words: the contact cut with the strongest rate jump', () => {
     const band = (label: string, share: number) => ({ label, share, brews: 20 });
@@ -1204,7 +1208,7 @@ describe('pour findings', () => {
       words: [{ label: 'Brown', brews: 24, bags: 5, sample: { bags: 5, brews: 24, small: false }, byAgitation: [],
         byContact: [band('< 1:30', 0.05), band('1:30–1:59', 0.05), band('3:30–3:59', 0.5), band('4:30+', 0.6)] }]
     } as unknown as PoursTab;
-    const f = all(ctx([], [], { pours: { facts: new Map(), tab, veryLight: new Set() } })).find((x) => x!.key === 'pours:words:Brown') as Finding;
+    const f = all(ctx([], [], { pours: { facts: new Map(), tab } })).find((x) => x!.key === 'pours:words:Brown') as Finding;
     expect(f.headline).toBe('Brown shows up mostly at contact times over 3:30');
     expect(f.kind).toBe('pattern');
     expect(f.sample).toBe('24 brown notes');
@@ -1212,7 +1216,7 @@ describe('pour findings', () => {
   it('recipe grades with the per-bag test z; a sign-disagreeing test gives no finding', () => {
     const stat = (delta: number, z: number) => ({ delta, z, se: 0.1, brews: 12, bags: 6, sample: { bags: 6, brews: 12, small: false } });
     const tabOf = (st: ReturnType<typeof stat>) => ({ recipes: [{ id: 1, name: 'R1', stat: st }], recipeBy: { roast: null, process: null, roaster: null }, words: [] }) as unknown as PoursTab;
-    const run = (st: ReturnType<typeof stat>) => all(ctx([], [], { pours: { facts: new Map(), tab: tabOf(st), veryLight: new Set() } })).find((x) => x!.key === 'pours:recipe:1') as Finding | undefined;
+    const run = (st: ReturnType<typeof stat>) => all(ctx([], [], { pours: { facts: new Map(), tab: tabOf(st) } })).find((x) => x!.key === 'pours:recipe:1') as Finding | undefined;
     const ok = run(stat(0.6, 5))!;
     expect(ok.z).toBe(5); // z of the per-bag test, not delta / se (6)
     expect(ok.strength).toBe('solid');
