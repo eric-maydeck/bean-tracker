@@ -311,7 +311,7 @@ export function buildFill(p: ProductData, ctx: FillContext): FillSuccess {
   const chosen = selected != null ? variants[selected] : null;
   const roast = findRoastLevel(p, ctx.roastLevels, roaster, ctx.history);
   const degrees = roast && (ctx.roastDegrees ?? DEFAULT_DEGREES).get(roast.level);
-  const rest = suggestRest(roaster, roast && degrees !== undefined && degrees !== null ? { name: roast.level, degrees } : null, ctx.history);
+  const rest = suggestRest(roaster, roast && degrees != null ? { name: roast.level, degrees } : null, ctx.history);
 
   const fields: FillFields = {};
   const put = <K extends keyof FillFields>(key: K, value: FillFields[K] | null | undefined) => {
