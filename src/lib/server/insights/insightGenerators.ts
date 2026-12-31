@@ -56,8 +56,7 @@ export interface GenCtx {
   // In-period, every rating, before the brew filters: whole-bag figures (What-if, runway) and the settle
   // views read it. `brewFilters` is what applied.
   wholeBrews: readonly BrewFact[]; brewFilters: BrewFilters;
-  // Pour findings (tab=insights only; absent = none): the Pours tab over the same scored brews, and the roast levels at or
-  // under 1.5 on the roast scale (Hyperlight, Ultralight, Nordic Light).
+  // Pour findings (tab=insights only; absent = none): the Pours tab over the same scored brews.
   pours?: { facts: ReadonlyMap<number, PourFact>; tab: PoursTab | null };
 }
 export type Generator = (c: GenCtx) => Finding | Finding[] | null;
