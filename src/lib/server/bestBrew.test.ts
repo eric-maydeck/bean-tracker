@@ -47,6 +47,13 @@ describe('bestBrew burr sets (#189)', () => {
     expect(run(load(null, false))).toEqual({ on: null, gear: [] });
   });
 
+  it('its tip is on the brew maximum it is given, the stored rating kept (#335)', () => {
+    const { db, id } = load('g', false);
+    const tip = (brewMax?: number) => bestBrew(db, id, 'N', false, (d) => d, { gear: true, notes: true, recipe: true }, brewMax)!;
+    const since = (brewMax?: number) => tip(brewMax).tip.groups!.find((g) => g.title === 'Rating')!.rows.find(([l]) => l === 'Since previous brew')![1];
+    expect([since(), since(5), tip(5).rating]).toEqual(['+1.0', '+0.50', 9]);
+  });
+
   it('a best brew with two sets ticked: the grinder alone, and a Burrs row listing both', () => {
     const t = load('g', true);
     t.db.exec(`INSERT INTO beanconqueror_methods (id, name, imported_at) VALUES ('m', 'V60', 'x');

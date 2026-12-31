@@ -244,6 +244,20 @@ describe('gear previews', () => {
     expect(p.description).toContain('Burr size: 48mm');
     expect(() => encodeCard(previewCard(p))).not.toThrow();
   });
+  it('shows the average on the brew maximum it is given (#335)', () => {
+    const p = gearPreview(grinder, undefined, 5);
+    expect(p.card?.label).toContain('4.23 avg');
+    expect(p.description).toContain('4.23 avg');
+    expect(gearPreview({ ...grinder, rating: 8 }, undefined, 5).card?.label).toContain('· 4 avg ·');
+    expect(gearPreview(grinder, undefined, 100).card?.label).toContain('85 avg');
+    // On 10 the text is the one from before, rounding included.
+    expect(gearPreview({ ...grinder, rating: 8.45 }).card?.label).toContain('8.5 avg');
+  });
+  it('recipePreview does the same (#335)', () => {
+    const r = { name: 'Four pours', description: '', steps: '', tempNotes: null, n: 3, avgRating: 8.46 };
+    expect([undefined, 5, 100].map((max) => recipePreview(r, max).description)).toEqual(['3 brews · avg 8.5', '3 brews · avg 4.23', '3 brews · avg 85']);
+    expect(recipePreview({ ...r, avgRating: 8 }).description).toBe('3 brews · avg 8');
+  });
   it('no photo without a local copy, unrated drops the avg', () => {
     expect(gearPreview({ ...grinder, image: null, rating: null }).card?.coffee).toEqual({});
     expect(gearPreview({ ...grinder, image: { src: 'https://x.example/a.png', fill: '#aabbcc' } }).card?.coffee).toEqual({});

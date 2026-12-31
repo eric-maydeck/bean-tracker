@@ -176,6 +176,18 @@ describe('conventions', () => {
     expect(hits).toEqual([]);
   });
 
+  // Ratings outside Stats show on the chosen scale: rating.ts formats them (#335). Stats and Recaps stay on 10 (#343).
+  // Brew now (coffees/[slug]/brew) is converted later in #335; drop it from the skip then.
+  it('no page outside Stats and Recaps formats a rating with toFixed', () => {
+    const fixes = (l: string) => /\.toFixed\(/.test(l) && /[Rr]ating|\bavg\b|[Ss]core|groupMean|\.best\b/.test(l);
+    expect(fixes("{t.rating.toFixed(1)}")).toBe(true);
+    expect(fixes("const avg = (r) => `avg ${r.toFixed(1)}`;")).toBe(true);
+    expect(fixes("Avg dose {(t.grams / t.brews).toFixed(1)}g")).toBe(false);
+    const hits = walk('src', (f) => f.endsWith('.svelte') && !/\/(stats|recaps|insights)\/|\/coffees\/\[slug\]\/brew\//.test(f))
+      .flatMap((f) => readFileSync(f, 'utf8').split('\n').flatMap((l, i) => (fixes(l) ? [`${f}:${i + 1}`] : [])));
+    expect(hits).toEqual([]);
+  });
+
   // A coffee's rating is the site's or BQ's by the account's settings (coffeeRating.ts), so nothing else reads BQ's (#335).
   it("only coffeeRating.ts and the import side read a bean's rating", () => {
     const reads = (sql: string) => {

@@ -3,6 +3,7 @@
   import { R, linkable } from '#lib/paths.ts';
   import { truncTip } from '#lib/components/labelTip.ts';
   import { formatDate } from '#lib/formatDate.ts';
+  import { averageText } from '#lib/rating.ts';
   import type { PickBrewer } from '#lib/pick/brewers.ts';
   import type { PickResult } from '#lib/pick/types.ts';
   import { KINDS } from './kinds';
@@ -35,7 +36,7 @@
       ...own,
       ['Brews', String(brewer.brews)],
       ['Last brewed', brewer.lastUsed && formatDate(brewer.lastUsed)],
-      ['Average rating', info.rating?.toFixed(1)],
+      ['Average rating', info.rating != null ? averageText(info.rating, page.data.ratingShown.brew.max) : null],
       [info.favorite?.label ?? '', info.favorite?.name]
     ];
     return all.flatMap(([label, text]) => (text ? [{ label, text }] : []));

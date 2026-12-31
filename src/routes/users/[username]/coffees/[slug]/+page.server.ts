@@ -122,7 +122,7 @@ export const load: PageServerLoad = ({ params, url, setHeaders, locals }) => {
       gear: !hideGear,
       notes: locals.canSeePrivate || !!locals.target?.visible.has('stats'),
       recipe: locals.canSeePrivate || !!locals.target?.visible.has('recipes')
-    }),
+    }, ratingScales(db).shown.brew.max),
     like: like && { ...like, place: `${ordinal(like.rank)} of ${like.of}` },
     noLike: r && !('like' in r) ? r : null,
     likeView,
