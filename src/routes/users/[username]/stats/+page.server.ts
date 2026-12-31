@@ -6,6 +6,7 @@ import { getGearDetails } from '#lib/server/gearDetails.ts';
 import { hiddenCosts, withoutGearCosts } from '#lib/server/costHiding.ts';
 import { trophyCase, gearArchive, gearPanel } from '#lib/server/insights/trophies.ts';
 import { recapTiles } from '#lib/server/recaps/recap.ts';
+import { gearHidden } from '#lib/server/visibility.ts';
 import { getDb, getDateFormat, getHouseholdSize, getDefaultCaffeine, lastImportedAt } from '#lib/server/db.ts';
 import { loadFacts, brewerWords, groupsOf, burrNames } from '#lib/server/insights/facts.ts';
 import {
@@ -307,7 +308,7 @@ export const load: PageServerLoad = ({ url, locals, params }) => {
       }) : null,
     // The Your gear panel: the same all-time call as /gear, so it agrees with that page whatever the Period.
     gearPanel: s.tab === 'gear' ? gearPanel(trophyCase(everyBrew, gearArchive(db), today, { ratings: 'current', scored: onceDialed(everyBrew, dialIn) }, withoutGearCosts(getGearDetails(db), hideCosts))) : null,
-    recaps: s.tab === 'recaps' && (locals?.target?.visible.has('recaps') ?? true) ? recapTiles(db, today, canSeePrivate, period) : null,
+    recaps: s.tab === 'recaps' && (locals?.target?.visible.has('recaps') ?? true) ? recapTiles(db, today, canSeePrivate, period, gearHidden(locals ?? {})) : null,
     // The last-brews and finished-bags lists show every coffee and its rating, whatever the Caffeine filter says.
     recent: s.tab === 'overview' ? recent(ownBrews, cafBags, 50, { all: everyBrew, dialIn, day: (d) => formatDay(d, canEdit ? getDateFormat(db) : DEFAULT_DATE_FORMAT), extra: (b, g) => recentExtra(db, b, g, canSeeComments(db, { canSeePrivate, visible: locals?.target?.visible })) }) : null,
     rightNow: now,

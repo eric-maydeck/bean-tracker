@@ -6,6 +6,7 @@ import { createDb, setHouseholdSize } from '#lib/server/db.ts';
 import { localToday } from '#lib/server/localToday.ts';
 import { isKnownSlide, recap, recapTiles } from './recap';
 import { freezeIds, frozenIds } from './store';
+import { seedBrewers } from './testFixtures';
 
 function seed(db: ReturnType<typeof createDb>, years: number[]) {
   const now = '2026-10-09T00:00:00.000Z';
@@ -136,7 +137,7 @@ describe('route load', () => {
     load = (await import('../../../routes/users/[username]/recaps/[year]/+page.server')).load as never;
   });
   const call = (year: string, q: string, canSeePrivate: boolean) => {
-    try { return load({ params: { year }, url: new URL(`http://x/recaps/${year}${q}`), locals: { canSeePrivate } }); } catch (e) { return e as { status: number }; }
+    try { return load({ params: { year }, url: new URL(`http://x/recaps/${year}${q}`), locals: { canSeePrivate, target: { visible: new Set(['recaps', 'gear']) } } }); } catch (e) { return e as { status: number }; }
   };
   it('404 for a bad year, an unopened year, a public preview, a year without brews', () => {
     expect(call('abc', '', false)).toMatchObject({ status: 404 });
@@ -147,6 +148,45 @@ describe('route load', () => {
   it('opened year is public; admin previews the current year', () => {
     expect(call(String(cur - 1), '', false)).toMatchObject({ recap: { year: cur - 1, preview: false } });
     expect(call(String(cur), '?preview=1', true)).toMatchObject({ recap: { preview: true }, state: { preview: true } });
+  });
+});
+
+describe('gear hidden (#326)', () => {
+  const opts = { today: '2027-01-02', preview: false };
+  const seeded = () => {
+    const db = createDb(':memory:');
+    seed(db, [2026]);
+    seedBrewers(db);
+    return db;
+  };
+  const ids = (r: NonNullable<ReturnType<typeof recap>>) => r.slides.map((s) => s.id);
+  it('no go-to brewer card and no brewer name; the other cards match the owner', () => {
+    const db = seeded();
+    const hidden = recap(db, 2026, { ...opts, hideGear: true })!;
+    expect(ids(hidden)).not.toContain('top-dripper');
+    expect(JSON.stringify(hidden)).not.toContain('Leak');
+    freezeIds(db, 2026, ['top-dripper', 'total']); // top-dripper is in the tiles' headlines
+    expect(JSON.stringify(recapTiles(db, opts.today, false, undefined, true))).not.toContain('Leak');
+    expect(JSON.stringify(recapTiles(db, opts.today, false))).toContain('Leak');
+    const own = recap(db, 2026, { ...opts, freeze: false })!;
+    expect(ids(own)).toContain('top-dripper');
+    const rest = (r: typeof own) => r.slides.filter((s) => s.id !== 'top-dripper' && s.id !== 'you');
+    expect(rest(recap(db, 2026, { ...opts, hideGear: true })!).map((s) => ({ ...s, tone: null }))).toEqual(rest(own).map((s) => ({ ...s, tone: null })));
+  });
+  it('a first open with gear hidden saves no card list; the owner then saves one with the brewer card', () => {
+    const db = seeded();
+    recap(db, 2026, { ...opts, hideGear: true });
+    expect(frozenIds(db, 2026)).toBeNull();
+    recap(db, 2026, opts);
+    expect(frozenIds(db, 2026)).toContain('top-dripper');
+  });
+  it('a saved list keeps its order and is left as it is', () => {
+    const db = seeded();
+    freezeIds(db, 2026, ['streak', 'top-dripper', 'total']);
+    const stored = () => db.prepare(`SELECT value FROM app_meta WHERE key = 'recap_ids_2026'`).get();
+    const before = stored();
+    expect(ids(recap(db, 2026, { ...opts, hideGear: true })!).slice(0, 2)).toEqual(['streak', 'total']);
+    expect(stored()).toEqual(before);
   });
 });
 

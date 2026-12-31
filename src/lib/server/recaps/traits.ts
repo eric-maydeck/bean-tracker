@@ -32,9 +32,9 @@ export const TRAITS: { id: string; run: (y: YearCtx) => Trait | null }[] = [
     return { value: pct(s), label: g, strength: share(s, 0.4), adj: g, ...(s >= 0.6 && { noun: 'purist' }), phrase: `${g} coffee` };
   } },
   { id: 'setup', run: (y) => {
-    const t = top(y.brews.map((b) => b.dripper).filter((d): d is string => d !== null));
+    const t = top(y.drippers.filter((d): d is string => d !== null));
     if (t.size < 2 || t.n / t.of < 0.25) return null;
-    return { value: pct(t.n / t.of), label: `on the ${t.k}`, strength: share(t.n / t.of, 0.25), phrase: `mostly the ${t.k}` };
+    return { value: pct(t.n / t.of), label: `on ${y.gearHidden ? 'one brewer' : `the ${t.k}`}`, strength: share(t.n / t.of, 0.25), phrase: `mostly ${y.gearHidden ? 'one brewer' : `the ${t.k}`}` };
   } },
   { id: 'rest', run: (y) => {
     const m = monthMeans(y, (b) => b.restDays, 10).at(-1);
@@ -48,8 +48,10 @@ export const TRAITS: { id: string; run: (y: YearCtx) => Trait | null }[] = [
     return { value: pct(e.decaf / e.eve), label: 'decaf after 7pm', strength: share(e.decaf / e.eve, 0.5), phrase: 'decaf after dark' };
   } },
   { id: 'gear', run: (y) => {
-    const n = new Set(y.brews.map((b) => b.dripper).filter((d) => d !== null)).size;
-    return n < 3 ? null : { value: String(n), label: 'brewers', strength: W.gear, ...(n >= 6 && { noun: 'tinkerer' }), phrase: `${n} brewers` };
+    const n = new Set(y.drippers.filter((d) => d !== null)).size;
+    if (n < 3) return null;
+    const value = !y.gearHidden ? String(n) : n >= 6 ? 'Many' : 'Several'; // no count of someone's private gear
+    return { value, label: 'brewers', strength: W.gear, ...(n >= 6 && { noun: 'tinkerer' }), phrase: `${value.toLowerCase()} brewers` };
   } },
   { id: 'temp', run: (y) => {
     const ts = y.brews.map((b) => b.tempC).filter((t): t is number => t !== null);
