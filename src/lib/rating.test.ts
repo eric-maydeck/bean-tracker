@@ -33,7 +33,11 @@ describe('conversion', () => {
 			values.push(own.max);
 			for (const v of values) {
 				const stored = toTen(v, own.max);
-				for (const other of scales) if (other !== own) siteRatingText(stored, other);
+				for (const other of scales) {
+					const text = siteRatingText(stored, other);
+					// A real 0 stays 0, even where the scale starts above it.
+					expect(stored === 0 ? text === '0' : isOnScale(Number(text), other), `${v} of ${own.max} as ${text}`).toBe(true);
+				}
 				expect(siteRatingText(stored, own), `${v} of ${own.max}`).toBe(String(v));
 			}
 		}
@@ -57,6 +61,14 @@ describe('snapToScale', () => {
 		expect(snapToScale(4.9, scale(0, 5, 0.75))).toBe(5);
 		expect(snapToScale(-3, ten)).toBe(1);
 		expect(snapToScale(0.31, scale(0, 1, 0.1))).toBe(0.3);
+	});
+
+	it('leaves every valid rating of a fine scale as it is', () => {
+		for (const s of [scale(0, 1000, 0.1), scale(0, 1, 0.0001)]) {
+			const off = Array.from({ length: 10001 }, (_, i) => +(i * s.step).toFixed(4))
+				.filter((v) => snapToScale(v, s) !== v || !isOnScale(v, s));
+			expect(off).toEqual([]);
+		}
 	});
 });
 
