@@ -156,6 +156,13 @@ describe('bagToCoffee roast number (#349)', () => {
     expect(level(1, ' my filter ', (db) => saveRoastLevels(db, new Map([[3, 'My Filter']]), 'on'))).toEqual([3, 'My Filter']);
   });
 
+  it.each([[1.5, 1.5], [4, 2], [0, 2], [null, 2]])(
+    'while rounding up, text "Nordic" with BQ %s stores %s: the exact number only when it shows as that level',
+    (bq, degrees) => {
+      expect(level(bq, 'Nordic', (db) => saveRoastLevels(db, new Map(), 'up'))).toEqual([degrees, 'Nordic']);
+    }
+  );
+
   it('other custom text falls to the number, a renamed default included', () => {
     expect(level(1, 'Light', (db) => saveRoastLevels(db, new Map([[2.5, 'Filter']]), 'on'))).toEqual([1, 'Ultralight']);
     expect(level(null, 'Charred')).toEqual([null, null]);

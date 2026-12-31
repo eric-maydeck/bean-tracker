@@ -142,16 +142,16 @@ export function getReviewBags(db: DatabaseSync): ReviewBag[] {
     .sort((a, b) => ((a.bcCreatedAt ?? '') < (b.bcCreatedAt ?? '') ? 1 : (a.bcCreatedAt ?? '') > (b.bcCreatedAt ?? '') ? -1 : 0));
 }
 
-// BQ's custom roast text when it is one of the account's level names, else its number to the nearest half. BQ writes 0
-// when no roast is set.
+// BQ's roast number to the nearest half, or its custom text when that names one of the account's levels and the number
+// is blank or shows as another one. BQ writes 0 when no roast is set.
 function beanRoast(bean: Part, names: RoastNames): { name: string; degrees: number } | null {
+  const bq = bean.degree_of_roast ?? 0;
+  const half = bq > 0 && bq <= 5 ? Math.round(bq * 2) / 2 : 0;
+  const level = half ? names.find((n) => n.degrees === half) : undefined;
   const text = standardizeField('roast_level', bean.custom_degree_of_roast, names.map((n) => n.name));
   const named = !text.review && names.find((n) => n.name === text.value);
-  if (named) return { name: named.name, degrees: named.shown };
-  const bq = bean.degree_of_roast ?? 0;
-  const degrees = bq > 0 && bq <= 5 ? Math.round(bq * 2) / 2 : 0;
-  const level = degrees ? names.find((n) => n.degrees === degrees) : undefined;
-  return level ? { name: level.name, degrees } : null;
+  if (named && named.shown !== level?.shown) return { name: named.name, degrees: named.shown };
+  return level ? { name: level.name, degrees: level.degrees } : null;
 }
 
 // Origin, processing and the rest of the bean's details stay blank here: fillBlankCoffeeFields writes them after linking.
