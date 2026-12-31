@@ -2740,6 +2740,8 @@ export const STATES: State[] = [
       await expect(page.locator('[data-tile="glance"] .glance dt')).toHaveText(['Processing', 'Roast level', 'Roast date']);
       await expect(page.locator('[data-tile="glance"] .glance .icon'), 'an icon per row').toHaveCount(3);
       await expect(page.locator('[data-tile="glance"] .roast-meter i'), 'five roast steps').toHaveCount(5);
+      // Seeded 'Light' is 2.5 on the beans scale; the meter fills from that number, whatever the level is called (#349).
+      await expect(page.locator('[data-tile="glance"] .roast-meter i.on'), 'two steps filled').toHaveCount(2);
       await checkLayout(page);
     } },
   // A coffee with neither comparison nor why: three tiles fill the row.

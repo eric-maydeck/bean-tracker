@@ -2317,3 +2317,34 @@ test('burr sets: Undo of a Kind change brings back every field of the old kind',
     });
   }
 });
+
+test('a kept half step stays in the picker, and saving another field keeps its number (#349)', { tag: '@coffees' }, async ({ page }) => {
+  const write = (sql: string, ...args: (string | number | null)[]) => {
+    const db = new DatabaseSync(uiDbPath('main'), { timeout: 5000 });
+    try { db.prepare(sql).run(...args); } finally { db.close(); }
+  };
+  const before = read(`SELECT roast_level, roast_degrees, cost FROM coffees WHERE coffee_name = ?`, NAME)() as
+    { roast_level: string; roast_degrees: number; cost: number };
+  write(`INSERT INTO app_meta (key, value) VALUES ('roast_half_steps', 'keep')`);
+  write(`UPDATE coffees SET roast_level = 'Nordic Light', roast_degrees = 1.5 WHERE coffee_name = ?`, NAME);
+  try {
+    for (const v of VIEWPORTS.filter((x) => TWO_VIEWPORTS.includes(x.name))) {
+      await page.setViewportSize(v.viewport);
+      await gotoReady(page, u('/coffees?status=all&view=cards'));
+      await page.locator('.card').filter({ hasText: NAME }).getByRole('button', { name: 'Edit', exact: true }).click();
+      const select = page.locator('.modal #roast_level');
+      await expect(select).toHaveValue('Nordic Light');
+      // Whole steps, plus this coffee's own half step in its place.
+      await expect(select.locator('option')).toHaveText(['—', 'Green', 'Ultralight', 'Nordic Light', 'Nordic', 'Light/Medium', 'Medium', 'Dark']);
+      await checkLayout(page);
+      await page.locator('.modal #cost').fill(v.name === 'w1280' ? '31' : '30');
+      await page.locator('.modal').getByRole('button', { name: 'Save', exact: true }).click();
+      await expect.poll(read(`SELECT roast_degrees, cost FROM coffees WHERE coffee_name = ?`, NAME))
+        .toEqual({ roast_degrees: 1.5, cost: v.name === 'w1280' ? 31 : 30 });
+    }
+  } finally {
+    write(`DELETE FROM app_meta WHERE key = 'roast_half_steps'`);
+    write(`UPDATE coffees SET roast_level = ?, roast_degrees = ?, cost = ? WHERE coffee_name = ?`,
+      before.roast_level, before.roast_degrees, before.cost, NAME);
+  }
+});
