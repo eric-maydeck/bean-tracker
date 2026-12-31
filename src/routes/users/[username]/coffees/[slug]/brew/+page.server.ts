@@ -5,6 +5,7 @@ import { addMark, deleteMark, marksFor, biasLine } from '#lib/server/brewNow/out
 import { getRoasterWebsite } from '#lib/server/roasterWebsites.ts';
 import { getDb } from '#lib/server/db.ts';
 import { gearHidden } from '#lib/server/visibility.ts';
+import { ratingScales } from '#lib/server/coffeeRating.ts';
 import { accountBrewerWords, brewerWords } from '#lib/server/insights/facts.ts';
 import { getRedirectSlug, getCoffeeBySlug, openCoffee, unopenCoffee } from '#lib/server/coffees.ts';
 import { coffeeImage } from '#lib/coffeeImage.ts';
@@ -50,17 +51,18 @@ function derive(db: ReturnType<typeof getDb>, coffee: NonNullable<ReturnType<typ
   const gear = { grinder, dripper: view.dripper ?? gearDefaults.dripper, filter: filter ?? gearDefaults.filter,
     ...(!hideGear && { burrs: pickedBurrs === null ? choices.start : pickedBurrs === 'stock' ? null : pickedBurrs }) };
   const chosenDR = { dose: view.dose ?? null, ratio: view.ratio ?? null };
-  const sug0 = suggest(coffee, rows, gear, gc, doses, today, ratios, chosenDR);
+  const brewMax = ratingScales(db).shown.brew.max; // for the text only (#335)
+  const sug0 = suggest(coffee, rows, gear, gc, doses, today, ratios, chosenDR, null, brewMax);
   // The recipe the brews point to (that fits this dripper), unless one is picked; its temp / ratio feed a second pass.
   const suggested = suggestedRecipe(recipes, sug0.recipeRank, rows, gear.dripper);
   const recipe = recipes.find((r) => r.slug === view.recipe) ?? suggested;
-  const pass = (asWritten: boolean) => recipe ? suggest(coffee, rows, gear, gc, doses, today, ratios, chosenDR, { id: recipe.id, name: recipe.name, slug: recipe.slug, tempC: recipe.tempC, ratios: recipe.ratios, asWritten }) : sug0;
+  const pass = (asWritten: boolean) => recipe ? suggest(coffee, rows, gear, gc, doses, today, ratios, chosenDR, { id: recipe.id, name: recipe.name, slug: recipe.slug, tempC: recipe.tempC, ratios: recipe.ratios, asWritten }, brewMax) : sug0;
   let sug = pass(false);
   const from = view.from === 'recipe' && sug.switchable ? ('recipe' as const) : null; // ignored when the switch is not shown
   if (from) sug = pass(true);
   const options = { ...base, filters, otherFilters, doses, ratios, burrs };
   const defaults = { ...gearDefaults, burrs: startBurrs, dose: sug.suggestedDose, ratio: sug.suggestedRatio, recipe: suggested?.slug ?? null }; // what the URL omits
-  return { rows, own, brewer, options, defaults, view, burrs: pickedBurrs ?? startBurrs, gear, gc, sug, recipes, recipe, from, sug0, suggested };
+  return { brewMax, rows, own, brewer, options, defaults, view, burrs: pickedBurrs ?? startBurrs, gear, gc, sug, recipes, recipe, from, sug0, suggested };
 }
 
 // The roaster's own site as a bare host (what the search was restricted to), or null when none is on file.
@@ -90,7 +92,7 @@ export const load: PageServerLoad = ({ params, url, setHeaders, locals }) => {
   }
   const hideGear = gearHidden(locals);
   const noCost = hiddenCosts(db).backlog && !locals.canEdit; // as on the coffee page: one facts build
-  const { rows, own, brewer, options, defaults, view, burrs, gear, gc, sug, sug0, recipes, recipe, from, suggested } = derive(db, coffee, url, today, hideGear, noCost);
+  const { brewMax, rows, own, brewer, options, defaults, view, burrs, gear, gc, sug, sug0, recipes, recipe, from, suggested } = derive(db, coffee, url, today, hideGear, noCost);
   const amounts = view.amounts ?? null;
   const water = sug.dose && sug.ratio ? { total: Math.round(sug.dose * sug.ratio), mode: amounts === 'pour' ? ('pour' as const) : ('total' as const) } : null;
   const fitNote = recipe && !fitsDripper(recipe, gear.dripper)
@@ -113,7 +115,7 @@ export const load: PageServerLoad = ({ params, url, setHeaders, locals }) => {
       steps: brewSteps(db, recipe.id, water), hasAmounts: recipe.hasAmounts && water !== null, fitNote },
     suggestion: locals.canSeePrivate ? sug : { ...sug, lastNote: null, rows: sug.rows.map((r) => ({ ...r, evidence: r.evidence.map(strip) })) },
     thisCoffee: [...mine.filter((r) => r.best), ...mine.filter((r) => !r.best)].map(strip), // Best brew pinned
-    thisCoffeeSummary: thisCoffeeSummary(coffee, rows, gear, locals.canSeePrivate), // notes only for canSeePrivate (R9)
+    thisCoffeeSummary: thisCoffeeSummary(coffee, rows, gear, locals.canSeePrivate, brewMax), // notes only for canSeePrivate (R9)
     similar: similarCoffees(coffee, rows, gear, gc),
     roasterRecipe: getRoasterRecipe(db, coffee.roaster),
     neverBrewedRoaster: !rows.some((r) => r.roaster.trim().toLowerCase() === roaster),

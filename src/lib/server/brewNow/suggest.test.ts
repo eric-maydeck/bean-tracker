@@ -455,3 +455,24 @@ describe('this coffee\'s best brew line and grind lines', () => {
     expect(out).toEqual(['6 brews rated, 5–10', 'Best brew: 5.5, 94°C, rated 8', 'Ratings dropped above 5.5', 'Ratings dropped below 5.0']);
   });
 });
+
+describe('ratings in the text use the brew maximum they are given (#335)', () => {
+  const rows = [brew({ rating: 7 }), brew({ rating: 7.5 }), brew({ rating: 8.5, best: true })];
+  const with_ = (max?: number) => suggest(target, rows, gear, gc, [15, 18, 20], '2026-10-28', undefined, undefined, undefined, max);
+  const words = (s: ReturnType<typeof with_>) => s.rows.flatMap((r) => r.synopsis).join(' ');
+
+  it('the summary', () => {
+    expect(thisCoffeeSummary(target, rows, gear, false, 100).slice(0, 2)).toEqual(['3 brews rated, 70–85', 'Best brew: ZP6 at 5.5, 94°C, rated 85']);
+    expect(thisCoffeeSummary(target, rows, gear, false, 5)[0]).toBe('3 brews rated, 3.5–4.25');
+    expect(thisCoffeeSummary(target, rows, gear, false)).toEqual(thisCoffeeSummary(target, rows, gear, false, 10));
+    // On 10 the text keeps its one decimal.
+    expect(thisCoffeeSummary(target, [brew({ rating: 8.25 })], gear, false)[0]).toBe('1 brew rated, 8.3');
+  });
+  it('the synopsis, with suggestions, tiers and order unchanged', () => {
+    expect(words(with_(100))).toContain('rated 70 to 85');
+    expect(words(with_())).toContain('rated 7 to 8.5');
+    const bare = (s: ReturnType<typeof with_>) => ({ ...s, rows: s.rows.map(({ synopsis: _, ...r }) => r) });
+    expect(bare(with_(100))).toEqual(bare(with_()));
+    expect(with_(10)).toEqual(with_());
+  });
+});

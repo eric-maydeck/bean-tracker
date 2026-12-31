@@ -22,6 +22,7 @@
   import { fmtRange } from '#lib/recipes.ts';
   import { stepsText } from '#lib/recipeSteps.ts';
   import { formatGrams } from '#lib/grams.ts';
+  import { averageText, bqRatingText } from '#lib/rating.ts';
   import { sortDirLabel, sortDirTip } from '#lib/sortDirLabels.ts';
   import { labelTip } from '#lib/components/labelTip.ts';
   import { recipesParams, BN_SORTS, BN_DEFAULT_DIR, type BnSort, type RecipesItem, type RecipesView } from '#lib/recipesView.ts';
@@ -77,7 +78,9 @@
   const noteWordsError = $derived(form && 'noteWordsError' in form && form.noteWordsError ? String(form.noteWordsError) : undefined);
 
   const lowTip = { title: 'Water low', lines: ['Start this pour when the water is low, close to the bed.'] };
-  const avg = (r: number | null) => (r == null ? 'no ratings' : `avg ${r.toFixed(1)}`);
+  // Brew ratings, shown on the chosen brew scale (#335).
+  const brewMax = $derived(page.data.ratingShown.brew.max);
+  const avg = (r: number | null) => (r == null ? 'no ratings' : `avg ${averageText(r, brewMax)}`);
   // The link that opens an item's brews, or closes them when it is already open.
   const brewsHref = (item: RecipesItem) => {
     const cur = data.view.brews;
@@ -143,7 +146,7 @@
 <svelte:head>
   <title>Bean Tracker - {focus ? focus.recipe.name : 'Recipes'}</title>
 </svelte:head>
-<PreviewMeta preview={focus ? recipePreview({ timeline: focus.timeline, name: focus.recipe.name, description: focus.description, steps: stepsText(focus.recipe.def), tempNotes: focus.tempNotes, n: focus.n, avgRating: focus.avgRating, brewTime: focus.brewTime ? fmtRange(focus.brewTime) : null }) : recipesPreview(data.recipes.map((r: { recipe: { name: string } }) => r.recipe.name))} />
+<PreviewMeta preview={focus ? recipePreview({ timeline: focus.timeline, name: focus.recipe.name, description: focus.description, steps: stepsText(focus.recipe.def), tempNotes: focus.tempNotes, n: focus.n, avgRating: focus.avgRating, brewTime: focus.brewTime ? fmtRange(focus.brewTime) : null }, brewMax) : recipesPreview(data.recipes.map((r: { recipe: { name: string } }) => r.recipe.name))} />
 
 <div class="recipes">
 <h1>Recipes</h1>
@@ -180,7 +183,7 @@
             <span class="brew-coffee">
               {#if b.slug && linkable(page.data.visible, R.coffees)}<a href="{home}/coffees/{b.slug}"><CoffeeName name={b.coffeeName} /></a>{:else}<CoffeeName name={b.coffeeName} />{/if}
             </span>
-            <span>{b.rating ? b.rating : 'unrated'}</span>
+            <span>{b.rating ? bqRatingText(b.rating, brewMax) : 'unrated'}</span>
             {#if b.dripper}<span class="text-muted">{b.dripper}</span>{/if}
             {#if b.lowConfidence}<span class="badge badge-warm">low confidence</span>{/if}
           </div>
@@ -463,7 +466,7 @@
                 <span class="pick-meta">
                   {#if c.brews}
                     <span>{n(c.brews, 'brew', 'brews')}</span>
-                    {#if c.avg != null}<span class="badge badge-neutral">avg {c.avg.toFixed(1)}</span>{/if}
+                    {#if c.avg != null}<span class="badge badge-neutral">{avg(c.avg)}</span>{/if}
                     {#if c.best}<span class="badge badge-fresh">Best</span>{/if}
                   {:else}
                     <span class="text-muted">Not tried</span>
