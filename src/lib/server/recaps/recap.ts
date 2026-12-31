@@ -20,15 +20,16 @@ export interface Recap {
   householdSize: number;
 }
 
-export function recap(db: DatabaseSync, year: number, o: { today: string; preview: boolean; freeze?: false }): Recap | null {
+export function recap(db: DatabaseSync, year: number, o: { today: string; preview: boolean; freeze?: false; hideGear?: boolean }): Recap | null {
   const householdSize = getHouseholdSize(db);
-  const y = loadYear(db, year, o.today, o.preview);
+  const y = loadYear(db, year, o.today, o.preview, o.hideGear);
   if (!y) return null;
   const facts = POOL.map((f) => f.run(y)).filter((r) => r !== null);
   const frozen = frozenIds(db, year);
   const fresh = frozen ? null : order(select(facts), year);
   // A racing first open may have frozen first: freezeIds returns what's stored.
-  const persist = !o.preview && o.freeze !== false;
+  // With gear hidden the pick lacks the brewer card, so saving it would cost the owner that card's place (#326).
+  const persist = !o.preview && o.freeze !== false && !o.hideGear;
   // Only lack of data omits a fact: ones that gained data since the freeze go after the frozen ones, and are kept.
   const added = frozen ? order(facts.map((f) => f.id).filter((id) => !frozen.includes(id)), year) : [];
   const ids = frozen ? [...frozen, ...added] : (persist ? freezeIds(db, year, fresh!) : fresh!);
@@ -64,9 +65,9 @@ const tileYears = (db: DatabaseSync, today: string, canSeePrivate: boolean, peri
 export const hasRecaps = (db: DatabaseSync, today: string, canSeePrivate: boolean): boolean => tileYears(db, today, canSeePrivate).length > 0;
 
 // A public viewer never gets a preview year. Tiles never freeze a year's ids (they read the frozen ones, else the would-be pick).
-export function recapTiles(db: DatabaseSync, today: string, canSeePrivate: boolean, period?: { start: string | null; end: string }): RecapTileData[] {
+export function recapTiles(db: DatabaseSync, today: string, canSeePrivate: boolean, period?: { start: string | null; end: string }, hideGear = false): RecapTileData[] {
   return tileYears(db, today, canSeePrivate, period).flatMap(({ year, preview }) => {
-    const r = recap(db, year, { today, preview, freeze: false });
+    const r = recap(db, year, { today, preview, freeze: false, hideGear });
     // Total first, then the next fact(s) in the reel's order: 3 headlines (the personality slide only fills a short recap).
     return r ? [{ year, preview, tone: r.cover.tone,
       href: recapHref(year, preview ? { preview: true } : {}), headlines: r.slides.slice(0, 3).map((s) => s.card) }] : [];

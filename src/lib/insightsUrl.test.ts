@@ -4,7 +4,7 @@ import {
   lowFirst,
   parseInsightsUrl, insightsParams, boardAvg, EXACT_PARAM, resetInsights, withDefaults, DEFAULTS, compareOptions, isCustom, keepCompare, customRange,
   BREW_FILTERS_ON, eraOptions, activeBrewFilters, wholeNote,
-  parsePeople, parseRange, pickNumber, BOARDS, BAG_BOARDS, BYS, windowLabel, periodLabel, compareLabel, coffeeNote, emptyLine, type BrewerType, BREWER_TYPES, NO_LAB, brewFilterLabel, brewFilterText, type LabValues, TABS, TAB_GROUPS, ratingsMenuOn, hiddenNote, phoneWords, withPageWide, parseLikeView, statsTabHref, boardNoun, brewerKindLabel, brewerListLabel, brewerPlural
+  parsePeople, parseRange, pickNumber, BOARDS, BAG_BOARDS, BYS, windowLabel, periodLabel, compareLabel, coffeeNote, emptyLine, type BrewerType, BREWER_TYPES, NO_LAB, brewFilterLabel, brewFilterText, type LabValues, TABS, TAB_GROUPS, ratingsMenuOn, hiddenNote, phoneWords, withPageWide, parseLikeView, statsTabHref, boardNoun, brewerKindLabel, brewerListLabel, brewerPlural, filterSelects
 } from './insightsUrl';
 import type { Filter } from '#lib/coffeeFilters.ts';
 import { compareFits } from '#lib/server/insights/time.ts';
@@ -1065,5 +1065,28 @@ describe('withoutCostView', () => {
     expect(withoutCostView({ tab: 'leaderboards', rank: 'spend' })).toEqual({ tab: 'leaderboards' });
     expect(withoutCostView({ rank: 'ppg' })).toEqual({});
     expect(withoutCostView({ tab: 'records', rank: 'brews' })).toEqual({ tab: 'records', rank: 'brews' });
+  });
+});
+
+describe('filterSelects', () => {
+  const SEVEN = ['brewer', 'filter', 'grinder', 'burrs', 'machine', 'soupbrewer', 'basket'];
+
+  it('lists all seven gear filters when gear is hidden, whatever the account has, without asking', () => {
+    const asked: string[] = [];
+    const keys = filterSelects('overview', (k) => (asked.push(k), false), true);
+    expect(keys).toEqual(SEVEN);
+    expect(asked.filter((k) => SEVEN.includes(k))).toEqual([]);
+  });
+
+  it('keeps the usual order, and the other filters only when they have options', () => {
+    expect(filterSelects('records', (k) => k === 'type' || k === 'water', true)).toEqual(['type', ...SEVEN, 'water']);
+  });
+
+  it('shows only filters with options when gear is visible', () => {
+    expect(filterSelects('overview', (k) => k === 'grinder', false)).toEqual(['grinder']);
+  });
+
+  it('adds none to a tab without gear filters', () => {
+    expect(filterSelects('spend', () => false, true)).toEqual([]);
   });
 });

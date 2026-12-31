@@ -61,3 +61,27 @@ describe('personality', () => {
     expect(personality(ctx(thin, { pours: { facts: new Map(), recipes: [] } }))).toBeNull();
   });
 });
+
+describe('personality with gear hidden (#326)', () => {
+  const brewers = (n: number) => {
+    const bs = Array.from({ length: 60 }, (_, i) => brew({ at: `2026-06-${String(1 + (i % 28)).padStart(2, '0')}T09:15`, dripper: `D${i % n}`, tempC: 92, restDays: 20 }));
+    return { own: ctx(bs, { pours: { facts: new Map(), recipes: [] } }), hidden: ctx(bs, { pours: { facts: new Map(), recipes: [] }, gearHidden: true }) };
+  };
+  it.each([[3, 'Several', 'several brewers'], [5, 'Several', 'several brewers'], [6, 'Many', 'many brewers']])('%i brewers read %s', (n, value, phrase) => {
+    const t = personality(brewers(n).hidden)!;
+    expect(t.traits!.find((x) => x.label === 'brewers')).toMatchObject({ value, phrase });
+    expect(t.traits!.find((x) => x.label === 'brewers')!.noun).toBe(n >= 6 ? 'tinkerer' : undefined);
+    expect(t.context.toLowerCase()).toContain(phrase);
+    expect(t.context).not.toMatch(/\d brewers|D\d/);
+  });
+  it('under 3 brewers: no count tile', () => expect(personality(brewers(2).hidden)!.traits!.map((t) => t.label)).not.toContain('brewers'));
+  it('the main brewer is unnamed, its share kept; title and tiles match the owner', () => {
+    const y = brewers(3), own = personality(y.own)!, hidden = personality(y.hidden)!;
+    const setup = (s: typeof own) => s.traits!.find((t) => t.label.startsWith('on '))!;
+    expect(setup(hidden)).toMatchObject({ value: setup(own).value, label: 'on one brewer', phrase: 'mostly one brewer' });
+    expect(setup(own)).toMatchObject({ label: 'on the D0', phrase: 'mostly the D0' });
+    expect(hidden.big).toBe(own.big);
+    expect(hidden.traits).toHaveLength(own.traits!.length);
+    expect(hidden.traits!.map((t) => t.strength)).toEqual(own.traits!.map((t) => t.strength));
+  });
+});

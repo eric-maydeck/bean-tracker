@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 
 // Own in-memory DB for this file (getDb is a per-account connection).
@@ -8,7 +8,9 @@ import { compactFlow } from '#lib/server/bcFlow.ts';
 import { saveShot } from '#lib/server/visualizerUpload.ts';
 import { readStale } from '#lib/server/pourReadings.ts';
 import { deleteRecipe, listRecipes, saveRecipe } from '#lib/server/recipes.ts';
-import { draftFromReadings } from '#lib/recipes.ts';
+import { draftFromReadings, FLOW_CONTROL_DRIPPERS } from '#lib/recipes.ts';
+import { SECTIONS } from '#lib/server/visibility.ts';
+import { setCostHiding } from '#lib/server/costHiding.ts';
 import type { PourReading } from '#lib/pours.ts';
 import { actions, load, _loadRecipes } from './+page.server';
 
@@ -19,7 +21,7 @@ const event = (canEdit: boolean, query = '', fields: Record<string, string> = {}
   for (const [k, v] of Object.entries(fields)) body.set(k, v);
   return {
     params: { username: "x" },
-    locals: { canEdit },
+    locals: { canEdit, target: { visible: new Set(SECTIONS) } },
     url: new URL(`https://beans.example/recipes${query}`),
     request: new Request('http://localhost/recipes', { method: 'POST', body })
   } as never;
@@ -231,6 +233,81 @@ describe('recipes page', () => {
     d = load(event(true, '?view=hidden')) as Data;
     expect(d.groups).toHaveLength(1);
     expect(d.hidden).toEqual([]);
+  });
+
+  describe('private gear (#326)', () => {
+    const [product] = FLOW_CONTROL_DRIPPERS;
+    const visitor = (query: string, gear: boolean, canEdit = false) => {
+      const e = event(canEdit, query) as unknown as { locals: object };
+      return { ...e, locals: { canEdit, target: { visible: new Set(SECTIONS.filter((s) => gear || s !== 'gear')) } } } as never;
+    };
+    const seed = () => {
+      const reading = JSON.parse((db.prepare(`SELECT reading FROM brew_pour_readings LIMIT 1`).get() as { reading: string }).reading) as PourReading;
+      db.prepare(`INSERT OR IGNORE INTO beanconqueror_methods (id, name, preparation_tools, imported_at) VALUES (901, ?, '', 'x'), (902, 'Leakdripper - Leakfilter', '', 'x')`).run(product);
+      db.prepare(`UPDATE beanconqueror_brews SET preparation_id = 901`).run();
+      const draft = draftFromReadings([reading], [null]);
+      const def = { ...draft, drippers: [product], pours: draft.pours.map((p, i) => (i ? p : { ...p, tool: 'spoon' })) };
+      const id = saveRecipe(db, { name: 'Tied one', tags: [], def });
+      const open = saveRecipe(db, { name: 'Open one', tags: [], def: { ...draft, ratio: { targets: [5], tol: 0.1 } } });
+      db.prepare(`UPDATE beanconqueror_brews SET preparation_id = 902`).run(); // matches stay: nothing rematches
+      return { id, open };
+    };
+    afterEach(() => {
+      for (const r of listRecipes(db)) deleteRecipe(db, r.id);
+      setCostHiding(db, { all: false, backlog: false, stats: false });
+      db.prepare(`DELETE FROM locked_drippers`).run();
+      db.prepare(`UPDATE beanconqueror_brews SET preparation_id = NULL`).run();
+      db.prepare(`DELETE FROM beanconqueror_methods WHERE id IN (901, 902)`).run();
+    });
+    type Row = { recipe: { id: number }; gearHidden: boolean; flowNote: string | null; timeline: { pours: { kind: string }[] }; steps: unknown };
+
+    it('a visitor gets no brewer name, note or pour style; a public Gear section changes nothing', () => {
+      const ids = seed();
+      const query = `?brews=r${ids.id}`;
+      const d = load(visitor(query, false)) as Data;
+      expect(d.brews).toHaveLength(N);
+      expect(JSON.stringify(d)).not.toContain(product);
+      expect(JSON.stringify(d)).not.toContain('Leak');
+      const rows = d.recipes as Row[];
+      const tied = rows.find((r) => r.recipe.id === ids.id)!;
+      expect(tied.flowNote).toBeNull();
+      expect(tied.timeline.pours.map((p) => p.kind)).not.toContain('medium');
+      expect(tied.gearHidden).toBe(true);
+      expect(rows.find((r) => r.recipe.id === ids.open)!.gearHidden).toBe(false);
+      expect(JSON.stringify(tied.steps)).toContain('spoon');
+
+      const pub = load(visitor(query, true)) as Data;
+      expect(JSON.stringify(pub.recipes)).toContain(product);
+      expect(JSON.stringify(pub.brews)).toContain('Leakdripper');
+      expect(JSON.stringify(pub.brews)).toContain('Leakfilter');
+      expect((pub.recipes as Row[]).every((r) => r.gearHidden === false)).toBe(true);
+    });
+
+    it('the brewer list and locks go only to someone who can edit', () => {
+      const ids = seed();
+      db.prepare(`INSERT INTO locked_drippers (name) VALUES (?)`).run(product);
+      for (const gear of [true, false]) expect(load(visitor('', gear)) as Data).toMatchObject({ drippers: [], locked: [] });
+      const own = load(visitor('', true, true)) as Data;
+      expect(own.drippers).toContain('Leakdripper');
+      expect(own.locked).toEqual([product]);
+    });
+
+    it('?brewnow= is the same with costs hidden', () => {
+      const ids = seed();
+      const slug = (load(event(false)) as Data).recipes.find((r: Row) => r.recipe.id === ids.id).slug as string;
+      const coffee = db.prepare(`INSERT INTO coffees (slug, roaster, coffee_name, status, created_at, updated_at) VALUES ('costly', 'Sey', 'Costly', 'open', 'x', 'x')`).run().lastInsertRowid;
+      db.prepare(`INSERT INTO beanconqueror_beans (id, name, roaster, imported_at, coffee_id) VALUES ('costly', 'Costly', 'Sey', 'x', ?)`).run(coffee);
+      const brew = db.prepare(`INSERT INTO beanconqueror_brews (bc_created_at, bean_id, rating, best_brew, imported_at) VALUES ('2026-03-01T08:00:00Z', 'costly', 9, 1, 'x')`).run().lastInsertRowid;
+      db.prepare(`INSERT INTO brew_recipe_matches (brew_id, recipe_id, how) VALUES (?, ?, 'match')`).run(brew, ids.id);
+      const before = (load(event(false, `?brewnow=${slug}`)) as Data).brewNow;
+      expect(before.coffees).toMatchObject([{ name: 'Costly', brews: 1, avg: 9, best: true }]);
+      setCostHiding(db, { all: true, backlog: true, stats: true });
+      expect((load(event(false, `?brewnow=${slug}`)) as Data).brewNow).toEqual(before);
+      db.prepare(`DELETE FROM brew_recipe_matches WHERE brew_id = ?`).run(brew);
+      db.prepare(`DELETE FROM beanconqueror_brews WHERE id = ?`).run(brew);
+      db.prepare(`DELETE FROM beanconqueror_beans WHERE id = 'costly'`).run();
+      db.prepare(`DELETE FROM coffees WHERE id = ?`).run(coffee);
+    });
   });
 
   describe('saveNoteWords', () => {

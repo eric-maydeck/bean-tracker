@@ -62,6 +62,10 @@ Once a grinder has used two or more burr sets (stock burrs count as one), grind 
 
 Once a burr set has brews, **Filters** offers **Burrs** right after **Grinder** (`burrs=` in the address bar). It lists every burr set with brews, plus the stock burrs of each grinder you have brewed on with both its stock burrs and a set. With **Burrs** picked and no **Grinder**, the Grind charts use the grinder that set has the most rated brews on. Leaderboards adds a **Burrs** board beside **Grinder**, ranking the same burr sets and stock burrs the filter lists. A brew with two sets ticked matches either one in the filter, but counts once on the board, under the first.
 
+## When gear is private
+
+If you switch Gear off under [Privacy](how-account-settings.md#privacy), visitors see Stats without your gear: no gear or grind charts, boards, records or milestones, the Gear tab says your gear is private, and the gear filters are greyed out. Figures that aren't about gear stay the same, though Insights may pick different cards. You still see everything yourself. Recaps never name your brewers or give an exact count of them.
+
 ## Few rated brews
 
 Some rating figures need **10 rated brews** in the view (under your Ratings setting) and are left out below that: the Rating tile under Averages, Records' top brews, the rating milestones, and the Rating view on Habits and Consumption. On Habits and Consumption the Rating option is always there: below 10 rated brews it is greyed out, and its tip says how many you have under the current Ratings setting (switch to **All** if that has enough). The Rated tile stays while you have any rated brew under **All** ratings. Leaderboard boards keep their own minimums.

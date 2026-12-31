@@ -6,7 +6,7 @@ import { getGearDetails } from '#lib/server/gearDetails.ts';
 import { hiddenCosts, withoutGearCosts } from '#lib/server/costHiding.ts';
 import type { Recipe } from '#lib/recipes.ts';
 import { dialInIds, onceDialed } from '#lib/server/insights/dialed.ts';
-import { loadFacts, type BagFact, type BrewFact } from '#lib/server/insights/facts.ts';
+import { loadFacts, loadFactsNoGear, type BagFact, type BrewFact } from '#lib/server/insights/facts.ts';
 import type { GenCtx } from '#lib/server/insights/insightGenerators.ts';
 import { gramsOnHand, loggedGrams } from '#lib/server/insights/overview.ts';
 import { loadPourFacts, type PourFact } from '#lib/server/insights/pours.ts';
@@ -22,14 +22,17 @@ export interface YearCtx {
   prevBrews: readonly BrewFact[]; // the calendar year before
   pours: { facts: ReadonlyMap<number, PourFact>; recipes: Recipe[] };
   trophies: Trophy[];
+  gearHidden: boolean; // the viewer may not see gear (#326): everyBrew has none and there are no trophies
+  drippers: readonly (string | null)[]; // one per brew in the year, always with gear: only traits.ts reads it, and words it vaguely
   size: number; // getHouseholdSize(db)
   db: DatabaseSync;
 }
 
 // null = no brews in the year. A preview (the open year, admin only) ends today.
-export function loadYear(db: DatabaseSync, year: number, today: string, preview: boolean): YearCtx | null {
+export function loadYear(db: DatabaseSync, year: number, today: string, preview: boolean, hideGear = false): YearCtx | null {
   const noCost = hiddenCosts(db).stats; // "Hide costs in stats" covers Recaps: no cost line, no gear cost
-  const { brews: everyBrew, bags } = loadFacts(db, noCost);
+  const withGear = loadFacts(db, noCost);
+  const { brews: everyBrew, bags } = hideGear ? loadFactsNoGear(db, noCost) : withGear;
   const period: Period = { start: `${year}-01-01`, end: preview ? today : `${year}-12-31` };
   const brews = everyBrew.filter((b) => inPeriod(b.localDate, period));
   if (!brews.length) return null;
@@ -37,9 +40,10 @@ export function loadYear(db: DatabaseSync, year: number, today: string, preview:
   return {
     year, period, today, preview, everyBrew, bags, brews, scored,
     prevBrews: everyBrew.filter((b) => b.localDate.startsWith(`${year - 1}-`)),
-    pours: loadPourFacts(db, everyBrew),
+    gearHidden: hideGear, drippers: withGear.brews.filter((b) => inPeriod(b.localDate, period)).map((b) => b.dripper),
+    pours: loadPourFacts(db, withGear.brews), // the dripper decides whether pour speed counts, as for the owner
     // Accessories, burr sets and espresso tools stay out of the recap, like the Stats gear panel (#188 handles recaps).
-    trophies: trophyCase(everyBrew, gearArchive(db), today, { period, ratings: 'current', scored }, withoutGearCosts(getGearDetails(db), noCost)).filter((t) => t.kind !== 'accessory' && t.kind !== 'burrs' && !isEspressoTool(t.kind)),
+    trophies: hideGear ? [] : trophyCase(everyBrew, gearArchive(db), today, { period, ratings: 'current', scored }, withoutGearCosts(getGearDetails(db), noCost)).filter((t) => t.kind !== 'accessory' && t.kind !== 'burrs' && !isEspressoTool(t.kind)),
     size: getHouseholdSize(db), db
   };
 }

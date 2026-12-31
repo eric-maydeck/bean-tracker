@@ -16527,6 +16527,78 @@ test.describe('signed out', () => {
       await ctx.close();
     }
   });
+  // A visitor to an account whose Gear is not Public (#326): Stats says so and shows nothing about gear.
+  const gearless = (tab: string) => `/users/gearless/stats?tab=${tab}`;
+  const GEAR_SELECTS = ['Dripper', 'Filter', 'Grinder', 'Burrs', 'Machine', 'Soup brewer', 'Basket'];
+  test('stats-gear-tab-private', { tag: ['@stats', '@two'] }, async ({ page }) => {
+    await gotoReady(page, gearless('gear'));
+    await expect(page.getByText("This account's gear is private.")).toBeVisible();
+    await expect(page.locator('canvas, .delta-bars, .stat-row')).toHaveCount(0);
+    await expect(page.locator('a.nav-row[href*="tab=gear"]'), 'Gear stays in the Stats menu').toHaveCount(1); // in the DOM, the menu may be shut
+    await expect(page.locator('.board-jump')).toHaveCount(0);
+    await expect(page.locator('.see-all'), 'nothing here to reveal').toHaveCount(0);
+    expect(await (await page.request.get(gearless('gear'))).text()).not.toContain('Hush');
+    await checkLayout(page);
+  });
+  test('stats-filters-private-gear', { tag: ['@stats', '@two'] }, async ({ page }, info) => {
+    await gotoReady(page, gearless('overview'));
+    const open = async () => { await page.getByRole('button', { name: /^Filters/ }).click(); return page.getByRole('dialog', { name: 'Filters' }); };
+    let dlg = await open();
+    const tip = page.locator('[popover]:popover-open');
+    for (const name of GEAR_SELECTS) {
+      const sel = dlg.getByLabel(name, { exact: true });
+      await expect(sel).toHaveAttribute('aria-disabled', 'true');
+      await expect(sel).toHaveValue('');
+      await expect(sel.locator('option')).toHaveText(['Any']);
+    }
+    const dripper = dlg.getByLabel('Dripper', { exact: true });
+    // Keyboard: the select before it, then Tab.
+    await dlg.getByLabel('Brew type').focus();
+    await page.keyboard.press('Tab');
+    await expect(dripper).toBeFocused();
+    await expect(tip).toHaveText("This account's gear is private");
+    await page.keyboard.press('Tab');
+    await expect(dlg.getByLabel('Filter', { exact: true })).toBeFocused();
+    await expect(tip).toHaveText("This account's gear is private");
+    const basket = dlg.getByLabel('Basket', { exact: true });
+    if (info.project.use.hasTouch) await basket.tap({ force: true }); // Playwright counts aria-disabled as not enabled
+    else await basket.hover();
+    await expect(tip).toHaveText("This account's gear is private");
+    await expectTipInView(page, tip);
+    await expect(basket).toHaveValue('');
+    await dlg.getByRole('heading', { name: 'Filters' }).click(); // elsewhere: the tip goes
+    await expect(tip).toHaveCount(0);
+    await dlg.getByLabel('Roast level').selectOption('Light');
+    await checkLayout(page);
+    await dlg.getByRole('button', { name: 'Apply' }).click();
+    await expect(page).toHaveURL(/[?&]roast=2\.5$/); // Light, by its number (#349)
+    await gotoReady(page, gearless('spend'));
+    dlg = await open();
+    await expect(dlg.getByLabel('Caffeine')).toBeVisible();
+    for (const name of GEAR_SELECTS) await expect(dlg.getByLabel(name, { exact: true })).toHaveCount(0);
+    await checkLayout(page);
+  });
+  test('stats-brewing-private-gear', { tag: ['@stats', '@two'] }, async ({ page }) => {
+    await gotoReady(page, gearless('brewing') + '&dial=all'); // every brew, so the charts have enough to show
+    await expect(page.locator('#brewing-temp')).toBeVisible();
+    await expect(page.locator('#brewing-grind, #brewing-drift, #brewing-settle-dripper')).toHaveCount(0);
+    await expect(page.locator('.board-jump a').filter({ hasText: /grind/i })).toHaveCount(0);
+    expect(await page.locator('.chart-panel').evaluateAll((ps) => ps.filter((p) => !p.querySelector('canvas, .delta-bars, .heatmap, ul.win, .hl-empty')).length), 'empty panels').toBe(0);
+    await checkLayout(page);
+  });
+  test('stats-boards-private-gear', { tag: ['@stats', '@two'] }, async ({ page }) => {
+    await gotoReady(page, gearless('leaderboards') + '&range=all');
+    await expect(page.locator('#leaderboard-roasters')).toBeVisible();
+    for (const b of ['dripper', 'filter', 'grinder', 'burrs', 'machine', 'soupbrewer', 'basket']) {
+      await expect(page.locator(`#leaderboard-${b}`)).toHaveCount(0);
+      await expect(page.locator(`.board-jump a[href="#leaderboard-${b}"]`)).toHaveCount(0);
+    }
+    // The few boards left still share a row (user, #326): three across on desktop, stacked on a phone.
+    const tops = await page.locator(':is([data-board="process"], [data-board="roast"], [data-board="water"])').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
+    expect(tops).toHaveLength(3);
+    expect(new Set(tops).size, 'rows they take').toBe(page.viewportSize()!.width >= 1280 ? 1 : 3);
+    await checkLayout(page);
+  });
   // Gear not Public: the Brewer side says so, and nothing about the account's brewers is in the page.
   // Material is free text: a very long value wraps inside its chip.
   test('pick-brewer-long-value', { tag: ['@pick', '@two'] }, async ({ page }) => {

@@ -34,6 +34,8 @@ Every brew is matched again whenever you save or delete a recipe.
 
 On someone else's recipe, signed in, **Copy to my account** copies it to your recipes: its name, steps, drippers and tags. Their brews and dripper locks stay behind. Your brews are matched to it from then on, like any recipe you save. If you already have a recipe with that name, you pick a new name first. Your own recipe is never replaced.
 
+If the owner keeps their gear private, the recipe says "Gear is private" where its drippers would be, and the copy comes without them, so it can match brews on any dripper.
+
 ## Use a recipe
 
 Press **Brew now** on a recipe: see [Brew now](how-brew-now.md). **Latest** and **Top rated** change the order of your recipes.

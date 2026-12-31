@@ -622,6 +622,11 @@ export const BREW_FILTERS_ON: Record<Tab, readonly BrewFilterKey[]> = {
   milestones: GEAR, onhand: [], spend: [], sweetspots: GEAR, brewing: [...GEAR, 'water'], pours: [...GEAR, 'water'],
   water: [...GEAR, 'brewDose', 'brewTemp'], gear: BREW_FILTER_KEYS, recaps: []
 };
+// The filters that name gear. With the account's gear private a tab lists all of them, disabled, whatever the account
+// owns (and without looking), so the dialog says nothing about it (#326).
+export const GEAR_FILTER_KEYS: readonly BrewFilterKey[] = GEAR.filter((k) => k !== 'type');
+export const filterSelects = (tab: Tab, hasOptions: (k: BrewFilterKey) => boolean, gearHidden: boolean): BrewFilterKey[] =>
+  BREW_FILTERS_ON[tab].filter((k) => (gearHidden && GEAR_FILTER_KEYS.includes(k)) || hasOptions(k));
 export const activeBrewFilters = (s: InsightsView): BrewFilters =>
   Object.fromEntries(BREW_FILTERS_ON[s.tab].filter((k) => s[k]).map((k) => [k, s[k]]));
 // The note under a figure that counts whole bags: brew filters can't narrow it. `items` names the figures.

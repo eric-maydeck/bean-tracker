@@ -339,6 +339,9 @@ export function recipeTimeline(def: RecipeDef): Timeline {
   return { pours, swirls, ...recipeLabels(def), totalS: def.totalS ?? t, windows: triggerWindows(def, pours.map((p) => p.startS)) };
 }
 
+/** The recipe without its brewers, for someone who may not see the account's gear: every text and chart follows. */
+export const withoutDrippers = (def: RecipeDef): RecipeDef => ({ ...def, drippers: [] });
+
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** Index of the first whole-word, case-insensitive hit of `term` in `text`, -1 for none. */
 export function hasWord(text: string, term: string): number {

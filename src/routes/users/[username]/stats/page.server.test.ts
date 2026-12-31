@@ -15,9 +15,13 @@ import { setBrewerType } from '#lib/server/brewGear.ts';
 import type { BrewerType } from '#lib/insightsUrl.ts';
 import { setCostHiding } from '#lib/server/costHiding.ts';
 import { hasRecaps } from '#lib/server/recaps/recap.ts';
+import { seedBrewers } from '#lib/server/recaps/testFixtures.ts';
+import { freezeIds } from '#lib/server/recaps/store.ts';
+import { SECTIONS } from '#lib/server/visibility.ts';
+import { TABS } from '#lib/insightsUrl.ts';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const run = (q = '') => load({ url: new URL(`http://localhost/stats${q}`), params: { username: 'tester' } } as never) as any;
+const run = (q = '', locals: object = { target: { visible: new Set(SECTIONS) } }) => load({ url: new URL(`http://localhost/stats${q}`), params: { username: 'tester' }, locals } as never) as any;
 
 // Dates come from today, so the tests never age out of their periods.
 getDb(); // boots the empty :memory: DB (which pins the process to UTC) before today is read
@@ -1138,5 +1142,142 @@ describe('/stats load with stats costs hidden', () => {
     saveGearDetails(db, { kind: 'grinder', name: 'Costly Mill', values: { brand: 'Acme', cost: 299 }, imageUrl: null });
     hide(true);
     expect(JSON.stringify(run('?tab=gear&range=all').gearPanel)).not.toContain('299');
+  });
+});
+
+describe('/stats recap tiles with gear private (#326)', () => {
+  it('carry no brewer name', () => {
+    seed(Array.from({ length: 20 }, (_, i) => [`2020-05-${String(i + 1).padStart(2, '0')}`, 15] as [string, number]));
+    seedBrewers(getDb());
+    freezeIds(getDb(), 2020, ['top-dripper', 'total']); // top-dripper is in the tiles' headlines
+    const tiles = (visible: string[]) => JSON.stringify((load({ url: new URL('http://localhost/stats?tab=recaps&range=all'), params: { username: 'tester' }, locals: { target: { visible: new Set(visible) } } } as never) as any).recaps);
+    expect(tiles(['stats', 'recaps', 'gear'])).toContain('Leak');
+    expect(tiles(['stats', 'recaps'])).not.toContain('Leak');
+  });
+});
+
+describe('gear private', () => {
+  const shut = { target: { visible: new Set(SECTIONS.filter((x) => x !== 'gear')) } };
+  const open = { target: { visible: new Set(SECTIONS) } };
+  const owner = { canSeePrivate: true, target: { visible: new Set(SECTIONS) } };
+  const SHOWN = ['Leakgrinder', 'Leakburrs', 'Leakdripper', 'Leakfilter', 'Leakmachine', 'Leaksoup', 'Leakbasket', '7.7.7', '1234'];
+  const UNSHOWN = ['Leakprofile', 'Leaktamper']; // in the facts, but no tab prints a shot profile or a tamper today
+  const LEAKS = [...SHOWN, ...UNSHOWN];
+
+  // Six bags, each brewed on a pour-over dripper (flow-controlling, on an anySpeed recipe), a machine and a soup brewer.
+  function seedGear() {
+    const db = getDb();
+    setCostHiding(db, { all: false, backlog: false, stats: false });
+    for (const t of ['beanconqueror_brew_tools', 'beanconqueror_method_tools', 'brew_pour_readings', 'brew_recipe_matches', 'beanconqueror_brews', 'beanconqueror_beans', 'coffees', 'beanconqueror_methods', 'beanconqueror_grinders', 'recipes', 'brewer_types', 'tool_kinds', 'main.gear_details'])
+      db.exec(`DELETE FROM ${t}`);
+    const method = db.prepare(`INSERT INTO beanconqueror_methods (id, name, preparation_style, imported_at) VALUES (?, ?, ?, ?)`);
+    method.run('lp', 'Leakdripper - Leakfilter', 'POUR OVER', today);
+    method.run('lm', 'Leakmachine', 'ESPRESSO', today);
+    method.run('ls', 'Leaksoup', 'ESPRESSO', today);
+    setBrewerType(db, 'Leaksoup', 'soup');
+    const tool = db.prepare(`INSERT INTO beanconqueror_method_tools (uuid, method_id, name) VALUES (?, ?, ?)`);
+    tool.run('tb', 'lp', 'Leakburrs');
+    tool.run('tk', 'lm', 'Leakbasket');
+    tool.run('tt', 'lm', 'Leaktamper');
+    for (const [name, kind] of [['Leakburrs', 'burrs'], ['Leakbasket', 'basket'], ['Leaktamper', 'tamper']])
+      db.prepare(`INSERT INTO tool_kinds (name, kind, updated_at) VALUES (?, ?, 'x')`).run(name, kind);
+    db.prepare(`INSERT INTO beanconqueror_grinders (id, name, imported_at, has_adjustable_speed) VALUES ('lg', 'Leakgrinder', ?, 1)`).run(today);
+    db.prepare(`INSERT INTO recipes (id, name, definition, created_at, updated_at) VALUES (1, 'Rcp', ?, 'x', 'x')`)
+      .run(JSON.stringify({ v: 1, pours: [], pourCount: { min: 1, max: 9 }, drippers: ['Leakdripper'], anySpeed: true }));
+    const reading = JSON.stringify({ v: 1, pours: [0, 1, 2].map((i) => ({ startS: i * 30, durationS: 10, grams: 50, avgGps: 5, peakGps: 8, speed: 'slow', bloom: i === 0, contactS: 30 })), swirls: [], tares: [], bloomCount: 1, bloomHoldS: 30, immersion: false, totalS: 140, drawdownS: 40 });
+    let n = 0;
+    for (let bag = 0; bag < 6; bag++) {
+      const { id } = createCoffee(db, { roaster: `R${bag % 2}`, coffee_name: `C${bag}`, origin: 'Kenya', roast_level: bag % 2 ? 'Light' : 'Medium', processing: bag % 2 ? 'Natural' : 'Washed', amount_g: 250, cost: 25, roast_date: addDays(today, -200), frozen_start_date: null, frozen_end_date: null, rest_days_low: null, rest_days_high: null, image_url: null });
+      db.prepare(`INSERT INTO beanconqueror_beans (id, name, imported_at, coffee_id) VALUES (?, ?, ?, ?)`).run(`b${bag}`, `C${bag}`, today, id);
+      for (let i = 0; i < 24; i++) {
+        const brewId = ++n, uuid = `u-${brewId}`, m = (['lp', 'lp', 'lm', 'ls'] as const)[i % 4];
+        const water = m === 'lp' ? 240 : 40;
+        db.prepare(`INSERT INTO beanconqueror_brews (id, bc_created_at, bc_uuid, bean_id, preparation_id, mill_id, grind_setting, grind_speed_rpm, profile, ground_coffee_g, water_amount_g, beverage_quantity, brew_temperature, brew_time, rating, notes, imported_at)
+          VALUES (?, ?, ?, ?, ?, 'lg', ?, 1234, ?, ?, ?, ?, ?, ?, ?, 'bright and sweet', ?)`)
+          .run(brewId, `${addDays(today, -(150 - brewId))}T15:00:00.000Z`, uuid, `b${bag}`, m, i % 3 ? '7.7.7' : '7.7.6', m === 'lp' ? null : 'Leakprofile',
+            m === 'lp' ? 15 : 18, water, water - 4, 90 + (i % 5), String(150 + i), 5 + ((i + bag) % 5), today);
+        if (m === 'lm') for (const t of ['tk', 'tt']) db.prepare(`INSERT INTO beanconqueror_brew_tools (brew_uuid, tool_uuid) VALUES (?, ?)`).run(uuid, t);
+        if (i % 8 < 4) db.prepare(`INSERT INTO beanconqueror_brew_tools (brew_uuid, tool_uuid) VALUES (?, 'tb')`).run(uuid);
+        if (m !== 'lp') continue;
+        db.prepare(`INSERT INTO brew_pour_readings (bc_uuid, detector_version, flow_uploaded_at, pattern, pour_count, bloom_count, swirl_count, low_confidence, immersion, reading, read_at) VALUES (?, 3, 'x', 'p', 3, 1, 0, 0, 0, ?, 'x')`).run(uuid, reading);
+        if (i % 4 === 0) db.prepare(`INSERT INTO brew_recipe_matches (brew_id, recipe_id, how) VALUES (?, 1, 'match')`).run(brewId);
+      }
+    }
+  }
+  const text = (d: unknown) => JSON.stringify(d, (_k, v) => (v instanceof Map || v instanceof Set ? [...v] : v)).toLowerCase();
+  // Every tab (Recaps is its own loader's business), once per brew group.
+  const found = (locals: object) => {
+    const hits = new Set<string>();
+    for (const tab of TABS.filter((t) => t !== 'recaps'))
+      for (const group of ['filter', 'espresso', 'soup']) {
+        const json = text(run(`?tab=${tab}&group=${group}&range=all&dial=all&ratings=all`, locals));
+        for (const name of LEAKS) if (json.includes(name.toLowerCase())) hits.add(`${name}`);
+      }
+    return LEAKS.filter((n) => hits.has(n));
+  };
+  const at = (q: string, locals: object) => {
+    try { return run(q, locals); } catch (e) { const { status, location } = e as { status: number; location: string }; return { status, location }; }
+  };
+
+  it('no tab carries a gear name, grind setting or RPM; public Gear and the owner keep them', () => {
+    seedGear();
+    expect(found(shut)).toEqual([]);
+    expect(found(open)).toEqual(SHOWN);
+    expect(found(owner)).toEqual(SHOWN);
+    for (const name of UNSHOWN) expect(text(loadFacts(getDb()).brews), name).toContain(name.toLowerCase());
+    expect(run('?tab=gear', shut)).toMatchObject({ gearHidden: true, gear: null, gearPanel: null });
+    expect(run('?tab=gear', open).gearHidden).toBe(false);
+    expect(run('?tab=gear', {}).gearHidden).toBe(true); // no target: fails closed
+  });
+
+  it('a gear filter in the URL is ignored the same way, owned or made up', () => {
+    seedGear();
+    const owned = { grinder: 'leakgrinder', machine: 'leakmachine', soupbrewer: 'leaksoup', basket: 'leakbasket', burrs: 'leakburrs', brewer: 'Leakdripper', filter: 'Leakfilter', dripper: 'Leakdripper' };
+    for (const [param, value] of Object.entries(owned)) {
+      const q = (v: string) => `?tab=leaderboards&range=all&${param}=${v}`;
+      expect(at(q(value), shut), param).toEqual(at(q('nope'), shut));
+      expect(at(q(value), open), `${param} applies with public Gear`).not.toEqual(at(q('nope'), open));
+    }
+    expect(at('?brewer=soup', shut)).toEqual({ status: 307, location: '/users/tester/stats?type=soup' });
+  });
+
+  it('pour figures match the owner\'s: only the brewer name is missing', () => {
+    seedGear();
+    const q = '?tab=pours&range=all&dial=all&ratings=all';
+    const theirs = structuredClone(run(q, owner).pours);
+    expect(theirs.recipes.map((r: { dripper: string | null }) => r.dripper)).toContain('Leakdripper');
+    for (const r of theirs.recipes) r.dripper = null;
+    expect(run(q, shut).pours).toEqual(theirs);
+  });
+
+  it('a brewer= naming a private machine is ignored like a made-up one', () => {
+    seedGear();
+    const q = (v: string) => `?tab=leaderboards&range=all&brewer=${v}`;
+    const theirs = at(q('Leakmachine'), shut);
+    expect(theirs).toEqual(at(q('nope'), shut));
+    expect(text(theirs)).not.toContain('leakmachine');
+    expect(at(q('Leakmachine'), open)).toMatchObject({ status: 307, location: expect.stringContaining('machine=leakmachine') }); // public Gear: it moves to machine=
+  });
+
+  it('the owner gets the gear records, insight, panel and boards; a visitor gets none; first espresso brew stays', () => {
+    seedGear();
+    const keys = (locals: object) => (run('?tab=records&range=all&dial=all&ratings=all&group=filter', locals).records.sections as { tiles: { key: string }[] }[]).flatMap((s) => s.tiles.map((r) => r.key.split(':')[0]));
+    for (const key of ['gearTour', 'grindFine', 'grindCoarse']) {
+      expect(keys(owner), key).toContain(key);
+      expect(keys(shut), key).not.toContain(key);
+    }
+    const insights = (locals: object) => text(run('?tab=insights&range=all', locals).insights);
+    expect(insights(owner)).toContain('variablesmyth');
+    expect(insights(shut)).not.toContain('variablesmyth');
+    expect(run('?tab=gear&range=all', owner).gearPanel).not.toBeNull();
+    expect(run('?tab=gear&range=all', shut).gearPanel).toBeNull();
+    const boards = (locals: object) => run('?tab=leaderboards&range=all&dial=all&ratings=all', locals);
+    const theirs = boards(shut), mine = boards(owner);
+    for (const b of ['dripper', 'filter', 'grinder', 'burrs', 'machine', 'soupbrewer', 'basket']) {
+      expect(mine.boards[b], b).not.toHaveLength(0);
+      expect(theirs.boards[b], b).toHaveLength(0);
+    }
+    expect(theirs.gearBoards).toEqual([]);
+    expect(text(run('?tab=milestones&range=all', shut).milestones)).toContain('first espresso brew');
   });
 });

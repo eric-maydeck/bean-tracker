@@ -5,3 +5,5 @@
 8439dfbea7fecab6c6e83fcd9df6ccd422974487:src/routes/isolationHandlers.test.ts:generic-api-key:106
 8439dfbea7fecab6c6e83fcd9df6ccd422974487:src/routes/isolationHandlers.test.ts:generic-api-key:107
 8439dfbea7fecab6c6e83fcd9df6ccd422974487:src/routes/isolationHandlers.test.ts:generic-api-key:111
+# The settings key name 'recap_ids_<year>' in a #326 recap test (not a secret).
+f3453256a8a5fbfaa8f74e6925f2ecd202652b00:src/lib/server/recaps/recap.test.ts:generic-api-key:186

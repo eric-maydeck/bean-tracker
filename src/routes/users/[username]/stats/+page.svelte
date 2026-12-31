@@ -21,7 +21,7 @@
   import { plural } from '#lib/linkPreview.ts';
   import { formatDays, hour12 } from '#lib/hours.ts';
   import {
-    PEOPLE, RANGES, RANGE_LABELS, withPageWide, customRange, peopleHelp, insightsParams, isCustom, keepCompare, resetInsights, withDefaults, TAB_LABEL, statsTabHref, LAB_TABS, WEEKDAYS, periodLabel as periodName, compareLabel as compareName, windowLabel, type Tab, type InsightsUrlState, DIAL_HELP, DIAL_LABEL, RATINGS_LABEL, coffeeNote, ratingsMenuOn, hiddenNote, phoneWords, type Caffeine, BREW_FILTER_KEYS, BREW_FILTERS_ON, brewFilterLabel, brewFilterText, type BrewFilterKey, GROUP_LABEL
+    PEOPLE, RANGES, RANGE_LABELS, withPageWide, customRange, peopleHelp, insightsParams, isCustom, keepCompare, resetInsights, withDefaults, TAB_LABEL, statsTabHref, LAB_TABS, WEEKDAYS, periodLabel as periodName, compareLabel as compareName, windowLabel, type Tab, type InsightsUrlState, DIAL_HELP, DIAL_LABEL, RATINGS_LABEL, coffeeNote, ratingsMenuOn, hiddenNote, phoneWords, type Caffeine, BREW_FILTER_KEYS, BREW_FILTERS_ON, filterSelects, GEAR_FILTER_KEYS, brewFilterLabel, brewFilterText, type BrewFilterKey, GROUP_LABEL
   } from '#lib/insightsUrl.ts';
   import { provideCoffeeNote } from './coffeeNote';
   import { roastName } from '#lib/roastLevels.ts';
@@ -116,7 +116,8 @@
     soupbrewer: data.brewOptions.soupbrewers, basket: data.brewOptions.baskets
   });
   const brewText = (k: BrewFilterKey, v: string) => GEAR_NAMES[k]?.find((g) => g.slug === v)?.name ?? brewFilterText(k, v);
-  const brewSelects = $derived(BREW_FILTERS_ON[s.tab].filter((k) => BREW_OPTIONS[k].length));
+  const brewSelects = $derived(filterSelects(s.tab, (k) => !!BREW_OPTIONS[k].length, data.gearHidden));
+  const gearOff = (k: BrewFilterKey) => data.gearHidden && GEAR_FILTER_KEYS.includes(k);
   const brewChips = $derived(BREW_FILTER_KEYS.filter((k) => s[k]));
   const badgeCount = $derived(coffeeChips.length + brewChips.filter((k) => BREW_FILTERS_ON[s.tab].includes(k)).length);
   const brewOff = Object.fromEntries(BREW_FILTER_KEYS.map((k) => [k, undefined]));
@@ -621,7 +622,7 @@
   );
   // The Jump to chips: each tab's own jumpLinks, in the tab's own branch order (the overview is the fallthrough).
   const jump = $derived.by((): JumpLink[] => {
-    if (data.boards) return boardsLinks(data.boards, data.boardsCut, s.rank, data.brewer.dripperLabel, data.gearBoards);
+    if (data.boards) return boardsLinks(data.boards, data.boardsCut, s.rank, data.brewer.dripperLabel, data.gearBoards, data.gearHidden);
     if (s.tab === 'habits' && data.habits) return habitsLinks(data.habits);
     if (s.tab === 'consumption' && data.consumptionTab) return consumptionLinks(data.consumptionTab, s.trend);
     if (s.tab === 'sweetspots' && data.sweetSpots && data.lab) return [];
@@ -631,6 +632,7 @@
     if (s.tab === 'brewing' && data.brewing && data.lab) return brewingLinks(data.brewing, data.brewer.label.toLowerCase());
     if (s.tab === 'pours') return poursLinks(data.pours);
     if (s.tab === 'water' && data.water) return waterLinks(data.water);
+    if (s.tab === 'gear' && data.gearHidden) return [];
     if (s.tab === 'gear' && data.gear) return gearLinks(data.gear, data.gearPanel, data.brewer.label);
     if (s.tab === 'onhand' && data.onHand) return onHandLinks(data.onHand);
     if (s.tab === 'spend' && data.spend) return spendLinks(data.spend);
@@ -828,12 +830,15 @@
         </select>
       </label>
       {#each brewSelects as key (key)}
+        {@const off = gearOff(key)}
         <label class="form-field">
           <span>{brewFilterLabel(key, data.brewer.dripperLabel)}</span>
           <select class="ctl-select" aria-label={brewFilterLabel(key, data.brewer.dripperLabel)} value={fdraft[key] ?? ''}
-            onchange={(e) => (fdraft[key] = e.currentTarget.value)}>
+            aria-disabled={off || undefined} use:labelTip={off ? "This account's gear is private" : undefined}
+            onmousedown={(e) => off && e.preventDefault()}
+            onchange={(e) => !off && (fdraft[key] = e.currentTarget.value)}>
             <option value="">Any</option>
-            {#each BREW_OPTIONS[key] as v (v)}<option value={v}>{brewText(key, v)}</option>{/each}
+            {#each off ? [] : BREW_OPTIONS[key] as v (v)}<option value={v}>{brewText(key, v)}</option>{/each}
           </select>
         </label>
       {/each}
@@ -851,7 +856,7 @@
   <p class="insights-period">{periodText}{#if s.tab === 'overview'}{' · '}<span data-last-updated>Last updated: <Stamp iso={data.lastImportedAt} /></span>{/if}</p>
 <!-- See all (gate 3): what the Score/Ratings/Brews settings hide on this tab; once everything shows, the way back.
        It shares the period line's row (right-aligned), so it appearing moves nothing below; on a phone it wraps under it only when it does not fit. -->
-  {#if data.hidden}
+  {#if data.hidden && !(s.tab === 'gear' && data.gearHidden)}
     {#if s.avg === 'raw' && s.ratings === 'all' && s.dial === 'all'}
       <p class="chart-note see-all">Showing everything<span class="wide-only">, including low-confidence rows</span>.
         <button type="button" class="filter-clear-all" onclick={() => choose({ avg: undefined, ratings: undefined, dial: undefined })}>Back to defaults</button></p>
@@ -955,6 +960,7 @@
     {part}
     boards={data.boards}
     gearBoards={data.gearBoards}
+    gearHidden={data.gearHidden}
     coverage={data.boardCoverage!}
     cut={data.boardsCut}
     small={data.boardsSmall}
@@ -1023,6 +1029,8 @@
   <Pours t={data.pours} {s} {explicit} {placeTip} {choose} />
 {:else if s.tab === 'water' && data.water}
   <Water t={data.water} {s} {placeTip} {choose} />
+{:else if s.tab === 'gear' && data.gearHidden}
+  <section class="chart-panel"><p class="hl-empty">This account's gear is private.</p></section>
 {:else if s.tab === 'gear' && data.gear}
   <Gear t={data.gear} panel={data.gearPanel} brewer={data.brewer.label} machines={data.brewOptions.machines.length} {s} {placeTip} {choose} />
 {:else if s.tab === 'onhand' && data.onHand}

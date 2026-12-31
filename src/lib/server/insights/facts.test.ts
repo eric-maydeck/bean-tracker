@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { setBrewingZone } from '#lib/localDate.ts';
-import { parseMethod, restDays, costPerBrew, seconds, loadFacts, rpmOf, brewerType, accountBrewerWords, accountBrewerFacts, brewerWords, grindKey, grindValue, waitBucket, windowState, groupsOf, byGroup, tempC, grindOf, burrsOf, burrNames } from './facts';
+import { parseMethod, restDays, costPerBrew, seconds, loadFacts, rpmOf, brewerType, accountBrewerWords, accountBrewerFacts, brewerWords, grindKey, grindValue, waitBucket, windowState, groupsOf, byGroup, tempC, grindOf, burrsOf, burrNames, loadFactsNoGear } from './facts';
 import type { BrewFact } from './facts';
 import type { BrewGroup } from '#lib/insightsUrl.ts';
 import { createDb } from '#lib/server/db.ts';
@@ -598,5 +598,57 @@ describe('the grind compare key (#189)', () => {
   it('no burr sets: every brew compares under its grinder', () => {
     const bs = load([[], [], null], null);
     expect(bs.map((b) => b.grindOn)).toEqual(['Mill', 'Mill', null]);
+  });
+});
+
+describe('loadFactsNoGear (#326)', () => {
+  const NAMES = ['Leakdripper', 'Leakfilter', 'Leakgrinder', 'Leakburr', 'Leaktool', 'Leakprofile', '7.7.7', '1234'];
+  function seed() {
+    const db = createDb(':memory:');
+    setBrewingZone('America/Denver');
+    db.exec(`INSERT INTO coffees (id, roaster, coffee_name, cost, amount_g, roast_date, created_at, updated_at) VALUES (1, 'R', 'C', 30, 250, '2026-03-01', 'x', 'x');
+      INSERT INTO beanconqueror_beans (id, name, coffee_id, imported_at) VALUES ('b', 'C', 1, 'x');
+      INSERT INTO beanconqueror_methods (id, name, preparation_style, imported_at) VALUES ('m', 'Leakdripper - Leakfilter', 'POUR OVER', 'x');
+      INSERT INTO beanconqueror_grinders (id, name, has_adjustable_speed, imported_at) VALUES ('g', 'Leakgrinder', 1, 'x');
+      INSERT INTO beanconqueror_method_tools (uuid, method_id, name) VALUES ('a', 'm', 'Leakburr A'), ('b', 'm', 'Leakburr B'), ('t', 'm', 'Leaktool');
+      INSERT INTO tool_kinds (name, kind, updated_at) VALUES ('Leakburr A', 'burrs', 'x'), ('Leakburr B', 'burrs', 'x'), ('Leaktool', 'accessory', 'x')`);
+    saveGrinderBurrs(db, 'Leakgrinder', { sets: ['Leakburr A', 'Leakburr B'], history: [{ burrs: 'Leakburr A', from: null }] });
+    const add = db.prepare(`INSERT INTO beanconqueror_brews (bc_uuid, bc_created_at, bean_id, preparation_id, mill_id, ground_coffee_g, water_amount_g, grind_setting, grind_speed_rpm, profile, imported_at)
+      VALUES (?, ?, 'b', 'm', 'g', 15, 250, '7.7.7', 1234, 'Leakprofile', 'x')`);
+    add.run('u1', '2026-03-10T08:00:01.000Z');
+    add.run('u2', '2026-03-11T08:00:01.000Z');
+    db.exec(`INSERT INTO beanconqueror_brew_tools (brew_uuid, tool_uuid) VALUES ('u1', 't'), ('u2', 'b'), ('u2', 't')`);
+    return db;
+  }
+  const named = (f: ReturnType<typeof loadFacts>) => NAMES.filter((n) => JSON.stringify(f).includes(n));
+
+  it('blanks the gear and keeps everything else', () => {
+    const db = seed();
+    const full = loadFacts(db), none = loadFactsNoGear(db);
+    expect(named(full)).toEqual(NAMES);
+    expect(full.brews.map((b) => b.grindOn)).toEqual(['Leakgrinder, Leakburr A', 'Leakgrinder, Leakburr B']);
+    expect(named(none)).toEqual([]);
+    const blank = { brewer: null, dripper: null, filter: null, filters: [], tools: {}, burrs: [], grinder: null, grindOn: null, grind: null, rpm: null, profile: null };
+    expect(none.brews).toEqual(full.brews.map((b) => ({ ...b, ...blank })));
+    expect(none.brews.map((b) => [b.brewerType, b.group, b.brewIndex])).toEqual([['pourover', 'filter', 1], ['pourover', 'filter', 2]]);
+    expect(none.brews[0].ratio).toBeCloseTo(250 / 15, 10);
+    expect(none.brews[0].restDays).toBe(9);
+    expect(none.bags).toEqual(full.bags);
+  });
+  it('the two copies never leak into each other, in either order', () => {
+    let db = seed();
+    expect(named(loadFacts(db))).toEqual(NAMES);
+    expect(named(loadFactsNoGear(db))).toEqual([]);
+    expect(named(loadFacts(db))).toEqual(NAMES);
+    db = seed();
+    expect(named(loadFactsNoGear(db))).toEqual([]);
+    expect(named(loadFacts(db))).toEqual(NAMES);
+    expect(named(loadFactsNoGear(db))).toEqual([]);
+  });
+  it('noCost drops prices too, apart from the priced copy', () => {
+    const db = seed();
+    expect(loadFactsNoGear(db).brews[0].costPerBrew).toBeCloseTo(1.8, 10);
+    const none = loadFactsNoGear(db, true);
+    expect([none.brews[0].costPerBrew, none.bags[0].cost, named(none)]).toEqual([null, null, []]);
   });
 });
