@@ -197,6 +197,24 @@ describe('coffee page with backlog costs hidden', () => {
   });
 });
 
+describe('coffee page facts builds with backlog costs hidden', () => {
+  it('a visitor load builds the facts once, for like coffees, favorite grind and best brew (#189)', () => {
+    const db = getDb();
+    const { id, slug } = createCoffee(db, sampleInput({ coffee_name: 'One Build Test' }));
+    setCostHiding(db, { all: true, backlog: true, stats: false });
+    // These writes bump facts_version, so the load starts with nothing cached.
+    db.prepare(`INSERT INTO beanconqueror_grinders (id, name, imported_at) VALUES ('one-mill', 'One Mill', 'x')`).run();
+    db.prepare(`INSERT INTO beanconqueror_beans (id, name, imported_at, coffee_id) VALUES ('one-bean', 'C', 'x', ?)`).run(id);
+    db.prepare(`INSERT INTO beanconqueror_brews (bc_created_at, bean_id, mill_id, rating, imported_at) VALUES ('2026-09-01T08:00:00.000Z', 'one-bean', 'one-mill', 8, 'x')`).run();
+    const prepare = vi.spyOn(db, 'prepare');
+    const d = load({ params: { slug }, url: new URL('http://x/'), setHeaders: () => {}, locals: { canEdit: false, target: { id: 1, visible: new Set(['coffees', 'gear']) } } } as never) as unknown as { favoriteGrind: unknown[]; bestBrew: unknown };
+    const builds = prepare.mock.calls.filter(([sql]) => sql.includes('AS bean_name')); // the facts query
+    prepare.mockRestore();
+    setCostHiding(db, { all: false, backlog: false, stats: false });
+    expect([d.favoriteGrind.length, !!d.bestBrew, builds.length]).toEqual([1, true, 1]);
+  });
+});
+
 describe('share link with backlog costs hidden', () => {
   it('a visitor link omits the cost; the account keeps it', () => {
     const { slug } = createCoffee(getDb(), sampleInput({ coffee_name: 'Share Cost Test', cost: 20, amount_g: 200 }));

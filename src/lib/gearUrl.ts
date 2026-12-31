@@ -42,7 +42,7 @@ export function gearRedirect(url: URL): string | null {
   return q ? `${R.gear}?${q}` : R.gear;
 }
 
-// A gear card's link to its stats: the Overview filtered to it (brewer and filter by name; grinder, machine, soup brewer and basket by
+// A gear card's link to its stats: the Overview filtered to it (brewer and filter by name; grinder, burr set, machine, soup brewer and basket by
 // the lab's slug, `slug`; a grinder falls back to its key minus "grinder-"). `brewType` tells a machine and a soup brewer from a dripper.
 export function statsLink(t: { kind: GearKind; key: string; name: string; brewType?: BrewerType | null }, slug?: string): string {
   const param = t.kind === 'dripper' ? (t.brewType === 'espresso' || t.brewType === 'batch' ? 'machine' : t.brewType === 'soup' ? 'soupbrewer' : 'brewer') : t.kind;

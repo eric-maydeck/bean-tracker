@@ -166,6 +166,7 @@ const FIRSTS: [dim: string, title: (v: string, b: BrewFact) => string, key: (b: 
   ['dripper', (v, b) => b.brewerType === 'espresso' ? `First shot on machine: ${v}` : `First brew with ${brewerKindLabel(b.brewerType).toLowerCase()}: ${v}`, (b) => b.dripper],
   ['filter', (v) => `First brew with filter: ${v}`, BREW_KEY.filter],
   ['grinder', (v) => `First brew with grinder: ${v}`, BREW_KEY.grinder],
+  ['burrs', (v) => `First brew with burrs: ${v}`, (b) => b.burrs?.[0] ?? null], // sets only, never stock burrs
   ['basket', (v) => `First brew with basket: ${v}`, BREW_KEY.basket],
   ['water', (v) => `First brew with water: ${v}`, BREW_KEY.water]
 ];

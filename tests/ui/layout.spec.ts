@@ -1,6 +1,6 @@
 import { expect, request, type Browser, type Page, type Locator, type Route, type TestInfo } from '@playwright/test';
 import { test, u } from './fixtures';
-import { gotoReady, reloadReady } from './ready';
+import { gotoReady, previewTags, reloadReady } from './ready';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
@@ -1059,24 +1059,6 @@ async function expectSearchRowButtons(page: Page, split33 = false) {
     expect(Math.abs(l.right), 'button line right edge = search box right').toBeLessThanOrEqual(1);
     // Equal widths when the whole row fits one line from 480 up; narrower, a label's own width wins (lines still span).
     if (r.lines.length === 1 && r.wide) expect(Math.max(...l.widths) - Math.min(...l.widths), 'equal widths in a single-line row').toBeLessThanOrEqual(1);
-  }
-}
-
-// The SSR head tags of `path`, read signed out through the request API and parsed in the page, so it holds in dev and prod builds.
-async function previewTags(page: Page, path: string): Promise<Record<string, string>> {
-  const ctx = await request.newContext({ baseURL: new URL(page.url()).origin });
-  try {
-    const res = await ctx.get(path);
-    expect(res.status()).toBe(200);
-    const html = await res.text();
-    return await page.evaluate((h) => {
-      const out: Record<string, string> = {};
-      for (const m of new DOMParser().parseFromString(h, 'text/html').head.querySelectorAll('meta[property], meta[name]'))
-        out[m.getAttribute('property') ?? m.getAttribute('name')!] = m.getAttribute('content') ?? '';
-      return out;
-    }, html);
-  } finally {
-    await ctx.dispose();
   }
 }
 

@@ -1036,13 +1036,33 @@ describe('grind on burr sets (#189)', () => {
   const c = { period: P, ratings: 'all' as const, grindOn: 'Mill, B', all: rows };
   const labels = ['8.0', '8.5'];
 
-  it('mostUsedOn: the set with the most rated brews, ties by name, two-set brews and other grinders out', () => {
+  // Mill: stock, then Alpha, some brews ticking Beta (two of them both). Solo: stock only. Third: Gamma only.
+  const fact = (grinder: string | null, burrs: string[], grindOn: string | null, k: number, o: Partial<BrewFact> = {}) =>
+    Array.from({ length: k }, () => brew({ grinder, burrs, grindOn, rating: 8, ...o }));
+  const kit = [fact('Mill', ['Alpha'], 'Mill, Alpha', 5), fact('Mill', [], 'Mill stock burrs', 4), fact('Mill', ['Beta'], 'Mill, Beta', 2),
+    fact('Mill', ['Alpha', 'Beta'], null, 1), fact('Solo', [], 'Solo', 9), fact('Third', ['Gamma'], 'Third', 3)].flat();
+  it('burr options: every set with brews, plus stock burrs of a grinder that has both', () => {
+    expect(labOptions(kit, []).burrs).toEqual([{ slug: 'alpha', name: 'Alpha' }, { slug: 'mill-stock', name: 'Mill stock burrs' },
+      { slug: 'beta', name: 'Beta' }, { slug: 'gamma', name: 'Gamma' }]);
+    expect(labOptions([...fact('Mill', [], 'Mill', 3), ...fact(null, [], null, 1)], []).burrs).toEqual([]);
+  });
+  it('a set named like a stock option gets another slug', () => {
+    const o = labOptions([...kit, ...fact('Third', ['Mill stock'], 'Third, Mill stock', 1)], []).burrs;
+    expect(o.find((x) => x.name === 'Mill stock burrs')!.slug).toBe('mill-stock');
+    expect(o.find((x) => x.name === 'Mill stock')!.slug).toBe('mill-stock-2');
+  });
+  it('the burrs filter: any set on the brew, and a set ticked with no grinder', () => {
+    const n = (burrs: string) => kit.filter(matchesBrew({ burrs })).length;
+    expect([n('Alpha'), n('Beta'), n('Mill stock burrs'), n('Solo stock burrs'), n('Solo')]).toEqual([6, 3, 4, 0, 0]);
+    expect(fact(null, ['Alpha'], null, 2).filter(matchesBrew({ burrs: 'Alpha' }))).toHaveLength(2);
+  });
+  it('mostUsedOn: the set with the most rated brews, ties by name, two-set brews out', () => {
     const b = [...on('B', 1, '8.0', 2), ...on('A', 1, '2.0', 2), ...on('C', 1, '2.0', 5, { rating: null }),
-      ...Array.from({ length: 9 }, () => brew({ grinder: 'Mill', grindOn: null, rating: 8 })), ...many(9, 2, 91, 8, { grinder: 'Other' })];
-    expect(mostUsedOn(b, 'Mill')).toBe('Mill, A');
-    expect(mostUsedOn(b, 'Other')).toBe('Other');
-    expect(mostUsedOn(b, null)).toBeNull();
-    expect(mostUsedOn(b.filter((x) => x.grindOn === null), 'Mill')).toBeNull();
+      ...Array.from({ length: 9 }, () => brew({ grinder: 'Mill', grindOn: null, rating: 8 }))];
+    expect(mostUsedOn(b)).toBe('Mill, A');
+    expect(mostUsedOn([...b, ...many(9, 2, 91, 8, { grinder: 'Other' })])).toBe('Other');
+    expect(mostUsedOn(b.filter((x) => x.grindOn === null))).toBeNull();
+    expect(mostUsedOn([])).toBeNull();
   });
   it('the grind chart, drift and card read one set', () => {
     const t = brewingTab(rows, { ...c, by: {}, exact: { grind: true } });

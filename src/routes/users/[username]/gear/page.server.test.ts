@@ -135,6 +135,7 @@ describe('/gear burr sets (#189)', () => {
       { name: 'Spare set', key: 'burrs-spare-set', values: {} }
     ]);
     const mill = (v: any) => v.trophies.find((t: any) => t.name === 'Burr Mill');
+    expect(d.statsLinks['burrs-spare-set']).toBeUndefined(); // no brews, no link
     expect(mill(d)).toMatchObject({ values: { cost: 300 }, ownValues: { burrName: 'Stock', cost: 300 }, burrs: { name: 'Daily set' } });
     setCostHiding(db, { all: true, backlog: false, stats: true });
     const v = run();
