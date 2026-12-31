@@ -1,7 +1,7 @@
 // src/lib/server/beanConquerorJson.test.ts
 import { describe, it, expect } from 'vitest';
 import {
-  bcTimestamp, bcRoastDate, parseBeanConquerorJson, readBeanConquerorZip, BeanConquerorZipError
+  bcTimestamp, bcRoastDate, parseBeanConquerorJson, readBeanConquerorZip, regularZip, BeanConquerorZipError
 } from './beanConquerorJson';
 import { importBeanConquerorData } from './beanconqueror';
 import { createCoffee } from './coffees';
@@ -48,7 +48,7 @@ describe('parseBeanConquerorJson', () => {
       roastDate: '2024-07-24', roastType: 'Filter', degreeOfRoast: 2, customDegreeOfRoast: null,
       blend: 'Single Origin', weightG: 200, cost: 41.8, aromatics: null, cuppingPoints: null,
       decaffeinated: false, url: null, eanArticleNumber: null, notes: null, rating: 7,
-      bcCreatedAt: '2024-08-15T20:36:39.000Z', bcArchived: true, frozenGroupId: null, frozenDate: null, unfrozenDate: null
+      bcCreatedAt: '2024-08-15T20:36:39.000Z', bcUnix: expect.any(Number), bcArchived: true, frozenGroupId: null, frozenDate: null, unfrozenDate: null
     });
     expect(parsed.beanOrigins.find((o) => o.beanId === '03f16a50-741b-442b-acb4-c00e2ab3b622')).toMatchObject({
       componentNumber: 1, country: 'Ethiopia', processing: 'Natural', region: null, percentage: null
@@ -353,5 +353,12 @@ describe('freeze dates', () => {
     };
     expect(run('2026-11-02T08:00:00.000Z', '')).toEqual({ frozen_date: '2026-11-02', unfrozen_date: null, reviewed_at: null });
     expect(run('2026-11-02T08:00:00.000Z', '2026-11-20')).toEqual({ frozen_date: '2026-11-02', unfrozen_date: '2026-11-20', reviewed_at: null });
+  });
+});
+
+describe('regularZip', () => {
+  it('returns a regular export as it is', async () => {
+    const bytes = await fixtureZip();
+    expect(await regularZip(bytes)).toEqual(bytes);
   });
 });

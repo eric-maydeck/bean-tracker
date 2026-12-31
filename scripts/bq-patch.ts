@@ -60,6 +60,8 @@ async function apply() {
   if (readdirSync(out).some((n) => n !== 'report.json')) fail(`${out} is not empty`); // a dry run leaves report.json
   let plan: PatchPlan = a.plan ? JSON.parse(readFileSync(a.plan, 'utf8')) : { beans: [], newBeans: [] };
   let extra: Record<string, unknown> = {};
+  // Export to BQ may write the roaster (#160); a hand-written plan still may not.
+  if (plan.beans.some((b) => 'roaster' in (b.set ?? {}))) fail('Field roaster is not patchable');
   const newPhotos = new Map<string, string>(); // new bean uuid -> local photo
   if (a.db) {
     const built = await planFromSite(main);

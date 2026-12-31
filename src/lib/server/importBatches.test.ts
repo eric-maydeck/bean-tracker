@@ -18,7 +18,7 @@ import { saveShot } from './visualizerUpload';
 import { parseBeanConquerorJson, readBeanConquerorZip } from './beanConquerorJson';
 import { mockEspressoExport } from './fixtures/beanconqueror/mockEspresso';
 import { zipOf } from './fixtures/beanconqueror/fixture';
-import { bean, brew, origin } from './fixtures/beanconqueror/bags';
+import { bean, brew, load, origin } from './fixtures/beanconqueror/bags';
 
 const DAY = 86_400_000;
 const changes: ImportChanges = {
@@ -190,6 +190,16 @@ describe('undoCoffees', () => {
     linkBeanConquerorBean(db, 'b', made);
     expect(undoCoffees(db, batchId)).toEqual({ removed: 0, unlinked: 0, kept: 1 });
     expect(coffeeOf(db, 'b')).toBe(made);
+  });
+
+  it('undo still removes a coffee with a saved choice', () => {
+    const db = createDb(':memory:');
+    load(db, [bean('a')]);
+    const { batchId } = make(db, 'a');
+    db.exec(`INSERT INTO bq_export_choices (coffee_id, field, sig, ticked) SELECT id, 'new', 'new', 0 FROM coffees`);
+    expect(undoCoffees(db, batchId)).toEqual({ removed: 1, unlinked: 0, kept: 0 });
+    expect(count(db, 'bq_export_choices')).toBe(0);
+    fkClean(db);
   });
 
   it('a linked coffee id reused by a newer coffee keeps its link', () => {

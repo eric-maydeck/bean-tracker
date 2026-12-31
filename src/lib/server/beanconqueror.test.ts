@@ -503,7 +503,7 @@ describe('importBeanConquerorData: waters and new brew fields', () => {
 });
 
 describe('derived bean uuid and blank filling', () => {
-  const bean = (o: Record<string, unknown>) => ({ id: 'x', name: 'Bean', roaster: 'R', roastDate: '2026-06-01', roastType: null, degreeOfRoast: null, customDegreeOfRoast: null, blend: null, weightG: null, cost: null, aromatics: null, cuppingPoints: null, decaffeinated: false, url: null, eanArticleNumber: null, notes: null, rating: null, bcCreatedAt: null, bcArchived: false, frozenGroupId: null, frozenDate: null, unfrozenDate: null, ...o });
+  const bean = (o: Record<string, unknown>) => ({ id: 'x', name: 'Bean', roaster: 'R', roastDate: '2026-06-01', roastType: null, degreeOfRoast: null, customDegreeOfRoast: null, blend: null, weightG: null, cost: null, aromatics: null, cuppingPoints: null, decaffeinated: false, url: null, eanArticleNumber: null, notes: null, rating: null, bcCreatedAt: null, bcUnix: Math.floor(Date.now() / 1000) + 60, bcArchived: false, frozenGroupId: null, frozenDate: null, unfrozenDate: null, ...o });
   const origin = (o: Record<string, unknown>) => ({ beanId: 'x', componentNumber: 0, country: null, region: null, farm: null, farmer: null, elevation: null, variety: null, processing: null, certification: null, harvested: null, percentage: null, ...o });
   const input = { roaster: 'R', coffee_name: 'Same', origin: null, roast_level: null, processing: null, amount_g: null, cost: null, roast_date: '2026-06-01', frozen_start_date: null, frozen_end_date: null, rest_days_low: null, rest_days_high: null, image_url: null };
   const empty = { methods: [], grinders: [], brews: [] };
@@ -516,6 +516,15 @@ describe('derived bean uuid and blank filling', () => {
     importBeanConquerorData(db, { ...empty, beanOrigins: [], beans: [bean({ id: coffeeBeanUuid(b) }), bean({ id: coffeeBeanUuid(a) })] });
     expect(linked(db, coffeeBeanUuid(a))).toBe(a);
     expect(linked(db, coffeeBeanUuid(b))).toBe(b);
+  });
+
+  it('derived uuid links no bean older than the coffee, or of unknown age', () => {
+    for (const bcUnix of [1_700_000_000, null]) {
+      const db = createDb(':memory:');
+      const a = createCoffee(db, input).id;
+      importBeanConquerorData(db, { ...empty, beanOrigins: [], beans: [bean({ id: coffeeBeanUuid(a), name: 'Other', bcUnix })] });
+      expect(linked(db, coffeeBeanUuid(a))).toBeNull();
+    }
   });
 
   it('derived link skips a coffee already linked', () => {

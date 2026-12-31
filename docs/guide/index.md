@@ -32,7 +32,7 @@ Accounts start Private: only you can see yours. You choose which sections to sha
 - [Fill from a product page](how-fill-from-url.md)
 - [Edit a coffee or its stage](how-edit-coffee.md)
 - [Add from a subscription](how-add-from-subscription.md)
-- [Send a coffee to BQ](how-export-to-bq.md)
+- [Export to BQ](how-export-to-bq.md)
 - [Import your BQ brews](how-import-bq.md)
 - [Upload brew flow data from BQ](how-upload-flow.md)
 - [Link BQ beans to your coffees](how-link-coffees.md)

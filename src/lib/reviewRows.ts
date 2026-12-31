@@ -130,5 +130,5 @@ export const keptText = (out: { removed: number; unlinked: number; kept: number 
 
 const plain = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
-export const matchesSearch = (bag: ReviewRow, q: string): boolean =>
+export const matchesSearch = (bag: { name: string; roaster: string | null; origin?: string | null }, q: string): boolean =>
   plain([bag.name, bag.roaster, bag.origin].filter(Boolean).join('\n')).includes(plain(q.trim()));

@@ -104,6 +104,16 @@ CREATE TABLE IF NOT EXISTS subscriptions (
   paused INTEGER NOT NULL DEFAULT 0
 );
 
+-- Export to BQ (#160): the ticks that differ from their default. field 'new' = the coffee BQ doesn't have.
+-- sig = the values the choice was made on (bqExport.ts). Undo (importBatches.ts) doesn't count these as an edit.
+CREATE TABLE IF NOT EXISTS bq_export_choices (
+  coffee_id INTEGER NOT NULL REFERENCES coffees(id) ON DELETE CASCADE,
+  field TEXT NOT NULL,
+  sig TEXT NOT NULL,
+  ticked INTEGER NOT NULL,
+  PRIMARY KEY (coffee_id, field)
+);
+
 CREATE TABLE IF NOT EXISTS app_meta (
   key TEXT PRIMARY KEY,
   value TEXT

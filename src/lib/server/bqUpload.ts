@@ -1,12 +1,14 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { importBeanConquerorData, type ImportChanges } from './beanconqueror';
-import { MAX_UPLOAD_BYTES, parseBeanConquerorJson, readBeanConquerorZip } from './beanConquerorJson';
+import { MAX_UPLOAD_BYTES, parseBeanConquerorJson, readBeanConquerorZip, regularZip } from './beanConquerorJson';
+import { exportWallTime, isOlderThanKept, keepExport, OlderExportError } from './keptExport';
+import type { KeptOutcome } from '../importSummary';
 import { linkMarks } from './brewNow/outcome';
 import { queueReadings } from './pourReadings';
 import { assertUnderLimit, checkSizeAlert, forgetSize, OverLimitError } from './accountSize';
 import { currentAccountId } from './db';
 import { autoCreate, BagBatchError } from './bagBatch';
-import { recordImport } from './importBatches';
+import { markImport, recordImport } from './importBatches';
 import { queueFillMissing } from './imageFills';
 
 const REVIEW_KEY = 'bq_review_first';
@@ -21,7 +23,7 @@ export const setReviewFirst = (db: DatabaseSync, v: boolean): void => {
 };
 
 export type BqUploadResult =
-  | { ok: true; changes: ImportChanges; importId: number; auto: ReturnType<typeof autoCreate> | null } // auto: null when reviewing
+  | { ok: true; changes: ImportChanges; importId: number; auto: ReturnType<typeof autoCreate> | null; kept: KeptOutcome } // auto: null when reviewing
   | { ok: false; error: string };
 
 /**
@@ -39,11 +41,22 @@ export async function bqUpload(db: DatabaseSync, file: FormDataEntryValue | null
     throw err;
   }
   // Parse errors carry an admin-readable message (bad zip, changed format), so they surface as a clean 400 rather than a 500.
+  const data = await file.arrayBuffer();
   let parsed;
   try {
-    parsed = parseBeanConquerorJson(await readBeanConquerorZip(await file.arrayBuffer()));
+    parsed = parseBeanConquerorJson(await readBeanConquerorZip(data));
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : 'Could not parse that Bean Conqueror export' };
+  }
+  // The zip to keep for Export to BQ, and whether a newer one is already there. Never stops the import.
+  let zip: Uint8Array | null = null;
+  let older = false;
+  try {
+    zip = await regularZip(data);
+    older = await isOlderThanKept(id, await exportWallTime(zip));
+  } catch (e) {
+    console.error('keeping the bq export failed', e);
+    zip = null;
   }
   const review = o.review ?? getReviewFirst(db);
   const done: { importId: number; auto: ReturnType<typeof autoCreate> | null } = { importId: 0, auto: null };
@@ -61,9 +74,20 @@ export async function bqUpload(db: DatabaseSync, file: FormDataEntryValue | null
     throw err;
   }
   linkMarks(db);
+  let kept: KeptOutcome = older ? 'older' : 'failed';
+  if (zip && !older) {
+    try {
+      await keepExport(db, id, zip, done.importId);
+      kept = 'kept';
+    } catch (e) {
+      if (e instanceof OlderExportError) kept = 'older';
+      else console.error('keeping the bq export failed', e);
+    }
+  }
+  if (kept !== 'kept') markImport(db, done.importId, kept === 'older' ? 'olderExport' : 'keptFailed');
   forgetSize(id);
   checkSizeAlert(db, id);
   queueReadings(db).catch((e) => console.error('pour readings failed', e));
   if (done.auto?.created) void queueFillMissing(db); // as Create does
-  return { ok: true, changes, ...done };
+  return { ok: true, changes, ...done, kept };
 }

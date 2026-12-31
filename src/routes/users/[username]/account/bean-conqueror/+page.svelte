@@ -22,6 +22,7 @@
   };
   const s = $derived(data.status);
   const review = $derived(`${home}/account/bean-conqueror/review`);
+  const exportPage = $derived(`${home}/account/bean-conqueror/export`);
 </script>
 
 <svelte:head>
@@ -39,9 +40,10 @@
     <p class="badge badge-urgent"><CoffeeName text={form.importError} /></p>
   {:else if form && 'changes' in form && form.changes}
     <div class="bq-result" role="status">
-      <BqImportResult changes={form.changes} auto={form.auto} {review} />
+      <BqImportResult changes={form.changes} auto={form.auto} kept={form.kept} {review} />
       <p class="bq-links">
         <a class="button button-secondary" href="{home}/stats">See your stats</a>
+        {#if form.kept !== 'failed'}<a class="button button-secondary" href={exportPage}>Export to BQ</a>{/if}
       </p>
     </div>
   {/if}
@@ -96,6 +98,13 @@
     </details>
   {/if}
 
+</div>
+</SettingCard>
+
+<SettingCard title="Export to BQ" id="export">
+<div class="body">
+  <p>Send the site's corrections and new coffees back to Bean Conqueror. You see every change before you download.</p>
+  <p><a class="button button-secondary review" href={exportPage}>Export to BQ</a></p>
 </div>
 </SettingCard>
 
