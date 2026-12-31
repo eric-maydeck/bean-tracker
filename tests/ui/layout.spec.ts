@@ -4789,6 +4789,7 @@ export const STATES: State[] = [
       await expect(save).toBeDisabled();
       const boxes = await card.getByRole('textbox').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return `${Math.round(r.x)}:${Math.round(r.width)}`; }));
       expect(new Set(boxes).size, 'name fields line up').toBe(1);
+      expect(await card.getByRole('textbox').evaluateAll((els) => (els as HTMLInputElement[]).filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.value)), 'no default name is clipped').toEqual([]);
       await name('2 beans').fill('Scandi');
       await expect(save).toBeEnabled();
       await card.getByRole('button', { name: 'Back to defaults' }).click();

@@ -170,6 +170,9 @@
   .rl-dialog p { margin: 0 0 var(--space-2); }
   .rl-dialog label { display: flex; align-items: center; gap: var(--space-3); min-height: 44px; padding-block: var(--space-1); cursor: pointer; }
   .rl-dialog label input { margin: 0; flex: none; accent-color: var(--color-accent); }
+  /* The site sets no color-scheme: without it an unchecked radio is solid white on dark, and reads as picked. */
+  :global(:root[data-theme='dark']) .rl-dialog input { color-scheme: dark; }
+  @media (prefers-color-scheme: dark) { :global(:root:not([data-theme='light'])) .rl-dialog input { color-scheme: dark; } }
   .rl-dialog label > span { display: flex; flex-direction: column; min-width: 0; }
   .rl-dialog label span span { color: var(--color-text-muted); font-size: 0.88rem; }
   .rl-dialog-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-3); }
@@ -179,5 +182,9 @@
     .rl-button, .rl-dialog-buttons .button { min-height: 44px; }
     input[type='text'] { min-height: 44px; font-size: 16px; }
     .rl-row { grid-template-columns: 1.75rem 4.5rem minmax(0, 1fr) 3.5rem; }
+  }
+  /* The narrowest phones: tighter columns, so every default name still fits its field. */
+  @media (max-width: 400px) {
+    .rl-row { grid-template-columns: 1.5rem 3.75rem minmax(0, 1fr) 3.5rem; gap: var(--space-1); padding-inline: var(--space-3); }
   }
 </style>
