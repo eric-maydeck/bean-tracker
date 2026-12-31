@@ -5,6 +5,7 @@ import { isActionFailure } from '@sveltejs/kit';
 import { getSharedDb } from '#lib/server/sharedDb.ts';
 import { createAccount, findByUsername } from '#lib/server/accounts.ts';
 import { getDb, getHouseholdSize, setHouseholdSize } from '#lib/server/db.ts';
+import { getRoastCard } from '#lib/server/roastLevels.ts';
 import { actions, load } from './+page.server';
 
 const user2 = () => findByUsername(getSharedDb(), 'user2') ?? createAccount(getSharedDb(), { username: 'user2', role: 'owner' });
@@ -92,5 +93,34 @@ describe('default caffeine filter', () => {
     expect(failure(await actions.setDefaultCaffeine(post({ value: '' })))?.status).toBe(400);
     expect((load(event(true)) as { defaultCaffeine: string }).defaultCaffeine).toBe('decaf');
     await expect(actions.setDefaultCaffeine(post({ value: 'all' }, false))).rejects.toMatchObject({ status: 401 });
+  });
+});
+
+describe('?/saveRoastLevels', () => {
+  const card = () => getRoastCard(getDb());
+  const name = (step: number) => card().levels.find((l) => l.degrees === step)!.name;
+
+  it('load returns the card; a signed-out request is 401', async () => {
+    expect((load(event(true)) as unknown as { roast: unknown }).roast).toEqual(card());
+    await expect(actions.saveRoastLevels(post({ half: 'up' }, false))).rejects.toMatchObject({ status: 401 });
+    expect(card().half).toBe('on');
+  });
+
+  it('saves a rename and a mode; an absent name keeps its own', async () => {
+    expect(await actions.saveRoastLevels(post({ half: 'keep', 'name-2': 'Scandi' }))).toEqual({ roastSaved: true });
+    expect([card().half, name(2), name(1.5)]).toEqual(['keep', 'Scandi', 'Nordic Light']);
+    await actions.saveRoastLevels(post({ half: 'on', 'name-2': 'Nordic' }));
+    expect([card().half, name(2)]).toEqual(['on', 'Nordic']);
+  });
+
+  it('400s with the message on a bad mode or name', async () => {
+    const bad: [Record<string, string>, string][] = [
+      [{ half: 'sideways' }, 'Unknown half-step choice'],
+      [{ 'name-2': 'Scandi' }, 'Unknown half-step choice'],
+      [{ half: 'on', 'name-2': '' }, 'Give this level a name'],
+      [{ half: 'on', 'name-2': 'light' }, 'Two levels have this name']
+    ];
+    for (const [fields, roastError] of bad) expect(failure(await actions.saveRoastLevels(post(fields)))).toEqual({ status: 400, data: { roastError } });
+    expect([card().half, name(2)]).toEqual(['on', 'Nordic']);
   });
 });

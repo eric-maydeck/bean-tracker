@@ -56,6 +56,11 @@ export function saveRoastLevels(db: DatabaseSync, names: Map<number, string>, ha
   const all = new Map(storedLevels(db).map((l) => [l.degrees_of_roast, (names.get(l.degrees_of_roast) ?? l.roast_level).trim()]));
   const [error] = nameErrors(all, half).values();
   if (error) return error;
+  // Hidden names may repeat a shown one, but must still be names.
+  for (const name of all.values()) {
+    if (!name) return 'Give this level a name';
+    if (name.length > 30) return 'Use 30 characters or fewer';
+  }
   atomic(db, () => {
     const rename = db.prepare(`UPDATE roast_levels SET roast_level = ? WHERE degrees_of_roast = ? AND roast_level IS NOT ?`);
     for (const [degrees, name] of all) rename.run(name, degrees, name);

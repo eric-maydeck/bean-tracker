@@ -65,6 +65,14 @@ describe('levels', () => {
     expect(resolveRoast(db, 'Nordic Light')).toBeNull();
   });
 
+  it('a shown step wins over a lower hidden one with the same name', () => {
+    const db = createDb(':memory:');
+    save(db, [[3, 'Nordic Light']], 'up'); // hidden 1.5 has that name too
+    const id = add(db, 'Nordic Light');
+    sync(db);
+    expect(get(db, id)).toMatchObject({ text: 'Nordic Light', degrees: 3 });
+  });
+
   it('a shown step wins over a hidden one with the same name', () => {
     const db = createDb(':memory:');
     save(db, [[2, 'Light']], 'up');
@@ -170,6 +178,15 @@ describe('saveRoastLevels', () => {
     expect(saveRoastLevels(db, new Map(), 'sideways' as HalfSteps)).toEqual(expect.any(String));
     expect(changes(db)).toBe(before);
     expect(get(db, id).text).toBe('Nordic');
+  });
+
+  it('refuses a hidden name that is empty or too long', () => {
+    const db = createDb(':memory:');
+    const before = changes(db);
+    expect(save(db, [[1.5, '  ']], 'up')).toBe('Give this level a name');
+    expect(save(db, [[1.5, 'x'.repeat(31)]], 'down')).toBe('Use 30 characters or fewer');
+    expect(changes(db)).toBe(before);
+    expect(save(db, [[1.5, ` ${'x'.repeat(30)} `]], 'up')).toBeNull();
   });
 
   it('turns half steps off and on again, in text only', () => {

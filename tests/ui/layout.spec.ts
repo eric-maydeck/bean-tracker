@@ -4777,6 +4777,99 @@ export const STATES: State[] = [
     }
   },
   {
+    // Account > Brewing, Roast levels (#349): names line up, a duplicate name sits by its field and disables Save, and
+    // Back to defaults is only staged. Nothing saves here (the real saves are in save.spec.ts).
+    name: 'account roast levels', path: () => u('/account/brewing'),
+    act: async (page) => {
+      const card = page.locator('#roast-levels');
+      const save = card.getByRole('button', { name: 'Save', exact: true });
+      const name = (n: string) => card.getByRole('textbox', { name: `Name for ${n}`, exact: true });
+      await expect(card.getByRole('switch', { name: 'Half steps' })).toBeChecked();
+      await expect(card.getByRole('textbox')).toHaveCount(11);
+      await expect(save).toBeDisabled();
+      const boxes = await card.getByRole('textbox').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return `${Math.round(r.x)}:${Math.round(r.width)}`; }));
+      expect(new Set(boxes).size, 'name fields line up').toBe(1);
+      await name('2 beans').fill('Scandi');
+      await expect(save).toBeEnabled();
+      await card.getByRole('button', { name: 'Back to defaults' }).click();
+      await expect(name('2 beans')).toHaveValue('Nordic');
+      await expect(save).toBeDisabled();
+      await name('2 beans').fill(' light ');
+      await expect(save).toBeDisabled();
+      await expect(name('2 beans')).toHaveAttribute('aria-invalid', 'true');
+      await expect(card.getByText('Two levels have this name')).toHaveCount(2);
+    }
+  },
+  {
+    // The half-steps dialog: the switch stays on until answered; Cancel, Esc and a click outside leave it on; nothing is
+    // preselected; the examples use the staged names. Ends with the dialog open.
+    name: 'account roast levels dialog', path: () => u('/account/brewing'),
+    act: async (page) => {
+      const card = page.locator('#roast-levels');
+      const sw = card.getByRole('switch', { name: 'Half steps' });
+      const dlg = page.getByRole('dialog', { name: 'Turn off half steps?' });
+      await card.getByRole('textbox', { name: 'Name for 2 beans', exact: true }).fill('Scandi');
+      for (const close of [() => dlg.getByRole('button', { name: 'Cancel' }).click(), () => page.keyboard.press('Escape'), () => page.mouse.click(4, 4)]) {
+        await sw.click();
+        await expect(dlg.getByRole('heading')).toBeFocused();
+        await expect(sw).toBeChecked();
+        await expect(dlg.getByRole('radio', { checked: true })).toHaveCount(0);
+        await expect(dlg.getByRole('button', { name: 'Turn off' })).toBeDisabled();
+        await close();
+        await expect(dlg).toHaveCount(0);
+        await expect(sw).toBeChecked();
+        await expect(sw).toBeFocused();
+      }
+      await sw.click();
+      await expect(dlg).toContainText(/\d+ coffees are on a half step\./);
+      await expect(dlg).toContainText('1.5 shows as 2 Scandi');
+      await expect(dlg).toContainText('1.5 shows as 1 Ultralight. 0.5 goes up to 1.');
+      for (const label of await dlg.locator('label').all()) expect((await label.boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
+    }
+  },
+  ...(['up', 'down', 'keep'] as const).map((mode): State => ({
+    // Each choice, staged: the rows and counts that would be shown, the state line, Change, and back on without a dialog.
+    name: `account roast levels ${mode}`, path: () => u('/account/brewing'),
+    act: async (page) => {
+      const card = page.locator('#roast-levels');
+      const sw = card.getByRole('switch', { name: 'Half steps' });
+      const rows = card.locator('li.rl-row:visible');
+      const counts = async () => Object.fromEntries(await rows.evaluateAll((els) => els.map((e) =>
+        [e.querySelector('.rl-step')!.textContent, Number(e.querySelector('.rl-count')!.textContent)]))) as Record<string, number>;
+      const before = await counts();
+      const onHalf = Object.entries(before).reduce((n, [step, c]) => n + (step.includes('.') ? c : 0), 0);
+      expect(onHalf, 'the seed has coffees on a half step').toBeGreaterThan(0);
+      await sw.click();
+      const dlg = page.getByRole('dialog');
+      await expect(dlg).toContainText(`${onHalf} coffees are on a half step.`);
+      await dlg.getByRole('radio', { name: { up: /^Round up/, down: /^Round down/, keep: /^Keep their/ }[mode] }).check();
+      await dlg.getByRole('button', { name: 'Turn off' }).click();
+      await expect(dlg).toHaveCount(0);
+      await expect(sw).not.toBeChecked();
+      await expect(card.getByText({ up: 'Half steps round up.', down: 'Half steps round down.', keep: 'Coffees on a half step keep their names.' }[mode])).toBeVisible();
+      await expect(card.getByRole('button', { name: 'Save', exact: true })).toBeEnabled();
+      const want: Record<string, number> = {};
+      for (const [step, c] of Object.entries(before)) {
+        const d = Number(step);
+        const at = mode === 'keep' ? d : mode === 'up' ? Math.ceil(d) : d > 0 ? Math.max(Math.floor(d), 1) : 0;
+        if (mode !== 'keep' || Number.isInteger(d) || c) want[at] = (want[at] ?? 0) + c;
+      }
+      expect(await counts()).toEqual(want);
+      await card.getByRole('button', { name: 'Change' }).click();
+      await expect(dlg.getByRole('radio', { checked: true })).toHaveValue(mode);
+      await dlg.getByRole('button', { name: 'Cancel' }).click();
+      await expect(card.getByRole('button', { name: 'Change' })).toBeFocused();
+      await sw.click();
+      await expect(dlg).toHaveCount(0);
+      await expect(rows).toHaveCount(11);
+      await expect(card.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+      await sw.click();
+      await dlg.getByRole('radio', { name: { up: /^Round up/, down: /^Round down/, keep: /^Keep their/ }[mode] }).check();
+      await dlg.getByRole('button', { name: 'Turn off' }).click();
+      await expect(dlg).toHaveCount(0);
+    }
+  })),
+  {
     // An unknown or unavailable page renders the friendly error inside the site layout (side nav or phone bar), with Back and Home.
     name: 'error-page', path: () => '/definitely-not-a-page',
     act: async (page) => {
