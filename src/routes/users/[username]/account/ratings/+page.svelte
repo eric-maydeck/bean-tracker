@@ -159,9 +159,9 @@
       <SettingRow label="A rating of 0" help={zeroOff ?? 'BQ reads 0 as no rating.'} for="rating-send-zero" child stack disabled={!!zeroOff}>
         <select class="ctl-select pick" id="rating-send-zero" bind:value={v.sendZero} disabled={!!zeroOff}>
           <option value="skip">Don't send it</option>
-          <option value="lowest">Send BQ's lowest rating</option>
-          <option value="note">Only add a note</option>
-          <option value="both">Send BQ's lowest rating and add a note</option>
+          <option value="lowest">BQ's lowest rating</option>
+          <option value="note">Only a note</option>
+          <option value="both">Lowest rating and a note</option>
         </select>
       </SettingRow>
       <SettingRow label="Send comments to BQ" help={v.siteOn ? "Export to BQ writes your comment to the bean's notes." : OFF} for="rating-send-comment" stack disabled={!v.siteOn}>
@@ -209,7 +209,7 @@
 
 <style>
   /* The BQ card: a picker is as wide as a scale's two boxes together. */
-  form { container-type: inline-size; --box: 8.75rem; } /* two fit "Send BQ's lowest rating and add a note" */
+  form { --box: 5.75rem; } /* the least that fits "Lowest rating and a note" */
   [data-scale] .nums :is(input, select) { width: var(--box); }
   .pick { width: calc(2 * var(--box) + var(--space-2)); }
   .nums { --h: 2.25rem; display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: flex-end; gap: var(--space-2); }
@@ -227,20 +227,8 @@
   p.err.under { margin-left: calc(var(--space-4) + var(--space-6)); } /* under its indented row */
   form > p.err { margin-inline: 0; }
   @media (max-width: 640px) {
-    /* Larger text there; on a narrow phone, two boxes are the row. */
-    form { --box: min(10rem, calc(50cqw - var(--space-4) - var(--space-1) - 1px)); }
-    .nums { --h: 44px; }
-  }
-  /* Too narrow to sit beside the text: every control takes its own line, a child row's from the same edge. */
-  @container (max-width: 48rem) {
-    form :global(#with-bq .setting-row) { flex-wrap: wrap; }
-    form :global(#with-bq .text) { flex-basis: 100%; }
-    form :global(#with-bq .control) { max-width: 100%; justify-content: flex-start; }
-    form :global(#with-bq .child .control) { margin-left: calc(-1 * var(--space-6)); width: calc(100% + var(--space-6)); max-width: none; }
-    .nums { justify-content: flex-start; }
+    form { --box: 6.6rem; } /* larger text there */
+    .nums { --h: 44px; justify-content: flex-start; }
     .aside { width: auto; order: 0; }
-  }
-  @container (max-width: 22.25rem) {
-    .pick { font-size: 14px; } /* else the longest option is cut off here */
   }
 </style>

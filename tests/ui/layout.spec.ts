@@ -17678,7 +17678,12 @@ test.describe('account ratings', () => {
       return { fits, spans: [...pickers.map((e) => span([e])), ...[...card.querySelectorAll('.nums')].map((n) => span([...n.querySelectorAll('input, select')]))] };
     });
     expect(spans.fits, 'px each picker is short of its longest option').toEqual([0, 0, 0, 0, 0]);
-    for (const s of spans.spans) expect(s, 'pickers and scale boxes line up').toEqual(spans.spans[0]);
+    // A stacked child row is indented on phones, so its picker (the fourth) matches in width only.
+    const width = ([left, right]: number[]) => right - left;
+    for (const [i, s] of spans.spans.entries()) {
+      if (i === 3 && isPhone(page)) expect(Math.abs(width(s) - width(spans.spans[0])), 'the child picker is as wide').toBeLessThanOrEqual(1);
+      else expect(s, 'pickers and scale boxes line up').toEqual(spans.spans[0]);
+    }
     // Sending a 0 (#339) needs ratings sent and 0 as a real score.
     const zero = page.getByLabel('A rating of 0');
     await expect(zero).toBeDisabled();
