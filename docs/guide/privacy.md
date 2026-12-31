@@ -38,7 +38,7 @@ Your browser keeps a few preferences on your device: the theme, the view, sort a
 
 - **Preferences:** press **Reset** on Coffees to go back to the default view, or clear this site's data in your browser to remove every stored preference.
 - **Signing out:** removes the session cookie. **Sign out everywhere** in [Sign-in and security](/account/security) ends every device.
-- **Download or delete your account:** in [Your data](/account/data). See [Change your account settings](how-account-settings.md).
+- **Download or delete your account:** in [Your data](/account/data). See [Download or delete your account](how-your-data.md).
 - **Backups:** deleted data can remain in backups for up to 90 days before it is erased.
 
 ## Questions

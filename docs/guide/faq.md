@@ -23,7 +23,11 @@ It is a number from -100 (still resting) to 100 (use it soon), worked out from t
 
 ## Do I need to sign in?
 
-Only to change things. Anyone can browse the coffees, stats and guide; signing in unlocks adding, editing, importing from BQ and the alerts bell. See [Guide](index.md).
+Not to read this guide or the pages someone has made Public. You need an account of your own to track coffee: see [Sign up and set up](how-sign-up.md).
+
+## Who can see my coffees and stats?
+
+Only you, until you choose otherwise. Accounts start Private; switch on **Public page** in [Privacy](/account/privacy) and pick the sections visitors can open. If you let an admin help, they can open your account while that is on, and the site owner can always help. See [Change your account settings](how-account-settings.md#privacy).
 
 ## Whose pages am I on?
 

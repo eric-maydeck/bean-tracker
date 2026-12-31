@@ -13,7 +13,7 @@
     {:else}
       <a class="button button-secondary" href={wizard ? `${home}/setup?step=coffee` : `${home}/coffees`}>Add a coffee</a>
     {/if}
-    <a class="button button-secondary" href="/help#first-steps">Read the guide</a>
+    <a class="button button-secondary" href="/help/how-sign-up#bring-in-your-coffee">Read the guide</a>
   </div>
 </section>
 

@@ -40,6 +40,21 @@ describe('guide pages', () => {
     }
   });
 
+  it('every link to a heading names one that exists, in the guide and in the app', () => {
+    const app = readdirSync('src', { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.svelte'))
+      .flatMap((f) => [...readFileSync(`src/${f}`, 'utf8').matchAll(/\/help(?:\/([\w-]+))?(?:#([\w-]+))?(?=['"])/g)].map((m) => ({ where: f, slug: m[1] ?? 'index', id: m[2] })));
+    const inGuide = guides.flatMap((g) => guideLinks(g.body).flatMap((h) => {
+      const m = /^(?:([\w-]+)\.md)?#(.+)$/.exec(h);
+      return m ? [{ where: g.slug, slug: m[1] ?? g.slug, id: m[2] as string | undefined }] : [];
+    }));
+    expect(app.length).toBeGreaterThan(5);
+    for (const { where, slug, id } of [...app, ...inGuide]) {
+      const g = guides.find((x) => x.slug === slug);
+      expect(g, `${where}: ${slug}`).toBeDefined();
+      if (id) expect(renderGuide(g!.body, '/users/x').includes(` id="${id}"`), `${where}: ${slug}#${id}`).toBe(true);
+    }
+  });
+
   it('every page names a valid group in its frontmatter', () => {
     for (const f of readdirSync('docs/guide')) {
       const group = /^group: (.+)$/m.exec(readFileSync(`docs/guide/${f}`, 'utf8'))?.[1];
@@ -49,6 +64,14 @@ describe('guide pages', () => {
 
   it('every page is reachable from the index', () => {
     expect(navOrder(guides).map((g) => g.slug).sort()).toEqual(guides.map((g) => g.slug).sort());
+  });
+});
+
+describe('navOrder', () => {
+  it('lists a page linked twice once, where the later list puts it', () => {
+    const g = (slug: string, body = '') => ({ slug, title: slug, group: 'how-to' as const, covers: [], body });
+    const all = [g('index', '[b](b.md) first.\n\n- [a](a.md)\n- [b](b.md)\n'), g('b'), g('a')];
+    expect(navOrder(all).map((p) => p.slug)).toEqual(['index', 'a', 'b']);
   });
 });
 

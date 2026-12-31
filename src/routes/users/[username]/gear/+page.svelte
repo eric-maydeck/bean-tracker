@@ -41,5 +41,5 @@
 {#if data.trophies.length}
   <TrophyCase list={data.trophies} links={data.statsLinks} {s} {choose} />
 {:else}
-  <section class="chart-panel"><p class="hl-empty">No gear yet: gear shows up here once brews record it.</p></section>
+  <section class="chart-panel"><p class="hl-empty">No gear yet: gear shows up here once brews record it.{#if page.data.canEdit}<br /><a href="/help/how-import-bq">How to import your BQ brews</a>{/if}</p></section>
 {/if}
