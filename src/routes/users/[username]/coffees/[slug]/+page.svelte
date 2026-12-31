@@ -50,6 +50,7 @@
   import SeeDetails from './SeeDetails.svelte';
   import { chipLabel } from '#lib/sample.ts';
   import LeavingLink from './LeavingLink.svelte';
+  import RatingTile from './RatingTile.svelte';
   import { labelTip, truncTip } from '#lib/components/labelTip.ts';
   import { grindTipLines } from '#lib/grindTipLines.ts';
   import TextTip from '#lib/components/TextTip.svelte';
@@ -239,8 +240,8 @@
   const likeTip = $derived<Tip>(data.like
     ? { title: 'Vs like coffees', rows: [['Score', data.like.score.toFixed(1)], ['Group average', data.like.groupMean.toFixed(1)], ['Place', data.like.place]], ...(data.like.sample.small ? { sample: { s: data.like.sample } } : {}) }
     : { title: 'Why no comparison', rows: data.noLike?.rows ?? [] });
-  // The second row of tiles: how many of Favorite grind, Best brew and Vs like coffees there are (each takes an equal share of the row).
-  const row2 = $derived((topGrind ? 1 : 0) + (data.bestBrew ? 1 : 0) + (data.like || data.noLike ? 1 : 0));
+  // The second row of tiles: how many of Rating, Favorite grind, Best brew and Vs like coffees there are (each takes an equal share of the row).
+  const row2 = $derived((data.rating ? 1 : 0) + (topGrind ? 1 : 0) + (data.bestBrew ? 1 : 0) + (data.like || data.noLike ? 1 : 0));
   const bagLeft = $derived(`${data.coffee.grams_left != null ? formatGrams(data.coffee.grams_left) : '—'} left of ${data.coffee.amount_g != null ? formatBag(data.coffee.amount_g, null) : '—'}`);
   const freshDetail = $derived([hasRest ? `Ideal rest ${data.coffee.rest_days_low ?? '—'}–${data.coffee.rest_days_high ?? '—'} days` : '', drinkNoteText].filter(Boolean).join(' · '));
   const urgency = $derived(data.coffee.urgency_rating);
@@ -626,7 +627,11 @@
 
     {#if row2}
     <div class="tiles-box">
-    <div class="tiles second" style:--r2={6 / row2}>
+    <!-- A rating tile alone takes half the row, not all of it. -->
+    <div class="tiles second" class:four={row2 === 4} style:--cols={row2 === 1 && data.rating ? 2 : row2}>
+      {#if data.rating}
+        {#key data.coffee.id}<RatingTile rating={data.rating} url="{home}/coffees/{data.coffee.slug}" />{/key}
+      {/if}
       {#if topGrind}
         <div class="tile" data-tile="grind">
           <div class="tile-headrow">
@@ -1054,7 +1059,7 @@
      detail slot of exactly 2 lines that starts at its top, clamps with "…" and has its full text in a tooltip. Every tile keeps the
      same slots, so values, bars and details line up across a row. Tiles never set the page width (the toolbar does). How many fit a
      row follows the width of this box, not the screen: 3 across (a 6-column grid, a tile spans 2), then 2 per row below an 800px box, also
-     on phones. Row 1 (above Origin): At a glance, Bag, Freshness; row 2 (below Timeline): Favorite grind, Best brew, Vs like coffees (those that exist). */
+     on phones. Row 1 (above Origin): At a glance, Bag, Freshness; row 2 (below Timeline): Rating, Favorite grind, Best brew, Vs like coffees (those that exist). */
   .tiles-box {
     container-type: inline-size;
   }
@@ -1063,15 +1068,18 @@
     grid-template-columns: repeat(6, minmax(0, 1fr));
     gap: var(--space-3);
   }
-  /* Row 1 (At a glance, Bag, Freshness): 3 tiles of 2 columns. Row 2 (Favorite grind, Best brew, Vs like coffees): whichever exist share
-     the width equally (--r2 columns each), so a row never has a gap. */
-  .tiles > .tile {
+  /* Row 1 (At a glance, Bag, Freshness): 3 tiles of 2 columns. Row 2 (Rating, Favorite grind, Best brew, Vs like coffees): whichever exist share
+     the width equally (--cols columns), so a row never has a gap. The tile rules below reach RatingTile.svelte too. */
+  .tiles > :global(.tile) {
     grid-column: span 2;
   }
-  .tiles.second > .tile {
-    grid-column: span var(--r2, 2);
+  .tiles.second {
+    grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
   }
-  .tile {
+  .tiles.second > :global(.tile) {
+    grid-column: auto;
+  }
+  .tiles :global(.tile) {
     display: flex;
     flex-direction: column;
     padding: var(--space-3) var(--space-4);
@@ -1082,20 +1090,20 @@
     min-width: 0;
   }
   /* The header: one size and one gap under it on every tile. */
-  .tile > :global(.tile-head) {
+  .tiles :global(.tile > .tile-head) {
     margin: 0 0 var(--space-2);
     font-family: var(--font-sans);
     font-size: 0.72rem;
     font-weight: 400;
     line-height: 1.2;
   }
-  .tile-main {
+  .tiles :global(.tile-main) {
     display: flex;
     align-items: center;
     gap: var(--space-3);
     min-height: 2.7rem;
   }
-  .tile-big {
+  .tiles :global(.tile-big) {
     flex: none;
     max-width: 100%;
     overflow: hidden;
@@ -1106,7 +1114,7 @@
     font-weight: 600;
     line-height: 1.25;
   }
-  .tile-side {
+  .tiles :global(.tile-side) {
     display: flex;
     flex-direction: column;
     flex: 1;
@@ -1115,16 +1123,16 @@
     line-height: 1.3;
     color: var(--color-text-muted);
   }
-  .tile-side > .ell {
+  .tiles :global(.tile-side > .ell) {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .tile-side b:not(.ink-better):not(.ink-worse) {
+  .tiles :global(.tile-side b:not(.ink-better):not(.ink-worse)) {
     color: var(--color-text);
     font-weight: 600;
   }
-  .tile-detail {
+  .tiles :global(.tile-detail) {
     display: -webkit-box;
     -webkit-line-clamp: 2;
     line-clamp: 2;
@@ -1138,11 +1146,11 @@
     overflow-wrap: anywhere;
   }
   /* Bag: grams left on line 1, the subscription (a link) alone on line 2, one line with "…" and the full name in the tooltip. */
-  .bag-detail {
+  .tiles .bag-detail {
     display: flex;
     flex-direction: column;
   }
-  .bag-detail > * {
+  .tiles .bag-detail > * {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1164,14 +1172,14 @@
     text-overflow: ellipsis;
   }
   /* Header row of a tile with a "See details" link on its right: same height as a plain header. */
-  .tile-headrow {
+  .tiles :global(.tile-headrow) {
     display: flex;
     align-items: baseline;
     justify-content: space-between;
     gap: var(--space-2);
     margin: 0 0 var(--space-2);
   }
-  .tile-headrow > :global(.tile-head) {
+  .tiles :global(.tile-headrow > .tile-head) {
     margin: 0;
     min-width: 0;
     font-family: var(--font-sans);
@@ -1181,12 +1189,12 @@
     color: var(--color-text-muted);
   }
   /* A detail of separate rows (grinder, then dripper): each ellipsizes alone, so the slot stays 2 lines. */
-  .tile-detail.rows {
+  .tiles .tile-detail.rows {
     display: grid;
     grid-auto-rows: 1.3em;
     align-content: start;
   }
-  .tile-detail.rows > span {
+  .tiles .tile-detail.rows > span {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1196,7 +1204,7 @@
   .sample-warn {
     color: var(--chip-text);
   }
-  .tile-detail.rows :global(.icon) {
+  .tiles .tile-detail.rows :global(.icon) {
     width: 1em;
     height: 1em;
     vertical-align: -0.12em;
@@ -1254,16 +1262,22 @@
     background: var(--roast);
   }
 
+  /* Four across at their narrowest, a long header wraps beside "See details": every header keeps 2 lines, so the numbers stay level. */
+  @container (min-width: 801px) and (max-width: 960px) {
+    .tiles.four :global(.tile-headrow) {
+      min-height: calc(2 * 0.72rem * 1.2);
+    }
+  }
   @container (max-width: 800px) {
-    .tiles {
+    .tiles,
+    .tiles.second {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
-    .tiles > .tile,
-    .tiles.second > .tile {
+    .tiles > :global(.tile) {
       grid-column: auto;
     }
     /* An odd tile out takes the whole row. */
-    .tiles > .tile:last-child:nth-child(odd) {
+    .tiles > :global(.tile:last-child:nth-child(odd)) {
       grid-column: 1 / -1;
     }
   }
@@ -1271,20 +1285,20 @@
     .tiles {
       gap: var(--space-2);
     }
-    .tile {
+    .tiles :global(.tile) {
       padding: var(--space-3) var(--space-3);
     }
     /* A long header wraps beside "See details" on a phone: every such header keeps room for 2 lines, so the row's values stay level. */
-    .tile-headrow {
+    .tiles :global(.tile-headrow) {
       min-height: calc(2 * 0.72rem * 1.2);
     }
-    .tile-main {
+    .tiles :global(.tile-main) {
       flex-direction: column;
       align-items: flex-start;
       gap: var(--space-1);
       min-height: 4.6rem;
     }
-    .tile-big {
+    .tiles :global(.tile-big) {
       font-size: 1.75rem;
     }
   }

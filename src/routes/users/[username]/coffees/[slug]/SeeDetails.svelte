@@ -55,8 +55,9 @@
 {/if}
 
 <style>
-  /* Same size and line height as the tile header it sits in, so it never changes the header's height. */
-  .see-details {
+  /* Same size and line height as the tile header it sits in, so it never changes the header's height.
+     Global: the Rating tile's Edit / Rate link is the same link. */
+  :global(.see-details) {
     flex: none;
     margin: -16px -10px;
     padding: 16px 10px; /* a 44px hit area (rule 4) around the small link, with no layout effect */
@@ -70,7 +71,7 @@
     text-underline-offset: 2px;
     cursor: pointer;
   }
-  .see-details:focus-visible {
+  :global(.see-details:focus-visible) {
     outline: 2px solid var(--color-accent);
     outline-offset: 2px;
   }
