@@ -155,6 +155,7 @@ export interface WaterProfile {
   chloride: number | null; sulfate: number | null; gh: number; kh: number;
   zero?: true; // #198: a blank distilled/RO water, every figure 0 and real
 }
+// Any new gear field here must also be blanked in loadFactsNoGear.
 export interface BrewFact {
   id: number;
   coffeeId: number | null;

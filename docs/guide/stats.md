@@ -64,7 +64,7 @@ Once a burr set has brews, **Filters** offers **Burrs** right after **Grinder** 
 
 ## When gear is private
 
-If you switch Gear off under [Privacy](how-account-settings.md#privacy), visitors see Stats without your gear: no gear or grind charts, boards, records or milestones, the Gear tab says your gear is private, and the gear filters are greyed out. Your other figures stay the same, and you still see everything yourself. Recaps leave out your go-to brewer and say "several brewers" instead of a number.
+If you switch Gear off under [Privacy](how-account-settings.md#privacy), visitors see Stats without your gear: no gear or grind charts, boards, records or milestones, the Gear tab says your gear is private, and the gear filters are greyed out. Figures that aren't about gear stay the same, though Insights may pick different cards. You still see everything yourself. Recaps never name your brewers or give an exact count of them.
 
 ## Few rated brews
 
