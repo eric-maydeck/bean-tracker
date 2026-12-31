@@ -15,6 +15,8 @@ import { setBrewerType } from '#lib/server/brewGear.ts';
 import type { BrewerType } from '#lib/insightsUrl.ts';
 import { setCostHiding } from '#lib/server/costHiding.ts';
 import { hasRecaps } from '#lib/server/recaps/recap.ts';
+import { seedBrewers } from '#lib/server/recaps/testFixtures.ts';
+import { freezeIds } from '#lib/server/recaps/store.ts';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const run = (q = '') => load({ url: new URL(`http://localhost/stats${q}`), params: { username: 'tester' } } as never) as any;
@@ -1138,5 +1140,16 @@ describe('/stats load with stats costs hidden', () => {
     saveGearDetails(db, { kind: 'grinder', name: 'Costly Mill', values: { brand: 'Acme', cost: 299 }, imageUrl: null });
     hide(true);
     expect(JSON.stringify(run('?tab=gear&range=all').gearPanel)).not.toContain('299');
+  });
+});
+
+describe('/stats recap tiles with gear private (#326)', () => {
+  it('carry no brewer name', () => {
+    seed(Array.from({ length: 20 }, (_, i) => [`2020-05-${String(i + 1).padStart(2, '0')}`, 15] as [string, number]));
+    seedBrewers(getDb());
+    freezeIds(getDb(), 2020, ['top-dripper', 'total']); // top-dripper is in the tiles' headlines
+    const tiles = (visible: string[]) => JSON.stringify((load({ url: new URL('http://localhost/stats?tab=recaps&range=all'), params: { username: 'tester' }, locals: { target: { visible: new Set(visible) } } } as never) as any).recaps);
+    expect(tiles(['stats', 'recaps', 'gear'])).toContain('Leak');
+    expect(tiles(['stats', 'recaps'])).not.toContain('Leak');
   });
 });

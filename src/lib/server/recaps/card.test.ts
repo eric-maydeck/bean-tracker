@@ -6,6 +6,7 @@ import { accountDir, withAccount } from '../db';
 import { localToday } from '#lib/server/localToday.ts';
 vi.mock('node:fs', async (orig) => { const a = await orig<typeof import('node:fs')>(); return { ...a, unlinkSync: vi.fn(a.unlinkSync) }; });
 import { cardFontSize, cardPng, cardSvg, cardsRoot, cachedCard, linePath, pickTicks, valueSizes } from './card';
+import { seedBrewers } from './testFixtures';
 
 const cur = Number(localToday().slice(0, 4));
 
@@ -67,6 +68,20 @@ describe('cachedCard robustness', () => {
   });
 });
 
+describe('cachedCard without gear (#326)', () => {
+  it('has its own file: neither version replaces or removes the other', async () => {
+    const k = { year: 2022, slide: 'you', stamp: 'a' };
+    const full = async () => Buffer.from('full'), bare = async () => Buffer.from('bare');
+    await cachedCard(k, full);
+    expect(await cachedCard({ ...k, noGear: true }, bare)).toEqual(Buffer.from('bare'));
+    await cachedCard({ ...k, stamp: 'b' }, full);
+    expect(await cachedCard({ ...k, noGear: true }, full)).toEqual(Buffer.from('bare'));
+    await cachedCard({ ...k, stamp: 'b', noGear: true }, bare);
+    expect(await cachedCard({ ...k, stamp: 'b' }, bare)).toEqual(Buffer.from('full'));
+    expect(readdirSync(cardsRoot()).filter((f) => f.includes('2022_'))).toHaveLength(2);
+  });
+});
+
 describe('endpoint', () => {
   let GET: (a: unknown) => Promise<Response>;
   let db: Awaited<typeof import('#lib/server/db.ts')>;
@@ -79,10 +94,11 @@ describe('endpoint', () => {
     });
     const ins = d.prepare(`INSERT INTO beanconqueror_brews (bc_created_at, bean_id, ground_coffee_g, brew_temperature, water_amount_g, rating, imported_at) VALUES (?, ?, 18, 93, 290, 8, ?)`);
     for (const y of [cur - 1, cur]) for (let i = 0; i < 20; i++) ins.run(`${y}-06-${String(1 + (i % 8)).padStart(2, '0')}T${String(7 + (i % 14)).padStart(2, '0')}:10:00.000Z`, `b${i % 2}`, now);
+    seedBrewers(d);
     GET = (await import('../../../routes/users/[username]/recaps/[year]/card/[slide].png/+server')).GET as never;
   });
-  const call = async (year: number, slide: string, q = '', canSeePrivate = false) => {
-    try { return await GET({ params: { year: String(year), slide }, url: new URL(`http://x/recaps/${year}/card/${slide}.png${q}`), locals: { canSeePrivate } }); } catch (e) { return e as { status: number }; }
+  const call = async (year: number, slide: string, q = '', canSeePrivate = false, visible = ['recaps', 'gear']) => {
+    try { return await GET({ params: { year: String(year), slide }, url: new URL(`http://x/recaps/${year}/card/${slide}.png${q}`), locals: { canSeePrivate, target: { visible: new Set(visible) } } }); } catch (e) { return e as { status: number }; }
   };
   it('public 404 for preview and unknown slides; cover, poster and total render', async () => {
     expect(await call(cur, 'cover', '?preview=1')).toMatchObject({ status: 404 });
@@ -94,6 +110,18 @@ describe('endpoint', () => {
       expect((await sharp(Buffer.from(await r.arrayBuffer())).metadata()).width).toBe(1200);
     }
     expect(((await call(cur, 'cover', '?preview=1', true)) as Response).status).toBe(200);
+  });
+  it('gear private: no go-to brewer card, even once the owner\'s is on disk; each version keeps its own file (#326)', async () => {
+    const visitor = (slide: string) => call(cur - 1, slide, '', false, ['recaps']) as Promise<Response>;
+    const owner = (slide: string) => call(cur - 1, slide, '', true) as Promise<Response>;
+    expect(await visitor('top-dripper')).toMatchObject({ status: 404 });
+    const own = await owner('top-dripper');
+    expect(own.status).toBe(200);
+    expect(own.headers.get('cache-control')).toBe('private, no-store');
+    expect(await visitor('top-dripper')).toMatchObject({ status: 404 });
+    for (const r of [await owner('you'), await visitor('you'), await owner('you')]) expect(r.status).toBe(200);
+    expect((await visitor('you')).headers.get('cache-control')).toBe('public, max-age=3600');
+    expect(readdirSync(cardsRoot()).filter((f) => f.includes(`${cur - 1}_you_`))).toHaveLength(2);
   });
   it('a stale people=person is ignored: the household card', async () => {
     const a = Buffer.from(await ((await call(cur - 1, 'total')) as Response).arrayBuffer());
