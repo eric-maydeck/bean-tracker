@@ -22,7 +22,7 @@ export function checkedSteps(half: HalfSteps): number[] {
 /** Why a name can't be used on its own, else null. */
 export function nameProblem(name: string): string | null {
   const t = name.trim();
-  if (!t) return 'Give this level a name';
+  if (!/[^\s-]/.test(t)) return 'Give this level a name';
   return t.length > 30 ? 'Use 30 characters or fewer' : null;
 }
 

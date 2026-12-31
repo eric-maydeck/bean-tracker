@@ -28,6 +28,9 @@ describe('steps', () => {
 
 describe('nameErrors', () => {
   const errors = (edits: [number, string][], half: HalfSteps = 'on') => [...nameErrors(new Map([...defaults(), ...edits]), half).keys()];
+  it('a name of only hyphens and spaces is no name: the page fill would match it anywhere', () => {
+    expect(errors([[2, '-'], [3, ' - -']])).toEqual([2, 3]);
+  });
 
   it('accepts the defaults', () => {
     expect(errors([])).toEqual([]);
