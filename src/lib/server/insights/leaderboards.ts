@@ -3,7 +3,7 @@ import { BOARDS, isMachine, isSoupBrewer, LIKE_BOARDS, boardAvg, lowFirst, type 
 import { toParams } from '#lib/coffeeViewState.ts';
 import type { ColumnKey, Filter } from '#lib/coffeeFilters.ts';
 import type { LabFilters } from './lab';
-import { roastLevelLabels, type BrewFact, type BagFact } from './facts';
+import { burrNames, roastLevelLabels, type BrewFact, type BagFact } from './facts';
 import { autoBy, daysBetween, inPeriod, trackedBounds, type Period } from './time';
 import { bucketLabels, bucketTitles, buckets } from './consumption';
 import { ADJUSTED_K, RATINGS_SETTLED_FROM, bagSizes, countsForRating, ratedGroups } from './ratings';
@@ -49,6 +49,8 @@ export const BREW_KEY: Record<Board, (b: BrewFact) => string | null> = {
   dripper: (b) => (isMachine(b.brewerType) || isSoupBrewer(b.brewerType) ? null : b.dripper),
   filter: (b) => b.filter,
   grinder: (b) => b.grinder,
+  // A brew with two sets ticked ranks on the first; the burrs= filter matches either.
+  burrs: (b) => burrNames(b)[0] ?? null,
   machine: (b) => (isMachine(b.brewerType) ? b.dripper : null),
   soupbrewer: (b) => (isSoupBrewer(b.brewerType) ? b.dripper : null),
   // A shot uses one basket: the board ranks the first ticked; the basket= filter matches any ticked (a mis-tick still filters).

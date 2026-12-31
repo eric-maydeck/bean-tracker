@@ -49,6 +49,7 @@ export const load: PageServerLoad = ({ params, url, setHeaders, locals }) => {
   const credit = creditFor(coffee, getRoasterWebsite(db, coffee.roaster), coffee.roaster_image_url ?? null);
   const ownerPage = !!locals.target && isOwner(locals.target.id);
   const hideGear = gearHidden(locals); // no gear name or grind setting for this visitor (#318)
+  const noCost = hideCosts && !locals.canEdit;
   return {
     // #242: links that open the "You're leaving" dialog instead of going straight out (null = straight out).
     leaving: { product: leavingLink(db, ownerPage, coffee.product_url), credit: leavingLink(db, ownerPage, credit?.href) },
@@ -66,8 +67,8 @@ export const load: PageServerLoad = ({ params, url, setHeaders, locals }) => {
     processingMethods: getDistinctFieldValues(db, 'processing'),
     roasterImages: getRoasterImages(db),
     beanConqueror: linked,
-    favoriteGrind: hideGear ? [] : favoriteGrind(db, coffee.id),
-    bestBrew: !linked ? null : bestBrew(db, coffee.id, coffee.coffee_name, hideCosts && !locals.canEdit, (d) => formatDay(d, locals.canEdit ? getDateFormat(db) : DEFAULT_DATE_FORMAT), {
+    favoriteGrind: hideGear ? [] : favoriteGrind(db, coffee.id, noCost),
+    bestBrew: !linked ? null : bestBrew(db, coffee.id, coffee.coffee_name, noCost, (d) => formatDay(d, locals.canEdit ? getDateFormat(db) : DEFAULT_DATE_FORMAT), {
       gear: !hideGear,
       notes: locals.canSeePrivate || !!locals.target?.visible.has('stats'),
       recipe: locals.canSeePrivate || !!locals.target?.visible.has('recipes')

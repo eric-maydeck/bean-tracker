@@ -1748,6 +1748,35 @@ test('burr sets: the Burrs filter follows Grinder, and the Grind note names the 
   } finally { burrClean(); }
 });
 
+test('burr sets: the Burrs board, and a set card\'s link to its stats', { tag: '@stats' }, async ({ page }) => {
+  const board = page.locator('[data-board="burrs"]'), jump = page.getByRole('navigation', { name: 'Jump to a board' });
+  const boards = () => gotoReady(page, u('/stats?tab=leaderboards&range=all&rank=brews'));
+  try {
+    for (const { viewport } of VIEWPORTS.filter((v) => TWO_VIEWPORTS.includes(v.name))) {
+      await page.setViewportSize(viewport);
+      burrClean();
+      await boards();
+      await expect(page.locator('[data-board="grinder"]')).toBeVisible();
+      await expect(jump.getByRole('link', { name: 'Grinder', exact: true, includeHidden: true })).not.toHaveCount(0);
+      await expect(board).toHaveCount(0);
+      await expect(jump.getByRole('link', { name: 'Burrs', exact: true, includeHidden: true })).toHaveCount(0);
+      addSet(MP, { burrSize: 64 }, 'ZP6 Special');
+      addDefault(MP, new Date(Date.now() - 22 * 86_400_000).toISOString().slice(0, 10)); // stock burrs before, the set since
+      await boards();
+      await expect(board.locator('h2')).toHaveText('Burrs');
+      await expect(board.locator('li.board-row:not(.placeholder)')).toHaveText([/./, /./]);
+      await expect(board).toContainText(MP);
+      await expect(board).toContainText('ZP6 Special stock burrs');
+      await expect(jump.getByRole('link', { name: 'Burrs', exact: true, includeHidden: true })).not.toHaveCount(0);
+      await checkLayout(page);
+      await gotoReady(page, u('/gear?card=burrs-example-mp-64'));
+      await page.locator('dialog.trophy-dialog').getByRole('link', { name: 'See stats for this gear' }).click();
+      await expect(page).toHaveURL(/\/stats\?burrs=example-mp-64$/);
+      await expect(page.locator('.filter-chip', { hasText: MP })).toBeVisible();
+    }
+  } finally { burrClean(); }
+});
+
 test('burr sets: stats grind figures name the set', { tag: '@stats' }, async ({ page }) => {
   const on = `ZP6 Special, ${LONG_SET}`;
   const MID = 'Example Cast Steel 64 SSP'; // "ZP6 Special, " + this is 38 characters, a realistic long label

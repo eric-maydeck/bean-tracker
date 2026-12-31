@@ -32,4 +32,6 @@ If you swap burrs, or want the ones in your grinder to have their own card, list
 - **Fix a date:** **History** lists earlier defaults once there is a dated change. Press **Edit** on one to change its **Until** date or remove it.
 - **Take one off:** **Remove** takes a set off the grinder, and its brews count under the default before it. A set ticked on this grinder's brews can't be removed. While a set is the default, the grinder's burr fields show that set's details (Burr name is the set's name), which you edit on its own card: press **Open card** on its row.
 
+Once a set has brews, its card has **See stats for this gear**, which opens Stats filtered to it.
+
 **Swap often?** Make your most-used set the default, and in BQ tick the other sets only on the brews that use them. To tick a set, add it in BQ as a tool on the brewer. Many common burr sets, and names containing "burr" or "SSP" (unless they also say "brush" or "clean"), are recognized; for any other, set the tool's **Kind** to **Burr set**.

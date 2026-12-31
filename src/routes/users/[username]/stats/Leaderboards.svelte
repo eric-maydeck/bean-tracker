@@ -7,9 +7,9 @@
   import { boardTitle } from './chartLink';
 
   type Rows = NonNullable<PageData['boards']>;
-  const BANDS: Board[][] = [['roasters', 'coffees'], ['origins'], ['varieties', 'producers'], ['process', 'roast', 'water', 'dripper', 'filter', 'grinder', 'machine', 'soupbrewer', 'basket', 'caffeine']];
-  // Dripper, Machine, Soup brewer and Basket show only for a person who has brewers of that side (data.gearBoards).
-  const shown = (b: Board, gearBoards: Board[]) => !(['dripper', 'machine', 'soupbrewer', 'basket'] as Board[]).includes(b) || gearBoards.includes(b);
+  const BANDS: Board[][] = [['roasters', 'coffees'], ['origins'], ['varieties', 'producers'], ['process', 'roast', 'water', 'dripper', 'filter', 'grinder', 'burrs', 'machine', 'soupbrewer', 'basket', 'caffeine']];
+  // Dripper, Burrs, Machine, Soup brewer and Basket show only for a person who has that gear (data.gearBoards).
+  const shown = (b: Board, gearBoards: Board[]) => !(['dripper', 'burrs', 'machine', 'soupbrewer', 'basket'] as Board[]).includes(b) || gearBoards.includes(b);
   export function jumpLinks(boards: Rows, cut: Board[], rank: Rank, brewer: string, gearBoards: Board[]): JumpLink[] {
     // A whole tab with nothing to rank is one empty panel: no chips.
     if (!cut.length && BANDS.flat().every((b) => !boards[b].length)) return [];

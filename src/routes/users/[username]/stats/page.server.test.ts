@@ -337,7 +337,7 @@ describe('/stats load', () => {
     expect(run().boards).toBeNull();
     const d = run('?tab=leaderboards&rank=grams');
     expect(d.explicit).toMatchObject({ tab: 'leaderboards', rank: 'grams' });
-    expect(Object.keys(d.boards)).toHaveLength(15);
+    expect(Object.keys(d.boards)).toHaveLength(16);
     expect(d.boards.roasters).toEqual([expect.objectContaining({ label: 'R', value: 15, bags: 1, brews: 1 })]);
   });
 
@@ -842,7 +842,14 @@ describe('brew filters', () => {
     expect([d.tiles.brews, d.brewFilters, d.grindOn]).toEqual([3, { burrs: 'Beta' }, null]);
     expect(d.brewOptions.burrs.map((g: { slug: string }) => g.slug)).toEqual(['alpha', 'beta', 'gamma']);
     expect(run('?range=all&burrs=nope').explicit.burrs).toBeUndefined();
+    // The Burrs board (the two-ticked case is in leaderboards.test), shown only to an account with burr sets.
+    const board = () => run('?tab=leaderboards&range=all&rank=brews');
+    const b = board();
+    expect(b.gearBoards).toContain('burrs');
+    expect(b.boards.burrs.map((r: { label: string }) => r.label).sort()).toEqual(['Alpha', 'Beta', 'Gamma']);
     db.exec('DELETE FROM grinder_burr_sets; DELETE FROM grinder_burr_defaults; DELETE FROM tool_kinds; DELETE FROM beanconqueror_brew_tools; DELETE FROM beanconqueror_method_tools');
+    const none = board();
+    expect([none.gearBoards.includes('burrs'), none.boards.burrs]).toEqual([false, []]);
   });
   it('a brew filter that empties the period', () => {
     seedBrews();

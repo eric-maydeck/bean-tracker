@@ -60,7 +60,7 @@ When your brews include more than one of filter, espresso and soup, the figures 
 
 Once a grinder has used two or more burr sets (stock burrs count as one), grind figures are kept for each set and name it, as in "EG-1, 64mm Example MP". The Grind charts on Brewing and Sweet spots show the grinder's most-used set (the one with the most rated brews over all time, whatever period is picked) until you pick another with **Burrs**. A brew with two burr sets ticked is left out of grind figures and still counts everywhere else.
 
-Once a burr set has brews, **Filters** offers **Burrs** right after **Grinder** (`burrs=` in the address bar). It lists every burr set with brews, plus the stock burrs of each grinder you have brewed on with both its stock burrs and a set. A brew with two sets ticked matches either one. With **Burrs** picked and no **Grinder**, the Grind charts use the grinder that set has the most rated brews on.
+Once a burr set has brews, **Filters** offers **Burrs** right after **Grinder** (`burrs=` in the address bar). It lists every burr set with brews, plus the stock burrs of each grinder you have brewed on with both its stock burrs and a set. A brew with two sets ticked matches either one. With **Burrs** picked and no **Grinder**, the Grind charts use the grinder that set has the most rated brews on. Leaderboards adds a **Burrs** board beside **Grinder**, with the same rows; there a brew with two sets ticked counts once, under the first.
 
 ## Few rated brews
 

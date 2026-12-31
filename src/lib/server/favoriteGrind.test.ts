@@ -1,7 +1,8 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { createDb } from './db';
 import { createCoffee } from './coffees';
 import { favoriteGrind } from './favoriteGrind';
+import { loadFacts } from './insights/facts';
 import { saveGrinderBurrs } from './burrs';
 
 const db = createDb(':memory:');
@@ -21,6 +22,15 @@ const brew = (coffeeId: number, mill: string, setting: string, rating: number | 
 describe('favoriteGrind', () => {
   it('is empty for a coffee with no brews', () => {
     expect(favoriteGrind(db, coffee('R0', 'None'))).toEqual([]);
+  });
+
+  it('with costs hidden, reads the no-cost facts build the best brew made (#189)', () => {
+    const c = coffee('R0', 'Hidden');
+    loadFacts(db, true);
+    const prepare = vi.spyOn(db, 'prepare');
+    favoriteGrind(db, c, true);
+    expect(prepare.mock.calls.filter(([sql]) => sql.includes('AS bean_name'))).toEqual([]); // the facts query
+    prepare.mockRestore();
   });
 
   it('picks the highest rating per grinder, A to Z, the latest brew winning a tie, with the dripper', () => {
