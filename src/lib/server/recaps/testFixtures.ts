@@ -20,6 +20,6 @@ export const days = (from: string, n: number, hh = '09') => Array.from({ length:
 
 // Three brewers on the seeded brews, half on the first: enough for the go-to brewer card and the personality gear traits.
 export function seedBrewers(db: DatabaseSync, names = ['Leakcone', 'Leakflat', 'Leakwedge']): void {
-  names.forEach((n, i) => db.prepare(`INSERT INTO beanconqueror_methods (id, name, preparation_style, imported_at) VALUES (?, ?, 'POUR OVER', 'x')`).run(`m${i}`, n));
+  names.forEach((n, i) => db.prepare(`INSERT OR REPLACE INTO beanconqueror_methods (id, name, preparation_style, imported_at) VALUES (?, ?, 'POUR OVER', 'x')`).run(`m${i}`, n));
   db.exec(`UPDATE beanconqueror_brews SET preparation_id = CASE WHEN id % 2 = 0 THEN 'm0' WHEN id % 4 = 1 THEN 'm1' ELSE 'm2' END`);
 }
