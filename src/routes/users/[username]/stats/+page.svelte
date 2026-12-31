@@ -856,7 +856,7 @@
   <p class="insights-period">{periodText}{#if s.tab === 'overview'}{' · '}<span data-last-updated>Last updated: <Stamp iso={data.lastImportedAt} /></span>{/if}</p>
 <!-- See all (gate 3): what the Score/Ratings/Brews settings hide on this tab; once everything shows, the way back.
        It shares the period line's row (right-aligned), so it appearing moves nothing below; on a phone it wraps under it only when it does not fit. -->
-  {#if data.hidden}
+  {#if data.hidden && !(s.tab === 'gear' && data.gearHidden)}
     {#if s.avg === 'raw' && s.ratings === 'all' && s.dial === 'all'}
       <p class="chart-note see-all">Showing everything<span class="wide-only">, including low-confidence rows</span>.
         <button type="button" class="filter-clear-all" onclick={() => choose({ avg: undefined, ratings: undefined, dial: undefined })}>Back to defaults</button></p>

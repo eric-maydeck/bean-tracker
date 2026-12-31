@@ -192,7 +192,7 @@
   const notesOf = (b: Board) => [hasSmallNote(b) ? smallLine(b).lead + smallLine(b).show : '', boards[b].some((r) => r.beanRated) ? BEAN_NOTE : ''].filter(Boolean);
   // The note lines to reserve under a card, per layout: the fullest set (most lines, then most text) among the cards that
   // share its visual row when the band has `cols` columns (cards in order; Caffeinated vs. decaf has its own row at 2). A row where no card
-  // shows a note reserves nothing. Which layout shows is CSS: .twin-2 / .twin-3 (a band of 2 or 6 to 11 cards; 1 column otherwise).
+  // shows a note reserves nothing. Which layout shows is CSS: .twin-2 / .twin-3 (3-up needs 3 or more cards; a band of 1 has neither).
   const twinNotes = (b: Board, cards: Board[], cols: 2 | 3) => {
     const flow = cards.filter((x) => cols === 3 || x !== 'caffeine');
     const at = flow.indexOf(b);
@@ -474,13 +474,7 @@
     align-self: start;
   }
   @media (min-width: 641px) {
-    .band-2,
-    .band-6,
-    .band-7,
-    .band-8,
-    .band-9,
-    .band-10,
-    .band-11 {
+    .board-band:not(.band-1) {
       --cols: 2;
     }
   }
@@ -488,22 +482,17 @@
      ~288px at 992px of band width (measured), so 996px keeps a little room. Below that it is 2-up; heads stack only once 2-up
      or 1-up can't fit either (see the stacking rules at .board-head). */
   @container insights (min-width: 996px) {
-    .band-6,
-    .band-7,
-    .band-8,
-    .band-9,
-    .band-10,
-    .band-11 {
+    .board-band:not(.band-1, .band-2) {
       --cols: 3;
     }
-    /* 3-up (the 6-to-11-board band only): a last card alone in its row spans all three, one of two spans two (3n+1 / 3n+2). */
-    :is(.band-6, .band-7, .band-8, .band-9, .band-10, .band-11) > .board:last-child:nth-child(odd):not(.wide) {
+    /* 3-up (bands of 3 or more): a last card alone in its row spans all three, one of two spans two (3n+1 / 3n+2). */
+    .board-band:not(.band-1, .band-2) > .board:last-child:nth-child(odd):not(.wide) {
       grid-column: auto;
     }
-    :is(.band-6, .band-7, .band-8, .band-9, .band-10, .band-11) > .board:last-child:nth-child(3n + 1):not(.wide) {
+    .board-band:not(.band-1, .band-2) > .board:last-child:nth-child(3n + 1):not(.wide) {
       grid-column: 1 / -1;
     }
-    :is(.band-6, .band-7, .band-8, .band-9, .band-10, .band-11) > .board:last-child:nth-child(3n + 2):not(.wide) {
+    .board-band:not(.band-1, .band-2) > .board:last-child:nth-child(3n + 2):not(.wide) {
       grid-column: span 2;
     }
   }
@@ -743,7 +732,7 @@
   }
   /* The real lines and a hidden twin (the fullest note lines of the cards in this visual row) share a cell: the card is as tall as
      the row needs. Which twin applies follows the band's columns (see the band-N rules above): 2-up from 641px, 3-up from a
-     996px container for 6 to 11 cards; a single column needs none. */
+     996px container for 3 or more cards; a single column needs none. */
   .notes {
     display: grid;
   }
@@ -755,15 +744,15 @@
     visibility: hidden;
   }
   @media (min-width: 641px) {
-    :is(.band-2, .band-6, .band-7, .band-8, .band-9, .band-10, .band-11) .twin-2 {
+    .board-band:not(.band-1) .twin-2 {
       display: block;
     }
   }
   @container insights (min-width: 996px) {
-    :is(.band-6, .band-7, .band-8, .band-9, .band-10, .band-11) .twin-2 {
+    .board-band:not(.band-1, .band-2) .twin-2 {
       display: none;
     }
-    :is(.band-6, .band-7, .band-8, .band-9, .band-10, .band-11) .twin-3 {
+    .board-band:not(.band-1, .band-2) .twin-3 {
       display: block;
     }
   }

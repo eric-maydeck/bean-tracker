@@ -16536,6 +16536,7 @@ test.describe('signed out', () => {
     await expect(page.locator('canvas, .delta-bars, .stat-row')).toHaveCount(0);
     await expect(page.locator('a.nav-row[href*="tab=gear"]'), 'Gear stays in the Stats menu').toHaveCount(1); // in the DOM, the menu may be shut
     await expect(page.locator('.board-jump')).toHaveCount(0);
+    await expect(page.locator('.see-all'), 'nothing here to reveal').toHaveCount(0);
     expect(await (await page.request.get(gearless('gear'))).text()).not.toContain('Hush');
     await checkLayout(page);
   });
@@ -16570,7 +16571,7 @@ test.describe('signed out', () => {
     await dlg.getByLabel('Roast level').selectOption('Light');
     await checkLayout(page);
     await dlg.getByRole('button', { name: 'Apply' }).click();
-    await expect(page).toHaveURL(/[?&]roast=Light$/);
+    await expect(page).toHaveURL(/[?&]roast=2\.5$/); // Light, by its number (#349)
     await gotoReady(page, gearless('spend'));
     dlg = await open();
     await expect(dlg.getByLabel('Caffeine')).toBeVisible();
@@ -16592,6 +16593,10 @@ test.describe('signed out', () => {
       await expect(page.locator(`#leaderboard-${b}`)).toHaveCount(0);
       await expect(page.locator(`.board-jump a[href="#leaderboard-${b}"]`)).toHaveCount(0);
     }
+    // The few boards left still share a row (user, #326): three across on desktop, stacked on a phone.
+    const tops = await page.locator(':is([data-board="process"], [data-board="roast"], [data-board="water"])').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
+    expect(tops).toHaveLength(3);
+    expect(new Set(tops).size, 'rows they take').toBe(page.viewportSize()!.width >= 1280 ? 1 : 3);
     await checkLayout(page);
   });
   // Gear not Public: the Brewer side says so, and nothing about the account's brewers is in the page.
