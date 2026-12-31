@@ -105,3 +105,11 @@ export function stagedRoasterDefault(coffee: CoffeeRow | null): boolean {
 export function stagedRoasterWebsite(coffee: CoffeeRow | null): string {
   return coffee != null && 'roaster_website' in coffee && typeof coffee.roaster_website === 'string' ? coffee.roaster_website : '';
 }
+
+// The rating inputs as staged (CoffeeForm posts rating, rating_comment and rating_scale only when changed), or null
+// when neither is. Coffee rows never carry these keys themselves.
+export function stagedRating(coffee: CoffeeRow | null): { value?: string; comment?: string; scale?: string } | null {
+  const c = coffee as unknown as Record<string, string | undefined> | null;
+  if (c?.rating === undefined && c?.rating_comment === undefined) return null;
+  return { value: c.rating, comment: c.rating_comment, scale: c.rating_scale };
+}

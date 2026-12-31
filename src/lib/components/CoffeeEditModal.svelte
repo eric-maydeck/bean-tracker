@@ -6,7 +6,7 @@
   import CoffeeForm from '#lib/components/CoffeeForm.svelte';
   import type { CoffeeRow } from '#lib/types.ts';
 
-  type FormProps = Pick<ComponentProps<typeof CoffeeForm>, 'roastLevels' | 'roasters' | 'roasterImages' | 'origins' | 'processingMethods' | 'restHistory' | 'subscriptions'>;
+  type FormProps = Pick<ComponentProps<typeof CoffeeForm>, 'roastLevels' | 'roasters' | 'roasterImages' | 'origins' | 'processingMethods' | 'restHistory' | 'subscriptions' | 'rating'>;
 
   let { mode, coffee = null, prefill = null, formProps, formError = null, saving = false, hasStaged = false, title, statusActions, onsave, oncancel, onsuccess, onstage }: {
     mode: 'add' | 'clone' | 'edit';

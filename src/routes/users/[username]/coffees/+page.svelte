@@ -354,6 +354,9 @@
     subscriptions: data.subscriptions
   });
 
+  // The form's Rating group; no id (Add, Clone) starts blank.
+  const ratingFor = (id?: number) => data.ratingForm && { ...data.ratingForm, ...(data.ratings[id!] ?? { value: '', comment: '' }) };
+
   function formCoffeeFor(coffee: CoffeeRow): CoffeeRow {
     return mergeStagedCoffee(coffee, pending.get(coffee.id)?.fields);
   }
@@ -591,6 +594,7 @@
     origins={data.origins}
     processingMethods={data.processingMethods}
     restHistory={[...data.backlog, ...data.open, ...data.archive]}
+    rating={ratingFor(coffee.id)}
     formError={commitErrors.get(coffee.id) ?? null}
     showSubmit={editAll}
     onclone={openClone}
@@ -717,7 +721,7 @@
       <CoffeeEditModal
         mode={addPrefill ? 'clone' : 'add'}
         prefill={addPrefill}
-        formProps={formProps}
+        formProps={{ ...formProps, rating: ratingFor() }}
         formError={form?.error ?? null}
         oncancel={closeExpanded}
         onsuccess={added}
@@ -732,7 +736,7 @@
       bind:this={modalRef}
       mode="edit"
       coffee={formCoffeeFor(ec)}
-      formProps={formProps}
+      formProps={{ ...formProps, rating: ratingFor(id) }}
       formError={commitErrors.get(id) ?? commitErrors.get(-1) ?? null}
       {saving}
       hasStaged={pending.has(id)}

@@ -178,6 +178,15 @@ export function parseRatingInput(
   return { ok: next };
 }
 
+/** parseRatingInput for the coffee form's fields; a new coffee has nothing stored. */
+export function parseRatingForm(db: DatabaseSync, form: FormData, stored: RawRating = { rating: null, comment: null }) {
+  const field = (name: string) => {
+    const v = form.get(name);
+    return typeof v === 'string' ? v : undefined;
+  };
+  return parseRatingInput(db, { rating: field('rating'), comment: field('rating_comment'), scale: field('rating_scale') }, stored);
+}
+
 // Writes `next` only over `was`. The coffee must then look edited, or an import's Undo would delete it (importBatches.ts),
 // so updated_at is kept off created_at even within the same millisecond.
 function writeRating(db: DatabaseSync, id: number, was: RawRating, next: RawRating): boolean {

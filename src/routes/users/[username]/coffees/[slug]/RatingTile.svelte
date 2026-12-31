@@ -2,7 +2,7 @@
   // The coffee page's Rating tile and its window (#335). The tile uses the second tile row's classes, styled in +page.svelte.
   import RatingInput from '#lib/components/RatingInput.svelte';
   import { postAction } from '#lib/postAction.ts';
-  import { COMMENT_MAX, scaleKey } from '#lib/rating.ts';
+  import { COMMENT_COUNT_FROM, COMMENT_MAX, sameNumber, scaleKey } from '#lib/rating.ts';
   import { showToast } from '#lib/toast.svelte.ts';
   import { refreshTracked } from '#lib/urlState.ts';
   import type { PageData } from './$types';
@@ -36,8 +36,6 @@
     }
   });
 
-  // "4" typed over "4.0" is no change.
-  const sameNumber = (a: string, b: string) => a === b || (a !== '' && b !== '' && Number(a) === Number(b));
   // Only what was changed here is posted: a field left alone keeps whatever is stored now.
   const changes = $derived({ ...(!sameNumber(value, opened.value) && { rating: value }), ...(comment.trim() !== opened.comment && { comment }) });
   const changed = $derived(Object.keys(changes).length > 0);
@@ -117,7 +115,7 @@
         <div class="form-field">
           <label for="rating-comment">Comment</label>
           <textarea id="rating-comment" rows="4" maxlength={COMMENT_MAX} bind:value={comment}></textarea>
-          {#if comment.length >= 1900}<span class="text-muted count">{comment.length.toLocaleString('en-US')} / {COMMENT_MAX.toLocaleString('en-US')}</span>{/if}
+          {#if comment.length >= COMMENT_COUNT_FROM}<span class="text-muted count">{comment.length.toLocaleString('en-US')} / {COMMENT_MAX.toLocaleString('en-US')}</span>{/if}
         </div>
         {#if rating.otherComment}<p class="text-muted note">{rating.otherComment === 'bq' ? 'BQ also has notes' : 'You also have a comment here'}</p>{/if}
         {#if rating.hiddenFromVisitors}<p class="text-muted note">Visitors don't see this</p>{/if}

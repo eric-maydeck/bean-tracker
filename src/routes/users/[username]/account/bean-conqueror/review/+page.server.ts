@@ -16,6 +16,7 @@ import { getSubscriptionOptions } from '#lib/server/subscriptions.ts';
 import { getLinkableCoffees } from '#lib/server/beanConquerorLinks.ts';
 import { bagPrefill, handleCoffeeCreateAndLink } from '#lib/server/coffeeFormActions.ts';
 import { queueFillMissing } from '#lib/server/imageFills.ts';
+import { ratingForm } from '#lib/server/coffeeRating.ts';
 import { openAfter, setupDone, stepUrl } from '#lib/server/setup.ts';
 import { parseReview } from '#lib/reviewUrl.ts';
 
@@ -29,7 +30,9 @@ export const load: PageServerLoad = ({ locals, url, params }) => {
     const step = openAfter(db, 'import');
     next = { url: stepUrl(params.username, step), last: !step };
   }
+  const rating = locals.canEdit ? ratingForm(db) : null;
   return {
+    rating: rating && { ...rating, value: '', comment: '' },
     bags: getReviewBags(db),
     coffees: getMatchCoffees(db),
     lastImport: lastImport(db),
