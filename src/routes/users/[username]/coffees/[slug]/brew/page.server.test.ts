@@ -7,6 +7,7 @@ import { getSharedDb } from '#lib/server/sharedDb.ts';
 import { createCoffee } from '#lib/server/coffees.ts';
 import { setRoasterWebsite } from '#lib/server/roasterWebsites.ts';
 import { saveRecipe } from '#lib/server/recipes.ts';
+import { saveGrinderBurrs } from '#lib/server/burrs.ts';
 import { withDefaults } from '#lib/recipes.ts';
 import { actions, load } from './+page.server';
 
@@ -34,6 +35,10 @@ const noGear = (slug: string, qs = '') =>
   load({ params: { slug }, url: new URL(`http://x/coffees/${slug}/brew${qs}`), setHeaders: () => {}, locals: { canSeePrivate: false, canEdit: false, target: { id: 1, visible: new Set(['coffees']) } } } as never) as Promise<any>;
 
 describe('brew now load', () => {
+  it('offers no burrs picker to an account with no burr sets', async () => {
+    const d = await run(brewed.slug, '?burrs=stock');
+    expect([d.options.burrs, d.burrs, d.defaults.burrs, d.gear.burrs]).toEqual([[], null, null, null]);
+  });
   it('404 for an unknown slug', async () => {
     try { await run('nope'); expect.unreachable(); } catch (e) { expect(isHttpError(e, 404)).toBe(true); }
   });
@@ -367,5 +372,90 @@ describe('a visitor when Gear is private', () => {
       expect(d.brewer.byName).toHaveProperty('Secret Cone');
     }
     expect((await run(brewed.slug, '?grinder=secret+mill')).gear.grinder).toBe('Secret Mill');
+  });
+});
+
+describe('burr sets', () => {
+  const slug = () => coffee.slug;
+  let coffee: ReturnType<typeof mk>;
+  beforeAll(() => {
+    coffee = mk('Burr Co', 'Set Test');
+    db.exec(`INSERT INTO beanconqueror_grinders (id, name, imported_at) VALUES ('g3', 'Twin', 'x'), ('g4', 'Loose', 'x'), ('g5', 'Solo', 'x');
+      INSERT INTO beanconqueror_methods (id, name, imported_at) VALUES ('mb', 'V60 - Cafec Abaca', 'x')`);
+    let n = 0;
+    const brew = (mill: string, grind: string, set: string | null, minute: number) => {
+      const uuid = `burr${++n}`;
+      db.prepare(`INSERT INTO beanconqueror_brews (bc_created_at, bean_id, preparation_id, mill_id, grind_setting, rating, ground_coffee_g, bc_uuid, imported_at)
+        VALUES (?, ?, 'mb', ?, ?, 8, 15, ?, 'x')`).run(`${today}T00:${String(minute).padStart(2, '0')}:00.000Z`, `bean${coffee.id}`, mill, grind, uuid);
+      if (!set) return;
+      db.prepare(`INSERT OR IGNORE INTO beanconqueror_method_tools (uuid, method_id, name) VALUES (?, 'mb', ?)`).run(set, set);
+      db.prepare(`INSERT OR IGNORE INTO tool_kinds (name, kind, updated_at) VALUES (?, 'burrs', 'x')`).run(set);
+      db.prepare(`INSERT INTO beanconqueror_brew_tools (brew_uuid, tool_uuid) VALUES (?, ?)`).run(uuid, set);
+    };
+    // Twin: two sets, B used last. Loose: a set and stock burrs. Solo: one set, its default. Twin is the coffee's usual grinder.
+    for (const m of [1, 2, 3]) brew('g3', '3.0', 'Invented Set A', m);
+    for (const m of [4, 5, 6]) brew('g3', '8.0', 'Invented Set B', m);
+    brew('g4', '4.0', 'Invented Set C', 0);
+    brew('g4', '6.0', null, 0);
+    brew('g5', '7.0', null, 0);
+    // saved long before the brews, so they don't move the picker's start
+    saveGrinderBurrs(db, 'Twin', { sets: ['Invented Set A', 'Invented Set B'], history: [{ burrs: 'Invented Set A', from: null }] }, new Date(0));
+    saveGrinderBurrs(db, 'Solo', { sets: ['Invented Set D'], history: [{ burrs: 'Invented Set D', from: null }] }, new Date(0));
+  });
+  const grind = (d: any) => d.suggestion.rows.find((r: { setting: string }) => r.setting === 'grind').value;
+  const post = (fields: Record<string, string>) =>
+    actions.brewThis({ params: { slug: slug() }, locals: { canEdit: true }, request: new Request('http://x', { method: 'POST', body: new URLSearchParams(fields) }) } as never);
+  const stored = () => db.prepare(`SELECT burrs FROM brew_now_marks ORDER BY id DESC LIMIT 1`).get()!.burrs;
+
+  it('starts on the last set used and suggests a different grind for each, from the URL', async () => {
+    const d = await run(slug(), '?grinder=Twin');
+    expect(d.options.burrs).toEqual(['Invented Set A', 'Invented Set B']);
+    expect([d.burrs, d.defaults.burrs, d.gear.burrs]).toEqual(['Invented Set B', 'Invented Set B', 'Invented Set B']);
+    expect(grind(d)).toBe('8.0');
+    const other = await run(slug(), '?grinder=Twin&burrs=invented+set+a');
+    expect([other.burrs, other.defaults.burrs, other.gear.burrs]).toEqual(['Invented Set A', 'Invented Set B', 'Invented Set A']);
+    expect(grind(other)).toBe('3.0');
+  });
+  it("ignores a removed set's name and another grinder's set", async () => {
+    expect((await run(slug(), '?grinder=Twin&burrs=Gone')).burrs).toBe('Invented Set B');
+    const d = await run(slug(), '?grinder=Loose&burrs=Invented+Set+A');
+    expect(d.options.burrs).toEqual(['Invented Set C', 'stock']);
+    expect(d.burrs).toBe(d.defaults.burrs);
+    expect(d.gear.burrs).not.toBe('Invented Set A');
+    const stock = await run(slug(), '?grinder=Loose&burrs=stock');
+    expect([stock.burrs, stock.gear.burrs, grind(stock)]).toEqual(['stock', null, '6.0']);
+  });
+  it('reads a grinder\'s only set, with no picker', async () => {
+    const d = await run(slug(), '?grinder=Solo');
+    expect([d.options.burrs, d.burrs, d.defaults.burrs, d.gear.burrs]).toEqual([[], null, null, 'Invented Set D']);
+    expect(grind(d)).toBe('7.0');
+  });
+  it('?/brewThis stores the picked burrs, and only a set the picker offers', async () => {
+    await post({ grinder: 'Twin', burrs: 'Invented Set A' });
+    expect(stored()).toBe('Invented Set A');
+    await post({ grinder: 'Twin', burrs: 'Made Up' });
+    expect(stored()).toBe('Invented Set B'); // the starting set
+    await post({ grinder: 'Loose', burrs: 'stock' });
+    expect(stored()).toBe('');
+    await post({ grinder: 'Solo', burrs: 'Made Up' });
+    expect(stored()).toBeNull();
+  });
+  it("doesn't tell a visitor who may not see the gear that the burrs were swapped", async () => {
+    db.exec(`DELETE FROM brew_now_marks`);
+    const { id } = db.prepare(`SELECT id FROM beanconqueror_brews WHERE bc_uuid = 'burr4'`).get() as { id: number }; // on set B
+    db.prepare(`INSERT INTO brew_now_marks (coffee_id, marked_at, marked_local, grinder, burrs, suggestion, brew_id, status)
+      VALUES (?, 'x', ?, 'Twin', 'Invented Set A', '{"grind":"3.0"}', ?, 'linked')`).run(coffee.id, `${today}T00:00`, id);
+    expect((await run(slug())).marks[0].grindOther).toBe('burrs');
+    const d = await noGear(slug());
+    expect(d.marks[0].grindOther).toBe('grinder');
+    expect(d.marks[0].diffs.map((x: { setting: string }) => x.setting)).not.toContain('grind');
+    expect(JSON.stringify(d.marks)).not.toContain('"burrs"');
+    expect(JSON.stringify(d)).not.toContain('Invented Set');
+  });
+  it('gives a visitor who may not see the gear no burr name anywhere, marks included', async () => {
+    const d = await noGear(slug(), '?grinder=Twin&burrs=Invented+Set+A');
+    expect(d.marks.length).toBeGreaterThan(0);
+    expect([d.options.burrs, d.burrs, d.defaults.burrs, d.gear.burrs]).toEqual([[], null, null, undefined]);
+    expect(JSON.stringify(d)).not.toContain('Invented Set');
   });
 });

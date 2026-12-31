@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { createDb } from '#lib/server/db.ts';
 import type { GrinderBurrs } from '#lib/burrHistory.ts';
+import { setBrewingZone } from '#lib/localDate.ts';
 import { loadFacts } from './insights/facts.ts';
-import { brewBurrs, dropBurrSet, loadGrinderBurrs, parseGrinderBurrs, removeBurrSet, saveGrinderBurrs } from './burrs';
+import { brewBurrs, burrChoices, dropBurrSet, loadGrinderBurrs, parseGrinderBurrs, removeBurrSet, saveGrinderBurrs } from './burrs';
 import { getGearDetails, loadDisowned, saveGearDetails, setOwned } from './gearDetails';
 
 const g: GrinderBurrs = { sets: ['A', 'B'], history: [{ burrs: 'A', from: null }, { burrs: 'B', from: '2026-03-10' }] };
@@ -143,5 +144,81 @@ describe('parseGrinderBurrs', () => {
       { sets: ['A'], history: [{ burrs: 'A' }] }, { sets: ['A'], history: [{ from: null }] }, { sets: ['A'], history: [{ burrs: 1, from: null }] },
       { sets: ['A'], history: [{ burrs: 'A', from: 20260101 }] }])
       expect(parseGrinderBurrs(raw, today), JSON.stringify(raw)).toEqual({ error: expect.any(String) });
+  });
+});
+
+describe('burrChoices', () => {
+  const brew = (burrs: string[], localTime = '2026-06-10T08:00', grinder = 'G') => ({ grinder, burrs, localTime });
+  const today = '2026-06-20';
+  // saved long before any brew here, unless a test says otherwise
+  const seeded = (burrs: GrinderBurrs, now = '2026-01-01T00:00:00Z') => {
+    const db = createDb(':memory:');
+    saveGrinderBurrs(db, 'G', burrs, new Date(now));
+    return db;
+  };
+
+  it('has nothing to pick with no grinder, or one with no sets', () => {
+    const db = seeded(g);
+    for (const grinder of [null, 'Other']) {
+      const c = burrChoices(db, grinder, [brew([])], today);
+      expect(c.start).toBeNull();
+      expect(c.options.length).toBeLessThan(2);
+    }
+  });
+
+  it('offers a set never used beside stock, the default', () => {
+    expect(burrChoices(seeded({ sets: ['A'], history: [] }), 'G', [], today)).toEqual({ options: ['A', null], start: null });
+  });
+
+  it('lists stock only with brews or as today\'s default, and not once removed', () => {
+    const db = seeded({ sets: ['A', 'B'], history: [{ burrs: null, from: null }, { burrs: 'A', from: '2026-03-10' }] });
+    expect(burrChoices(db, 'G', [brew(['A'])], today).options).toEqual(['A', 'B']);
+    expect(burrChoices(db, 'G', [brew([], '2026-02-01T08:00')], today).options).toEqual(['A', 'B', null]);
+    expect(burrChoices(db, 'G', [], '2026-03-01').options).toEqual(['A', 'B', null]);
+    expect(burrChoices(seeded(g), 'G', [brew([])], today).options).toEqual(['A', 'B']); // history starts on a named set
+  });
+
+  it('starts on the latest brew\'s set, not the default; two ticked, the first', () => {
+    const db = seeded(g); // B is today's default
+    const brews = [brew(['A'], '2026-06-12T08:00'), brew(['B'], '2026-06-01T08:00'), brew(['B'], '2026-06-15T08:00', 'Other')];
+    expect(burrChoices(db, 'G', brews, today).start).toBe('A');
+    expect(burrChoices(db, 'G', [brew(['A', 'B'])], today).start).toBe('A');
+  });
+
+  it('starts on the default in force today when it was saved after that brew, to the minute in the brewing zone', () => {
+    const at = (now: string) => {
+      const db = seeded(g, now);
+      setBrewingZone('America/Denver'); // 08:00 on the brew is 14:00Z
+      try { return burrChoices(db, 'G', [brew(['A'])], today).start; } finally { setBrewingZone('UTC'); }
+    };
+    expect(at('2026-06-10T13:55:00Z')).toBe('A');
+    expect(at('2026-06-10T14:05:00Z')).toBe('B');
+  });
+
+  it('is not moved by an older entry saved later', () => {
+    const db = seeded({ sets: ['A', 'B'], history: [{ burrs: 'B', from: '2026-03-10' }] });
+    saveGrinderBurrs(db, 'G', g, new Date('2026-06-15T00:00:00Z')); // adds the one for A, from the beginning
+    expect(burrChoices(db, 'G', [brew(['A'])], today).start).toBe('A');
+  });
+
+  it('leaves out a set no longer owned, and starts on today\'s default or else the first option', () => {
+    const three: GrinderBurrs = { sets: ['A', 'B', 'C'], history: g.history };
+    const db = seeded(three);
+    setOwned(db, 'burrs', 'A', false);
+    expect(burrChoices(db, 'G', [brew(['A'])], today)).toEqual({ options: ['B', 'C'], start: 'B' });
+    setOwned(db, 'burrs', 'B', false);
+    setOwned(db, 'burrs', 'A', true);
+    expect(burrChoices(db, 'G', [brew(['B'])], today)).toEqual({ options: ['A', 'C'], start: 'A' });
+  });
+});
+
+describe('burrChoices with nothing to offer', () => {
+  it('keeps the latest brew\'s set, else the default, when the only set is no longer owned and stock is not listed', () => {
+    const db = createDb(':memory:');
+    saveGrinderBurrs(db, 'G', { sets: ['A'], history: [{ burrs: 'A', from: null }] }, new Date('2026-01-01T00:00:00Z'));
+    setOwned(db, 'burrs', 'A', false);
+    const brews = [{ grinder: 'G', burrs: ['A'], localTime: '2026-06-10T08:00' }];
+    expect(burrChoices(db, 'G', brews, '2026-06-20')).toEqual({ options: [], start: 'A' });
+    expect(burrChoices(db, 'G', [], '2026-06-20')).toEqual({ options: [], start: 'A' });
   });
 });
