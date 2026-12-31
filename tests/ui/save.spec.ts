@@ -1774,6 +1774,20 @@ test('burr sets: the Burrs board, and a set card\'s link to its stats', { tag: '
       const cols = name === 'w1280' ? 3 : name === 'w768' ? 2 : 1;
       expect(await page.locator(band).evaluate((e) => getComputedStyle(e).gridTemplateColumns.split(' ').length)).toBe(cols);
       if (cols > 1) await expectGridRowsFull(page, band, cols === 2);
+      // Three across, Caffeinated vs. decaf is as tall as the cards in its row, and a card opened above it doesn't resize it.
+      if (cols === 3) {
+        const heights = () => page.locator(`${band} > .board`).evaluateAll((els) => {
+          const top = els.at(-1)!.getBoundingClientRect().top;
+          return els.map((e) => e.getBoundingClientRect()).filter((r) => Math.abs(r.top - top) <= 1).map((r) => r.height);
+        });
+        const row = await heights();
+        expect(row).toHaveLength(2);
+        expect(Math.abs(row[0] - row[1])).toBeLessThanOrEqual(1);
+        await page.locator(`${band} > .board`).getByRole('button', { name: /^Show all/ }).first().click();
+        await expect(page.locator(`${band} > .board.open`)).toHaveCount(1);
+        const after = await heights();
+        for (const [i, h] of after.entries()) expect(Math.abs(h - row[i])).toBeLessThanOrEqual(1);
+      }
       // A signed-out link preview names the set, not its slug.
       const tags = await previewTags(page, u('/stats?burrs=example-mp-64'));
       expect(tags['og:description']).toContain(MP);
