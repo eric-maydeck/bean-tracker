@@ -2,8 +2,8 @@
   import { onMount } from 'svelte';
   import { tidyList } from '#lib/pick/custom.ts';
 
-  // The Enter coffees pop-up: one coffee per line. Save tidies the text and shows the tidied list; it stays open.
-  let { names, onsave, onclose }: { names: string[]; onsave: (names: string[], cut: boolean) => void; onclose: () => void } = $props();
+  // The Enter coffees (or brewers) pop-up: one name per line. Save tidies the text and shows the tidied list; it stays open.
+  let { one, many, names, onsave, onclose }: { one: string; many: string; names: string[]; onsave: (names: string[], cut: boolean) => void; onclose: () => void } = $props();
 
   let text = $state(names.join('\n'));
   let modalEl: HTMLDivElement | undefined = $state();
@@ -37,11 +37,11 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (Escape is handled on the window) -->
 <div class="modal-backdrop" onclick={(e) => e.target === e.currentTarget && onclose()}>
-  <div class="modal custom-list" role="dialog" aria-modal="true" aria-label="Enter coffees" tabindex="-1" bind:this={modalEl}>
-    <h3>Enter coffees</h3>
-    <p class="shared-note">One coffee per line (commas work too). Saved in this browser only, until you clear it or clear this site's data. Some browsers clear it sooner: Safari removes a site's data after 7 days without a visit, and private windows forget it when closed.</p>
+  <div class="modal custom-list" role="dialog" aria-modal="true" aria-label="Enter {many}" tabindex="-1" bind:this={modalEl}>
+    <h3>Enter {many}</h3>
+    <p class="shared-note">One {one} per line (commas work too). Saved in this browser only, until you clear it or clear this site's data. Some browsers clear it sooner: Safari removes a site's data after 7 days without a visit, and private windows forget it when closed.</p>
     <div class="form-field">
-      <textarea rows="10" aria-label="Coffees, one per line" bind:value={text}></textarea>
+      <textarea rows="10" aria-label="{many[0].toUpperCase() + many.slice(1)}, one per line" bind:value={text}></textarea>
     </div>
     <div class="buttons">
       <button type="button" class="button button-success" disabled={!changed} onclick={save}>Save</button>

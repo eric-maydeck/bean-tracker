@@ -3,7 +3,7 @@
   import { page, updated } from '$app/state';
   import { browser } from '$app/env';
   import { refreshTracked } from '#lib/urlState.ts';
-  import { alertHref } from '#lib/paths.ts';
+  import { alertHref, mineHref } from '#lib/paths.ts';
   import type { AlertRow } from '#lib/types.ts';
   import AiNote from '#lib/components/AiNote.svelte';
   import RecapBanner from '#lib/components/RecapBanner.svelte';
@@ -129,15 +129,17 @@
 </script>
 
 <NavProgress />
-{#if data.viewingAs}<ViewAsBar name={data.viewingAs.name} username={data.viewingAs.username} />{/if}
-<div class="site-shell" style:--viewas-h={data.viewingAs ? '56px' : '0px'}>
+{#if data.viewingAs}<ViewAsBar name={data.viewingAs.name} username={data.viewingAs.username} />
+{:else if data.visiting}<ViewAsBar name={data.visiting.name} mine={mineHref(data.accountHome!, page.url.pathname)} />{/if}
+<div class="site-shell" style:--viewas-h={data.viewingAs || data.visiting ? '56px' : '0px'}>
 {#if !recapPage && !bareNav}
   <SiteNav canEdit={data.canEdit} signedIn={data.signedIn} unread={unreadAlertCount} {theme} navPref={data.nav} recapsTab={data.recapsTab} helpNav={data.helpNav} onTheme={toggleTheme} onAlerts={() => (showAlerts = true)} />
 {/if}
 <div class="site-content">
 {#if data.recapReady && !recapPage}<RecapBanner year={data.recapReady} tone={data.recapTone!} />{/if}
 <main class={recapPage ? undefined : 'container'}>
-  {@render children()}
+  <!-- Another account on the same route gets a fresh page: a reused component keeps what it seeded once (Recipes' note words), to be saved into the wrong account (#272). -->
+  {#key page.params.username}{@render children()}{/key}
   <Toast />
   {#if !recapPage}
   <footer class="site-footer">

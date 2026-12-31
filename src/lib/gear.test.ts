@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { GEAR_KINDS, GEAR_SECTIONS, SECTION_LABEL, sectionOf, TOOL_KINDS, ESPRESSO_TOOL_KINDS, fieldsFor, kindLine, kindParts, parseGearValues, OWN_DATA_ONLY, shownTrophies, topSpecs, type GearKind } from './gear';
+import { GEAR_KINDS, GEAR_SECTIONS, SECTION_LABEL, sectionOf, TOOL_KINDS, ESPRESSO_TOOL_KINDS, fieldsFor, kindLine, kindParts, parseGearValues, OWN_DATA_ONLY, shownTrophies, topSpecs, cardFields, type GearKind, BURR_KEYS, KIND_FIELDS, KIND_LABEL, KIND_PLURAL } from './gear';
 
 describe('kindParts', () => {
   it('splits a brewer into its word and its brew type, one badge each', () => {
@@ -114,11 +114,21 @@ describe('espresso kinds', () => {
     expect(SECTION_LABEL.machines).toBe('Machines');
   });
   it('lists the tool kinds', () => {
-    expect(TOOL_KINDS).toEqual(['basket', 'portafilter', 'tamper', 'puckscreen', 'filter', 'accessory']); // the Kind select's order
+    expect(TOOL_KINDS).toEqual(['basket', 'portafilter', 'tamper', 'puckscreen', 'filter', 'burrs', 'accessory']); // the Kind select's order
     expect([...ESPRESSO_TOOL_KINDS]).toEqual(['basket', 'portafilter', 'tamper', 'puckscreen']);
-    expect([...GEAR_KINDS]).toEqual(['grinder', 'dripper', 'basket', 'portafilter', 'tamper', 'puckscreen', 'filter', 'accessory']);
+    expect([...GEAR_KINDS]).toEqual(['grinder', 'burrs', 'dripper', 'basket', 'portafilter', 'tamper', 'puckscreen', 'filter', 'accessory']);
     // The /gear panel order, top to bottom (no Puck papers: they are Filters).
-    expect([...GEAR_SECTIONS]).toEqual(['grinders', 'machines', 'drippers', 'brewers', 'baskets', 'portafilters', 'tampers', 'puck-screens', 'filters', 'accessories']);
+    expect([...GEAR_SECTIONS]).toEqual(['grinders', 'burr-sets', 'machines', 'drippers', 'brewers', 'baskets', 'portafilters', 'tampers', 'puck-screens', 'filters', 'accessories']);
+  });
+  it('a burr set: the grinder\'s burr fields (not Burr name: the set is named) and Mounting, in its own section (#189)', () => {
+    const shared = BURR_KEYS.filter((k) => k !== 'burrName');
+    expect(KIND_FIELDS.burrs.map((f) => f.key)).toEqual([...shared, 'mounting']);
+    for (const k of shared) expect(KIND_FIELDS.burrs).toContain(KIND_FIELDS.grinder.find((f) => f.key === k));
+    expect(KIND_FIELDS.grinder.map((f) => f.key)).toContain('burrName');
+    // An older payload or stored card that still has it: dropped without an error, as any unknown key.
+    expect(parseGearValues('burrs', { burrName: 'x', burrSize: 64 })).toEqual({ values: { burrSize: 64 } });
+    expect(sectionOf('burrs')).toBe('burr-sets');
+    expect([KIND_LABEL.burrs, KIND_PLURAL.burrs, SECTION_LABEL['burr-sets']]).toEqual(['Burr set', 'Burr sets', 'Burr sets']);
   });
   it('a brewer shows the fields of its brew type', () => {
     const keys = (brewType: 'espresso' | 'immersion' | 'soup' | 'pourover') => fieldsFor('dripper', { brewType }).map((f) => f.key);
@@ -127,6 +137,7 @@ describe('espresso kinds', () => {
     expect(keys('immersion')).not.toContain('basketDiameter');
     expect(keys('soup')).toContain('basketDiameter');
     expect(keys('pourover')).toContain('shape');
+    expect((['pourover', 'soup', 'immersion', 'espresso'] as const).map((t) => keys(t).filter((k) => k === 'material').length)).toEqual([1, 1, 1, 0]);
   });
   it('a brewer keeps every type\'s values', () => {
     const r = parseGearValues('dripper', { shape: 'Conical', heating: 'Dual boiler' });
@@ -161,5 +172,38 @@ describe('topSpecs', () => {
     const rows = topSpecs({ kind: 'dripper', adjustableSpeed: false, values: { model: 'V60 Ceramic', brand: 'Hario' } }, 3);
     expect(rows[0][0]).toBe('Brand');
     expect(rows.map(([l]) => l)).not.toContain('Model');
+  });
+});
+
+describe('cardFields: the gear card order, Ownership (or Kind | Ownership) after the fourth', () => {
+  // The pairs from row 3 on, as the edit form and the read-only card lay them out.
+  const rows = (kind: GearKind, opts: Parameters<typeof cardFields>[1] = {}) => {
+    const keys = cardFields(kind, opts).map((f) => f.key);
+    expect(keys.slice(0, 4)).toEqual(['brand', 'website', 'model', 'cost']);
+    expect([...keys].sort()).toEqual(fieldsFor(kind, opts).map((f) => f.key).sort());
+    const cells = [...(opts.tool ? ['(kind)', '(owned)'] : ['(owned)']), ...keys.slice(4)];
+    return Array.from({ length: Math.ceil(cells.length / 2) }, (_, i) => cells.slice(2 * i, 2 * i + 2).join(' | '));
+  };
+  it('brewers, by brew type', () => {
+    expect(rows('dripper', { brewType: 'pourover' })).toEqual(['(owned) | size', 'brewType | ownData', 'shape | coneAngle', 'material | flow']);
+    for (const brewType of ['espresso', 'batch'] as const)
+      expect(rows('dripper', { brewType }).slice(0, 3)).toEqual(['(owned) | groupSize', 'brewType | ownData', 'heating | machineStyle']);
+    expect(rows('dripper', { brewType: 'soup' })).toEqual(['(owned) | basketDiameter', 'brewType | ownData', 'material']);
+    for (const brewType of ['immersion', 'other'] as const) expect(rows('dripper', { brewType })).toEqual(['(owned) | material', 'brewType | ownData']);
+  });
+  it('a grinder keeps each dial value beside its RPM', () => {
+    expect(rows('grinder')).toEqual(['(owned) | settingFormat', 'type | burrType', 'burrName | burrSize', 'burrCoating | adjustment', 'stepSize | rpm']);
+    expect(rows('grinder', { adjustableSpeed: true }).slice(-3)).toEqual(['stepSize | rpmConvert', 'dialMin | rpmMin', 'dialMax | rpmMax']);
+  });
+  it('other kinds off a tool card: Size, else Material, else the next field', () => {
+    expect(rows('filter')[0]).toBe('(owned) | fits');
+    expect(rows('portafilter')[0]).toBe('(owned) | material');
+    for (const [kind, next] of [['basket', 'dose'], ['tamper', 'diameter'], ['puckscreen', 'diameter'], ['accessory', 'type']] as const) expect(rows(kind)[0]).toBe(`(owned) | ${next}`);
+  });
+  it('a tool card: Kind | Ownership, the fields in their own order', () => {
+    for (const kind of TOOL_KINDS) {
+      expect(cardFields(kind, { tool: true })).toEqual(fieldsFor(kind));
+      expect(rows(kind, { tool: true })[0]).toBe('(kind) | (owned)');
+    }
   });
 });

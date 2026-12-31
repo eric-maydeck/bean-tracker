@@ -1,7 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { brewGroup } from '#lib/insightsUrl.ts';
 import { recent } from './overview';
-import { cutNote } from './recentTips';
+import { brewTip, cutNote, recentExtra } from './recentTips';
+import { loadFacts } from './facts';
+import { createDb } from '#lib/server/db.ts';
+import { createCoffee } from '#lib/server/coffees.ts';
 import type { BagFact, BrewFact } from './facts';
 
 const brew = (o: Partial<BrewFact>): BrewFact => ({
@@ -15,6 +18,31 @@ const bag = (o: Partial<BagFact>): BagFact => ({
 });
 const flat = (t: { groups?: { rows: string[][] }[] }) => (t.groups ?? []).flatMap((g) => g.rows);
 const rows = (t: { groups?: { rows: string[][] }[] }) => Object.fromEntries(flat(t).map(([l, v]) => [l, v]));
+
+describe('recentExtra', () => {
+  it("lists a bag's identical portion notes once, and counts brews across portions", () => {
+    const db = createDb(':memory:');
+    const { id } = createCoffee(db, {
+      roaster: 'Sey', coffee_name: 'Kiambu', origin: null, roast_level: null, processing: null, amount_g: 250, cost: null,
+      roast_date: null, frozen_start_date: null, frozen_end_date: null, rest_days_low: null, rest_days_high: null, image_url: null
+    });
+    for (const bean of ['p1', 'p2']) {
+      db.prepare(`INSERT INTO beanconqueror_beans (id, name, notes, imported_at, coffee_id) VALUES (?, 'x', 'stone fruit', 'x', ?)`).run(bean, id);
+      db.prepare(`INSERT INTO beanconqueror_brews (bc_created_at, bean_id, imported_at) VALUES (?, ?, 'x')`).run(`2026-09-0${bean[1]}T08:00:00.000Z`, bean);
+    }
+    expect(recentExtra(db, [], [id]).bags.get(id)!.notes).toBe('stone fruit');
+    expect(loadFacts(db).brews.map((b) => b.brewIndex)).toEqual([1, 2]);
+  });
+});
+
+describe('brewTip burrs (#189)', () => {
+  const gear = (o: Partial<BrewFact>) => flat(brewTip(brew(o), 'Kenya', undefined, {}, undefined)).map(([l, v]) => `${l}: ${v}`);
+  it('adds Burrs right after Grinder, only on a grinder split by set', () => {
+    expect(gear({ grinder: 'Mill', grindOn: 'Mill, Beta', burrs: ['Beta'], grind: '5' })).toEqual(['Grinder: Mill', 'Burrs: Beta', 'Grind setting: 5']);
+    expect(gear({ grinder: 'Mill', grindOn: 'Mill', burrs: [], grind: '5' })).toEqual(['Grinder: Mill', 'Grind setting: 5']);
+    expect(gear({ grinder: null, grindOn: 'Mill, Beta', burrs: ['Beta'], grind: '5' })).toEqual(['Grind setting: 5']);
+  });
+});
 
 describe('recent tips', () => {
   const all = [

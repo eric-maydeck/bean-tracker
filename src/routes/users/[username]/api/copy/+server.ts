@@ -40,10 +40,11 @@ export const POST: RequestHandler = async ({ request, locals }) => {
       return done(copyRecipe(viewer, source, b.slug, typeof b.name === 'string' ? b.name : undefined));
     }
     if (b.kind === 'pick') {
-      const out = savePickRules(getDb(), b.rules, b.name as string, b.replace === true);
+      const brewer = b.pick === 'brewer'; // `kind` already says what is copied
+      const out = savePickRules(getDb(), b.rules, b.name as string, b.replace === true, brewer ? 'brewer' : 'coffee');
       if ('error' in out) return bad(out.error);
       if ('conflict' in out) return done(out);
-      return Response.json({ href: `/users/${viewer.username}/pick?select=${encodeURIComponent(out.name)}` });
+      return Response.json({ href: `/users/${viewer.username}/pick?${brewer ? 'pick=brewer&' : ''}select=${encodeURIComponent(out.name)}` });
     }
   } catch (e) {
     if (e instanceof OverLimitError || e instanceof RecipeError) return bad(e.message); // ponytail: RecipeError as 400, not a recipe conflict; the pre-check already covers name clashes

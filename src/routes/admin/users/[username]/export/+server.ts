@@ -9,5 +9,5 @@ export const GET: RequestHandler = async ({ locals, params }) => {
   const { actor, target } = adminTarget(locals, params.username, true);
   const { filename, body } = await exportAccountZip(target.id);
   logAudit(getSharedDb(), { actor, account: target, action: 'export' });
-  return new Response(body, { headers: { 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="${filename}"` } });
+  return new Response(body, { headers: { 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="${filename}"`, 'Cache-Control': 'no-store' } });
 };

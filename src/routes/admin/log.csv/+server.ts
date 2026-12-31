@@ -1,5 +1,5 @@
 import type { RequestHandler } from './$types';
-import { requireAdmin } from '#lib/server/adminRules.ts';
+import { requireAdmin } from '#lib/server/auth.ts';
 import { auditCsv, listAudit, logAudit } from '#lib/server/audit.ts';
 import { getSharedDb } from '#lib/server/sharedDb.ts';
 

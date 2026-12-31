@@ -38,6 +38,17 @@ describe('/api/pick', () => {
     expect(await (await get('pick.profile.selected')).json()).toEqual({ value: '' });
   });
 
+  it('accepts the brewer keys; only a short string for the selected brewer profile', async () => {
+    for (const key of ['pick.brewer.rules.last', 'pick.brewer.profiles', 'pick.brewer.today']) {
+      expect((await put({ key, value: { v: 1 } })).status).toBe(204);
+      expect(await (await get(key)).json()).toEqual({ value: { v: 1 } });
+    }
+    expect((await put({ key: 'pick.brewer.profile.selected', value: 'Lever' })).status).toBe(204);
+    for (const value of [1, null, 'x'.repeat(41)]) expect((await put({ key: 'pick.brewer.profile.selected', value })).status).toBe(400);
+    expect((await get('pick.brewer.x')).status).toBe(400);
+    expect((await put({ key: 'pick.brewer.x', value: 1 })).status).toBe(400);
+  });
+
   it('400s an unknown key, 413s a body over 64KB', async () => {
     expect((await get('nope')).status).toBe(400);
     expect((await put({ key: 'nope', value: 1 })).status).toBe(400);

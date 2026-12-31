@@ -21,10 +21,10 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts \
  && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 COPY --from=build /app/build ./build
-# The owner CLI (docker exec ... node scripts/accounts.ts) runs the TypeScript directly; it imports only src/lib/server
-# (plus prod dependencies such as yaml). ponytail: whole directory, not just the files in its import graph.
-COPY --from=build /app/scripts/accounts.ts ./scripts/accounts.ts
-COPY --from=build /app/src/lib/server ./src/lib/server
+# The command line tools (docker exec ... node scripts/accounts.ts, bq-account.ts) run the TypeScript directly; they
+# import only src/lib (plus prod dependencies). ponytail: whole directory, not just the files in their import graphs.
+COPY --from=build /app/scripts/accounts.ts /app/scripts/bq-account.ts ./scripts/
+COPY --from=build /app/src/lib ./src/lib
 EXPOSE 3000
 USER node
 CMD ["node", "build/index.js"]

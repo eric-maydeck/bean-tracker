@@ -1,5 +1,5 @@
 // One-time tool: patch the BEANS key (and, with --speeds, brew mill_speed) of a Bean Conqueror export without
-// touching anything else.
+// touching anything else. Run: npx vite-node --config scripts/vite-node.config.mjs scripts/bq-patch.ts <command> ...
 //   apply  --export <dir> --out <dir> [--plan <file.json>] [--speeds <uuid-to-speed.json>] [--max-age-hours 24]
 //   apply  --export <dir> --out <dir> --db <account.db COPY> --shared <shared.db COPY> --images <images root> --keep <keep.json>
 //          [--settled <settled.json>] [--dry-run]   (builds the plan from the site; --dry-run writes report.json and copies nothing)
@@ -14,11 +14,11 @@ import {
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import JSZip from 'jszip';
+import type JSZip from 'jszip';
 import sharp from 'sharp';
 import {
-  applyPatchPlan, buildPatchPlan, comparePatched, convertToTools, setBrewSpeeds, verifyTools,
-  type PatchCoffee, type PatchPlan, type ToolPlan
+  applyPatchPlan, buildPatchPlan, comparePatched, convertToTools, readBqExport, rewriteZip, setBrewSpeeds,
+  verifyTools, type PatchCoffee, type PatchPlan, type ToolPlan
 } from '../src/lib/server/bqPatch.ts';
 import { coffeeBeanUuid } from '../src/lib/server/bqBeanUuid.ts';
 import { copyPath } from '../src/lib/server/imageCopies.ts';
@@ -50,8 +50,7 @@ const need = (v: string | undefined, name: string) => v ?? fail(`--${name} is re
 async function apply() {
   const src = need(a.export, 'export');
   const out = resolve(need(a.out, 'out'));
-  const zipPath = join(src, 'Beanconqueror.zip');
-  const zip = await JSZip.loadAsync(readFileSync(zipPath));
+  const { zip, main, brewNames, brewFiles, entries } = await readBq(src);
   const names = Object.keys(zip.files);
   // File mtime says when the zip was copied; the entries say when BQ exported it.
   const newest = Math.max(...names.map((n) => zip.files[n].date.getTime()));
@@ -59,12 +58,10 @@ async function apply() {
   if (ageH > Number(a['max-age-hours'])) fail(`Export is ${ageH.toFixed(1)}h old; re-export first`);
   mkdirSync(out, { recursive: true });
   if (readdirSync(out).some((n) => n !== 'report.json')) fail(`${out} is not empty`); // a dry run leaves report.json
-  if (names.some((n) => /^Beanconqueror_Beans_\d+\.json$/.test(n))) {
-    fail('Export has Beanconqueror_Beans_N.json entries; BEANS is split and not supported');
-  }
-  const main = JSON.parse(await zip.file('Beanconqueror.json')!.async('string'));
   let plan: PatchPlan = a.plan ? JSON.parse(readFileSync(a.plan, 'utf8')) : { beans: [], newBeans: [] };
   let extra: Record<string, unknown> = {};
+  // Export to BQ may write the roaster (#160); a hand-written plan still may not.
+  if (plan.beans.some((b) => 'roaster' in (b.set ?? {}))) fail('Field roaster is not patchable');
   const newPhotos = new Map<string, string>(); // new bean uuid -> local photo
   if (a.db) {
     const built = await planFromSite(main);
@@ -88,14 +85,11 @@ async function apply() {
     }
   }
   const { main: patched, changes } = applyPatchPlan(main, plan, photoNames);
-  // Brews are split: the first batch in Beanconqueror.json, the rest in Beanconqueror_Brews_N.json.
-  const brewFiles = new Map<string, Record<string, unknown>[]>();
+  const replaced = entries(patched);
   if (a.speeds) {
     const speeds: Record<string, number> = JSON.parse(readFileSync(a.speeds, 'utf8'));
-    for (const n of names.filter((n) => /^Beanconqueror_Brews_\d+\.json$/.test(n))) {
-      brewFiles.set(n, JSON.parse(await zip.files[n].async('string')));
-    }
-    const set = [patched.BREWS as Record<string, unknown>[], ...brewFiles.values()].flatMap((b) => setBrewSpeeds(b, speeds));
+    brewNames.forEach((n, i) => replaced.set(n, brewFiles[i]));
+    const set = [patched.BREWS as Record<string, unknown>[], ...brewFiles].flatMap((b) => setBrewSpeeds(b, speeds));
     if (set.length !== Object.keys(speeds).length) fail(`--speeds lists ${Object.keys(speeds).length} brews, found ${set.length}`);
     changes.push(...set);
   }
@@ -125,7 +119,7 @@ async function apply() {
   }
   for (const [u, p] of newPhotos) await sharp(p).jpeg({ quality: 90 }).toFile(join(out, photoNames[u]));
 
-  await finishExport(out, zip, new Map([['Beanconqueror.json', patched], ...brewFiles]), { summary, ...extra, changes });
+  await finishExport(out, zip, replaced, { summary, ...extra, changes });
   console.log(`${changes.length} changes, ${plan.newBeans.length} new beans -> ${out}`);
 }
 
@@ -135,16 +129,7 @@ function cloneExport(src: string, out: string) {
 
 // Rebuilds Beanconqueror.zip with `replaced` JSON entries (name -> value), writes report.json and bq-patched.zip.
 async function finishExport(out: string, zip: JSZip, replaced: Map<string, unknown>, report: unknown) {
-  const next = new JSZip();
-  for (const n of Object.keys(zip.files)) {
-    const f = zip.files[n];
-    if (f.dir) next.folder(n);
-    else next.file(n, replaced.has(n) ? JSON.stringify(replaced.get(n)) : await f.async('uint8array'), { date: f.date });
-  }
-  writeFileSync(
-    join(out, 'Beanconqueror.zip'),
-    await next.generateAsync({ type: 'uint8array', compression: 'DEFLATE' })
-  );
+  writeFileSync(join(out, 'Beanconqueror.zip'), await rewriteZip(zip, replaced));
   writeFileSync(join(out, 'report.json'), JSON.stringify(report, null, 2));
 
   const tmp = `${out}.tmp.zip`; // outside out so the archive does not contain itself
@@ -203,32 +188,18 @@ async function planFromSite(main: Record<string, unknown>) {
   }
   const newPhotos = new Map<string, string>();
   for (const c of coffees) if (!c.bean_uuid && c.photo) newPhotos.set(coffeeBeanUuid(c.id), c.photo);
-  return { ...built, warnings, newPhotos };
+  return { ...built, warnings: [...new Set(warnings)], newPhotos };
 }
 
 async function verify() {
-  const zip = await JSZip.loadAsync(readFileSync(need(a.zip, 'zip')));
-  const expected = JSON.parse(await zip.file('Beanconqueror.json')!.async('string'));
-  // Brews live in Beanconqueror_Brews_N.json too; a dump holds all of them.
-  for (const f of zip.file(/^Beanconqueror_Brews_\d+\.json$/)) {
-    expected.BREWS.push(...JSON.parse(await f.async('string')));
-  }
+  const { main, brewFiles } = await readBqExport(readFileSync(need(a.zip, 'zip')));
+  const expected = { ...main, BREWS: [main.BREWS, ...brewFiles].flat() }; // a dump holds all of them
   const diffs = comparePatched(expected, JSON.parse(readFileSync(need(a.dump, 'dump'), 'utf8')));
   console.log(diffs.length ? diffs.join('\n') : 'No differences');
   process.exit(diffs.length ? 1 : 0);
 }
 
-// Beanconqueror.json plus Beanconqueror_Brews_N.json (in N order) from the Beanconqueror.zip in an export folder.
-async function readBq(dir: string) {
-  const zip = await JSZip.loadAsync(readFileSync(join(dir, 'Beanconqueror.zip')));
-  const brewNames = Object.keys(zip.files).filter((n) => /^Beanconqueror_Brews_\d+\.json$/.test(n))
-    .sort((x, y) => parseInt(x.replace(/\D/g, '')) - parseInt(y.replace(/\D/g, '')));
-  const read = async (n: string) => JSON.parse(await zip.files[n].async('string'));
-  return {
-    zip, main: await read('Beanconqueror.json'),
-    brewNames, brewFiles: await Promise.all(brewNames.map(read))
-  };
-}
+const readBq = (dir: string) => readBqExport(readFileSync(join(dir, 'Beanconqueror.zip')));
 
 async function tools() {
   const srcDir = need(a.export, 'export');
@@ -241,7 +212,7 @@ async function tools() {
   if (existsSync(out) && readdirSync(out).length) fail(`${out} is not empty`);
   mkdirSync(out, { recursive: true });
   cloneExport(srcDir, out);
-  const replaced = new Map<string, unknown>([['Beanconqueror.json', r.main]]);
+  const replaced = src.entries(r.main);
   src.brewNames.forEach((n, i) => replaced.set(n, r.brewFiles[i]));
   await finishExport(out, src.zip, replaced, r.report);
 }

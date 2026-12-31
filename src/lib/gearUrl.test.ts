@@ -18,6 +18,7 @@ describe('gear url state', () => {
   });
   it('parses section slugs, old kind keys and espresso cards', () => {
     expect(parseGear(new URLSearchParams('retired=machines,puck-screens'))).toEqual({ retired: ['machines', 'puck-screens'] });
+    expect(parseGear(new URLSearchParams('retired=burr-sets&card=burrs-burr-set-a'))).toEqual({ retired: ['burr-sets'], card: 'burrs-burr-set-a' });
     expect(parseGear(new URLSearchParams('retired=dripper'))).toEqual({ retired: ['machines', 'drippers', 'brewers'] });
     expect(parseGear(new URLSearchParams('retired=Open')).retired).toEqual([...GEAR_SECTIONS]);
     expect(parseGear(new URLSearchParams('card=PuckScreen-IMS-200')).card).toBe('puckscreen-ims-200');

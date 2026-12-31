@@ -75,6 +75,7 @@ describe('conventions', () => {
       'src/lib/server/db.ts': 'defines it',
       'src/lib/server/viewAs.ts': 'reads the target account when an admin starts viewing as it',
       'src/routes/admin/users/[username]/+page.server.ts': 'admin reads and changes one account',
+      'src/routes/admin/users/[username]/bq-export/+server.ts': "admin downloads one account's BQ export",
       'src/routes/signup/+page.server.ts': 'seeds the new account'
     };
     const hits = walk('src', (f) => /\.(ts|svelte)$/.test(f) && !/\.test\.ts$/.test(f))

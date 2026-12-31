@@ -6,6 +6,7 @@ import { getDb, withOwner } from '../src/lib/server/db.ts';
 import { importBeanConquerorData } from '../src/lib/server/beanconqueror.ts';
 import { parseBeanConquerorJson, readBeanConquerorZip } from '../src/lib/server/beanConquerorJson.ts';
 import { FLOW_STEP_MS, compactFlow } from '../src/lib/server/bcFlow.ts';
+import { saveGrinderBurrs } from '../src/lib/server/burrs.ts';
 import { mockEspressoExport } from '../src/lib/server/fixtures/beanconqueror/mockEspresso.ts';
 import { zipOf } from '../src/lib/server/fixtures/beanconqueror/fixture.ts';
 
@@ -20,6 +21,11 @@ process.env.DATA_DIR = path;
 const db = withOwner(getDb);
 const parsed = parseBeanConquerorJson(await readBeanConquerorZip(await zipOf(zipFiles)));
 const changes = importBeanConquerorData(db, parsed);
+// The default isn't in a BQ export: one that changed once, so the other sets' ticks are the exceptions.
+saveGrinderBurrs(db, 'Pelt 38', {
+  sets: ['Ostrel Flat Burr', 'Quillon Sweet Burrs'],
+  history: [{ burrs: 'Ostrel Flat Burr', from: null }, { burrs: 'Quillon Sweet Burrs', from: '2025-06-01' }]
+});
 const insert = db.prepare(`INSERT OR REPLACE INTO beanconqueror_brew_flows (bc_uuid, format, step_ms, points, weights, uploaded_at) VALUES (?, 1, ${FLOW_STEP_MS}, ?, ?, ?)`);
 const now = new Date().toISOString();
 let flows = 0;

@@ -1,7 +1,8 @@
 import { error, fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getAccount, findByUsername, type Role } from '#lib/server/accounts.ts';
-import { canManage, requireAdmin } from '#lib/server/adminRules.ts';
+import { canManage } from '#lib/server/adminRules.ts';
+import { requireAdmin } from '#lib/server/auth.ts';
 import { listAccounts, listHeldNames, listPendingInvites } from '#lib/server/adminList.ts';
 import { listAudit, logAudit } from '#lib/server/audit.ts';
 import { releaseName } from '#lib/server/accountLifecycle.ts';

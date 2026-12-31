@@ -1,7 +1,8 @@
 import { test, expect } from '@playwright/test';
 import { gotoReady, reloadReady } from './ready';
 import { checkLayout } from './checkLayout';
-import { PART } from './viewports';
+import { ALL_VIEWPORTS, PART } from './viewports';
+import { fixtureZip } from '../../src/lib/server/fixtures/beanconqueror/fixture';
 import { uiDbPath, uiSharedDbPath } from './totp';
 import { mkdirSync, rmSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
@@ -156,6 +157,108 @@ test('admin-account-page', { tag: ['@admin', '@two'] }, async ({ page }) => {
     db.prepare(`DELETE FROM accounts WHERE username IN (?, ?)`).run(pal, gone);
     db.close();
   }
+});
+
+// The Data section's import mode and Undo (#44), on a throwaway account at every viewport.
+// The id is explicit and far from the others: a reused id would meet the server's open database of an earlier account.
+async function withImportAccount(page: import('@playwright/test').Page, k: number, run: (name: string) => Promise<void>) {
+  const info = test.info();
+  const id = 1_000_000 * (2 * ALL_VIEWPORTS.findIndex((v) => v.name === info.project.name) + k + 1) + 500 * info.retry;
+  const name = `uiimp${k}${info.project.name.replace(/\W/g, '')}`;
+  const db = new DatabaseSync(uiSharedDbPath('main'), { timeout: 5000 });
+  db.prepare(`DELETE FROM accounts WHERE username = ?`).run(name);
+  db.prepare(`INSERT INTO accounts (id, username, role, created_at, status) VALUES (?, ?, 'user', ?, 'active')`).run(id, name, Date.now());
+  try {
+    await gotoReady(page, `/admin/users/${name}`);
+    await run(name);
+  } finally {
+    db.prepare(`DELETE FROM accounts WHERE username = ?`).run(name);
+    db.close();
+  }
+}
+const pickExport = async (page: import('@playwright/test').Page) =>
+  page.locator('input[name="file"]').setInputFiles({ name: 'Beanconqueror.zip', mimeType: 'application/zip', buffer: Buffer.from(await fixtureZip()) });
+
+test('admin-import-mode', { tag: ['@admin'] }, async ({ page }) => {
+  test.skip(PART > 1, 'one CI part runs it');
+  await withImportAccount(page, 0, async (name) => {
+    // Nothing imported yet, so there is no kept export for the BQ row to build from.
+    const data = page.locator('#data');
+    await expect(data).toContainText('No BQ export yet. It appears after the next import.');
+    await expect(data.getByRole('button', { name: 'Download BQ export' })).toBeDisabled();
+    await checkLayout(page);
+    const mode = page.getByRole('combobox', { name: 'Coffees', exact: true });
+    await expect(mode).toBeDisabled();
+    await expect(mode.locator('option:checked')).toHaveText('Their setting (review)');
+    await expect(page.getByRole('heading', { name: 'Imports' })).toHaveCount(0);
+    await pickExport(page);
+    await expect(mode).toBeEnabled();
+    await mode.selectOption({ label: 'Create automatically' });
+    const bar = page.getByRole('group', { name: 'Unsaved changes' });
+    await expect(bar).toContainText('1 unsaved change');
+    await checkLayout(page);
+    await bar.getByRole('button', { name: 'Revert' }).click();
+    await expect(mode).toBeDisabled();
+    await expect(mode).toHaveValue('own');
+    // An import keeps the export: the row dates it, counts what differs and offers the zip.
+    await pickExport(page);
+    await mode.selectOption({ label: 'Create automatically' });
+    await bar.getByRole('button', { name: 'Save all' }).click();
+    await expect(data).toContainText(/From the export made on .+: \d+ changes?, \d+ new beans?/);
+    const db = new DatabaseSync(uiSharedDbPath('main'), { timeout: 5000 });
+    const { id } = db.prepare(`SELECT id FROM accounts WHERE username = ?`).get(name) as { id: number };
+    db.close();
+    const account = new DatabaseSync(`.ui-test/main/users/${id}/account.db`, { timeout: 5000 });
+    account.prepare(`UPDATE coffees SET coffee_name = coffee_name || ' renamed'`).run();
+    account.close();
+    await reloadReady(page);
+    await expect(data).toContainText(/: [1-9]\d* changes?, \d+ new beans?/);
+    await checkLayout(page);
+    const link = data.getByRole('link', { name: 'Download BQ export' });
+    const [file] = await Promise.all([page.waitForEvent('download'), link.click()]);
+    expect(file.suggestedFilename()).toBe('Beanconqueror.zip');
+  });
+});
+
+test('admin-import-undo-staged', { tag: ['@admin'] }, async ({ page }) => {
+  test.skip(PART > 1, 'one CI part runs it');
+  await withImportAccount(page, 1, async () => {
+    const bar = page.getByRole('group', { name: 'Unsaved changes' });
+    await pickExport(page);
+    await bar.getByRole('button', { name: 'Save all' }).click();
+    const card = page.locator('#imports');
+    await expect(card).toContainText('68 new brews, 10 new beans');
+    await checkLayout(page);
+    const undo = card.getByRole('button', { name: /^Undo the import/ });
+    const size = (await undo.boundingBox())!;
+    await undo.click();
+    await expect(card).toContainText('Will be undone when you save. Removes 68 brews, 10 beans, the gear and waters it added, and the coffees made from them');
+    await expect(bar).toContainText('1 unsaved change');
+    const keep = card.getByRole('button', { name: /^Keep the import/ });
+    expect((await keep.boundingBox())!.height).toBe(size.height);
+    expect((await keep.boundingBox())!.width).toBeCloseTo(size.width, 0);
+    await checkLayout(page);
+    await keep.click();
+    await expect(bar).toHaveCount(0);
+    await undo.click();
+    await bar.getByRole('button', { name: 'Save all' }).click();
+    await expect(page.locator('#data [role="status"]')).toContainText('Removed 10 beans and 68 brews.');
+    await expect(page.locator('#data [role="status"]')).toContainText('Removed 34 grinders, methods or waters.');
+    await expect(card).toHaveCount(0);
+    await checkLayout(page);
+    // With a newer import kept, undoing an older one can't remove everything, and the text says so.
+    for (let n = 1; n <= 2; n++) {
+      await pickExport(page);
+      await bar.getByRole('button', { name: 'Save all' }).click();
+      await expect(undo).toHaveCount(n);
+    }
+    const newerFirst = card.getByText('Undo newer imports first to remove everything.');
+    await undo.nth(1).click();
+    await expect(newerFirst).toBeVisible();
+    await checkLayout(page);
+    await undo.first().click(); // the newer one (the older button now says Keep)
+    await expect(newerFirst).toHaveCount(0);
+  });
 });
 
 // View as (#156): the bar never covers the page title, keeps a 44px Stop and adds no sideways scroll.

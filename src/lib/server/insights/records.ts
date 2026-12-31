@@ -2,7 +2,7 @@ import { R } from '#lib/paths.ts';
 import { usd } from '#lib/money.ts';
 import { brewerListLabel, type Avg, type Board, type BrewerType, type BrewGroup, type Ratings } from '#lib/insightsUrl.ts';
 import { shotSummary } from '#lib/shotSummary.ts';
-import { grindValue, groupsOf, restDays, type BrewFact, type BagFact } from './facts';
+import { grindOf, grindValue, groupsOf, restDays, type BrewFact, type BagFact } from './facts';
 import { BREW_KEY, boardBrews, leaderboard } from './leaderboards';
 import { labFn, speedTab } from './lab';
 import { likeGaps, twinKeys, type Like } from './likeGroup';
@@ -462,12 +462,12 @@ export const RECORDS: RecordDef[] = [
   gentle('toughDay', 'Lowest-rated day', 'min', 'rating', dayMean)
 ];
 
-// Grind extremes are generated per grinder. Value = grindValue (orders like the setting and stays
+// Grind extremes are generated per grinder and burr set (grindOf), a grinder's sets together. Value = grindValue (orders like the setting and stays
 // comparable between windows); detail = the text.
 const grindDefs = (brews: readonly BrewFact[]): RecordDef[] =>
-  [...new Set(brews.map((b) => b.grinder).filter((x): x is string => !!x))].flatMap((name) => {
+  [...groupBy(brews.filter((b) => grindOf(b)), (b) => b.grinder).values()].flatMap((g) => [...new Set(g.map((b) => grindOf(b)!))]).flatMap((name) => {
     const run = (c: RecCtx): Candidate[] => heldOrNamed(c).flatMap((b) => {
-      const v = b.grinder === name ? grindValue(b.grind) : null;
+      const v = grindOf(b) === name ? grindValue(b.grind) : null;
       return v !== null ? [{ value: v, ...brewDetail(b, b.grind), holder: holderOf(c, b) }] : [];
     });
     return [extreme(`grindFine:${name}`, `Finest grind · ${name}`, 'min', 'grind', run), extreme(`grindCoarse:${name}`, `Coarsest grind · ${name}`, 'max', 'grind', run)];

@@ -3,6 +3,7 @@ import { createAccount } from '#lib/server/accounts.ts';
 import { getSharedDb, resetSharedDbForTests } from '#lib/server/sharedDb.ts';
 import { actions, load } from './+page.server';
 import { GET } from './export/+server';
+import { GET as bqGet } from './bq-export/+server';
 import { GET as activityCsv } from './activity.csv/+server';
 import { GET as logCsv } from '../../log.csv/+server';
 import { listAudit } from '#lib/server/audit.ts';
@@ -13,6 +14,7 @@ const ev = (role: Role | null, id: number, username: string, fields: Record<stri
     request: new Request('http://x/admin/users/x', { method: 'POST', body: Object.entries(fields).reduce((b, [k, v]) => (b.set(k, v), b), new FormData()) }), url: new URL('http://x/admin/users/x') }) as never;
 const loadOf = (e: never) => (load as (e: never) => unknown)(e);
 const exportOf = (e: never) => (GET as (e: never) => Promise<Response>)(e);
+const bqOf = (e: never) => (bqGet as (e: never) => Promise<Response>)(e);
 
 describe('/admin/users/[username] gate', () => {
   beforeEach(() => {
@@ -22,6 +24,7 @@ describe('/admin/users/[username] gate', () => {
   it.each([null, 'user'] as const)('404s for %s on load, export and every action', async (role) => {
     expect(() => loadOf(ev(role, 99, 'target'))).toThrow(expect.objectContaining({ status: 404 }));
     await expect(exportOf(ev(role, 99, 'target'))).rejects.toMatchObject({ status: 404 });
+    await expect(bqOf(ev(role, 99, 'target'))).rejects.toMatchObject({ status: 404 });
     for (const name of Object.keys(actions))
       await expect((actions as Record<string, (e: never) => unknown>)[name](ev(role, 99, 'target'))).rejects.toMatchObject({ status: 404 });
   });
@@ -33,6 +36,7 @@ describe('/admin/users/[username] gate', () => {
     for (const [role, id, who] of [['admin', adm.id, 'peer'], ['admin', adm.id, 'boss']] as const) {
       expect(loadOf(ev(role, id, who))).toMatchObject({ mode: 'view' });
       await expect(exportOf(ev(role, id, who))).rejects.toMatchObject({ status: 404 });
+      await expect(bqOf(ev(role, id, who))).rejects.toMatchObject({ status: 404 });
       for (const fields of <Record<string, string>[]>[{ lifecycle: 'disable' }, { lifecycle: 'delete' }, { role: 'user' }, { mfaOff: '1' }, { sizeLimitMb: '500', searchCap: '1' }, {}])
         await expect(actions.save(ev(role, id, who, fields))).rejects.toMatchObject({ status: 404 });
       await expect(actions.resetLink(ev(role, id, who))).rejects.toMatchObject({ status: 404 });
@@ -42,6 +46,8 @@ describe('/admin/users/[username] gate', () => {
     expect(loadOf(ev('admin', adm.id, 'adm'))).toMatchObject({ mode: 'self', canMakeRole: false });
     const res = await exportOf(ev('admin', adm.id, 'adm'));
     await res.arrayBuffer();
+    // Past the gate: nothing is kept, so the BQ export says why.
+    await expect(bqOf(ev('admin', adm.id, 'adm'))).rejects.toMatchObject({ status: 400 });
     for (const lifecycle of ['disable', 'enable', 'delete', 'restore', 'purge'])
       await expect(actions.save(ev('admin', adm.id, 'adm', { lifecycle }))).rejects.toMatchObject({ status: 404 });
     await expect(actions.resetLink(ev('admin', adm.id, 'adm'))).rejects.toMatchObject({ status: 404 });
@@ -69,6 +75,7 @@ describe('/admin/users/[username] gate', () => {
     };
     expect(() => loadOf(viewing())).toThrow(expect.objectContaining({ status: 404 }));
     await expect(actions.save(viewing())).rejects.toMatchObject({ status: 404 });
+    await expect(bqOf(viewing())).rejects.toMatchObject({ status: 404 });
     expect(() => (activityCsv as (e: never) => unknown)(viewing())).toThrow(expect.objectContaining({ status: 404 }));
     expect(() => (logCsv as (e: never) => unknown)(viewing())).toThrow(expect.objectContaining({ status: 404 }));
   });
@@ -78,5 +85,6 @@ describe('/admin/users/[username] gate', () => {
     const res = await exportOf(ev('admin', adm.id, 'target'));
     expect(res.headers.get('Content-Type')).toBe('application/zip');
     await res.arrayBuffer();
+    await expect(bqOf(ev('admin', adm.id, 'target'))).rejects.toMatchObject({ status: 400 });
   });
 });

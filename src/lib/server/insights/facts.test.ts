@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { setBrewingZone } from '#lib/localDate.ts';
-import { parseMethod, normalizeRoastLevel, restDays, costPerBrew, seconds, loadFacts, rpmOf, brewerType, accountBrewerWords, accountBrewerFacts, brewerWords, grindKey, grindValue, waitBucket, windowState, groupsOf, byGroup, tempC } from './facts';
+import { parseMethod, normalizeRoastLevel, restDays, costPerBrew, seconds, loadFacts, rpmOf, brewerType, accountBrewerWords, accountBrewerFacts, brewerWords, grindKey, grindValue, waitBucket, windowState, groupsOf, byGroup, tempC, grindOf, burrsOf } from './facts';
 import type { BrewFact } from './facts';
 import type { BrewGroup } from '#lib/insightsUrl.ts';
 import { createDb } from '#lib/server/db.ts';
@@ -10,6 +10,7 @@ import { gearArchive } from './trophies';
 import { brewYears } from '../recaps/store';
 import { constants } from 'node:sqlite';
 import { setBrewerType } from '#lib/server/brewGear.ts';
+import { saveGrinderBurrs } from '#lib/server/burrs.ts';
 import { createCoffee } from '#lib/server/coffees.ts';
 import { createSubscription } from '#lib/server/subscriptions.ts';
 
@@ -497,5 +498,82 @@ describe('loadFacts coffeeId filter', () => {
     const all = loadFacts(db);
     expect(all.brews).toHaveLength(3);
     expect(all.bags).toHaveLength(2);
+  });
+});
+
+describe('a brew\'s burrs (#189)', () => {
+  it('the ticked sets, else the grinder\'s default on the brew\'s local date, else none', () => {
+    const db = createDb(':memory:');
+    setBrewingZone('America/Denver');
+    db.exec(`INSERT INTO beanconqueror_methods (id, name, imported_at) VALUES ('m', 'V60', 'x');
+      INSERT INTO beanconqueror_grinders (id, name, imported_at) VALUES ('g', 'G', 'x'), ('h', 'H', 'x');
+      INSERT INTO beanconqueror_method_tools (uuid, method_id, name) VALUES ('c', 'm', 'C');
+      INSERT INTO tool_kinds (name, kind, updated_at) VALUES ('C', 'burrs', 'x')`);
+    const add = db.prepare(`INSERT INTO beanconqueror_brews (bc_uuid, bc_created_at, preparation_id, mill_id, imported_at) VALUES (?, ?, 'm', ?, 'x')`);
+    add.run('b1', '2026-03-09T23:30:00.000Z', 'g');
+    add.run('b2', '2026-03-10T08:00:01.000Z', 'g');
+    add.run('b3', '2026-03-10T09:00:01.000Z', 'g');
+    add.run('b4', '2026-03-11T08:00:01.000Z', 'h');
+    db.exec(`INSERT INTO beanconqueror_brew_tools (brew_uuid, tool_uuid) VALUES ('b3', 'c')`);
+    expect(loadFacts(db).brews.map((b) => b.burrs)).toEqual([[], [], ['C'], []]);
+    saveGrinderBurrs(db, 'G', { sets: ['A', 'B'], history: [{ burrs: 'A', from: null }, { burrs: 'B', from: '2026-03-10' }] });
+    expect(loadFacts(db).brews.map((b) => b.burrs)).toEqual([['A'], ['B'], ['C'], []]);
+  });
+});
+
+describe('brewer words with a listed burr (#189)', () => {
+  it('a listed or ticked burr does not rename the dripper', () => {
+    const db = createDb(':memory:');
+    db.exec(`INSERT INTO beanconqueror_methods (id, name, preparation_style, preparation_tools, bc_archived, imported_at) VALUES ('mb', 'V60 - House paper', 'POUR OVER', 'House paper, Burr set A', 1, 'x');
+      INSERT INTO beanconqueror_method_tools (uuid, method_id, name) VALUES ('p', 'mb', 'House paper'), ('br', 'mb', 'Burr set A');
+      INSERT INTO beanconqueror_brews (bc_uuid, bc_created_at, preparation_id, imported_at) VALUES ('u1', '2026-01-01T08:00:01.000Z', 'mb', 'x'), ('u2', '2026-01-02T08:00:01.000Z', 'mb', 'x')`);
+    expect(accountBrewerFacts(db).map((b) => b.dripper)).toEqual(['V60']);
+  });
+});
+
+describe('the grind compare key (#189)', () => {
+  // One brew per entry: the sets ticked on it; null = no grinder.
+  const load = (ticks: (string[] | null)[], dflt: string | null = 'Alpha') => {
+    const db = createDb(':memory:');
+    db.exec(`INSERT INTO beanconqueror_methods (id, name, imported_at) VALUES ('m', 'V60', 'x');
+      INSERT INTO beanconqueror_grinders (id, name, imported_at) VALUES ('g', 'Mill', 'x');
+      INSERT INTO beanconqueror_method_tools (uuid, method_id, name) VALUES ('Alpha', 'm', 'Alpha'), ('Beta', 'm', 'Beta');
+      INSERT INTO tool_kinds (name, kind, updated_at) VALUES ('Alpha', 'burrs', 'x'), ('Beta', 'burrs', 'x')`);
+    if (dflt) saveGrinderBurrs(db, 'Mill', { sets: ['Alpha', 'Beta'], history: [{ burrs: dflt, from: null }] });
+    ticks.forEach((t, i) => {
+      db.prepare(`INSERT INTO beanconqueror_brews (bc_uuid, bc_created_at, preparation_id, mill_id, imported_at) VALUES (?, ?, 'm', ?, 'x')`)
+        .run(`b${i}`, `2026-03-0${i + 1}T08:00:01.000Z`, t && 'g');
+      for (const tool of t ?? []) db.prepare(`INSERT INTO beanconqueror_brew_tools (brew_uuid, tool_uuid) VALUES (?, ?)`).run(`b${i}`, tool);
+    });
+    return loadFacts(db).brews;
+  };
+  const on = (bs: ReturnType<typeof load>) => bs.map(grindOf);
+
+  it('splits a grinder that has used two sets', () => {
+    const bs = load([[], ['Beta']]);
+    expect(on(bs)).toEqual(['Mill, Alpha', 'Mill, Beta']);
+    expect(bs.map(burrsOf)).toEqual(['Alpha', 'Beta']);
+  });
+  it('stock burrs count as a set', () => {
+    const bs = load([[], ['Beta']], null);
+    expect(on(bs)).toEqual(['Mill stock burrs', 'Mill, Beta']);
+    expect(bs.map(burrsOf)).toEqual(['Stock burrs', 'Beta']);
+  });
+  it('one set ever: the grinder alone', () => {
+    const bs = load([[], ['Alpha']]);
+    expect(on(bs)).toEqual(['Mill', 'Mill']);
+    expect(bs.map(burrsOf)).toEqual([null, null]);
+  });
+  it('two sets ticked: in no grind figure', () => {
+    const [b] = load([['Alpha', 'Beta']]);
+    expect([b.grindOn, grindOf(b), burrsOf(b)]).toEqual([null, null, 'Alpha, Beta']);
+  });
+  it('no grinder: neither', () => {
+    const b = load([['Beta'], [], null])[2];
+    expect([grindOf(b), burrsOf(b)]).toEqual([null, null]);
+  });
+  it('no burr sets: every brew compares under its grinder', () => {
+    const bs = load([[], [], null], null);
+    expect(bs.map((b) => b.grindOn)).toEqual(['Mill', 'Mill', null]);
   });
 });

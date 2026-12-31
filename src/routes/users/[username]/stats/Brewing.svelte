@@ -46,7 +46,6 @@
 
   // The dripper settle panel is named for the account's brewers (a Machine, a Brewer…).
   const settle = $derived(SETTLE.map(([k, by]) => [k, k === 'dripper' ? route.data.brewer.label.toLowerCase() : by] as const));
-  let grinderName = $derived((lab.grinders.find((g) => g.slug === s.grinder) ?? lab.grinders[0])?.name ?? '');
   // Brews until dialed in, by roast level and by process (gate P4): a pair under Dial-in; a lone one spans the row.
   const PARTNER = { roast: 'process', process: 'roast', dripper: 'water', water: 'dripper' } as const;
   let empty = $derived(!t.rest && !t.wait && !t.dialIn.length && !t.bestAt.length && !SETTLE.some(([k]) => t.settle[k].length) && !t.drift.length && !t.vars.length && !t.thin.length);
@@ -137,7 +136,7 @@
                     rows={t.drift.map((d) => ({ label: d.label, value: d.value, text: signed(d.value), small: d.sample.small,
                       tip: { title: d.label, rows: d.sample.small ? [] : [['Bags', `${d.bags}`]], ...sampleField(d.sample) } }))} />
                 </div>
-                <p class="chart-note">Negative = finer. {grinderName}{#if s.dial === 'dialed'} · <span class="setting-name">Always all brews</span>{/if}</p>
+                <p class="chart-note">Negative = finer. {route.data.grindOn}{#if s.dial === 'dialed'} · <span class="setting-name">Always all brews</span>{/if}</p>
               </section>
             {:else}
               {@const v = t.vars.find((x) => x.key === k)}
@@ -175,7 +174,7 @@
                     <DeltaBars rows={bandRows(v.bands, (l) => k === 'temp' && s.temp === 'exact' && NOTABLE.includes(l))} ariaLabel="{TITLE[k]} vs rating" />
                   {/if}
                 </div>
-                {#if k === 'grind'}<p class="chart-note">{grinderName}</p>{/if}
+                {#if k === 'grind'}<p class="chart-note">{route.data.grindOn}</p>{/if}
               </section>
             {/if}
           {/each}

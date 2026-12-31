@@ -190,6 +190,11 @@ function build(cfg: { brews: number; beans: number; days: number; cap: number },
     mByKey.get(a as string)!.tools[ai as number].name = mByKey.get(b as string)!.tools[bi as number].name;
   });
   mByKey.get('po5')!.tools[0].name = '49'; // a tool named by a plain number
+  // three invented burr sets, ticked one at a time on one grinder, and one on a pour-over too. A size and a model alone
+  // isn't recognized, so the first stays a wrong guess until its Kind is set.
+  const burrSets = ['64mm QX2', 'Ostrel Flat Burr', 'Quillon Sweet Burrs'];
+  burrSets.forEach((name, k) => { mByKey.get('e2')!.tools[2 + k].name = name; });
+  mByKey.get('po2')!.tools[1].name = burrSets[1];
   const waterIds = WATERS.map(() => uid());
   const water = WATERS.map((name, i) => {
     const preset = i >= 14;
@@ -760,7 +765,8 @@ function build(cfg: { brews: number; beans: number; days: number; cap: number },
     PREPARATION: methods.map(prepObj),
     ROASTING_MACHINES: [],
     SETTINGS: [{ brew_rating: 5, brew_rating_steps: 0.5, bean_rating: 5, bean_rating_steps: 0.25, brew_milliseconds: false, language: 'en', currency: 'USD',
-      track_brew_coordinates: false, brew_timer_show_milliseconds: false, scale_connected: true }],
+      track_brew_coordinates: false, brew_timer_show_milliseconds: false, scale_connected: true,
+      config: cfgOf(START - 60 * DAY) }],
     VERSION: [{ alreadyDisplayedVersions: ['8.6.0', '8.7.0', '8.8.0'], updatedDataVersions: Array.from({ length: 15 }, (_, k) => `UPDATE_${k + 1}`),
       config: cfgOf(START - 60 * DAY) }],
     WATER: water

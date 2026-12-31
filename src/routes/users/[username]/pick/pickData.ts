@@ -12,6 +12,7 @@ export function buildPickCoffees(rows: CoffeeRow[], today: Date, degrees: Map<st
       slug: c.slug,
       name: c.coffee_name,
       roaster: c.roaster,
+      sub: c.roaster,
       image: coffeeImage(c, c.coffee_name)?.src ?? null,
       fill: coffeeImage(c, c.coffee_name)?.fill ?? null,
       category: c.frozen_start_date && !c.frozen_end_date ? 'frozen' : c.status === 'open' ? 'open' : 'backlog',

@@ -8,6 +8,9 @@ import { bcTimestamp, parseBeanConquerorJson, readBeanConquerorZip } from '../..
 import { importBeanConquerorData } from '../../beanconqueror';
 import { createDb } from '../../db';
 import { loadFacts } from '../../insights/facts';
+import { loadToolKinds } from '../../brewGear';
+import { loadGrinderBurrs } from '../../burrs';
+import { setToolKind } from '../../gearDetails';
 import { importWarnings } from '../../importWarnings';
 
 type R = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -452,5 +455,21 @@ describe('mock espresso export, small: brew types and warnings after import', ()
     expect(shots.every((b) => b.ratio != null && Math.abs(b.ratio - b.yieldG! / b.dose!) < 1e-9)).toBe(true);
     const espIds = new Set(esp.map((b) => b.id));
     expect(importWarnings(db).filter((w) => espIds.has(w.id) && ['Two filters ticked', 'No filter'].includes(w.reason))).toEqual([]);
+  });
+});
+
+describe('mock espresso export, small: burr sets', () => {
+  it('ticks three sets on one grinder, one of them on a pour-over too', async () => {
+    const db = createDb(':memory:');
+    importBeanConquerorData(db, parseBeanConquerorJson(await readBeanConquerorZip(await zipOf(small.out.zipFiles))));
+    const ticked = () => loadGrinderBurrs(db).get('Pelt 38')?.ticked;
+    // a size and a model alone is a wrong guess until its Kind is set
+    expect(loadToolKinds(db).get('64mm QX2')).toBe('accessory');
+    expect(ticked()).toEqual(['Ostrel Flat Burr', 'Quillon Sweet Burrs']);
+    setToolKind(db, '64mm QX2', 'burrs');
+    expect(ticked()).toEqual(['64mm QX2', 'Ostrel Flat Burr', 'Quillon Sweet Burrs']);
+    const pourOver = small.main.PREPARATION.find((m: R) => m.style_type === 'POUR OVER' && m.tools.some((t: R) => t.name === 'Ostrel Flat Burr'));
+    const tool = pourOver.tools.find((t: R) => t.name === 'Ostrel Flat Burr');
+    expect(usedBy(tool.config.uuid).length).toBeGreaterThan(0);
   });
 });

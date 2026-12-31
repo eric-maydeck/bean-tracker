@@ -1,7 +1,9 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { conciseProcess } from '../processGroups';
 import { buildVocab, standardizeCoffee } from './standards.ts';
-import { autoLinkBeanConquerorBeans, getLinkableCoffees, linkDerivedBeans } from './beanConquerorLinks';
+import {
+  autoLinkBeanConquerorBeans, bagKey, foldDeletedOriginals, linkBeanConquerorBags, linkDerivedBeans
+} from './beanConquerorLinks';
 
 export interface ParsedBean {
   id: string;
@@ -22,7 +24,11 @@ export interface ParsedBean {
   notes: string | null;
   rating: number | null;
   bcCreatedAt: string | null;
+  bcUnix?: number | null; // BQ's creation instant; not stored, only linkDerivedBeans reads it
   bcArchived: boolean;
+  frozenGroupId: string | null; // BQ: the portions of one frozen bag share it
+  frozenDate: string | null;
+  unfrozenDate: string | null;
 }
 
 export interface ParsedBeanOrigin {
@@ -157,6 +163,15 @@ export interface ImportChanges {
   untracked: { total: number; added: number };
 }
 
+// The ids of the rows an import inserted, for Undo (importBatches.ts).
+export interface ImportAdded {
+  beans: string[];
+  brews: number[];
+  methods: string[];
+  grinders: string[];
+  waters: string[];
+}
+
 // id -> JSON of every column except imported_at (which changes on every import).
 function snapshot(db: DatabaseSync, table: string, key: string): Map<string, string> {
   const m = new Map<string, string>();
@@ -176,26 +191,33 @@ function diff(before: Map<string, string>, after: Map<string, string>) {
   return { new: n, updated };
 }
 
-export function importBeanConquerorData(db: DatabaseSync, parsed: ParsedBeanConquerorData): ImportChanges {
+const newIds = (before: Map<string, string>, after: Map<string, string>) => [...after.keys()].filter((id) => !before.has(id));
+
+export function importBeanConquerorData(
+  db: DatabaseSync,
+  parsed: ParsedBeanConquerorData,
+  // beforeCommit runs inside the transaction, after linking; a throw rolls the whole import back.
+  opts: { beforeCommit?: (added: ImportAdded, changes: ImportChanges) => void } = {}
+): ImportChanges {
   const now = new Date().toISOString();
   db.exec('BEGIN');
   try {
-    const before = {
+    const snapshots = () => ({
       beans: snapshot(db, 'beanconqueror_beans', 'id'),
       waters: snapshot(db, 'beanconqueror_waters', 'id'),
-      brews: snapshot(db, 'beanconqueror_brews', 'id')
-    };
-    // Auto-link only considers beans that are new in this import.
-    const existingBeanIds = new Set(
-      (db.prepare(`SELECT id FROM beanconqueror_beans`).all() as { id: string }[]).map((r) => r.id)
-    );
+      brews: snapshot(db, 'beanconqueror_brews', 'id'),
+      methods: snapshot(db, 'beanconqueror_methods', 'id'),
+      grinders: snapshot(db, 'beanconqueror_grinders', 'id')
+    });
+    const before = snapshots();
     for (const b of parsed.beans) {
       db.prepare(
         `INSERT INTO beanconqueror_beans (
            id, name, roaster, roast_date, roast_type, degree_of_roast, custom_degree_of_roast,
            blend, weight_g, cost, aromatics, cupping_points, decaffeinated, url,
-           ean_article_number, notes, rating, bc_created_at, bc_archived, imported_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ean_article_number, notes, rating, bc_created_at, bc_archived, imported_at, frozen_group_id,
+           frozen_date, unfrozen_date
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
            name = excluded.name, roaster = excluded.roaster, roast_date = excluded.roast_date,
            roast_type = excluded.roast_type, degree_of_roast = excluded.degree_of_roast,
@@ -204,11 +226,13 @@ export function importBeanConquerorData(db: DatabaseSync, parsed: ParsedBeanConq
            cupping_points = excluded.cupping_points, decaffeinated = excluded.decaffeinated,
            url = excluded.url, ean_article_number = excluded.ean_article_number,
            notes = excluded.notes, rating = excluded.rating, bc_created_at = excluded.bc_created_at,
-           bc_archived = excluded.bc_archived, imported_at = excluded.imported_at`
+           bc_archived = excluded.bc_archived, imported_at = excluded.imported_at, frozen_group_id = excluded.frozen_group_id,
+           frozen_date = excluded.frozen_date, unfrozen_date = excluded.unfrozen_date`
       ).run(
         b.id, b.name, b.roaster, b.roastDate, b.roastType, b.degreeOfRoast, b.customDegreeOfRoast,
         b.blend, b.weightG, b.cost, b.aromatics, b.cuppingPoints, b.decaffeinated ? 1 : 0, b.url,
-        b.eanArticleNumber, b.notes, b.rating || null, b.bcCreatedAt, b.bcArchived ? 1 : 0, now
+        b.eanArticleNumber, b.notes, b.rating || null, b.bcCreatedAt, b.bcArchived ? 1 : 0, now, b.frozenGroupId,
+        b.frozenDate, b.unfrozenDate
       );
     }
 
@@ -304,15 +328,27 @@ export function importBeanConquerorData(db: DatabaseSync, parsed: ParsedBeanConq
     }
 
     // Counted before linking, so coffee_id writes from auto-link aren't "updates".
+    const after = snapshots();
     const changes = {
-      beans: diff(before.beans, snapshot(db, 'beanconqueror_beans', 'id')),
-      brews: diff(before.brews, snapshot(db, 'beanconqueror_brews', 'id')),
-      waters: diff(before.waters, snapshot(db, 'beanconqueror_waters', 'id'))
+      beans: diff(before.beans, after.beans),
+      brews: diff(before.brews, after.brews),
+      waters: diff(before.waters, after.waters)
+    };
+    const added: ImportAdded = {
+      beans: newIds(before.beans, after.beans),
+      brews: newIds(before.brews, after.brews).map(Number),
+      methods: newIds(before.methods, after.methods),
+      grinders: newIds(before.grinders, after.grinders),
+      waters: newIds(before.waters, after.waters)
     };
 
     // The bean upsert above never writes coffee_id, so existing links survive.
-    const newBeanIds = parsed.beans.map((b) => b.id).filter((id) => !existingBeanIds.has(id));
-    const autoLinked = linkDerivedBeans(db, newBeanIds) + autoLinkBeanConquerorBeans(db, newBeanIds);
+    // Auto-link only considers beans that are new in this import.
+    const newBeanIds = parsed.beans.map((b) => b.id).filter((id) => !before.beans.has(id));
+    foldDeletedOriginals(db, parsed.beans.map((b) => b.id), newBeanIds);
+    // Counts bags: each of these links one portion, linkBeanConquerorBags the rest.
+    const autoLinked = linkDerivedBeans(db, parsed.beans.filter((b) => !before.beans.has(b.id))) + autoLinkBeanConquerorBeans(db, newBeanIds);
+    linkBeanConquerorBags(db, newBeanIds);
     fillBlankCoffeeFields(db);
 
     db.prepare(
@@ -321,55 +357,86 @@ export function importBeanConquerorData(db: DatabaseSync, parsed: ParsedBeanConq
     ).run(now);
 
     const fresh = new Set(newBeanIds);
-    const untracked = (db.prepare(`SELECT b.id FROM beanconqueror_beans b ${UNMATCHED_BEAN_WHERE}`).all() as { id: string }[]);
-    db.exec('COMMIT');
-    return {
+    // Per bag: it's new to the list only when every portion listed is new.
+    const untracked = new Map<string, boolean>();
+    for (const r of db.prepare(`SELECT b.id, ${bagKey('b')} AS bag FROM beanconqueror_beans b ${UNMATCHED_BEAN_WHERE}`).all() as { id: string; bag: string }[]) {
+      untracked.set(r.bag, (untracked.get(r.bag) ?? true) && fresh.has(r.id));
+    }
+    const result: ImportChanges = {
       ...changes,
       autoLinked,
-      untracked: { total: untracked.length, added: untracked.filter((r) => fresh.has(r.id)).length }
+      untracked: { total: untracked.size, added: [...untracked.values()].filter(Boolean).length }
     };
+    opts.beforeCommit?.(added, result);
+    db.exec('COMMIT');
+    return result;
   } catch (err) {
     db.exec('ROLLBACK');
     throw err;
   }
 }
 
-// Fill empty coffee fields from the linked bean (component 0 for origin
-// details); never replaces or blanks a value the site already has.
-export function fillBlankCoffeeFields(db: DatabaseSync): number {
-  const rows = db
+const blank = (v: unknown) => v == null || v === '';
+
+// Bean rows with their component 0 origin details and product URL, a bag's oldest portion first.
+function beanFillRows(db: DatabaseSync, where: string, param: string | null) {
+  return db
     .prepare(
       `SELECT o.*, c.id AS coffee_id, b.url AS b_url
-       FROM coffees c JOIN beanconqueror_beans b ON b.coffee_id = c.id
+       FROM beanconqueror_beans b LEFT JOIN coffees c ON c.id = b.coffee_id
        LEFT JOIN beanconqueror_bean_origins o ON o.bean_id = b.id AND o.component_number = (
-         SELECT MIN(component_number) FROM beanconqueror_bean_origins WHERE bean_id = b.id)`
+         SELECT MIN(component_number) FROM beanconqueror_bean_origins WHERE bean_id = b.id)
+       WHERE ${where}
+       ORDER BY b.bc_created_at, b.id`
     )
-    .all() as Record<string, string | number | null>[];
-  const blank = (v: unknown) => v == null || v === '';
+    .all(param) as Record<string, string | number | null>[];
+}
+
+// What a bean row fills, standardized; a value that needs review is skipped and logged, never guessed.
+function beanFiller(db: DatabaseSync) {
   const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
-  const cols = (r: Record<string, unknown>): Record<string, string | null> => ({
-    producer: text(r.farmer), farm: text(r.farm), variety: text(r.variety), region: text(r.region),
-    elevation: text(r.elevation), harvest_time: text(r.harvested), certification: text(r.certification),
-    origin: text(r.country), processing: conciseProcess(text(r.processing)),
-    product_url: /^https?:\/\//i.test(text(r.b_url) ?? '') ? text(r.b_url) : null
-  });
   const all = db.prepare(`SELECT * FROM coffees`).all() as Record<string, unknown>[];
   const farms = [...new Set(all.map((c) => (typeof c.farm === 'string' ? c.farm.trim() : '')).filter(Boolean))];
   const vocab = buildVocab(all);
-  let filled = 0;
-  for (const r of rows) {
-    const current = db.prepare(`SELECT * FROM coffees WHERE id = ?`).get(r.coffee_id as number) as Record<string, unknown>;
-    // Standardize what we'd fill; a value that needs review is skipped and logged, never guessed.
-    const raw = cols(r);
+  return (r: Record<string, unknown>, who: string): Record<string, string | null> => {
+    const raw: Record<string, string | null> = {
+      producer: text(r.farmer), farm: text(r.farm), variety: text(r.variety), region: text(r.region),
+      elevation: text(r.elevation), harvest_time: text(r.harvested), certification: text(r.certification),
+      origin: text(r.country), processing: conciseProcess(text(r.processing)),
+      product_url: /^https?:\/\//i.test(text(r.b_url) ?? '') ? text(r.b_url) : null
+    };
     const std = standardizeCoffee({ ...raw }, farms, vocab);
-    const fill: Record<string, string | null> = { ...raw };
+    const fill = { ...raw };
     for (const c of std.changes) fill[c.field] = c.to as string | null;
     for (const x of std.review) {
       fill[x.field] = null;
-      console.log(`bean conqueror fill review: coffee ${r.coffee_id} ${x.field} "${x.value}": ${x.reason}`);
+      console.log(`bean conqueror fill review: ${who} ${x.field} "${x.value}": ${x.reason}`);
     }
-    for (const [col, val] of Object.entries(fill)) {
-      if (val === null || !blank(current[col])) continue;
+    return fill;
+  };
+}
+
+// What filling a coffee linked to these beans would write, for a form to show before it exists.
+export function beanFillPreview(db: DatabaseSync, beanIds: string[]): Record<string, string> {
+  const fill = beanFiller(db);
+  const out: Record<string, string> = {};
+  for (const r of beanFillRows(db, `b.id IN (SELECT value FROM json_each(?1))`, JSON.stringify(beanIds))) {
+    for (const [col, val] of Object.entries(fill(r, 'bag prefill'))) if (val !== null) out[col] ??= val;
+  }
+  return out;
+}
+
+// Fill empty coffee fields from the linked bean; never replaces or blanks a value the site already has.
+// `skip`: columns a person has already seen and decided on.
+export function fillBlankCoffeeFields(db: DatabaseSync, coffeeIds?: number[], skip: (column: string) => boolean = () => false): number {
+  const rows = beanFillRows(db, `c.id IS NOT NULL AND (?1 IS NULL OR c.id IN (SELECT value FROM json_each(?1)))`,
+    coffeeIds ? JSON.stringify(coffeeIds) : null);
+  const fill = beanFiller(db);
+  let filled = 0;
+  for (const r of rows) {
+    const current = db.prepare(`SELECT * FROM coffees WHERE id = ?`).get(r.coffee_id as number) as Record<string, unknown>;
+    for (const [col, val] of Object.entries(fill(r, `coffee ${r.coffee_id}`))) {
+      if (val === null || skip(col) || !blank(current[col])) continue;
       db.prepare(`UPDATE coffees SET ${col} = ? WHERE id = ?`).run(val, r.coffee_id as number);
       filled++;
     }
@@ -377,212 +444,24 @@ export function fillBlankCoffeeFields(db: DatabaseSync): number {
   return filled;
 }
 
-export interface LikelyMatch {
-  id: number;
-  slug: string;
-  coffeeName: string;
-  roastDate: string | null;
-  status: string;
-}
-
-export interface UnmatchedBean extends ParsedBean {
-  origin: string | null;
-  processing: string | null;
-  likelyMatch: LikelyMatch | null;
-}
-
-// Beyond this many days apart, two same-roaster same-ish-name entries are
-// treated as separate purchases, not a formatting-only duplicate of the
-// same bag — confirmed against real data: this user's genuine repurchases
-// of the same coffee are always weeks-to-months apart (one case: the same
-// coffee bought 3 separate times), while true duplicates caused by
-// inconsistent recording between Bean Conqueror and this site are same-day
-// or off by at most a couple of days.
-const LIKELY_MATCH_DATE_WINDOW_DAYS = 7;
-
-function normalizeForMatch(value: string): string {
-  return value
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '') // strip diacritics: "Corazón" -> "Corazon"
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim();
-}
-
-// Small hand-rolled edit distance — no fuzzy-matching dependency justified
-// for comparing a handful of short coffee names per import.
-function levenshteinDistance(a: string, b: string): number {
-  const dp: number[][] = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
-  for (let i = 0; i <= a.length; i++) dp[i][0] = i;
-  for (let j = 0; j <= b.length; j++) dp[0][j] = j;
-  for (let i = 1; i <= a.length; i++) {
-    for (let j = 1; j <= b.length; j++) {
-      dp[i][j] = a[i - 1] === b[j - 1] ? dp[i - 1][j - 1] : 1 + Math.min(dp[i - 1][j], dp[i][j - 1], dp[i - 1][j - 1]);
-    }
-  }
-  return dp[a.length][b.length];
-}
-
-// Exact-after-normalizing (accents/case/punctuation) or one name containing
-// the other (a country/varietal prefix or suffix one side omits) catch most
-// real duplicates outright; the similarity ratio on top only exists to
-// catch a single-character typo ("Boquette"/"Boquete") that's neither.
-// Deliberately does NOT try to bridge reordered/inserted words (e.g.
-// "Mejorada #4732" vs "Natural Mejorada") — false negatives here just leave
-// a candidate unflagged (same as today), while a looser rule risks flagging
-// two genuinely different processing lots ("... Gesha Washed" vs "...
-// Gesha Natural") as a likely match, which is the worse failure mode.
-function namesLikelyMatch(a: string, b: string): boolean {
-  const normA = normalizeForMatch(a);
-  const normB = normalizeForMatch(b);
-  if (!normA || !normB) return false;
-  if (normA === normB || normA.includes(normB) || normB.includes(normA)) return true;
-  const distance = levenshteinDistance(normA, normB);
-  const similarity = 1 - distance / Math.max(normA.length, normB.length);
-  return similarity >= 0.9;
-}
-
-export interface LikelyMatchCandidate {
-  slug: string;
-  coffee_name: string;
-  roaster: string;
-  roast_date: string | null;
-  status: string;
-}
-
-function daysBetween(a: string, b: string): number {
-  const msPerDay = 24 * 60 * 60 * 1000;
-  return Math.abs(new Date(a).getTime() - new Date(b).getTime()) / msPerDay;
-}
-
-// Ranks a same-roaster, same-ish-name coffee with a real roast date within
-// the window above the best real-date match found so far, but a missing
-// roast date on either side (some older Bean Conqueror beans have none)
-// still qualifies as a fallback — it's just outranked by any candidate we
-// can actually confirm is close in time.
-export function findLikelyMatch<T extends LikelyMatchCandidate>(
-  bean: { name: string; roaster: string | null; roastDate: string | null },
-  coffees: T[]
-): T | null {
-  if (!bean.roaster) return null;
-  const normalizedRoaster = normalizeForMatch(bean.roaster);
-  let best: T | null = null;
-  let bestScore = Infinity;
-  for (const coffee of coffees) {
-    if (normalizeForMatch(coffee.roaster) !== normalizedRoaster) continue;
-    if (!namesLikelyMatch(bean.name, coffee.coffee_name)) continue;
-    let score: number;
-    if (bean.roastDate && coffee.roast_date) {
-      const diff = daysBetween(bean.roastDate, coffee.roast_date);
-      if (diff > LIKELY_MATCH_DATE_WINDOW_DAYS) continue;
-      score = diff;
-    } else {
-      score = LIKELY_MATCH_DATE_WINDOW_DAYS;
-    }
-    if (score < bestScore) {
-      bestScore = score;
-      best = coffee;
-    }
-  }
-  return best;
-}
-
-// Shared by getUnmatchedBeanConquerorBeans and countUnmatchedBeanConquerorBeans.
+// Shared by countUnmatchedBeanConquerorBeans and loadBags (bagCoffee.ts).
 // Tracked means linked (beanconqueror_beans.coffee_id); the exact text match
 // only feeds the backfill and auto-link (beanConquerorLinks.ts).
-const UNMATCHED_BEAN_WHERE = `WHERE b.dismissed_at IS NULL AND b.coffee_id IS NULL`;
+export const UNMATCHED_BEAN_WHERE = `WHERE b.dismissed_at IS NULL AND b.coffee_id IS NULL`;
 
 export function countUnmatchedBeanConquerorBeans(db: DatabaseSync): number {
-  const row = db.prepare(`SELECT COUNT(*) c FROM beanconqueror_beans b ${UNMATCHED_BEAN_WHERE}`).get() as { c: number };
+  const row = db.prepare(`SELECT COUNT(DISTINCT ${bagKey('b')}) c FROM beanconqueror_beans b ${UNMATCHED_BEAN_WHERE}`).get() as { c: number };
   return row.c;
 }
 
-export function getUnmatchedBeanConquerorBeans(db: DatabaseSync, limit: number): UnmatchedBean[] {
-  const rows = db
-    .prepare(
-      `SELECT b.* FROM beanconqueror_beans b
-       ${UNMATCHED_BEAN_WHERE}
-       -- Ordered by the bean's own Bean Conqueror creation timestamp, not
-       -- by imported_at: every row from a single import shares one
-       -- imported_at value (set once per importBeanConquerorData call), so
-       -- ordering by it ties on every row and SQLite falls back to
-       -- arbitrary rowid order. bc_created_at actually differs per bean,
-       -- giving a genuine newest-bean-first list.
-       ORDER BY b.bc_created_at DESC
-       LIMIT ?`
-    )
-    .all(limit) as Array<{
-    id: string;
-    name: string;
-    roaster: string | null;
-    roast_date: string | null;
-    roast_type: string | null;
-    degree_of_roast: number | null;
-    custom_degree_of_roast: string | null;
-    blend: string | null;
-    weight_g: number | null;
-    cost: number | null;
-    aromatics: string | null;
-    cupping_points: string | null;
-    decaffeinated: number;
-    url: string | null;
-    ean_article_number: string | null;
-    notes: string | null;
-    rating: number | null;
-    bc_created_at: string | null;
-    bc_archived: number;
-  }>;
-
-  // Only coffees without a bean can be linked, so only they can be suggested.
-  const coffees = getLinkableCoffees(db);
-
-  return rows.map((r) => {
-    const origin = db
-      .prepare(
-        `SELECT country, processing FROM beanconqueror_bean_origins WHERE bean_id = ? ORDER BY component_number ASC LIMIT 1`
-      )
-      .get(r.id) as { country: string | null; processing: string | null } | undefined;
-    const likelyMatch = findLikelyMatch({ name: r.name, roaster: r.roaster, roastDate: r.roast_date }, coffees);
-    return {
-      id: r.id,
-      name: r.name,
-      roaster: r.roaster,
-      roastDate: r.roast_date,
-      roastType: r.roast_type,
-      degreeOfRoast: r.degree_of_roast,
-      customDegreeOfRoast: r.custom_degree_of_roast,
-      blend: r.blend,
-      weightG: r.weight_g,
-      cost: r.cost,
-      aromatics: r.aromatics,
-      cuppingPoints: r.cupping_points,
-      decaffeinated: r.decaffeinated === 1,
-      url: r.url,
-      eanArticleNumber: r.ean_article_number,
-      notes: r.notes,
-      rating: r.rating,
-      bcCreatedAt: r.bc_created_at,
-      bcArchived: r.bc_archived === 1,
-      origin: origin?.country ?? null,
-      processing: origin?.processing ?? null,
-      likelyMatch: likelyMatch
-        ? {
-            id: likelyMatch.id,
-            slug: likelyMatch.slug,
-            coffeeName: likelyMatch.coffee_name,
-            roastDate: likelyMatch.roast_date,
-            status: likelyMatch.status
-          }
-        : null
-    };
-  });
-}
+// Every portion of the bean's bag.
+const SAME_BAG = `${bagKey('b')} = (SELECT ${bagKey('x')} FROM beanconqueror_beans x WHERE x.id = ?)`;
 
 export function dismissBeanConquerorBean(db: DatabaseSync, id: string): void {
-  db.prepare(`UPDATE beanconqueror_beans SET dismissed_at = ? WHERE id = ?`).run(new Date().toISOString(), id);
+  db.prepare(`UPDATE beanconqueror_beans AS b SET dismissed_at = ? WHERE coffee_id IS NULL AND ${SAME_BAG}`).run(new Date().toISOString(), id);
 }
 
 // Undo of a dismissal: back into Not yet tracked.
 export function undismissBeanConquerorBean(db: DatabaseSync, id: string): void {
-  db.prepare(`UPDATE beanconqueror_beans SET dismissed_at = NULL WHERE id = ?`).run(id);
+  db.prepare(`UPDATE beanconqueror_beans AS b SET dismissed_at = NULL WHERE ${SAME_BAG}`).run(id);
 }

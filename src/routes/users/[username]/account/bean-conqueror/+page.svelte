@@ -3,13 +3,13 @@
   import { enhance } from '$app/forms';
   import CoffeeName from '#lib/components/CoffeeName.svelte';
   import BqZipPicker from '#lib/components/BqZipPicker.svelte';
-  import BeanTriage from '../BeanTriage.svelte';
+  import BqImportResult from '#lib/components/BqImportResult.svelte';
+  import HeadingAnchor from '#lib/components/HeadingAnchor.svelte';
+  import LastBatch from '#lib/components/LastBatch.svelte';
   import SettingCard from '#lib/components/SettingCard.svelte';
   import { showToast } from '#lib/toast.svelte.ts';
   import { postAction } from '#lib/postAction.ts';
   import { page } from '$app/state';
-  import { parseAccount } from '#lib/accountUrl.ts';
-  import { importSummary } from '#lib/importSummary.ts';
   let { data, form } = $props();
   const home = $derived(page.data.home);
   // A water warning's Accept or Undo toasts with Undo (the opposite action on the same water).
@@ -21,7 +21,8 @@
     };
   };
   const s = $derived(data.status);
-  const summary = $derived(form && 'changes' in form && form.changes ? importSummary(form.changes) : null);
+  const review = $derived(`${home}/account/bean-conqueror/review`);
+  const exportPage = $derived(`${home}/account/bean-conqueror/export`);
 </script>
 
 <svelte:head>
@@ -34,22 +35,15 @@
 <SettingCard title="Brew data (zip)" id="brew-data">
 <div class="body">
   <p class="text-muted">Last updated: <Stamp iso={data.lastImportedAt} /></p>
-  <BqZipPicker action="?/importBeanConqueror" />
+  <BqZipPicker action="?/importBeanConqueror" review={data.reviewFirst} />
   {#if form && 'importError' in form && form.importError}
     <p class="badge badge-urgent"><CoffeeName text={form.importError} /></p>
-  {:else if summary}
+  {:else if form && 'changes' in form && form.changes}
     <div class="bq-result" role="status">
-      {#if summary.headline}<p class="bq-nothing">{summary.headline}</p>{/if}
-      {#if summary.lines.length}
-        <ul>
-          {#each summary.lines as line (line)}<li>{line}</li>{/each}
-        </ul>
-      {/if}
+      <BqImportResult changes={form.changes} auto={form.auto} kept={form.kept} {review} />
       <p class="bq-links">
         <a class="button button-secondary" href="{home}/stats">See your stats</a>
-        {#if form && 'changes' in form && form.changes && form.changes.untracked.total > 0}
-          <a class="button button-ghost" href="#not-tracked">Review untracked beans</a>
-        {/if}
+        {#if form.kept !== 'failed'}<a class="button button-secondary" href={exportPage}>Export to BQ</a>{/if}
       </p>
     </div>
   {/if}
@@ -107,22 +101,22 @@
 </div>
 </SettingCard>
 
-{#if data.unmatchedBeans.total > 0}
+<SettingCard title="Export to BQ" id="export">
+<div class="body">
+  <p>Send the site's corrections and new coffees back to Bean Conqueror. You see every change before you download.</p>
+  <p><a class="button button-secondary review" href={exportPage}>Export to BQ</a></p>
+</div>
+</SettingCard>
+
+{#if data.untracked || data.lastBatch}
 <SettingCard title="Bean matching" id="bean-matching">
 <div class="body">
-  <BeanTriage
-    unmatched={data.unmatchedBeans}
-    showAll={parseAccount(page.url.searchParams).untracked === 'all'}
-    linkable={data.linkableCoffees}
-    roastLevels={data.roastLevels}
-    roasters={data.roasters}
-    roasterImages={data.roasterImages}
-    origins={data.origins}
-    processingMethods={data.processingMethods}
-    restHistory={data.restHistory}
-    subscriptions={data.subscriptions}
-    formError={form && 'error' in form && form.error ? String(form.error) : null}
-  />
+  {#if data.untracked}
+    <HeadingAnchor id="not-tracked" level={3}>Not yet tracked ({data.untracked})</HeadingAnchor>
+    <p class="text-muted">Beans in Bean Conqueror with no coffee here yet. Create them, or link them to coffees you already have.</p>
+    <p><a class="button button-secondary review" href={review}>Review</a></p>
+  {/if}
+  {#if data.lastBatch}<LastBatch batch={data.lastBatch} />{/if}
 </div>
 </SettingCard>
 {/if}
@@ -171,10 +165,8 @@
   .warn-row:last-child { border-bottom: 0; }
   .warn-what { color: var(--color-urgent); font-weight: 600; }
   .bq-result { margin-top: var(--space-3); padding: var(--space-3) var(--space-4); border-radius: var(--radius); background: color-mix(in srgb, var(--color-accent) 10%, var(--color-surface)); }
-  .bq-nothing { margin: 0; }
-  .bq-nothing ~ ul { margin-top: var(--space-2); }
   p.badge { white-space: normal; max-width: 100%; border-radius: var(--radius); padding: 0.3rem 0.8rem; }
-  .bq-result ul { margin: 0; padding-left: 1.2em; }
   .bq-links { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-3) 0 0; }
-  .bq-links .button { margin: 0; min-height: 44px; display: inline-flex; align-items: center; }
+  .bq-links .button, .review { margin: 0; min-height: 44px; display: inline-flex; align-items: center; }
+  .review { min-width: 7rem; justify-content: center; } /* the width LastBatch gives its Undo */
 </style>

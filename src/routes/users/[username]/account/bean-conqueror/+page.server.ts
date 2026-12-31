@@ -1,30 +1,18 @@
-import { fail } from '@sveltejs/kit';
+import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { getDb, lastImportedAt } from '#lib/server/db.ts';
 import { requireOwner } from '#lib/server/auth.ts';
-import {
-  getUnmatchedBeanConquerorBeans,
-  countUnmatchedBeanConquerorBeans,
-  dismissBeanConquerorBean,
-  undismissBeanConquerorBean
-} from '#lib/server/beanconqueror.ts';
-import { getDistinctFieldValues, getFillHistory } from '#lib/server/coffees.ts';
-import { getRoasterImages } from '#lib/server/roasterImages.ts';
-import { getRoastLevels } from '#lib/server/roastLevels.ts';
-import { getSubscriptionOptions } from '#lib/server/subscriptions.ts';
-import { handleCoffeeCreateAndLink } from '#lib/server/coffeeFormActions.ts';
-import { queueFillMissing } from '#lib/server/imageFills.ts';
-import { linkBeanConquerorBean, unlinkBeanConquerorBean, getLinkableCoffees, BeanLinkError } from '#lib/server/beanConquerorLinks.ts';
+import { countUnmatchedBeanConquerorBeans } from '#lib/server/beanconqueror.ts';
+import { handleUndoBatch } from '#lib/server/coffeeFormActions.ts';
+import { lastCoffeeBatch } from '#lib/server/importBatches.ts';
+import { auditActor } from '#lib/server/adminRules.ts';
+import { linkBeanConquerorBean, BeanLinkError } from '#lib/server/beanConquerorLinks.ts';
 import { acceptWaterWarning, importWarnings, unacceptWaterWarning, waterWarnings } from '#lib/server/importWarnings.ts';
 import { uploadStatus } from '#lib/server/visualizerUpload.ts';
 import { getSharedDb } from '#lib/server/sharedDb.ts';
 import { getAccount, newToken, updateAccount } from '#lib/server/accounts.ts';
-import { bqUpload } from '#lib/server/bqUpload.ts';
+import { bqUpload, getReviewFirst, setReviewFirst } from '#lib/server/bqUpload.ts';
 import { requireAccountPage } from '#lib/server/accountPage.ts';
-
-// Matches the "Showing top N of M" treatment elsewhere: a real export can have a couple hundred
-// unmatched beans, and rendering every one buries the rest of the page.
-const UNMATCHED_BEAN_LIMIT = 20;
 
 export const load: PageServerLoad = ({ locals, url, params }) => {
   params.username; // rerun when the account in the url changes
@@ -33,18 +21,12 @@ export const load: PageServerLoad = ({ locals, url, params }) => {
   const owner = getAccount(getSharedDb(), account.id);
   // Without ORIGIN, adapter-node builds url.origin from the Host header, so each domain shows its own URL.
   return {
+    reviewFirst: getReviewFirst(db),
     status: uploadStatus(db), lastImportedAt: lastImportedAt(db), uploadUrl: url.origin + '/', username: owner?.username ?? null, hasUploadKey: !!owner?.uploadKeyHash,
-    unmatchedBeans: { beans: getUnmatchedBeanConquerorBeans(db, UNMATCHED_BEAN_LIMIT), total: countUnmatchedBeanConquerorBeans(db) },
+    untracked: countUnmatchedBeanConquerorBeans(db),
+    lastBatch: lastCoffeeBatch(db),
     warnings: importWarnings(db),
-    waterWarnings: waterWarnings(db),
-    linkableCoffees: getLinkableCoffees(db),
-    roastLevels: getRoastLevels(db),
-    roasters: getDistinctFieldValues(db, 'roaster'),
-    origins: getDistinctFieldValues(db, 'origin'),
-    processingMethods: getDistinctFieldValues(db, 'processing'),
-    roasterImages: getRoasterImages(db),
-    restHistory: getFillHistory(db),
-    subscriptions: getSubscriptionOptions(db)
+    waterWarnings: waterWarnings(db)
   };
 };
 
@@ -56,19 +38,21 @@ export const actions: Actions = {
     updateAccount(getSharedDb(), locals.account.id, { uploadKeyHash: hash });
     return { uploadKey: token };
   },
-  importBeanConqueror: async ({ request, locals }) => {
+  importBeanConqueror: async ({ request, locals, params }) => {
     requireOwner(locals);
-    const r = await bqUpload(getDb(), (await request.formData()).get('file'));
-    if (!r.ok) return fail(400, { importError: r.error });
-    return { success: true as const, changes: r.changes };
-  },
-  create: async ({ request, locals }) => {
-    requireOwner(locals);
-    // The Create modal from "Not yet tracked" sends beanconqueror_id: link it too.
     const db = getDb();
-    const result = handleCoffeeCreateAndLink(db, await request.formData());
-    void queueFillMissing(db); // a new image → its backdrop fill, in the background
-    return result;
+    const f = await request.formData();
+    const review = f.has('review'); // an unticked box posts nothing: automatic
+    const actor = auditActor(locals)?.username ?? null;
+    const r = await bqUpload(db, f.get('file'), { actor, review });
+    if (!r.ok) return fail(400, { importError: r.error });
+    setReviewFirst(db, review);
+    if (review && r.changes.untracked.total > 0) redirect(303, `/users/${params.username}/account/bean-conqueror/review`);
+    return { success: true as const, changes: r.changes, auto: r.auto, kept: r.kept };
+  },
+  undoBatch: async ({ request, locals }) => {
+    requireOwner(locals);
+    return handleUndoBatch(getDb(), await request.formData());
   },
   linkBeanConqueror: async ({ request, locals }) => {
     requireOwner(locals);
@@ -89,15 +73,6 @@ export const actions: Actions = {
     }
     return { success: true as const };
   },
-  dismissBeanConqueror: async ({ request, locals }) => {
-    requireOwner(locals);
-    const id = (await request.formData()).get('id');
-    if (typeof id !== 'string' || !id) {
-      return fail(400, { error: 'Missing bean id' });
-    }
-    dismissBeanConquerorBean(getDb(), id);
-    return { success: true as const };
-  },
   acceptWaterWarning: async ({ request, locals }) => {
     requireOwner(locals);
     const id = (await request.formData()).get('id');
@@ -110,19 +85,6 @@ export const actions: Actions = {
     const id = (await request.formData()).get('id');
     if (typeof id !== 'string' || !id) return fail(400, { error: 'Missing water id' });
     unacceptWaterWarning(getDb(), id);
-    return { success: true as const };
-  },
-  undismissBeanConqueror: async ({ request, locals }) => {
-    requireOwner(locals);
-    const id = (await request.formData()).get('id');
-    if (typeof id !== 'string' || !id) return fail(400, { error: 'Missing bean id' });
-    undismissBeanConquerorBean(getDb(), id);
-    return { success: true as const };
-  },
-  unlinkBeanConqueror: async ({ request, locals }) => {
-    requireOwner(locals);
-    const coffeeId = Number((await request.formData()).get('coffeeId'));
-    if (!Number.isInteger(coffeeId) || !unlinkBeanConquerorBean(getDb(), coffeeId)) return fail(400, { error: 'Nothing to unlink' });
     return { success: true as const };
   }
 };

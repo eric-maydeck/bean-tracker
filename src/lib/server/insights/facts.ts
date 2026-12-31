@@ -6,6 +6,7 @@ import { bcLocalTime, daysBetween } from './time';
 import { localDate as toLocalDate, brewingZone } from '#lib/localDate.ts';
 import type { GearValues, ToolKind } from '#lib/gear.ts';
 import { gearOfRow, loadBrewTypeOverrides, loadToolKinds, toolColumns } from '../brewGear';
+import { brewBurrs, loadGrinderBurrs } from '../burrs';
 
 // Method names are "Dripper - Filter".
 
@@ -186,7 +187,11 @@ export interface BrewFact {
   filter: string | null;
   filters?: string[]; // every ticked filter; `filter` is the one when exactly one (optional: test factories omit them)
   tools?: Partial<Record<ToolKind, string[]>>; // every ticked non-filter tool by kind
+  burrs?: string[]; // the brew's burr sets: ticked, else the grinder's default that day; empty = stock or no grinder
   grinder: string | null;
+  // The name a grind setting compares under (#189): the grinder, split by burr set once it has used two or more. Null: no
+  // grinder, or two sets ticked. Read it through grindOf.
+  grindOn?: string | null;
   water: string | null;
   waterProfile: WaterProfile | null;
   restDays: number | null;
@@ -283,6 +288,7 @@ function buildFacts(db: DatabaseSync, noCost: boolean): { brews: BrewFact[]; bag
 
   const kinds = loadToolKinds(db);
   const overrides = loadBrewTypeOverrides(db);
+  const grinderBurrs = loadGrinderBurrs(db, kinds);
   const brews = rows.map((r): BrewFact => {
     // bc_created_at is local wall time despite its trailing 'Z' (see bcLocalTime).
     const localTime = bcLocalTime(r.bc_created_at);
@@ -326,6 +332,7 @@ function buildFacts(db: DatabaseSync, noCost: boolean): { brews: BrewFact[]; bag
       grind: r.grind_setting?.trim() || null,
       rpm: rpmOf(r.grind_speed_rpm, r.has_adjustable_speed === 1, r.gear_fields ? JSON.parse(r.gear_fields) : null),
       ...gear,
+      burrs: brewBurrs(gear.tools.burrs ?? [], r.grinder, localDate, grinderBurrs),
       grinder: r.grinder,
       water: r.water,
       waterProfile: !r.water_id ? null
@@ -347,6 +354,19 @@ function buildFacts(db: DatabaseSync, noCost: boolean): { brews: BrewFact[]; bag
   });
   const seen = new Map<number, number>();
   for (const b of brews) if (b.coffeeId !== null) b.brewIndex = seen.set(b.coffeeId, (seen.get(b.coffeeId) ?? 0) + 1).get(b.coffeeId)!;
+
+  const used = new Map<string, Set<string>>(); // grinder -> the burrs it has ever used, '' = stock
+  for (const b of brews) {
+    if (b.grinder === null) continue;
+    const s = used.get(b.grinder) ?? new Set<string>();
+    used.set(b.grinder, s);
+    for (const set of b.burrs!.length ? b.burrs! : ['']) s.add(set);
+  }
+  for (const b of brews) {
+    const [set, second] = b.burrs!;
+    b.grindOn = b.grinder === null || used.get(b.grinder)!.size < 2 ? b.grinder
+      : second ? null : set ? `${b.grinder}, ${set}` : `${b.grinder} stock burrs`;
+  }
 
   const span = new Map<number, { first: string; last: string }>();
   for (const b of brews) {
@@ -398,6 +418,11 @@ export function tempC(t: number | null): number | null {
   if (t >= 150 && t <= 212) return Math.round(((t - 32) * 5 / 9) * 10) / 10;
   return t > 100 ? null : t;
 }
+
+export const grindOf = (b: BrewFact): string | null => (b.grindOn === undefined ? b.grinder : b.grindOn);
+// The burrs to show beside the grinder, only where it has two or more sets.
+export const burrsOf = (b: BrewFact): string | null =>
+  b.grinder === null || grindOf(b) === b.grinder ? null : b.burrs?.join(', ') || 'Stock burrs';
 
 // Groups with at least one brew, most brews first; ties in filter, espresso, soup order.
 export function groupsOf(brews: readonly Pick<BrewFact, 'group'>[]): BrewGroup[] {

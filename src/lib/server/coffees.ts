@@ -7,6 +7,7 @@ import { hostMatchesRoaster } from '../imageSuggest.ts';
 import { localToday } from './localToday.ts';
 import { coffeeImage } from '../coffeeImage.ts';
 import type { SearchRow } from '../coffeeSearch.ts';
+import type { MatchCoffee } from '../bagMatch.ts';
 import { formatOriginField } from '../originFormat.ts';
 import { formatLocked } from './standards.ts';
 import { currentAccountId, imgBase, isOwner } from './db.ts';
@@ -30,6 +31,7 @@ export interface NewCoffeeInput extends CoffeeOriginFields {
   product_url?: string | null;
   image_source_url?: string | null;
   status?: 'backlog' | 'open' | 'archive';
+  opened_date?: string | null;
   moved_date?: string | null;
   decaf?: boolean;
   blend?: boolean;
@@ -38,8 +40,9 @@ export interface NewCoffeeInput extends CoffeeOriginFields {
 
 const ORDER_BY_NAME = `ORDER BY c.roaster COLLATE NOCASE, c.coffee_name COLLATE NOCASE`;
 
-// grams_left: open coffees with a bag size and a linked bean only. The GROUP BY
-// yields no row (NULL) when no bean is linked; MAX(0, NULL) stays NULL.
+// grams_left: open coffees with a bag size and a linked bean only, over every
+// portion of a frozen bag. The GROUP BY yields no row (NULL) when no bean is
+// linked; MAX(0, NULL) stays NULL.
 // roaster_image_url: the roaster's default image (roaster_images). ri.roaster on
 // the left so the comparison uses its NOCASE collation.
 // image_fill: the backdrop of whichever image the row displays (its own, else
@@ -55,7 +58,7 @@ const listSelect = () => `SELECT c.*, ri.image_url AS roaster_image_url, f.fill 
   EXISTS (SELECT 1 FROM beanconqueror_beans b WHERE b.coffee_id = c.id) AS in_bean_conqueror,
   CASE WHEN c.status = 'open' THEN MAX(0, ROUND((
     SELECT c.amount_g - TOTAL(br.ground_coffee_g) FROM beanconqueror_beans b
-    LEFT JOIN beanconqueror_brews br ON br.bean_id = b.id WHERE b.coffee_id = c.id GROUP BY b.id
+    LEFT JOIN beanconqueror_brews br ON br.bean_id = b.id WHERE b.coffee_id = c.id GROUP BY b.coffee_id
   ))) END AS grams_left
   FROM coffees c LEFT JOIN roaster_images ri ON ri.roaster = c.roaster
   LEFT JOIN image_fills f ON f.url = COALESCE(NULLIF(c.image_url, ''), ri.image_url)`;
@@ -102,6 +105,18 @@ export function getDistinctFieldValues(db: DatabaseSync, column: DistinctValueCo
     )
     .all() as { value: string }[];
   return rows.map((r) => r.value);
+}
+
+// Every coffee, for matching BQ bags against (bagMatch.ts).
+export function getMatchCoffees(db: DatabaseSync): MatchCoffee[] {
+  const rows = db
+    .prepare(
+      `SELECT c.id, c.slug, c.roaster, c.coffee_name, c.roast_date, c.status, c.created_at,
+         EXISTS (SELECT 1 FROM beanconqueror_beans b WHERE b.coffee_id = c.id) AS has_bag
+       FROM coffees c`
+    )
+    .all() as unknown as MatchCoffee[];
+  return rows.map((r) => ({ ...r, has_bag: !!r.has_bag }));
 }
 
 export type FillHistoryRow = Pick<
@@ -153,9 +168,9 @@ function lockedInput(input: NewCoffeeInput): NewCoffeeInput {
   return out as unknown as NewCoffeeInput;
 }
 
-export function createCoffee(db: DatabaseSync, raw: NewCoffeeInput): { id: number; slug: string } {
+// `now` stamps created_at and updated_at: a batch passes one instant for all its coffees.
+export function createCoffee(db: DatabaseSync, raw: NewCoffeeInput, now = new Date().toISOString()): { id: number; slug: string } {
   const input = lockedInput(raw);
-  const now = new Date().toISOString();
   const status = input.status ?? 'backlog';
   const drank = status === 'archive' ? 1 : 0;
   const movedDate = status === 'archive' ? (input.moved_date ?? now) : null;
@@ -177,8 +192,8 @@ export function createCoffee(db: DatabaseSync, raw: NewCoffeeInput): { id: numbe
         roaster, coffee_name, origin, roast_level, processing,
         amount_g, cost, roast_date, frozen_start_date, frozen_end_date,
         rest_days_low, rest_days_high, image_url, product_url, image_source_url, slug, drank, status, moved_date, decaf, blend, subscription_id, created_at, updated_at,
-        bean_base_id, ${COFFEE_ORIGIN_FIELDS.join(', ')}
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?${', ?'.repeat(COFFEE_ORIGIN_FIELDS.length)})`
+        bean_base_id, opened_date, ${COFFEE_ORIGIN_FIELDS.join(', ')}
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?${', ?'.repeat(COFFEE_ORIGIN_FIELDS.length)})`
     )
     .run(
       input.roaster,
@@ -206,6 +221,7 @@ export function createCoffee(db: DatabaseSync, raw: NewCoffeeInput): { id: numbe
       now,
       now,
       input.bean_base_id ?? null,
+      input.opened_date ?? null,
       ...COFFEE_ORIGIN_FIELDS.map((f) => input[f] ?? null)
     );
 
@@ -479,5 +495,7 @@ export function restoreCoffeeStates(db: DatabaseSync, before: CoffeeState[], aft
 }
 
 export function deleteCoffee(db: DatabaseSync, id: number): void {
+  // Its bag comes back to the review page already looked at, so it starts unticked (as unlinking does).
+  db.prepare(`UPDATE beanconqueror_beans SET reviewed_at = ? WHERE coffee_id = ?`).run(new Date().toISOString(), id);
   db.prepare(`DELETE FROM coffees WHERE id = ?`).run(id);
 }

@@ -1,3 +1,145 @@
+# [3.17.0](https://github.com/eric-maydeck/bean-tracker/compare/v3.16.0...v3.17.0) (2026-12-30)
+
+
+### Bug Fixes
+
+* a burr set never changes how the rest of a brew's gear is read ([#189](https://github.com/eric-maydeck/bean-tracker/issues/189)) ([ea0dadb](https://github.com/eric-maydeck/bean-tracker/commit/ea0dadba116fb5e51cef59dc7e60c9e5aee508d5))
+* a grinder card names its burr set once ([#189](https://github.com/eric-maydeck/bean-tracker/issues/189)) ([73df56e](https://github.com/eric-maydeck/bean-tracker/commit/73df56eb6cf9df0b0872c55a78dd4deb6776fba0))
+* a grinder card shows its burr set where burr name was ([#189](https://github.com/eric-maydeck/bean-tracker/issues/189)) ([b15098f](https://github.com/eric-maydeck/bean-tracker/commit/b15098fec0ec9270d5a2d85c3943131e7134c7d0))
+* a kind switch shows the values just typed ([#189](https://github.com/eric-maydeck/bean-tracker/issues/189)) ([b8ff387](https://github.com/eric-maydeck/bean-tracker/commit/b8ff38755aad92e7af33c3cb6e12293bef4bf069))
+* adding a burr set never loses a card it already has ([#189](https://github.com/eric-maydeck/bean-tracker/issues/189)) ([1b47c08](https://github.com/eric-maydeck/bean-tracker/commit/1b47c08e3d280b5fa41d8b610b58114be1ba0df3))
+* burr brushes and cleaners aren't guessed as burr sets ([#189](https://github.com/eric-maydeck/bean-tracker/issues/189)) ([1e0a845](https://github.com/eric-maydeck/bean-tracker/commit/1e0a845f1dc4bdbaff98c46033154d1cc5fa2bc1))
+* burr edits keep a pending default, and history dates read plainly ([#189](https://github.com/eric-maydeck/bean-tracker/issues/189)) ([7eda784](https://github.com/eric-maydeck/bean-tracker/commit/7eda784ca1204834686cfda2e733c9d13679997e))
+* burr set form blocks, alerts, button names and undo refresh ([#189](https://github.com/eric-maydeck/bean-tracker/issues/189)) ([4ac85f8](https://github.com/eric-maydeck/bean-tracker/commit/4ac85f838ec93651b0e241881f6aca3d028b1810))
+* check what every entry unpacks to before keeping a bq export ([#160](https://github.com/eric-maydeck/bean-tracker/issues/160)) ([7508221](https://github.com/eric-maydeck/bean-tracker/commit/75082212ab9756c5df08a9eb19b0652de80039ad))
+* date new bq beans at 10:00 utc and leave out dates that aren't real days ([#160](https://github.com/eric-maydeck/bean-tracker/issues/160)) ([69f0ad5](https://github.com/eric-maydeck/bean-tracker/commit/69f0ad5ac0575763a0afa4ec96e3faf33a2c02fc))
+* don't let browsers cache an account download ([#160](https://github.com/eric-maydeck/bean-tracker/issues/160)) ([30aa1f2](https://github.com/eric-maydeck/bean-tracker/commit/30aa1f2620e46dbfbcc3bfe86cf945de71dca48f))
+* hide all gear and grind settings from visitors when gear is private ([#318](https://github.com/eric-maydeck/bean-tracker/issues/318)) ([ea213a0](https://github.com/eric-maydeck/bean-tracker/commit/ea213a0fde362dfc0cd5422525869145e0e9e612))
+* hide grind settings of private gear and round grams left on brew now ([#318](https://github.com/eric-maydeck/bean-tracker/issues/318)) ([fb5d5d1](https://github.com/eric-maydeck/bean-tracker/commit/fb5d5d138b8a04aef328e9f03b74c8b67d53169b))
+* hide the gear list from visitors on brew now and the coffee page ([#318](https://github.com/eric-maydeck/bean-tracker/issues/318)) ([5fd4446](https://github.com/eric-maydeck/bean-tracker/commit/5fd4446f26345be6af35c3eb9b4a2e03c42246bc))
+* hold the download until ready and tidy the export to bq page ([#160](https://github.com/eric-maydeck/bean-tracker/issues/160)) ([858d2a6](https://github.com/eric-maydeck/bean-tracker/commit/858d2a6fd07ef7d9a91f03a44224b0f60b4468f2))
+* include the owner's gear cards in the owner's data.json ([#160](https://github.com/eric-maydeck/bean-tracker/issues/160)) ([948da3b](https://github.com/eric-maydeck/bean-tracker/commit/948da3b612b197ed295ef3d14163138bfd6e4275))
+* keep dates, stale lists and level names right in the bq export ([#160](https://github.com/eric-maydeck/bean-tracker/issues/160)) ([618a5ea](https://github.com/eric-maydeck/bean-tracker/commit/618a5ea561270b18622b5462f3c04d2689b3ef58))
+* keep no webhook login and no broken emoji in the kept bq export ([#160](https://github.com/eric-maydeck/bean-tracker/issues/160)) ([3bf3440](https://github.com/eric-maydeck/bean-tracker/commit/3bf3440b2455273b9f3af6d322a7dba3bd0ee7ee))
+* keep numbers and + # % apart when spotting formatting-only bq changes ([#160](https://github.com/eric-maydeck/bean-tracker/issues/160)) ([3d1a051](https://github.com/eric-maydeck/bean-tracker/commit/3d1a051a156ab6d4108e45e7194ea182f99060a7))
+* keep prices off the bq export page when cost data is hidden ([#160](https://github.com/eric-maydeck/bean-tracker/issues/160)) ([ab0c388](https://github.com/eric-maydeck/bean-tracker/commit/ab0c3889b3995d38bf6d0caf6960eaa05658d65a))
+* keep the bq export right across repeat uploads, races and failed drops ([#160](https://github.com/eric-maydeck/bean-tracker/issues/160)) ([a181299](https://github.com/eric-maydeck/bean-tracker/commit/a181299479f2cc1ae3a9239002a2164ec79aed21))
+* line up dates, temperatures, scores and recipes under this coffee on brew now ([#318](https://github.com/eric-maydeck/bean-tracker/issues/318)) ([da2be71](https://github.com/eric-maydeck/bean-tracker/commit/da2be7107f78873cb748b170380da87d6e4cdc6a))
+* make the account commands run in the server image again ([#160](https://github.com/eric-maydeck/bean-tracker/issues/160)) ([1bdb679](https://github.com/eric-maydeck/bean-tracker/commit/1bdb679efd3379d26edf1adbbc559ea62871b139))
+* match burr names in parentheses, not filters ([#189](https://github.com/eric-maydeck/bean-tracker/issues/189)) ([d986aff](https://github.com/eric-maydeck/bean-tracker/commit/d986aff3b6e5a0224791385c6886e40221a28882))
+* never link or rename a bean of a deleted coffee whose id was used again ([#160](https://github.com/eric-maydeck/bean-tracker/issues/160)) ([61bcdbd](https://github.com/eric-maydeck/bean-tracker/commit/61bcdbd649420e6bfce1f9f58dd2fc2ab984223e))
+* no burr name on burr sets, no see link, grinder photo stays in its rows ([#189](https://github.com/eric-maydeck/bean-tracker/issues/189)) ([ed5d644](https://github.com/eric-maydeck/bean-tracker/commit/ed5d644c32634e501fd967b52f018f0fd819c46f))
+* only a burr set's own sizes vouch for a short name ([#189](https://github.com/eric-maydeck/bean-tracker/issues/189)) ([d3b41f7](https://github.com/eric-maydeck/bean-tracker/commit/d3b41f774002edddb0e587d0e81ed4436c384115))
+* re-adding a burr set keeps the typed burr details ([#189](https://github.com/eric-maydeck/bean-tracker/issues/189)) ([2475c37](https://github.com/eric-maydeck/bean-tracker/commit/2475c372cc11d16194adc2ef40c50314149b1f08))
+* refuse a list made before a new coffee was edited ([#160](https://github.com/eric-maydeck/bean-tracker/issues/160)) ([d1cb76a](https://github.com/eric-maydeck/bean-tracker/commit/d1cb76a3f9c497384ff2c33ad7259f9d1e3f7c45))
+* saving a burr set never replaces another card ([#189](https://github.com/eric-maydeck/bean-tracker/issues/189)) ([8cb5dff](https://github.com/eric-maydeck/bean-tracker/commit/8cb5dff215df51ff0d8e8e4378e0388b8a4b9a64))
+* shared burr cards no longer lose or hide another account's card ([#189](https://github.com/eric-maydeck/bean-tracker/issues/189)) ([c77f24d](https://github.com/eric-maydeck/bean-tracker/commit/c77f24dbf393986e49661fd06a2a721a655c9f4d))
+* show this coffee's brews on brew now as a table with headers ([#318](https://github.com/eric-maydeck/bean-tracker/issues/318)) ([28dad35](https://github.com/eric-maydeck/bean-tracker/commit/28dad35c1561ee55219ad8c784e3731653a2c442))
+* small burr form gaps ([#189](https://github.com/eric-maydeck/bean-tracker/issues/189)) ([bc1e3ac](https://github.com/eric-maydeck/bean-tracker/commit/bc1e3ac3d84bd995cc71be8de0e5d4efe0aba2a0))
+* trust the kept export's record only when it matches the file ([#160](https://github.com/eric-maydeck/bean-tracker/issues/160)) ([bb6da5d](https://github.com/eric-maydeck/bean-tracker/commit/bb6da5d6bbbbf91a63e8f9279157ad400616149b))
+* undoing an import keeps grinders with burr sets ([#189](https://github.com/eric-maydeck/bean-tracker/issues/189)) ([bf63eb1](https://github.com/eric-maydeck/bean-tracker/commit/bf63eb12f7c4bc31d4bd733054a3f942e54754cf))
+* untouched prefills of a new burr set don't overwrite its card ([#189](https://github.com/eric-maydeck/bean-tracker/issues/189)) ([e4724cf](https://github.com/eric-maydeck/bean-tracker/commit/e4724cfdb04157b7650c49a6d64415610a243450))
+
+
+### Features
+
+* add a burr catalog and matcher ([#189](https://github.com/eric-maydeck/bean-tracker/issues/189)) ([15202ac](https://github.com/eric-maydeck/bean-tracker/commit/15202ac538f4bc54071e9ca84d2bc8c4ee160508))
+* add burr history functions ([#189](https://github.com/eric-maydeck/bean-tracker/issues/189)) ([96384ad](https://github.com/eric-maydeck/bean-tracker/commit/96384adb5958dfaf9a8df4fad8f79014c373cabb))
+* add csv and json files to the account download ([#160](https://github.com/eric-maydeck/bean-tracker/issues/160)) ([8d34b31](https://github.com/eric-maydeck/bean-tracker/commit/8d34b315da4794a5981857c0dc98a41347439f62))
+* bq export from /admin and the server ([#160](https://github.com/eric-maydeck/bean-tracker/issues/160)) ([65455a1](https://github.com/eric-maydeck/bean-tracker/commit/65455a1f482f3908e7d889cd42cc1fd941a10a4e))
+* burr set cards and saving a grinder's burrs ([#189](https://github.com/eric-maydeck/bean-tracker/issues/189)) ([ec15277](https://github.com/eric-maydeck/bean-tracker/commit/ec15277a6c0133514e200b2cda1a4c25c36e78ad))
+* compare the kept bq export with the site and build a patched one ([#160](https://github.com/eric-maydeck/bean-tracker/issues/160)) ([82df982](https://github.com/eric-maydeck/bean-tracker/commit/82df98292ab2117d4728415d641ccebafb77b6ed))
+* export to bq page with a review of every change ([#160](https://github.com/eric-maydeck/bean-tracker/issues/160)) ([9f40d4d](https://github.com/eric-maydeck/bean-tracker/commit/9f40d4dc0a95a36cb94788533030da7a0cc62468))
+* highlight the row you are on and lead bq export links with the roaster ([#160](https://github.com/eric-maydeck/bean-tracker/issues/160)) ([9033e8b](https://github.com/eric-maydeck/bean-tracker/commit/9033e8b72d91be1b20923ada743b60e12ef470e6))
+* keep each account's latest bq export ([#160](https://github.com/eric-maydeck/bean-tracker/issues/160)) ([c61079f](https://github.com/eric-maydeck/bean-tracker/commit/c61079fd9ba41ed276d2bdf5ae6a74c37724b704))
+* name, add and date burr sets on the grinder form ([#189](https://github.com/eric-maydeck/bean-tracker/issues/189)) ([15f9c61](https://github.com/eric-maydeck/bean-tracker/commit/15f9c610173f7bd7cd8f8c2e5be1167768d63d27))
+* recognize burr sets and give each brew its burrs ([#189](https://github.com/eric-maydeck/bean-tracker/issues/189)) ([bd76f2f](https://github.com/eric-maydeck/bean-tracker/commit/bd76f2f5f07d9b425078ddebd62945a525e2e26c))
+* stack bq export changes in one column and mark formatting-only ones ([#160](https://github.com/eric-maydeck/bean-tracker/issues/160)) ([292c1a0](https://github.com/eric-maydeck/bean-tracker/commit/292c1a0e4ba8a77d9dd74098c0e8bd105b418d96))
+* store each grinder's burr sets and dated default ([#189](https://github.com/eric-maydeck/bean-tracker/issues/189)) ([cdc4a07](https://github.com/eric-maydeck/bean-tracker/commit/cdc4a07ec8e02af6990ce69f10fa4e43fea1dfed))
+
+# [3.16.0](https://github.com/eric-maydeck/bean-tracker/compare/v3.15.0...v3.16.0) (2026-12-28)
+
+
+### Bug Fixes
+
+* a tool stays no longer owned when its kind is worked out differently ([#310](https://github.com/eric-maydeck/bean-tracker/issues/310)) ([ce95bdc](https://github.com/eric-maydeck/bean-tracker/commit/ce95bdcf79104fb0e3eb96084081b6fc58e6c5f2))
+* fill edit first like a batch and move create rows to new suggestions ([5fa8f8d](https://github.com/eric-maydeck/bean-tracker/commit/5fa8f8d7414467556715b968478286dcd267ec72))
+* give each account a fresh page when a link moves between them ([#272](https://github.com/eric-maydeck/bean-tracker/issues/272)) ([e5ed271](https://github.com/eric-maydeck/bean-tracker/commit/e5ed2718e1ce7e85421c52e6cf2c3b0fb052648c))
+* keep bags that grew since an import and coffees moved to another bag on undo ([976d17e](https://github.com/eric-maydeck/bean-tracker/commit/976d17e531db15253407985bfae35e06a9d05209))
+* keep gear marked no longer owned when undoing an import ([d21f8a8](https://github.com/eric-maydeck/bean-tracker/commit/d21f8a8a7425d0c13596f957aca6fb9a7977ec22))
+* keep non-latin names apart when looking for twin bags ([55b0c26](https://github.com/eric-maydeck/bean-tracker/commit/55b0c26c5956138b1f6add4b3d37449d5ab20569))
+* keep review choices, stage and focus, and rename create to edit first ([f00eb44](https://github.com/eric-maydeck/bean-tracker/commit/f00eb44aac69336a739a5d2159033b67fb2a6aee))
+* match bag roasters under the account's spelling and show what will be stored ([b1f2eb4](https://github.com/eric-maydeck/bean-tracker/commit/b1f2eb414f232ca47379a260cd6f7cb8b7929ac4))
+* match coffee names in every script, not only latin letters ([e91cc7c](https://github.com/eric-maydeck/bean-tracker/commit/e91cc7c7b69b9db89fe084aa0bf6dc7be62155f6))
+* say the edit first button's own words to screen readers ([c0f70a6](https://github.com/eric-maydeck/bean-tracker/commit/c0f70a658876c78bb29c1e022bcf791f4cf580c9))
+* share the last batch line and drop what the import result no longer can claim ([71a81eb](https://github.com/eric-maydeck/bean-tracker/commit/71a81ebed7ae8f813c1de697e825cb6bdc7815ca))
+* show what an import created and removed, and leave unused accounts alone ([426b30a](https://github.com/eric-maydeck/bean-tracker/commit/426b30a55a5dfcdc22300f8cdc995d693ad60e0e))
+* show what edit first saves and keep deleted or undone bags from misleading ([f986536](https://github.com/eric-maydeck/bean-tracker/commit/f986536d9ebe0f283560224f64244b066149ac91))
+
+
+### Features
+
+* admins choose the import mode and undo imports ([16e2049](https://github.com/eric-maydeck/bean-tracker/commit/16e204957ea7fe82f46ccd418cfd579e3f8edff4))
+* an old link to a brewer no longer owned shows it view-only ([#310](https://github.com/eric-maydeck/bean-tracker/issues/310)) ([54aece9](https://github.com/eric-maydeck/bean-tracker/commit/54aece9386020108e436356257b4ffc136c92b99))
+* choose review or automatic when importing from bq ([af23528](https://github.com/eric-maydeck/bean-tracker/commit/af235283e569078b8a9e4f5a03edeca856a79bb4))
+* create and link coffees from bq bags in one batch ([a81f1ec](https://github.com/eric-maydeck/bean-tracker/commit/a81f1ec710982a17cba457035b11301aa726d9bf))
+* create coffees automatically or send the import to review ([bedd15f](https://github.com/eric-maydeck/bean-tracker/commit/bedd15feb78fc8f306e13a97a50ef2673bcf5197))
+* lavender bar with a matching light button on someone else's pages ([#272](https://github.com/eric-maydeck/bean-tracker/issues/272)) ([a179740](https://github.com/eric-maydeck/bean-tracker/commit/a17974087bbd99f6b0116f001ed7810adb09a408))
+* list a no longer owned grinder's settings as reference only ([#310](https://github.com/eric-maydeck/bean-tracker/issues/310)) ([c5b45b1](https://github.com/eric-maydeck/bean-tracker/commit/c5b45b1153a66c464efa66ffc5a02cd9c16d4c63))
+* list each other grinder's setting on its own line in brew now ([#310](https://github.com/eric-maydeck/bean-tracker/issues/310)) ([4239464](https://github.com/eric-maydeck/bean-tracker/commit/42394648a12837933aceb9870ed10baf44e5cee7))
+* ownership select and no-longer-owned badges on gear cards ([#310](https://github.com/eric-maydeck/bean-tracker/issues/310)) ([54b01f0](https://github.com/eric-maydeck/bean-tracker/commit/54b01f05a6387d0a25f622588955d60a4e0a5fec))
+* ownership shares a gear card row, and its shelf badge sits at the top ([#310](https://github.com/eric-maydeck/bean-tracker/issues/310)) ([a4c1f9e](https://github.com/eric-maydeck/bean-tracker/commit/a4c1f9e052dff29a79c7e852fd9e19ada97670c1))
+* record what each bq import adds and store freeze dates ([6b92313](https://github.com/eric-maydeck/bean-tracker/commit/6b92313bc7d769770438fe724346480645e19169))
+* review page for imported bags ([429736b](https://github.com/eric-maydeck/bean-tracker/commit/429736b3e090fde490d2d8809ddefe82271e40df))
+* show whose pages you are on, with a way back to yours ([#272](https://github.com/eric-maydeck/bean-tracker/issues/272)) ([50d5706](https://github.com/eric-maydeck/bean-tracker/commit/50d57061300e659fc0479e4b7879142083cb1a77))
+* track gear an account no longer owns ([3a7c2e4](https://github.com/eric-maydeck/bean-tracker/commit/3a7c2e4cdbc958f24eeb591fd121fc57ba0f2211))
+* undo a coffee batch or a whole bq import ([630dca2](https://github.com/eric-maydeck/bean-tracker/commit/630dca237d99b55701aa63fba9a6b42346d8eb23))
+
+# [3.15.0](https://github.com/eric-maydeck/bean-tracker/compare/v3.14.0...v3.15.0) (2026-12-28)
+
+
+### Bug Fixes
+
+* bq patch scripts handle exports with more than 500 beans ([fdf9704](https://github.com/eric-maydeck/bean-tracker/commit/fdf9704b56ba54c4737ab4a25013b58525107ed1))
+* brewer rules compare equal after off and on again, value chips as toggle chips ([1f57bec](https://github.com/eric-maydeck/bean-tracker/commit/1f57becd93d9533374e3ecf7cae180e155356f17))
+* give a brewer with no brews no default filter on brew now ([3abe808](https://github.com/eric-maydeck/bean-tracker/commit/3abe8089212afdfb4eb65f09959bf4cffe1f6469))
+* keep brewer profiles private when gear is hidden ([52e5c5c](https://github.com/eric-maydeck/bean-tracker/commit/52e5c5c35d3661245b094c0d83afbe1a385d59b2))
+* keep pick a coffee or brewer safe on second taps, gone coffees and empty lists ([364d375](https://github.com/eric-maydeck/bean-tracker/commit/364d3755bfc314b667351f618e568665ff46c8f8))
+* keep pick notes in the game column, wrap long values and cut long out names ([80efa0a](https://github.com/eric-maydeck/bean-tracker/commit/80efa0a0a77ab62cb5214066477b5203db5b2592))
+* keep the coffee side on refresh and focus on the pick switch ([f4e2797](https://github.com/eric-maydeck/bean-tracker/commit/f4e27973070439c74a397281018fbfd01e6cbe81))
+
+
+### Features
+
+* brewer rules and pool for pick for me ([467728f](https://github.com/eric-maydeck/bean-tracker/commit/467728f2cc81a9824e916f7baaa1f0ba341ebc47))
+* choose brewers by type, value or by hand in the rules ([01a44dc](https://github.com/eric-maydeck/bean-tracker/commit/01a44dcbc3f295b3f48eb56d463215d533eabaee))
+* keep pick state per kind ([84a142d](https://github.com/eric-maydeck/bean-tracker/commit/84a142dfd5de9b751c25af471f360fd3cbc1d78d))
+* one material row for all brewer types, and material on soup and immersion gear ([0788346](https://github.com/eric-maydeck/bean-tracker/commit/07883462a78a77f5836e5542ea5de759e6359786))
+* pair a brewer pick with a coffee pick ([a9f0a50](https://github.com/eric-maydeck/bean-tracker/commit/a9f0a50461c976ff36822d2823e8dec90e98eb76))
+* pick a brewer with the wheel or d20 ([f6442f4](https://github.com/eric-maydeck/bean-tracker/commit/f6442f48a103e96e8b4a25e6da4e8880db5c7743))
+* serve brewers and their saved rules to pick for me ([e437b3c](https://github.com/eric-maydeck/bean-tracker/commit/e437b3c95d1ab5490fcf438d460d2564c720b793))
+* type your own list of brewers ([b4e179e](https://github.com/eric-maydeck/bean-tracker/commit/b4e179eadd05c4441e698f37734d17f872ce4370))
+* url params for picking a brewer ([89f295b](https://github.com/eric-maydeck/bean-tracker/commit/89f295b093720ad5f24f51cf51653ecb83e9688a))
+
+# [3.14.0](https://github.com/eric-maydeck/bean-tracker/compare/v3.13.2...v3.14.0) (2026-12-28)
+
+
+### Bug Fixes
+
+* read a coffee's frozen portions together ([0140ffa](https://github.com/eric-maydeck/bean-tracker/commit/0140ffac9682496f596c3238f4ac8fdbd2a02dd1))
+
+
+### Features
+
+* link frozen portions of one bean conqueror bag as one coffee ([fc41bc0](https://github.com/eric-maydeck/bean-tracker/commit/fc41bc0de8ef94d7c35ec1213da9a9dd1b7d9f3f))
+* say a bag was split for freezing instead of portions ([8b6911c](https://github.com/eric-maydeck/bean-tracker/commit/8b6911ce09df4bc5e1f4872e2541f22151b185da))
+* show a frozen bag's portions in not yet tracked and on its coffee ([bef78c7](https://github.com/eric-maydeck/bean-tracker/commit/bef78c7cc8e5a5a58a9fa3f1da7fcb0f305ed314))
+
+
+### Performance Improvements
+
+* match new beans to coffees in one query on import ([1b84c96](https://github.com/eric-maydeck/bean-tracker/commit/1b84c9690024ef3acea3c843afd97ebefa46a7c1))
+
 ## [3.13.2](https://github.com/eric-maydeck/bean-tracker/compare/v3.13.1...v3.13.2) (2026-12-25)
 
 

@@ -3,7 +3,9 @@ import { execFileSync } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 import { checkLayout } from './checkLayout';
 import { waitReady } from './ready';
+import { VIEWPORTS } from './viewports';
 import { uiSharedDbPath } from './totp';
+import { bagZip } from '../../src/lib/server/fixtures/beanconqueror/zipBags';
 
 // The setup wizard (steps 3-6) for a brand-new account on the empty-DB server (its own server; see playwright.config.ts).
 // The account is a plain user (no two-step sign-in needed) with setup_steps = '' written into its own account.db.
@@ -32,6 +34,7 @@ async function signInAsWizard(page: Page, NAME: string) {
   } finally {
     db.close();
   }
+  return `.ui-test/empty/users/${id}/account.db`;
 }
 
 const box = async (page: Page, name: string) => (await page.getByRole('button', { name }).or(page.getByRole('link', { name, exact: true })).first().boundingBox())!;
@@ -116,6 +119,7 @@ test('setup wizard steps lay out, Next and Skip share a row and size', async ({ 
   await waitReady(page);
   await expect(page.getByText('Step 5 of 6')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Import from BQ' })).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: 'Review before creating coffees' })).toBeChecked(); // bq-import-review-checkbox
   if ((page.viewportSize()?.width ?? 0) > 640) { // visited steps are links (the phone shows only the current one)
     await page.getByRole('navigation', { name: 'Sign-up steps' }).getByRole('link', { name: 'Basics' }).click();
     await page.waitForURL('**/setup?step=basics');
@@ -256,4 +260,93 @@ test("jump links: a non-owner account's product link opens the leaving dialog", 
   await page.getByRole('link', { name: 'Product page ↗' }).click(); // a plain click opens the dialog in place
   await expect(dlg).toBeVisible();
   await expect(page).toHaveURL(/\?leave=product$/);
+});
+
+test('bq-review-empty, then bq-review-from-setup: the review page offers Next back into the wizard', async ({ page }, info) => {
+  // This project runs at two viewports; the review page's states are checked at every width from here.
+  const checkAll = async () => {
+    const was = page.viewportSize()!;
+    for (const v of VIEWPORTS) {
+      await page.setViewportSize(v.viewport);
+      await page.reload(); // the nav measures itself on load
+      await waitReady(page);
+      await checkLayout(page);
+    }
+    await page.setViewportSize(was);
+  };
+  const NAME = `rev-${info.project.name.replace('empty-', '').replace(/\W/g, '')}${info.retry}`.toLowerCase();
+  const path = await signInAsWizard(page, NAME);
+  await page.goto(`/users/${NAME}/account/bean-conqueror/review`);
+  await waitReady(page);
+  await expect(page.getByText('No bags are waiting.')).toBeVisible();
+  await expect(page.getByRole('main').getByRole('link', { name: 'Coffees', exact: true })).toHaveAttribute('href', `/users/${NAME}/coffees`);
+  await expect(page.getByRole('main').getByRole('link', { name: 'Stats', exact: true })).toHaveAttribute('href', `/users/${NAME}/stats`);
+  await expect(page.getByRole('link', { name: /^(Next|Finish)$/ })).toHaveCount(0);
+  await checkAll();
+
+  const db = new DatabaseSync(path, { timeout: 5000 });
+  try {
+    db.prepare(`INSERT INTO beanconqueror_beans (id, name, roaster, imported_at) VALUES ('rev-1', 'First Bag', 'Fennel', ?)`).run(new Date().toISOString());
+    // An import and a batch of coffees, for the "Last import" and "Last created" lines.
+    const batch = db.prepare(`INSERT INTO bq_batches (at, kind, data) VALUES (?, ?, ?)`);
+    const n = (added: number) => ({ new: added, updated: 0 });
+    batch.run(Date.now(), 'import', JSON.stringify({ added: {}, changes: { beans: n(284), brews: n(2300), waters: n(2), autoLinked: 3, untracked: { total: 1, added: 1 } } }));
+    batch.run(Date.now(), 'coffees', JSON.stringify({ created: Array.from({ length: 283 }, () => ({})), linked: [{}, {}] }));
+  } finally {
+    db.close();
+  }
+  await page.goto(`/users/${NAME}/account/bean-conqueror/review?from=setup`);
+  await waitReady(page);
+  await expect(page.getByRole('button', { name: 'Create 1 coffee' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Next', exact: true })).toHaveAttribute('href', new RegExp(`/users/${NAME}/setup\\?step=`));
+  await expect(page.getByText(/^Last import, .*284 new beans/)).toBeVisible();
+  await expect(page.getByText(/^Last created: 283 coffees, 2 linked · [^:]+:\d\d(?!:)/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
+  await checkAll();
+
+  // Refused (undone elsewhere): the server's reason shows, and the stale line goes.
+  const other = new DatabaseSync(path, { timeout: 5000 });
+  try {
+    other.prepare(`UPDATE bq_batches SET undone_at = ? WHERE kind = 'coffees'`).run(Date.now());
+  } finally {
+    other.close();
+  }
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.locator('.toast', { hasText: 'That was already undone.' })).toBeVisible();
+  await expect(page.getByText(/^Last created/)).toHaveCount(0);
+});
+
+test('bq-import-auto-result in the wizard: creates, keeps Next, and Undo works', async ({ page }, info) => {
+  const NAME = `wizauto-${info.project.name.replace('empty-', '').replace(/\W/g, '')}${info.retry}`.toLowerCase();
+  const path = await signInAsWizard(page, NAME);
+  await page.goto(`/users/${NAME}/setup?step=import`);
+  await waitReady(page);
+  await page.getByRole('checkbox', { name: 'Review before creating coffees' }).uncheck();
+  // One bag to create, one with no roaster to leave waiting.
+  const zip = await bagZip([{ id: 'auto-1', name: 'First Bag' }, { id: 'auto-2', name: 'Second Bag', roaster: '' }]);
+  await page.locator('input[name="file"]').setInputFiles({ name: zip.name, mimeType: 'application/zip', buffer: Buffer.from(await zip.arrayBuffer()) });
+  await page.getByRole('button', { name: 'Import', exact: true }).click();
+  await expect(page.getByText('1 coffee created', { exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: '1 waiting for review' })).toHaveAttribute('href', `/users/${NAME}/account/bean-conqueror/review?from=setup`);
+  await expect(page.getByRole('link', { name: 'Next', exact: true })).toHaveAttribute('href', `/users/${NAME}/setup?step=coffee`);
+  const toast = page.locator('.toast', { hasText: '1 coffee created.' });
+  await toast.hover();
+  await checkLayout(page);
+  const count = () => {
+    const db = new DatabaseSync(path, { readOnly: true, timeout: 5000 });
+    try {
+      return (db.prepare(`SELECT COUNT(*) n FROM coffees`).get() as { n: number }).n;
+    } finally {
+      db.close();
+    }
+  };
+  expect(count()).toBe(1);
+  await toast.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Undone.' })).toBeVisible();
+  expect(count()).toBe(0);
+  // The result still on screen stops claiming what was undone.
+  await expect(page.getByText('1 coffee created', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: / waiting for review$/ })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Review your beans', exact: true })).toHaveAttribute('href', `/users/${NAME}/account/bean-conqueror/review?from=setup`);
+  await expect(page.locator('.import-result')).toContainText('2 new beans');
 });

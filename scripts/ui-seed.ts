@@ -7,6 +7,7 @@ import { setBrewerType } from '../src/lib/server/brewGear.ts';
 import { getDb, setBrewingZone, withAccount, withOwner } from '../src/lib/server/db.ts';
 import { getSharedDb } from '../src/lib/server/sharedDb.ts';
 import { createAccount } from '../src/lib/server/accounts.ts';
+import { setVisibility } from '../src/lib/server/visibility.ts';
 import { createCoffee, type NewCoffeeInput } from '../src/lib/server/coffees.ts';
 import { setUserKv } from '../src/lib/server/userKv.ts';
 import { DEFAULT_RULES } from '../src/lib/pick/rules.ts';
@@ -119,7 +120,12 @@ bean.run('bean-twin-1', 'Kenya Kiambu Karindundu AA', 'Sey', daysAgo(20), 250, 2
 bean.run('bean-twin-2', 'Kenya Kiambu Karindundu AA', 'Sey', daysAgo(20), 250, 24, 0, isoDaysAgo(18), now);
 bean.run('bean-likely', 'Rwanda Gitega Natural Anaerobic', 'Flower Child', daysAgo(9), 250, 21, 0, isoDaysAgo(8), now);
 bean.run('bean-long', `${LONG_NAME} (second bag)`, LONG_ROASTER, daysAgo(3), 250, 40, 0, isoDaysAgo(2), now);
-bean.run('bean-decaf', 'Mountain Water Decaf Peru Cajamarca Organic Fair Trade', null, null, 340, 19, 1, isoDaysAgo(1), now);
+bean.run('bean-decaf', 'Mountain Water Decaf Peru Cajamarca Organic Fair Trade', null, null, 340, 0, 1, isoDaysAgo(1), now);
+// A bag frozen in 3 portions (one row in Not yet tracked). Oldest, so the capped list's rows don't move.
+for (const n of [1, 2, 3]) {
+  bean.run(`bean-frozen-${n}`, 'Burundi Kayanza Frozen Portions', 'Heart', daysAgo(40), 46.7, 10, 0, isoDaysAgo(30), now);
+  db.prepare(`UPDATE beanconqueror_beans SET frozen_group_id = 'seed-bag' WHERE id = ?`).run(`bean-frozen-${n}`);
+}
 // createDb made this DB with the column already present, so no backfill ran
 // and the import's auto-link doesn't apply here: link the one bean explicitly.
 // The twins stay unlinked (they show up in Stats → Not yet tracked).
@@ -142,12 +148,13 @@ const brew = db.prepare(
   `INSERT INTO beanconqueror_brews (bc_created_at, bean_id, preparation_id, mill_id, ground_coffee_g, brew_temperature,
      water_amount_g, rating, bean_age_days, imported_at) VALUES (?, ?, 'm1', 'g1', 15, 93, 250, ?, ?, ?)`
 );
-for (let i = 0; i < 8; i++) brew.run(isoDaysAgo(i + 1), 'bean-linked', 6 + (i % 4), 14 - i, now);
-for (let i = 0; i < 3; i++) brew.run(isoDaysAgo(i + 2), 'bean-twin-1', 7, 18 + i, now);
-for (let i = 0; i < 2; i++) brew.run(isoDaysAgo(i + 1), 'bean-likely', 8, 7 + i, now);
-// Ratings 7-10 (one 10); the first brew is at 05:40 and the second at 23:10 local, for the clock records.
 // bc_created_at is read as wall time (its digits), so write the clock time as-is, whatever the machine's zone.
 const atLocal = (n: number, h: number, m: number) => `${daysAgo(n)}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00.000Z`;
+for (let i = 0; i < 8; i++) brew.run(isoDaysAgo(i + 1), 'bean-linked', 6 + (i % 4), 14 - i, now);
+// The last is at 04:01, just past the clock records' day start (on the hour counts as typed in later): an unlinked bean always holds Early bird, whatever time the seed runs.
+for (let i = 0; i < 3; i++) brew.run(i === 2 ? atLocal(4, 4, 1) : isoDaysAgo(i + 2), 'bean-twin-1', 7, 18 + i, now);
+for (let i = 0; i < 2; i++) brew.run(isoDaysAgo(i + 1), 'bean-likely', 8, 7 + i, now);
+// Ratings 7-10 (one 10); the first brew is at 05:40 and the second at 23:10 local, for the clock records.
 for (let i = 0; i < 20; i++) {
   brew.run(i === 0 ? atLocal(1, 5, 40) : i === 1 ? atLocal(2, 23, 10) : isoDaysAgo(i + 1), 'bean-part', i === 2 ? 10 : 7 + (i % 3), 9, now);
 } // 20 × 15g = 300g, plus 60g of soup below; brews 1-24 then get flow-brew dose/water (~378g), see the recipes seed
@@ -484,6 +491,12 @@ setUserKv(db, 'admin', 'pick.profiles', { 'Shared Rules': { ...DEFAULT_RULES, so
 const other = createAccount(getSharedDb(), { username: 'otheruser', role: 'user' });
 withAccount(other.id, () => createCoffee(getDb(), { roaster: 'Elsewhere', coffee_name: 'Zanzibar Other Account Lot', origin: 'Tanzania', roast_level: 'Light', processing: 'Washed',
   amount_g: 250, cost: 20, roast_date: daysAgo(10), frozen_start_date: null, frozen_end_date: null, rest_days_low: 7, rest_days_high: 21, image_url: null, status: 'open' }));
+// Its Pick and Coffees pages are Public and its Gear is not, with a brewer of its own that must never reach a signed-out Pick page.
+setVisibility(getSharedDb(), other.id, 'public', ['coffees', 'pick']);
+withAccount(other.id, () => {
+  getDb().prepare(`INSERT INTO beanconqueror_methods (id, preparation_method, name, preparation_style, imported_at) VALUES ('o1', 'CUSTOM_PREPARATION', 'Hushbrewer', 'POUR OVER', ?)`).run(now);
+  getDb().prepare(`INSERT INTO beanconqueror_brews (bc_created_at, preparation_id, ground_coffee_g, imported_at) VALUES (?, 'o1', 15, ?)`).run(isoDaysAgo(2), now);
+});
 
 writeFileSync('.ui-test/seed.json', JSON.stringify({
   slugs: { long: long.slug, linked: linked.slug, frozen: frozen.slug, wide: wide.slug, decaf: decaf.slug, lab: labSlugs[0], labTwo: labSlugs[7], sey: sey.slug, brew: bnBags[1].slug, brewNew: bnNew.slug, big: grams.big.slug,

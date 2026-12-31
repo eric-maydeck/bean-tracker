@@ -41,7 +41,7 @@ describe('accountSize', () => {
   it('refuses a BQ upload when over, with the message', async () => {
     stored(11);
     expect(() => assertUnderLimit(id())).toThrow(OverLimitError);
-    const r = await bqUpload(getDb(), new File([(await fixtureZip()) as BlobPart], 'Beanconqueror.zip'));
+    const r = await bqUpload(getDb(), new File([(await fixtureZip()) as BlobPart], 'Beanconqueror.zip'), { actor: null });
     expect(r).toEqual({ ok: false, error: 'This account is over its 10 MB limit. Ask an admin to raise it.' });
   });
   it('alerts once per crossing of 90%', () => {

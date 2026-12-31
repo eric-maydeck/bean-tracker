@@ -3,6 +3,7 @@ import { createDb } from './db';
 import { setUserKv } from './userKv';
 import { getSharedProfile } from './pickShared';
 import { DEFAULT_RULES } from '#lib/pick/rules.ts';
+import { BREWER_DEFAULTS } from '#lib/pick/brewers.ts';
 
 const db = () => {
   const d = createDb(':memory:');
@@ -42,5 +43,16 @@ describe('getSharedProfile', () => {
     const d = createDb(':memory:');
     setUserKv(d, 'admin', 'pick.rules.saved', { sort: 'name' });
     expect(getSharedProfile(d, 'admin', 'Saved')!.rules.sort).toBe('name');
+  });
+});
+
+describe('getSharedProfile, brewers', () => {
+  it('looks only in the brewer profiles and parses them as brewer rules', () => {
+    const d = db();
+    setUserKv(d, 'admin', 'pick.brewer.profiles', { Lever: { v: 1, mode: 'type', typesOff: ['drippers'] } });
+    expect(getSharedProfile(d, 'admin', 'lever', 'brewer')).toEqual({ name: 'Lever', rules: { ...BREWER_DEFAULTS, mode: 'type', typesOff: ['drippers'] } });
+    expect(getSharedProfile(d, 'admin', 'Morning', 'brewer')).toBeNull();
+    expect(getSharedProfile(d, 'admin', 'Lever')).toBeNull();
+    expect(getSharedProfile(d, 'admin', 'constructor', 'brewer')).toBeNull();
   });
 });

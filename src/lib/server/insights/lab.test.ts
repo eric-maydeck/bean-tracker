@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { brewGroup } from '#lib/insightsUrl.ts';
 import { restZ, strengthOf } from './stats';
-import { breakdown, brewingTab, emptyStat, fillGrind, trimBlank, cellOf, groupsFor, matchesCoffee, labFn, labOptions, withDoseBands, matchesBrew, exceptOwn, ladder, HEAD_FIT, MAYBE_FIT, TIE_MARGIN, mightBe, thinOf, tieHead, pairedDeltas, ratedIn, SLICE_OF, sweetSpotsTab, verdictOf, waterTab, gearTab, ranked } from './lab';
+import { breakdown, brewingTab, emptyStat, fillGrind, trimBlank, cellOf, groupsFor, matchesCoffee, labFn, mostUsedOn, labOptions, withDoseBands, matchesBrew, exceptOwn, ladder, HEAD_FIT, MAYBE_FIT, TIE_MARGIN, mightBe, thinOf, tieHead, pairedDeltas, ratedIn, SLICE_OF, sweetSpotsTab, verdictOf, waterTab, gearTab, ranked } from './lab';
 import type { BagFact, BrewFact } from './facts';
 import type { BandStat } from './lab';
 
@@ -167,10 +167,10 @@ describe('ladder', () => {
   it('Brewing and Sweet spots grind (Bands) fill interior steps; Exact lists only settings used', () => {
     const g = (coffeeId: number, grind: string, rating: number) => Array.from({ length: 10 }, () => brew({ coffeeId, grinder: 'A4Z', grind, rating }));
     const rows = [1, 2, 3].flatMap((id) => [...g(id, '1.3.4', 8), ...g(id, '1.6.1', 7)]);
-    const grindOf = (exact: boolean) => brewingTab(rows, { all: rows, period: P, ratings: 'all', grinder: 'A4Z', by: {}, exact: { grind: exact } }).vars.find((v) => v.key === 'grind')!.bands;
+    const grindOf = (exact: boolean) => brewingTab(rows, { all: rows, period: P, ratings: 'all', grindOn: 'A4Z', by: {}, exact: { grind: exact } }).vars.find((v) => v.key === 'grind')!.bands;
     expect(grindOf(false).map((b) => [b.label, b.plainBrews])).toEqual([['1.3.0', 30], ['1.4.0', 0], ['1.5.0', 0], ['1.6.0', 30]]);
     expect(grindOf(true).map((b) => b.label)).toEqual(['1.3.4', '1.6.1']);
-    const spot = sweetSpotsTab(rows, [], { period: P, ratings: 'all', grinder: 'A4Z', filters: {}, all: rows }).cards.find((c) => c.key === 'grind')!.spot;
+    const spot = sweetSpotsTab(rows, [], { period: P, ratings: 'all', grindOn: 'A4Z', filters: {}, all: rows }).cards.find((c) => c.key === 'grind')!.spot;
     expect(spot.bands.map((b) => [b.label, b.brews])).toEqual([['1.3.0', 30], ['1.4.0', 0], ['1.5.0', 0], ['1.6.0', 30]]);
   });
   it('falls back to bands when no exact temp is solid', () => {
@@ -397,25 +397,25 @@ describe('sweetSpotsTab', () => {
   const rows = [1, 2, 3].flatMap((id) => [...many(10, id, 91, 8, { roastLevel: 'Light', water: 'A', dripper: 'V60' }),
     ...many(10, id, 94, 7, { roastLevel: 'Light', water: 'B', dripper: 'V60' })]);
   const bags = [1, 2, 3].map((id) => bag({ id, slug: `s${id}`, name: `Bag ${id}` }));
-  const tab = (filters = {}) => sweetSpotsTab(rows.filter(matchesCoffee(filters)), bags, { period: P, ratings: 'all', grinder: null, filters, all: rows });
+  const tab = (filters = {}) => sweetSpotsTab(rows.filter(matchesCoffee(filters)), bags, { period: P, ratings: 'all', grindOn: null, filters, all: rows });
   it('the grinder only changes the Grind card', () => {
     const g = (grinder: string, grind: string) => [1, 2, 3].flatMap((id) => many(10, id, 91, 8, { grinder, grind }));
     const all = [...g('A4Z', '1.3.0'), ...g('ZP6', '5.0')];
-    const run = (grinder: string) => sweetSpotsTab(all, bags, { period: P, ratings: 'all', grinder, filters: {}, all });
+    const run = (grinder: string) => sweetSpotsTab(all, bags, { period: P, ratings: 'all', grindOn: grinder, filters: {}, all });
     const [a, z] = [run('A4Z'), run('ZP6')];
     expect(a.cards.find((c) => c.key === 'grind')!.spot.bands.map((b) => b.label)).not.toEqual(z.cards.find((c) => c.key === 'grind')!.spot.bands.map((b) => b.label));
     const rest = (t: typeof a) => ({ ...t, cards: t.cards.filter((c) => c.key !== 'grind') });
     expect(rest(a)).toEqual(rest(z));
   });
   it('with a page group set, split cards exist even when the rated brews are all in one group', () => {
-    const f = sweetSpotsTab(rows, bags, { period: P, ratings: 'all', grinder: null, filters: {}, all: rows, group: 'espresso' });
+    const f = sweetSpotsTab(rows, bags, { period: P, ratings: 'all', grindOn: null, filters: {}, all: rows, group: 'espresso' });
     expect(f.cards.find((k) => k.key === 'temp')!.groups!.map((g) => g.group)).toEqual(['filter']);
   });
   it('brew groups: split cards carry one spot per group when there are 2+; one group, or other cards, none', () => {
     expect(tab().cards.every((c) => c.groups === null)).toBe(true);
     const shots = [11, 12, 13].flatMap((id) => [...many(5, id, 92, 8, { group: 'espresso', ratio: 2 }), ...many(5, id, 94, 7, { group: 'espresso', ratio: 2.4 })]);
     const all = [...rows, ...shots];
-    const t = sweetSpotsTab(all, bags, { period: P, ratings: 'all', grinder: null, filters: {}, all });
+    const t = sweetSpotsTab(all, bags, { period: P, ratings: 'all', grindOn: null, filters: {}, all });
     const card = (k: string) => t.cards.find((c) => c.key === k)!;
     expect(card('temp').groups!.map((g) => g.group)).toEqual(['filter', 'espresso']);
     expect(card('ratio').groups!.map((g) => [g.group, g.spot !== null])).toEqual([['filter', false], ['espresso', true]]); // filter brews have no ratio
@@ -423,11 +423,11 @@ describe('sweetSpotsTab', () => {
     expect(card('water').groups).toBeNull();
     // A group whose ratio is the same everywhere has one band: no spot.
     const flat = [...rows, ...shots.map((b) => ({ ...b, ratio: 2 }))];
-    const f = sweetSpotsTab(flat, bags, { period: P, ratings: 'all', grinder: null, filters: {}, all: flat });
+    const f = sweetSpotsTab(flat, bags, { period: P, ratings: 'all', grindOn: null, filters: {}, all: flat });
     expect(f.cards.find((k) => k.key === 'ratio')).toBeUndefined(); // filter has no ratio either
     expect(f.cards.find((k) => k.key === 'temp')!.groups!.find((g) => g.group === 'espresso')!.spot).not.toBeNull();
     const mix = [...rows.map((b, i) => ({ ...b, ratio: 16 + (i % 2) * 2 })), ...flat.slice(rows.length)];
-    expect(sweetSpotsTab(mix, bags, { period: P, ratings: 'all', grinder: null, filters: {}, all: mix }).cards.find((k) => k.key === 'ratio')!.groups!.map((g) => [g.group, g.spot === null])).toEqual([['filter', false], ['espresso', true]]);
+    expect(sweetSpotsTab(mix, bags, { period: P, ratings: 'all', grindOn: null, filters: {}, all: mix }).cards.find((k) => k.key === 'ratio')!.groups!.map((g) => [g.group, g.spot === null])).toEqual([['filter', false], ['espresso', true]]);
   });
   it('matching line counts the slice', () => expect(tab().matching).toEqual({ bags: 3, brews: 60 }));
   it('cards: only variables with data, in spec order', () =>
@@ -443,22 +443,22 @@ describe('sweetSpotsTab', () => {
   it('top bags tie order: by score, then label', () => expect(tab().topBags.map((b) => b.label)).toEqual(['Bag 1', 'Bag 2', 'Bag 3']));
   it('top bags: shrinkage ranks 10 brews at 8.5 above one 10-rated brew', () => {
     const r = (id: number, k: number, v: number) => Array.from({ length: k }, () => brew({ coffeeId: id, rating: v }));
-    const t = (() => { const x = [...r(1, 1, 10), ...r(2, 10, 8.5), ...r(3, 10, 6)]; return sweetSpotsTab(x, bags, { period: P, ratings: 'all', grinder: null, filters: {}, all: x }); })().topBags;
+    const t = (() => { const x = [...r(1, 1, 10), ...r(2, 10, 8.5), ...r(3, 10, 6)]; return sweetSpotsTab(x, bags, { period: P, ratings: 'all', grindOn: null, filters: {}, all: x }); })().topBags;
     expect(t.map((b) => b.label)).toEqual(['Bag 2', 'Bag 1', 'Bag 3']);
     expect(t.map((b) => b.sd)).toEqual([0, null, 0]); // sample SD of the bag's ratings; null under 2 brews
   });
   it('top bags: listed bags sharing a name get their roast dates as a tag', () => {
     const twins = [bag({ id: 1, name: 'Gesha', purchaseDate: '2026-03-04' }), bag({ id: 2, name: 'Gesha', purchaseDate: '2026-08-15' }), bag({ id: 3, name: 'Other', purchaseDate: '2026-05-01' })];
     const r = [1, 2, 3].map((id) => brew({ coffeeId: id, rating: 9 - id }));
-    expect(sweetSpotsTab(r, twins, { period: P, ratings: 'all', grinder: null, filters: {}, all: r }).topBags.map((b) => [b.label, b.tag]))
+    expect(sweetSpotsTab(r, twins, { period: P, ratings: 'all', grindOn: null, filters: {}, all: r }).topBags.map((b) => [b.label, b.tag]))
       .toEqual([['Gesha', 'roasted Mar 4'], ['Gesha', 'roasted Aug 15'], ['Other', null]]);
     const sameDay = twins.map((b) => ({ ...b, purchaseDate: '2026-05-05', firstBrew: `2026-0${5 + b.id}-02` }));
-    expect(sweetSpotsTab(r, sameDay, { period: P, ratings: 'all', grinder: null, filters: {}, all: r }).topBags.map((b) => [b.label, b.tag]))
+    expect(sweetSpotsTab(r, sameDay, { period: P, ratings: 'all', grindOn: null, filters: {}, all: r }).topBags.map((b) => [b.label, b.tag]))
       .toEqual([['Gesha', 'opened Jun 2'], ['Gesha', 'opened Jul 2'], ['Other', null]]);
   });
   it('top bags: at most 5 of 6', () => {
     const six = [1, 2, 3, 4, 5, 6].map((id) => brew({ coffeeId: id, rating: 8 }));
-    expect(sweetSpotsTab(six, [], { period: P, ratings: 'all', grinder: null, filters: {}, all: six }).topBags).toHaveLength(5);
+    expect(sweetSpotsTab(six, [], { period: P, ratings: 'all', grindOn: null, filters: {}, all: six }).topBags).toHaveLength(5);
   });
   it('groups with partial filters', () => {
     expect(groupsFor(rows, { roast: 'Light', origin: 'Kenya' }).map((g) => g.name)).toEqual(['Light coffees from Kenya', 'Light coffees']);
@@ -472,7 +472,7 @@ describe('sweetSpotsTab', () => {
 });
 
 describe('brewingTab', () => {
-  const c0 = { period: P, ratings: 'all' as const, grinder: null, by: {}, exact: {} };
+  const c0 = { period: P, ratings: 'all' as const, grindOn: null, by: {}, exact: {} };
   it('brews until dialed in: the median settle brew per roast level and process, small groups marked (gate P4)', () => {
     const bag = (id: number, roastLevel: string, rs: number[]) =>
       rs.map((rating, i) => brew({ coffeeId: id, roastLevel, processGroup: 'Washed', rating, brewIndex: i + 1 }));
@@ -501,13 +501,13 @@ describe('brewingTab', () => {
       rating: +(7 + (i % 2) * 0.5 + (k === 1 ? 0.3 : 0) + ((i % 3) - 1) * 0.1).toFixed(2), brewIndex: k * 10 + i + 1,
       grinder: 'A4Z', grind: `1.${6 - k}.0`, ratio: i % 2 ? 16 : 17, dose: i % 2 ? 15 : 17, brewTimeSeconds: i % 2 ? 100 : 200, bloomSeconds: i % 2 ? 30 : 45 }))));
   const tab = (o: Partial<Parameters<typeof brewingTab>[1]> = {}) =>
-    brewingTab(rows, { all: rows, period: P, ratings: 'all', grinder: 'A4Z', by: {}, exact: {}, ...o });
+    brewingTab(rows, { all: rows, period: P, ratings: 'all', grindOn: 'A4Z', by: {}, exact: {}, ...o });
   it('variables follow the picked brew group: espresso on tertile bands, a group with no pairs charts nothing and marks the others thin', () => {
     expect(tab().thin).toEqual([]);
     expect(tab().vars.map((v) => v.key)).toContain('ratio');
     const shots = [11, 12, 13].flatMap((id) => Array.from({ length: 10 }, (_, i) =>
       brew({ coffeeId: id, group: 'espresso', brewerType: 'espresso', ratio: i % 2 ? 2 : 2.4, rating: 7 + (i % 2) * 0.5, brewIndex: i + 1 })));
-    const mixed = (group: 'filter' | 'espresso') => brewingTab([...rows, ...shots], { all: [...rows, ...shots], period: P, ratings: 'all', grinder: 'A4Z', by: {}, exact: {}, group });
+    const mixed = (group: 'filter' | 'espresso') => brewingTab([...rows, ...shots], { all: [...rows, ...shots], period: P, ratings: 'all', grindOn: 'A4Z', by: {}, exact: {}, group });
     const ratio = (t: ReturnType<typeof mixed>) => t.vars.find((v) => v.key === 'ratio')!.bands.map((b) => b.label);
     expect(ratio(mixed('filter'))).toEqual(['1:15.5–16.5', '1:16.5–17.5']); // today's bands
     expect(ratio(mixed('espresso')).every((l) => /^(< )?1:2(\.\d)?/.test(l))).toBe(true);
@@ -515,14 +515,14 @@ describe('brewingTab', () => {
     expect(mixed('espresso').drift).toEqual(mixed('filter').drift); // drift pools every group
     // An espresso group with no same-bag pairs is still there, with nothing to chart.
     const lone = [21, 22, 23].map((id) => brew({ coffeeId: id, group: 'espresso', brewerType: 'espresso', ratio: 2, rating: 8 }));
-    const t = brewingTab([...rows, ...lone], { all: [...rows, ...lone], period: P, ratings: 'all', grinder: 'A4Z', by: {}, exact: {}, group: 'espresso' });
+    const t = brewingTab([...rows, ...lone], { all: [...rows, ...lone], period: P, ratings: 'all', grindOn: 'A4Z', by: {}, exact: {}, group: 'espresso' });
     expect(t.vars).toEqual([]);
     expect(t.thin).toContain('ratio');
   });
   it('a lone espresso group gets tertile bands too', () => {
     const shots = [11, 12, 13].flatMap((id) => Array.from({ length: 10 }, (_, i) =>
       brew({ coffeeId: id, group: 'espresso', brewerType: 'espresso', ratio: i % 2 ? 2 : 2.4, rating: 7 + (i % 2) * 0.5, brewIndex: i + 1 })));
-    const t = brewingTab(shots, { all: shots, period: P, ratings: 'all', grinder: 'A4Z', by: {}, exact: {}, group: 'espresso' });
+    const t = brewingTab(shots, { all: shots, period: P, ratings: 'all', grindOn: 'A4Z', by: {}, exact: {}, group: 'espresso' });
     expect(t.thin).toEqual([]);
     const labels = t.vars.find((v) => v.key === 'ratio')!.bands.map((b) => b.label);
     expect(labels.length).toBeGreaterThan(0);
@@ -568,7 +568,7 @@ describe('brewingTab', () => {
   });
   it('variable charts drop bands with no paired brews; exact temps keep every °C used', () => {
     const extra = [...rows, ...[7, 8].flatMap((id) => Array.from({ length: 4 }, () => brew({ coffeeId: id, tempC: 88, rating: 7 })))];
-    const t = (temp: boolean) => brewingTab(extra, { all: extra, period: P, ratings: 'all', grinder: 'A4Z', by: {}, exact: { temp } }).vars[0].bands.map((b) => b.label);
+    const t = (temp: boolean) => brewingTab(extra, { all: extra, period: P, ratings: 'all', grindOn: 'A4Z', by: {}, exact: { temp } }).vars[0].bands.map((b) => b.label);
     expect(t(false)).toEqual(['90–92°C', '93–94°C']);
     expect(t(true)).toEqual(['88°C', '91°C', '94°C']);
   });
@@ -586,13 +586,13 @@ describe('brewingTab', () => {
     const d = tab().drift;
     expect(d[0]).toMatchObject({ label: '#1', value: 0, bags: 6 });
     expect(d.at(-1)!.value).toBeLessThan(0);
-    expect(tab({ grinder: 'ZP6' }).drift).toEqual([]);
+    expect(tab({ grindOn: 'ZP6' }).drift).toEqual([]);
   });
   it('variable charts; exact temps; breakdown rows', () => {
     expect(tab().vars.map((v) => v.key)).toEqual(['temp', 'ratio', 'dose', 'time', 'bloom', 'grind']);
     expect(tab().vars.map((v) => v.bands[0].label)).toEqual(['90–92°C', '1:15.5–16.5', '< 16g', '1:30–1:44', '30–44s', '1.4.0']);
     expect(tab().vars[5].bands[0].range).toBe('1.4.0 – 1.4.9');
-    expect(tab({ grinder: 'ZP6' }).vars.map((v) => v.key)).not.toContain('grind');
+    expect(tab({ grindOn: 'ZP6' }).vars.map((v) => v.key)).not.toContain('grind');
     expect(tab({ exact: { temp: true } }).vars[0].bands.map((b) => b.label)).toEqual(['91°C', '94°C']);
     // Each chart's mode is its own: exact grind leaves temp in bands.
     const x = tab({ exact: { ratio: true, dose: true, time: true, bloom: true, grind: true } }).vars;
@@ -604,7 +604,7 @@ describe('brewingTab', () => {
   });
   it('grind: a band with brews but no same-bag pair shows as no match (delta null), not dropped', () => {
     const lone = [...rows, ...Array.from({ length: 3 }, () => brew({ coffeeId: 9, rating: 7, grinder: 'A4Z', grind: '1.9.2' }))];
-    const g = brewingTab(lone, { all: lone, period: P, ratings: 'all', grinder: 'A4Z', by: {}, exact: {} }).vars.find((v) => v.key === 'grind')!.bands;
+    const g = brewingTab(lone, { all: lone, period: P, ratings: 'all', grindOn: 'A4Z', by: {}, exact: {} }).vars.find((v) => v.key === 'grind')!.bands;
     expect(g.find((b) => b.label === '1.9.0')).toMatchObject({ delta: null, plainBrews: 3, plainBags: 1 });
     // Other charts still drop a band with no pair.
     const r2 = [...rows, ...Array.from({ length: 3 }, () => brew({ coffeeId: 9, rating: 7, ratio: 20 }))];
@@ -613,16 +613,16 @@ describe('brewingTab', () => {
   it('brewingTab: variables use the scored brews, the dial-in chart every brew', () => {
     const all = [1, 2, 3].flatMap((id) => [8, 8.5, 9, 9].map((r, i) => brew({ coffeeId: id, rating: r, brewIndex: i + 1, tempC: i < 2 ? 88 : 92 })));
     const scored = all.map((b) => (b.brewIndex <= 2 ? { ...b, rating: null } : b));
-    const t = brewingTab(scored, { period: P, ratings: 'all', grinder: null, by: {}, exact: {}, all });
+    const t = brewingTab(scored, { period: P, ratings: 'all', grindOn: null, by: {}, exact: {}, all });
     expect(t.dialIn.map((s) => s.label)).toContain('#1');
     expect(t.vars.find((v) => v.key === 'temp')?.bands.some((s) => s.label === '< 90°C' && s.delta !== null) ?? false).toBe(false);
   });
   it('empty period: nothing, no NaN', () => {
-    const e = brewingTab(rows, { all: rows, period: { start: '2000-01-01', end: '2000-01-31' }, ratings: 'all', grinder: 'A4Z', by: {}, exact: {} });
+    const e = brewingTab(rows, { all: rows, period: { start: '2000-01-01', end: '2000-01-31' }, ratings: 'all', grindOn: 'A4Z', by: {}, exact: {} });
     expect(e).toEqual({ wait: null, rest: null, dialIn: [], bestAt: [], bestLater: [], drift: [], settle: { roast: [], process: [], dripper: [], water: [] }, vars: [], thin: [] });
   });
   const bag1 = (ratings: number[], ids = [1]) => ids.flatMap((coffeeId) => ratings.map((rating, i) => brew({ coffeeId, rating, brewIndex: i + 1, grinder: 'A4Z', grind: `1.${6 - i}.0` })));
-  const c1 = { period: P, ratings: 'all' as const, grinder: 'A4Z', by: {}, exact: {} };
+  const c1 = { period: P, ratings: 'all' as const, grindOn: 'A4Z', by: {}, exact: {} };
   it('best brew: earliest wins a tie', () => {
     expect(brewingTab(bag1([7, 8, 8, 7, 7]), { ...c1, all: bag1([7, 8, 8, 7, 7]) }).bestAt.find((x) => x.bags)).toEqual({ label: '#2', bags: 1 });
   });
@@ -920,7 +920,7 @@ describe('topBags like line', () => {
   it('names the like group and the gap', () => {
     const rows = [[1, 9], [2, 8], [3, 8], [4, 7]].flatMap(([id, r]) => Array.from({ length: 4 }, () => brew({ coffeeId: id, rating: r, roastLevel: 'Light' })));
     const bags = [1, 2, 3, 4].map((id) => bag({ id, slug: `s${id}`, name: `Bag ${id}` }));
-    const l = sweetSpotsTab(rows, bags, { period: P, ratings: 'all', grinder: null, filters: {}, all: rows }).topBags[0].like!;
+    const l = sweetSpotsTab(rows, bags, { period: P, ratings: 'all', grindOn: null, filters: {}, all: rows }).topBags[0].like!;
     expect(l.label).toBe('Washed Light coffees');
     expect(l.gap).toBeCloseTo(4 / 3);
   });
@@ -1007,7 +1007,7 @@ describe('brewingTab wait', () => {
   const P = { start: '2026-09-01', end: '2026-09-30' };
   const b = (o: Partial<BrewFact>): BrewFact => ({ id: 1, coffeeId: 1, roaster: 'R', localDate: '2026-09-10', rating: 8, dose: 18, brewIndex: 1, restDays: 10, grinder: 'A4Z', ...o }) as BrewFact;
   const bags = [{ id: 1, restLow: 7, restHigh: 21 }] as BagFact[];
-  const c = { period: P, ratings: 'all' as const, grinder: 'A4Z', by: {}, exact: {} };
+  const c = { period: P, ratings: 'all' as const, grindOn: 'A4Z', by: {}, exact: {} };
   it('is the freshness figures when bags are passed, null otherwise or with nothing to show', () => {
     const rows = [b({}), b({ id: 2, brewIndex: 2, restDays: 12 })];
     expect(brewingTab(rows, { ...c, all: rows }).wait).toBeNull();
@@ -1025,5 +1025,38 @@ describe('labOptions types and filters', () => {
   it('filters: only with filter-group brews', () => {
     expect(labOptions([brew({ brewerType: 'espresso', group: 'espresso', filter: 'Puck paper' })], []).filters).toEqual([]);
     expect(labOptions([brew({ filter: 'Abaca' }), brew({ brewerType: 'espresso', group: 'espresso', filter: 'Puck paper' })], []).filters).toEqual(['Abaca', 'Puck paper']);
+  });
+});
+
+describe('grind on burr sets (#189)', () => {
+  // One grinder, two sets whose settings would read differently mixed: A at 2.x, B at 8.x.
+  const on = (set: string, coffeeId: number, grind: string, k = 10, o: Partial<BrewFact> = {}) =>
+    Array.from({ length: k }, () => brew({ coffeeId, grinder: 'Mill', grindOn: `Mill, ${set}`, grind, rating: 8, ...o }));
+  const rows = [on('A', 1, '2.0', 10, { brewIndex: 1 }), on('B', 1, '8.0', 10, { brewIndex: 2 }), on('B', 1, '8.5', 10, { brewIndex: 3 }), on('A', 1, '2.5', 10, { brewIndex: 4 })].flat();
+  const c = { period: P, ratings: 'all' as const, grindOn: 'Mill, B', all: rows };
+  const labels = ['8.0', '8.5'];
+
+  it('mostUsedOn: the set with the most rated brews, ties by name, two-set brews and other grinders out', () => {
+    const b = [...on('B', 1, '8.0', 2), ...on('A', 1, '2.0', 2), ...on('C', 1, '2.0', 5, { rating: null }),
+      ...Array.from({ length: 9 }, () => brew({ grinder: 'Mill', grindOn: null, rating: 8 })), ...many(9, 2, 91, 8, { grinder: 'Other' })];
+    expect(mostUsedOn(b, 'Mill')).toBe('Mill, A');
+    expect(mostUsedOn(b, 'Other')).toBe('Other');
+    expect(mostUsedOn(b, null)).toBeNull();
+    expect(mostUsedOn(b.filter((x) => x.grindOn === null), 'Mill')).toBeNull();
+  });
+  it('the grind chart, drift and card read one set', () => {
+    const t = brewingTab(rows, { ...c, by: {}, exact: { grind: true } });
+    expect(t.vars.find((v) => v.key === 'grind')!.bands.map((b) => b.label)).toEqual(labels);
+    // Baseline = the bag's first brew on set B (8.0), not its first brew on the grinder (2.0).
+    expect(t.drift.map((d) => d.value)).toEqual([0, 0.5]);
+    const spot = sweetSpotsTab(rows, [], { ...c, filters: {} }).cards.find((x) => x.key === 'grind')!.spot;
+    expect(spot.bands.map((b) => b.range ?? b.label).join()).not.toMatch(/2\./);
+  });
+  it('every brew of the grinder ticked two sets: empty grind charts (grinderless brews do not fill them)', () => {
+    const b = [...Array.from({ length: 10 }, (_, i) => brew({ grinder: 'Mill', grindOn: null, grind: '2.0', rating: 8, brewIndex: i + 1 })),
+      ...Array.from({ length: 10 }, (_, i) => brew({ grinder: null, grind: `${i}.0`, rating: 8, brewIndex: i + 1 }))];
+    const t = brewingTab(b, { ...c, grindOn: null, all: b, by: {}, exact: {} });
+    expect([t.vars.some((v) => v.key === 'grind'), t.drift]).toEqual([false, []]);
+    expect(sweetSpotsTab(b, [], { ...c, grindOn: null, all: b, filters: {} }).cards.some((x) => x.key === 'grind')).toBe(false);
   });
 });
