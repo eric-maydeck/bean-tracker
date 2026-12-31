@@ -27,6 +27,8 @@ function coffee(over: Partial<CoffeeWithComputed> = {}): CoffeeWithComputed {
     coffee_name: `Coffee ${id}`,
     origin: 'Ethiopia',
     roast_level: 'Light',
+    roast_degrees: 2.5,
+    roast_shown: 2.5,
     processing: 'Washed',
     amount_g: 250,
     cost: 20,

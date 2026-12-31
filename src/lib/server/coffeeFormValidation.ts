@@ -1,3 +1,5 @@
+import type { DatabaseSync } from 'node:sqlite';
+import { resolveRoast } from './roastLevels.ts';
 import { toOrigin } from './roasterWebsites';
 import { COFFEE_ORIGIN_FIELDS, type CoffeeOriginFields } from '../types.ts';
 
@@ -29,6 +31,11 @@ export interface ValidatedCoffeeInput extends CoffeeOriginFields {
 }
 
 export class CoffeeFormError extends Error {}
+
+// A form can be open while a level is renamed: say so rather than save the coffee without one.
+export function assertRoastLevel(db: DatabaseSync, name: string | null): void {
+  if (name && resolveRoast(db, name) === null) throw new CoffeeFormError(`"${name}" isn't one of your roast levels`);
+}
 
 function textField(formData: FormData, key: string): string | null {
   const raw = formData.get(key);

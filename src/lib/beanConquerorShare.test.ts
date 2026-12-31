@@ -4,7 +4,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildShareUrl } from './beanConquerorShare';
 import type { CoffeeRow } from './types';
-import type { RoastLevelRow } from './types';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -15,6 +14,8 @@ function sampleCoffee(overrides: Partial<CoffeeRow> = {}): CoffeeRow {
     coffee_name: 'Sample Blend',
     origin: 'Ethiopia',
     roast_level: 'Light',
+    roast_degrees: 2.5,
+    roast_shown: 2.5,
     processing: 'Washed',
     amount_g: 200,
     cost: 18,
@@ -39,11 +40,6 @@ function sampleCoffee(overrides: Partial<CoffeeRow> = {}): CoffeeRow {
   };
 }
 
-const roastLevels: RoastLevelRow[] = [
-  { roast_level: 'Light', degrees_of_roast: 2.5 },
-  { roast_level: 'Dark', degrees_of_roast: 5.0 }
-];
-
 // The share URL carries raw base64, as Bean Conqueror's own share links do;
 // URLSearchParams reads its '+' as a space, so put them back like Bean
 // Conqueror's intent handler does (userBeanJSON.replace(/ /g, '+')).
@@ -51,7 +47,7 @@ const shareBytes = (base64: string) => Buffer.from(base64.replace(/ /g, '+'), 'b
 
 describe('buildShareUrl', () => {
   it('produces a beanconqueror.com URL with chunked shareUserBean params', async () => {
-    const url = await buildShareUrl(sampleCoffee(), roastLevels);
+    const url = await buildShareUrl(sampleCoffee());
     expect(url.startsWith('https://beanconqueror.com?')).toBe(true);
     expect(url).toContain('shareUserBean0=');
   });
@@ -60,7 +56,7 @@ describe('buildShareUrl', () => {
     const root = await protobuf.load(path.join(__dirname, 'beanconquerorBean.proto'));
     const BeanProto = root.lookupType('beanconqueror.BeanProto');
 
-    const url = await buildShareUrl(sampleCoffee({ roaster: 'Round Trip Roasters', coffee_name: 'Trip Coffee', amount_g: 62.5, cost: 22.5, decaf: 1 }), roastLevels);
+    const url = await buildShareUrl(sampleCoffee({ roaster: 'Round Trip Roasters', coffee_name: 'Trip Coffee', amount_g: 62.5, cost: 22.5, decaf: 1 }));
     const query = new URL(url).searchParams;
     let base64 = '';
     for (let i = 0; ; i++) {
@@ -119,10 +115,9 @@ describe('buildShareUrl', () => {
         amount_g: 62.5,
         cost: 21.6,
         decaf: 1,
-        roast_level: 'Dark'
-      }),
-      roastLevels
-    );
+        roast_level: 'Dark',
+        roast_degrees: 5
+      }));
     const query = new URL(url).searchParams;
     let base64 = '';
     for (let i = 0; ; i++) {
@@ -151,7 +146,7 @@ describe('buildShareUrl', () => {
     const root = await protobuf.load(path.join(__dirname, 'beanconquerorBean.proto'));
     const BeanProto = root.lookupType('beanconqueror.BeanProto');
     const imagesOf = async (image_url: string | null) => {
-      const query = new URL(await buildShareUrl(sampleCoffee({ image_url }), roastLevels)).searchParams;
+      const query = new URL(await buildShareUrl(sampleCoffee({ image_url }))).searchParams;
       let base64 = '';
       for (let i = 0; query.get(`shareUserBean${i}`) != null; i++) base64 += query.get(`shareUserBean${i}`);
       return (BeanProto.decode(shareBytes(base64)) as unknown as { external_images: string[] }).external_images;
@@ -165,7 +160,7 @@ describe('buildShareUrl', () => {
     const root = await protobuf.load(path.join(__dirname, 'beanconquerorBean.proto'));
     const BeanProto = root.lookupType('beanconqueror.BeanProto');
     const mixOf = async (coffee_name: string, blend = 0) => {
-      const query = new URL(await buildShareUrl(sampleCoffee({ coffee_name, blend }), roastLevels)).searchParams;
+      const query = new URL(await buildShareUrl(sampleCoffee({ coffee_name, blend }))).searchParams;
       let base64 = '';
       for (let i = 0; query.get(`shareUserBean${i}`) != null; i++) base64 += query.get(`shareUserBean${i}`);
       return (BeanProto.decode(shareBytes(base64)) as unknown as { beanMix: number }).beanMix;
@@ -175,10 +170,10 @@ describe('buildShareUrl', () => {
     expect(await mixOf('Ethiopia Guji')).toBe(1);
   });
 
-  it('maps roast_level to roast_range via the matching roast_levels.degrees_of_roast entry', async () => {
+  it('sends the stored number as roast_range', async () => {
     const root = await protobuf.load(path.join(__dirname, 'beanconquerorBean.proto'));
     const BeanProto = root.lookupType('beanconqueror.BeanProto');
-    const url = await buildShareUrl(sampleCoffee({ roast_level: 'Dark' }), roastLevels);
+    const url = await buildShareUrl(sampleCoffee({ roast_level: 'Dark', roast_degrees: 5, roast_shown: 5 }));
     const query = new URL(url).searchParams;
     let base64 = '';
     for (let i = 0; ; i++) {
@@ -191,10 +186,10 @@ describe('buildShareUrl', () => {
   });
 
   // Before BQ v8.8.0 the uint64 field forced a floor here; the double carries 2.5 as is.
-  it('sends a half-step roast_level exactly (roast_range is a double)', async () => {
+  it('sends a half step exactly, also while it shows rounded (#349)', async () => {
     const root = await protobuf.load(path.join(__dirname, 'beanconquerorBean.proto'));
     const BeanProto = root.lookupType('beanconqueror.BeanProto');
-    const url = await buildShareUrl(sampleCoffee({ roast_level: 'Light' }), roastLevels);
+    const url = await buildShareUrl(sampleCoffee({ roast_level: 'Medium', roast_degrees: 2.5, roast_shown: 3 }));
     const query = new URL(url).searchParams;
     let base64 = '';
     for (let i = 0; ; i++) {
@@ -210,7 +205,7 @@ describe('buildShareUrl', () => {
 describe('buildShareUrl origin details', () => {
   const decode = async (coffee: CoffeeRow) => {
     const root = await protobuf.load(path.join(__dirname, 'beanconquerorBean.proto'));
-    const url = await buildShareUrl(coffee, roastLevels);
+    const url = await buildShareUrl(coffee);
     const q = new URL(url).searchParams;
     let b64 = '';
     for (let i = 0; q.get(`shareUserBean${i}`) != null; i++) b64 += q.get(`shareUserBean${i}`);

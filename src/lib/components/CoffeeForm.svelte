@@ -329,8 +329,19 @@
     restNote = s?.note || null;
   }
 
+  // The picker offers whole steps only when half steps are off; a coffee's own kept half step is added in its place.
+  const levelOptions = $derived.by(() => {
+    const own = coffee?.roast_level ?? prefill?.roast_level;
+    const shown = coffee?.roast_shown ?? prefill?.roast_shown;
+    if (!own || shown == null || roastLevels.some((l) => l.roast_level === own)) return roastLevels;
+    return [...roastLevels, { roast_level: own, degrees_of_roast: shown }].sort((a, b) => a.degrees_of_roast - b.degrees_of_roast);
+  });
+
   function roastLevelChanged() {
-    offerRest(suggestRest(fieldValue('roaster').trim() || null, fieldValue('roast_level') || null, restHistory));
+    const picked = levelOptions.find((l) => l.roast_level === fieldValue('roast_level'));
+    // The coffee's own level keeps its exact number (it may show rounded).
+    const degrees = picked && ((picked.degrees_of_roast === coffee?.roast_shown ? coffee.roast_degrees : null) ?? picked.degrees_of_roast);
+    offerRest(suggestRest(fieldValue('roaster').trim() || null, picked ? { name: picked.roast_level, degrees: degrees! } : null, restHistory));
   }
 
   function showPreview(src: string) {
@@ -762,7 +773,7 @@
       <label for="roast_level">Roast level</label>
       <select id="roast_level" name="roast_level" onchange={roastLevelChanged}>
         <option value="">—</option>
-        {#each roastLevels as level (level.roast_level)}
+        {#each levelOptions as level (level.roast_level)}
           <option value={level.roast_level} selected={(coffee?.roast_level ?? prefill?.roast_level) === level.roast_level}>
             {level.roast_level}
           </option>

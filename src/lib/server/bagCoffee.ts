@@ -6,7 +6,7 @@ import { UNMATCHED_BEAN_WHERE } from './beanconqueror';
 import { bagKey } from './beanConquerorLinks';
 import { getDistinctFieldValues, getFillHistory, type FillHistoryRow, type NewCoffeeInput } from './coffees';
 import { roasterSpeller } from '../roaster.ts';
-import { getRoastLevels } from './roastLevels';
+import { getRoastLevels, resolveRoast } from './roastLevels';
 import { standardizeField } from './standards';
 
 export type Stage = 'backlog' | 'open' | 'archive';
@@ -152,7 +152,8 @@ export function bagToCoffee(
   const [first] = bag.parts;
   const level = standardizeField('roast_level', first.custom_degree_of_roast);
   const roastLevel = !level.review && level.value && ctx.levels.has(level.value) ? level.value : null;
-  const rest = suggestRest(o.roaster, roastLevel, ctx.history);
+  const degrees = resolveRoast(db, roastLevel);
+  const rest = suggestRest(o.roaster, roastLevel && degrees !== null ? { name: roastLevel, degrees } : null, ctx.history);
   const [frozenStart, frozenEnd] = o.stage === 'backlog' || bag.frozen[1] ? bag.frozen : [null, null];
   const instant = (wall: string | null) => (wall ? wallToInstant(wall) : null);
   const opened = instant(bag.firstBrew);

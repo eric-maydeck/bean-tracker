@@ -11,6 +11,8 @@ import { suggestRest } from '../coffeeFormFill';
 import { beanBaseCreditUrl } from './beanBase';
 import type { DatabaseSync } from 'node:sqlite';
 import { accentsFrom, buildVocab, standardizeField, useVocab, type StdField } from './standards';
+import { getRoastNames } from './roastLevels';
+import { DEFAULT_ROAST_LEVELS } from '../roastLevels';
 
 export interface UsdRates {
   date: string;
@@ -195,7 +197,7 @@ export function findRoastLevel(
   const described = byLength.find((l) => new RegExp(`${phrase(l).source}\\s+roast`, 'i').test(p.description));
   if (described && trusted(described)) return { level: described };
 
-  const [level, count] = [...counts].sort((a, b) => b[1] - a[1])[0] ?? [];
+  const [level, count] = [...counts].filter(([l]) => levels.includes(l)).sort((a, b) => b[1] - a[1])[0] ?? [];
   if (!level || !count) return null;
   const of = count === total ? `${count}` : `${count} of ${total}`;
   return { level, note: `roast level from ${of} ${roaster} coffees` };
@@ -273,10 +275,14 @@ export interface FillContext {
   url: string;
   history: FillHistoryRow[];
   roastLevels: string[];
+  // The number behind each name, for the rest suggestion; default: the default names'.
+  roastDegrees?: ReadonlyMap<string, number>;
   origins: string[];
   processing: string[];
   rates: UsdRates | null;
 }
+
+const DEFAULT_DEGREES: ReadonlyMap<string, number> = new Map(DEFAULT_ROAST_LEVELS.map((l) => [l.roast_level, l.degrees_of_roast]));
 
 export function buildFill(p: ProductData, ctx: FillContext): FillSuccess {
   const currency = p.currency ?? 'USD';
@@ -304,7 +310,8 @@ export function buildFill(p: ProductData, ctx: FillContext): FillSuccess {
     : null;
   const chosen = selected != null ? variants[selected] : null;
   const roast = findRoastLevel(p, ctx.roastLevels, roaster, ctx.history);
-  const rest = suggestRest(roaster, roast?.level ?? null, ctx.history);
+  const degrees = roast && (ctx.roastDegrees ?? DEFAULT_DEGREES).get(roast.level);
+  const rest = suggestRest(roaster, roast && degrees !== undefined && degrees !== null ? { name: roast.level, degrees } : null, ctx.history);
 
   const fields: FillFields = {};
   const put = <K extends keyof FillFields>(key: K, value: FillFields[K] | null | undefined) => {
@@ -385,9 +392,10 @@ const STD_FIELDS = ['origin', 'roast_level', 'processing', 'variety', 'region', 
 // The one standardizer for fill values, shared by Fill from URL and the Bean Base picker so they cannot drift.
 export function fillStandardizer(db: DatabaseSync): StdFn {
   const vocab = buildVocab(db.prepare('SELECT producer, farm, variety, region FROM coffees').all());
+  const roastNames = getRoastNames(db).map((n) => n.name);
   return (field, v) => {
     if (!STD_FIELDS.includes(field)) return { value: v };
-    const r = standardizeField(field as StdField, v);
+    const r = standardizeField(field as StdField, v, roastNames);
     return r.review ? r : { value: useVocab(field, r.value, vocab) };
   };
 }

@@ -203,7 +203,8 @@ describe('loadFacts', () => {
       amount_g: 250, cost: 30, roast_date: '2026-06-10', frozen_start_date: null, frozen_end_date: null,
       rest_days_low: null, rest_days_high: null, image_url: null
     });
-    db.prepare(`UPDATE coffees SET status = 'archive' WHERE id = ?`).run(coffeeId);
+    // The old spelling straight into the text column insights still read: createCoffee stores only shown names.
+    db.prepare(`UPDATE coffees SET status = 'archive', roast_level = 'Light/Med' WHERE id = ?`).run(coffeeId);
     db.prepare(`INSERT INTO beanconqueror_beans (id, name, imported_at, coffee_id) VALUES ('b1', 'Kiambu', ?, ?)`).run(now, coffeeId);
     db.prepare(`INSERT INTO beanconqueror_methods (id, name, preparation_style, preparation_tools, imported_at) VALUES ('m1', 'CT62 - Cafec Abaca', 'POUR OVER', 'Cafec Abaca filters', ?)`).run(now);
     db.prepare(

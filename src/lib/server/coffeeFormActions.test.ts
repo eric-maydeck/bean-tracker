@@ -8,6 +8,7 @@ import { getSharedDb } from './sharedDb';
 import { bagPrefill, handleCoffeeCreate, handleCoffeeCreateAndLink } from './coffeeFormActions';
 import { commitBags } from './bagBatch';
 import { importBeanConquerorData } from './beanconqueror';
+import { saveRoastLevels } from './roastLevels';
 
 function formData(fields: Record<string, string>): FormData {
   const fd = new FormData();
@@ -262,3 +263,13 @@ function freshAccountDb() {
   db.exec(`DROP TRIGGER IF EXISTS no_insert; DELETE FROM beanconqueror_beans; DELETE FROM coffees; DELETE FROM main.roaster_images; DELETE FROM main.roaster_websites`);
   return db;
 }
+
+describe('handleCoffeeCreate roast level (#349)', () => {
+  it('refuses a name that was renamed away', () => {
+    const db = createDb(':memory:');
+    saveRoastLevels(db, new Map([[2, 'Northern']]), 'on');
+    const result = handleCoffeeCreate(db, formData({ ...validFields, roast_level: 'Nordic' }));
+    expect(isActionFailure(result) && result.data).toEqual({ error: '"Nordic" isn\'t one of your roast levels' });
+    expect(db.prepare(`SELECT COUNT(*) AS n FROM coffees`).get()).toEqual({ n: 0 });
+  });
+});

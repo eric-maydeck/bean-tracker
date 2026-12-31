@@ -12,6 +12,7 @@ import { formatOriginField } from '../originFormat.ts';
 import { formatLocked } from './standards.ts';
 import { currentAccountId, imgBase, isOwner } from './db.ts';
 import { getSharedDb } from './sharedDb.ts';
+import { resolveRoast } from './roastLevels.ts';
 
 export interface NewCoffeeInput extends CoffeeOriginFields {
   subscription_id?: number | null;
@@ -19,6 +20,7 @@ export interface NewCoffeeInput extends CoffeeOriginFields {
   coffee_name: string;
   origin: string | null;
   roast_level: string | null;
+  roast_degrees?: number | null; // only createCoffee reads it, and it wins over the name
   processing: string | null;
   amount_g: number | null;
   cost: number | null;
@@ -40,6 +42,12 @@ export interface NewCoffeeInput extends CoffeeOriginFields {
 
 const ORDER_BY_NAME = `ORDER BY c.roaster COLLATE NOCASE, c.coffee_name COLLATE NOCASE`;
 
+// roast_level is read as the account's shown name of the stored number (the later alias wins over c.*'s text column).
+const ROAST_COLUMNS = `rn.name AS roast_level, rn.shown AS roast_shown`;
+const ROAST_JOIN = `LEFT JOIN roast_names rn ON rn.degrees = c.roast_degrees`;
+// The writers keep the text column equal to that name (only a rollback to the previous release reads it).
+const ROAST_TEXT = `(SELECT name FROM roast_names WHERE degrees = ?)`;
+
 // grams_left: open coffees with a bag size and a linked bean only, over every
 // portion of a frozen bag. The GROUP BY yields no row (NULL) when no bean is
 // linked; MAX(0, NULL) stays NULL.
@@ -50,7 +58,7 @@ const ORDER_BY_NAME = `ORDER BY c.roaster COLLATE NOCASE, c.coffee_name COLLATE 
 // image_copy: that same image's local copy (image_copies), else NULL; a coffee's
 // own image never borrows the roaster's copy.
 // The image prefix is inlined: usernames match [a-z0-9_-] (never a quote), so it is not injectable.
-const listSelect = () => `SELECT c.*, ri.image_url AS roaster_image_url, f.fill AS image_fill, f.banner AS image_banner,
+const listSelect = () => `SELECT c.*, ${ROAST_COLUMNS}, ri.image_url AS roaster_image_url, f.fill AS image_fill, f.banner AS image_banner,
   CASE WHEN NULLIF(c.image_url, '') IS NOT NULL
     THEN (SELECT '${imgBase()}/coffees/' || ic.file FROM image_copies ic WHERE ic.url = c.image_url AND ic.kind = 'coffees')
     ELSE (SELECT '${imgBase()}/roasters/' || ic.file FROM image_copies ic WHERE ic.url = ri.image_url AND ic.kind = 'roasters')
@@ -60,7 +68,7 @@ const listSelect = () => `SELECT c.*, ri.image_url AS roaster_image_url, f.fill 
     SELECT c.amount_g - TOTAL(br.ground_coffee_g) FROM beanconqueror_beans b
     LEFT JOIN beanconqueror_brews br ON br.bean_id = b.id WHERE b.coffee_id = c.id GROUP BY b.coffee_id
   ))) END AS grams_left
-  FROM coffees c LEFT JOIN roaster_images ri ON ri.roaster = c.roaster
+  FROM coffees c ${ROAST_JOIN} LEFT JOIN roaster_images ri ON ri.roaster = c.roaster
   LEFT JOIN image_fills f ON f.url = COALESCE(NULLIF(c.image_url, ''), ri.image_url)`;
 
 // The rating and the private comment never leave through a row: pages are built from these rows, for visitors too (#335).
@@ -131,19 +139,20 @@ export function getMatchCoffees(db: DatabaseSync): MatchCoffee[] {
 
 export type FillHistoryRow = Pick<
   CoffeeRow,
-  'id' | 'roaster' | 'product_url' | 'roast_level' | 'amount_g' | 'rest_days_low' | 'rest_days_high'
+  'id' | 'roaster' | 'product_url' | 'roast_level' | 'roast_degrees' | 'amount_g' | 'rest_days_low' | 'rest_days_high'
 >;
 
 // Everything the product-page fill (and the rest suggestion) learns from:
 // every coffee, archived included.
 export function getFillHistory(db: DatabaseSync): FillHistoryRow[] {
   return db
-    .prepare(`SELECT id, roaster, product_url, roast_level, amount_g, rest_days_low, rest_days_high FROM coffees`)
+    .prepare(`SELECT c.id, c.roaster, c.product_url, c.roast_degrees, rn.name AS roast_level, c.amount_g, c.rest_days_low, c.rest_days_high
+      FROM coffees c ${ROAST_JOIN}`)
     .all() as FillHistoryRow[];
 }
 
 export function getCoffeeById(db: DatabaseSync, id: number): CoffeeRow | undefined {
-  return unrated(db.prepare(`SELECT * FROM coffees WHERE id = ?`).get(id));
+  return unrated(db.prepare(`SELECT c.*, ${ROAST_COLUMNS} FROM coffees c ${ROAST_JOIN} WHERE c.id = ?`).get(id));
 }
 
 export function getCoffeeBySlug(db: DatabaseSync, slug: string): CoffeeRow | undefined {
@@ -181,6 +190,7 @@ function lockedInput(input: NewCoffeeInput): NewCoffeeInput {
 // `now` stamps created_at and updated_at: a batch passes one instant for all its coffees.
 export function createCoffee(db: DatabaseSync, raw: NewCoffeeInput, now = new Date().toISOString()): { id: number; slug: string } {
   const input = lockedInput(raw);
+  const roastDegrees = input.roast_degrees ?? resolveRoast(db, input.roast_level);
   const status = input.status ?? 'backlog';
   const drank = status === 'archive' ? 1 : 0;
   const movedDate = status === 'archive' ? (input.moved_date ?? now) : null;
@@ -199,17 +209,18 @@ export function createCoffee(db: DatabaseSync, raw: NewCoffeeInput, now = new Da
   const result = db
     .prepare(
       `INSERT INTO coffees (
-        roaster, coffee_name, origin, roast_level, processing,
+        roaster, coffee_name, origin, roast_level, roast_degrees, processing,
         amount_g, cost, roast_date, frozen_start_date, frozen_end_date,
         rest_days_low, rest_days_high, image_url, product_url, image_source_url, slug, drank, status, moved_date, decaf, blend, subscription_id, created_at, updated_at,
         bean_base_id, opened_date, ${COFFEE_ORIGIN_FIELDS.join(', ')}
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?${', ?'.repeat(COFFEE_ORIGIN_FIELDS.length)})`
+      ) VALUES (?, ?, ?, ${ROAST_TEXT}, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?${', ?'.repeat(COFFEE_ORIGIN_FIELDS.length)})`
     )
     .run(
       input.roaster,
       input.coffee_name,
       input.origin,
-      input.roast_level,
+      roastDegrees,
+      roastDegrees,
       input.processing,
       input.amount_g,
       input.cost,
@@ -240,13 +251,19 @@ export function createCoffee(db: DatabaseSync, raw: NewCoffeeInput, now = new Da
 
 export function updateCoffee(db: DatabaseSync, id: number, raw: NewCoffeeInput, slug: string): void {
   const input = lockedInput(raw);
-  const oldSlug = (db.prepare(`SELECT slug FROM coffees WHERE id = ?`).get(id) as { slug: string } | undefined)?.slug;
+  const before = db.prepare(`SELECT c.slug, c.roast_degrees AS degrees, rn.name AS roast FROM coffees c ${ROAST_JOIN} WHERE c.id = ?`)
+    .get(id) as { slug: string; degrees: number | null; roast: string | null } | undefined;
+  const oldSlug = before?.slug;
+  // The shown name of the number it already has keeps that number (a rounded or kept half step stays exact).
+  const roastDegrees = input.roast_level?.toLowerCase() === before?.roast?.toLowerCase()
+    ? (before?.degrees ?? null)
+    : resolveRoast(db, input.roast_level);
   const now = new Date().toISOString();
   const decaf = input.decaf ? 1 : 0;
   const blend = input.blend ? 1 : 0;
   db.prepare(
     `UPDATE coffees SET
-      roaster = ?, coffee_name = ?, origin = ?, roast_level = ?, processing = ?,
+      roaster = ?, coffee_name = ?, origin = ?, roast_level = ${ROAST_TEXT}, roast_degrees = ?, processing = ?,
       amount_g = ?, cost = ?, roast_date = ?, frozen_start_date = ?, frozen_end_date = ?,
       rest_days_low = ?, rest_days_high = ?, image_url = ?, product_url = ?, image_source_url = ?, slug = ?, decaf = ?, blend = ?, updated_at = ?
     WHERE id = ?`
@@ -254,7 +271,8 @@ export function updateCoffee(db: DatabaseSync, id: number, raw: NewCoffeeInput, 
     input.roaster,
     input.coffee_name,
     input.origin,
-    input.roast_level,
+    roastDegrees,
+    roastDegrees,
     input.processing,
     input.amount_g,
     input.cost,
@@ -313,6 +331,7 @@ export function applyCoffeeFix(db: DatabaseSync, f: CoffeeFix): string | null {
   if (f.roaster !== undefined && c.roaster !== f.roaster) return `roaster is '${c.roaster}', expected '${f.roaster}'`;
   if (c[f.field] !== f.from) return `${f.field} is '${c[f.field]}', expected '${f.from}'`;
   const to = typeof f.to === 'string' ? formatOriginField(f.field, f.to) : f.to;
+  if (f.field === 'roast_level' && resolveRoast(db, String(to)) === null) return `'${to}' is not a shown roast level`;
   const next = { ...c, [f.field]: to, decaf: f.field === 'decaf' ? f.to === 1 : c.decaf === 1, blend: c.blend === 1 };
   const base = (x: { roaster: string; coffee_name: string; roast_date: string | null }) =>
     generateBaseSlug({ roaster: x.roaster, coffeeName: x.coffee_name, roastDate: x.roast_date, createdAt: c.created_at });

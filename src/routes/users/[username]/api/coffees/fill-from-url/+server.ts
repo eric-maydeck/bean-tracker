@@ -2,7 +2,7 @@ import type { RequestHandler } from './$types';
 import { getDb } from '#lib/server/db.ts';
 import { requireOwner } from '#lib/server/auth.ts';
 import { getDistinctFieldValues, getFillHistory } from '#lib/server/coffees.ts';
-import { getRoastLevels } from '#lib/server/roastLevels.ts';
+import { getRoastLevels, getRoastNames } from '#lib/server/roastLevels.ts';
 import { fetchProductData, getUsdRates, FillError } from '#lib/server/productFetch.ts';
 import { buildFill, standardizeBeanBase, type FillContext } from '#lib/server/productFill.ts';
 import type { ProductData } from '#lib/server/productParse.ts';
@@ -24,6 +24,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
       url,
       history: getFillHistory(db),
       roastLevels: getRoastLevels(db).map((r) => r.roast_level),
+      roastDegrees: new Map(getRoastNames(db).map((n) => [n.name, n.shown])),
       origins: getDistinctFieldValues(db, 'origin'),
       processing: getDistinctFieldValues(db, 'processing')
     };

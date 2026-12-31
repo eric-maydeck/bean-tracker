@@ -5,7 +5,7 @@ import { STATUSES } from '../coffeeViewState';
 import { currentAccountId, curationDb } from './db';
 import { setRoasterImage } from './roasterImages';
 import { setRoasterWebsite } from './roasterWebsites';
-import { parseCoffeeForm, CoffeeFormError } from './coffeeFormValidation';
+import { parseCoffeeForm, assertRoastLevel, CoffeeFormError } from './coffeeFormValidation';
 import { bagContext, bagToCoffee, type Stage } from './bagCoffee';
 import { beanFillPreview, fillBlankCoffeeFields } from './beanconqueror';
 import type { NewCoffeeInput } from './coffees';
@@ -20,6 +20,7 @@ import { undoCoffees, UndoError } from './importBatches';
 export function handleCoffeeCreate(db: DatabaseSync, formData: FormData, extra?: Partial<NewCoffeeInput>) {
   try {
     const input = { ...parseCoffeeForm(formData), ...extra };
+    assertRoastLevel(db, input.roast_level);
     db.exec('SAVEPOINT coffee_create');
     try {
       // Before createCoffee, so its dedupe sees the new default and the coffee inherits it. The owner's shared writes are

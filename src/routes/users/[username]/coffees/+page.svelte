@@ -65,11 +65,6 @@
 
   let { data, form } = $props();
 
-  let roastDegrees = $derived(new Map(data.roastLevels.map((r) => [r.roast_level, r.degrees_of_roast])));
-  function degreesFor(roastLevel: string | null): number {
-    if (!roastLevel) return 0;
-    return roastDegrees.get(roastLevel) ?? 0;
-  }
   // Every text column's values across all tabs, so a hand-typed
   // `processing=washed` maps onto `Washed` (and the address bar follows).
   function knownValues(): Partial<Record<ColumnKey, string[]>> {
@@ -488,7 +483,7 @@
       case 'origin':
         return c.origin?.toLowerCase() ?? '';
       case 'roast_level':
-        return degreesFor(c.roast_level);
+        return c.roast_shown ?? 0;
       case 'decaf':
         return c.decaf ? 1 : 0;
       case 'processing':
@@ -776,7 +771,7 @@
               <p class="text-muted">{coffee.roaster}</p>
               <p>{coffee.origin ? originWithFlag(coffee.origin) : 'Origin unknown'}</p>
               <p class="roast-row">
-                <RoastBeans degrees={degreesFor(coffee.roast_level)} />
+                <RoastBeans degrees={coffee.roast_shown ?? 0} />
                 <span class="text-muted">{coffee.roast_level ?? 'Roast level unknown'}</span>
               </p>
               {#if coffee.processing}
@@ -835,7 +830,7 @@
           <p class="text-muted">{coffee.roaster}</p>
           <p>{coffee.origin ? originWithFlag(coffee.origin) : 'Origin unknown'}</p>
           <p class="roast-row">
-            <RoastBeans degrees={degreesFor(coffee.roast_level)} />
+            <RoastBeans degrees={coffee.roast_shown ?? 0} />
             <span class="text-muted">{coffee.roast_level ?? 'Roast level unknown'}</span>
           </p>
           {#if coffee.processing}
@@ -1105,7 +1100,7 @@
             <td><div class="name-line"><a class="clamp2" use:labelTip={coffee.coffee_name} href={`${home}/coffees/${coffee.slug}`}><CoffeeName name={coffee.coffee_name} /></a></div></td>
             <td class="origin-cell">{coffee.origin ? originWithFlag(coffee.origin) : '—'}</td>
             <td>
-              <RoastBeans degrees={degreesFor(coffee.roast_level)} label={coffee.roast_level} />
+              <RoastBeans degrees={coffee.roast_shown ?? 0} label={coffee.roast_level} />
             </td>
             <td>{coffee.decaf ? 'Yes' : 'No'}</td>
             <td><span class="clamp2" use:labelTip={coffee.processing}>{coffee.processing ?? '—'}</span></td>

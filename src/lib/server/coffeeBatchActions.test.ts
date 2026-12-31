@@ -7,6 +7,7 @@ import { validateCoffeeBatch, commitCoffeeBatch, commitCoffeeBatchWithStates, ty
 import { stageFieldChange, type PendingChange } from '../pendingChanges';
 import { setRoasterImage, getRoasterImage } from './roasterImages';
 import { getRoasterWebsite } from './roasterWebsites';
+import { saveRoastLevels } from './roastLevels';
 
 function sampleInput(overrides: Partial<NewCoffeeInput> = {}): NewCoffeeInput {
   return {
@@ -396,5 +397,25 @@ describe('commitCoffeeBatch as the owner', () => {
     ).toThrow();
     expect(getRoasterImage(getSharedDb(), 'Test Roasters')).toBe('https://x.test/old.png');
     expect(getRoasterWebsite(getSharedDb(), 'Test Roasters')).toBeNull();
+  });
+});
+
+describe('roast level names in a batch (#349)', () => {
+  it('a name that is no longer shown is an error, and nothing is saved', () => {
+    const { id, slug } = createCoffee(db, sampleInput({ roast_level: 'Nordic' }));
+    saveRoastLevels(db, new Map([[2, 'Northern']]), 'on');
+    const changes = [{ id, fields: fieldsFor(id, slug, { roast_level: 'Nordic', cost: '30' }) }];
+    expect(validateCoffeeBatch(db, changes)).toEqual([{ id, error: '"Nordic" isn\'t one of your roast levels' }]);
+    expect(() => commitCoffeeBatch(db, changes)).toThrow("isn't one of your roast levels");
+    expect(getCoffeeById(db, id)!.cost).toBe(18);
+  });
+
+  it('a kept half step is accepted unchanged', () => {
+    const { id, slug } = createCoffee(db, sampleInput({ roast_level: 'Nordic Light' }));
+    saveRoastLevels(db, new Map(), 'keep');
+    const changes = [{ id, fields: fieldsFor(id, slug, { roast_level: 'Nordic Light' }) }];
+    expect(validateCoffeeBatch(db, changes)).toEqual([]);
+    commitCoffeeBatch(db, changes);
+    expect(getCoffeeById(db, id)!.roast_degrees).toBe(1.5);
   });
 });
