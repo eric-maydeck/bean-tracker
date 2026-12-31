@@ -3,6 +3,11 @@ import { signed } from '#lib/components/deltaColor.ts';
 // Bean Conqueror's rating scale is 0-10; it may become per-account later.
 export const RATING_MAX = 10;
 export const COMMENT_MAX = 2000;
+// The comment boxes show their counter from here.
+export const COMMENT_COUNT_FROM = 1900;
+
+/** Two rating boxes holding the same thing: "4" and "4.0" are. */
+export const sameNumber = (a: string, b: string): boolean => a === b || (a !== '' && b !== '' && Number(a) === Number(b));
 
 // Ratings are stored on 10 at full precision; a scale's minimum never affects conversion.
 export type Scale = { min: number; max: number; step: number };

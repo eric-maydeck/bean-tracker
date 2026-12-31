@@ -427,6 +427,21 @@ describe('ratings in a batch (#335)', () => {
     expect(stored(a.id)).toMatchObject({ coffee_name: 'A2', rating: 8.37, rating_comment: 'Kept' });
   });
 
+  // The form leaves out what it didn't change, so a newer value saved elsewhere survives.
+  it('keeps a comment that is not sent while the rating changes, and the other way round', () => {
+    const a = rated('A', 8, 'Newer');
+    commitCoffeeBatch(db, [change(a, 'A', { rating: '7', rating_scale: '1-10-0.5' })]);
+    expect(stored(a.id)).toMatchObject({ rating: 7, rating_comment: 'Newer' });
+    commitCoffeeBatch(db, [change(a, 'A', { rating_comment: 'Mine' })]);
+    expect(stored(a.id)).toMatchObject({ rating: 7, rating_comment: 'Mine' });
+  });
+
+  it('clears a rating or comment sent empty', () => {
+    const a = rated('A', 8, 'Old');
+    commitCoffeeBatch(db, [change(a, 'A', posted('', ''))]);
+    expect(stored(a.id)).toMatchObject({ rating: null, rating_comment: null });
+  });
+
   it('never rewrites an untouched off-step rating', () => {
     const a = rated('A', 8.37, 'Kept');
     commitCoffeeBatch(db, [change(a, 'A2', posted('8.5', 'Kept'))]);

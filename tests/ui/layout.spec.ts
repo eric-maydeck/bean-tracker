@@ -17774,7 +17774,7 @@ test.describe('rating tile', () => {
     };
 
     test('rating-form', { tag: ['@coffees', '@two'] }, async ({ page }, info) => {
-      test.setTimeout(90_000);
+      test.setTimeout(120_000);
       const a = await ratingAccount(page, 'form', info, { scale: '10' });
       const db = () => new DatabaseSync(`.ui-test/main/users/${a.id}/account.db`, { timeout: 5000 });
       const stored = () => {
@@ -17821,11 +17821,19 @@ test.describe('rating tile', () => {
       await expect(box(page)).toHaveValue('');
       await expect(comment(page)).toHaveValue('');
       await show(page, info, 'coffee-form-rating-blank');
+      // Clone posts its <form> as it is: blank fields have no name, typed ones do.
+      const posted = () => modal(page).locator('form').evaluate((f: HTMLFormElement) => [...new FormData(f).keys()].filter((k) => k.startsWith('rating')).sort());
+      expect(await posted()).toEqual([]);
+      await box(page).fill('7');
+      await comment(page).fill('Clone note');
+      await expect.poll(posted).toEqual(['rating', 'rating_comment', 'rating_scale']);
 
       // A row's staged rating comes back with its form, and Discard drops it.
       await gotoReady(page, `/users/${a.name}/coffees?status=open&view=cards`);
       const card = page.locator('.card').filter({ hasText: 'Rated On Both' });
       const toolbar = page.locator('.coffees-search-row');
+      // The open form replaces the card's text, so Update is found on the page.
+      const update = page.getByRole('button', { name: 'Update' });
       const openRow = async () => {
         await toolbar.getByRole('button', { name: 'Edit', exact: true }).click();
         await card.getByRole('button', { name: 'Edit', exact: true }).click();
@@ -17833,14 +17841,80 @@ test.describe('rating tile', () => {
       await openRow();
       await box(page).fill('7.0');
       await show(page, info, 'coffees-inline-rating');
-      // The open form replaces the card's text, so it is found by its button.
-      await page.getByRole('button', { name: 'Update' }).click();
+      await update.click();
       await card.getByRole('button', { name: 'Edit', exact: true }).click();
       await expect(box(page)).toHaveValue('7');
       await toolbar.getByRole('button', { name: 'Discard changes' }).click();
       await openRow();
       await expect(box(page)).toHaveValue('6');
       await toolbar.getByRole('button', { name: 'Discard changes' }).click();
+
+      // What is posted: only what was changed here, so a newer value saved elsewhere survives.
+      let sentFields: Record<string, string>[] = [];
+      page.on('request', (r) => {
+        if (r.url().endsWith('/api/coffees/commit-batch')) sentFields = r.postDataJSON().changes.map((c: { fields: Record<string, string> }) => c.fields);
+      });
+      const ratingKeys = () => Object.keys(sentFields[0]).filter((k) => k.startsWith('rating')).sort();
+      const write = (sql: string) => { const d = db(); d.exec(sql); d.close(); };
+      const save = async () => {
+        await modal(page).getByRole('button', { name: 'Save', exact: true }).click();
+        await expect(modal(page)).toHaveCount(0);
+      };
+      await gotoReady(page, a.coffee('both'));
+      await edit.click();
+      write(`UPDATE coffees SET rating = 9, rating_comment = 'Saved elsewhere' WHERE slug = 'both'`);
+      await modal(page).getByLabel('Elevation').fill('1800 masl');
+      await save();
+      expect(ratingKeys()).toEqual([]);
+      expect(stored()).toEqual({ rating: 9, comment: 'Saved elsewhere' });
+      await edit.click();
+      await comment(page).fill('');
+      await save();
+      expect(ratingKeys()).toEqual(['rating_comment']);
+      await edit.click();
+      await remove(page).click();
+      await save();
+      expect(ratingKeys()).toEqual(['rating', 'rating_scale']);
+      expect(stored()).toEqual({ rating: null, comment: null });
+
+      // Staged, then put back: no longer sent.
+      write(`UPDATE coffees SET rating = 6 WHERE slug = 'both'`);
+      await gotoReady(page, `/users/${a.name}/coffees?status=open&view=cards`);
+      await openRow();
+      await box(page).fill('7');
+      await comment(page).fill('Staged');
+      await update.click();
+      await card.getByRole('button', { name: 'Edit', exact: true }).click();
+      await box(page).fill('6.0');
+      await comment(page).fill('');
+      await update.click();
+      await toolbar.getByRole('button', { name: 'Save changes' }).click();
+      await expect(toolbar.getByRole('button', { name: 'Save changes' })).toHaveCount(0);
+      expect(ratingKeys()).toEqual([]);
+
+      // A staged rating whose scale changed is refused, and typing it again on the new scale saves.
+      await openRow();
+      await box(page).fill('7');
+      await update.click();
+      write(`UPDATE app_meta SET value = '{"siteOn":true,"scale":"5"}' WHERE key = 'rating_settings'`);
+      await toolbar.getByRole('button', { name: 'Refresh' }).click();
+      await expect(page.locator('.refresh-toast')).toHaveCount(0);
+      await toolbar.getByRole('button', { name: 'Save changes' }).click();
+      await expect(page.getByText('Your rating scale changed. Reload the page and try again.')).toBeVisible();
+      await page.getByRole('spinbutton', { name: 'Your rating, 1-5' }).fill('4');
+      await update.click();
+      await toolbar.getByRole('button', { name: 'Save changes' }).click();
+      await expect(toolbar.getByRole('button', { name: 'Save changes' })).toHaveCount(0);
+      expect(stored().rating).toBe(8);
+      write(`UPDATE app_meta SET value = '{"siteOn":true,"scale":"10"}' WHERE key = 'rating_settings'`);
+      write(`UPDATE coffees SET rating = 6 WHERE slug = 'both'`);
+
+      // The BQ review page's Create window has the group, blank.
+      write(`INSERT INTO beanconqueror_beans (id, name, imported_at) VALUES ('new-bag', 'Waiting Bag', 'x')`);
+      await gotoReady(page, `/users/${a.name}/account/bean-conqueror/review`);
+      await page.getByRole('button', { name: /^Edit first: .*Waiting Bag/ }).click();
+      await expect(box(page)).toHaveValue('');
+      await show(page, info, 'bq-review-create-rating');
 
       // A maximum off the step grid has no native step check: the form is still not sent.
       const d = db();

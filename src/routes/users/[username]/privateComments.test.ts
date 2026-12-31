@@ -109,7 +109,8 @@ describe('the edit form gets ratings for the owner alone', () => {
 
   it('the BQ review page is refused to a visitor', async () => {
     set({ siteOn: true });
-    await expect(async () => review(event('account/bean-conqueror/review'))).rejects.toBeTruthy();
+    // Signed out: sent to sign in before anything is read.
+    await expect(async () => review(event('account/bean-conqueror/review'))).rejects.toMatchObject({ status: 303 });
   });
 });
 

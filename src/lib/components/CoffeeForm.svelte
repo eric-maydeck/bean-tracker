@@ -5,7 +5,7 @@
   import { onMount, tick } from 'svelte';
   import ImageSuggest from './ImageSuggest.svelte';
   import RatingInput from './RatingInput.svelte';
-  import { COMMENT_MAX, scaleKey, type RatingField } from '#lib/rating.ts';
+  import { COMMENT_COUNT_FROM, COMMENT_MAX, sameNumber, scaleKey, type RatingField } from '#lib/rating.ts';
   import BeanBaseSearch, { CREDIT_URL } from './BeanBaseSearch.svelte';
   import type { BeanCard } from '#lib/server/beanBase.ts';
   import { enhance } from '$app/forms';
@@ -87,14 +87,19 @@
   } = $props();
 
   let formEl: HTMLFormElement;
-  // A staged rating wins over the stored one, with the scale it was typed on so the server can refuse a stale one.
+  // What was stored when the form opened. Only a field that differs from it gets a name, so it is the only one posted or
+  // staged: an untouched one never overwrites a newer value saved elsewhere.
+  const opened = { value: rating?.value ?? '', comment: rating?.comment ?? '' };
+  // A staged change wins over the stored value.
   const staged = stagedRating(coffee);
   let ratingValue = $state(staged?.value ?? rating?.value ?? '');
   let ratingComment = $state(staged?.comment ?? rating?.comment ?? '');
   let ratingError = $state<string | null>(null);
+  const valueChanged = $derived(!sameNumber(ratingValue, opened.value));
+  const commentChanged = $derived(ratingComment.trim() !== opened.comment);
   // A maximum off the step grid has no native step check, so RatingInput's message blocks the submit.
   $effect(() => {
-    (formEl.elements.namedItem('rating') as HTMLInputElement | null)?.setCustomValidity(ratingError ?? '');
+    formEl.querySelector<HTMLInputElement>('.rating-group input[type=number]')?.setCustomValidity(ratingError ?? '');
   });
   // The standards dialog (#76): one open at a time; `done` settles the awaiting check (null = Cancel).
   type Answer = { values: Record<string, string>; decisions: Record<string, Decision> } | null;
@@ -890,17 +895,20 @@
     <fieldset class="form-group rating-group">
       <legend>Rating</legend>
       <div>
-        <RatingInput scale={rating.scale} name="rating" bind:value={ratingValue} bind:error={ratingError} />
+        <RatingInput scale={rating.scale} name={valueChanged ? 'rating' : undefined} bind:value={ratingValue} bind:error={ratingError} />
         {#if ratingValue !== ''}
           <button class="button button-danger button-ghost remove-rating" type="button" onclick={() => (ratingValue = '')}>Remove rating</button>
         {/if}
       </div>
-      <div class="form-field group-field">
+      <div class="form-field group-field field-comment">
         <label for="rating_comment">Comment</label>
-        <textarea id="rating_comment" name="rating_comment" rows="4" maxlength={COMMENT_MAX} bind:value={ratingComment}></textarea>
-        {#if ratingComment.length >= 1900}<span class="text-muted comment-count">{ratingComment.length.toLocaleString('en-US')} / {COMMENT_MAX.toLocaleString('en-US')}</span>{/if}
+        <textarea id="rating_comment" name={commentChanged ? 'rating_comment' : undefined} rows="4" maxlength={COMMENT_MAX} bind:value={ratingComment}></textarea>
+        {#if ratingComment.length >= COMMENT_COUNT_FROM}<span class="text-muted comment-count">{ratingComment.length.toLocaleString('en-US')} / {COMMENT_MAX.toLocaleString('en-US')}</span>{/if}
       </div>
-      <input type="hidden" name="rating_scale" value={staged?.scale ?? scaleKey(rating.scale)} />
+      {#if valueChanged}
+        <!-- The staged scale holds only for the staged number: a retyped one is on the current scale. -->
+        <input type="hidden" name="rating_scale" value={ratingValue === staged?.value ? staged.scale : scaleKey(rating.scale)} />
+      {/if}
     </fieldset>
   {/if}
 
@@ -1011,15 +1019,36 @@
   .span-all {
     grid-column: 1 / -1;
   }
-  /* Rating beside Comment where both fit, else stacked. */
+  /* Rating in the first column, Comment across the other two. In a narrow column the slider goes under the box. */
   .form-group.rating-group {
-    grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
-    align-items: start;
     margin-bottom: var(--space-4);
   }
-  /* Flush with the number box above it. */
+  .field-comment {
+    display: flex;
+    flex-direction: column;
+  }
+  .field-comment textarea {
+    flex: 1; /* as tall as the rating beside it */
+  }
+  @media (min-width: 641px) {
+    .field-comment {
+      grid-column: span 2;
+    }
+  }
+  @container card (width < 500px) {
+    .field-comment {
+      grid-column: auto;
+    }
+  }
+  .rating-group :global(.rating-row) {
+    flex-wrap: wrap;
+  }
+  .rating-group :global(.rating-slider) {
+    flex-basis: 9rem;
+  }
+  /* Flush with the box, and close under the slider's numbers: part of the rating. */
   .remove-rating {
-    margin: var(--space-2) 0 0;
+    margin: calc(-1 * var(--space-2)) 0 0;
     padding-inline: 0;
     min-height: 44px;
   }

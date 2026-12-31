@@ -279,4 +279,15 @@ describe('a staged rating (#335)', () => {
     clearPending(pending, 1);
     expect(stagedRating(mergeStagedCoffee(baseCoffee, pending.get(1)?.fields))).toBeNull();
   });
+
+  it('holds only the fields that were staged, and a later stage without them drops them', () => {
+    const pending = new Map<number, PendingChange>();
+    const staged = () => stagedRating(mergeStagedCoffee(baseCoffee, pending.get(1)?.fields));
+    stageFieldChange(pending, 1, { roaster: 'Sey', rating_comment: '' });
+    expect(staged()).toEqual({ value: undefined, comment: '', scale: undefined });
+    stageFieldChange(pending, 1, { roaster: 'Sey', rating: '', rating_scale: '1-10-0.5' });
+    expect(staged()).toEqual({ value: '', comment: undefined, scale: '1-10-0.5' });
+    stageFieldChange(pending, 1, { roaster: 'Sey' });
+    expect(staged()).toBeNull();
+  });
 });
