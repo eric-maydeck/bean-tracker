@@ -439,7 +439,7 @@ getSharedDb().prepare(`INSERT INTO roaster_recipes (roaster, url, title, snippet
 
 // Espresso (#185): a portafilter method on its own grinder (decimal dial, so no grind warnings), six shots on the unlinked decaf bag
 // (no coffee page's brew count moves) with dose / yield / grind, some with time, first drip and temperature, one with a weight curve;
-// plus one brew on the soup brewer (m2, full immersion styled ESPRESSO, set to Soup by brew type). No pressure curve: the DB has no place for one yet.
+// plus one brew on the soup brewer (m2, full immersion styled ESPRESSO, set to Soup by brew type). The curve shot has pressure too (#190).
 db.prepare(`INSERT INTO beanconqueror_methods (id, preparation_method, name, preparation_style, imported_at) VALUES ('m30', 'PORTAFILTER', 'Harbor Twin', 'ESPRESSO', ?)`).run(now);
 db.prepare(`INSERT INTO beanconqueror_grinders (id, name, imported_at) VALUES ('g4', 'Corvid 55', ?)`).run(now);
 const espBrew = db.prepare(`INSERT INTO beanconqueror_brews (bc_created_at, bean_id, preparation_id, mill_id, grind_setting, ground_coffee_g, brew_temperature,
@@ -451,9 +451,15 @@ const espBrew = db.prepare(`INSERT INTO beanconqueror_brews (bc_created_at, bean
     hasFlow ? 'bbbbbbbb-0000-4000-8000-0000000000e1' : null, hasFlow ? 1 : 0, now);
 });
 // The weight curve: nothing for 6 s, then 54 g by 28 s (a 1:3 shot), four samples a second, in BQ's "<second>.<index>" labels.
-const espFlow = compactFlow({ weight: Array.from({ length: 29 * 4 }, (_, k) => ({
-  brew_time: `${Math.floor(k / 4)}.${k % 4}`, actual_smoothed_weight: Math.round(Math.max(0, (k / 4 - 6) / 22) ** 1.1 * 540) / 10 })) })!;
+// Pressure (#190): a 3bar pre-infusion, up to 9bar by 9s, down to 7.5bar by 26s, off by 29s.
+const espBar = (t: number) => t < 1 ? 3 * t : t < 6 ? 3 : t < 9 ? 3 + (t - 6) * 2 : t < 26 ? 9 - ((t - 9) * 1.5) / 17 : Math.max(0, 7.5 - (t - 26) * 2.5);
+const espFlow = compactFlow({
+  weight: Array.from({ length: 29 * 4 }, (_, k) => ({
+    brew_time: `${Math.floor(k / 4)}.${k % 4}`, actual_smoothed_weight: Math.round(Math.max(0, (k / 4 - 6) / 22) ** 1.1 * 540) / 10 })),
+  pressureFlow: Array.from({ length: 29 * 4 + 1 }, (_, k) => ({ brew_time: `${Math.floor(k / 4)}.${k % 4}`, actual_pressure: espBar(k / 4) }))
+})!;
 flow.run('bbbbbbbb-0000-4000-8000-0000000000e1', espFlow.w.length, JSON.stringify(espFlow.w), now);
+db.prepare(`UPDATE beanconqueror_brew_flows SET pressure = ? WHERE bc_uuid = 'bbbbbbbb-0000-4000-8000-0000000000e1'`).run(JSON.stringify(espFlow.p));
 // Harbor Twin's method tools (#187): a basket, a portafilter, a calibrated tamper, two puck papers (top and bottom: guessed as Filters, like any "paper") and an unguessable name (Halo).
 // One shot ticks all of them (both papers, ticked on a shot: not counted as a double filter), one only the basket and portafilter, one only Halo; the other three tick nothing.
 db.prepare(`INSERT INTO beanconqueror_method_tools (uuid, method_id, name) VALUES ('tool-ims', 'm30', 'IMS 18g'), ('tool-pf', 'm30', 'Bottomless PF'),
@@ -489,7 +495,7 @@ setUserKv(db, 'admin', 'pick.profiles', { 'Shared Rules': { ...DEFAULT_RULES, so
 
 // A second account with one coffee of its own: the nav search on its pages must find this, never the owner's coffees.
 const other = createAccount(getSharedDb(), { username: 'otheruser', role: 'user' });
-withAccount(other.id, () => createCoffee(getDb(), { roaster: 'Elsewhere', coffee_name: 'Zanzibar Other Account Lot', origin: 'Tanzania', roast_level: 'Light', processing: 'Washed',
+const otherCoffee = withAccount(other.id, () => createCoffee(getDb(), { roaster: 'Elsewhere', coffee_name: 'Zanzibar Other Account Lot', origin: 'Tanzania', roast_level: 'Light', processing: 'Washed',
   amount_g: 250, cost: 20, roast_date: daysAgo(10), frozen_start_date: null, frozen_end_date: null, rest_days_low: 7, rest_days_high: 21, image_url: null, status: 'open' }));
 // Its Pick and Coffees pages are Public and its Gear is not, with a brewer of its own that must never reach a signed-out Pick page.
 setVisibility(getSharedDb(), other.id, 'public', ['coffees', 'pick']);
@@ -498,9 +504,22 @@ withAccount(other.id, () => {
   getDb().prepare(`INSERT INTO beanconqueror_brews (bc_created_at, preparation_id, ground_coffee_g, imported_at) VALUES (?, 'o1', 15, ?)`).run(isoDaysAgo(2), now);
 });
 
+// One rated shot with a curve on its coffee, for Best brew's shot chart (#190): no count of the owner's moves.
+withAccount(other.id, () => {
+  const o = getDb();
+  o.prepare(`INSERT INTO beanconqueror_beans (id, name, imported_at, coffee_id) VALUES ('o-bean', 'Zanzibar', ?, ?)`).run(now, otherCoffee.id);
+  o.prepare(`INSERT INTO beanconqueror_methods (id, preparation_method, name, preparation_style, imported_at) VALUES ('o2', 'PORTAFILTER', 'Harbor Twin', 'ESPRESSO', ?)`).run(now);
+  o.prepare(`INSERT INTO beanconqueror_brews (bc_created_at, bean_id, preparation_id, ground_coffee_g, beverage_quantity, brew_time, rating, bc_uuid, has_flow_profile, imported_at)
+    VALUES (?, 'o-bean', 'o2', 18, 54, '28', 8.5, 'bbbbbbbb-0000-4000-8000-0000000000e2', 1, ?)`).run(atLocal(3, 7, 30), now);
+  o.prepare(`INSERT INTO beanconqueror_brew_flows (bc_uuid, format, step_ms, points, weights, pressure, uploaded_at) VALUES ('bbbbbbbb-0000-4000-8000-0000000000e2', 1, ${FLOW_STEP_MS}, ?, ?, ?, ?)`)
+    .run(espFlow.w.length, JSON.stringify(espFlow.w), JSON.stringify(espFlow.p), now);
+  readStale(o, -1);
+});
+
 writeFileSync('.ui-test/seed.json', JSON.stringify({
   slugs: { long: long.slug, linked: linked.slug, frozen: frozen.slug, wide: wide.slug, decaf: decaf.slug, lab: labSlugs[0], labTwo: labSlugs[7], sey: sey.slug, brew: bnBags[1].slug, brewNew: bnNew.slug, big: grams.big.slug,
-    under: grams.under.slug, part: grams.part.slug, skip: skipSlug },
+    under: grams.under.slug, part: grams.part.slug, skip: skipSlug, shot: otherCoffee.slug },
+  shotDay: daysAgo(4), // the owner's shot with a curve, in Recent
   recipes: { bbsKey: keyOf(0), bbjKey: keyOf(10), bbfKey: keyOf(23), recipeId },
   names: { long: LONG_NAME, everyAction: 'Ethiopia Bensa Bombe', ...GRAMS_NAMES }
 }));

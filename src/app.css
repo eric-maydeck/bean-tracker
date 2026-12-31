@@ -2696,6 +2696,29 @@ select.quick-filter-select {
     break-after: avoid;
   }
 }
+/* A tip with a shot chart (#190) is tall, and a tip can't scroll: two columns where there is width, three on a short screen. */
+.cell-tip.wide:has(.shot-chart) {
+  max-width: min(28rem, 100vw - 2rem);
+}
+@media (min-width: 40rem) {
+  .cell-tip.wide:has(.shot-chart) {
+    max-width: min(40rem, 100vw - 2rem);
+    columns: 2 16rem;
+    column-gap: var(--space-4);
+  }
+}
+@media (min-width: 40rem) and (max-height: 30rem) {
+  .cell-tip.wide:has(.shot-chart) {
+    max-width: min(56rem, 100vw - 1rem);
+    columns: 3 14rem;
+  }
+}
+.tip-set {
+  break-inside: avoid;
+}
+.tip-set:not(:first-child) > .tip-group {
+  margin-top: 0.5rem;
+}
 .tip-title {
   display: block;
   font-weight: 700;
