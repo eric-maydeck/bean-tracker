@@ -411,8 +411,8 @@ export function thisCoffeeSummary(target: CoffeeDetails, rows: BrewRow[], gear: 
     const b = lin(best.grind)!, ok = (x: BrewRow) => x.rating! >= best.rating! - 1;
     const edge = (sign: 1 | -1) => on.filter((x) => (lin(x.grind)! - b) * sign >= 0 && ok(x)).map((x) => x.grind!).sort((x, y) => (lin(x)! - lin(y)!) * -sign)[0];
     const hi = edge(1), lo = edge(-1);
-    if (on.some((x) => lin(x.grind)! > lin(hi)! && !ok(x))) out.push(`Ratings dropped above ${hi}`);
-    if (on.some((x) => lin(x.grind)! < lin(lo)! && !ok(x))) out.push(`Ratings dropped below ${lo}`);
+    if (on.some((x) => lin(x.grind)! > lin(hi)! && !ok(x))) out.push(`Ratings dropped above grind setting ${hi}`);
+    if (on.some((x) => lin(x.grind)! < lin(lo)! && !ok(x))) out.push(`Ratings dropped below grind setting ${lo}`);
   }
   if (withNotes) {
     const noted = mine.filter((r) => r.notes).sort(latest).slice(0, 3);
