@@ -32,6 +32,7 @@
   import UnlinkedName from './UnlinkedName.svelte';
   import ShowMore from './ShowMore.svelte';
   import TileCaption from './TileCaption.svelte';
+  import { grindTipLines } from '#lib/grindTipLines.ts';
   import CapItem from '#lib/components/CapItem.svelte';
 
   let {
@@ -102,7 +103,7 @@
 </script>
 
 {#snippet caption(id: string, label: string, rating: boolean, every: boolean, pp: boolean, chart: string)}
-  <TileCaption {chart} {label}
+  <TileCaption {chart} {label} tip={grindTipLines(label, page.data.brewOptions.grinders.map((g: { name: string }) => g.name))}
     >{#if rating}<CapItem><button class="mode-tip-button" popovertarget="tip-{id}" aria-describedby="tip-{id}"
         ><span class="tip-text">{every && dial === 'dialed' ? 'Always all brews' : RATINGS_LABEL[ratings]}</span><Icon name="question" /></button
       ></CapItem>{/if}{#if pp}<CapItem><button class="mode-tip-button" popovertarget="tip-pp-{id}" aria-describedby="tip-pp-{id}"
@@ -276,24 +277,6 @@
     :global(.record-grid .hl-caption .stat-label) {
       min-height: 4lh;
     }
-  }
-  /* A long grinder and burr set wraps to two lines, then is cut (the caption's tip has it whole). */
-  :global(.record-grid [data-burrs] .hl-caption) {
-    align-self: stretch;
-    min-width: 0;
-  }
-  :global(.record-grid [data-burrs] .hl-caption .stat-label) {
-    min-width: 0;
-  }
-  :global(.record-grid [data-burrs] .cap-item) {
-    vertical-align: top;
-  }
-  :global(.record-grid [data-burrs] .cap-part) {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    overflow: hidden;
   }
   /* The badge sits at the foot, just above the caption, on every card. */
   /* Flex: the badge's tip button is its own row (checkLayout rule 5), apart from "+N tied". */

@@ -1726,7 +1726,23 @@ test('burr sets: stats grind figures name the set', { tag: '@stats' }, async ({ 
     addSet(LONG_SET, {}, 'ZP6 Special');
     addSet(MID, { burrSize: 64 }, 'ZP6 Special');
     addDefault(LONG_SET);
-    addDefault(MID, new Date(Date.now() - 22 * 86_400_000).toISOString().slice(0, 10)); // the seeded brews of the last three weeks
+    const recent = new Date(Date.now() - 22 * 86_400_000).toISOString().slice(0, 10); // the seeded brews of the last three weeks
+    addDefault(MID, recent);
+    const tip = page.locator('.cell-tip:popover-open');
+    const cutBy = (e: Element) => e.scrollHeight - e.clientHeight > 1 || e.scrollWidth - e.clientWidth > 1;
+    // A cut caption's tip has one line each: grinder, then burr set.
+    const tipOf = async (part: Locator, lines: string[], name: string) => {
+      expect(await part.evaluate(cutBy)).toBe(true);
+      await part.hover();
+      await expect(tip.locator('li')).toHaveText(lines);
+      if (process.env.UI_SHOTS === 'all') for (const theme of ['dark', 'light']) { // ends light, the run's theme
+        await page.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
+        await page.waitForTimeout(400); // the cards' color transition
+        await page.screenshot({ path: `.ui-test/screenshots/burr-tip-${name}-${theme}-${page.viewportSize()!.width}.png` });
+      }
+      await page.mouse.move(1, 1);
+      await expect(tip).toBeHidden();
+    };
     const shot = async (name: string, el: Locator) => {
       if (process.env.UI_SHOTS !== 'all') return;
       await el.screenshot({ path: `.ui-test/screenshots/burr-stats-${name}-${page.viewportSize()!.width}.png` });
@@ -1745,6 +1761,9 @@ test('burr sets: stats grind figures name the set', { tag: '@stats' }, async ({ 
       await expect(card.locator('[data-plot] .bar').first()).toBeAttached();
       await checkLayout(page);
       await shot('spot', page.locator('.spot-grid'));
+      // The group on the line under a clamped name starts its line: no dot before it.
+      await expect(card.locator('.cap-item').last()).toHaveAttribute('data-start', '');
+      if (viewport.width === 480) await tipOf(card.locator('.cap-part', { hasText: LONG_SET }), ['Grind', 'ZP6 Special', LONG_SET, 'Filter'], 'spot');
       await gotoReady(page, u('/stats?tab=records&range=all'));
       for (const [end, set] of [['Fine', LONG_SET], ['Coarse', LONG_SET], ['Fine', MID], ['Coarse', MID]]) {
         const tile = page.locator('.hl-card', { has: page.locator('.hl-caption', { hasText: `${end === 'Fine' ? 'Finest' : 'Coarsest'} grind` }) }).filter({ hasText: `ZP6 Special, ${set}` });
@@ -1756,11 +1775,24 @@ test('burr sets: stats grind figures name the set', { tag: '@stats' }, async ({ 
         const parts = page.locator('.cap-part', { hasText: mid });
         await expect(parts).toHaveCount(2); // Finest and Coarsest
         for (const part of await parts.all()) {
-          expect(await part.evaluate((e) => [e.scrollWidth - e.clientWidth, e.scrollHeight - e.clientHeight].every((d) => d <= 1))).toBe(true);
+          expect(await part.evaluate(cutBy)).toBe(false);
         }
+        await tipOf(page.locator('.cap-part', { hasText: LONG_SET }).first(), ['Finest grind', 'ZP6 Special', LONG_SET], 'records');
       }
       await checkLayout(page);
       await shot('records', page.locator('.hl-card', { hasText: on }).first().locator('..'));
+    }
+    // The 38-character set as the most used one: it is what Sweet spots shows, whole.
+    burrDb((db) => db.exec('DELETE FROM grinder_burr_defaults'));
+    addDefault(MID);
+    addDefault(LONG_SET, recent);
+    for (const { viewport } of VIEWPORTS.filter((v) => TWO_VIEWPORTS.includes(v.name))) {
+      await page.setViewportSize(viewport);
+      await gotoReady(page, u('/stats?tab=sweetspots&range=all&grinder=zp6-special'));
+      const part = page.locator('#spot-grind .cap-part', { hasText: `ZP6 Special, ${MID}` });
+      expect(await part.evaluate(cutBy)).toBe(false);
+      await checkLayout(page);
+      await shot('spot-mid', page.locator('.spot-grid'));
     }
   } finally { burrClean(); }
 });
@@ -1804,7 +1836,12 @@ test('burr sets: the coffee page names the set', { tag: '@coffees' }, async ({ p
       const cut = grind.locator('.tile-detail > span').first();
       expect(await cut.evaluate((e) => e.scrollWidth > e.clientWidth + 1)).toBe(true);
       await cut.click();
-      await expect(tip).toHaveText(long);
+      await expect(tip.locator('li')).toHaveText(['ZP6 Special', LONG_SET]);
+      await shot('line-tip');
+      await page.mouse.click(1, 1);
+      await expect(tip).toBeHidden();
+      await best.locator('.tile-detail > span').first().click();
+      await expect(tip.locator('li')).toHaveText(['4.5', 'ZP6 Special', LONG_SET]);
       await page.mouse.click(1, 1);
       await expect(tip).toBeHidden();
       await grind.getByRole('button', { name: /^See details/ }).click();

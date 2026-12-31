@@ -51,6 +51,7 @@
   import { chipLabel } from '#lib/sample.ts';
   import LeavingLink from './LeavingLink.svelte';
   import { labelTip, truncTip } from '#lib/components/labelTip.ts';
+  import { grindTipLines } from '#lib/grindTipLines.ts';
   import TextTip from '#lib/components/TextTip.svelte';
   import type { Tip } from '#lib/components/TipBody.svelte';
   import { DIAL_LABEL, RATINGS_LABEL, insightsParams, type LikeView } from '#lib/insightsUrl.ts';
@@ -214,6 +215,7 @@
   const topGrind = $derived(data.favoriteGrind.find((g) => g.best) ?? data.favoriteGrind[0] ?? null);
   const gearLine = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(' · ');
   const others = $derived(data.favoriteGrind.filter((g) => g.other));
+  const grinderNames = $derived(data.favoriteGrind.map((g) => g.grinder));
   const grindTip = $derived<Tip>({
     wide: true,
     title: 'Favorite grind setting',
@@ -635,7 +637,7 @@
             <span class="tile-big">{topGrind.best?.setting ?? '—'}</span>
             <span class="tile-side">{#if topGrind.best}<span class="ell">Rated <b>{topGrind.best.rating}</b></span>{:else}<span class="ell">{topGrind.brews} {topGrind.brews === 1 ? 'brew' : 'brews'}</span>{/if}</span>
           </div>
-          <div class="tile-detail rows"><span use:truncTip>{topGrind.on}</span><span>{topGrind.best?.dripper ?? topGrind.best?.filter ?? ''}</span></div>
+          <div class="tile-detail rows"><span use:truncTip={grindTipLines(topGrind.on, grinderNames)}>{topGrind.on}</span><span>{topGrind.best?.dripper ?? topGrind.best?.filter ?? ''}</span></div>
         </div>
       {/if}
       {#if data.bestBrew}
@@ -649,7 +651,7 @@
             <span class="tile-big">{bb.rating}</span>
             <span class="tile-side"><span class="ell">{formatDate(bb.date)}</span></span>
           </div>
-          <div class="tile-detail rows">{#if data.gearHidden}<span>Gear is private</span>{:else}<span use:truncTip>{gearLine(bb.setting, bb.on)}</span><span>{bb.dripper ?? ''}</span>{/if}</div>
+          <div class="tile-detail rows">{#if data.gearHidden}<span>Gear is private</span>{:else}<span use:truncTip={grindTipLines(gearLine(bb.setting, bb.on), grinderNames)}>{gearLine(bb.setting, bb.on)}</span><span>{bb.dripper ?? ''}</span>{/if}</div>
         </div>
       {/if}
       {#if data.like || data.noLike}

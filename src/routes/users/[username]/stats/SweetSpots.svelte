@@ -14,6 +14,7 @@
   import LabHead from './LabHead.svelte';
   import GroupSwitch from './GroupSwitch.svelte';
   import TileCaption from './TileCaption.svelte';
+  import { grindTipLines } from '#lib/grindTipLines.ts';
   import FloatTip from '#lib/components/FloatTip.svelte';
   import { labDelta } from '#lib/components/deltaColor.ts';
   import TipBody, { tipText, type Tip } from '#lib/components/TipBody.svelte';
@@ -186,6 +187,9 @@
   function tighten(el: HTMLElement, _cards: unknown) {
     let w = -1;
     const run = () => {
+      // A burr set wrapped to two lines: its part is taller than the caption's first ("Grind").
+      const parts = [...el.querySelectorAll<HTMLElement>('[data-burrs] .cap-part')].map((p) => p.offsetHeight);
+      el.toggleAttribute('data-wraps', Math.max(...parts) > parts[0]);
       const cards = [...el.children] as HTMLElement[];
       const rows = Map.groupBy(cards, (c) => c.offsetTop);
       const lv = new Map(cards.map((c) => [c, 0]));
@@ -267,7 +271,8 @@
         {@const b = none ? null : badge(p)}
         {@const r = result(p)}
         {@const full = v === 'Not enough data' ? whyNot(p, c.key) : { title: `${c.name}: ${leaning(p) ? 'Leaning ' : ''}${v}`, lines: [evidence(p), thin(p), usually(p)].filter((x): x is string => !!x) }}
-        <div class="hl-card spot-card" {id} {style}>
+        {@const label = [c.name, c.key === 'grind' && page.data.grindOn, c.groups && GROUP_LABEL[page.data.group as BrewGroup]].filter(Boolean).join(' · ')}
+        <div class="hl-card spot-card" {id} data-burrs={(split && c.key === 'grind') || undefined} {style}>
           <div class="hl-top">
             {#if b}
               <button class="mode-tip-button" popovertarget="{id}-badge" aria-describedby="{id}-badge"
@@ -313,7 +318,7 @@
           {#if usually(p)}<span class="hl-line usually">{usually(p)}</span>{/if}
           </div>
           {/if}
-          <TileCaption href="#{id}" label={[c.name, c.key === 'grind' && page.data.grindOn, c.groups && GROUP_LABEL[page.data.group as BrewGroup]].filter(Boolean).join(' · ')} />
+          <TileCaption href="#{id}" {label} tip={grindTipLines(label, lab.grinders.map((g) => g.name))} />
           {#if !none}<span id="{id}-full" hidden>{tipText(full)}</span>{/if}
         </div>
       {/each}
@@ -386,35 +391,24 @@
   .spot-card :global(.hl-caption .stat-label) {
     min-height: 2lh;
   }
-  /* A long grinder and burr set keeps to one line (the caption's tip has it whole), so the card holds its height. The
-     span, not the item: the item's separator dot hangs outside it. A clipped block moves an inline-block's baseline, hence
-     the top alignment. */
-  .split .spot-card :global(.cap-item) {
-    vertical-align: top;
-  }
-  .split .spot-card :global(.cap-part) {
-    display: block;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
   @media (max-width: 400px) {
     .spot-card :global(.hl-caption .stat-label) {
       min-height: 3lh;
     }
   }
-  /* A burr set's name is a line of its own between Grind and the group: every card holds it, so plots stay level. */
+  /* A burr set's name is a line of its own between Grind and the group: every card holds it, so plots stay level.
+     Where it wraps (data-wraps, set by tighten), every card holds the second line too. */
   .split .spot-card {
     height: calc(var(--h) + 1.5rem);
   }
   .split .spot-card :global(.hl-caption .stat-label) {
     min-height: 3lh;
-    min-width: 0;
   }
-  /* The caption takes the card's width, not its longest name's: without it nothing is cut. */
-  .split .spot-card :global(.hl-caption) {
-    align-self: stretch;
-    min-width: 0;
+  .split:global([data-wraps]) .spot-card {
+    height: calc(var(--h) + 2.7rem);
+  }
+  .split:global([data-wraps]) .spot-card :global(.hl-caption .stat-label) {
+    min-height: 4lh;
   }
   .hl-top {
     align-self: stretch;

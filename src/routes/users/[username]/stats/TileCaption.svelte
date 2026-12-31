@@ -12,7 +12,8 @@
   // stat tiles use .caption-link in their own caption markup.
   // `head`: a findings headline's tip points as JSON (Insights.svelte's headline tip reads data-head).
   // `chart`: the tile's id, linked like a heading (?…&chart=<id>#<id>, a plain click only updates the address bar).
-  let { href, chart, label, head, children }: { href?: string; chart?: string; label: string; head?: string; children?: Snippet } = $props();
+  // `tip`: what a cut name's tip says, when not the name itself (grindTipLines).
+  let { href, chart, label, tip, head, children }: { href?: string; chart?: string; label: string; tip?: string | string[]; head?: string; children?: Snippet } = $props();
   const link = useChartLink();
   // A name made of parts ("Coarsest grind · A4Z"): its parts are caption items, so the dot hangs and no line starts or ends with it.
   const parts = $derived(label.split(' · '));
@@ -24,6 +25,6 @@
 </script>
 
 <div class="hl-caption">
-  <span class="stat-label" class:has-cap={!!children} data-head={head}><a class="caption-link" href={chart ? link.href(chart) : href} onclickcapture={onclick} data-sveltekit-preload-data={chart ? 'false' : undefined} use:truncTip={label}>{#if parts.length > 1}<span class="cap-block"><span class="cap-list">{#each parts as part, i (i)}<CapItem><span class="cap-part"><CoffeeName text={part} /></span></CapItem>{/each}</span></span>{:else}<CoffeeName text={label} />{/if}</a>
+  <span class="stat-label" class:has-cap={!!children} data-head={head}><a class="caption-link" href={chart ? link.href(chart) : href} onclickcapture={onclick} data-sveltekit-preload-data={chart ? 'false' : undefined} use:truncTip={tip ?? label}>{#if parts.length > 1}<span class="cap-block"><span class="cap-list">{#each parts as part, i (i)}<CapItem><span class="cap-part"><CoffeeName text={part} /></span></CapItem>{/each}</span></span>{:else}<CoffeeName text={label} />{/if}</a>
 {#if children}{' '}<span class="cap-block"><span class="cap-list">{@render children()}</span></span>{/if}</span>
 </div>
