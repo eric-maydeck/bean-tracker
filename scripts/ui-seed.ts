@@ -516,6 +516,37 @@ withAccount(other.id, () => {
   readStale(o, -1);
 });
 
+// A public account whose Gear section is private (#326): rated brews on brewers and grinders all named Hush…, which no
+// signed-out page may show.
+const gearless = createAccount(getSharedDb(), { username: 'gearless', role: 'user' });
+setVisibility(getSharedDb(), gearless.id, 'public', ['coffees', 'stats', 'recaps', 'recipes']);
+withAccount(gearless.id, () => {
+  const g = getDb();
+  const method = g.prepare(`INSERT INTO beanconqueror_methods (id, preparation_method, name, preparation_style, imported_at) VALUES (?, 'CUSTOM_PREPARATION', ?, ?, ?)`);
+  const brewers = [['h1', 'Hush Cone', 'POUR OVER'], ['h2', 'Hush Flat', 'POUR OVER'], ['h3', 'Hush Steep', 'FULL_IMMERSION']];
+  for (const [id, name, style] of brewers) method.run(id, name, style, now);
+  g.prepare(`INSERT INTO beanconqueror_grinders (id, name, imported_at) VALUES ('hg1', 'Hush Mill', ?), ('hg2', 'Hush Burr', ?)`).run(now, now);
+  const gBean = g.prepare(`INSERT INTO beanconqueror_beans (id, name, imported_at, coffee_id) VALUES (?, ?, ?, ?)`);
+  const gBrew = g.prepare(`INSERT INTO beanconqueror_brews (bc_created_at, bean_id, preparation_id, mill_id, grind_setting, ground_coffee_g,
+    water_amount_g, brew_temperature, brew_time, rating, imported_at) VALUES (?, ?, ?, ?, ?, 15, 250, ?, '180', ?, ?)`);
+  // Six bags, three last year (for its recap) and three recent: seven brews each, enough for the dial-in charts.
+  ([['Northwind Roasting', 'Ethiopia Guji', 'Ethiopia', 'Light', 'Washed'], ['Northwind Roasting', 'Kenya Nyeri', 'Kenya', 'Medium', 'Washed'],
+    ['Lantern Coffee', 'Colombia Huila', 'Colombia', 'Light', 'Natural'], ['Lantern Coffee', 'Peru Cusco', 'Peru', 'Medium', 'Honey'],
+    ['Fieldhouse', 'Rwanda Huye', 'Rwanda', 'Light', 'Washed'], ['Fieldhouse', 'Guatemala Antigua', 'Guatemala', 'Medium', 'Natural']] as const)
+    .forEach(([roaster, name, origin, roast_level, processing], i) => {
+      const last = i < 3;
+      const roasted = last ? `${priorYear}-0${i * 3 + 2}-01` : daysAgo(70 - (i - 3) * 20);
+      const c = createCoffee(g, { roaster, coffee_name: name, origin, roast_level, processing, amount_g: 250, cost: 20, roast_date: roasted,
+        frozen_start_date: null, frozen_end_date: null, rest_days_low: 7, rest_days_high: 21, image_url: null, status: last ? 'archive' : 'open' });
+      gBean.run(`h-bean-${i}`, name, now, c.id);
+      for (let k = 0; k < 7; k++) {
+        const at = last ? `${priorYear}-0${i * 3 + 2}-${10 + k * 3}T08:05:00.000Z` : atLocal(58 - (i - 3) * 20 - k * 2, 8, 5);
+        gBrew.run(at, `h-bean-${i}`, brewers[(i + k) % 3][0], k % 2 ? 'hg2' : 'hg1', String(20 + (k % 4)), 92 + (k % 3), 6 + ((i + k) % 4), now);
+      }
+    });
+  saveRecipe(g, { name: 'Gearless pours', tags: [], def: { ...equalDef, drippers: ['Hush Cone'] } });
+});
+
 writeFileSync('.ui-test/seed.json', JSON.stringify({
   slugs: { long: long.slug, linked: linked.slug, frozen: frozen.slug, wide: wide.slug, decaf: decaf.slug, lab: labSlugs[0], labTwo: labSlugs[7], sey: sey.slug, brew: bnBags[1].slug, brewNew: bnNew.slug, big: grams.big.slug,
     under: grams.under.slug, part: grams.part.slug, skip: skipSlug, shot: otherCoffee.slug },

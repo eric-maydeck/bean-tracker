@@ -9,11 +9,13 @@
   type Rows = NonNullable<PageData['boards']>;
   const BANDS: Board[][] = [['roasters', 'coffees'], ['origins'], ['varieties', 'producers'], ['process', 'roast', 'water', 'dripper', 'filter', 'grinder', 'burrs', 'machine', 'soupbrewer', 'basket', 'caffeine']];
   // Dripper, Burrs, Machine, Soup brewer and Basket show only for a person who has that gear (data.gearBoards).
-  const shown = (b: Board, gearBoards: Board[]) => !(['dripper', 'burrs', 'machine', 'soupbrewer', 'basket'] as Board[]).includes(b) || gearBoards.includes(b);
-  export function jumpLinks(boards: Rows, cut: Board[], rank: Rank, brewer: string, gearBoards: Board[]): JumpLink[] {
+  // With gear private (gearBoards is then empty) Filter and Grinder, which otherwise always show, go too.
+  const shown = (b: Board, gearBoards: Board[], gearHidden: boolean) =>
+    !(gearHidden && (b === 'filter' || b === 'grinder')) && (!(['dripper', 'burrs', 'machine', 'soupbrewer', 'basket'] as Board[]).includes(b) || gearBoards.includes(b));
+  export function jumpLinks(boards: Rows, cut: Board[], rank: Rank, brewer: string, gearBoards: Board[], gearHidden: boolean): JumpLink[] {
     // A whole tab with nothing to rank is one empty panel: no chips.
     if (!cut.length && BANDS.flat().every((b) => !boards[b].length)) return [];
-    return BANDS.flat().filter((b) => (rank !== 'like' || LIKE_BOARDS.includes(b)) && shown(b, gearBoards) && (b !== 'caffeine' || boards.caffeine.length)).map((b) => [`leaderboard-${b}`, boardTitle(b, brewer)] as const);
+    return BANDS.flat().filter((b) => (rank !== 'like' || LIKE_BOARDS.includes(b)) && shown(b, gearBoards, gearHidden) && (b !== 'caffeine' || boards.caffeine.length)).map((b) => [`leaderboard-${b}`, boardTitle(b, brewer)] as const);
   }
 </script>
 
@@ -47,11 +49,11 @@
   import { deltaColor, deltaInk, likeGap } from '#lib/components/deltaColor.ts';
 
   let {
-    boards, gearBoards, coverage, wholeKeys, cut, small, rank, avg, open, low, views, series, comparing, perPerson, placeTip, choose, link, part
+    boards, gearBoards, gearHidden, coverage, wholeKeys, cut, small, rank, avg, open, low, views, series, comparing, perPerson, placeTip, choose, link, part
   }: {
     part?: 'bar'; // 'bar': only the Rank by / Score controls (rendered inside the sticky bar), else the boards
     // avg: the URL's Score; undefined = each board's default (boardAvg).
-    boards: Rows; gearBoards: Board[]; coverage: PageData['boardCoverage'] & {}; wholeKeys: BrewFilterKey[]; cut: Board[]; small: Partial<Record<Board, number>>; rank: Rank; avg: Avg | undefined; open: Board[]; low: Board[]; comparing: boolean; perPerson: boolean;
+    boards: Rows; gearBoards: Board[]; gearHidden: boolean; coverage: PageData['boardCoverage'] & {}; wholeKeys: BrewFilterKey[]; cut: Board[]; small: Partial<Record<Board, number>>; rank: Rank; avg: Avg | undefined; open: Board[]; low: Board[]; comparing: boolean; perPerson: boolean;
     placeTip: (e: ToggleEvent) => void; choose: (c: InsightsUrlState) => void;
     // views: the small boards' Over time pick, `wide` when expanded (URL; absent = List); series: Over time's lines (server,
     // only boards on it).
@@ -403,7 +405,7 @@
 {:else}
   <!-- Under like only coffees and roasters rank; the rest are left out, with one line saying so (no empty cards). -->
   {#each BANDS as full, i (i)}
-    {@const band = full.filter((b) => (rank !== 'like' || LIKE_BOARDS.includes(b)) && shown(b, gearBoards) && (b !== 'caffeine' || boards.caffeine.length))}
+    {@const band = full.filter((b) => (rank !== 'like' || LIKE_BOARDS.includes(b)) && shown(b, gearBoards, gearHidden) && (b !== 'caffeine' || boards.caffeine.length))}
     {#if band.length}
       <div class="board-band band-{band.length}" class:has-like={rank !== 'like' && band.some((b) => boards[b].some((r) => r.like))} class:has-foot={footed(band)}>
         {#each band as b (b)}{@render board(b, band)}{/each}
