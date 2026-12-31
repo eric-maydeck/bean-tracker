@@ -11,6 +11,8 @@ import { createCoffee, deleteCoffee } from './coffees';
 import { commitBags } from './bagBatch';
 import { resolveRoast, saveRoastLevels } from './roastLevels';
 import { setCostHiding } from './costHiding';
+import { getRatingSettings, saveRatingSettings, type RatingSettings } from './coffeeRating';
+import { BQ_SCALES_KEY, readScale, saveReadScales } from './bqScales';
 import { linkBeanConquerorBean } from './beanConquerorLinks';
 import { importBeanConquerorData } from './beanconqueror';
 import { bcRoastDate, parseBeanConquerorJson, readBeanConquerorZip } from './beanConquerorJson';
@@ -57,8 +59,8 @@ async function zipAt(files: Record<string, unknown>, date = DATE): Promise<Uint8
   for (const [n, v] of Object.entries(files)) zip.file(n, new TextEncoder().encode(JSON.stringify(v)), { date, createFolders: false });
   return zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
 }
-const keep = async (beans: Rec[], date = DATE) =>
-  keepExport(db, id(), await zipAt({ 'Beanconqueror.json': { BEANS: beans, BREWS: [] } }, date), 1);
+const keep = async (beans: Rec[], date = DATE, settings?: Rec) =>
+  keepExport(db, id(), await zipAt({ 'Beanconqueror.json': { BEANS: beans, BREWS: [], ...(settings && { SETTINGS: [settings] }) } }, date), 1);
 const later = new Date(Date.UTC(2026, 11, 21, 9, 14));
 
 const view = async (now?: Date) => (await exportView(db, id(), now)) as ExportView;
@@ -596,5 +598,169 @@ describe('a coffee id used again', () => {
     await keep([]);
     await importZip((await buildExport(db, id())).zip);
     expect(linkedTo(coffeeBeanUuid(c))).toBe(c);
+  });
+});
+
+describe('ratings and comments (#339)', () => {
+  const ratings = (over: Partial<RatingSettings> = {}) => saveRatingSettings(db, {
+    ...getRatingSettings(db), siteOn: true, scale: 'custom', custom: { min: 0, max: 10, step: 0.1 }, zeroIsScore: true,
+    sendRating: 'off', sendComment: 'off', sendZero: 'skip', ...over
+  });
+  const FIVE = { bean_rating: 5, bean_rating_steps: 0.25 };
+  const ZERO = 'Rated 0 out of 10 on Bean Tracker.';
+  // A coffee linked to u1, its rating and comment, and the one BQ bean.
+  const one = async (site: Rec, bean: Rec = {}, settings: Rec = FIVE) => {
+    const c = coffee(site);
+    link(c, 'u1');
+    await keep([bq('u1', bean)], DATE, settings);
+    return c;
+  };
+  const rows = async () => (await view()).coffees.flatMap((x) => x.rows).map((r) => [r.label, r.from, r.to]);
+  const built = async (at = 0) => (await builtBeans())[at];
+
+  it('sends nothing with site ratings off, or with both left off', async () => {
+    await one({ rating: 8, rating_comment: 'good' });
+    ratings({ siteOn: false, sendRating: 'always', sendComment: 'replace', sendZero: 'both' });
+    expect(await rows()).toEqual([]);
+    ratings();
+    expect(await rows()).toEqual([]);
+  });
+
+  it.each([
+    ['blank', 0, '4.25 (8.7 out of 10 here)'], ['blank', 3, null], ['always', 0, '4.25 (8.7 out of 10 here)'],
+    ['always', 3, '4.25 (8.7 out of 10 here)'], ['always', 4.25, null]
+  ] as const)('rating %s over a BQ %s', async (sendRating, theirs, to) => {
+    await one({ rating: 8.7 }, { rating: theirs });
+    ratings({ sendRating });
+    expect(await rows()).toEqual(to ? [['Rating', theirs ? String(theirs) : null, to]] : []);
+    if (to) expect((await built()).rating).toBe(4.25);
+  });
+
+  it('says nothing about the site scale when the number means the same', async () => {
+    await one({ rating: 8 });
+    ratings({ sendRating: 'always', wins: 'bq' }); // whatever wins, the stored value is sent
+    expect(await rows()).toEqual([['Rating', null, '4']]);
+  });
+
+  it('takes the scale set by hand, else the kept export\'s own, else one worked out from its ratings', async () => {
+    const c = coffee({ rating: 8 });
+    link(c, 'u1');
+    ratings({ sendRating: 'blank' });
+    const sent = async (settings?: Rec, others: number[] = []) => {
+      await keep([bq('u1'), ...others.map((rating, i) => bq(`o${i}`, { name: `O${i}`, rating }))], DATE, settings);
+      return (await built()).rating;
+    };
+    // No scales saved at all, as on an account that imported before they were.
+    expect(await sent({ bean_rating: 100, bean_rating_steps: 1 })).toBe(80);
+    expect(await sent(undefined, [17, 3])).toBe(16);
+    saveReadScales(db, { bean: readScale(10, 1, []), brew: readScale(10, 1, []) });
+    expect(await sent(FIVE)).toBe(4);
+    db.prepare(`UPDATE app_meta SET value = json_set(value, '$.bean.set', json('{"max":50,"step":1}')) WHERE key = ?`).run(BQ_SCALES_KEY);
+    expect(await sent(FIVE)).toBe(40);
+  });
+
+  it('never rounds a rating above 0 down to 0', async () => {
+    await one({ rating: 0.2 }, {}, { bean_rating: 5, bean_rating_steps: 1 });
+    ratings({ sendRating: 'blank' });
+    expect((await built()).rating).toBe(1);
+  });
+
+  it.each([
+    ['skip', null, ''], ['lowest', 0.25, ''], ['note', 0, ZERO], ['both', 0.25, ZERO]
+  ] as const)('a rating of 0: %s', async (sendZero, rating, note) => {
+    await one({ rating: 0 });
+    ratings({ sendRating: 'blank', sendZero });
+    expect(await rows()).toEqual([
+      ...(rating ? [['Rating', null, `${rating} (0 out of 10 here)`]] : []), ...(note ? [['Notes', null, note]] : [])
+    ]);
+    if (rating !== null) expect(await built()).toMatchObject({ rating, note });
+  });
+
+  it('a 0 that is no score, or ratings not sent, sends nothing', async () => {
+    await one({ rating: 0 });
+    for (const over of [{ zeroIsScore: false }, { custom: { min: 1, max: 10, step: 1 } }, { sendRating: 'off' as const }]) {
+      ratings({ sendRating: 'always', sendZero: 'both', ...over });
+      expect(await rows()).toEqual([]);
+    }
+  });
+
+  it.each<[string, RatingSettings['sendComment'], string | null, string, string | null]>([
+    ['appends below', 'append', 'good', 'mine', 'mine\n\ngood'],
+    ['appends into blank notes', 'append', 'good', '', 'good'],
+    ['has it already, whatever the line breaks', 'append', 'a\nb', 'x\r\na\r\nb', null],
+    ['matches whole lines only', 'append', 'good', 'not good', 'not good\n\ngood'],
+    ['replaces', 'replace', 'good', 'mine', 'good'],
+    ['replaces part of a line', 'replace', 'good', 'not good', 'good'],
+    ['replaces nothing with the same text', 'replace', 'a\nb', ' a\r\nb\n', null],
+    ['never blanks on replace', 'replace', '  ', 'mine', null],
+    ['never blanks on append', 'append', null, 'mine', null],
+    ['off', 'off', 'good', 'mine', null]
+  ])('comment: %s', async (_, sendComment, comment, note, to) => {
+    await one({ rating_comment: comment }, { note });
+    ratings({ sendComment });
+    expect(await rows()).toEqual(to === null ? [] : [['Notes', note.trim() ? note : null, to]]);
+    if (to !== null) expect((await built()).note).toBe(to);
+  });
+
+  it('keeps the zero line when the comment replaces notes on a bean that now has a rating', async () => {
+    const c = await one({ rating: 0, rating_comment: 'sour' }, { rating: 0.25, note: `old\n\n${ZERO}` });
+    ratings({ sendRating: 'blank', sendComment: 'replace', sendZero: 'both' });
+    expect(await rows()).toEqual([['Notes', `old\n\n${ZERO}`, `sour\n\n${ZERO}`]]);
+    set(c, { rating: 8 });
+    expect(await rows()).toEqual([['Notes', `old\n\n${ZERO}`, 'sour']]);
+  });
+
+  it('split bag: the same rating on every part, notes worked out per part', async () => {
+    const c = coffee({ rating: 8, rating_comment: 'good' });
+    link(c, 'p1', 'p2');
+    const part = (u: string, note: string, rating = 0) => bq(u, { frozenGroupId: 'g', note, rating });
+    await keep([part('p1', 'one', 4), part('p2', 'two')], DATE, FIVE);
+    ratings({ sendRating: 'blank', sendComment: 'append' });
+    expect((await view()).coffees[0].rows.map((r) => r.key)).toEqual([`${c}:rating`, `${c}:comment`]);
+    expect(await builtBeans()).toEqual([part('p1', 'one\n\ngood', 4), part('p2', 'two\n\ngood', 4)]);
+  });
+
+  it('a new bean gets them too, and an older list is stale', async () => {
+    const c = coffee({ rating: 0, rating_comment: 'sour' });
+    await keep([], DATE, FIVE);
+    ratings();
+    const before = picksOf(await view());
+    ratings({ sendRating: 'blank', sendComment: 'append', sendZero: 'both' });
+    await expect(saveChoices(db, id(), before)).rejects.toThrow(new ExportError(STALE));
+    expect(await built()).toMatchObject({ rating: 0.25, note: `sour\n\n${ZERO}` });
+    await save(() => false);
+    set(c, { rating_comment: 'bitter' }); // the untick is about the coffee, not its values
+    expect((await view()).newBeans.map((n) => n.ticked)).toEqual([false]);
+  });
+
+  it('a settings or scale change makes an old list stale and drops its ticks', async () => {
+    await one({ rating: 8, rating_comment: 'good' }, { note: 'mine' });
+    ratings({ sendRating: 'always', sendComment: 'append' });
+    const picks = picksOf(await view(), () => false);
+    await saveChoices(db, id(), picks);
+    ratings({ sendRating: 'always', sendComment: 'replace' });
+    await expect(saveChoices(db, id(), picks)).rejects.toThrow(new ExportError(STALE));
+    expect((await view()).coffees[0].rows.map((r) => r.ticked)).toEqual([false, true]);
+    await keep([bq('u1', { note: 'mine' })], later, { bean_rating: 10, bean_rating_steps: 1 });
+    expect((await view()).coffees[0].rows.map((r) => r.ticked)).toEqual([true, true]);
+  });
+
+  const modes = (['off', 'blank', 'always'] as const).flatMap((sendRating) => (['off', 'append', 'replace'] as const).flatMap(
+    (sendComment) => (['skip', 'lowest', 'note', 'both'] as const).map((sendZero) => ({ sendRating, sendComment, sendZero }))));
+  it.each(modes)('imported back, leaves no rating or notes rows: %j', async (mode) => {
+    link(coffee({ rating: 8.7, rating_comment: 'good\nvery' }, 'Rated'), 'u1');
+    link(coffee({ rating: 0, rating_comment: 'sour' }, 'Zero'), 'u2');
+    link(coffee({ rating: 0 }, 'Had'), 'u3');
+    coffee({ rating: 0, rating_comment: 'new one' }, 'Fresh');
+    await keep([
+      bq('u1', { name: 'Rated', rating: 2, note: 'a\r\nb' }), bq('u2', { name: 'Zero' }), bq('u3', { name: 'Had', rating: 3, note: 'kept' })
+    ], DATE, FIVE);
+    ratings(mode);
+    const v = await view();
+    if (![...v.coffees.flatMap((c) => c.rows), ...v.newBeans].length) return;
+    const { zip } = await buildExport(db, id());
+    importBeanConquerorData(db, parseBeanConquerorJson(await readBeanConquerorZip(zip)));
+    await keepExport(db, id(), zip, 2);
+    expect(await view()).toMatchObject({ coffees: [], newBeans: [] });
   });
 });

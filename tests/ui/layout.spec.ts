@@ -4507,6 +4507,26 @@ export const STATES: State[] = [
     }
   },
   {
+    // The site's rating and comment going back (#339): a converted rating, and long notes on several lines.
+    name: 'bq-export-ratings', viewports: 'two',
+    path: () => u('/account/bean-conqueror'),
+    act: async (page) => {
+      const old = 'Bought at the market.\nBloom 45s, then three pours.';
+      const comment = `Peach and black tea, best around day 20.\n\n${'A long honeyed finish that keeps going as the cup cools. '.repeat(6).trim()}\n${'x'.repeat(80)}`;
+      await openBqExport(page, () => ({
+        ...bqView(), newBeans: [], notes: [],
+        coffees: [{ id: 1, slug: 'a', name: 'Halo Beriti', roaster: 'Roaster D', parts: 1, rows: BQ_ROWS(1, [
+          ['rating', 'Rating', null, '4.25 (8.7 out of 10 here)'], ['comment', 'Notes', old, `${old}\n\n${comment}`]]) }]
+      }));
+      await expect(page.getByRole('button', { name: 'Download: 2 changes, 0 new beans' })).toBeVisible();
+      // Old notes, then the arrow and the new ones on lines of their own.
+      const notes = page.locator('.what .notes');
+      expect(await notes.innerText()).toContain('three pours.\n→ Bought at the market.\nBloom');
+      expect((await notes.boundingBox())!.height).toBeGreaterThan(120);
+      await checkBothThemes(page);
+    }
+  },
+  {
     name: 'bq-export-empty',
     path: () => u('/account/bean-conqueror/export'),
     act: async (page) => {

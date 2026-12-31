@@ -40,7 +40,7 @@ describe('applyPatchPlan', () => {
   });
 
   it('never touches protected keys', () => {
-    for (const k of ['note', 'rating', 'favourite', 'config']) {
+    for (const k of ['cupping_points', 'favourite', 'config']) {
       expect(() => run([{ uuid: 'bean-a', set: { [k]: 1 } }])).toThrow();
     }
   });

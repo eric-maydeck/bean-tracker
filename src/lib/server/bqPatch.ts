@@ -28,7 +28,9 @@ export type BeanChange = { uuid: string; name: string; field: string; from: unkn
 
 export const PATCHABLE_FIELDS: readonly string[] = [
   'url', 'attachments', 'name', 'roastingDate', 'roast_range', 'weight', 'cost',
-  'decaffeinated', 'finished', 'frozenDate', 'unfrozenDate', 'beanMix', 'aromatics', 'roaster'
+  'decaffeinated', 'finished', 'frozenDate', 'unfrozenDate', 'beanMix', 'aromatics', 'roaster',
+  // Export to BQ only (#339): not in FIELDS, which the laptop patch and new beans use.
+  'rating', 'note'
 ];
 
 type Rec = Record<string, unknown>;
