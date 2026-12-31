@@ -1,7 +1,9 @@
 // One stored pour reading per Bean Conqueror brew with flow (plan 2026-10-27-pour-reading-recipes).
 import type { DatabaseSync } from 'node:sqlite';
 import { DETECTOR_VERSION, type PourReading } from '#lib/pours.ts';
-import { expandFlow } from './bcFlow';
+import { expandFlow, expandPressure } from './bcFlow';
+import { curveFacts } from './shotCurve';
+import { brewGroup } from '#lib/insightsUrl.ts';
 import { readPours } from './pourDetector';
 import { rematchBrews } from './recipes';
 import { currentAccount } from './db';
@@ -12,6 +14,7 @@ import type { BrewerType } from '#lib/insightsUrl.ts';
 interface Row {
   bc_uuid: string;
   weights: string;
+  pressure: string | null;
   uploaded_at: string;
   water_g: number | null;
   dose_g: number | null;
@@ -25,7 +28,7 @@ interface Row {
 
 const FROM = `FROM beanconqueror_brew_flows f JOIN beanconqueror_brews b ON b.bc_uuid = f.bc_uuid
   LEFT JOIN beanconqueror_methods m ON m.id = b.preparation_id`;
-const COLS = `f.bc_uuid, f.weights, f.uploaded_at, b.water_amount_g water_g, b.ground_coffee_g dose_g, b.brew_time,
+const COLS = `f.bc_uuid, f.weights, f.pressure, f.uploaded_at, b.water_amount_g water_g, b.ground_coffee_g dose_g, b.brew_time,
   m.preparation_style style, m.name method, m.preparation_tools tools, ${toolColumns()}`;
 const STALE = `${FROM} LEFT JOIN brew_pour_readings r ON r.bc_uuid = f.bc_uuid
   WHERE r.bc_uuid IS NULL OR r.detector_version <> ${DETECTOR_VERSION} OR r.flow_uploaded_at <> f.uploaded_at
@@ -34,17 +37,29 @@ const STALE = `${FROM} LEFT JOIN brew_pour_readings r ON r.bc_uuid = f.bc_uuid
 
 const UPSERT = `INSERT OR REPLACE INTO brew_pour_readings (bc_uuid, detector_version, flow_uploaded_at, water_g,
   dose_g, logged_brew_time, brew_type, structure_key, pattern, pour_count, bloom_count, bloom_hold_s, ratio, ratio_source,
-  total_s, drawdown_s, swirl_count, low_confidence, immersion, reading, read_at)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+  total_s, drawdown_s, swirl_count, low_confidence, immersion, reading, read_at, curve)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
 
 // A brew's type as read; stored with the reading so a reimport that changes it re-reads (#250).
 const typeOf = (db: DatabaseSync) => {
   const kinds = loadToolKinds(db), overrides = loadBrewTypeOverrides(db);
-  return (r: Omit<Row, 'bc_uuid' | 'weights' | 'uploaded_at' | 'water_g' | 'dose_g' | 'brew_time'>): BrewerType => {
+  return (r: Omit<Row, 'bc_uuid' | 'weights' | 'pressure' | 'uploaded_at' | 'water_g' | 'dose_g' | 'brew_time'>): BrewerType => {
     const dripper = gearOfRow(r, kinds, overrides).dripper;
     return brewerType(r.style, dripper ? overrides.get(dripper) : null);
   };
 };
+
+// Curve facts for a shot (#190). Never for a pour-over: there the scale sees water poured, not flow in the cup.
+function curveOf(r: Row, type: BrewerType): string | null {
+  if (brewGroup(type) === 'filter') return null;
+  try {
+    const { g } = expandFlow({ v: 1, stepMs: 50, w: JSON.parse(r.weights) });
+    return JSON.stringify(curveFacts(g, r.pressure ? expandPressure(JSON.parse(r.pressure)) : null));
+  } catch (err) {
+    console.warn(`shot curve: could not read ${r.bc_uuid}: ${err instanceof Error ? err.message : err}`);
+    return null;
+  }
+}
 
 // Espresso shots have no pours to read (spec 186): they take the stored-empty path below.
 function store(db: DatabaseSync, r: Row, type: BrewerType): void {
@@ -66,15 +81,16 @@ function store(db: DatabaseSync, r: Row, type: BrewerType): void {
   }
   const head = [r.bc_uuid, DETECTOR_VERSION, r.uploaded_at, r.water_g, r.dose_g, r.brew_time, type];
   const now = new Date().toISOString();
+  const curve = curveOf(r, type);
   if (!x) {
     // stored empty so it isn't stale again next boot
-    db.prepare(UPSERT).run(...head, null, '', 0, 0, null, null, null, null, null, 0, 1, 0, '{}', now);
+    db.prepare(UPSERT).run(...head, null, '', 0, 0, null, null, null, null, null, 0, 1, 0, '{}', now, curve);
     return;
   }
   db.prepare(UPSERT).run(
     ...head, x.structureKey, x.pattern, x.pours.length, x.bloomCount, x.bloomHoldS, x.ratio, x.ratioSource,
     x.totalS, x.drawdownS, x.swirls.length, x.lowConfidence ? 1 : 0, x.immersion ? 1 : 0, JSON.stringify(x),
-    now
+    now, curve
   );
 }
 

@@ -78,7 +78,7 @@ describe('pour readings', () => {
     const w = JSON.stringify(flow.w);
     for (let i = 1; i <= 60; i++) {
       addBrew(db, i);
-      db.prepare(`INSERT INTO beanconqueror_brew_flows VALUES (?, 1, 50, ?, ?, 't')`).run(uuid(i), flow.w.length, w);
+      db.prepare(`INSERT INTO beanconqueror_brew_flows (bc_uuid, format, step_ms, points, weights, uploaded_at) VALUES (?, 1, 50, ?, ?, 't')`).run(uuid(i), flow.w.length, w);
     }
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     const prepare = vi.spyOn(db, 'prepare');
@@ -97,8 +97,8 @@ describe('pour readings', () => {
 
   it("a run in one account is not handed to another account's call", async () => {
     const a = createDb(':memory:'), b = createDb(':memory:');
-    addBrew(a, 1); a.prepare(`INSERT INTO beanconqueror_brew_flows VALUES (?, 1, 50, ?, ?, 't')`).run(uuid(1), flow.w.length, JSON.stringify(flow.w));
-    addBrew(b, 1); b.prepare(`INSERT INTO beanconqueror_brew_flows VALUES (?, 1, 50, ?, ?, 't')`).run(uuid(1), flow.w.length, JSON.stringify(flow.w));
+    addBrew(a, 1); a.prepare(`INSERT INTO beanconqueror_brew_flows (bc_uuid, format, step_ms, points, weights, uploaded_at) VALUES (?, 1, 50, ?, ?, 't')`).run(uuid(1), flow.w.length, JSON.stringify(flow.w));
+    addBrew(b, 1); b.prepare(`INSERT INTO beanconqueror_brew_flows (bc_uuid, format, step_ms, points, weights, uploaded_at) VALUES (?, 1, 50, ?, ?, 't')`).run(uuid(1), flow.w.length, JSON.stringify(flow.w));
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     const runA = withAccount(11, () => pr.queueReadings(a));
     const runB = withAccount(12, () => pr.queueReadings(b));
@@ -127,7 +127,7 @@ describe('pour readings', () => {
       db.prepare(`INSERT OR IGNORE INTO beanconqueror_methods (id, name, preparation_style, imported_at) VALUES (?, ?, ?, 'x')`).run(name, name, style);
       addBrew(db, i);
       db.prepare(`UPDATE beanconqueror_brews SET preparation_id = ? WHERE bc_uuid = ?`).run(name, uuid(i));
-      db.prepare(`INSERT INTO beanconqueror_brew_flows VALUES (?, 1, 50, ?, ?, 't')`).run(uuid(i), flow.w.length, JSON.stringify(flow.w));
+      db.prepare(`INSERT INTO beanconqueror_brew_flows (bc_uuid, format, step_ms, points, weights, uploaded_at) VALUES (?, 1, 50, ?, ?, 't')`).run(uuid(i), flow.w.length, JSON.stringify(flow.w));
     };
     const setType = (db: DatabaseSync, name: string, type: BrewerType) => setBrewerType(db, name, type);
 
