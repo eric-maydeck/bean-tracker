@@ -31,6 +31,8 @@ export const fromTen = (stored: number, max: number): number => (stored * max) /
 /** The coffee form's Rating group: what the inputs need and what they start with. */
 export type RatingField = { scale: Scale; zeroIsScore: boolean; value: string; comment: string };
 
+export const offScaleText = ({ min, max, step }: Scale): string => `Use ${min} to ${max} in steps of ${step}.`;
+
 /** Valid ratings are the minimum plus whole steps, and always the maximum. */
 export function isOnScale(value: number, { min, max, step }: Scale): boolean {
 	const steps = (value - min) / step;
