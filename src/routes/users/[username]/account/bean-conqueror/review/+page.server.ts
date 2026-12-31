@@ -3,6 +3,7 @@ import type { Actions, PageServerLoad } from './$types';
 import { getDb, currentAccountId } from '#lib/server/db.ts';
 import { requireOwner } from '#lib/server/auth.ts';
 import { requireAccountPage } from '#lib/server/accountPage.ts';
+import { aboveMaxNotes } from '#lib/server/bqScales.ts';
 import { dismissBeanConquerorBean, undismissBeanConquerorBean } from '#lib/server/beanconqueror.ts';
 import { getReviewBags } from '#lib/server/bagCoffee.ts';
 import { BagBatchError, commitBags, parseBagRows } from '#lib/server/bagBatch.ts';
@@ -32,6 +33,7 @@ export const load: PageServerLoad = ({ locals, url, params }) => {
     bags: getReviewBags(db),
     coffees: getMatchCoffees(db),
     lastImport: lastImport(db),
+    aboveMax: aboveMaxNotes(db),
     lastBatch: lastCoffeeBatch(db),
     next,
     linkableCoffees: getLinkableCoffees(db),

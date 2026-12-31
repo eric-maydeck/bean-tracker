@@ -100,3 +100,7 @@ export function sliderMarks(s: Scale): { small: number[]; labeled: number[] } {
 	const labeled = [min, ...every(6).filter((v) => v - min >= gap && max - v >= gap), max];
 	return { small: every(21).filter((v) => !labeled.includes(v)), labeled };
 }
+
+/** A rating in the last export above the BQ maximum in use (the person's own, or BQ's). */
+export const aboveMaxText = (rating: number, max: number, setByYou: boolean): string =>
+	`Your export has a rating of ${rating}, above ${setByYou ? 'the maximum you set' : "BQ's maximum"} (${max}), so it counts as ${max}. Raise the maximum, then import again.`;

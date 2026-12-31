@@ -1320,8 +1320,9 @@ table.data-table.coffees-list td.row-form-cell {
 
 /* Disabled control (design-system.md): the surface and border themselves go muted, the label stays readable (4.5:1+), no hover. One rule for
    `disabled` and `aria-disabled` (aria-disabled buttons stay focusable, so their tip, the reason, is reachable; an aria-disabled select
-   is taken out of the tab order and shows its tip on hover or tap): segmented options, the Brews menu button and selects, site-wide. */
-:is(.tab-group button, .menu-button, select):is(:disabled, [aria-disabled='true']) {
+   is taken out of the tab order and shows its tip on hover or tap): segmented options, the Brews menu button, selects and settings' number inputs, site-wide. */
+:is(.tab-group button, .menu-button, select):is(:disabled, [aria-disabled='true']),
+.setting-row .control input[type='number']:disabled {
   --disabled-bg: color-mix(in srgb, var(--color-text) 12%, var(--color-surface));
   background: var(--disabled-bg);
   border-color: color-mix(in srgb, var(--color-text) 26%, var(--color-surface));
@@ -1329,6 +1330,9 @@ table.data-table.coffees-list td.row-form-cell {
   color: color-mix(in srgb, var(--color-text) 72%, var(--disabled-bg));
   cursor: not-allowed !important; /* beats a label tip's inline help cursor: the tip says why it is off */
 }
+
+/* Firefox draws a disabled spinner as a grey block. */
+.setting-row .control input[type='number']:disabled { appearance: textfield; }
 
 /* A disabled option that is the current choice keeps a slightly deeper fill, so the state still reads. */
 .tab-group button[aria-disabled='true'][aria-pressed='true'] {

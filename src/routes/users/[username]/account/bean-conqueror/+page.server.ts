@@ -48,7 +48,7 @@ export const actions: Actions = {
     if (!r.ok) return fail(400, { importError: r.error });
     setReviewFirst(db, review);
     if (review && r.changes.untracked.total > 0) redirect(303, `/users/${params.username}/account/bean-conqueror/review`);
-    return { success: true as const, changes: r.changes, auto: r.auto, kept: r.kept };
+    return { success: true as const, changes: r.changes, auto: r.auto, kept: r.kept, aboveMax: r.aboveMax };
   },
   undoBatch: async ({ request, locals }) => {
     requireOwner(locals);

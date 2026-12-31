@@ -8,7 +8,7 @@ import { uiSharedDbPath } from './totp';
 import { waitReady } from './ready';
 import { truncate, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { stringify } from 'devalue';
+import { stringify, unflatten } from 'devalue';
 import { join } from 'node:path';
 import { INSIGHTS_TABS, iso, expectRectsClose, controlRects, scrollPastBar, expectShortRow, expandBar, expectPullTab, pinnedBottomOf, anchorGap, tapBackToTop, expectAtTopFolded, cbarAct, isPhone, expectSpacerMatchesBody, outerHeight } from './collapsibleBar';
 import { PART, PARTS } from './viewports';
@@ -4676,17 +4676,17 @@ export const STATES: State[] = [
     // The overview: a tile per subpage (3 across, 2 on phones; rules 28, 44, 55), the whole tile a link under the account's own url.
     name: 'account-overview', path: () => u('/account'),
     act: async (page) => {
-      for (const [label, path] of [['Profile', 'profile'], ['Privacy', 'privacy'], ['Sign-in and security', 'security'], ['Time and dates', 'time'], ['Brewing', 'brewing'], ['Bean Conqueror', 'bean-conqueror'], ['Your data', 'data']])
+      for (const [label, path] of [['Profile', 'profile'], ['Privacy', 'privacy'], ['Sign-in and security', 'security'], ['Time and dates', 'time'], ['Brewing', 'brewing'], ['Ratings', 'ratings'], ['Bean Conqueror', 'bean-conqueror'], ['Your data', 'data']])
         await expect(page.locator('main .acct-tile', { hasText: label })).toHaveAttribute('href', u(`/account/${path}`));
       await expect(page.locator('.acct-tiles').getByText('@')).toHaveCount(0);
-      // Full rows, except a lone last tile, which sits centered (under the middle column, or the middle of a 2-across row).
+      // Full rows, except a short last row, which sits centered.
       const rows = await page.locator('.acct-tiles').evaluate((g) => {
         const o = g.getBoundingClientRect(), by = new Map<number, DOMRect[]>();
         for (const t of g.children) { const r = t.getBoundingClientRect(); by.set(Math.round(r.top), [...(by.get(Math.round(r.top)) ?? []), r]); }
         return [...by.entries()].sort((a, b) => a[0] - b[0]).map(([, rs]) => ({ n: rs.length, l: Math.min(...rs.map((x) => x.left)) - o.left, r: o.right - Math.max(...rs.map((x) => x.right)) }));
       });
       rows.forEach((row, i) => {
-        if (i === rows.length - 1 && row.n === 1) expect(Math.abs(row.l - row.r), 'a lone last tile is centered').toBeLessThanOrEqual(1);
+        if (i === rows.length - 1 && row.n < rows[0].n) expect(Math.abs(row.l - row.r), 'a short last row is centered').toBeLessThanOrEqual(1);
         else { expect(Math.abs(row.l), 'row starts at the left edge').toBeLessThanOrEqual(1); expect(Math.abs(row.r), 'row ends at the right edge').toBeLessThanOrEqual(1); }
       });
       const tiles = page.locator('.acct-tile');
@@ -4697,13 +4697,13 @@ export const STATES: State[] = [
         const row = boxes.filter((b) => b.top === top).map((b) => b.cap);
         expect(Math.max(...row) - Math.min(...row), 'first caption lines level across a row').toBeLessThanOrEqual(1);
       }
-      expect(new Set(boxes.map((b) => b.top)).size, 'seven tiles: 3 rows (3, 3, 1), or 4 (2, 2, 2, 1)').toBe((await page.viewportSize())!.width > 640 ? 3 : 4);
+      expect(new Set(boxes.map((b) => b.top)).size, 'eight tiles: 3 rows (3, 3, 2), or 4 (2, 2, 2, 2)').toBe((await page.viewportSize())!.width > 640 ? 3 : 4);
       await expectNoEdgeDelimiters(page);
       await checkLayout(page);
     }
   },
   {
-    // The Account panel in the site menu: Overview and the seven subpages, the current one marked; drilling does not navigate.
+    // The Account panel in the site menu: Overview and the eight subpages, the current one marked; drilling does not navigate.
     name: 'account-menu-panel', path: () => u('/coffees'),
     act: async (page) => {
       const phone = isPhone(page);
@@ -4714,7 +4714,7 @@ export const STATES: State[] = [
       expect(page.url(), 'drilling does not navigate').toBe(url);
       const panel = root.locator('.nav-panel[data-panel="account"]');
       await expect(panel).toBeVisible();
-      expect((await panel.locator('a.nav-row').allTextContents()).map((t) => t.trim())).toEqual(['Overview', 'Profile', 'Privacy', 'Sign-in and security', 'Time and dates', 'Brewing', 'Bean Conqueror', 'Your data']);
+      expect((await panel.locator('a.nav-row').allTextContents()).map((t) => t.trim())).toEqual(['Overview', 'Profile', 'Privacy', 'Sign-in and security', 'Time and dates', 'Brewing', 'Ratings', 'Bean Conqueror', 'Your data']);
       await panel.getByRole('link', { name: 'Privacy', exact: true }).click();
       await expect(page).toHaveURL(/\/account\/privacy$/);
       if (phone) await page.locator('nav.phone-bar button.phone-menu').click();
@@ -17308,5 +17308,136 @@ test.describe('copy to my account', () => {
     await expect(page.getByRole('dialog', { name: 'Rules' })).toBeVisible();
     await expect(page.getByRole('combobox', { name: 'Profile' })).toHaveValue('Pick for me (tester)');
     await expect(page).not.toHaveURL(/select=/);
+  });
+});
+
+// Account > Ratings (#335). The page's data is swapped on the way in (client navigation from the overview), so each state
+// gets the BQ data it needs; nothing is saved.
+test.describe('account ratings', () => {
+  const settings = { siteOn: false, scale: null, custom: null, zeroIsScore: false, showOnPages: null, commentsPublic: false, wins: 'site', shownOn: 'bq' };
+  const bq = (source: string, max = 10, step = 0.5, suggestFive = false) => ({ inUse: { max, step }, source, suggestFive, aboveMax: null });
+  const none = { settings, hasBq: false, bq: { bean: bq('unread'), brew: bq('unread') }, bqOwn: {}, aboveMax: { bean: [], brew: [] } };
+  const withBq = {
+    settings: { ...settings, siteOn: true, scale: 'bq' }, hasBq: true,
+    bq: { bean: bq('you', 5, 0.25), brew: bq('ratings', 10, 0.5, true) },
+    bqOwn: { bean: { max: 10, step: 0.5 }, brew: { max: 10, step: 0.5 } },
+    aboveMax: { bean: ['Your export has a rating of 7, above the maximum you set (5), so it counts as 5. Raise the maximum, then import again.'], brew: [] }
+  };
+  async function open(page: Page, data: object) {
+    await page.route('**/account/ratings/__data.json*', async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      body.nodes.at(-1).data = JSON.parse(stringify(data));
+      await route.fulfill({ response, json: body });
+    });
+    await gotoReady(page, u('/account'));
+    await page.locator('main .acct-tile[data-tile="ratings"]').click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Ratings' })).toBeVisible();
+  }
+  const sw = (page: Page, name: string) => page.getByRole('switch', { name, exact: true });
+  const flip = async (page: Page, name: string, on: boolean) => {
+    await sw(page, name).evaluate((e) => e.scrollIntoView({ block: 'center' })); // clear of the phone bottom bar
+    await sw(page, name).setChecked(on, { force: true });
+  };
+  const save = (page: Page) => page.getByRole('button', { name: 'Save', exact: true });
+  const shot = async (page: Page, info: TestInfo, name: string) => {
+    for (const theme of ['dark', 'light']) {
+      await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
+      await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished))); // colors fade to the theme's
+      await checkLayout(page);
+      if (SHOTS) await page.screenshot({ path: `.ui-test/screenshots/${name}-${theme}-${info.project.name}.png`, fullPage: true });
+    }
+  };
+
+  test('account-ratings-no-bq', { tag: ['@account'] }, async ({ page }, info) => {
+    await open(page, none);
+    await expect(page.locator('#with-bq')).toHaveCount(0);
+    await expect(save(page)).toBeDisabled();
+    await expect(page.getByLabel('Rating scale')).toBeDisabled();
+    await expect(page.getByLabel('Comments are')).toBeDisabled();
+    await shot(page, info, 'account-ratings-off');
+    await flip(page, 'Rate coffees on the site', true);
+    await expect(save(page)).toBeEnabled();
+    await expect(page.getByLabel('Rating scale')).toHaveValue('10');
+    await expect(page.getByLabel('What 0 means')).toBeDisabled();
+    await expect(page.getByText('Only for a scale that starts at 0.')).toBeVisible();
+    await expect(sw(page, 'Show coffee ratings on coffee pages')).toBeChecked(); // follows until touched
+    await page.getByLabel('Rating scale').selectOption('100');
+    await expect(page.getByText('A coffee rated 8.5 out of 10 shows as 85')).toBeVisible();
+    // Flipped and flipped back, "show on pages" is unset again.
+    await flip(page, 'Show coffee ratings on coffee pages', false);
+    await expect(page.locator('input[name="showOnPages"]')).toHaveValue('false');
+    await flip(page, 'Show coffee ratings on coffee pages', true);
+    await expect(page.locator('input[name="showOnPages"]')).toHaveValue('');
+    await expect(page.getByRole('option', { name: 'Match BQ' })).toHaveCount(0);
+    await shot(page, info, 'account-ratings-no-bq');
+  });
+
+  test('account-ratings-bq', { tag: ['@account'] }, async ({ page }, info) => {
+    await open(page, withBq);
+    await expect(page.getByLabel('Rating scale')).toHaveValue('bq');
+    await expect(page.getByLabel('What 0 means')).toBeEnabled();
+    await expect(page.getByText('above the maximum you set (5)')).toBeVisible();
+    await expect(page.getByLabel('BQ brew maximum')).toHaveValue('10');
+    await shot(page, info, 'account-ratings-bq');
+    const fields = () => page.locator('#with-bq .nums label').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().x)));
+    const xs = await fields();
+    expect(xs.slice(0, 2), 'bean and brew fields line up').toEqual(xs.slice(2));
+    await page.getByRole('button', { name: 'Is your scale 5?' }).click();
+    await expect(page.getByLabel('BQ brew maximum')).toHaveValue('5');
+    await page.getByRole('button', { name: "Use BQ's" }).click();
+    await expect(page.getByLabel('BQ bean maximum')).toHaveValue('10');
+    await expect(page.getByLabel('BQ bean maximum')).toBeDisabled();
+    expect(await fields(), 'fields keep their place').toEqual(xs);
+    await expect(page.locator('input[name="beanScale"]')).toHaveValue('bq');
+    await expect(page.locator('input[name="brewScale"]')).toHaveValue('set');
+    await page.getByLabel('BQ brew maximum').fill('');
+    await page.getByLabel('BQ brew maximum').pressSequentially('7.5');
+    await expect(page.locator('input[name="brewMax"]')).toHaveValue('7.5');
+  });
+
+  test('account-ratings-custom-error', { tag: ['@account'] }, async ({ page }, info) => {
+    await open(page, { ...withBq, settings: { ...withBq.settings, scale: '10' } });
+    await page.getByLabel('Rating scale').selectOption('custom');
+    await page.getByLabel('Minimum', { exact: true }).fill('0');
+    await page.getByLabel('Maximum', { exact: true }).fill('5');
+    const step = page.getByLabel('Step', { exact: true }).first();
+    await step.fill('');
+    await step.pressSequentially('0.5');
+    await expect(step).toHaveValue('0.5');
+    await expect(page.getByText('A coffee rated 8.5 out of 10 shows as 4.5')).toBeVisible();
+    await step.fill('3');
+    await expect(page.getByRole('alert')).toHaveText('The step must divide the range exactly.');
+    await expect(page.getByText('A coffee rated')).toHaveCount(0);
+    await expect(save(page)).toBeDisabled();
+    await shot(page, info, 'account-ratings-custom-error');
+    // Site ratings off: the broken scale isn't posted and doesn't hold Save back.
+    await flip(page, 'Rate coffees on the site', false);
+    await expect(save(page)).toBeEnabled();
+    await expect(page.locator('input[name="scale"]')).toHaveValue('10');
+    await expect(page.locator('input[name="step"]')).toHaveCount(0);
+  });
+
+  test('account-ratings-review-above-max', { tag: ['@account'] }, async ({ page }, info) => {
+    await page.route('**/bean-conqueror/review/__data.json*', async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      const node = body.nodes.at(-1);
+      node.data = JSON.parse(stringify({ ...(unflatten(node.data) as object), aboveMax: withBq.aboveMax.bean }));
+      await route.fulfill({ response, json: body });
+    });
+    await gotoReady(page, u('/account/bean-conqueror'));
+    await page.locator('#bean-matching').getByRole('link', { name: 'Review', exact: true }).click();
+    await expect(page.getByText('above the maximum you set (5)')).toBeVisible();
+    await shot(page, info, 'account-ratings-review-above-max');
+  });
+
+  // The seed's own account: site ratings off, BQ data from before scales were read.
+  test('account-ratings-unread', { tag: ['@account'] }, async ({ page }, info) => {
+    await gotoReady(page, u('/account/ratings'));
+    await expect(page.getByLabel('BQ bean maximum')).toBeDisabled();
+    await expect(page.getByLabel('When a coffee has both')).toBeDisabled();
+    await expect(page.getByText('Not read yet: your next import reads it')).toHaveCount(2);
+    await shot(page, info, 'account-ratings-unread');
   });
 });

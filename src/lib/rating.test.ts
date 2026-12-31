@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { likeGap } from './components/deltaColor';
 import {
 	SCALE_PRESETS,
+	aboveMaxText,
 	averageText,
 	bqRatingText,
 	customScaleError,
@@ -188,4 +189,9 @@ describe('slider marks', () => {
 			}
 		}
 	});
+});
+
+it('says which maximum an imported rating is above', () => {
+	expect(aboveMaxText(7, 5, true)).toBe('Your export has a rating of 7, above the maximum you set (5), so it counts as 5. Raise the maximum, then import again.');
+	expect(aboveMaxText(7.5, 5, false)).toBe("Your export has a rating of 7.5, above BQ's maximum (5), so it counts as 5. Raise the maximum, then import again.");
 });

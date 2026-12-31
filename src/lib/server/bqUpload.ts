@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { importBeanConquerorData, type ImportChanges } from './beanconqueror';
 import { MAX_UPLOAD_BYTES, parseBeanConquerorJson, readBeanConquerorZip, regularZip } from './beanConquerorJson';
-import { bqScaleOverrides } from './bqScales';
+import { aboveMaxNotes, bqScaleOverrides } from './bqScales';
 import { exportWallTime, isOlderThanKept, keepExport, OlderExportError } from './keptExport';
 import type { KeptOutcome } from '../importSummary';
 import { linkMarks } from './brewNow/outcome';
@@ -24,7 +24,7 @@ export const setReviewFirst = (db: DatabaseSync, v: boolean): void => {
 };
 
 export type BqUploadResult =
-  | { ok: true; changes: ImportChanges; importId: number; auto: ReturnType<typeof autoCreate> | null; kept: KeptOutcome } // auto: null when reviewing
+  | { ok: true; changes: ImportChanges; importId: number; auto: ReturnType<typeof autoCreate> | null; kept: KeptOutcome; aboveMax: string[] } // auto: null when reviewing
   | { ok: false; error: string };
 
 /**
@@ -91,5 +91,5 @@ export async function bqUpload(db: DatabaseSync, file: FormDataEntryValue | null
   checkSizeAlert(db, id);
   queueReadings(db).catch((e) => console.error('pour readings failed', e));
   if (done.auto?.created) void queueFillMissing(db); // as Create does
-  return { ok: true, changes, ...done, kept };
+  return { ok: true, changes, ...done, kept, aboveMax: aboveMaxNotes(db) };
 }
