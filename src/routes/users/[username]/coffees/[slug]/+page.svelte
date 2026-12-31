@@ -247,7 +247,9 @@
     ? { title: 'Vs like coffees', rows: [['Score', average(data.like.score)], ['Group average', average(data.like.groupMean)], ['Place', data.like.place]], ...(data.like.sample.small ? { sample: { s: data.like.sample } } : {}) }
     : { title: 'Why no comparison', rows: data.noLike?.rows ?? [] });
   // The second row of tiles: how many of Rating, Favorite grind, Best brew and Vs like coffees there are (each takes an equal share of the row).
-  const row2 = $derived((data.rating ? 1 : 0) + (topGrind ? 1 : 0) + (data.bestBrew ? 1 : 0) + (data.like || data.noLike ? 1 : 0));
+  // No rating and no comment: no tile, and the first rating is given in the coffee form.
+  const ratingTile = $derived(data.rating && (data.rating.site || data.rating.bq || data.rating.comment) ? data.rating : null);
+  const row2 = $derived((ratingTile ? 1 : 0) + (topGrind ? 1 : 0) + (data.bestBrew ? 1 : 0) + (data.like || data.noLike ? 1 : 0));
   const bagLeft = $derived(`${data.coffee.grams_left != null ? formatGrams(data.coffee.grams_left) : '—'} left of ${data.coffee.amount_g != null ? formatBag(data.coffee.amount_g, null) : '—'}`);
   const freshDetail = $derived([hasRest ? `Ideal rest ${data.coffee.rest_days_low ?? '—'}–${data.coffee.rest_days_high ?? '—'} days` : '', drinkNoteText].filter(Boolean).join(' · '));
   const urgency = $derived(data.coffee.urgency_rating);
@@ -487,7 +489,7 @@
   <ShareButton icon />
 </div>
 
-  <article class="coffee-page" class:rated={!!data.rating}>
+  <article class="coffee-page" class:rated={!!ratingTile}>
     <section class="banner" class:no-photo={!detailImage} style:background-color={detailImage?.fill} style:--dark={detailImage?.banner ?? '#000'} style:--fill={detailImage?.fill}>
       {#if detailImage}
         <img class="banner-photo" src={detailImage.src} alt={detailImage.alt} style:background-color={detailImage.fill} />
@@ -634,9 +636,9 @@
     {#if row2}
     <div class="tiles-box">
     <!-- A rating tile alone takes half the row, not all of it. -->
-    <div class="tiles second" class:four={row2 === 4} style:--cols={row2 === 1 && data.rating ? 2 : row2}>
-      {#if data.rating}
-        {#key data.coffee.id}<RatingTile rating={data.rating} url="{home}/coffees/{data.coffee.slug}" owner={data.canEdit} />{/key}
+    <div class="tiles second" class:four={row2 === 4} style:--cols={row2 === 1 && ratingTile ? 2 : row2}>
+      {#if ratingTile}
+        {#key data.coffee.id}<RatingTile rating={ratingTile} url="{home}/coffees/{data.coffee.slug}" owner={data.canEdit} />{/key}
       {/if}
       {#if topGrind}
         <div class="tile" data-tile="grind">

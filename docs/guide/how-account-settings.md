@@ -57,7 +57,7 @@ New here? [Sign up and set up](how-sign-up.md) covers the first-time setup steps
 
 With BQ data there is a second card:
 
-- **When a coffee has both:** use the site's rating and comment, or BQ's.
+- **When a coffee has both:** which rating Stats counts and which comment the coffee's page shows, the site's or BQ's. The page always shows both ratings.
 - **Ratings are shown on:** BQ's scale (the default), your scale, or each on its own. Stats and Recaps show ratings out of 10.
 - **BQ bean scale** and **BQ brew scale:** read from your export or worked out from your ratings. Set one by hand if it is wrong; **Use BQ's** goes back.
 

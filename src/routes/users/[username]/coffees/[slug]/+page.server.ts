@@ -31,7 +31,7 @@ import {
 } from '#lib/server/coffeeRating.ts';
 import { bqRatingText, COMMENT_MAX, RATING_MAX, ratingInputValue, siteRatingText } from '#lib/rating.ts';
 
-// The Rating tile (#335): only what this viewer may see. Null: nothing to show and no way to rate.
+// The Rating tile and the forms' Rating group (#335): only what this viewer may see. Null: nothing to show and no way to rate.
 function ratingTile(db: DatabaseSync, id: number, locals: App.Locals) {
   const s = getRatingSettings(db);
   const form = locals.canEdit ? ratingForm(db) : null;
@@ -39,19 +39,17 @@ function ratingTile(db: DatabaseSync, id: number, locals: App.Locals) {
   if (!form && !shown) return null;
   const r = coffeeRatings(db, [id]).get(id)!;
   const scales = ratingScales(db, s).shown;
-  const part = (value: number, source: 'site' | 'bq') =>
-    source === 'site'
-      ? { text: siteRatingText(value, scales.site), max: scales.site.max, source }
-      : { text: bqRatingText(value, scales.bean.max), max: scales.bean.max, source };
-  const main = r.rating ? part(r.rating.value, r.rating.source) : null;
-  const other = r.rating?.other != null ? part(r.rating.other, r.rating.source === 'site' ? 'bq' : 'site') : null;
+  const of = (source: 'site' | 'bq') => (r.rating?.source === source ? r.rating.value : (r.rating?.other ?? null));
+  const [mine, theirs] = [of('site'), of('bq')];
+  const site = mine === null ? null : { text: siteRatingText(mine, scales.site), max: scales.site.max };
+  const bq = theirs === null ? null : { text: bqRatingText(theirs, scales.bean.max), max: scales.bean.max };
   const viewer = { canSeePrivate: locals.canSeePrivate, visible: locals.target?.visible };
   const comment = r.comment && canSeeComments(db, viewer) ? r.comment.value : null;
-  if (!form && !main && !comment) return null;
+  if (!form && !site && !bq && !comment) return null;
   const raw = form && rawRatings(db, [id]).get(id)!;
   return {
-    main,
-    other,
+    site,
+    bq,
     comment,
     // Which side has a second comment behind the one shown.
     otherComment: !locals.canEdit || r.comment?.other == null ? null : r.comment.source === 'site' ? ('bq' as const) : ('site' as const),

@@ -338,40 +338,39 @@ describe('coffee page rating tile (#335)', () => {
   const stored = (id: number) => ({ ...getDb().prepare(`SELECT rating, rating_comment AS comment FROM coffees WHERE id = ?`).get(id) });
 
   it.each([
-    ['off, site and BQ: BQ', false, 'site', 9, 7, 'bq 7', null],
+    ['off, site and BQ: BQ', false, 'site', 9, 7, null, '7'],
     ['off, site only: none', false, 'site', 9, null, null, null],
-    ['on, site only: site', true, 'site', 9, null, 'site 9', null],
-    ['on, BQ only: BQ', true, 'site', null, 7, 'bq 7', null],
-    ['on, both, site wins', true, 'site', 9, 7, 'site 9', 'bq 7'],
-    ['on, both, BQ wins', true, 'bq', 9, 7, 'bq 7', 'site 9']
-  ] as const)('%s', (_, siteOn, wins, site, bq, main, other) => {
+    ['on, site only: site', true, 'site', 9, null, '9', null],
+    ['on, BQ only: BQ', true, 'site', null, 7, null, '7'],
+    ['on, both, site wins', true, 'site', 9, 7, '9', '7'],
+    ['on, both, BQ wins: each still in its own place', true, 'bq', 9, 7, '9', '7']
+  ] as const)('%s', (_, siteOn, wins, site, bq, siteText, bqText) => {
     settings({ siteOn, wins, showOnPages: true });
     const t = tile(rated(site, bq).slug);
-    const text = (p: { source: string; text: string; max: number } | null | undefined) => (p ? `${p.source} ${p.text}` : null);
-    expect([text(t?.main), text(t?.other)]).toEqual([main, other]);
-    if (t) expect(t.main.max).toBe(10);
+    expect([t?.site?.text ?? null, t?.bq?.text ?? null]).toEqual([siteText, bqText]);
+    for (const part of [t?.site, t?.bq]) if (part) expect(part.max).toBe(10);
   });
 
   it('a visitor gets nothing with ratings not shown on pages, and unset follows site ratings', () => {
     const { slug } = rated(9, 7);
     expect(tile(slug)).toBeNull(); // unset, site off
     settings({ siteOn: true });
-    expect(tile(slug)).toMatchObject({ main: { text: '9' }, form: null, hiddenFromVisitors: false });
+    expect(tile(slug)).toMatchObject({ site: { text: '9' }, form: null, hiddenFromVisitors: false });
     settings({ siteOn: true, showOnPages: false });
     expect(tile(slug)).toBeNull();
-    expect(tile(slug, owner)).toMatchObject({ main: { text: '9' }, hiddenFromVisitors: true });
+    expect(tile(slug, owner)).toMatchObject({ site: { text: '9' }, hiddenFromVisitors: true });
     settings({ showOnPages: false });
     expect(tile(slug, owner)).toBeNull(); // nothing to show and no way to rate
     settings({ showOnPages: true });
-    expect(tile(slug, owner)).toMatchObject({ main: { source: 'bq' }, form: null });
+    expect(tile(slug, owner)).toMatchObject({ site: null, bq: { text: '7' }, form: null });
   });
 
-  it('an unrated coffee has a tile for the owner only', () => {
+  it('an unrated coffee gives the owner only what the form needs', () => {
     const { slug } = rated(null, null);
     settings({ siteOn: true });
     expect(tile(slug)).toBeNull();
     expect(tile(slug, owner)).toEqual({
-      main: null, other: null, comment: null, otherComment: null, hiddenFromVisitors: false,
+      site: null, bq: null, comment: null, otherComment: null, hiddenFromVisitors: false,
       form: { scale: { min: 1, max: 10, step: 0.5 }, zeroIsScore: false, value: '', comment: '' }
     });
   });

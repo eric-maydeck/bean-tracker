@@ -89,7 +89,7 @@ describe('the coffee page rating tile shows a comment to those allowed', () => {
 
   it('a visitor gets the rating, and the comment only once comments are public', async () => {
     set({ siteOn: true });
-    expect(await load()).toContain('"main":{"text":"8.5"');
+    expect(await load()).toContain('"site":{"text":"8.5"');
     expect(await load()).not.toContain('PRIVATE-');
     set({ siteOn: true, commentsPublic: true });
     expect(await load()).toContain('"comment":"PRIVATE-COMMENT"');

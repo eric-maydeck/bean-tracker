@@ -9,7 +9,7 @@
 
   let { rating, url, owner }: { rating: NonNullable<PageData['rating']>; url: string; owner: boolean } = $props();
 
-  const SOURCE = { site: 'Site', bq: 'BQ' } as const;
+  const scores = $derived([{ from: 'Site', score: rating.site }, { from: 'BQ', score: rating.bq }].filter((s) => s.score));
   const rated = $derived(!!rating.form?.value);
 
   let dlg = $state<HTMLDialogElement>();
@@ -86,16 +86,15 @@
       <button type="button" class="see-details" aria-haspopup="dialog" aria-label={rated ? 'Edit rating' : undefined} onclick={openWindow}>{rated ? 'Edit' : 'Rate'}</button>
     {/if}
   </div>
-  <div class="tile-main">
-    <span class="tile-big">{#if rating.main}{rating.main.text}<small>/{rating.main.max}</small>{:else}—{/if}</span>
-    <span class="tile-side">
-      {#if rating.main}
-        <span class="ell">{SOURCE[rating.main.source]}</span>
-        {#if rating.other}<span class="ell">{SOURCE[rating.other.source]}: <b>{rating.other.text}</b>/{rating.other.max}</span>{/if}
-      {:else}
-        <span class="ell">Not rated yet</span>
-      {/if}
-    </span>
+  <div class="tile-main scores">
+    {#each scores as { from, score } (from)}
+      <span class="score">
+        <span class="tile-big">{score!.text}<small>/{score!.max}</small></span>
+        <span class="score-from" class:bq={from === 'BQ'}>{from}</span>
+      </span>
+    {:else}
+      <span class="score"><span class="tile-big" aria-hidden="true">—</span><span class="none">Not rated yet</span></span>
+    {/each}
   </div>
   <div class="comment-slot">
     {#if cut}
@@ -141,6 +140,19 @@
 <style>
   .see-details { min-width: 44px; text-align: right; } /* "Edit" alone is narrower than a tap target */
   .tile-big small { font-size: 0.9rem; font-weight: 400; color: var(--color-text-muted); }
+  /* Equal ratings side by side, each with its source in that source's color; two that don't fit (a long scale on a phone) wrap. */
+  .tile.tile .scores.scores { flex-flow: row wrap; align-items: flex-start; gap: 0 var(--space-4); padding-bottom: 0.4rem; } /* doubled: beats the page's stacked tiles */
+  .score { display: flex; flex-direction: column; align-items: flex-start; }
+  .score-from { padding: 0.1rem 0.5rem; border-radius: 999px; background: var(--color-accent); color: var(--color-accent-contrast); font-size: 0.75rem; font-weight: 600; line-height: 1.3; }
+  .score-from.bq { background: var(--color-possible); }
+  @container (min-width: 641px) { .tile.tile .scores.scores { padding-top: 0.16rem; } } /* the row's other numbers are centered in 2.7rem */
+  /* A phone's half-width tile: two ratings still share a line. */
+  @container (max-width: 640px) {
+    .tile.tile .scores.scores { column-gap: var(--space-2); }
+    .score:not(:only-child) .tile-big { font-size: 1.5rem; }
+    .score:not(:only-child) small { font-size: 0.75rem; }
+  }
+  .none { font-size: 0.85rem; line-height: 1.3; color: var(--color-text-muted); }
   .rating-dialog { width: min(28rem, 100% - 2rem); border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-surface); color: inherit; padding: 0; }
   .rating-dialog::backdrop { background: rgb(0 0 0 / 0.45); }
   .body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); padding: var(--space-4); }

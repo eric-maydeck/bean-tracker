@@ -17394,6 +17394,8 @@ test.describe('account ratings', () => {
     await expect(page.getByLabel('What 0 means')).toBeEnabled();
     await expect(page.getByText('above the maximum you set (5)')).toBeVisible();
     await expect(page.getByLabel('BQ brew maximum')).toHaveValue('10');
+    const widths = await page.locator('#rating-wins, #rating-shown').evaluateAll((els) => els.map((e) => [e.getBoundingClientRect().width, e.scrollWidth - e.clientWidth]));
+    expect(widths[0], 'one width, nothing cut').toEqual(widths[1]);
     await shot(page, info, 'account-ratings-bq');
     const fields = () => page.locator('#with-bq .nums label').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().x)));
     const xs = await fields();
@@ -17501,7 +17503,7 @@ test.describe('rating tile', () => {
   // Stacked tiles (phones, tablets) keep the side lines off the detail lines.
   async function expectSideClear(page: Page) {
     const gap = await tile(page).evaluate((t) => {
-      const side = t.querySelector('.tile-side > span:last-child')!.getBoundingClientRect(), main = getComputedStyle(t.querySelector('.tile-main')!);
+      const side = t.querySelector('.score:last-child')!.getBoundingClientRect(), main = getComputedStyle(t.querySelector('.tile-main')!);
       return main.flexDirection === 'column' ? t.querySelector('.tile-detail')!.getBoundingClientRect().top - side.bottom : null;
     });
     if (gap !== null) expect(gap, 'space under the side lines').toBeGreaterThanOrEqual(3);
@@ -17530,8 +17532,13 @@ test.describe('rating tile', () => {
     await gotoReady(page, a.coffee('both'));
     await expect(tiles(page)).toHaveCount(4);
     await expect(tiles(page).first()).toHaveAttribute('data-tile', 'rating');
-    await expect(tile(page).locator('.tile-big')).toHaveText('8.5/10');
-    await expect(tile(page).locator('.tile-side > span')).toHaveText(['Site', 'BQ: 8/10']);
+    await expect(tile(page).locator('.score')).toHaveText([/^8\.5\/10\s*Site$/, /^8\/10\s*BQ$/]);
+    const [site, bq] = await tile(page).locator('.score').evaluateAll((els) => els.map((e) => {
+      const big = e.querySelector('.tile-big')!, from = getComputedStyle(e.querySelector('.score-from')!);
+      return { y: big.getBoundingClientRect().y, size: getComputedStyle(big).fontSize, color: from.backgroundColor };
+    }));
+    expect([bq.y, bq.size], 'equal, side by side').toEqual([site.y, site.size]);
+    expect(bq.color, 'a color for each source').not.toBe(site.color);
     await expect(tile(page).locator('.tile-detail')).toHaveText(COMMENT);
     await expectTilesAligned(page);
     await expectSideClear(page);
@@ -17549,18 +17556,15 @@ test.describe('rating tile', () => {
     }
 
     await gotoReady(page, a.coffee('bq'));
-    await expect(tile(page).locator('.tile-big')).toHaveText('7/10');
-    await expect(tile(page).locator('.tile-side > span')).toHaveText(['BQ']);
+    await expect(tile(page).locator('.score')).toHaveText([/^7\/10\s*BQ$/]);
     await expect(tile(page).locator('.tile-detail')).toHaveText('No comment yet');
     await expect(tile(page).getByRole('button', { name: 'Rate', exact: true })).toBeVisible();
     await expectTilesAligned(page);
     await checkLayout(page);
 
     await gotoReady(page, a.coffee('unrated'));
-    await expect(tile(page).locator('.tile-big')).toHaveText('—');
-    await expect(tile(page).locator('.tile-side')).toHaveText('Not rated yet');
-    await expect(tile(page).locator('.tile-detail')).toHaveText('No comment yet');
-    await expectTilesAligned(page);
+    await expect(tiles(page).first()).toBeVisible();
+    await expect(tile(page), 'nothing to show, no tile').toHaveCount(0);
     await checkLayout(page);
 
     // Never brewed: the rating is alone in its row, and takes at most half of it on desktop.
@@ -17574,7 +17578,7 @@ test.describe('rating tile', () => {
     // Signed out: the same tile, with no link and no private comment.
     await page.context().clearCookies();
     await gotoReady(page, a.coffee('both'));
-    await expect(tile(page).locator('.tile-big')).toHaveText('8.5/10');
+    await expect(tile(page).locator('.tile-big')).toHaveText(['8.5/10', '8/10']);
     await expect(tile(page).getByRole('button')).toHaveCount(0);
     await expect(tile(page).locator('.tile-detail')).toHaveText('');
     await expectTilesAligned(page);
@@ -17585,7 +17589,7 @@ test.describe('rating tile', () => {
     // 1-100, with a comment long enough for the counter.
     const a = await ratingAccount(page, 'win', info, { scale: '100', shownOn: 'site', showOnPages: false }, LONG_COMMENT);
     await gotoReady(page, a.coffee('both'));
-    await expect(tile(page).locator('.tile-big')).toHaveText('84/100');
+    await expect(tile(page).locator('.tile-big')).toHaveText(['84/100', '80/100']);
     const clamp = await tile(page).locator('.tile-detail').evaluate((e) => [e.clientHeight / parseFloat(getComputedStyle(e).lineHeight), e.scrollHeight - e.clientHeight]);
     expect(clamp[0], 'a long comment keeps 2 lines').toBeLessThan(2.2);
     expect(clamp[1], 'and is clamped').toBeGreaterThan(0);
@@ -17666,7 +17670,7 @@ test.describe('rating tile', () => {
     const toast = (text: string) => page.locator('.toast', { hasText: text });
     const dlg = dialog(page);
     const rate = () => tile(page).getByRole('button', { name: 'Rate', exact: true }).click();
-    await gotoReady(page, a.coffee('unrated'));
+    await gotoReady(page, a.coffee('bq'));
 
     // 0 means no rating here, and the toast says so.
     await rate();
@@ -17674,7 +17678,7 @@ test.describe('rating tile', () => {
     await dlg.getByRole('button', { name: 'Save' }).click();
     await expect(toast('0 means no rating on your scale.')).toBeVisible();
     await expect(toast('0 means no rating').getByRole('button', { name: 'Undo' })).toHaveCount(0);
-    await expect(tile(page).locator('.tile-big')).toHaveText('—');
+    await expect(tile(page).locator('.score-from')).toHaveText(['BQ']);
 
     // Something typed: Escape, the backdrop and Cancel ask first.
     await rate();
@@ -17719,7 +17723,7 @@ test.describe('rating tile', () => {
     await dialog(page).getByLabel('Comment').fill('Changed my mind.');
     await dialog(page).getByRole('button', { name: 'Save' }).click();
     await expect(dialog(page)).toHaveCount(0);
-    await expect(tile(page).locator('.tile-big')).toHaveText('7/10');
+    await expect(tile(page).locator('.tile-big')).toHaveText(['7/10', '8/10']);
     await toast('Rating saved.').getByRole('button', { name: 'Undo' }).click();
     await expect(tile(page).locator('.tile-detail')).toHaveText(COMMENT);
     expect(stored(), 'the exact stored values').toEqual({ rating: 8.37, comment: COMMENT });
@@ -17731,10 +17735,10 @@ test.describe('rating tile', () => {
     await dialog(page).getByRole('button', { name: 'Remove rating' }).click();
     await expect(dialog(page)).toHaveCount(0);
     await expect(toast('Rating removed.')).toBeVisible();
-    await expect(tile(page).locator('.tile-big')).toHaveText('8/10'); // BQ's now shows
+    await expect(tile(page).locator('.score')).toHaveText([/^8\/10\s*BQ$/]); // only BQ's is left
     expect(stored()).toEqual({ rating: null, comment: COMMENT });
     await toast('Rating removed.').getByRole('button', { name: 'Undo' }).click();
-    await expect(tile(page).locator('.tile-big')).toHaveText('8.5/10');
+    await expect(tile(page).locator('.tile-big')).toHaveText(['8.5/10', '8/10']);
 
     // Only what changed is posted, so a save from a page that is behind keeps the newer value of the other field.
     const write = (sql: string, ...v: (string | number | null)[]) => {
@@ -17751,7 +17755,7 @@ test.describe('rating tile', () => {
     await dialog(page).getByLabel('Comment').fill('Comment only.');
     await save();
     expect(stored()).toEqual({ rating: 6, comment: 'Comment only.' });
-    await expect(tile(page).locator('.tile-big')).toHaveText('6/10');
+    await expect(tile(page).locator('.tile-big')).toHaveText(['6/10', '8/10']);
     await open();
     write(`UPDATE coffees SET rating_comment = 'Written elsewhere.' WHERE slug = 'both'`);
     await dialog(page).getByRole('spinbutton').fill('9');
@@ -17774,9 +17778,9 @@ test.describe('rating tile', () => {
       await expect(dialog(page).getByRole('alert')).toHaveCount(0);
       await expect(dialog(page).getByRole('button', { name: 'Save' })).toBeEnabled();
     };
-    await type('unrated', '8.5');
+    await type('bq', '8.5');
     write(`UPDATE app_meta SET value = ? WHERE key = 'rating_settings'`, JSON.stringify({ siteOn: true, scale: '5' }));
-    await type('unrated', '4.25');
+    await type('bq', '4.25');
     // The window's buttons: on a phone Save and Cancel share a row, and Remove rating has the next one.
     write(`UPDATE app_meta SET value = ? WHERE key = 'rating_settings'`, JSON.stringify({ siteOn: true, scale: '10' }));
     await gotoReady(page, a.coffee('both'));
@@ -17803,7 +17807,7 @@ test.describe('rating tile', () => {
     db.prepare(`UPDATE app_meta SET value = ? WHERE key = 'rating_settings'`).run(JSON.stringify({ siteOn: true, scale: 'bq' }));
     db.prepare(`INSERT OR REPLACE INTO app_meta (key, value) VALUES ('bq_rating_scales', ?)`).run(JSON.stringify({ bean: { read: { max: 10, step: 0.75 } } }));
     db.close();
-    await gotoReady(page, a.coffee('unrated'));
+    await gotoReady(page, a.coffee('bq'));
     await tile(page).getByRole('button', { name: 'Rate', exact: true }).click();
     const number = dialog(page).getByRole('spinbutton');
     await number.press('ArrowLeft');
@@ -17882,6 +17886,8 @@ test.describe('rating tile', () => {
       await expect(box(page)).toHaveValue('8.5');
       await expect(comment(page)).toHaveValue(COMMENT);
       await expect(modal(page).locator('fieldset legend').last()).toHaveText('Rating');
+      const notches = await page.locator('.rating-slider .tick').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).filter((r) => r.height).map((r) => r.x).sort((a, b) => a - b));
+      expect(Math.min(...notches.slice(1).map((x, i) => x - notches[i])), 'notches are not crowded').toBeGreaterThanOrEqual(12);
       await show(page, info, 'coffee-form-rating');
       // Remove rating only clears the box; Cancel asks, and nothing was saved.
       await remove(page).click();
@@ -17904,7 +17910,20 @@ test.describe('rating tile', () => {
       await box(page).fill('6');
       await modal(page).getByRole('button', { name: 'Save', exact: true }).click();
       await expect(modal(page)).toHaveCount(0);
-      await expect(tile(page).locator('.tile-big')).toHaveText('6/10');
+      await expect(tile(page).locator('.tile-big')).toHaveText(['6/10', '8/10']);
+
+      // No rating yet, so no tile: the form gives the first one, and the tile appears.
+      const free = db();
+      free.exec("UPDATE coffees SET cost = 18 WHERE slug = 'unrated'");
+      free.close();
+      await gotoReady(page, a.coffee('unrated'));
+      await expect(tile(page)).toHaveCount(0);
+      await edit.click();
+      await box(page).fill('7.5');
+      await modal(page).getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(modal(page)).toHaveCount(0);
+      await expect(tile(page).locator('.score')).toHaveText([/^7\.5\/10\s*Site$/]);
+      await gotoReady(page, a.coffee('both'));
 
       // Clone starts blank.
       await page.locator('.detail-clone').click();
