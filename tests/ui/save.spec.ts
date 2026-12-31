@@ -2348,3 +2348,26 @@ test('a kept half step stays in the picker, and saving another field keeps its n
       before.roast_level, before.roast_degrees, before.cost, NAME);
   }
 });
+
+test('a clone of a coffee that shows rounded keeps its exact number (#349)', { tag: '@coffees' }, async ({ page }) => {
+  const run = (sql: string, ...args: (string | number | null)[]) => {
+    const db = new DatabaseSync(uiDbPath('main'), { timeout: 5000 });
+    try { db.prepare(sql).run(...args); } finally { db.close(); }
+  };
+  const before = read(`SELECT roast_level, roast_degrees FROM coffees WHERE coffee_name = ?`, NAME)() as
+    { roast_level: string; roast_degrees: number };
+  const last = (read(`SELECT MAX(id) AS id FROM coffees`)() as { id: number }).id;
+  run(`INSERT INTO app_meta (key, value) VALUES ('roast_half_steps', 'up')`);
+  run(`UPDATE coffees SET roast_level = 'Nordic', roast_degrees = 1.5 WHERE coffee_name = ?`, NAME);
+  try {
+    await gotoReady(page, u('/coffees?status=all&view=cards'));
+    await page.locator('.card').filter({ hasText: NAME }).getByRole('button', { name: 'Clone', exact: true }).click();
+    await page.locator('.modal').getByRole('button', { name: 'Save', exact: true }).click();
+    await expect.poll(read(`SELECT roast_degrees FROM coffees WHERE id > ? AND coffee_name = ?`, String(last), NAME))
+      .toEqual({ roast_degrees: 1.5 });
+  } finally {
+    run(`DELETE FROM coffees WHERE id > ?`, last);
+    run(`DELETE FROM app_meta WHERE key = 'roast_half_steps'`);
+    run(`UPDATE coffees SET roast_level = ?, roast_degrees = ? WHERE coffee_name = ?`, before.roast_level, before.roast_degrees, NAME);
+  }
+});

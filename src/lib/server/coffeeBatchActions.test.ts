@@ -401,6 +401,11 @@ describe('commitCoffeeBatch as the owner', () => {
 });
 
 describe('roast level names in a batch (#349)', () => {
+  // The account db outlives a test; put the names and the switch back.
+  afterEach(() => {
+    saveRoastLevels(db, new Map([[2, 'Nordic']]), 'on');
+  });
+
   it('a name that is no longer shown is an error, and nothing is saved', () => {
     const { id, slug } = createCoffee(db, sampleInput({ roast_level: 'Nordic' }));
     saveRoastLevels(db, new Map([[2, 'Northern']]), 'on');
@@ -408,6 +413,13 @@ describe('roast level names in a batch (#349)', () => {
     expect(validateCoffeeBatch(db, changes)).toEqual([{ id, error: '"Nordic" isn\'t one of your roast levels' }]);
     expect(() => commitCoffeeBatch(db, changes)).toThrow("isn't one of your roast levels");
     expect(getCoffeeById(db, id)!.cost).toBe(18);
+  });
+
+  it('an edit ignores a submitted number', () => {
+    const { id, slug } = createCoffee(db, sampleInput({ roast_level: 'Nordic Light' }));
+    saveRoastLevels(db, new Map(), 'up');
+    commitCoffeeBatch(db, [{ id, fields: fieldsFor(id, slug, { roast_level: 'Nordic', roast_degrees: '2' }) }]);
+    expect(getCoffeeById(db, id)!.roast_degrees).toBe(1.5);
   });
 
   it('a kept half step is accepted unchanged', () => {

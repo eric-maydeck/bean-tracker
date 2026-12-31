@@ -1,6 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { fail } from '@sveltejs/kit';
 import { createCoffee } from './coffees';
+import { getRoastNames } from './roastLevels';
 import { STATUSES } from '../coffeeViewState';
 import { currentAccountId, curationDb } from './db';
 import { setRoasterImage } from './roasterImages';
@@ -28,7 +29,11 @@ export function handleCoffeeCreate(db: DatabaseSync, formData: FormData, extra?:
       // (that would hold a lock until COMMIT and block this write), including inside CreateAndLink's BEGIN.
       if (input.set_roaster_default) setRoasterImage(curationDb(), input.roaster, input.image_url!);
       if (input.roaster_website) setRoasterWebsite(curationDb(), input.roaster, input.roaster_website);
-      const { id, slug } = createCoffee(db, input);
+      // A clone posts its source's exact number (untrusted): kept only while the submitted name is what that step shows.
+      const exact = getRoastNames(db).find(
+        (n) => String(n.degrees) === formData.get('roast_degrees') && n.name.toLowerCase() === input.roast_level?.toLowerCase()
+      );
+      const { id, slug } = createCoffee(db, { ...input, roast_degrees: input.roast_degrees ?? exact?.degrees });
       db.exec('RELEASE coffee_create');
       return { success: true as const, id, slug };
     } catch (err) {

@@ -273,3 +273,34 @@ describe('handleCoffeeCreate roast level (#349)', () => {
     expect(db.prepare(`SELECT COUNT(*) AS n FROM coffees`).get()).toEqual({ n: 0 });
   });
 });
+
+describe('a clone keeps the exact roast number (#349)', () => {
+  const rounding = () => {
+    const db = createDb(':memory:');
+    saveRoastLevels(db, new Map(), 'up');
+    return db;
+  };
+  const degrees = (db: DatabaseSync) =>
+    (db.prepare(`SELECT roast_degrees AS d FROM coffees ORDER BY id`).all() as { d: number }[]).map((r) => r.d);
+  // What the clone form posts for a 1.5 coffee, which shows as "Nordic" under up.
+  const clone = { ...validFields, roast_level: 'Nordic', roast_degrees: '1.5' };
+
+  it('keeps it on add, also through the add-and-link path, each time', () => {
+    const db = rounding();
+    handleCoffeeCreate(db, formData(clone));
+    handleCoffeeCreateAndLink(db, formData({ ...clone, roast_level: 'nordic' }));
+    expect(degrees(db)).toEqual([1.5, 1.5]);
+  });
+
+  it('takes the picked level when it is another one', () => {
+    const db = rounding();
+    handleCoffeeCreate(db, formData({ ...clone, roast_level: 'Medium' }));
+    expect(degrees(db)).toEqual([4]);
+  });
+
+  it('falls back to the name for a number that is no step or not shown by that name', () => {
+    const db = rounding();
+    for (const roast_degrees of ['7', '4', '1.25', '', 'x']) handleCoffeeCreate(db, formData({ ...clone, roast_degrees }));
+    expect(degrees(db)).toEqual([2, 2, 2, 2, 2]);
+  });
+});

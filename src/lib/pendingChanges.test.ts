@@ -209,6 +209,7 @@ describe('clonePrefill', () => {
       origin: 'Ethiopia',
       roast_level: 'Light',
       roast_shown: 2.5,
+      roast_degrees: 2.5,
       processing: 'Washed',
       amount_g: 250,
       cost: 20,

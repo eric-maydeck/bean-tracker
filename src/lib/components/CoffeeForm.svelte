@@ -536,6 +536,10 @@
   {#if beanConquerorId}
     <input type="hidden" name="beanconqueror_id" value={beanConquerorId} />
   {/if}
+  <!-- A clone's exact number; the server takes it only while the picked name still shows it. -->
+  {#if !coffee && prefill?.roast_degrees != null}
+    <input type="hidden" name="roast_degrees" value={prefill.roast_degrees} />
+  {/if}
 
   <datalist id="roaster-suggestions">
     {#each roasters as name (name)}
