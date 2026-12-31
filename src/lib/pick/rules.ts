@@ -1,4 +1,4 @@
-import type { Category, CritMode, Fill, Iteration, Over20, PickRules, SortGroup, SortRule } from './types';
+import type { Category, CritMode, Fill, GameRules, Iteration, Over20, PickRules, SortGroup, SortRule } from './types';
 
 const CATEGORIES: Category[] = ['open', 'backlog', 'frozen'];
 const GROUPS: SortGroup[] = ['open', 'backlog', 'frozen', 'decaf'];
@@ -36,6 +36,29 @@ const bool = (x: unknown, d: boolean) => (typeof x === 'boolean' ? x : d);
 const oneOf = <T extends string>(x: unknown, all: T[], d: T): T => (all.includes(x as T) ? (x as T) : d);
 const ids = (x: unknown): number[] => (Array.isArray(x) ? [...new Set(x.filter((n): n is number => Number.isInteger(n)))] : []);
 
+/** The fields every kind of item has, each falling back to `defaults`; never throws. */
+export function parseGameRules(raw: unknown, defaults: GameRules): GameRules {
+  const r = obj(raw);
+  const critSuccess = ids(r.critSuccess);
+  const critFail = ids(r.critFail).filter((id) => !critSuccess.includes(id));
+  // Rules saved before crit modes: a non-empty id list meant specific coffees; an empty one gets the new defaults.
+  const modeOf = (x: unknown, list: number[]) => oneOf(x, MODES, list.length ? 'specific' : 'spot');
+  return {
+    v: 1,
+    critSuccessOn: bool(r.critSuccessOn, defaults.critSuccessOn),
+    critSuccessMode: modeOf(r.critSuccessMode, critSuccess),
+    critSuccess,
+    critFailOn: bool(r.critFailOn, defaults.critFailOn),
+    critFailMode: modeOf(r.critFailMode, critFail),
+    critFail,
+    highestIsCrit: bool(r.highestIsCrit, defaults.highestIsCrit),
+    fillEnds: bool(r.fillEnds, defaults.fillEnds),
+    iteration: oneOf(r.iteration, ITERATIONS, defaults.iteration),
+    fill: oneOf(r.fill, FILLS, defaults.fill),
+    repeats: bool(r.repeats, defaults.repeats)
+  };
+}
+
 /** Per-field fallback to DEFAULT_RULES; never throws. */
 export function parseRules(raw: unknown): PickRules {
   const r = obj(raw);
@@ -44,12 +67,9 @@ export function parseRules(raw: unknown): PickRules {
     : DEFAULT_RULES.categories;
   const order = Array.isArray(r.categoryOrder) ? r.categoryOrder : [];
   const orderOk = order.length === GROUPS.length && GROUPS.every((g) => order.includes(g));
-  const critSuccess = ids(r.critSuccess);
-  const critFail = ids(r.critFail).filter((id) => !critSuccess.includes(id));
-  // Rules saved before crit modes: a non-empty id list meant specific coffees; an empty one gets the new defaults.
-  const modeOf = (x: unknown, list: number[]) => oneOf(x, MODES, list.length ? 'specific' : 'spot');
+  const { v, ...game } = parseGameRules(raw, DEFAULT_RULES);
   return {
-    v: 1,
+    v,
     categories: cats,
     includeDecaf: bool(r.includeDecaf, DEFAULT_RULES.includeDecaf),
     // the old field was the inverse (skipFrozenDecaf); keep saved rules working
@@ -59,21 +79,11 @@ export function parseRules(raw: unknown): PickRules {
     over20: oneOf(r.over20, OVER20, DEFAULT_RULES.over20),
     excluded: ids(r.excluded),
     groupBags: bool(r.groupBags, DEFAULT_RULES.groupBags),
-    critSuccessOn: bool(r.critSuccessOn, true),
-    critSuccessMode: modeOf(r.critSuccessMode, critSuccess),
-    critSuccess,
-    critFailOn: bool(r.critFailOn, true),
-    critFailMode: modeOf(r.critFailMode, critFail),
-    critFail,
-    highestIsCrit: bool(r.highestIsCrit, true),
-    fillEnds: bool(r.fillEnds, DEFAULT_RULES.fillEnds),
-    iteration: oneOf(r.iteration, ITERATIONS, DEFAULT_RULES.iteration),
-    fill: oneOf(r.fill, FILLS, DEFAULT_RULES.fill),
-    repeats: bool(r.repeats, DEFAULT_RULES.repeats)
+    ...game
   };
 }
 
 /** Every rule field changes the pool or the board. */
-export function rulesDiffer(a: PickRules, b: PickRules): boolean {
+export function rulesDiffer<R extends GameRules>(a: R, b: R): boolean {
   return JSON.stringify(a) !== JSON.stringify(b);
 }

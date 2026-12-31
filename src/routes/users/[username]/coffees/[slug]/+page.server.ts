@@ -1,9 +1,10 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
-import { getDb, isOwner } from '#lib/server/db.ts';
+import { getDb, getDateFormat, isOwner } from '#lib/server/db.ts';
 import { leavingLink } from '#lib/server/goLink.ts';
-import { accountBrewerWords } from '#lib/server/insights/facts.ts';
-import { localTodayDate } from '#lib/server/localToday.ts';
+import { gearHidden } from '#lib/server/visibility.ts';
+import { accountBrewerWords, brewerWords } from '#lib/server/insights/facts.ts';
+import { localToday, localTodayDate } from '#lib/server/localToday.ts';
 import { getCoffeeBySlug, getDistinctFieldValues, getFillHistory, getRedirectSlug } from '#lib/server/coffees.ts';
 import { getSubscriptionOptions, subscriptionOf } from '#lib/server/subscriptions.ts';
 import { getRoasterWebsite } from '#lib/server/roasterWebsites.ts';
@@ -19,6 +20,8 @@ import { queueFillMissing } from '#lib/server/imageFills.ts';
 import { getLinkedBean, unlinkBeanConquerorBean } from '#lib/server/beanConquerorLinks.ts';
 import { coffeeLike } from '#lib/server/insights/likeGroup.ts';
 import { ordinal } from '#lib/server/insights/milestones.ts';
+import { bestBrew } from '#lib/server/bestBrew.ts';
+import { formatDay, DEFAULT_DATE_FORMAT } from '#lib/localDate.ts';
 import { favoriteGrind } from '#lib/server/favoriteGrind.ts';
 import { parseLikeView } from '#lib/insightsUrl.ts';
 
@@ -37,18 +40,23 @@ export const load: PageServerLoad = ({ params, url, setHeaders, locals }) => {
     error(404, 'Coffee not found');
   }
   const likeView = parseLikeView(url.searchParams);
-  const r = coffeeLike(db, coffee.id, likeView);
-  const like = r && 'like' in r ? r.like : null;
-  const roastLevels = getRoastLevels(db);
   const hideCosts = hiddenCosts(db).backlog;
+  const noCost = hideCosts && !locals.canEdit; // one facts build for everything below
+  const r = coffeeLike(db, coffee.id, likeView, noCost);
+  const like = r && 'like' in r ? r.like : null;
+  const linked = getLinkedBean(db, coffee.id);
+  const roastLevels = getRoastLevels(db);
   const computed = withComputedFields(coffee, localTodayDate());
   const credit = creditFor(coffee, getRoasterWebsite(db, coffee.roaster), coffee.roaster_image_url ?? null);
   const ownerPage = !!locals.target && isOwner(locals.target.id);
+  const hideGear = gearHidden(locals); // no gear name or grind setting for this visitor (#318)
   return {
     // #242: links that open the "You're leaving" dialog instead of going straight out (null = straight out).
     leaving: { product: leavingLink(db, ownerPage, coffee.product_url), credit: leavingLink(db, ownerPage, credit?.href) },
-    brewer: accountBrewerWords(db), // the Dripper / Machine / Brewer words the favorite-grind tips use
+    gearHidden: hideGear,
+    brewer: hideGear ? brewerWords([]) : accountBrewerWords(db), // the Dripper / Machine / Brewer words the favorite-grind tips use
     hideCosts,
+    today: localToday(), // the server's day: the freshness words match between the render and the browser
     coffee: hideCosts ? withoutCoffeeCosts(computed, locals.canEdit) : computed,
     credit,
     roastLevels,
@@ -58,8 +66,13 @@ export const load: PageServerLoad = ({ params, url, setHeaders, locals }) => {
     origins: getDistinctFieldValues(db, 'origin'),
     processingMethods: getDistinctFieldValues(db, 'processing'),
     roasterImages: getRoasterImages(db),
-    beanConqueror: getLinkedBean(db, coffee.id),
-    favoriteGrind: favoriteGrind(db, coffee.id),
+    beanConqueror: linked,
+    favoriteGrind: hideGear ? [] : favoriteGrind(db, coffee.id, noCost),
+    bestBrew: !linked ? null : bestBrew(db, coffee.id, coffee.coffee_name, noCost, (d) => formatDay(d, locals.canEdit ? getDateFormat(db) : DEFAULT_DATE_FORMAT), {
+      gear: !hideGear,
+      notes: locals.canSeePrivate || !!locals.target?.visible.has('stats'),
+      recipe: locals.canSeePrivate || !!locals.target?.visible.has('recipes')
+    }),
     like: like && { ...like, place: `${ordinal(like.rank)} of ${like.of}` },
     noLike: r && !('like' in r) ? r : null,
     likeView,

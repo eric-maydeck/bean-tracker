@@ -1,11 +1,11 @@
-import type { PickCoffee, WheelSlice } from './types';
+import type { PickItem, WheelSlice } from './types';
 
 export const CRIT_RATIO = 0.3;
 const TAU = Math.PI * 2;
 
-/** Radians, first a0 = 0, last a1 = 2pi. Success sits after the first floor(n/2) coffees, fail last. */
-export function wheelSlices(pool: PickCoffee[], hasSuccess: boolean, hasFail: boolean): WheelSlice[] {
-  const parts: { kind: WheelSlice['kind']; coffeeId?: number; w: number }[] = pool.map((c) => ({ kind: 'coffee', coffeeId: c.id, w: 1 }));
+/** Radians, first a0 = 0, last a1 = 2pi. Success sits after the first floor(n/2) items, fail last. */
+export function wheelSlices(pool: PickItem[], hasSuccess: boolean, hasFail: boolean): WheelSlice[] {
+  const parts: { kind: WheelSlice['kind']; id?: number; w: number }[] = pool.map((c) => ({ kind: 'item', id: c.id, w: 1 }));
   if (hasSuccess) parts.splice(Math.floor(pool.length / 2), 0, { kind: 'success', w: CRIT_RATIO });
   if (hasFail) parts.push({ kind: 'fail', w: CRIT_RATIO });
   const total = parts.reduce((t, p) => t + p.w, 0);
@@ -14,7 +14,7 @@ export function wheelSlices(pool: PickCoffee[], hasSuccess: boolean, hasFail: bo
     const a0 = acc;
     acc += (p.w / total) * TAU;
     const s: WheelSlice = { kind: p.kind, a0, a1: i === parts.length - 1 ? TAU : acc };
-    if (p.coffeeId !== undefined) s.coffeeId = p.coffeeId;
+    if (p.id !== undefined) s.id = p.id;
     return s;
   });
 }

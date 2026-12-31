@@ -67,6 +67,11 @@ describe('createCoffee', () => {
     expect(getCoffeeById(db, id)?.slug).toBe(slug);
   });
 
+  it('saves a decimal amount as is', () => {
+    const { id } = createCoffee(db, { ...sampleInput(), amount_g: 62.5 });
+    expect(getCoffeeById(db, id)?.amount_g).toBe(62.5);
+  });
+
   it('creates a coffee directly as open or archive when status is passed', () => {
     const { id } = createCoffee(db, { ...sampleInput(), status: 'archive' });
     expect(getArchivedCoffees(db)).toHaveLength(1);
@@ -450,6 +455,15 @@ describe('grams_left', () => {
     return getCoffeeBySlug(db, slug)?.grams_left;
   }
 
+  it('subtracts the brews of every portion of the bag', () => {
+    const { id, slug } = createCoffee(db, sampleInput({ amount_g: 250, status: 'open' }));
+    for (const bean of ['p1', 'p2']) {
+      db.prepare(`INSERT INTO beanconqueror_beans (id, name, imported_at, coffee_id) VALUES (?, 'x', 'x', ?)`).run(bean, id);
+      db.prepare(`INSERT INTO beanconqueror_brews (bc_created_at, bean_id, ground_coffee_g, imported_at) VALUES (?, ?, 20, 'x')`).run(bean, bean);
+    }
+    expect(getCoffeeBySlug(db, slug)?.grams_left).toBe(210);
+  });
+
   it('is bag size minus brewed grams, rounded, on the coffee and list rows', () => {
     expect(setup({}, [18.2, 18.4])).toBe(213);
     expect(getOpenCoffees(db)[0].grams_left).toBe(213);
@@ -830,5 +844,36 @@ describe('applyCoffeeFix origin format', () => {
     // idempotent: the stored value is its own fixed point
     expect(applyCoffeeFix(db, { coffee_id: id, field: 'elevation', from: '1,500 masl', to: '1,500 masl' })).toBeNull();
     expect(getCoffeeById(db, id)!.elevation).toBe('1,500 masl');
+  });
+});
+
+describe('rating and comment stay out of rows (#335)', () => {
+  const rated = (db: DatabaseSync, status: 'backlog' | 'open' | 'archive') => {
+    const made = createCoffee(db, sampleInput({ status }));
+    db.prepare(`UPDATE coffees SET rating = 8.5, rating_comment = 'PRIVATE-COMMENT' WHERE id = ?`).run(made.id);
+    return made;
+  };
+
+  it('no reader returns either key', () => {
+    const db = createDb(':memory:');
+    const backlog = rated(db, 'backlog');
+    rated(db, 'open');
+    rated(db, 'archive');
+    const rows = [
+      ...getBacklogCoffees(db), ...getOpenCoffees(db), ...getArchivedCoffees(db), ...getNonArchivedCoffees(db),
+      getCoffeeBySlug(db, backlog.slug)!, getCoffeeById(db, backlog.id)!
+    ];
+    expect(rows).toHaveLength(7);
+    for (const row of rows) {
+      expect('rating' in row).toBe(false);
+      expect('rating_comment' in row).toBe(false);
+    }
+  });
+
+  it('updateCoffee leaves both stored values', () => {
+    const db = createDb(':memory:');
+    const { id, slug } = rated(db, 'backlog');
+    updateCoffee(db, id, sampleInput({ coffee_name: 'Renamed' }), slug);
+    expect(db.prepare(`SELECT rating, rating_comment FROM coffees WHERE id = ?`).get(id)).toEqual({ rating: 8.5, rating_comment: 'PRIVATE-COMMENT' });
   });
 });

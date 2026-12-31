@@ -38,9 +38,9 @@ test.afterAll(() => {
 
 test('link picker opens and filters within budget', { tag: '@stats' }, async ({ page }) => {
   test.skip(process.env.UI_PROFILE === 'background', 'wall-clock budget needs performance cores');
-  await gotoReady(page, u('/account/bean-conqueror?untracked=all'));
-  const row = page.locator('.triage-row').filter({ hasText: 'Kenya Kiambu' }).first();
-  await row.getByRole('button', { name: 'Link', exact: true }).click();
+  await gotoReady(page, u('/account/bean-conqueror/review'));
+  const row = page.locator('.bag').filter({ hasText: 'Kenya Kiambu' }).first();
+  await row.getByRole('combobox', { name: /^What to do with/ }).selectOption('pick');
   await expect(page.getByRole('button', { name: /^Coffee to link/ })).toBeVisible();
 
   const r = await page.evaluate(async ({ runs }) => {

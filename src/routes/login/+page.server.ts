@@ -22,7 +22,7 @@ export const actions: Actions = {
     const username = String(formData.get('username') ?? '');
     const password = String(formData.get('password') ?? '');
     const found: { account?: Account } = {};
-    const result = await attemptLogin(resolveClientIp(event.request, event.getClientAddress), async () => {
+    const result = await attemptLogin('password', resolveClientIp(event.request, event.getClientAddress), username, async () => {
       const a = await passwordSignIn(username, password);
       if (a) found.account = a;
       return !!a;

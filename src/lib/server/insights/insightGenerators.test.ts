@@ -701,6 +701,22 @@ describe('brew variables myth', () => {
   it('no card when every |r| rounds to 0.00', () => expect(gen('variablesMyth', mk(10, undefined, [7.9, 8.1, 8.1, 7.9]))).toBeNull());
   it('a variable that matters: no myth', () => expect(gen('variablesMyth', mk(10, [15, 17, 17, 15]))).toBeNull());
   it('null under 30 brews', () => expect(gen('variablesMyth', mk(7))).toBeNull());
+  it('says a split grinder without the comma, which would read as two items; the bar labels keep it (#189)', () => {
+    const b = mk(10).map((x, i) => ({ ...x, ...(i % 8 < 4 ? { grindOn: 'ZP6, Example SSP', burrs: ['Example SSP'] } : { grindOn: 'ZP6 stock burrs', burrs: [] }) }));
+    const f = gen('variablesMyth', [...b, ...b.map((x) => ({ ...x, coffeeId: x.coffeeId! + 100 }))])!;
+    expect(f.body).toBe('Within a bag, ratio, dose, grind on ZP6 with Example SSP and grind on ZP6 with stock burrs barely change the rating.');
+    expect(f.series!.map((x) => x.label)).toEqual(['Ratio', 'dose', 'ZP6, Example SSP grind', 'ZP6 stock burrs grind']);
+  });
+  it('one grind line per burr set; two-set and grinderless brews make none (#189)', () => {
+    const b = mk(10).map((x, i) => ({ ...x, grindOn: i % 8 < 4 ? 'ZP6, A' : 'ZP6, B' }));
+    // 40 of each, settings and ratings varying: enough to make a line of their own if let through.
+    const strays = (first: number, o: Partial<BrewFact>) => Array.from({ length: 10 }, (_, i) =>
+      seq(first + i, [7.9, 8.1, 8.12, 7.9], '2026-07-01', (j) => ({ grind: ['1.5', '1.5', '1.10', '1.10'][j], ...o }))).flat();
+    const stray = strays(500, { grinder: 'ZP6', grindOn: null });
+    const none = strays(600, {});
+    const many = [...b, ...b.map((x) => ({ ...x, coffeeId: x.coffeeId! + 100 }))];
+    expect(gen('variablesMyth', [...many, ...stray, ...none])!.series!.map((x) => x.label)).toEqual(['Ratio', 'dose', 'ZP6, A grind', 'ZP6, B grind']);
+  });
   it('per brew group: the first group that qualifies names itself; one group keeps today\'s headline', () => {
     const shots = (...a: Parameters<typeof mk>) => mk(...a).map((b) => ({ ...b, coffeeId: b.coffeeId! + 100, group: 'espresso' as const }));
     expect(gen('variablesMyth', mk(10))!.headline).toBe('Your brew variables barely move the rating');

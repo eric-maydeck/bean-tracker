@@ -102,10 +102,10 @@
     {#if ppg && noPrice}
       <p class="hl-empty">{emptyLine('No priced bags in this period.')}</p>
     {:else if ppg}
-      <Chart type="line" labels={sr.labels} values={lines.first.values} datasetLabel={lines.first.label} legend format={perG} tickFormat={(v) => usd(v)} tipOf={lineTip}
+      <Chart type="line" kind="timeline" labels={sr.labels} values={lines.first.values} datasetLabel={lines.first.label} legend format={perG} tickFormat={(v) => usd(v)} tipOf={lineTip}
         series={lines.rest} colors={lines.colors} height={260} />
     {:else}
-      <Chart type="bar" vertical stacked labels={sr.labels} values={bars.first.values} datasetLabel={bars.first.label} legend format={money} tickFormat={money} tipOf={barTip}
+      <Chart type="bar" kind="timeline" stacked labels={sr.labels} values={bars.first.values} datasetLabel={bars.first.label} legend format={money} tickFormat={money} tipOf={barTip}
         series={bars.rest} colors={bars.colors} height={260} />
     {/if}
     <p class="chart-note" data-switched-note>{note}<br>{partial}</p>
@@ -159,7 +159,7 @@
         help={['Roasters you have bought from, added up over all your history.', 'The shaded stretch is this period.', 'Repeat-buy rate: the share of this period\'s roasters you have bought 2 or more bags from by its end.']}>
         {#if dc.repeatRate !== null}<span class="repeat">Repeat-buy rate <strong>{Math.round(100 * dc.repeatRate)}%</strong> · of {dc.roasters} roasters</span>{/if}
       </LabHead>
-      <Chart type="line" labels={dc.labels} values={dc.cumulative} datasetLabel="Roasters" titles={dc.titles} integer yMin={0} band={dc.band ?? undefined}
+      <Chart type="line" kind="timeline" labels={dc.labels} values={dc.cumulative} datasetLabel="Roasters" titles={dc.titles} integer yMin={0} band={dc.band ?? undefined}
         format={(v) => `${v}`} height={220} />
     </section>
   {/if}

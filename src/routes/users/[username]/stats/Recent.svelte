@@ -8,6 +8,7 @@
   import { type BrewFilterKey, type InsightsUrlState, type Top } from '#lib/insightsUrl.ts';
   import type { RecentBrew, RecentBag } from '#lib/server/insights/overview.ts';
   import CoffeeName from '#lib/components/CoffeeName.svelte';
+  import UnlinkedName from './UnlinkedName.svelte';
   import ShowMore from './ShowMore.svelte';
   import HeadingAnchor from '#lib/components/HeadingAnchor.svelte';
   const home = $derived(page.data.home);
@@ -21,15 +22,12 @@
   // Each list shows 10, 20 or 50 (the server sends 50); Show more / Show less steps between them.
   const shownBrews = $derived(brews.slice(0, n ?? 10));
   const shownBags = $derived(bags.slice(0, nc ?? 10));
-  // A brew whose BQ bean isn't linked to a coffee: the owner gets a link to the bean triage list (Account → BQ).
-  const UNLINKED_TIP = "This BQ bean isn't linked to a coffee on the Coffees page.";
-  const unlinkedLabel = $derived(page.data.canEdit ? 'Link the coffee' : 'Not linked');
 </script>
 
 {#snippet who(name: string, slug: string | null, sub: string, unlinked = false)}
-  <span class="who" use:truncTip={`${name} · ${sub}${unlinked ? ` · ${unlinkedLabel}` : ''}`}>
-    {#if slug && linkable(page.data.visible, R.coffees)}<a href="{home}/coffees/{slug}"><CoffeeName {name} /></a>{:else}<span class="name"><CoffeeName {name} /></span>{/if}
-    <small>{sub}{#if unlinked}{' · '}{#if page.data.canEdit}<a href="{home}{R.account}/bean-conqueror#not-tracked" use:labelTip={UNLINKED_TIP}>{unlinkedLabel}</a>{:else}<span use:labelTip={UNLINKED_TIP}>{unlinkedLabel}</span>{/if}{/if}</small>
+  <span class="who" use:truncTip={`${name} · ${sub}`}>
+    {#if unlinked}<span class="name"><UnlinkedName {name} line /></span>{:else if slug && linkable(page.data.visible, R.coffees)}<a href="{home}/coffees/{slug}"><CoffeeName {name} /></a>{:else}<span class="name"><CoffeeName {name} /></span>{/if}
+    <small>{sub}</small>
   </span>
 {/snippet}
 

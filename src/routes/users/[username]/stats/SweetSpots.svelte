@@ -14,6 +14,7 @@
   import LabHead from './LabHead.svelte';
   import GroupSwitch from './GroupSwitch.svelte';
   import TileCaption from './TileCaption.svelte';
+  import { grindTipLines } from '#lib/grindTipLines.ts';
   import FloatTip from '#lib/components/FloatTip.svelte';
   import { labDelta } from '#lib/components/deltaColor.ts';
   import TipBody, { tipText, type Tip } from '#lib/components/TipBody.svelte';
@@ -36,8 +37,6 @@
     // A bag fills the page-wide Roast level and Process (Coffees panel) from itself; Origin and Roaster stay as set.
     choose(b ? { bag: b.slug, roast: b.roast && lab.roasts.includes(b.roast) ? b.roast : undefined, process: lab.processes.includes(b.process) ? b.process : undefined } : { bag: undefined });
   }
-  // The Grind card is the only one that follows the grinder, so it names it (as Brewing's Grind chart does).
-  let grinderName = $derived((lab.grinders.find((g) => g.slug === s.grinder) ?? lab.grinders[0])?.name ?? '');
   const emptyLine = useEmptyLine();
 
   // The card's number (largest): the winner, a lean, an early lead, the tied settings (or a summary of them), the one
@@ -97,6 +96,8 @@
   const badge = (p: Spot) => (p.verdict === 'early' || (p.tie && !p.tie.proven) ? 'early' : p.best?.strength === 'solid' || p.best?.strength === 'hint' ? p.best.strength : null);
 
   let sized = $derived(sizedGrid(t.cards, () => false));
+  // The Grind card names a burr set, not only its grinder: its caption is a line longer.
+  let split = $derived(t.cards.some((c) => c.key === 'grind') && !!page.data.grindOn && !lab.grinders.some((g) => g.name === page.data.grindOn));
   // A card split by brew group shows the page's Brew group (group=); one with no rated brews there has no spot.
   const spotOf = (c: SweetSpotsTab['cards'][number]) => (c.groups ? c.groups.find((g) => g.group === page.data.group)?.spot ?? null : c.spot);
 
@@ -179,18 +180,44 @@
   // name every band), 4 = the evidence line goes (phone rows: the chart still shows its shape). A tightened card's
   // value opens its full text as a text tip (`tight`), so a cut or hidden line is never lost (user, 2026-10-18: no
   // card-level popover).
-  // Re-runs on a width change only, so tightening can't loop.
+  // Plots in a row stay level (#271): the text lines under each chart reserve the row's tallest block (measured), and a
+  // row's end labels go together (any card at level 3+). A card that still doesn't fit steps in alone, so one tight card
+  // never hides lines in a neighbor that fits. Re-runs on a width change only, so tightening can't loop.
   let tight = $state<Record<string, number>>({});
   function tighten(el: HTMLElement, _cards: unknown) {
     let w = -1;
     const run = () => {
-      const next: Record<string, number> = {};
-      for (const c of el.children as HTMLCollectionOf<HTMLElement>) {
-        delete c.dataset.tight;
-        for (let t = 1; t <= 4 && c.scrollHeight > c.clientHeight + 1; t++) c.dataset.tight = `${t}`;
-        if (c.dataset.tight) next[c.id] = +c.dataset.tight;
+      // A burr set wrapped to two lines: its part is taller than the caption's first ("Grind").
+      const parts = [...el.querySelectorAll<HTMLElement>('[data-burrs] .cap-part')].map((p) => p.offsetHeight);
+      el.toggleAttribute('data-wraps', Math.max(...parts) > parts[0]);
+      const cards = [...el.children] as HTMLElement[];
+      const rows = Map.groupBy(cards, (c) => c.offsetTop);
+      const lv = new Map(cards.map((c) => [c, 0]));
+      for (const c of cards) delete c.dataset.tight;
+      const nat = new Map<HTMLElement, number>(); // each card's own line block height at its current level
+      for (let pass = 0; pass < 16; pass++) {
+        for (const cs of rows.values()) {
+          const noends = cs.some((c) => lv.get(c)! >= 3);
+          const lines = cs.map((c) => c.querySelector<HTMLElement>('.spot-lines.reserve'));
+          for (const c of cs) c.toggleAttribute('data-noends', noends);
+          for (const l of lines) l?.parentElement!.style.removeProperty('--lines-h'); // natural heights first
+          cs.forEach((c, k) => nat.set(c, lines[k]?.getBoundingClientRect().height ?? 0));
+          const h = Math.max(...cs.map((c) => nat.get(c)!));
+          for (const l of lines) if (l && h) l.parentElement!.style.setProperty('--lines-h', `${h}px`);
+        }
+        let stepped = false;
+        for (const cs of rows.values()) {
+          const over = cs.filter((c) => c.scrollHeight > c.clientHeight + 1);
+          if (!over.length) continue;
+          // Out of levels with the row's reserve on it: the whole row goes to 4, which reserves nothing (levels the plots).
+          const row4 = over.some((c) => lv.get(c) === 4);
+          // Else only the overflowing card(s) holding the row's tallest line block step: the rest may fit once it tightens.
+          const top = Math.max(...over.map((c) => nat.get(c)!));
+          for (const d of row4 ? cs.filter((x) => lv.get(x)! < 4) : over.filter((c) => nat.get(c) === top)) (lv.set(d, row4 ? 4 : lv.get(d)! + 1), (d.dataset.tight = `${lv.get(d)}`), (stepped = true));
+        }
+        if (!stepped) break;
       }
-      tight = next;
+      tight = Object.fromEntries(cards.filter((c) => lv.get(c)).map((c) => [c.id, lv.get(c)!]));
     };
     const ro = new ResizeObserver(([e]) => {
       if (Math.round(e.contentRect.width) === w) return;
@@ -234,7 +261,7 @@
         'Early: ahead or looking tied, but too few bags to call.']}>
       {#if t.cards.some((c) => c.groups)}<GroupSwitch {choose} />{/if}
     </LabHead>
-    <div class="hl-grid finding-grid spot-grid" use:tighten={sized}>
+    <div class="hl-grid finding-grid spot-grid" class:split use:tighten={sized}>
       {#each sized as { item: c, style } (c.key)}
         {@const none = !spotOf(c)}
         {@const p = spotOf(c) ?? c.spot}
@@ -244,7 +271,8 @@
         {@const b = none ? null : badge(p)}
         {@const r = result(p)}
         {@const full = v === 'Not enough data' ? whyNot(p, c.key) : { title: `${c.name}: ${leaning(p) ? 'Leaning ' : ''}${v}`, lines: [evidence(p), thin(p), usually(p)].filter((x): x is string => !!x) }}
-        <div class="hl-card spot-card" {id} {style}>
+        {@const label = [c.name, c.key === 'grind' && page.data.grindOn, c.groups && GROUP_LABEL[page.data.group as BrewGroup]].filter(Boolean).join(' · ')}
+        <div class="hl-card spot-card" {id} data-burrs={(split && c.key === 'grind') || undefined} {style}>
           <div class="hl-top">
             {#if b}
               <button class="mode-tip-button" popovertarget="{id}-badge" aria-describedby="{id}-badge"
@@ -267,7 +295,7 @@
               onpointermove={(e) => e.pointerType === 'mouse' && tipFrom(e, c.key, ch.bars.length, true)}
               onpointerleave={(e) => e.pointerType === 'mouse' && (tip = null)}
               onclick={(e) => tipFrom(e, c.key, ch.bars.length, false)}>
-              <div class="cols" style:--zero="{ch.zero}%">
+              <div class="cols" data-plot style:--zero="{ch.zero}%">
                 {#each ch.bars as b (b.label)}
                   <span class="col"
                     ><span class="bar" class:up={b.up} class:pick={b.pick} class:lean={b.pick && p.verdict !== 'win'} class:small-sample-mark={b.sample.small} class:clip={b.clip} class:none={b.none} class:empty={b.empty}
@@ -284,11 +312,13 @@
           {/if}
           <!-- The result line, one line at any width: a short phrase, its numbers in a tip on it (user, 2026-10-17), so it never wraps and squeezes the chart above. A result (a same-bag delta, a group's
                highest) is in the standout ink; a same-bag delta number keeps its green or red (T4). -->
+          <div class="spot-lines" class:reserve={p.bands.length > 1}>
           {#if r || evidence(p)}<span class="hl-line evidence" class:result={!!r?.result}>{#if r}{#if r.delta}<TextTip value label="{r.delta} {r.label}" tip={r.tip}>{#snippet children()}<span class={inkOf(r.delta!)}>{r.delta}</span>{' '}{r.label}{/snippet}</TextTip>{:else}<TextTip value label={r.label} tip={r.tip} />{/if}{:else}{evidence(p)}{/if}</span>{/if}
           {#if thin(p)}<span class="hl-line thin">{thin(p)}</span>{/if}
           {#if usually(p)}<span class="hl-line usually">{usually(p)}</span>{/if}
+          </div>
           {/if}
-          <TileCaption href="#{id}" label={[c.name, c.key === 'grind' && grinderName, c.groups && GROUP_LABEL[page.data.group as BrewGroup]].filter(Boolean).join(' · ')} />
+          <TileCaption href="#{id}" {label} tip={grindTipLines(label, lab.grinders.map((g) => g.name))} />
           {#if !none}<span id="{id}-full" hidden>{tipText(full)}</span>{/if}
         </div>
       {/each}
@@ -366,6 +396,20 @@
       min-height: 3lh;
     }
   }
+  /* A burr set's name is a line of its own between Grind and the group: every card holds it, so plots stay level.
+     Where it wraps (data-wraps, set by tighten), every card holds the second line too. */
+  .split .spot-card {
+    height: calc(var(--h) + 1.5rem);
+  }
+  .split .spot-card :global(.hl-caption .stat-label) {
+    min-height: 3lh;
+  }
+  .split:global([data-wraps]) .spot-card {
+    height: calc(var(--h) + 2.7rem);
+  }
+  .split:global([data-wraps]) .spot-card :global(.hl-caption .stat-label) {
+    min-height: 4lh;
+  }
   .hl-top {
     align-self: stretch;
     display: flex;
@@ -420,6 +464,19 @@
   .usually,
   .thin {
     font-size: 0.75rem;
+    line-height: 1.3;
+  }
+  /* The lines under the chart reserve the row's tallest block (--lines-h, set by tighten()), so a card with fewer lines
+     doesn't hand its chart the spare height and the plots in a row stay level (#271). */
+  .spot-lines {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.2rem;
+    max-width: 100%;
+  }
+  .spot-lines.reserve {
+    min-height: var(--lines-h, 0px);
   }
   .thin {
     white-space: nowrap;
@@ -446,6 +503,7 @@
     flex: 1 1 0;
     width: 100%;
     max-width: 16rem;
+    container-type: inline-size; /* the axis tokens' cqi reads this chart's width, not the grid's */
     display: flex;
     flex-direction: column;
     margin-top: var(--space-1);
@@ -539,8 +597,8 @@
     justify-content: space-between;
     gap: var(--space-2);
     margin-top: 6px;
-    font-size: 0.65rem;
-    line-height: 1.1;
+    font-size: var(--axis-font);
+    line-height: var(--axis-lh);
     color: var(--color-text-muted);
   }
   .ends span {
@@ -554,7 +612,7 @@
     outline-offset: 2px;
     border-radius: var(--radius);
   }
-  .spot-card:global(:is([data-tight='3'], [data-tight='4'])) .ends,
+  .spot-card:global(:is([data-tight='3'], [data-tight='4'], [data-noends])) .ends,
   .spot-card:global([data-tight='4']) .evidence {
     display: none;
   }

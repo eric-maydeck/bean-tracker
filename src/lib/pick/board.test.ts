@@ -3,10 +3,10 @@ import { boardMatches, fillBoard } from './board';
 import { DEFAULT_RULES } from './rules';
 import type { PickCoffee, PickRules } from './types';
 
-const coffee = (id: number): PickCoffee => ({ id, slug: `c${id}`, name: `C${id}`, roaster: 'r', image: null, fill: null, category: 'open', decaf: false, urgency: null, origin: null, roastLevel: null, processing: null });
+const coffee = (id: number): PickCoffee => ({ id, slug: `c${id}`, name: `C${id}`, roaster: 'r', sub: 'r', image: null, fill: null, category: 'open', decaf: false, urgency: null, origin: null, roastLevel: null, processing: null });
 const pool = (n: number) => Array.from({ length: n }, (_, i) => coffee(i));
 const R = (o: Partial<PickRules> = {}): PickRules => ({ ...DEFAULT_RULES, ...o });
-const ids = (b: ReturnType<typeof fillBoard>) => b.map((s) => (s.kind === 'coffee' ? s.coffeeId : s.kind));
+const ids = (b: ReturnType<typeof fillBoard>) => b.map((s) => (s.kind === 'item' ? s.id : s.kind));
 
 describe('fillBoard', () => {
   it('wraps by default, 20 slots numbered 1..20', () => {
@@ -40,13 +40,13 @@ describe('fillBoard', () => {
     for (const o of [{ fill: 'shuffle' as const }, { iteration: 'random' as const }]) {
       const a = fillBoard(pool(5), R(o), false, false, 'x');
       expect(fillBoard(pool(5), R(o), false, false, 'x')).toEqual(a);
-      expect(a.every((s) => s.kind === 'coffee')).toBe(true);
+      expect(a.every((s) => s.kind === 'item')).toBe(true);
     }
     expect(ids(fillBoard(pool(5), R({ fill: 'shuffle' }), false, false, 'x'))).not.toEqual(ids(fillBoard(pool(5), R(), false, false, 'x')));
   });
   it('empty pool has no coffee slots', () => {
     const b = fillBoard([], R(), true, false, 's');
-    expect(b.some((s) => s.kind === 'coffee')).toBe(false);
+    expect(b.some((s) => s.kind === 'item')).toBe(false);
     expect(b[19].kind).toBe('success');
     expect(b[5].kind).toBe('crossed');
   });

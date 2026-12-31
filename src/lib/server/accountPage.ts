@@ -45,7 +45,7 @@ export async function setPasswordAction({ request, locals, getClientAddress }: R
   const f = await request.formData();
   const [current, password, confirm] = ['current', 'password', 'confirm'].map((k) => String(f.get(k) ?? ''));
   if (a.passwordHash) {
-    const r = await attemptLogin(resolveClientIp(request, getClientAddress), () => verifyPassword(current, a.passwordHash!));
+    const r = await attemptLogin('password', resolveClientIp(request, getClientAddress), a.username, () => verifyPassword(current, a.passwordHash!));
     if (!r.ok) return r.reason === 'locked' ? fail(429, { sec: 'Too many attempts. Try again later.' }) : bad('Current password is wrong');
   } else if (!isRecentSignIn(getSharedDb(), locals.sessionId)) return bad(REAUTH_MESSAGE);
   const weak = await checkPassword(password, { username: a.username, name: a.displayName });

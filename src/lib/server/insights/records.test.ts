@@ -32,6 +32,10 @@ describe('pick', () => {
                  { value: 8, holder: h('2026-01-01') }], 'max'))
       .toEqual({ value: 9, holder: h('2026-03-01'), ties: [h('2026-03-02')] });
   });
+  it('ties keep two unlinked beans of one name apart', () => {
+    const h = (sub: string) => ({ label: 'Loose', sub, date: '2026-03-01', unlinked: true as const });
+    expect(pick([{ value: 1, holder: h('A') }, { value: 1, holder: h('B') }, { value: 1, holder: h('A') }], 'max')?.ties).toEqual([h('B')]);
+  });
   it('empty → null', () => expect(pick([], 'max')).toBeNull());
   it('ties name each bag once, at its earliest', () => {
     const h = (label: string, date: string) => ({ label, href: `/coffees/${label}`, date });
@@ -251,6 +255,24 @@ describe('floors and junk', () => {
   });
   it('brew-held records skip brews without a bag', () =>
     expect(run('doseHeavy', [brew({ coffeeId: null, dose: 99 }), brew({ dose: 20 })])?.value).toBe(20));
+  it('an unlinked BQ brew can hold a brew record, named and not linked; no bean = excluded', () => {
+    const bq = (name: string, roaster: string | null) => ({ name, roaster });
+    const r = run('doseHeavy', [brew({ coffeeId: null, dose: 99, brewer: 'V60', bqBean: bq('Loose', 'Acme'), localDate: '2026-09-01' }), brew({ dose: 20 })]);
+    expect(r?.holder).toEqual({ label: 'Loose', sub: 'Acme · V60', date: '2026-09-01', unlinked: true });
+  });
+  it('unlinked brews count for rolling 24 h and the clock records', () => {
+    const u = (i: number) => brew({ coffeeId: null, bqBean: { name: 'Loose', roaster: null }, localTime: `2026-09-15T0${5 + i}:10` });
+    expect(run('brews24h', [u(0), u(1), u(2)])).toMatchObject({ value: 3, holder: { label: 'Loose', unlinked: true } });
+    expect(run('earlyBird', [u(0)])).toMatchObject({ value: 5 * 60 + 10, holder: { label: 'Loose', unlinked: true } });
+    expect(run('brews24h', [brew({ coffeeId: null, localTime: '2026-09-15T05:10' })])).toBeNull();
+  });
+  it('bags in a day skips a day with no linked bag', () =>
+    expect(run('bagsInDay', [brew({ coffeeId: null, bqBean: { name: 'Loose', roaster: null } })])).toBeNull());
+  it('top brews include an unlinked one', () => {
+    const t = recordsTab([...rated(1, Array(10).fill(5)), brew({ coffeeId: null, rating: 9, localDate: '2026-07-02', localTime: '2026-07-02T09:00', bqBean: { name: 'Loose', roaster: null } })], BAGS, CTX);
+    expect(t.topBrews[0]).toMatchObject({ rating: 9, holder: { label: 'Loose', unlinked: true } });
+    expect(t.topBrews[0].holder.href).toBeUndefined();
+  });
   it('grind extremes per grinder, malformed skipped', () => {
     const t = recordsTab([brew({ grinder: 'A4Z', grind: '2.4.1' }), brew({ grinder: 'A4Z', grind: '1..5.0' }),
       brew({ grinder: 'A4Z', grind: '3.2' }), brew({ grinder: 'ZP6', grind: '5.5' })], BAGS, CTX);
@@ -406,6 +428,11 @@ describe('recordsTab', () => {
     expect(t.topBrews.map((x) => x.rating)).toEqual([10, 10, 10, 9.5, 9.5, 9.5, 9, 9, 9, 9, 9, 9, ...Array(38).fill(8)]);
     expect(t.perfectTens).toMatchObject([{ holder: { label: 'Bag 1' }, count: 3 }]);
   });
+  it('topBrews needs 10 counted rated brews', () => {
+    const top = (n: number) => recordsTab(Array.from({ length: n }, (_, i) => brew({ coffeeId: 1, rating: 8, localDate: `2026-05-${String(i + 1).padStart(2, '0')}` })), BAGS, CTX).topBrews;
+    expect(top(9)).toEqual([]);
+    expect(top(10)).toHaveLength(10);
+  });
   describe('taste ties', () => {
     const TB = [bag({ id: 1, name: 'Zeta', roaster: 'Hi' }), bag({ id: 2, name: 'Alpha', roaster: 'Lo' }),
                 bag({ id: 3, name: 'beta', roaster: 'Lo' })];
@@ -520,5 +547,24 @@ describe('dial-in records under a brew filter keep each bag\'s true order', () =
     const t = recordsTab(whole, BAGS, { ...CTX, unscored: whole });
     expect(tileOf(t, 'slowestPeak')).toMatchObject({ value: 3, detail: 'Best brew was #3 of 8' });
     expect(tileOf(t, 'climb')).toMatchObject({ value: 4, detail: 'First 5 → Best 9 (brew 3 of 8)' });
+  });
+});
+
+describe('grind extremes on burr sets (#189)', () => {
+  const tiles = (bs: BrewFact[]) => recordsTab(bs, BAGS, CTX).sections.find((s) => s.key === 'extremes')!.tiles.filter((t) => t.key.startsWith('grind'));
+  it('a period holding only one of the two sets still names it', () => {
+    const t = tiles([
+      brew({ grinder: 'Mill', grindOn: 'Mill, Alpha', grind: '2.0', localDate: '2026-09-01' }),
+      brew({ grinder: 'Mill', grindOn: 'Mill, Beta', grind: '8.0', localDate: '2026-12-01' })]); // after CTX's period
+    expect(t.map((x) => [x.key, x.label])).toEqual([['grindFine:Mill, Alpha', 'Finest grind · Mill, Alpha'], ['grindCoarse:Mill, Alpha', 'Coarsest grind · Mill, Alpha']]);
+  });
+  it('one pair per grinder and set, a grinder\'s sets together; two-set and grinderless brews in none', () => {
+    const t = tiles([
+      brew({ grinder: 'Mill', grindOn: 'Mill, Alpha', grind: '2.0' }), brew({ grinder: 'ZP6', grindOn: 'ZP6', grind: '5.5' }),
+      brew({ grinder: 'Mill', grindOn: 'Mill, Beta', grind: '8.0' }), brew({ grinder: 'Mill', grindOn: null, grind: '0.5' }),
+      brew({ grinder: null, grindOn: null, grind: '0.1' }), brew({ grinder: 'Mill', grindOn: 'Mill, Alpha', grind: '3.0' })]);
+    expect(t.map((x) => x.key)).toEqual(['Mill, Alpha', 'Mill, Beta', 'ZP6'].flatMap((n) => [`grindFine:${n}`, `grindCoarse:${n}`]));
+    expect(t.map((x) => x.detail)).toEqual(['2.0', '3.0', '8.0', '8.0', '5.5', '5.5']);
+    expect(t[0].label).toBe('Finest grind · Mill, Alpha');
   });
 });

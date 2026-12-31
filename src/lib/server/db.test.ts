@@ -30,13 +30,19 @@ describe('createDb', () => {
       'beanconqueror_method_tools',
       'beanconqueror_methods',
       'beanconqueror_waters',
+      'bq_batches',
+      'bq_export_choices',
       'brew_now_marks',
       'brew_pour_readings',
       'brew_recipe_matches',
       'brewer_types',
       'coffees',
       'dismissed_structures',
+      'facts_version',
       'gear_details',
+      'gear_disowned',
+      'grinder_burr_defaults',
+      'grinder_burr_sets',
       'image_copies',
       'locked_drippers',
       'recipes',
@@ -78,7 +84,7 @@ describe('fresh database', () => {
     const db = createDb(':memory:');
     const tables = (db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'`).all() as { name: string }[]).map((r) => r.name);
     const filled = tables.filter((t) => (db.prepare(`SELECT COUNT(*) AS n FROM ${t}`).get() as { n: number }).n > 0).sort();
-    expect(filled).toEqual(['app_meta']);
+    expect(filled).toEqual(['app_meta', 'facts_version']);
     const keys = (db.prepare(`SELECT key FROM app_meta ORDER BY key`).all() as { key: string }[]).map((r) => r.key);
     expect(keys).toEqual(['fresh_db']); // the zone is stored when an account first opens, the deploy stamp lives in shared.db
   });
@@ -481,6 +487,19 @@ describe('createDb origin columns', () => {
     applySchema(raw);
     const cols = (raw.prepare(`PRAGMA table_info(coffees)`).all() as { name: string }[]).map((c) => c.name);
     expect(cols).toEqual(expect.arrayContaining(['producer', 'farm', 'variety', 'region', 'elevation', 'harvest_time', 'certification']));
+  });
+});
+
+describe('createDb rating columns', () => {
+  it('an existing DB gains rating and rating_comment and keeps its rows', () => {
+    const raw = new DatabaseSync(':memory:');
+    raw.exec(sharedTablesSchema);
+    raw.exec(`CREATE TABLE coffees (id INTEGER PRIMARY KEY, roaster TEXT NOT NULL, coffee_name TEXT NOT NULL,
+      processing TEXT, roast_date TEXT, slug TEXT, status TEXT NOT NULL DEFAULT 'backlog', drank INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`);
+    raw.exec(`INSERT INTO coffees (roaster, coffee_name, slug, created_at, updated_at) VALUES ('R', 'Old', 'old', 'x', 'x')`);
+    applySchema(raw);
+    expect(raw.prepare(`SELECT coffee_name, rating, rating_comment FROM coffees`).all()).toEqual([{ coffee_name: 'Old', rating: null, rating_comment: null }]);
   });
 });
 

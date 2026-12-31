@@ -33,7 +33,8 @@ export function getSubscriptionOptions(db: DatabaseSync): SubscriptionOption[] {
     label: subscriptionLabel(s),
     paused: !!s.paused,
     price: s.price,
-    bag_count: s.bag_count
+    bag_count: s.bag_count,
+    amount_per_bag_g: s.amount_per_bag_g
   }));
 }
 

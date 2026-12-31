@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { page } from '$app/state';
   import { tick, untrack, type Snippet } from 'svelte';
   import Icon from '#lib/components/Icon.svelte';
   import { pinnedBar } from '#lib/components/pinnedBar.svelte.ts';
@@ -21,13 +22,15 @@
   let phone = $state(false);
   let scrolled = $state(false);
   let expanded = $state(false);
+  // The bar above everything (viewing as someone, or on someone else's pages): this one pins below it.
+  const topH = $derived(page.data.viewingAs || page.data.visiting ? 56 : 0);
   let moved = false; // the reader scrolled themselves: stop re-landing the hash target
 
   $effect(() => {
     const mq = matchMedia('(max-width: 640px), (max-height: 450px)');
     const onScroll = () => {
       const flow = expanded ? spacerEl : barEl; // the bar's place in the page, floating or not
-      scrolled = !!flow && flow.getBoundingClientRect().bottom <= 0;
+      scrolled = !!flow && flow.getBoundingClientRect().bottom <= topH;
       if (!scrolled) expanded = false;
     };
     const onMq = () => {
@@ -46,7 +49,7 @@
 
   // What is pinned, and a scrolled-to target (the Add form, an inline edit's actions, a Jump to chip) lands below it.
   $effect(() => {
-    const h = phone ? 3.5 * parseFloat(getComputedStyle(document.documentElement).fontSize) : (desktopPinned ?? barH);
+    const h = topH + (phone ? 3.5 * parseFloat(getComputedStyle(document.documentElement).fontSize) : (desktopPinned ?? barH));
     pinnedBar.h = h;
     document.documentElement.style.scrollPaddingTop = `${h}px`;
     // The browser's own hash scroll ran before this padding existed, and the bar can still change height (web fonts
@@ -186,7 +189,7 @@
       box-sizing: border-box;
       display: flex;
       flex-direction: column;
-      max-height: calc(100dvh - var(--bar-h) - 44px); /* the phone bar (--bar-h, safe area included), the pull tab */
+      max-height: calc(100dvh - var(--viewas-h, 0px) - var(--bar-h) - 44px); /* the phone bar (--bar-h, safe area included), the pull tab */
       padding-inline: var(--space-4);
       margin-bottom: 0;
     }

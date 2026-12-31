@@ -25,17 +25,21 @@ It is a number from -100 (still resting) to 100 (use it soon), worked out from t
 
 Only to change things. Anyone can browse the coffees, stats and guide; signing in unlocks adding, editing, importing from BQ and the alerts bell. See [Guide](index.md).
 
+## Whose pages am I on?
+
+When you are signed in and open someone else's pages, a bar across the top says "You're on Sam's pages". The menu keeps you on their pages; press **Back to mine** in the bar to go to the same section of your own, such as from their Stats to yours.
+
 ## Does the site track me?
 
 No. There are no analytics, ads or third-party cookies, only the cookies that keep you signed in. See [Privacy](privacy.md).
 
 ## How do I send a coffee to BQ?
 
-Open the coffee and press **Import into Bean Conqueror**, then scan the QR code or press **Open in Bean Conqueror**. See [Send a coffee to BQ](how-export-to-bq.md).
+Open the coffee and press **Import into BQ**, then scan the QR code or press **Open in BQ on this device**. See [Export to BQ](how-export-to-bq.md).
 
 ## Why do I see "Not yet tracked" on my account?
 
-Those are BQ beans with no matching coffee here. Beans link themselves at import only when the roaster, name and roast date match exactly; link, create or dismiss the rest by hand. See [Link BQ beans to your coffees](how-link-coffees.md).
+Those are BQ beans with no matching coffee here. Beans link themselves at import only when the roaster, name and roast date match exactly. The rest wait on **Review your beans**, where you create, link or dismiss them, many at once. See [Link BQ beans to your coffees](how-link-coffees.md).
 
 ## Why don't my brews show after I import?
 
@@ -60,6 +64,14 @@ It shows an error under the box, leaves the fields blank, and offers to save you
 ## Why does a frozen coffee not get older?
 
 Freezer days do not count toward a coffee's age, so its rest clock pauses until you thaw it. See [Coffee stages](stages.md).
+
+## Why is a brewer missing from Pick for me?
+
+A brewer shows up once a brew uses it. One you archived in BQ is left out unless you tick **Include archived brewers** under **Rules**. Your rules may also leave it out by type or by name, and only 20 can be in play at once. See [Spin or roll for a coffee or a brewer](how-pick-a-coffee.md).
+
+## Why is a brewer type greyed out in the Pick for me rules?
+
+There are no brewers of that type to choose from. Gear shows up once a brew uses it, and archived brewers count only when they are included. See [Spin or roll for a coffee or a brewer](how-pick-a-coffee.md).
 
 ## How do I find a coffee quickly?
 

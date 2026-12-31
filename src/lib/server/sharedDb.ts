@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync, rmSync } from 'node:fs';
-import { sharedTablesSchema } from './schema.ts';
+import { sharedTablesSchema, sharedFactsSchema } from './schema.ts';
 import { seedTrustedHostsOnce } from './trustedHosts.ts';
 import { dirname, join } from 'node:path';
 
@@ -132,6 +132,7 @@ export function getSharedDb(): DatabaseSync {
   db.exec(`PRAGMA busy_timeout = 5000`);
   db.exec(schema);
   db.exec(sharedTablesSchema);
+  db.exec(sharedFactsSchema);
   // dev DBs created before this column existed
   if (!db.prepare(`SELECT 1 FROM pragma_table_info('sessions') WHERE name = 'needs_totp_setup'`).get())
     db.exec(`ALTER TABLE sessions ADD COLUMN needs_totp_setup INTEGER NOT NULL DEFAULT 0`);
@@ -157,6 +158,9 @@ export function getSharedDb(): DatabaseSync {
   for (const [col, ddl] of [['deleted_at', 'INTEGER'], ['purged_at', 'INTEGER'], ['size_limit_mb', 'INTEGER NOT NULL DEFAULT 250']])
     if (!db.prepare(`SELECT 1 FROM pragma_table_info('accounts') WHERE name = ?`).get(col))
       db.exec(`ALTER TABLE accounts ADD COLUMN ${col} ${ddl}`);
+  // Coffee page banner color (computeBanner); NULL rows are refilled by the next fill run.
+  if (!db.prepare(`SELECT 1 FROM pragma_table_info('image_fills') WHERE name = 'banner'`).get())
+    db.exec(`ALTER TABLE image_fills ADD COLUMN banner TEXT`);
   bootstrapOwner(db);
   publishOwnerOnce(db);
   seedTrustedHostsOnce(db);

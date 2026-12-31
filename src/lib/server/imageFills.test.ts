@@ -10,7 +10,7 @@ import { accountDir } from './db';
 import { createAccount, updateAccount } from './accounts';
 import { accountImagesRoot } from './imageCopies';
 import { forgetSize } from './accountSize';
-import { computeFill, getImageFill, setImageFill, fetchImageFill, missingFillUrls, queueFillMissing } from './imageFills';
+import { computeBanner, computeFill, getImageFill, setImageFill, fetchImageFill, missingFillUrls, queueFillMissing } from './imageFills';
 import { createCoffee, type NewCoffeeInput } from './coffees';
 import { setRoasterImage } from './roasterImages';
 import { saveGearDetails } from './gearDetails';
@@ -97,6 +97,43 @@ describe('computeFill', () => {
   });
 });
 
+describe('computeBanner', () => {
+  it('a dark colored image gives that color', async () => {
+    const hex = await computeBanner(await solid(16, 16, '#5a1f1f'));
+    expect(hex).toBe('#5a1f1f');
+  });
+
+  it('an all-light image has none', async () => {
+    expect(await computeBanner(await solid(16, 16, '#f3e9d8'))).toBeNull();
+  });
+
+  it('black and gray are not strong colors', async () => {
+    expect(await computeBanner(await solid(16, 16, '#000000'))).toBeNull();
+    expect(await computeBanner(await solid(16, 16, '#444444'))).toBeNull();
+  });
+
+  it('a mid color too light for white text is skipped for a darker strong one', async () => {
+    const img = await sharp({ create: { width: 64, height: 64, channels: 4, background: '#f2c14e' } })
+      .composite([{ input: { create: { width: 32, height: 32, channels: 4, background: '#1f3a5a' } }, left: 16, top: 16 }])
+      .png().toBuffer();
+    expect(await computeBanner(img)).toBe('#1f3a5a');
+  });
+
+  it('a transparent image with a dark logo gives the logo color', async () => {
+    expect(await computeBanner(await glyph('#1f3a5a'))).toBe('#1f3a5a');
+  });
+
+  it('a fully transparent image has none', async () => {
+    expect(await computeBanner(await sharp({ create: { width: 8, height: 8, channels: 4, background: CLEAR } }).png().toBuffer())).toBeNull();
+  });
+
+  it('every pick passes AA against white', async () => {
+    const hex = (await computeBanner(await solid(16, 16, '#8a2be2')))!;
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    expect(1.05 / (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05)).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
 describe('image_fills cache', () => {
   let db: DatabaseSync;
   beforeEach(() => {
@@ -108,6 +145,16 @@ describe('image_fills cache', () => {
     setImageFill(db, 'https://img.example/a.png', '#111111');
     setImageFill(db, 'https://img.example/a.png', '#222222');
     expect(getImageFill(db, 'https://img.example/a.png')).toBe('#222222');
+  });
+
+  it('stores the banner color; none is an empty string, not computed is a missing banner', () => {
+    const q = (url: string) => db.prepare(`SELECT banner FROM image_fills WHERE url = ?`).get(url);
+    setImageFill(db, 'https://img.example/b.png', '#111111', '#5a1f1f');
+    setImageFill(db, 'https://img.example/c.png', '#111111', null);
+    expect(q('https://img.example/b.png')).toEqual({ banner: '#5a1f1f' });
+    expect(q('https://img.example/c.png')).toEqual({ banner: '' });
+    setImageFill(db, 'https://img.example/d.png', '#111111'); // no banner argument: not computed
+    expect(q('https://img.example/d.png')).toEqual({ banner: null });
   });
 
   it('keys by the exact URL', () => {
@@ -162,6 +209,49 @@ describe('fetching fills', () => {
     setRoasterImage(db, 'Norml', 'https://img.example/logo.png');
     setImageFill(getSharedDb(), 'https://img.example/done.png', '#000000');
     expect(missingFillUrls(db).sort()).toEqual(['https://img.example/bag.png', 'https://img.example/logo.png']);
+  });
+
+  it('a fill row without a banner color needs the banner only: not a missing fill', () => {
+    createCoffee(db, input({ coffee_name: 'E', image_url: 'https://img.example/old.png' }));
+    getSharedDb().prepare(`INSERT INTO image_fills (url, fill) VALUES (?, ?)`).run('https://img.example/old.png', '#000000');
+    expect(missingFillUrls(db)).toEqual([]);
+    expect(missingFillUrls(db, true)).toEqual(['https://img.example/old.png']);
+  });
+
+  it('the refill adds a banner and keeps a pinned fill', async () => {
+    createCoffee(db, input({ coffee_name: 'P', image_url: 'https://img.example/pinned.png' }));
+    getSharedDb().prepare(`INSERT INTO image_fills (url, fill) VALUES (?, ?)`).run('https://img.example/pinned.png', '#123456');
+    const body = await solid(8, 8, '#5a1f1f');
+    await queueFillMissing(db, ok(body), root, root);
+    expect(getSharedDb().prepare(`SELECT fill, banner FROM image_fills WHERE url = ?`).get('https://img.example/pinned.png')).toEqual({ fill: '#123456', banner: '#5a1f1f' });
+    expect(missingFillUrls(db, true)).toEqual([]);
+  });
+
+  it('the banner refill skips gear photos, and a dead link is recorded as computed (not retried)', async () => {
+    createCoffee(db, input({ coffee_name: 'D', image_url: 'https://img.example/dead.png' }));
+    saveGearDetails(db, { kind: 'grinder', name: 'Comandante', values: {}, imageUrl: 'https://img.example/gear.png' });
+    const sh = getSharedDb();
+    for (const u of ['dead', 'gear']) sh.prepare(`INSERT INTO image_fills (url, fill) VALUES (?, ?)`).run(`https://img.example/${u}.png`, '#000000');
+    expect(missingFillUrls(db, true)).toEqual(['https://img.example/dead.png']);
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await queueFillMissing(db, async () => ({ status: 404, body: Buffer.alloc(0) }), root, root);
+    log.mockRestore();
+    expect(sh.prepare(`SELECT banner FROM image_fills WHERE url = ?`).get('https://img.example/dead.png')).toEqual({ banner: '' });
+    expect(missingFillUrls(db, true)).toEqual([]);
+  });
+
+  it('a transient failure (5xx or a network error) leaves the banner to retry next time', async () => {
+    createCoffee(db, input({ coffee_name: 'T', image_url: 'https://img.example/busy.png' }));
+    createCoffee(db, input({ coffee_name: 'N', image_url: 'https://img.example/net.png' }));
+    const sh = getSharedDb();
+    for (const u of ['busy', 'net']) sh.prepare(`INSERT INTO image_fills (url, fill) VALUES (?, ?)`).run(`https://img.example/${u}.png`, '#000000');
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await queueFillMissing(db, async (url: string) => {
+      if (url.includes('net')) throw new Error('socket hang up');
+      return { status: 503, body: Buffer.alloc(0) };
+    }, root, root);
+    log.mockRestore();
+    expect(missingFillUrls(db, true).sort()).toEqual(['https://img.example/busy.png', 'https://img.example/net.png']);
   });
 
   it('a gear image without a fill is missing', () => {

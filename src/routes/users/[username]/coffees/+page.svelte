@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { at } from '#lib/paths.ts';
+  import { at, R } from '#lib/paths.ts';
+  import { coffeeHaystack, matchesQuery } from '#lib/coffeeSearch.ts';
   import { formatDate } from '#lib/formatDate.ts';
   import { labelTip } from '#lib/components/labelTip.ts';
-  import { bqImportHref } from '#lib/bqImportUrl.ts';
   import { coffeeToast, commitChanges, restoreStates, undoable, type States } from '#lib/coffeeToast.ts';
   import { showToast } from '#lib/toast.svelte.ts';
   import Usd from '#lib/components/Usd.svelte';
@@ -451,11 +451,7 @@
 
   let coffees = $derived(
     applyFilters(
-      source.filter((c) =>
-        `${c.roaster} ${c.coffee_name} ${c.origin ?? ''} ${c.roast_level ?? ''} ${c.decaf ? 'decaf' : 'caffeinated'}`
-          .toLowerCase()
-          .includes(query.toLowerCase())
-      ),
+      source.filter((c) => matchesQuery(coffeeHaystack(c), query)),
       explicit.filters
     )
   );
@@ -550,10 +546,8 @@
     <a class="button button-secondary button-icon" href={`${home}/coffees/${coffee.slug}/brew`} use:labelTip={'Brew now'} aria-label="Brew now"><Icon name="coffee" /></a>
   {/if}
 {/snippet}
-{#snippet importButton(coffee: CoffeeRow)}
-  {#if coffee.status !== 'archive'}
-    <a class="button button-secondary button-icon" href={at(home, bqImportHref(coffee.slug))} use:labelTip={'Import into Bean Conqueror'} aria-label="Import into Bean Conqueror"><Icon name="share-network" /></a>
-  {/if}
+{#snippet shareButton(coffee: CoffeeRow)}
+  <ShareButton icon path={at(home, `${R.coffees}/${coffee.slug}`)} />
 {/snippet}
 {#snippet cloneButton(coffee: CoffeeRow, icons = false)}
   <button class="button button-secondary" class:button-icon={icons} type="button" disabled={saving} onclick={() => openClone(clonePrefill(formCoffeeFor(coffee)))}
@@ -678,7 +672,7 @@
 </div>
 
 <div class="search-row coffees-search-row" class:editing={editAll}>
-  <input class="search-input" placeholder="Search roaster, coffee, origin…" bind:value={explicit.query} />
+  <input class="search-input" placeholder="Search roaster, coffee, origin, notes…" bind:value={explicit.query} />
   <FilterBar bind:filters={explicit.filters} coffees={source} plans={data.plans} hideCosts={data.hideCosts} />
   <button class="button button-secondary" type="button" onclick={refresh}>Refresh</button>
   <button class="button button-secondary" type="button" onclick={reset}>Reset</button>
@@ -728,7 +722,7 @@
         oncancel={closeExpanded}
         onsuccess={added}
       >
-        {#snippet title()}{addPrefill ? 'Clone coffee' : 'Add Coffee'}{/snippet}
+        {#snippet title()}{addPrefill ? 'Clone coffee' : 'Add coffee'}{/snippet}
       </CoffeeEditModal>
     {/key}
   {:else if editingCoffee}
@@ -823,7 +817,7 @@
                 {@render adminActions(coffee)}
               {:else}
                 {@render brewButton(coffee)}
-                {@render importButton(coffee)}
+                {@render shareButton(coffee)}
                 {@render editButton(coffee, true)}
                 {@render cloneButton(coffee, true)}
               {/if}
@@ -960,7 +954,7 @@
             <div class="action-buttons">
               <a class="button button-secondary button-icon" href={`${home}/coffees/${coffee.slug}`} use:labelTip={'Open coffee page'} aria-label="Open coffee page"><Icon name="page" /></a>
               {@render brewButton(coffee)}
-              {@render importButton(coffee)}
+              {@render shareButton(coffee)}
               {#if data.canEdit}
                 {@render editButton(coffee, true)}
                 {@render cloneButton(coffee, true)}
@@ -1145,7 +1139,7 @@
                     {/if}
                   {:else}
                     {@render brewButton(coffee)}
-                    {@render importButton(coffee)}
+                    {@render shareButton(coffee)}
                     {@render editButton(coffee, true)}
                     {@render cloneButton(coffee, true)}
                   {/if}

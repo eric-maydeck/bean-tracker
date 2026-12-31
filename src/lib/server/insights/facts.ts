@@ -1,11 +1,14 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { processGroup, type ProcessGroup } from '#lib/processGroups.ts';
 import { generalHardness, carbonateHardness, isZeroWater } from '#lib/water.ts';
-import { BREWER_LABEL, brewGroup, brewerKindLabel, brewerListLabel, type BrewerNoun, type BrewerType, type BrewGroup } from '#lib/insightsUrl.ts';
+import { BREWER_LABEL, brewGroup, isMachine, isSoupBrewer, brewerKindLabel, brewerListLabel, type BrewerNoun, type BrewerType, type BrewGroup } from '#lib/insightsUrl.ts';
 import { bcLocalTime, daysBetween } from './time';
-import { localDate as toLocalDate } from '#lib/localDate.ts';
+import { localDate as toLocalDate, brewingZone } from '#lib/localDate.ts';
 import type { GearValues, ToolKind } from '#lib/gear.ts';
 import { gearOfRow, loadBrewTypeOverrides, loadToolKinds, toolColumns } from '../brewGear';
+import { brewBurrs, loadGrinderBurrs } from '../burrs';
+import { coffeeRatings } from '../coffeeRating.ts';
+import type { CurveFacts } from '../shotCurve';
 
 // Method names are "Dripper - Filter".
 
@@ -25,19 +28,52 @@ export const brewerType = (style: string | null, override?: BrewerType | null): 
 // `shown` (Stats: the brews matching the active filters) sets `label`, the word for the boards and headings; `filterLabel` is always the account's
 // own word, so the Brewer filter's own label does not rename itself as you pick a brewer.
 type BrewerFact = { dripper: string | null; brewerType: BrewerType };
-export function brewerWords(brews: readonly BrewerFact[], shown: readonly BrewerFact[] = brews): { label: BrewerNoun; filterLabel: BrewerNoun; byName: Record<string, BrewerNoun>; typeLabelByName: Record<string, string> } {
+export function brewerWords(brews: readonly BrewerFact[], shown: readonly BrewerFact[] = brews): { label: BrewerNoun; filterLabel: BrewerNoun; dripperLabel: BrewerNoun; byName: Record<string, BrewerNoun>; typeLabelByName: Record<string, string> } {
   const withBrewer = brews.filter((b) => b.dripper);
   const word = (xs: readonly BrewerFact[]) => brewerListLabel(xs.filter((b) => b.dripper).map((b) => b.brewerType));
   return {
     label: word(shown),
     filterLabel: word(brews),
+    dripperLabel: word(brews.filter((b) => !isMachine(b.brewerType) && !isSoupBrewer(b.brewerType))), // the Dripper board and its filter: dripper-side brewers only
     byName: Object.fromEntries(withBrewer.map((b) => [b.dripper!, brewerKindLabel(b.brewerType)])),
     typeLabelByName: Object.fromEntries(withBrewer.map((b) => [b.dripper!, BREWER_LABEL[b.brewerType]]))
   };
 }
 
-// One row per brewer (method) with a brew, typed as loadFacts does (gearOfRow, brewerType, overrides): a handful of rows out, but the ticked-tools half runs per ticked brew (espresso shots usually tick a basket), so O(ticked brews) per call; upgrade path #208.
-export function accountBrewerFacts(db: DatabaseSync): { dripper: string | null; brewerType: BrewerType }[] {
+// In-memory facts per connection (#208). Cached values are shared across requests: never mutate them (frozen under vitest).
+// Invalidated by the facts_version triggers (schema.ts: any write to a fact table, in this or the shared db) and a brewing-zone change.
+// per-account: keyed by the account's connection
+const caches = new WeakMap<DatabaseSync, { version: string; entries: Map<string, unknown> }>();
+const deepFreeze = <T>(v: T): T => {
+  if (v && typeof v === 'object' && !Object.isFrozen(v)) {
+    if (v instanceof Map) v.forEach(deepFreeze); // a Map can't be frozen, its values can
+    else { Object.freeze(v); Object.values(v).forEach(deepFreeze); }
+  }
+  return v;
+};
+export function cached<T>(db: DatabaseSync, name: string, build: () => T): T {
+  if (db.isTransaction) return build(); // a rolled-back write also rolls back facts_version, so a value cached inside could be served later
+  let n: number;
+  try {
+    n = (db.prepare(`SELECT (SELECT n FROM main.facts_version) + (SELECT n FROM shared.facts_version) AS n`).get() as { n: number }).n;
+  } catch (e) { // a bare test database without the shared schema attached; anything else is a real failure
+    if (!String(e).includes('no such table')) throw e;
+    n = (db.prepare(`SELECT n FROM facts_version`).get() as { n: number }).n;
+  }
+  const version = `${n}|${brewingZone()}`;
+  let c = caches.get(db);
+  if (!c || c.version !== version) caches.set(db, c = { version, entries: new Map() });
+  if (!c.entries.has(name)) {
+    const v = build();
+    c.entries.set(name, process.env.VITEST ? deepFreeze(v) : v);
+  }
+  return c.entries.get(name) as T;
+}
+
+// One row per brewer (method) with a brew, typed as loadFacts does (gearOfRow, brewerType, overrides). Cached (see `cached`).
+export const accountBrewerFacts = (db: DatabaseSync): { dripper: string | null; brewerType: BrewerType }[] =>
+  cached(db, 'brewers', () => loadBrewerFacts(db));
+function loadBrewerFacts(db: DatabaseSync): { dripper: string | null; brewerType: BrewerType }[] {
   // A brew's ticked tools can change its dripper, so brews that tick tools count by (method, ticked set); the rest by method.
   const cols = `m.name AS method, m.preparation_tools AS tools, ${toolColumns()}, m.preparation_style AS style`;
   const join = 'FROM beanconqueror_brews b JOIN beanconqueror_methods m ON m.id = b.preparation_id';
@@ -153,7 +189,11 @@ export interface BrewFact {
   filter: string | null;
   filters?: string[]; // every ticked filter; `filter` is the one when exactly one (optional: test factories omit them)
   tools?: Partial<Record<ToolKind, string[]>>; // every ticked non-filter tool by kind
+  burrs?: string[]; // the brew's burr sets: ticked, else the grinder's default that day; empty = stock or no grinder
   grinder: string | null;
+  // The name a grind setting compares under (#189): the grinder, split by burr set once it has used two or more. Null: no
+  // grinder, or two sets ticked. Read it through grindOf.
+  grindOn?: string | null;
   water: string | null;
   waterProfile: WaterProfile | null;
   restDays: number | null;
@@ -164,6 +204,7 @@ export interface BrewFact {
   doseBand?: string | null; // the Dose filter's band slug for this brew's group (withDoseBands); unset = the fixed bands
   tempC: number | null; // brew_temperature, °C; null when not entered
   brewIndex: number; // 1-based position within its bag, by time; 0 when no bag
+  curve?: CurveFacts | null; // espresso and soup with an uploaded flow (optional: test factories omit it)
   bqBean?: { name: string; roaster: string | null } | null; // the BQ bean, only when it isn't linked to a coffee (Recent shows it)
 }
 export interface BagFact {
@@ -190,7 +231,7 @@ export interface BagFact {
   openedDate?: string | null; // local date the bag was opened (moved to open), when recorded
   firstBrew: string | null; // local dates
   lastBrew: string | null;
-  bagRating: number | null; // the linked Bean Conqueror bean's rating (> 0), else null
+  bagRating: number | null; // the coffee's rating (coffeeRating.ts; can be a real 0), else null
   subscriptionId: number | null; // the plan this bag came from, when linked
 }
 
@@ -204,20 +245,26 @@ interface BrewRow {
   cost: number | null; amount_g: number | null; water_amount_g: number | null; grind_setting: string | null; style: string | null;
   brew_temperature: number | null; grind_speed_rpm: number | null; has_adjustable_speed: number | null; gear_fields: string | null;
   beverage_quantity: number | null; first_drip_time: string | null; profile: string | null; tds_percent: number | null; extraction_yield_percent: number | null;
-  bean_name: string | null; bean_roaster: string | null;
+  bean_name: string | null; bean_roaster: string | null; curve: string | null;
 }
 
 interface BagRow {
   id: number; status: BagFact['status']; roaster: string; coffee_name: string; slug: string | null; origin: string | null; producer: string | null; variety: string | null; region: string | null; processing: string | null;
   roast_level: string | null; decaf: number; roast_date: string | null; cost: number | null; amount_g: number | null;
-  frozen_start_date: string | null; frozen_end_date: string | null; bag_rating: number | null;
+  frozen_start_date: string | null; frozen_end_date: string | null;
   rest_days_low: number | null; rest_days_high: number | null; opened_date: string | null; subscription_id: number | null;
 }
 
-// Every brew joined to its bean's coffee, method and water, plus every bag,
-// loaded per request. Fine at today's size. If insights ever feel slow, cache this.
+// Every brew joined to its bean's coffee, method and water, plus every bag, cached per connection (see `cached`).
 // noCost ("Hide costs in stats"): no bag price and no cost per brew, so no tab can compute or show a money figure.
-export function loadFacts(db: DatabaseSync, noCost = false): { brews: BrewFact[]; bags: BagFact[] } {
+// `coffeeId`: only that coffee's brews and its bag (the coffee page's best brew); unset = the whole account.
+export function loadFacts(db: DatabaseSync, noCost = false, coffeeId?: number): { brews: BrewFact[]; bags: BagFact[] } {
+  const all = cached(db, `facts:${noCost ? 1 : 0}`, () => buildFacts(db, noCost));
+  if (coffeeId === undefined) return all;
+  // brewIndex and first/last brew are per coffee, so the slice equals a direct query for that coffee.
+  return { brews: all.brews.filter((b) => b.coffeeId === coffeeId), bags: all.bags.filter((b) => b.id === coffeeId) };
+}
+function buildFacts(db: DatabaseSync, noCost: boolean): { brews: BrewFact[]; bags: BagFact[] } {
   const rows = db
     .prepare(
       `SELECT b.id, b.bc_created_at, b.ground_coffee_g AS dose, b.rating, b.brew_time, b.bloom_time, b.brew_temperature,
@@ -230,7 +277,7 @@ export function loadFacts(db: DatabaseSync, noCost = false): { brews: BrewFact[]
               b.water_amount_g, b.grind_setting, b.notes, m.preparation_style AS style,
               b.grind_speed_rpm, g.has_adjustable_speed, gd.fields AS gear_fields,
               b.beverage_quantity, b.first_drip_time, b.profile, b.tds_percent, b.extraction_yield_percent,
-              bean.name AS bean_name, bean.roaster AS bean_roaster
+              bean.name AS bean_name, bean.roaster AS bean_roaster, pr.curve
        FROM beanconqueror_brews b
        LEFT JOIN beanconqueror_beans bean ON bean.id = b.bean_id
        LEFT JOIN coffees c ON c.id = bean.coffee_id
@@ -238,12 +285,14 @@ export function loadFacts(db: DatabaseSync, noCost = false): { brews: BrewFact[]
        LEFT JOIN beanconqueror_grinders g ON g.id = b.mill_id
        LEFT JOIN gear_details gd ON gd.kind = 'grinder' AND gd.name = g.name
        LEFT JOIN beanconqueror_waters w ON w.id = b.water_id
+       LEFT JOIN brew_pour_readings pr ON pr.bc_uuid = b.bc_uuid
        ORDER BY b.bc_created_at, b.id`
     )
     .all() as unknown as BrewRow[];
 
   const kinds = loadToolKinds(db);
   const overrides = loadBrewTypeOverrides(db);
+  const grinderBurrs = loadGrinderBurrs(db, kinds);
   const brews = rows.map((r): BrewFact => {
     // bc_created_at is local wall time despite its trailing 'Z' (see bcLocalTime).
     const localTime = bcLocalTime(r.bc_created_at);
@@ -287,6 +336,7 @@ export function loadFacts(db: DatabaseSync, noCost = false): { brews: BrewFact[]
       grind: r.grind_setting?.trim() || null,
       rpm: rpmOf(r.grind_speed_rpm, r.has_adjustable_speed === 1, r.gear_fields ? JSON.parse(r.gear_fields) : null),
       ...gear,
+      burrs: brewBurrs(gear.tools.burrs ?? [], r.grinder, localDate, grinderBurrs),
       grinder: r.grinder,
       water: r.water,
       waterProfile: !r.water_id ? null
@@ -302,12 +352,26 @@ export function loadFacts(db: DatabaseSync, noCost = false): { brews: BrewFact[]
       bloomSeconds: shot ? null : seconds(r.bloom_time),
       hasNote: !!r.notes?.trim(),
       tempC: tempC(r.brew_temperature),
+      curve: r.curve ? JSON.parse(r.curve) : null,
       bqBean: r.coffee_id === null && r.bean_name ? { name: r.bean_name, roaster: r.bean_roaster?.trim() || null } : null,
       brewIndex: 0
     };
   });
   const seen = new Map<number, number>();
   for (const b of brews) if (b.coffeeId !== null) b.brewIndex = seen.set(b.coffeeId, (seen.get(b.coffeeId) ?? 0) + 1).get(b.coffeeId)!;
+
+  const used = new Map<string, Set<string>>(); // grinder -> the burrs it has ever used, '' = stock
+  for (const b of brews) {
+    if (b.grinder === null) continue;
+    const s = used.get(b.grinder) ?? new Set<string>();
+    used.set(b.grinder, s);
+    for (const set of b.burrs!.length ? b.burrs! : ['']) s.add(set);
+  }
+  for (const b of brews) {
+    const [set, second] = b.burrs!;
+    b.grindOn = b.grinder === null || used.get(b.grinder)!.size < 2 ? b.grinder
+      : second ? null : set ? `${b.grinder}, ${set}` : `${b.grinder} stock burrs`;
+  }
 
   const span = new Map<number, { first: string; last: string }>();
   for (const b of brews) {
@@ -319,8 +383,9 @@ export function loadFacts(db: DatabaseSync, noCost = false): { brews: BrewFact[]
 
   const bagRows = db
     .prepare(`SELECT id, status, roaster, coffee_name, slug, origin, producer, variety, region, processing, roast_level, decaf, roast_date, cost, amount_g, frozen_start_date, frozen_end_date,
-            rest_days_low, rest_days_high, opened_date, subscription_id, (SELECT MAX(rating) FROM beanconqueror_beans WHERE coffee_id = coffees.id AND rating > 0) AS bag_rating FROM coffees`)
+            rest_days_low, rest_days_high, opened_date, subscription_id FROM coffees`)
     .all() as unknown as BagRow[];
+  const ratings = coffeeRatings(db);
   const bags = bagRows.map((r): BagFact => ({
     id: r.id,
     status: r.status,
@@ -345,7 +410,7 @@ export function loadFacts(db: DatabaseSync, noCost = false): { brews: BrewFact[]
     openedDate: r.opened_date && toLocalDate(r.opened_date),
     firstBrew: span.get(r.id)?.first ?? null,
     lastBrew: span.get(r.id)?.last ?? null,
-    bagRating: r.bag_rating,
+    bagRating: ratings.get(r.id)?.rating?.value ?? null,
     subscriptionId: r.subscription_id
   }));
 
@@ -359,6 +424,17 @@ export function tempC(t: number | null): number | null {
   if (t >= 150 && t <= 212) return Math.round(((t - 32) * 5 / 9) * 10) / 10;
   return t > 100 ? null : t;
 }
+
+export const grindOf = (b: BrewFact): string | null => (b.grindOn === undefined ? b.grinder : b.grindOn);
+// The names a brew answers to under the Burrs filter: its sets, or "<grinder> stock burrs" where that grinder is split.
+export const burrNames = (b: BrewFact): string[] => {
+  if (b.burrs?.length) return b.burrs;
+  const on = grindOf(b);
+  return on !== null && on !== b.grinder ? [on] : [];
+};
+// The burrs to show beside the grinder, only where it has two or more sets.
+export const burrsOf = (b: BrewFact): string | null =>
+  b.grinder === null || grindOf(b) === b.grinder ? null : b.burrs?.join(', ') || 'Stock burrs';
 
 // Groups with at least one brew, most brews first; ties in filter, espresso, soup order.
 export function groupsOf(brews: readonly Pick<BrewFact, 'group'>[]): BrewGroup[] {

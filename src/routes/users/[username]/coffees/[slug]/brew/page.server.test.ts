@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeAll } from 'vitest';
 import { isHttpError } from '@sveltejs/kit';
 
 
@@ -28,7 +28,10 @@ for (const [i, mill] of ['g1', 'g1', 'g2'].entries())
 
 db.prepare(`UPDATE beanconqueror_brews SET notes = 'try finer next' WHERE best_brew = 1`).run();
 const run = (slug: string, qs = '', canSeePrivate = false) =>
-  load({ params: { slug }, url: new URL(`http://x/coffees/${slug}/brew${qs}`), setHeaders: () => {}, locals: { canSeePrivate, canEdit: canSeePrivate } } as never) as Promise<any>;
+  load({ params: { slug }, url: new URL(`http://x/coffees/${slug}/brew${qs}`), setHeaders: () => {}, locals: { canSeePrivate, canEdit: canSeePrivate, target: { id: 1, visible: new Set(['coffees', 'gear']) } } } as never) as Promise<any>;
+// A visitor of an account whose Gear section is private.
+const noGear = (slug: string, qs = '') =>
+  load({ params: { slug }, url: new URL(`http://x/coffees/${slug}/brew${qs}`), setHeaders: () => {}, locals: { canSeePrivate: false, canEdit: false, target: { id: 1, visible: new Set(['coffees']) } } } as never) as Promise<any>;
 
 describe('brew now load', () => {
   it('404 for an unknown slug', async () => {
@@ -86,6 +89,32 @@ describe('dripper-aware filter default', () => {
     expect(d.defaults.filter).toBe('Sibarist Fast');
     db.prepare(`DELETE FROM beanconqueror_brews WHERE preparation_id = 'm2'`).run();
     db.exec(`DELETE FROM beanconqueror_methods WHERE id = 'm2'`);
+  });
+});
+
+describe('a brewer picked in Pick for me', () => {
+  it('is accepted when only a bean with no linked coffee used it, archived or not; an unknown one falls back', async () => {
+    db.exec(`INSERT INTO beanconqueror_beans (id, name, imported_at) VALUES ('loose', 'Loose', 'x');
+      INSERT INTO beanconqueror_methods (id, name, bc_archived, imported_at) VALUES ('m9', 'Siphon', 1, 'x'), ('m10', 'Phin', 0, 'x');
+      INSERT INTO beanconqueror_brews (bc_created_at, bean_id, preparation_id, imported_at) VALUES ('2026-01-01T08:00:00.000Z', 'loose', 'm9', 'x'),
+        ('2026-01-01T08:00:01.000Z', 'loose', 'm10', 'x')`);
+    for (const name of ['Siphon', 'Phin']) { // archived, not archived
+      const d = await run(brewed.slug, `?dripper=${name.toLowerCase()}`);
+      expect(d.gear.dripper).toBe(name);
+      expect([...d.options.drippers, ...d.options.otherDrippers]).not.toContain(name);
+    }
+    expect((await run(brewed.slug, '?dripper=nope')).gear.dripper).toBe('V60');
+    db.exec(`DELETE FROM beanconqueror_brews WHERE preparation_id IN ('m9', 'm10'); DELETE FROM beanconqueror_methods WHERE id IN ('m9', 'm10'); DELETE FROM beanconqueror_beans WHERE id = 'loose'`);
+  });
+  it('with no brews here it gets no default filter (not another brewer\'s paper)', async () => {
+    db.exec(`INSERT INTO beanconqueror_methods (id, name, imported_at) VALUES ('s1', 'Syphon', 'x');
+      INSERT INTO beanconqueror_beans (id, name, imported_at) VALUES ('loose2', 'Loose', 'x');
+      INSERT INTO beanconqueror_brews (bc_created_at, bean_id, preparation_id, imported_at) VALUES ('2026-01-01T08:00:09.000Z', 'loose2', 's1', 'x')`);
+    const d = await run(brewed.slug, '?dripper=syphon');
+    expect([d.gear.dripper, d.gear.filter, d.defaults.filter]).toEqual(['Syphon', null, null]);
+    expect([...d.options.filters, ...d.options.otherFilters]).toEqual([]); // nothing on file fits it, so a filter in the URL is dropped too
+    expect((await run(brewed.slug, '?dripper=syphon&filter=cafec+abaca')).gear.filter).toBeNull();
+    db.exec(`DELETE FROM beanconqueror_brews WHERE preparation_id = 's1'; DELETE FROM beanconqueror_methods WHERE id = 's1'; DELETE FROM beanconqueror_beans WHERE id = 'loose2'`);
   });
 });
 
@@ -272,5 +301,71 @@ describe('recipe-aware brew now', () => {
     const mark = db.prepare(`SELECT suggestion FROM brew_now_marks ORDER BY id DESC LIMIT 1`).get() as { suggestion: string };
     expect(JSON.parse(mark.suggestion).recipe).toBe('Beta');
     db.exec(`DELETE FROM brew_now_marks`);
+  });
+});
+
+describe('a visitor when Gear is private', () => {
+  const GEAR = /Secret|ZP6|A4Z|V60|Cafec/;
+  const names = ['Secret Mill', 'Secret Cone', 'Secret Paper'];
+  const setup = () => {
+    const other = mk('Sey', 'Gear Elsewhere'); // same roaster: its brews feed the suggestion, the other grinders and Similar coffees
+    db.exec(`INSERT INTO beanconqueror_grinders (id, name, imported_at) VALUES ('gs', 'Secret Mill', 'x');
+      INSERT INTO beanconqueror_methods (id, name, imported_at) VALUES ('ms', 'Secret Cone - Secret Paper', 'x')`);
+    for (let i = 0; i < 6; i++) db.prepare(`INSERT INTO beanconqueror_brews (bc_created_at, bean_id, preparation_id, mill_id, grind_setting, rating, ground_coffee_g,
+      brew_temperature, water_amount_g, imported_at) VALUES (?, ?, 'ms', 'gs', ?, 9, 18, 90, 300, 'x')`).run(`${today}T09:00:0${i}.000Z`, `bean${other.id}`, `${i + 3}`);
+    saveRecipe(db, { name: 'For elsewhere', tags: [], def: withDefaults({ v: 1, drippers: ['Secret Cone'] } as never) });
+    db.prepare(`INSERT INTO brew_now_marks (coffee_id, marked_at, marked_local, grinder, dripper, filter, suggestion) VALUES (?, 'x', '2026-01-01T08:00', 'Secret Mill', 'Secret Cone', 'Secret Paper', '{}')`).run(brewed.id);
+    return other;
+  };
+  let other: ReturnType<typeof setup>;
+  beforeAll(() => { other = setup(); });
+  const recipeSlug = async () => (await run(brewed.slug)).recipes.find((r: { name: string }) => r.name === 'For elsewhere').slug;
+
+  it('names no gear and no grind setting, this coffee\'s own brews included', async () => {
+    const d = await noGear(brewed.slug, `?why=temp&recipe=${await recipeSlug()}`);
+    expect(d.gearHidden).toBe(true);
+    expect(JSON.stringify(d)).not.toMatch(GEAR);
+    expect(d.gear).toEqual({ grinder: null, dripper: null, filter: null });
+    expect(d.options).toMatchObject({ grinders: [], drippers: [], otherDrippers: [], filters: [], otherFilters: [] });
+    expect(d.brewer.byName).toEqual({});
+    expect(d.thisCoffee.length).toBeGreaterThan(0);
+    for (const b of d.thisCoffee) expect(b).toMatchObject({ grinder: null, dripper: null, filter: null, grind: null, grindNum: null });
+    expect(d.thisCoffeeSummary.join()).toMatch(/Best brew: .*rated/);
+    expect(d.thisCoffeeSummary.join()).not.toMatch(/no grind logged/); // it was logged, just not shown
+    expect(d.suggestion.rows.find((r: { setting: string }) => r.setting === 'grind')).toMatchObject({ value: null, evidence: [], reference: [] });
+    expect(d.suggestion.otherGrinders).toEqual([]);
+    expect(d.recipe).toMatchObject({ name: 'For elsewhere', fitNote: null }); // a note would say the recipe is for some brewer
+    expect(d.recipes.every((r: { fits: boolean }) => r.fits)).toBe(true);
+  });
+  it('sends no grind setting with a past try, but says that it differed', async () => {
+    const brew = (await run(brewed.slug, '', true)).thisCoffee.find((b: { grind: string | null; coffeeId: number }) => b.grind && b.coffeeId === brewed.id);
+    const id = db.prepare(`INSERT INTO brew_now_marks (coffee_id, marked_at, marked_local, grinder, suggestion, status, brew_id) VALUES (?, 'x', '2026-01-02T08:00', 'ZP6', '{"grind":"99.9"}', 'linked', ?)`).run(brewed.id, brew.id).lastInsertRowid;
+    const grindOf = (d: { marks: { id: number; diffs: { setting: string }[] }[] }) => d.marks.find((m) => m.id === Number(id))!.diffs.find((x) => x.setting === 'grind');
+    expect(grindOf(await run(brewed.slug))).toMatchObject({ suggested: '99.9', actual: brew.grind });
+    expect(grindOf(await noGear(brewed.slug))).toEqual({ setting: 'grind', suggested: null, actual: null });
+    db.prepare(`DELETE FROM brew_now_marks WHERE id = ?`).run(id);
+  });
+  it('names no gear on a coffee with no brews, and still suggests a dose', async () => {
+    const d = await noGear(fresh.slug);
+    expect(JSON.stringify(d)).not.toMatch(GEAR);
+    expect(d.gear).toEqual({ grinder: null, dripper: null, filter: null });
+    expect(d.suggestion.dose).not.toBeNull();
+    expect(d.similar.every((s: { grindRange: unknown }) => s.grindRange === null)).toBe(true); // settings of an unnamed grinder say nothing
+    const evidence = d.suggestion.rows.flatMap((r: { evidence: unknown[] }) => r.evidence);
+    expect(evidence.length).toBeGreaterThan(0);
+    for (const b of evidence) expect(b).toMatchObject({ grind: null, grindNum: null, gearHidden: true }); // a setting's notation can give its grinder away
+  });
+  it('answers the same for a hidden item in the URL as for one that does not exist', async () => {
+    for (const [i, k] of ['grinder', 'dripper', 'filter'].entries())
+      expect(await noGear(brewed.slug, `?${k}=${encodeURIComponent(names[i])}`)).toEqual(await noGear(brewed.slug, `?${k}=nope`));
+    expect(await noGear(brewed.slug, '?grinder=a4z')).toEqual(await noGear(brewed.slug, '?grinder=nope')); // this coffee's own gear too
+  });
+  it('changes nothing for a visitor when Gear is public, or for the owner', async () => {
+    for (const d of [await run(other.slug), await run(other.slug, '', true)]) {
+      expect(d.gearHidden).toBe(false);
+      expect(d.options.grinders).toEqual(expect.arrayContaining(['ZP6', 'A4Z', 'Secret Mill']));
+      expect(d.brewer.byName).toHaveProperty('Secret Cone');
+    }
+    expect((await run(brewed.slug, '?grinder=secret+mill')).gear.grinder).toBe('Secret Mill');
   });
 });

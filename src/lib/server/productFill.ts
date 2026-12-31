@@ -6,6 +6,7 @@ import { COFFEE_ORIGIN_FIELDS, COFFEE_ORIGIN_LABELS, type CoffeeOriginField } fr
 import { LOCKED_FIELDS } from '../standardsDialog.ts';
 import { conciseProcess } from '../processGroups';
 import { formatOriginField } from '../originFormat.ts';
+import { normalizeRoaster } from '../roaster.ts';
 import { suggestRest } from '../coffeeFormFill';
 import { beanBaseCreditUrl } from './beanBase';
 import type { DatabaseSync } from 'node:sqlite';
@@ -32,7 +33,8 @@ export function parseGrams(text: string): number | null {
   const n = Number(m[1].replace(/,(?=\d{3}$)/, '').replace(',', '.'));
   const unit = m[2].toLowerCase();
   const grams = unit.startsWith('k') ? n * 1000 : unit.startsWith('o') ? n * 28.3495 : unit.startsWith('l') ? n * 453.592 : n;
-  return grams > 0 ? Math.round(grams) : null;
+  if (!(grams > 0)) return null;
+  return /^(g|gr|grams?)$/.test(unit) ? grams : Math.round(grams); // "62.5 g" stays 62.5; oz/lb/kg conversions are whole grams
 }
 
 // Drops a trailing " - Site Name" / " | Site Name" / " – Site Name" suffix
@@ -139,13 +141,6 @@ const hostOf = (u: string) => {
     return null;
   }
 };
-
-export function normalizeRoaster(name: string): string {
-  return name
-    .toLowerCase()
-    .replace(/\b(the|coffees?|roasters?|roastery|roasting|co|company)\b/g, '')
-    .replace(/[^a-z0-9]/g, '');
-}
 
 export function findRoaster(p: ProductData, url: string, history: Pick<FillHistoryRow, 'roaster' | 'product_url'>[]): string | null {
   const host = hostOf(url);

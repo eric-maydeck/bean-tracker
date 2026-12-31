@@ -51,11 +51,11 @@ export const actions: Actions = {
     if (account?.totpSecret) {
       // Check the new key's code first (no side effects), so a typo there doesn't spend the current code.
       if (matchStep(base32Decode(secret), code, null) === null) return denied({});
-      const c = await attemptLogin(ip, async () => verifyCode(db, account, String(f.get('current') ?? '')));
+      const c = await attemptLogin('code', ip, String(account.id), async () => verifyCode(db, account, String(f.get('current') ?? '')));
       if (!c.ok) return denied(c);
     }
     let codes = null as string[] | null;
-    const r = await attemptLogin(ip, async () => !!(codes = enableTotp(db, locals.account!.id, secret, code)));
+    const r = await attemptLogin('code', ip, String(locals.account!.id), async () => !!(codes = enableTotp(db, locals.account!.id, secret, code)));
     if (!r.ok) return denied(r);
     db.prepare(`UPDATE sessions SET needs_totp_setup = 0 WHERE account_id = ?`).run(locals.account.id);
     locals.needsTotpSetup = false;

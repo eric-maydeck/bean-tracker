@@ -45,6 +45,10 @@ describe('parseCoffeeForm', () => {
     );
   });
 
+  it('keeps a decimal amount', () => {
+    expect(parseCoffeeForm(formData({ roaster: 'Test', coffee_name: 'Sample', amount_g: '62.5' })).amount_g).toBe(62.5);
+  });
+
   it('rejects a negative amount', () => {
     expect(() =>
       parseCoffeeForm(formData({ roaster: 'Test', coffee_name: 'Sample', amount_g: '-5' }))

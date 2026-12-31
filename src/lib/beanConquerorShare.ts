@@ -23,8 +23,7 @@ import type { CoffeeRow, RoastLevelRow } from './types';
 //     that doesn't pass its own options, including the ones in this
 //     module's test file, which re-parses the .proto independently to
 //     verify the wire bytes.
-//  2. It decodes 64-bit integer fields (this schema's `roast_range`,
-//     `Config.unix_timestamp`) as `Long` instances from the `long`
+//  2. It decodes 64-bit integer fields (this schema's `Config.unix_timestamp`) as `Long` instances from the `long`
 //     package rather than plain numbers. Setting `util.Long = null` and
 //     reconfiguring is protobufjs's documented way to opt out, trading
 //     precision above 2^53 (irrelevant for a roast-range integer) for
@@ -45,20 +44,12 @@ function loadRoot(): protobuf.Root {
   return cachedRoot;
 }
 
-// Bean Conqueror's own in-app roast slider (ion-range, step="0.5", max="5")
-// genuinely supports half-steps in its live data model — but the shipped
-// share/QR wire format (roast_range in bean.proto) is a uint64, whole
-// numbers only, confirmed against Bean Conqueror's real master-branch
-// source. A half-step roast level (this app's own Hyperlight/Nordic
-// Light/Light/Medium-Dark, at .5/.5/2.5/4.5) can never survive the share
-// exactly — Math.floor (not round) per the user's explicit preference
-// after testing live: a "Light" (2.5) bean showing as Bean Conqueror's "3"
-// read as visibly darker than intended, so rounding toward the lighter
-// whole number is the less-wrong direction for this app's own use.
+// roast_range is a double since BQ v8.8.0 (was a uint64 in v8.7.0 and earlier, hence
+// the old Math.floor), so the half-step degrees (2.5 etc.) are sent exactly.
 function degreeOfRoastFor(roastLevel: string | null, roastLevels: RoastLevelRow[]): number {
   if (!roastLevel) return 0;
   const match = roastLevels.find((r) => r.roast_level === roastLevel);
-  return match ? Math.floor(match.degrees_of_roast) : 0;
+  return match ? match.degrees_of_roast : 0;
 }
 
 // `Buffer` isn't defined in the browser — it's a Node global that
@@ -86,12 +77,9 @@ export function buildShareUrl(coffee: CoffeeRow, roastLevels: RoastLevelRow[]): 
     name: coffee.coffee_name,
     roaster: coffee.roaster ?? undefined,
     roastingDate: coffee.roast_date ?? undefined,
-    // Rounded because Bean Conqueror's shipped schema carries weight/cost as
-    // uint64 varints (whole numbers only) — a real constraint of their app,
-    // not a limitation of ours; protobufjs would otherwise truncate or reject
-    // a fractional value here.
-    weight: coffee.amount_g != null ? Math.round(coffee.amount_g) : undefined,
-    cost: coffee.cost != null ? Math.round(coffee.cost) : undefined,
+    // BQ v8.8.0+ carries weight/cost/roast_range as doubles, so 62.5g and cents survive.
+    weight: coffee.amount_g ?? undefined,
+    cost: coffee.cost ?? undefined,
     decaffeinated: coffee.decaf === 1,
     url: coffee.product_url || undefined,
     // BQ HEADs each URL on import and saves a local copy, but only for image/jpeg and image/png; others are skipped.

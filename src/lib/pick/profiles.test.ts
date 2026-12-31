@@ -16,6 +16,9 @@ describe('pick profiles', () => {
     expect(parseProfiles('junk')).toEqual({});
     expect(parseProfiles([1])).toEqual({});
   });
+  it('reads each entry with the given rules parser', () => {
+    expect(parseProfiles({ A: 1, ' pad ': 2 }, null, (r) => `r${r}`)).toEqual({ A: 'r1' });
+  });
   it('cleanName trims and bounds 1-40', () => {
     expect(cleanName('  Weekend ')).toBe('Weekend');
     expect(cleanName('   ')).toBeNull();

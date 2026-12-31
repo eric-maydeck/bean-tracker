@@ -2,7 +2,7 @@ import { R } from '#lib/paths.ts';
 import { MON, brewerListLabel } from '#lib/insightsUrl.ts';
 import { fmtInt, fmtKg, fmtLitres, usd } from '#lib/recapFormat.ts';
 import { seeMoreHref } from '#lib/recapsUrl.ts';
-import type { BrewFact } from '#lib/server/insights/facts.ts';
+import { groupsOf, type BrewFact } from '#lib/server/insights/facts.ts';
 import { longestStreak } from '#lib/server/insights/habits.ts';
 import { leaderboard, country } from '#lib/server/insights/leaderboards.ts';
 import { bagStats } from '#lib/server/insights/records.ts';
@@ -12,7 +12,7 @@ import { pick, RECORDS } from '#lib/server/insights/records.ts';
 import { addDays, daysBetween } from '#lib/server/insights/time.ts';
 import { isFinished } from '#lib/server/insights/overview.ts';
 import { spendTiles } from '#lib/server/insights/spend.ts';
-import { sweetSpotsTab } from '#lib/server/insights/lab.ts';
+import { groupsFor, labFn, ladder, ratedIn } from '#lib/server/insights/lab.ts';
 import { RATINGS_SETTLED_FROM } from '#lib/server/insights/ratings.ts';
 import { recipeBand } from '#lib/server/insights/pours.ts';
 import { pooled } from '#lib/sample.ts';
@@ -436,7 +436,8 @@ const rest: FactDef = {
   id: 'rest',
   run: (y) => {
     const link = { tab: 'Lab', section: 'Lab · Sweet spots', href: seeMoreHref(y.year, 'sweetspots') };
-    const spot = sweetSpotsTab(y.scored, y.bags, { period: y.period, ratings: 'current', grinder: null, filters: {}, all: y.scored }).cards.find((c) => c.key === 'rest')?.spot;
+    const rated = ratedIn(y.scored, y.period, 'current');
+    const spot = ladder(rated, groupsFor(rated, {}), [labFn('rest')]); // the Sweet spots tab's Rest card, without its other cards
     const bestBand = spot?.bands.find((b) => b.label === spot.best?.label);
     if (spot?.verdict === 'win' && spot.best && bestBand && !bestBand.sample.small) {
       // The card's own figures: tier 2 compares band means (best against the usual band, or the runner-up when best is
@@ -664,11 +665,12 @@ const weekend: FactDef = {
 const topDripper: FactDef = {
   id: 'top-dripper',
   run: (y) => {
-    const ds = y.trophies.filter((t) => t.kind === 'dripper').sort((a, b) => b.brews - a.brews || a.name.localeCompare(b.name));
+    const grp = groupsOf(y.brews)[0], inGroup = y.brews.filter((b) => b.group === grp);
+    const ds = y.trophies.filter((t) => t.kind === 'dripper' && inGroup.some((b) => b.dripper === t.name)).sort((a, b) => b.brews - a.brews || a.name.localeCompare(b.name));
     if (ds.length < 2) return null;
     const top = ds[0], share = top.brews / y.brews.length;
     if (share < 0.25) return null;
-    const word = brewerListLabel(y.brews.filter((b) => ds.some((d) => d.name === b.dripper)).map((b) => b.brewerType)).toLowerCase(); // Dripper / Machine / Brewer
+    const word = brewerListLabel(inGroup.filter((b) => ds.some((d) => d.name === b.dripper)).map((b) => b.brewerType)).toLowerCase(); // Dripper / Machine / Brewer
     return {
       id: 'top-dripper', lead: `Your go-to ${word} was`, big: top.name,
       context: `${pct(share)} of brews, out of ${ds.length} ${word}s.${!top.sample.small && top.rating !== null ? ` It averaged ${top.rating.toFixed(2)}.` : ''}`,

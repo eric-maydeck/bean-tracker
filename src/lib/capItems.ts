@@ -26,11 +26,8 @@ export function captionItems(): () => void {
     if (ws > 0 && ws < 3) list.style.setProperty('--cap-ws', `${ws.toFixed(4)}em`);
     for (const item of list.querySelectorAll<HTMLElement>(':scope > .cap-item')) {
       const gap = item.previousElementSibling?.classList.contains('cap-gap') ? item.previousElementSibling : item;
-      const before = document.createRange();
-      before.setStart(list, 0);
-      before.setEndBefore(gap);
-      const rects = before.getClientRects();
-      const above = rects.length ? rects[rects.length - 1] : null;
+      // The item before's box, not its text: a clamped name keeps its hidden lines' rects below the box.
+      const above = gap.previousElementSibling?.getBoundingClientRect();
       item.toggleAttribute('data-start', !above || item.getBoundingClientRect().top >= above.bottom - 2);
     }
     list.setAttribute('data-ready', '');

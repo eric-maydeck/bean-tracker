@@ -33,6 +33,35 @@ const BAGS = [
   bag({ id: 5, roaster: 'Moonwake', amountG: null }),            // no amount
   bag({ id: 6, roaster: 'Sey', purchaseDate: '2026-08-01', cost: 99 }) // bought before SEPT
 ];
+describe('machine, soup brewer and basket boards', () => {
+  const GEAR = [
+    brew({ rating: 8, dripper: 'V60' }),
+    brew({ rating: 8, dripper: 'Harbor Twin', brewerType: 'espresso', group: 'espresso', tools: { basket: ['VST 18g', 'IMS 20g'] } }),
+    brew({ rating: 8, dripper: 'Harbor Twin', brewerType: 'espresso', group: 'espresso', tools: { basket: ['VST 18g'] } }),
+    brew({ rating: 8, dripper: 'Ladle', brewerType: 'soup', group: 'soup' })
+  ];
+  const rows = (board: Parameters<typeof leaderboard>[3]) => leaderboard(GEAR, BAGS, SEPT, board, 'brews', 'all', 'raw').map((r) => [r.label, r.value]);
+  it('machine ranks machines only; soup brewer ranks soup brewers only', () => {
+    expect(rows('machine')).toEqual([['Harbor Twin', 2]]);
+    expect(rows('soupbrewer')).toEqual([['Ladle', 1]]);
+  });
+  it('the dripper board drops machines and soup brewers', () => expect(rows('dripper')).toEqual([['V60', 1]]));
+  it('basket counts a multi-basket brew once, under its first basket', () => expect(rows('basket')).toEqual([['VST 18g', 2]]));
+});
+
+describe('burrs board (#189)', () => {
+  const XS = [
+    brew({ grinder: 'Mill', burrs: ['Set A', 'Set B'], grindOn: null }),
+    brew({ grinder: 'Mill', burrs: [], grindOn: 'Mill stock burrs' }),
+    brew({ grinder: 'Mill', burrs: ['Set A'], grindOn: 'Mill, Set A' }),
+    brew({ grinder: 'Plain', burrs: [], grindOn: 'Plain' }) // never split: on no row
+  ];
+  it('a two-ticked brew counts once, on the first set; a split grinder\'s stock burrs sit beside its sets', () => {
+    expect(leaderboard(XS, BAGS, SEPT, 'burrs', 'brews', 'all', 'raw').map((r) => [r.label, r.value]))
+      .toEqual([['Set A', 2], ['Mill stock burrs', 1]]);
+  });
+});
+
 const vals = (rows: BoardRow[]) => rows.map((r) => [r.label, r.value]);
 // Rated: Sey's bag 1 (8, 9, 8, 9) and Moonwake's bag 2 (7 ×4), weight 4/6 each; Sey's 1-brew bag 3 (2), weight 1/3.
 const RATED = [
@@ -98,6 +127,11 @@ describe('leaderboard', () => {
     const scored = onceDialed(four, dialInIds(four));
     const [r] = leaderboard(scored, [], SEPT, 'coffees', 'rating', 'all', 'min3');
     expect(r).toMatchObject({ value: 8, brews: 3, sample: { brews: 4, small: false } });
+  });
+  it('a bean rating of 0 is a rating: the bag ranks last at 0, not left out', () => {
+    const bs = [brew({ coffeeId: 1, rating: 8 }), brew({ coffeeId: 2 })];
+    const rows = leaderboard(bs, [bag({ id: 1 }), bag({ id: 2, bagRating: 0 })], SEPT, 'coffees', 'rating', 'all', 'raw');
+    expect(rows.map((r) => [r.key, r.value, r.beanRated])).toEqual([['1', 8, undefined], ['2', 0, true]]);
   });
   it('spend: bags bought in the period, by purchase date not brew date', () =>
     expect(vals(leaderboard(BREWS, BAGS, SEPT, 'roasters', 'spend', 'all', 'raw'))).toEqual([['Moonwake', 40 + 0 + 25], ['Sey', 25]]));
@@ -230,7 +264,7 @@ describe('coffees under k2 / adjusted: shrunk by brews', () => {
 describe('leaderboards', () => {
   it('every board, movement only with a compare window', () => {
     const all = leaderboards(BREWS, BAGS, SEPT, null, 'brews', 'all', 'raw');
-    expect(Object.keys(all)).toHaveLength(12);
+    expect(Object.keys(all)).toHaveLength(16);
     expect(all.roasters[0].move).toBeUndefined();
     const cmp = leaderboards(BREWS, BAGS, SEPT, AUG, 'brews', 'all', 'raw');
     // Aug: Moonwake #1 only. Sept: Sey #1 (new), Moonwake #2 (fell one).
@@ -292,6 +326,20 @@ describe('hiddenRows', () => {
     const scored = [...sey, ...moon.map((b) => ({ ...b, rating: null }))], all = [...sey, ...moon];
     const r = hiddenRows(leaderboards(scored, bags, SEPT, null, 'rating', 'all', 'min3'), scored, all, bags, SEPT, 'rating', 'all');
     expect(r.by.roasters).toEqual(['avg', 'dial']); // both roasters gain at raw; Moonwake only once dialed shows
+  });
+  it('counts exactly the rows each board has at raw (bean-rated, multi-variety, unlinked and unrated brews too)', () => {
+    const bs = [
+      brew({ coffeeId: 1, rating: 8, variety: 'Gesha, Caturra' }), brew({ coffeeId: 2, roaster: 'Moonwake', variety: 'SL28' }), brew({ coffeeId: 3, roaster: 'Onyx', rating: 7, localDate: '2026-05-01' }),
+      brew({ coffeeId: null, roaster: 'Nobody', dripper: 'Orea', rating: 9 }), brew({ coffeeId: 4, roaster: 'Few', dripper: 'Kalita' })
+    ];
+    const bags = [bag({ id: 1 }), bag({ id: 2, roaster: 'Moonwake', variety: 'SL28', bagRating: 8 }), bag({ id: 3, roaster: 'Onyx' }), bag({ id: 4, roaster: 'Few' })];
+    const none = Object.fromEntries(BOARDS.map((b) => [b, []])) as unknown as Record<(typeof BOARDS)[number], BoardRow[]>;
+    for (const p of [SEPT, { start: null, end: '2026-09-30' }])
+      for (const rank of ['rating', 'like'] as const) {
+        const h = hiddenRows(none, bs, bs, bags, p, rank, 'all');
+        for (const b of BOARDS) expect(h.rows[b] ?? 0, `${b} ${rank}`).toBe(leaderboard(bs, bags, p, b, rank, 'all', 'raw').length);
+      }
+    expect(hiddenRows(none, bs, bs, bags, SEPT, 'rating', 'all').rows).toMatchObject({ roasters: 2, varieties: 3, dripper: 1 });
   });
   it('cut matches cutBoards', () => {
     const boards = leaderboards(rated, [bag({ id: 1 })], SEPT, null, 'rating', 'all', 'min3');
@@ -505,4 +553,65 @@ describe('topRegions', () => {
     expect(m.get('Colombia')!.map((r) => r.label)).toEqual(['Huila']);
   });
   it('skips Like', () => expect(topRegions(rbrews, rbags, SEPT, 'like', 'all', 'raw').size).toBe(0));
+});
+
+describe('bean-rating fallback (#188)', () => {
+  // Bag 1 rated per brew (8 x4); bag 2 brewed but never rated, bean rating 8; bag 3 the same at 4 (other roaster).
+  const brews = [
+    ...[8, 8, 8, 8].map((rating) => brew({ coffeeId: 1, rating })),
+    brew({ coffeeId: 2, roaster: 'Moonwake' }),
+    brew({ coffeeId: 3, roaster: 'Moonwake' })
+  ];
+  const bags = [bag({ id: 1 }), bag({ id: 2, roaster: 'Moonwake', bagRating: 8 }), bag({ id: 3, roaster: 'Moonwake', bagRating: 4 })];
+  const run = (b: Parameters<typeof leaderboard>[3], br = brews, bg = bags, ratings: 'all' | 'current' = 'all') =>
+    leaderboard(br, bg, SEPT, b, 'rating', ratings, 'raw', false);
+  it('a coffee with no rated brew appears at its bean rating, one bag, one brew', () => {
+    const r = run('coffees').find((x) => x.key === '2')!;
+    expect([r.value, r.bags, r.brews, r.beanRated]).toEqual([8, 1, 1, true]);
+  });
+  it('adds one bag at weight 1/3 to the roaster, origin, process, roast, caffeine rows', () => {
+    const m = run('roasters').find((x) => x.label === 'Moonwake')!;
+    expect([m.bags, m.brews, m.beanRated]).toEqual([2, 2, true]);
+    expect(m.value).toBeCloseTo(6); // (8 + 4) / 2, equal weights
+    expect(run('roasters').find((x) => x.label === 'Sey')!.beanRated).toBeUndefined();
+    for (const b of ['origins', 'process', 'roast', 'caffeine'] as const) expect(run(b).some((x) => x.beanRated)).toBe(true);
+  });
+  it('varieties and producers count it when the bag has them', () => {
+    const bg = bags.map((x) => ({ ...x, variety: 'Gesha', producer: 'Finca A' }));
+    const br = brews.map((x) => ({ ...x, variety: 'Gesha', producer: 'Finca A' }));
+    expect(run('varieties', br, bg)[0].bags).toBe(3);
+    expect(run('producers', br, bg)[0].beanRated).toBe(true);
+  });
+  it('gear boards never use it', () => {
+    for (const b of ['dripper', 'filter', 'grinder', 'water'] as const)
+      expect(run(b).every((x) => x.beanRated === undefined && x.bags === 1)).toBe(true);
+  });
+  it('a bag with a counted rated brew is scored by its brews only', () => {
+    const r = run('coffees', brews, bags.map((x) => (x.id === 1 ? { ...x, bagRating: 2 } : x))).find((x) => x.key === '1')!;
+    expect([r.value, r.brews, r.beanRated]).toEqual([8, 4, undefined]);
+  });
+  it('Calibrated: a bag with only pre-calibration rated brews does not fall back', () => {
+    const old = brews.map((x) => (x.coffeeId === 1 ? { ...x, localDate: '2026-05-01' } : x));
+    const yr = { start: '2026-01-01', end: '2026-12-31' };
+    const r = leaderboard(old, bags.map((x) => (x.id === 1 ? { ...x, bagRating: 6 } : x)), yr, 'coffees', 'rating', 'current', 'raw', false);
+    expect(r.some((x) => x.key === '1')).toBe(false);
+    expect(r.some((x) => x.beanRated)).toBe(true); // bags 2 and 3 never had a rated brew
+  });
+  it('a bean-rated coffees row carries no small-sample marker', () => {
+    expect(run('coffees').find((x) => x.key === '2')!.sample).toBeUndefined();
+  });
+  it('owner-shaped data (every bag rated per brew) is unchanged, under both switches', () => {
+    const full = (o: object) => ({ variety: 'Gesha', producer: 'Finca A', ...o });
+    // some brews before the calibration date, so Calibrated counts only part of each bag
+    const rated = brews.map((x, i) => full({ ...x, rating: x.rating ?? 5, localDate: i % 2 ? '2026-05-01' : x.localDate })) as typeof brews;
+    const bg = bags.map((x) => full(x)) as typeof bags;
+    const yr = { start: '2026-01-01', end: '2026-12-31' };
+    for (const ratings of ['all', 'current'] as const)
+      for (const b of ['coffees', 'roasters', 'origins', 'process', 'roast', 'varieties', 'producers', 'caffeine'] as const)
+        expect(leaderboard(rated, bg, yr, b, 'rating', ratings, 'raw', false))
+          .toEqual(leaderboard(rated, bg.map((x) => ({ ...x, bagRating: null })), yr, b, 'rating', ratings, 'raw', false));
+  });
+  it('a bag with no brew in the Period does not fall back', () => {
+    expect(run('coffees', brews.filter((x) => x.coffeeId !== 3)).some((x) => x.key === '3')).toBe(false);
+  });
 });

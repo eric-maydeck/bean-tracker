@@ -4,8 +4,10 @@
 import { rmSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
 import { setBrewerType } from '../src/lib/server/brewGear.ts';
-import { getDb, setBrewingZone, withOwner } from '../src/lib/server/db.ts';
+import { getDb, setBrewingZone, withAccount, withOwner } from '../src/lib/server/db.ts';
 import { getSharedDb } from '../src/lib/server/sharedDb.ts';
+import { createAccount } from '../src/lib/server/accounts.ts';
+import { setVisibility } from '../src/lib/server/visibility.ts';
 import { createCoffee, type NewCoffeeInput } from '../src/lib/server/coffees.ts';
 import { setUserKv } from '../src/lib/server/userKv.ts';
 import { DEFAULT_RULES } from '../src/lib/pick/rules.ts';
@@ -84,7 +86,7 @@ const WIDE = 'data:image/svg+xml,' + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="40"><rect width="160" height="40" fill="#f2c14e"/></svg>');
 const wide = coffee({ roaster: 'Flower Child', coffee_name: 'Rwanda Gitega Natural', roast_date: daysAgo(9), image_url: WIDE,
   image_source_url: 'https://www.shop.flowerchildcoffee.com/products/rwanda-gitega-natural' });
-getSharedDb().prepare(`INSERT INTO image_fills (url, fill) VALUES (?, ?)`).run(WIDE, '#f2c14e');
+getSharedDb().prepare(`INSERT INTO image_fills (url, fill, banner) VALUES (?, ?, '#3b2a1a')`).run(WIDE, '#f2c14e');
 // Open + linked, so "grams left" shows: "2kg (2kg left)", "999g (999g left)", "1.5kg (1.2kg left)".
 const GRAMS_NAMES = {
   big: 'Ethiopia Guji Hambela Natural Bulk Bag',
@@ -118,7 +120,12 @@ bean.run('bean-twin-1', 'Kenya Kiambu Karindundu AA', 'Sey', daysAgo(20), 250, 2
 bean.run('bean-twin-2', 'Kenya Kiambu Karindundu AA', 'Sey', daysAgo(20), 250, 24, 0, isoDaysAgo(18), now);
 bean.run('bean-likely', 'Rwanda Gitega Natural Anaerobic', 'Flower Child', daysAgo(9), 250, 21, 0, isoDaysAgo(8), now);
 bean.run('bean-long', `${LONG_NAME} (second bag)`, LONG_ROASTER, daysAgo(3), 250, 40, 0, isoDaysAgo(2), now);
-bean.run('bean-decaf', 'Mountain Water Decaf Peru Cajamarca Organic Fair Trade', null, null, 340, 19, 1, isoDaysAgo(1), now);
+bean.run('bean-decaf', 'Mountain Water Decaf Peru Cajamarca Organic Fair Trade', null, null, 340, 0, 1, isoDaysAgo(1), now);
+// A bag frozen in 3 portions (one row in Not yet tracked). Oldest, so the capped list's rows don't move.
+for (const n of [1, 2, 3]) {
+  bean.run(`bean-frozen-${n}`, 'Burundi Kayanza Frozen Portions', 'Heart', daysAgo(40), 46.7, 10, 0, isoDaysAgo(30), now);
+  db.prepare(`UPDATE beanconqueror_beans SET frozen_group_id = 'seed-bag' WHERE id = ?`).run(`bean-frozen-${n}`);
+}
 // createDb made this DB with the column already present, so no backfill ran
 // and the import's auto-link doesn't apply here: link the one bean explicitly.
 // The twins stay unlinked (they show up in Stats → Not yet tracked).
@@ -141,12 +148,13 @@ const brew = db.prepare(
   `INSERT INTO beanconqueror_brews (bc_created_at, bean_id, preparation_id, mill_id, ground_coffee_g, brew_temperature,
      water_amount_g, rating, bean_age_days, imported_at) VALUES (?, ?, 'm1', 'g1', 15, 93, 250, ?, ?, ?)`
 );
-for (let i = 0; i < 8; i++) brew.run(isoDaysAgo(i + 1), 'bean-linked', 6 + (i % 4), 14 - i, now);
-for (let i = 0; i < 3; i++) brew.run(isoDaysAgo(i + 2), 'bean-twin-1', 7, 18 + i, now);
-for (let i = 0; i < 2; i++) brew.run(isoDaysAgo(i + 1), 'bean-likely', 8, 7 + i, now);
-// Ratings 7-10 (one 10); the first brew is at 05:40 and the second at 23:10 local, for the clock records.
 // bc_created_at is read as wall time (its digits), so write the clock time as-is, whatever the machine's zone.
 const atLocal = (n: number, h: number, m: number) => `${daysAgo(n)}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00.000Z`;
+for (let i = 0; i < 8; i++) brew.run(isoDaysAgo(i + 1), 'bean-linked', 6 + (i % 4), 14 - i, now);
+// The last is at 04:01, just past the clock records' day start (on the hour counts as typed in later): an unlinked bean always holds Early bird, whatever time the seed runs.
+for (let i = 0; i < 3; i++) brew.run(i === 2 ? atLocal(4, 4, 1) : isoDaysAgo(i + 2), 'bean-twin-1', 7, 18 + i, now);
+for (let i = 0; i < 2; i++) brew.run(isoDaysAgo(i + 1), 'bean-likely', 8, 7 + i, now);
+// Ratings 7-10 (one 10); the first brew is at 05:40 and the second at 23:10 local, for the clock records.
 for (let i = 0; i < 20; i++) {
   brew.run(i === 0 ? atLocal(1, 5, 40) : i === 1 ? atLocal(2, 23, 10) : isoDaysAgo(i + 1), 'bean-part', i === 2 ? 10 : 7 + (i % 3), 9, now);
 } // 20 × 15g = 300g, plus 60g of soup below; brews 1-24 then get flow-brew dose/water (~378g), see the recipes seed
@@ -164,6 +172,13 @@ for (const { id } of db.prepare(`SELECT id FROM beanconqueror_brews WHERE prepar
 bean.run('bean-decaf-linked', 'Swiss Water Decaf Colombia Huila', 'Onyx', daysAgo(5), 250, 22, 1, isoDaysAgo(4), now);
 db.prepare(`UPDATE beanconqueror_beans SET coffee_id = ? WHERE id = 'bean-decaf-linked'`).run(decaf.id);
 brew.run(isoDaysAgo(3), 'bean-decaf-linked', 8, 2, now);
+// Invented bags rated as a whole (a bean rating, no rated brew): the boards' "rated as a whole" fallback.
+for (const [i, [name, rating, roaster]] of [['Whole Rated Ethiopia Guji', 5.5, 'Whole Co'], ['Whole Rated Kenya Nyeri', 5, 'The Whole Bean Roasting Collective Co.']].entries()) {
+  const c = coffee({ roaster: roaster as string, coffee_name: name as string, origin: i ? 'Kenya' : 'Ethiopia', status: 'open', roast_date: daysAgo(9) });
+  bean.run(`bean-whole-${i}`, name, roaster, daysAgo(9), 250, 20, 0, isoDaysAgo(8), now);
+  db.prepare(`UPDATE beanconqueror_beans SET coffee_id = ?, rating = ? WHERE id = ?`).run(c.id, rating, `bean-whole-${i}`);
+  brew.run(isoDaysAgo(2 + i), `bean-whole-${i}`, null, 7, now);
+}
 // Insights tab: 3 coffees bought twice (6 archived bags), 6 days each, two cups a day, 25-60 days ago
 // (72 brews), with planted effects: second cup +0.5, noted brews −0.15 (too early to tell), second bag of a pair higher,
 // Origami days swing ±1.5 (the wildcard, solid over the 2 drippers compared). First cups before 9 am.
@@ -203,6 +218,15 @@ for (let k = 0; k < 6; k++) {
   bean.run('bean-rw', 'Rwanda Nyamasheke Washed', 'Flower Child', daysAgo(80), 250, 22, 0, isoDaysAgo(70), now);
   db.prepare(`UPDATE beanconqueror_beans SET coffee_id = ? WHERE id = ?`).run(c.id, 'bean-rw');
   for (const d of [70, 69]) timed.run(atLocal(d, 8, 20), 'bean-rw', 'm1', 7.5, null, now);
+}
+// Rated only before the 2026-06-01 Current-ratings cutoff (insights-overview-rated-before-calibration): Calibrated counts none of them, All of them (enough for Habits' Rating).
+{
+  const c = coffee({ roaster: 'Early Co', coffee_name: 'Early Rated Peru', origin: 'Peru', status: 'archive', roast_date: '2026-04-25' });
+  bean.run('bean-early', 'Early Rated Peru', 'Early Co', '2026-04-25', 250, 20, 0, '2026-05-01T00:00:00.000Z', now);
+  db.prepare(`UPDATE beanconqueror_beans SET coffee_id = ? WHERE id = ?`).run(c.id, 'bean-early');
+  // No dose, water, temperature or grinder: the lab tabs have nothing to read from these, only the rating counts.
+  const early = db.prepare(`INSERT INTO beanconqueror_brews (bc_created_at, bean_id, preparation_id, rating, imported_at) VALUES (?, 'bean-early', 'm1', 7, ?)`);
+  for (let d = 10; d < 30; d++) early.run(`2026-05-${d}T08:00:00.000Z`, now);
 }
 // Brewing lab: 8 archived bags × 32 rated brews, one a day from 132 − 10k days ago (all after the
 // 2026-06-01 Current-ratings cutoff, spread over 3+ months for the eras charts), every lab variable
@@ -295,7 +319,7 @@ const priorYear = Number(daysAgo(0).slice(0, 4)) - 1;
 // with a 2-line name and no rated brew (one unrated brew on the unlinked decaf bean, so no coffee page's brew count moves).
 const GEAR_IMG = 'data:image/svg+xml,' + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="40"><rect width="160" height="40" fill="#7fb7a4"/></svg>');
-getSharedDb().prepare(`INSERT INTO image_fills (url, fill) VALUES (?, ?)`).run(GEAR_IMG, '#7fb7a4');
+getSharedDb().prepare(`INSERT INTO image_fills (url, fill, banner) VALUES (?, ?, '')`).run(GEAR_IMG, '#7fb7a4');
 // Owner curation (roaster images, gear details) lives in shared.db, where the app's owner writes go (curationDb).
 const gearRow = getSharedDb().prepare(`INSERT INTO main.gear_details (kind, name, fields, image_url, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`);
 gearRow.run('dripper', 'V60', JSON.stringify({ brand: 'Hario', model: 'V60-02', cost: 24, website: 'https://www.hario.com/v60', shape: 'Conical',
@@ -405,6 +429,9 @@ const bnNew = coffee({ roaster: 'Nobody Brewed Roasters', coffee_name: 'Brew See
 // Origin details on this one bag (others have none); one long value must wrap inside its stat and field.
 db.prepare(`UPDATE coffees SET producer = ?, farm = ?, variety = ?, region = ?, elevation = ?, harvest_time = ?, certification = ?, tasting_notes = ?, bean_base_id = ? WHERE id = ?`).run(
   'Ana Maria Gutierrez', 'Finca La Esperanza de los Altos de Huila, Cooperativa Norte', 'SL28, SL34', 'Nyeri', '1,900 - 2,100 masl', 'Nov 2025', 'Organic', 'Peach, Jasmine, Black Tea, A Long Run Of Tasting Notes That Must Wrap Inside Its Stat', 'bb1', bnNew.id);
+// The long-named coffee also carries 20 tasting notes (the coffee page banner must hold them all, wrapped).
+db.prepare(`UPDATE coffees SET tasting_notes = ? WHERE id = ?`).run(
+  'Peach, Jasmine, Black Tea, Bergamot, Honey, Apricot, Blueberry, Milk Chocolate, Cacao Nib, Caramel, Brown Sugar, Almond, Hazelnut, Orange Zest, Lemongrass, Rose, Cherry, Plum, Vanilla, Cardamom', long.id);
 // A stored roaster recipe (long unbroken title and snippet) for the never-brewed roaster.
 getSharedDb().prepare(`INSERT INTO roaster_recipes (roaster, url, title, snippet, searched_at) VALUES (?, ?, ?, ?, ?)`).run(
   'Nobody Brewed Roasters', 'https://example.com/brew-guide', 'Brew guide: ' + 'Pour-over-recipe-with-a-very-long-title-'.repeat(3),
@@ -412,7 +439,7 @@ getSharedDb().prepare(`INSERT INTO roaster_recipes (roaster, url, title, snippet
 
 // Espresso (#185): a portafilter method on its own grinder (decimal dial, so no grind warnings), six shots on the unlinked decaf bag
 // (no coffee page's brew count moves) with dose / yield / grind, some with time, first drip and temperature, one with a weight curve;
-// plus one brew on the soup brewer (m2, full immersion styled ESPRESSO, set to Soup by brew type). No pressure curve: the DB has no place for one yet.
+// plus one brew on the soup brewer (m2, full immersion styled ESPRESSO, set to Soup by brew type). The curve shot has pressure too (#190).
 db.prepare(`INSERT INTO beanconqueror_methods (id, preparation_method, name, preparation_style, imported_at) VALUES ('m30', 'PORTAFILTER', 'Harbor Twin', 'ESPRESSO', ?)`).run(now);
 db.prepare(`INSERT INTO beanconqueror_grinders (id, name, imported_at) VALUES ('g4', 'Corvid 55', ?)`).run(now);
 const espBrew = db.prepare(`INSERT INTO beanconqueror_brews (bc_created_at, bean_id, preparation_id, mill_id, grind_setting, ground_coffee_g, brew_temperature,
@@ -424,9 +451,15 @@ const espBrew = db.prepare(`INSERT INTO beanconqueror_brews (bc_created_at, bean
     hasFlow ? 'bbbbbbbb-0000-4000-8000-0000000000e1' : null, hasFlow ? 1 : 0, now);
 });
 // The weight curve: nothing for 6 s, then 54 g by 28 s (a 1:3 shot), four samples a second, in BQ's "<second>.<index>" labels.
-const espFlow = compactFlow({ weight: Array.from({ length: 29 * 4 }, (_, k) => ({
-  brew_time: `${Math.floor(k / 4)}.${k % 4}`, actual_smoothed_weight: Math.round(Math.max(0, (k / 4 - 6) / 22) ** 1.1 * 540) / 10 })) })!;
+// Pressure (#190): a 3bar pre-infusion, up to 9bar by 9s, down to 7.5bar by 26s, off by 29s.
+const espBar = (t: number) => t < 1 ? 3 * t : t < 6 ? 3 : t < 9 ? 3 + (t - 6) * 2 : t < 26 ? 9 - ((t - 9) * 1.5) / 17 : Math.max(0, 7.5 - (t - 26) * 2.5);
+const espFlow = compactFlow({
+  weight: Array.from({ length: 29 * 4 }, (_, k) => ({
+    brew_time: `${Math.floor(k / 4)}.${k % 4}`, actual_smoothed_weight: Math.round(Math.max(0, (k / 4 - 6) / 22) ** 1.1 * 540) / 10 })),
+  pressureFlow: Array.from({ length: 29 * 4 + 1 }, (_, k) => ({ brew_time: `${Math.floor(k / 4)}.${k % 4}`, actual_pressure: espBar(k / 4) }))
+})!;
 flow.run('bbbbbbbb-0000-4000-8000-0000000000e1', espFlow.w.length, JSON.stringify(espFlow.w), now);
+db.prepare(`UPDATE beanconqueror_brew_flows SET pressure = ? WHERE bc_uuid = 'bbbbbbbb-0000-4000-8000-0000000000e1'`).run(JSON.stringify(espFlow.p));
 // Harbor Twin's method tools (#187): a basket, a portafilter, a calibrated tamper, two puck papers (top and bottom: guessed as Filters, like any "paper") and an unguessable name (Halo).
 // One shot ticks all of them (both papers, ticked on a shot: not counted as a double filter), one only the basket and portafilter, one only Halo; the other three tick nothing.
 db.prepare(`INSERT INTO beanconqueror_method_tools (uuid, method_id, name) VALUES ('tool-ims', 'm30', 'IMS 18g'), ('tool-pf', 'm30', 'Bottomless PF'),
@@ -441,6 +474,17 @@ shotIds.slice(0, 3).forEach((id, j) => {
 db.prepare(`INSERT INTO beanconqueror_brews (bc_created_at, bean_id, preparation_id, mill_id, grind_setting, ground_coffee_g, water_amount_g, rating, imported_at)
   VALUES (?, 'bean-decaf', 'm2', 'g4', '3.0', 18, 120, NULL, ?)`).run(atLocal(5, 16, 40), now);
 
+// A second espresso machine (PR 3 of #188: the Machine and Basket boards need more than one row): three shots on the same grinder and decaf bag,
+// the first two ticking a second basket.
+db.prepare(`INSERT INTO beanconqueror_methods (id, preparation_method, name, preparation_style, imported_at) VALUES ('m31', 'PORTAFILTER', 'Corvid Duo', 'ESPRESSO', ?)`).run(now);
+db.prepare(`INSERT INTO beanconqueror_method_tools (uuid, method_id, name) VALUES ('tool-vst', 'm31', 'VST 20g')`).run();
+[[3.1, 20, 54], [3.3, 20, 52], [3.2, 19.5, 50]].forEach(([grind, dose, out], j) => {
+  const uuid = `brew-duo-${j}`;
+  db.prepare(`INSERT INTO beanconqueror_brews (bc_created_at, bean_id, preparation_id, mill_id, grind_setting, ground_coffee_g, beverage_quantity, bc_uuid, imported_at)
+    VALUES (?, 'bean-decaf', 'm31', 'g4', ?, ?, ?, ?, ?)`).run(atLocal(5 + j * 2, 8, 15), String(grind), dose, out, uuid, now);
+  if (j < 2) tick.run(uuid, 'tool-vst');
+});
+
 // Every open recap year counts as seen and alerted, so the admin "recap is ready" banner and inbox alert stay out of the layout states
 // (save.spec.ts deletes the keys to test them).
 for (const { y } of db.prepare(`SELECT DISTINCT substr(bc_created_at, 1, 4) AS y FROM beanconqueror_brews WHERE bc_created_at IS NOT NULL`).all() as { y: string }[])
@@ -449,9 +493,33 @@ for (const { y } of db.prepare(`SELECT DISTINCT substr(bc_created_at, 1, 4) AS y
 // A saved Pick for me rules profile for the shared-link state (a visitor opens ?profile=Shared+Rules): sorted by name, crit fail off.
 setUserKv(db, 'admin', 'pick.profiles', { 'Shared Rules': { ...DEFAULT_RULES, sort: 'name', critFailOn: false }, 'Other Rules': { ...DEFAULT_RULES, sort: 'urgency-asc' } });
 
+// A second account with one coffee of its own: the nav search on its pages must find this, never the owner's coffees.
+const other = createAccount(getSharedDb(), { username: 'otheruser', role: 'user' });
+const otherCoffee = withAccount(other.id, () => createCoffee(getDb(), { roaster: 'Elsewhere', coffee_name: 'Zanzibar Other Account Lot', origin: 'Tanzania', roast_level: 'Light', processing: 'Washed',
+  amount_g: 250, cost: 20, roast_date: daysAgo(10), frozen_start_date: null, frozen_end_date: null, rest_days_low: 7, rest_days_high: 21, image_url: null, status: 'open' }));
+// Its Pick and Coffees pages are Public and its Gear is not, with a brewer of its own that must never reach a signed-out Pick page.
+setVisibility(getSharedDb(), other.id, 'public', ['coffees', 'pick']);
+withAccount(other.id, () => {
+  getDb().prepare(`INSERT INTO beanconqueror_methods (id, preparation_method, name, preparation_style, imported_at) VALUES ('o1', 'CUSTOM_PREPARATION', 'Hushbrewer', 'POUR OVER', ?)`).run(now);
+  getDb().prepare(`INSERT INTO beanconqueror_brews (bc_created_at, preparation_id, ground_coffee_g, imported_at) VALUES (?, 'o1', 15, ?)`).run(isoDaysAgo(2), now);
+});
+
+// One rated shot with a curve on its coffee, for Best brew's shot chart (#190): no count of the owner's moves.
+withAccount(other.id, () => {
+  const o = getDb();
+  o.prepare(`INSERT INTO beanconqueror_beans (id, name, imported_at, coffee_id) VALUES ('o-bean', 'Zanzibar', ?, ?)`).run(now, otherCoffee.id);
+  o.prepare(`INSERT INTO beanconqueror_methods (id, preparation_method, name, preparation_style, imported_at) VALUES ('o2', 'PORTAFILTER', 'Harbor Twin', 'ESPRESSO', ?)`).run(now);
+  o.prepare(`INSERT INTO beanconqueror_brews (bc_created_at, bean_id, preparation_id, ground_coffee_g, beverage_quantity, brew_time, rating, bc_uuid, has_flow_profile, imported_at)
+    VALUES (?, 'o-bean', 'o2', 18, 54, '28', 8.5, 'bbbbbbbb-0000-4000-8000-0000000000e2', 1, ?)`).run(atLocal(3, 7, 30), now);
+  o.prepare(`INSERT INTO beanconqueror_brew_flows (bc_uuid, format, step_ms, points, weights, pressure, uploaded_at) VALUES ('bbbbbbbb-0000-4000-8000-0000000000e2', 1, ${FLOW_STEP_MS}, ?, ?, ?, ?)`)
+    .run(espFlow.w.length, JSON.stringify(espFlow.w), JSON.stringify(espFlow.p), now);
+  readStale(o, -1);
+});
+
 writeFileSync('.ui-test/seed.json', JSON.stringify({
   slugs: { long: long.slug, linked: linked.slug, frozen: frozen.slug, wide: wide.slug, decaf: decaf.slug, lab: labSlugs[0], labTwo: labSlugs[7], sey: sey.slug, brew: bnBags[1].slug, brewNew: bnNew.slug, big: grams.big.slug,
-    under: grams.under.slug, part: grams.part.slug, skip: skipSlug },
+    under: grams.under.slug, part: grams.part.slug, skip: skipSlug, shot: otherCoffee.slug },
+  shotDay: daysAgo(4), // the owner's shot with a curve, in Recent
   recipes: { bbsKey: keyOf(0), bbjKey: keyOf(10), bbfKey: keyOf(23), recipeId },
   names: { long: LONG_NAME, everyAction: 'Ethiopia Bensa Bombe', ...GRAMS_NAMES }
 }));

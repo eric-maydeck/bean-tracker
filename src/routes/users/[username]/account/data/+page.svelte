@@ -17,7 +17,7 @@
 <p class="lead">Take a copy of everything, or delete your account.</p>
 
 <SettingCard title="Download" id="download">
-  <SettingRow label="Download my data" help="A zip with your database and your images. Passwords and sign-in details are not included.">
+  <SettingRow label="Download my data" help="A zip with your coffees and brews as spreadsheets (CSV), everything as JSON, your database, your images and your latest BQ export. Passwords and sign-in details are not included.">
     <a class="button button-secondary" href="{home}/account/data/export" data-sveltekit-reload download>Download</a>
   </SettingRow>
 </SettingCard>

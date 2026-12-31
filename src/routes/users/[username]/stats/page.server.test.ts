@@ -1,3 +1,4 @@
+import { saveGrinderBurrs } from '#lib/server/burrs.ts';
 import { describe, it, expect, vi } from 'vitest';
 
 // Own in-memory DB for this file (getDb is a per-account connection).
@@ -72,7 +73,7 @@ describe('/stats load', () => {
     seed([[today, 15]]);
     const d = run('?range=ALL&ratings=all');
     expect(d.explicit).toMatchObject({ range: 'all', ratings: 'all' });
-    expect(d.tiles).toMatchObject({ brews: 1, grams: 15, spend: 25, avgRating: 8, rated: 1, avgDose: 15, brewsPerDay: 1 });
+    expect(d.tiles).toMatchObject({ brews: 1, grams: 15, spend: 25, avgRating: null, rated: 1, avgDose: 15, brewsPerDay: 1 });
     expect(d.period.start).toBeNull();
     expect(d.compareMenus.all).toEqual([]);
   });
@@ -336,7 +337,7 @@ describe('/stats load', () => {
     expect(run().boards).toBeNull();
     const d = run('?tab=leaderboards&rank=grams');
     expect(d.explicit).toMatchObject({ tab: 'leaderboards', rank: 'grams' });
-    expect(Object.keys(d.boards)).toHaveLength(12);
+    expect(Object.keys(d.boards)).toHaveLength(16);
     expect(d.boards.roasters).toEqual([expect.objectContaining({ label: 'R', value: 15, bags: 1, brews: 1 })]);
   });
 
@@ -481,21 +482,21 @@ describe('once dialed', () => {
     ids.forEach(({ id }, i) => db.prepare('UPDATE beanconqueror_brews SET rating = ? WHERE id = ?').run(rs[i], id));
   };
   const days = (k: number) => Array.from({ length: k }, (_, i) => [addDays(today, i - k + 1), 15] as [string, number]);
-  // 8 rated brews → skip the first 2.
-  const R = [5, 6, 8, 8, 8, 8, 8, 8];
+  // 12 rated brews → skip the first 2, leaving the 10 the average needs.
+  const R = [5, 6, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8];
   it('default skips the dial-in brews; dial=all keeps them', () => {
-    seed(days(8));
+    seed(days(12));
     rate(R);
     expect(run('?range=all').tiles.avgRating).toBe(8);
-    expect(run('?range=all&dial=all').tiles.avgRating).toBeCloseTo(59 / 8, 1);
-    expect(run('?range=all').tiles.brews).toBe(8); // counts stay whole
+    expect(run('?range=all&dial=all').tiles.avgRating).toBeCloseTo(91 / 12, 1);
+    expect(run('?range=all').tiles.brews).toBe(12); // counts stay whole
   });
   it('position is bag-intrinsic: a period starting mid-bag still skips by whole-history position', () => {
-    seed(days(8));
+    seed(days(12));
     rate(R);
-    const mid = `?range=${addDays(today, -6)}..${today}`; // brews 2–8
+    const mid = `?range=${addDays(today, -10)}..${today}`; // brews 2–12
     expect(run(mid).tiles.avgRating).toBe(8);
-    expect(run(`${mid}&dial=all`).tiles.avgRating).toBeCloseTo(54 / 7, 1);
+    expect(run(`${mid}&dial=all`).tiles.avgRating).toBeCloseTo(86 / 11, 1);
   });
   it('only dial-in brews in the period: no rating, no NaN', () => {
     seed(days(8));
@@ -510,6 +511,20 @@ describe('once dialed', () => {
     const b = run('?tab=brewing&range=all').brewing;
     // Whole-history brews #1 and #2 are dial-in (unrated when scored): the chart still has them.
     expect(b.dialIn.map((x: { label: string }) => x.label)).toEqual(expect.arrayContaining(['#1', '#2']));
+  });
+});
+
+describe('rating views need 10 counted rated brews', () => {
+  const days = (k: number) => Array.from({ length: k }, (_, i) => [addDays(today, i - k + 1), 15] as [string, number]);
+  it('Habits rating measure and Consumption rating trend fall back below 10; both stay at 10', () => {
+    seed(days(9));
+    expect(run('?tab=habits&measure=rating&range=all&ratings=all&dial=all').ratingOn).toBe(false);
+    expect(run('?tab=habits&measure=rating&range=all&ratings=all&dial=all').habits.bySampleHour).toBeNull(); // computed as Brews
+    expect(run('?tab=consumption&trend=rating&range=all&ratings=all&dial=all').consumptionTab.trendLabel).not.toBeNull(); // the Unit line, not a rating one
+    seed(days(10));
+    expect(run('?tab=habits&measure=rating&range=all&ratings=all&dial=all').ratingOn).toBe(true);
+    expect(run('?tab=habits&measure=rating&range=all&ratings=all&dial=all').habits.bySampleHour).not.toBeNull();
+    expect(run('?tab=consumption&trend=rating&range=all&ratings=all&dial=all').consumptionTab.trendLabel).toBeNull();
   });
 });
 
@@ -562,8 +577,8 @@ describe('page-wide coffees filter', () => {
   it('caffeine: default counts decaf but skips its ratings; decaf keeps only it; all rates both', () => {
     seedTwo(true);
     const t = (q: string) => run(`?range=all&ratings=all${q}`).tiles;
-    expect(t('')).toMatchObject({ brews: 5, rated: 2, avgRating: 8 });
-    expect(t('&caffeine=decaf')).toMatchObject({ brews: 3, rated: 3, avgRating: 8 });
+    expect(t('')).toMatchObject({ brews: 5, rated: 2, avgRating: null });
+    expect(t('&caffeine=decaf')).toMatchObject({ brews: 3, rated: 3, avgRating: null });
     expect(t('&caffeine=all')).toMatchObject({ brews: 5, rated: 5 });
     const boards = (q: string) => run(`?range=all&tab=leaderboards&rank=brews${q}`).boards.coffees;
     expect(boards('')).toHaveLength(2); // counts keep the decaf bag
@@ -659,9 +674,9 @@ describe('page-wide coffees filter', () => {
   it('Records with caffeine=decaf sees only the decaf bag', () => {
     seedTwo(true);
     const top = (q: string) => run(`?range=all&ratings=all&dial=all&tab=records${q}`).records.topBrews;
-    expect(top('&caffeine=decaf')).toHaveLength(3);
-    expect(top('&caffeine=decaf').map((b: { holder: { label: string } }) => b.holder.label)).not.toContain('Washed');
-    expect(top('')).toHaveLength(2); // the default skips decaf ratings
+    // Top brews waits for 10 counted rated brews: with 3 (decaf) or 2 (default) the list is left out.
+    expect(top('&caffeine=decaf')).toEqual([]);
+    expect(top('')).toEqual([]);
   });
 });
 
@@ -787,6 +802,55 @@ describe('brew filters', () => {
     expect(run('?range=all&tab=sweetspots&grinder=a4z').brewFilters).toEqual({ grinder: 'A4Z' });
     expect(run('?range=all').brewOptions.grinders.map((g: { slug: string }) => g.slug).sort()).toEqual(['a4z', 'zp6']);
   });
+  it('the grind charts show the grinder\'s most used burr set over all time (#189)', () => {
+    seed([['2020-01-01', 15], ['2020-01-02', 15], [today, 15]]);
+    const db = getDb();
+    db.exec(`DELETE FROM beanconqueror_grinders; INSERT INTO beanconqueror_grinders (id, name, imported_at) VALUES ('gb', 'Mill', '${today}');
+      UPDATE beanconqueror_brews SET mill_id = 'gb', grind_setting = '2.0'`);
+    saveGrinderBurrs(db, 'Mill', { sets: ['Alpha', 'Beta'], history: [{ burrs: 'Alpha', from: null }, { burrs: 'Beta', from: today }] });
+    for (const tab of ['brewing', 'sweetspots']) expect(run(`?tab=${tab}&range=30d`).grindOn).toBe('Mill, Alpha');
+    saveGrinderBurrs(db, 'Mill', { sets: ['Alpha'], history: [{ burrs: null, from: null }, { burrs: 'Alpha', from: today }] });
+    expect(run('?tab=brewing&burrs=mill-stock').grindOn).toBe('Mill stock burrs');
+    db.exec('DELETE FROM grinder_burr_sets; DELETE FROM grinder_burr_defaults');
+  });
+  it('the Burrs filter, and the grind charts that follow it (#189)', () => {
+    // Mill: 3 brews on Alpha (the default), 1 ticking Beta. Second: 2 ticking Beta. Third: 1 ticking Gamma.
+    seed([1, 2, 3, 4, 5, 6, 7].map((i) => [addDays(today, -i), 15] as [string, number]));
+    const db = getDb();
+    db.exec(`DELETE FROM beanconqueror_grinders; DELETE FROM beanconqueror_methods; DELETE FROM beanconqueror_method_tools; DELETE FROM beanconqueror_brew_tools;
+      INSERT INTO beanconqueror_grinders (id, name, imported_at) VALUES ('gm', 'Mill', 'x'), ('gs', 'Second', 'x'), ('gt', 'Third', 'x');
+      INSERT INTO beanconqueror_methods (id, name, imported_at) VALUES ('m', 'V60', 'x');
+      INSERT INTO beanconqueror_method_tools (uuid, method_id, name) VALUES ('Beta', 'm', 'Beta'), ('Gamma', 'm', 'Gamma');
+      INSERT INTO tool_kinds (name, kind, updated_at) VALUES ('Beta', 'burrs', 'x'), ('Gamma', 'burrs', 'x');
+      UPDATE beanconqueror_brews SET bc_uuid = 'u' || rowid, preparation_id = 'm', grind_setting = '2.0', mill_id = 'gm'`);
+    const ids = (db.prepare(`SELECT bc_uuid FROM beanconqueror_brews ORDER BY bc_created_at`).all() as { bc_uuid: string }[]).map((r) => r.bc_uuid);
+    const mill = db.prepare(`UPDATE beanconqueror_brews SET mill_id = ? WHERE bc_uuid = ?`), tick = db.prepare(`INSERT INTO beanconqueror_brew_tools (brew_uuid, tool_uuid) VALUES (?, ?)`);
+    tick.run(ids[3], 'Beta');
+    for (const i of [4, 5]) { mill.run('gs', ids[i]); tick.run(ids[i], 'Beta'); }
+    mill.run('gt', ids[6]); tick.run(ids[6], 'Gamma');
+    saveGrinderBurrs(db, 'Mill', { sets: ['Alpha', 'Beta'], history: [{ burrs: 'Alpha', from: null }] });
+    const on = (q: string) => run(`?tab=brewing&range=all${q}`).grindOn;
+    expect(on('')).toBe('Mill, Alpha');
+    expect(on('&burrs=alpha')).toBe('Mill, Alpha');
+    expect(on('&burrs=beta')).toBe('Second'); // the grinder Beta is used on most: it has only ever had Beta
+    expect(on('&burrs=beta&grinder=mill')).toBe('Mill, Beta');
+    for (const tab of ['brewing', 'sweetspots']) {
+      const d = run(`?tab=${tab}&range=all&grinder=mill&burrs=gamma`);
+      expect([d.grindOn, d.brewFilters]).toEqual([null, { grinder: 'Mill', burrs: 'Gamma' }]);
+    }
+    const d = run('?range=all&burrs=beta');
+    expect([d.tiles.brews, d.brewFilters, d.grindOn]).toEqual([3, { burrs: 'Beta' }, null]);
+    expect(d.brewOptions.burrs.map((g: { slug: string }) => g.slug)).toEqual(['alpha', 'beta', 'gamma']);
+    expect(run('?range=all&burrs=nope').explicit.burrs).toBeUndefined();
+    // The Burrs board (the two-ticked case is in leaderboards.test), shown only to an account with burr sets.
+    const board = () => run('?tab=leaderboards&range=all&rank=brews');
+    const b = board();
+    expect(b.gearBoards).toContain('burrs');
+    expect(b.boards.burrs.map((r: { label: string }) => r.label).sort()).toEqual(['Alpha', 'Beta', 'Gamma']);
+    db.exec('DELETE FROM grinder_burr_sets; DELETE FROM grinder_burr_defaults; DELETE FROM tool_kinds; DELETE FROM beanconqueror_brew_tools; DELETE FROM beanconqueror_method_tools');
+    const none = board();
+    expect([none.gearBoards.includes('burrs'), none.boards.burrs]).toEqual([false, []]);
+  });
   it('a brew filter that empties the period', () => {
     seedBrews();
     expect(run('?brewer=Nope').explicit.brewer).toBeUndefined();
@@ -805,7 +869,7 @@ describe('brew filters', () => {
     expect(to('?tab=gear&card=x')).toMatchObject({ status: 308, location: '/users/tester/gear' }); // a junk card key is dropped, the address still moved
     expect(to('?tab=gear&gear=grinder')).toMatchObject({ status: 308, location: '/users/tester/gear' }); // the old kind filter is dropped
     expect(to('?tab=gear&card=dripper-v60&range=1w')).toMatchObject({ status: 308, location: '/users/tester/gear?card=dripper-v60' });
-    expect(to('?tab=gear&gear=grinder&retired=open&range=all')).toMatchObject({ status: 308, location: '/users/tester/gear?retired=grinders%2Cmachines%2Cdrippers%2Cbrewers%2Cbaskets%2Cportafilters%2Ctampers%2Cpuck-screens%2Cfilters%2Caccessories' });
+    expect(to('?tab=gear&gear=grinder&retired=open&range=all')).toMatchObject({ status: 308, location: '/users/tester/gear?retired=grinders%2Cburr-sets%2Cmachines%2Cdrippers%2Cbrewers%2Cbaskets%2Cportafilters%2Ctampers%2Cpuck-screens%2Cfilters%2Caccessories' });
     expect(to('?tab=gear')).toBeUndefined();
     expect(to('?tab=overview&gear=dripper')).toBeUndefined();
   });
@@ -907,7 +971,7 @@ describe('brew filters', () => {
     expect(d.brewer.filterLabel).toBe('Brewing device'); // the filter's own word stays the account's while you pick
     expect(d.brewer.label).toBe('Dripper'); // only V60 brews are left
     expect(d.brewer.byName['Harbor Twin']).toBe('Machine');
-    expect(run('?tab=overview&brewer=Harbor%20Twin').brewer.label).toBe('Machine');
+    expect(run('?tab=overview&machine=harbor-twin').brewer.label).toBe('Machine');
     expect(run('?tab=overview').brewer.label).toBe('Brewing device');
     db.exec("UPDATE beanconqueror_brews SET preparation_id = NULL; DELETE FROM beanconqueror_methods WHERE id LIKE 'bw%'");
   });
@@ -929,6 +993,61 @@ describe('brew filters', () => {
       const to = (q: string) => { try { run(q); } catch (e) { return e as { status: number; location: string }; } };
       expect(to('?tab=records&brewer=espresso')).toMatchObject({ status: 307, location: '/users/tester/stats?tab=records&type=espresso' });
       expect(run('?tab=records&brewer=soup').explicit).toMatchObject({ type: undefined, brewer: undefined });
+    });
+    it('a brewer= name that is a machine or soup brewer redirects (307) to machine= / soupbrewer=; machine= leaves one group', () => {
+      seedTypes();
+      const db = getDb();
+      db.prepare(`INSERT INTO beanconqueror_methods (id, name, preparation_style, imported_at) VALUES ('bw3', 'Ladle - Cloth', 'ESPRESSO', ?)`).run(today);
+      setBrewerType(db, 'Ladle', 'soup');
+      db.prepare(`UPDATE beanconqueror_brews SET preparation_id = 'bw3' WHERE preparation_id = 'bw1'`).run();
+      const to = (q: string) => { try { run(q); } catch (e) { return e as { status: number; location: string }; } };
+      expect(to('?brewer=Harbor%20Twin')).toMatchObject({ status: 307, location: '/users/tester/stats?machine=harbor-twin' });
+      expect(to('?brewer=Ladle')).toMatchObject({ status: 307, location: '/users/tester/stats?soupbrewer=ladle' });
+      expect(to('?machine=harbor-twin')).toBeUndefined();
+      const d = run('?tab=brewing&range=all&dial=all&ratings=all&machine=harbor-twin');
+      expect(d.brewFilters).toEqual({ machine: 'Harbor Twin' });
+      expect(d.groups).toEqual(['espresso']);
+      expect(d.brewOptions.drippers).toEqual([]);
+    });
+    it('a machine named like a type: brewer=espresso goes to machine=espresso', () => {
+      seedTypes();
+      getDb().prepare(`UPDATE beanconqueror_methods SET name = 'Espresso - Basket' WHERE id = 'bw2'`).run();
+      const to = (q: string) => { try { run(q); } catch (e) { return e as { status: number; location: string }; } };
+      expect(to('?brewer=Espresso')).toMatchObject({ status: 307, location: '/users/tester/stats?machine=espresso' });
+    });
+    it('gearBoards: only the boards the person has brews for; the dripper board needs a dripper-side brewer', () => {
+      seed([['2020-05-01', 15]]);
+      expect(run('?tab=leaderboards&range=all').gearBoards).toEqual([]); // no brewer named at all
+      getDb().exec("INSERT OR REPLACE INTO beanconqueror_methods (id, name, preparation_style, imported_at) VALUES ('bw1', 'V60', 'POUR OVER', '2020-01-01'); UPDATE beanconqueror_brews SET preparation_id = 'bw1'");
+      expect(run('?tab=leaderboards&range=all').gearBoards).toEqual(['dripper']);
+      seedTypes();
+      expect(run('?tab=leaderboards&range=all').gearBoards).toEqual(['dripper', 'machine']);
+    });
+    const only = (style: string, type?: BrewerType) => {
+      seed([['2020-05-01', 15], ['2020-05-02', 15]]);
+      const db = getDb();
+      db.exec("DELETE FROM beanconqueror_methods WHERE id LIKE 'bw%'");
+      db.prepare(`INSERT INTO beanconqueror_methods (id, name, preparation_style, imported_at) VALUES ('bw1', 'Solo Brewer', ?, ?)`).run(style, today);
+      if (type) setBrewerType(db, 'Solo Brewer', type);
+      db.prepare(`UPDATE beanconqueror_brews SET preparation_id = 'bw1'`).run();
+    };
+    it('an espresso-only account has no dripper board, and the words never say Machine twice', () => {
+      only('ESPRESSO');
+      const d = run('?tab=leaderboards&range=all');
+      expect(d.gearBoards).toEqual(['machine']);
+      expect(d.brewer.dripperLabel).toBe('Dripper');
+    });
+    it('a soup-only account has no dripper board', () => {
+      only('ESPRESSO', 'soup');
+      expect(run('?tab=leaderboards&range=all').gearBoards).toEqual(['soupbrewer']);
+    });
+    it('a mixed account: type=espresso keeps the Dripper board and its word; all-pour-over drippers read Dripper', () => {
+      seedTypes();
+      const d = run('?tab=leaderboards&range=all&type=espresso');
+      expect(d.gearBoards).toContain('dripper');
+      expect(d.brewer.label).toBe('Machine');
+      expect(d.brewer.dripperLabel).toBe('Dripper');
+      expect(run('?tab=leaderboards&range=all').brewer.dripperLabel).toBe('Dripper');
     });
     it('type= narrows the whole tab; options need two types', () => {
       seedTypes();

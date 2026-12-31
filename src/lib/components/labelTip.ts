@@ -89,8 +89,8 @@ function makeTip(node: HTMLElement, label: Label, follow: boolean) {
 // A truncated name's full text in the tip (ui-rules 50): a tile's sub line or caption link that ellipsizes or clamps. The tip
 // exists only while the text is cut (checked on hover and focus, the node and its next 3 ancestors, where the clip is set:
 // only a hidden or clipped overflow counts, so visible or scrolling ancestors never raise a tip for fully shown text).
-// `use:truncTip={text}`: the visible label (keeps a caption's " · " separators); absent = the node's text.
-export function truncTip(node: HTMLElement, text?: string | null) {
+// `use:truncTip={text}`: the visible label (keeps a caption's " · " separators); absent = the node's text. An array: one line each.
+export function truncTip(node: HTMLElement, text?: string | string[] | null) {
   const clips = (e: HTMLElement) => {
     const s = getComputedStyle(e);
     const hid = (o: string) => o === 'hidden' || o === 'clip';
@@ -101,10 +101,11 @@ export function truncTip(node: HTMLElement, text?: string | null) {
     for (let e: HTMLElement | null = node, i = 0; e && i < 4; e = e.parentElement, i++) if (clips(e)) return true;
     return false;
   };
-  // A findings headline (data-head) has its own tip (Insights.svelte's headline tip: full text plus points): no second one.
-  const set = () => tip.update(!node.closest('[data-head]') && cut() ? (text || node.textContent)?.trim() : undefined);
+  // A findings headline (data-head) has its own tip (Insights.svelte's headline tip: full text plus points), and so does a
+  // node holding a help-tip trigger (an unlinked BQ name, whose tip names it in full, #269): no second one.
+  const set = () => tip.update(!node.closest('[data-head]') && !node.querySelector('.mode-tip-button') && cut() ? (Array.isArray(text) ? { title: '', lines: text } : (text || node.textContent)?.trim()) : undefined);
   node.addEventListener('pointerenter', set); // before labelTip's own listeners: the label is current when it opens
   node.addEventListener('focus', set);
   const tip = labelTip(node, undefined);
-  return { update(next?: string | null) { text = next; }, destroy() { node.removeEventListener('pointerenter', set); node.removeEventListener('focus', set); tip.destroy(); } };
+  return { update(next?: string | string[] | null) { text = next; }, destroy() { node.removeEventListener('pointerenter', set); node.removeEventListener('focus', set); tip.destroy(); } };
 }

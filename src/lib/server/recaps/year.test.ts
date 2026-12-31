@@ -6,6 +6,7 @@ import { setCostHiding } from '#lib/server/costHiding.ts';
 import { POOL } from './pool';
 import { recap } from './recap';
 import { loadYear, toGenCtx, dataStamp } from './year';
+import { readScale, saveReadScales, setBqScale } from '../bqScales';
 
 function seed() {
   const db = createDb(':memory:');
@@ -42,6 +43,14 @@ describe('loadYear', () => {
     db.prepare(`INSERT INTO beanconqueror_brew_tools (brew_uuid, tool_uuid) VALUES ('u1', 't1')`).run();
     expect(loadYear(db, 2026, '2027-02-01', false)!.trophies.map((t) => t.kind)).toEqual(['dripper']);
   });
+  it('burr set cards stay out of the recap trophies (#189)', () => {
+    const { db } = seed();
+    db.exec(`INSERT INTO beanconqueror_methods (id, name, preparation_style, imported_at) VALUES ('m1', 'V60', 'POUR OVER', 'x');
+      INSERT INTO beanconqueror_method_tools (uuid, method_id, name) VALUES ('t1', 'm1', 'Burr set A');
+      UPDATE beanconqueror_brews SET bc_uuid = 'u1', preparation_id = 'm1' WHERE bc_created_at = '2026-01-01T00:10:00.000Z';
+      INSERT INTO beanconqueror_brew_tools (brew_uuid, tool_uuid) VALUES ('u1', 't1')`);
+    expect(loadYear(db, 2026, '2027-02-01', false)!.trophies.map((t) => t.kind)).not.toContain('burrs');
+  });
   it('23:30 Dec 31 brew counts in its own year', () => {
     expect(loadYear(seed().db, 2025, '2027-02-01', false)!.brews).toHaveLength(1);
   });
@@ -74,6 +83,15 @@ describe('dataStamp', () => {
     setHouseholdSize(db, 3);
     seen.push(dataStamp(db));
     expect(new Set(seen).size).toBe(4);
+  });
+  it('changes when a BQ brew scale rewrites ratings', () => {
+    const { db } = seed();
+    const nothingSaved = dataStamp(db);
+    saveReadScales(db, { bean: readScale(10, 0.5, []), brew: readScale(10, 0.5, []) });
+    const read = dataStamp(db);
+    expect(read).not.toBe(nothingSaved);
+    expect(setBqScale(db, 'brew', { max: 20, step: 1 })).toBeNull();
+    expect(dataStamp(db)).not.toBe(read);
   });
   it('changes when "Hide costs in stats" turns on, so a cached card with a cost is never served', () => {
     const { db } = seed();

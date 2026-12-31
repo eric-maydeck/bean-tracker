@@ -22,10 +22,10 @@
   import { AGG_LABEL, AGGS, MEASURES, WEEKDAYS, type Agg, type InsightsUrlState, type Measure } from '#lib/insightsUrl.ts';
 
   let {
-    h, measure, agg, comparing, periodLabel, compareLabel, choose, tiles, part
+    h, ratingOn, ratingTip, measure, agg, comparing, periodLabel, compareLabel, choose, tiles, part
   }: {
     part?: 'bar'; // 'bar': only the controls (rendered inside the sticky bar), else the tab
-    h: Habits; measure: Measure; agg: Agg; comparing: boolean; periodLabel: string; compareLabel: string;
+    h: Habits; ratingOn: boolean; ratingTip?: string; measure: Measure; agg: Agg; comparing: boolean; periodLabel: string; compareLabel: string;
     choose: (c: InsightsUrlState) => void; tiles: Snippet;
   } = $props();
 
@@ -60,7 +60,8 @@
   <div class="form-field group-field">
     <span>Measure</span>
     <div class="tab-group" role="group" aria-label="Measure">
-      {#each MEASURES as m (m)}<button aria-pressed={measure === m} onclick={() => choose({ measure: m })}>{LABEL[m]}</button>{/each}
+      {#each MEASURES as m (m)}{@const off = m === 'rating' && !ratingOn}<button aria-pressed={measure === m} aria-disabled={off} use:labelTip={off ? ratingTip : undefined}
+        onclick={() => !off && choose({ measure: m })}>{LABEL[m]}</button>{/each}
     </div>
   </div>
   <!-- On Rating, Show stays (greyed, its tip says when it applies) so the bar keeps its size (user, 2026-10-23). -->
@@ -85,14 +86,14 @@
   <div class="insights-charts">
     <section class="chart-panel">
       <HeadingAnchor id="habits-hour">By hour of day</HeadingAnchor>
-      <Chart type="bar" vertical labels={HOURS} titles={HOURS.map((_, i) => hour12(i))} values={ch.hour.values} samples={h.bySampleHour ?? undefined} datasetLabel={periodLabel}
+      <Chart type="bar" kind="sequence" labels={HOURS} titles={HOURS.map((_, i) => hour12(i))} values={ch.hour.values} samples={h.bySampleHour ?? undefined} datasetLabel={periodLabel}
         series={ch.hour.series} yMin={ch.hour.yMin} format={(v) => text(v)} integer={measure === 'brews' && !avg} unit={measure === 'grams' ? 'g' : ''} height={260} />
       <!-- Switched notes: sentence, then the suffix on its own line (blank placeholder when none), so a measure switch never moves the page. -->
       <p class="chart-note" data-switched-note>{measure === 'rating' ? 'Raw mean rating, not within a bag' : `${what} ${avg ? unitWord : 'total'}`}<br>Mountain Time{h.backfilledLeftOut ? ` · ${h.backfilledLeftOut} back-filled brews left out` : ''}</p>
     </section>
     <section class="chart-panel">
       <HeadingAnchor id="habits-weekday">By day of week</HeadingAnchor>
-      <Chart type="bar" vertical labels={WEEKDAYS} values={ch.weekday.values} samples={h.bySampleWeekday ?? undefined} barTokens={WEEKEND_TOKENS} datasetLabel={periodLabel}
+      <Chart type="bar" kind="sequence" labels={WEEKDAYS} values={ch.weekday.values} samples={h.bySampleWeekday ?? undefined} barTokens={WEEKEND_TOKENS} datasetLabel={periodLabel}
         series={ch.weekday.series} yMin={ch.weekday.yMin} format={(v) => text(v)} integer={measure === 'brews' && !avg} unit={measure === 'grams' ? 'g' : ''}
         height={260} />
       <p class="chart-note" data-switched-note>{measure === 'rating' ? 'Raw mean rating, not within a bag' : `${what} ${avg ? (agg === 'brewday' ? 'per brew day, by weekday' : 'per weekday, averaged') : 'total'}`}<br>{'\u00a0'}</p>

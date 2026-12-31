@@ -8,6 +8,7 @@ import { isRedirect, isActionFailure } from '@sveltejs/kit';
 
 import { getDb, setDefaultCaffeine } from '#lib/server/db.ts';
 import { setCostHiding } from '#lib/server/costHiding.ts';
+import { saveGrinderBurrs } from '#lib/server/burrs.ts';
 import { createCoffee, updateCoffee, getRedirectSlug, type NewCoffeeInput } from '#lib/server/coffees.ts';
 import { load, actions } from './+page.server';
 import { load as insightsLoad } from '../../stats/+page.server';
@@ -76,7 +77,7 @@ describe('coffee page Bean Conqueror link', () => {
     const event = (canEdit: boolean) => ({ params: { slug }, url: new URL('http://x/'), setHeaders: () => {}, locals: { canEdit } }) as never;
 
     const data = (await load(event(false))) as { beanConqueror: unknown };
-    expect(data.beanConqueror).toEqual({ id: 'pb1', name: 'BQ Name', brewCount: 0 });
+    expect(data.beanConqueror).toEqual({ id: 'pb1', name: 'BQ Name', portions: 1, brewCount: 0 });
 
     await expect(actions.unlinkBeanConqueror(event(false))).rejects.toMatchObject({ status: 401 });
     expect(await actions.unlinkBeanConqueror(event(true))).toEqual({ success: true });
@@ -196,6 +197,24 @@ describe('coffee page with backlog costs hidden', () => {
   });
 });
 
+describe('coffee page facts builds with backlog costs hidden', () => {
+  it('a visitor load builds the facts once, for like coffees, favorite grind and best brew (#189)', () => {
+    const db = getDb();
+    const { id, slug } = createCoffee(db, sampleInput({ coffee_name: 'One Build Test' }));
+    setCostHiding(db, { all: true, backlog: true, stats: false });
+    // These writes bump facts_version, so the load starts with nothing cached.
+    db.prepare(`INSERT INTO beanconqueror_grinders (id, name, imported_at) VALUES ('one-mill', 'One Mill', 'x')`).run();
+    db.prepare(`INSERT INTO beanconqueror_beans (id, name, imported_at, coffee_id) VALUES ('one-bean', 'C', 'x', ?)`).run(id);
+    db.prepare(`INSERT INTO beanconqueror_brews (bc_created_at, bean_id, mill_id, rating, imported_at) VALUES ('2026-09-01T08:00:00.000Z', 'one-bean', 'one-mill', 8, 'x')`).run();
+    const prepare = vi.spyOn(db, 'prepare');
+    const d = load({ params: { slug }, url: new URL('http://x/'), setHeaders: () => {}, locals: { canEdit: false, target: { id: 1, visible: new Set(['coffees', 'gear']) } } } as never) as unknown as { favoriteGrind: unknown[]; bestBrew: unknown };
+    const builds = prepare.mock.calls.filter(([sql]) => sql.includes('AS bean_name')); // the facts query
+    prepare.mockRestore();
+    setCostHiding(db, { all: false, backlog: false, stats: false });
+    expect([d.favoriteGrind.length, !!d.bestBrew, builds.length]).toEqual([1, true, 1]);
+  });
+});
+
 describe('share link with backlog costs hidden', () => {
   it('a visitor link omits the cost; the account keeps it', () => {
     const { slug } = createCoffee(getDb(), sampleInput({ coffee_name: 'Share Cost Test', cost: 20, amount_g: 200 }));
@@ -206,5 +225,87 @@ describe('share link with backlog costs hidden', () => {
     setCostHiding(getDb(), { all: true, backlog: true, stats: false });
     expect(at(false)).not.toBe(full);
     expect(at(true)).toBe(full);
+  });
+});
+
+describe('coffee page best brew (Favorites tile)', () => {
+  it('is the highest-rated brew with its Recent-panel tip; null without a rated brew', () => {
+    const db = getDb();
+    const ev = (slug: string) => ({ params: { slug }, url: new URL('http://x/'), setHeaders: () => {}, locals: { canEdit: false, target: { id: 1, visible: new Set(['coffees', 'gear']) } } }) as never;
+    const c = createCoffee(db, sampleInput({ coffee_name: 'Best Brew', roaster: 'Roaster B' }));
+    const bare = createCoffee(db, sampleInput({ coffee_name: 'No Brews', roaster: 'Roaster N' }));
+    db.prepare(`INSERT INTO beanconqueror_beans (id, name, imported_at, coffee_id) VALUES ('bb1', 'C', '2026-10-01', ?)`).run(c.id);
+    for (const [at, r, g] of [['2026-09-01T08:00:00', 7, '12'], ['2026-09-02T08:00:00', 9, '14'], ['2026-09-03T08:00:00', 8, '13']] as const)
+      db.prepare(`INSERT INTO beanconqueror_brews (bc_created_at, bean_id, ground_coffee_g, rating, grind_setting, imported_at) VALUES (?, 'bb1', 15, ?, ?, '2026-10-01')`).run(at, r, g);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const best = (load(ev(c.slug)) as any).bestBrew;
+    expect(best).toMatchObject({ rating: 9, date: '2026-09-02', setting: '14' });
+    expect(best.tip.groups.flatMap((g: { rows: string[][] }) => g.rows)).toContainEqual(['Rank', 'Best of 3']);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    expect((load(ev(bare.slug)) as any).bestBrew).toBeNull();
+  });
+});
+
+describe('coffee page best brew free text', () => {
+  it('shows brew notes and the recipe name only to a viewer who can open stats / recipes', () => {
+    const db = getDb();
+    const c = createCoffee(db, sampleInput({ coffee_name: 'Private Notes', roaster: 'Roaster P' }));
+    db.prepare(`INSERT INTO beanconqueror_beans (id, name, imported_at, coffee_id) VALUES ('pn1', 'C', '2026-10-01', ?)`).run(c.id);
+    const brew = db.prepare(`INSERT INTO beanconqueror_brews (bc_created_at, bean_id, ground_coffee_g, rating, notes, imported_at) VALUES ('2026-09-01T08:00:00', 'pn1', 15, 9, 'secret note', '2026-10-01')`).run();
+    const rec = db.prepare(`INSERT INTO recipes (name, definition, created_at, updated_at) VALUES ('Secret Recipe', '{}', '2026-01-01', '2026-01-01')`).run();
+    db.prepare(`INSERT INTO brew_recipe_matches (brew_id, recipe_id, how) VALUES (?, ?, 'logged')`).run(brew.lastInsertRowid, rec.lastInsertRowid);
+    const tip = (locals: object) => {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const t = (load({ params: { slug: c.slug }, url: new URL('http://x/'), setHeaders: () => {}, locals: { canEdit: false, ...locals } } as never) as any).bestBrew.tip;
+      return { note: t.note, rows: t.groups.flatMap((g: { rows: string[][] }) => g.rows.map((r) => r[0])) };
+    };
+    const visitor = tip({ canSeePrivate: false, target: { id: 1, visible: new Set(['coffees']) } });
+    expect(visitor.note).toBeUndefined();
+    expect(visitor.rows).not.toContain('Recipe');
+    expect(tip({ canSeePrivate: false, target: { id: 1, visible: new Set(['coffees', 'stats']) } })).toMatchObject({ note: 'secret note' });
+    expect(tip({ canSeePrivate: false, target: { id: 1, visible: new Set(['coffees', 'recipes']) } }).rows).toContain('Recipe');
+    const owner = tip({ canSeePrivate: true, canEdit: true });
+    expect(owner.note).toBe('secret note');
+    expect(owner.rows).toContain('Recipe');
+  });
+});
+
+describe('coffee page when Gear is private', () => {
+  it('sends a visitor no gear name or grind setting; everything with Gear public and for the owner', () => {
+    const db = getDb();
+    db.exec(`INSERT INTO beanconqueror_methods (id, name, imported_at) VALUES ('own', 'Own Cone', 'x'), ('sec', 'Secret Cone', 'x');
+      INSERT INTO beanconqueror_grinders (id, name, imported_at) VALUES ('gw', 'Own Mill', 'x')`);
+    const [mine, other] = ['Gear Words', 'Gear Words Elsewhere'].map((n) => createCoffee(db, sampleInput({ coffee_name: n, roaster: 'Roaster G' })));
+    for (const [c, m] of [[mine, 'own'], [other, 'sec']] as const) {
+      db.prepare(`INSERT INTO beanconqueror_beans (id, name, imported_at, coffee_id) VALUES (?, 'C', 'x', ?)`).run(`gw${c.id}`, c.id);
+      db.prepare(`INSERT INTO beanconqueror_brews (bc_created_at, bean_id, preparation_id, mill_id, grind_setting, rating, imported_at) VALUES ('2026-09-01T08:00:00', ?, ?, 'gw', '1.4.3', 9, 'x')`).run(`gw${c.id}`, m);
+    }
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const at = (canSeePrivate: boolean, visible: string[]) => load({ params: { slug: mine.slug }, url: new URL('http://x/'), setHeaders: () => {}, locals: { canEdit: canSeePrivate, canSeePrivate, target: { id: 1, visible: new Set(visible) } } } as never) as any;
+    const hidden = at(false, ['coffees']);
+    expect(JSON.stringify(hidden)).not.toMatch(/Secret Cone|Own Cone|Own Mill|1\.4\.3/);
+    expect(hidden).toMatchObject({ gearHidden: true, favoriteGrind: [], bestBrew: { rating: 9, on: null, setting: null, dripper: null } });
+    expect(hidden.bestBrew.tip.groups.map((g: { title: string }) => g.title)).not.toContain('Gear');
+    for (const d of [at(false, ['coffees', 'gear']), at(true, ['coffees', 'gear'])]) {
+      expect(d.brewer.byName).toHaveProperty('Secret Cone');
+      expect(d).toMatchObject({ gearHidden: false, favoriteGrind: [{ grinder: 'Own Mill', best: { setting: '1.4.3', dripper: 'Own Cone' } }], bestBrew: { on: 'Own Mill', setting: '1.4.3' } });
+    }
+  });
+
+  it('sends a visitor no burr set name either, on a grinder split over two sets (#189)', () => {
+    const db = getDb();
+    db.exec(`INSERT INTO beanconqueror_grinders (id, name, imported_at) VALUES ('bs', 'Split Mill', 'x')`);
+    saveGrinderBurrs(db, 'Split Mill', { sets: ['Hidden Flat 64', 'Hidden Conical 48'], history: [{ burrs: 'Hidden Flat 64', from: null }, { burrs: 'Hidden Conical 48', from: '2026-09-02' }] });
+    const c = createCoffee(db, sampleInput({ coffee_name: 'Burr Words', roaster: 'Roaster G' }));
+    db.prepare(`INSERT INTO beanconqueror_beans (id, name, imported_at, coffee_id) VALUES ('bsb', 'C', 'x', ?)`).run(c.id);
+    for (const [day, rating] of [[1, 8], [2, 9]])
+      db.prepare(`INSERT INTO beanconqueror_brews (bc_created_at, bean_id, mill_id, rating, imported_at) VALUES (?, 'bsb', 'bs', ?, 'x')`).run(`2026-09-0${day}T08:00:00`, rating);
+    const at = (canSeePrivate: boolean) => JSON.stringify(load({ params: { slug: c.slug }, url: new URL('http://x/'), setHeaders: () => {}, locals: { canEdit: canSeePrivate, canSeePrivate, target: { id: 1, visible: new Set(canSeePrivate ? ['coffees', 'gear'] : ['coffees']) } } } as never));
+    const names = ['Split Mill', 'Hidden Flat 64', 'Hidden Conical 48'];
+    const owner = at(true), visitor = at(false);
+    for (const n of names) {
+      expect(owner).toContain(n);
+      expect(visitor).not.toContain(n);
+    }
   });
 });

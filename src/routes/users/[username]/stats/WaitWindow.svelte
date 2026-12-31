@@ -19,7 +19,7 @@
   <LabHead id="brewing-rating-by-wait" title="Rating by wait" {placeTip}
     help={['Adjusted rating of this period\'s brews, by the days a bag had rested at its first brew.', 'Freezer days are not counted.', 'It compares bags, not brews of one bag.', '', SAMPLE_HELP]} />
   {#if bars}
-    <Chart type="bar" vertical labels={bars.labels} values={bars.values} datasetLabel="Rating" samples={w.byWait.map((x) => x.sample)}
+    <Chart type="bar" kind="sequence" labels={bars.labels} values={bars.values} datasetLabel="Rating" samples={w.byWait.map((x) => x.sample)}
       yMin={bars.yMin} format={(v) => v.toFixed(1)} tipFormat={(v, i) => `${v.toFixed(1)} · ${bags(w.byWait[i].bags)}`} height={220} />
     <p class="chart-note">Days off roast at the bag's first brew</p>
   {:else}

@@ -101,6 +101,7 @@ describe('export', () => {
     const res = await GET({ locals: { canEdit: true, account: a }, url: new URL('https://beans.example/users/x/account/data/export') } as never);
     expect(res.headers.get('content-type')).toBe('application/zip');
     expect(res.headers.get('content-disposition')).toMatch(/^attachment; filename="/);
+    expect(res.headers.get('cache-control')).toBe('no-store');
     const zip = await JSZip.loadAsync(Buffer.from(await res.arrayBuffer()));
     expect(Object.keys(zip.files)).toContain('account.db');
     expect(shared.prepare(`SELECT action FROM audit_log WHERE account_id = ?`).all(a.id)).toEqual([{ action: 'export' }]);

@@ -1,5 +1,19 @@
 // Per-account tables. The four override tables (roaster_images, roaster_websites, image_copies, gear_details) also exist
 // in shared.db (sharedTablesSchema, the owner-curated defaults); an account row overrides the shared one.
+// Facts cache (insights/facts.ts): every table that feeds the insights facts bumps facts_version, so any write path
+// (imports, edits, scripts, other connections) invalidates the cached facts without touching write code.
+const factsVersion = (tables: string[], qual = '') => `
+CREATE TABLE IF NOT EXISTS facts_version (id INTEGER PRIMARY KEY CHECK (id = 1), n INTEGER NOT NULL);
+INSERT OR IGNORE INTO facts_version (id, n) VALUES (1, 0);
+${factsTriggers(tables, qual)}`;
+// `main.` for the account schema: unqualified, a trigger on gear_details would resolve to the connection's temp view of it.
+export const factsTriggers = (tables: string[], qual = ''): string => tables.flatMap((t) => ['INSERT', 'UPDATE', 'DELETE'].map((op) =>
+  `CREATE TRIGGER IF NOT EXISTS ${qual}facts_${t}_${op.toLowerCase()} AFTER ${op} ON ${t} BEGIN UPDATE facts_version SET n = n + 1; END;`)).join('\n');
+export const FACT_TABLES = [
+  'coffees', 'beanconqueror_beans', 'beanconqueror_methods', 'beanconqueror_method_tools', 'beanconqueror_brew_tools', 'beanconqueror_grinders',
+  'beanconqueror_waters', 'beanconqueror_brews', 'brewer_types', 'tool_kinds', 'gear_details', 'gear_disowned', 'grinder_burr_sets', 'grinder_burr_defaults', 'brew_pour_readings', 'recipes', 'brew_recipe_matches', 'app_meta'
+];
+
 export const schema = `
 CREATE TABLE IF NOT EXISTS coffees (
   id INTEGER PRIMARY KEY,
@@ -38,6 +52,8 @@ CREATE TABLE IF NOT EXISTS coffees (
   certification TEXT,
   tasting_notes TEXT,
   bean_base_id TEXT,
+  rating REAL, -- on 10; NULL = unrated
+  rating_comment TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
@@ -90,6 +106,16 @@ CREATE TABLE IF NOT EXISTS subscriptions (
   paused INTEGER NOT NULL DEFAULT 0
 );
 
+-- Export to BQ (#160): the ticks that differ from their default. field 'new' = the coffee BQ doesn't have.
+-- sig = the values the choice was made on (bqExport.ts). Undo (importBatches.ts) doesn't count these as an edit.
+CREATE TABLE IF NOT EXISTS bq_export_choices (
+  coffee_id INTEGER NOT NULL REFERENCES coffees(id) ON DELETE CASCADE,
+  field TEXT NOT NULL,
+  sig TEXT NOT NULL,
+  ticked INTEGER NOT NULL,
+  PRIMARY KEY (coffee_id, field)
+);
+
 CREATE TABLE IF NOT EXISTS app_meta (
   key TEXT PRIMARY KEY,
   value TEXT
@@ -135,7 +161,11 @@ CREATE TABLE IF NOT EXISTS beanconqueror_beans (
   bc_archived INTEGER NOT NULL DEFAULT 0,
   imported_at TEXT NOT NULL,
   dismissed_at TEXT,
-  coffee_id INTEGER REFERENCES coffees(id) ON DELETE SET NULL
+  coffee_id INTEGER REFERENCES coffees(id) ON DELETE SET NULL,
+  frozen_group_id TEXT,
+  frozen_date TEXT,
+  unfrozen_date TEXT,
+  reviewed_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS beanconqueror_bean_origins (
@@ -188,6 +218,30 @@ CREATE TABLE IF NOT EXISTS brewer_types (
   name TEXT PRIMARY KEY,
   type TEXT NOT NULL,
   updated_at TEXT NOT NULL
+);
+
+-- Gear this account no longer owns; no row = owned. kind is 'tool' for every tool kind. Per person, never shared; BQ imports never touch it.
+CREATE TABLE IF NOT EXISTS gear_disowned (
+  kind TEXT NOT NULL,
+  name TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (kind, name)
+);
+
+-- The burr sets a grinder (raw BQ name) holds, in the order saved. Per account, never shared.
+CREATE TABLE IF NOT EXISTS grinder_burr_sets (
+  grinder TEXT NOT NULL,
+  burrs TEXT NOT NULL,
+  PRIMARY KEY (grinder, burrs)
+);
+
+-- A grinder's dated default: from_date '' = from the beginning, burrs NULL = stock.
+CREATE TABLE IF NOT EXISTS grinder_burr_defaults (
+  grinder TEXT NOT NULL,
+  from_date TEXT NOT NULL DEFAULT '',
+  burrs TEXT,
+  saved_at TEXT NOT NULL,
+  PRIMARY KEY (grinder, from_date)
 );
 
 -- Gear kind of a tool name as read (suffix stripped, trimmed).
@@ -292,6 +346,7 @@ CREATE TABLE IF NOT EXISTS beanconqueror_brew_flows (
   step_ms INTEGER NOT NULL,
   points INTEGER NOT NULL,
   weights TEXT NOT NULL,      -- JSON array, CompactFlow.w
+  pressure TEXT,              -- JSON array, CompactFlow.p; NULL without a pressure sensor (#190)
   uploaded_at TEXT NOT NULL
 );
 
@@ -316,6 +371,7 @@ CREATE TABLE IF NOT EXISTS brew_pour_readings (
   low_confidence INTEGER NOT NULL,
   immersion INTEGER NOT NULL,
   reading TEXT NOT NULL,            -- JSON PourReading
+  curve TEXT,                       -- JSON CurveFacts, espresso and soup only (#190)
   read_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_pour_readings_key ON brew_pour_readings(structure_key);
@@ -351,7 +407,16 @@ CREATE TABLE IF NOT EXISTS brew_now_marks (
   brew_id INTEGER REFERENCES beanconqueror_brews(id) ON DELETE SET NULL,
   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','linked','skipped','expired'))
 );
-`;
+-- One row per BQ import or batch of coffees created from beans, for Undo (importBatches.ts). Times are epoch ms.
+CREATE TABLE IF NOT EXISTS bq_batches (
+  id INTEGER PRIMARY KEY,
+  at INTEGER NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('import','coffees')),
+  actor TEXT,
+  data TEXT NOT NULL,
+  undone_at INTEGER
+);
+` + factsVersion(FACT_TABLES, 'main.');
 
 // Tables that live only in shared.db (read through the attached `shared` schema), plus the shared default copy of the four
 // override tables. Timestamps stay ISO text here, as they were in the single database.
@@ -395,7 +460,8 @@ CREATE TABLE IF NOT EXISTS search_usage (
 -- Backdrop color behind each displayed image (object-fit: contain), keyed by the exact URL. Written by server/imageFills.ts.
 CREATE TABLE IF NOT EXISTS image_fills (
   url TEXT PRIMARY KEY,
-  fill TEXT NOT NULL
+  fill TEXT NOT NULL,
+  banner TEXT -- the coffee page banner's color ('' = none found, NULL = not computed yet)
 );
 
 CREATE TABLE IF NOT EXISTS roast_levels (
@@ -434,3 +500,5 @@ CREATE TABLE IF NOT EXISTS roaster_recipes (
   searched_at TEXT NOT NULL
 );
 `;
+// Kept out of sharedTablesSchema: a trigger can't be created on an account connection's gear_details temp view (tests exec the tables there).
+export const sharedFactsSchema = factsVersion(['gear_details']);

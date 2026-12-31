@@ -29,8 +29,10 @@
   import HeadingAnchor from '#lib/components/HeadingAnchor.svelte';
   import LikeLine from './LikeLine.svelte';
   import GroupSwitch from './GroupSwitch.svelte';
+  import UnlinkedName from './UnlinkedName.svelte';
   import ShowMore from './ShowMore.svelte';
   import TileCaption from './TileCaption.svelte';
+  import { grindTipLines } from '#lib/grindTipLines.ts';
   import CapItem from '#lib/components/CapItem.svelte';
 
   let {
@@ -72,7 +74,8 @@
   const cut = (el: HTMLElement) => el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1;
   function full(el: HTMLElement) {
     const show = () => {
-      if (!fullTip || !cut(el)) return;
+      // A line with its own tip trigger (an unlinked BQ name) opens that tip instead: the trigger's phone tap padding reads as cut.
+      if (!fullTip || el.querySelector('.mode-tip-button') || !cut(el)) return;
       fullTip.replaceChildren(...[...el.childNodes].map((n) => n.cloneNode(true))); // keeps a coffee name's color
       const r = el.getBoundingClientRect(), below = r.bottom + 96 < innerHeight;
       fullTip.style.setProperty('--x', `${r.left + r.width / 2}px`);
@@ -83,7 +86,7 @@
     const hide = () => fullTip?.matches(':popover-open') && fullTip.hidePopover();
     const over = (e: PointerEvent) => e.pointerType === 'mouse' && show();
     const ro = new ResizeObserver(() => {
-      if (el.querySelector('a')) return;
+      if (el.querySelector('a, button')) return;
       if (cut(el)) el.tabIndex = 0;
       else el.removeAttribute('tabindex');
     });
@@ -93,12 +96,14 @@
     return { destroy: () => { ro.disconnect(); hide(); for (const [e, f] of on) el.removeEventListener(e, f); } };
   }
 
+  // A grind tile naming a burr set, not only its grinder.
+  const namesSet = (key: string) => /^grind(Fine|Coarse):/.test(key) && !page.data.brewOptions.grinders.some((g: { name: string }) => key.endsWith(`:${g.name}`));
   let sections = $derived(sectionList(t));
   const emptyLine = useEmptyLine();
 </script>
 
 {#snippet caption(id: string, label: string, rating: boolean, every: boolean, pp: boolean, chart: string)}
-  <TileCaption {chart} {label}
+  <TileCaption {chart} {label} tip={grindTipLines(label, page.data.brewOptions.grinders.map((g: { name: string }) => g.name))}
     >{#if rating}<CapItem><button class="mode-tip-button" popovertarget="tip-{id}" aria-describedby="tip-{id}"
         ><span class="tip-text">{every && dial === 'dialed' ? 'Always all brews' : RATINGS_LABEL[ratings]}</span><Icon name="question" /></button
       ></CapItem>{/if}{#if pp}<CapItem><button class="mode-tip-button" popovertarget="tip-pp-{id}" aria-describedby="tip-pp-{id}"
@@ -110,7 +115,7 @@
 {/snippet}
 
 <!-- Holders are coffees, brews, roasters, gear or dates: `text` colors only the coffee names in them. -->
-{#snippet link(h: Holder)}{#if h.href && linkable(page.data.visible, h.href)}<a href={into(h.href)}><CoffeeName text={name(h)} /></a>{:else}<CoffeeName text={name(h)} />{/if}{/snippet}
+{#snippet link(h: Holder)}{#if h.unlinked}<UnlinkedName name={h.label} />{:else if h.href && linkable(page.data.visible, h.href)}<a href={into(h.href)}><CoffeeName text={name(h)} /></a>{:else}<CoffeeName text={name(h)} />{/if}{/snippet}
 
 {#snippet holderLine(q: string, p: RecordPick, fmt: Fmt)}
   <span class="hl-line" use:full>{q}: {plain(p, fmt)} · {@render link(p.holder)}</span>
@@ -130,7 +135,7 @@
   {@const why = inputs(r, r.fmt, r.key)}
   <!-- Lines come in groups (holder + its sub; inputs + date; All-time + Was), tight inside, a little
        apart between. -->
-  <div class="hl-card" id={anchor(r.key)} {style}>
+  <div class="hl-card" id={anchor(r.key)} data-burrs={namesSet(r.key) || undefined} {style}>
     <span class="hl-value">{#if r.fmt === 'money' || r.fmt === 'ppg'}<Usd n={r.value} tipSuffix={r.fmt === 'ppg' ? '/g' : ''} />{:else}<CoffeeName text={v} />{/if}{#if unit}<small>{`${unitGap(unit)}${unit}`}</small>{/if}</span>
     <div class="grp">
       <span class="hl-holder" use:full>{@render link(r.holder)}</span>
@@ -185,7 +190,7 @@
         <span class="rank">{i + 1}</span>
         <span class="top-rating">{row.score.toFixed(1)}</span>
         <span class="who">
-          {#if row.holder.href && linkable(page.data.visible, row.holder.href)}<a href={into(row.holder.href)} use:fit><CoffeeName text={row.holder.label} /></a>{:else}<span use:fit><CoffeeName text={row.holder.label} /></span>{/if}
+          {#if row.holder.unlinked}<span><UnlinkedName name={row.holder.label} line /></span>{:else if row.holder.href && linkable(page.data.visible, row.holder.href)}<a href={into(row.holder.href)} use:fit><CoffeeName text={row.holder.label} /></a>{:else}<span use:fit><CoffeeName text={row.holder.label} /></span>{/if}
           <small use:fit><CoffeeName text={row.line} /></small>
 
           {#if row.like}<LikeLine like={row.like} />{/if}
@@ -256,6 +261,11 @@
      lines sit level across a row however many a caption wraps to. */
   :global(.record-grid .hl-caption .stat-label) {
     min-height: 2lh;
+  }
+  /* A grid with a burr set tile holds a third line (the set wraps to two), so its rows stay level. :where keeps the
+     narrower cards' rules below in charge. */
+  :global(.record-grid:where(:has([data-burrs])) .hl-caption .stat-label) {
+    min-height: 3lh;
   }
   /* 3-up cards of about 165-235px (a 704px column beside the collapsed sidebar) wrap to three lines. */
   @container (min-width: 520px) and (max-width: 719px) {

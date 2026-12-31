@@ -1,6 +1,6 @@
 import { expect, request, type Browser, type Page, type Locator, type Route, type TestInfo } from '@playwright/test';
 import { test, u } from './fixtures';
-import { gotoReady, reloadReady } from './ready';
+import { gotoReady, previewTags, reloadReady } from './ready';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
@@ -16,11 +16,14 @@ import { expectAtTop, expectHeadingLinks } from './headingLinks';
 import { glue } from '../../src/lib/unitGap';
 import { fieldsFor } from '../../src/lib/gear';
 import { checkLayout, expectGridRowsFull, expectInnerScroll, expectPairsFilled, expectStatRowsFull, expectTipInView, expectTipsFormatted, expectNoTitleTips, expectColumnsFilled, expectDataTip, expectLabelsOutsidePlot } from './checkLayout';
+
+// A date n days from today (UTC), for a short custom Period.
+const DAY = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
 // The whole Out for today row, on screen without scrolling (the wheel shrinks to leave room; the D20's entry row is kept tight).
 // The worst-case horizontal card: a long name, all 10 stats with long values and long tasting notes, written into the rendered card (layout is CSS, so this
 // is the densest coffee without seeding one). Every row must end inside the body with a little margin; the grid is put back afterwards.
-async function expectDenseCardFits(card: Locator, what: string, grows = false) { // grows: the pop-up is as tall as its content (#136)
-  const m = await card.locator('.card-body').evaluate((body) => {
+async function expectDenseCardFits(card: Locator, what: string, grows = false, rows = 10) { // grows: the pop-up is as tall as its content (#136); a paired card has fewer rows
+  const m = await card.locator('.card-body').evaluate((body, rows) => {
     const grid = body.querySelector<HTMLElement>('.stat-grid')!;
     const saved = grid.innerHTML;
     const cardEl = body.closest('.pick-card')!;
@@ -29,7 +32,7 @@ async function expectDenseCardFits(card: Locator, what: string, grows = false) {
     grid.querySelector('.name')!.textContent = long;
     const stats = [...grid.querySelectorAll<HTMLElement>('.stat:not(.full)')];
     const notesRow = () => grid.querySelector<HTMLElement>('.stat.full');
-    while (grid.querySelectorAll('.stat:not(.full)').length < 10) { const c = stats[0].cloneNode(true) as HTMLElement; grid.insertBefore(c, notesRow()); }
+    while (grid.querySelectorAll('.stat:not(.full)').length < rows) { const c = stats[0].cloneNode(true) as HTMLElement; grid.insertBefore(c, notesRow()); }
     grid.querySelectorAll('.stat-value').forEach((v) => { v.textContent = long; });
     let notes = notesRow();
     if (!notes) { notes = stats[0].cloneNode(true) as HTMLElement; notes.classList.add('full'); grid.appendChild(notes); }
@@ -38,8 +41,8 @@ async function expectDenseCardFits(card: Locator, what: string, grows = false) {
     const r = { slack: body.nextElementSibling!.getBoundingClientRect().top - bottom, grew: cardEl.getBoundingClientRect().height - h0, rows: grid.querySelectorAll('.stat:not(.full)').length, fits: body.scrollHeight <= body.clientHeight + 1 };
     grid.innerHTML = saved;
     return r;
-  });
-  expect(m.rows, `${what}: ten stats`).toBe(10);
+  }, rows);
+  expect(m.rows, `${what}: ${rows} stats`).toBe(rows);
   expect(m.fits, `${what}: the densest detail fits the body`).toBe(true);
   if (!grows) expect(m.grew, `${what}: the card keeps its height`).toBeLessThanOrEqual(1);
   expect(m.slack, `${what}: the last row ends at least 4px above the buttons`).toBeGreaterThanOrEqual(4);
@@ -51,6 +54,22 @@ const besideGame = (page: import('@playwright/test').Page) => page.locator('.sta
 // A click in the page's corner: the desktop sidebar sits above a menu's click-away layer (it stays usable), so "outside" is just right of it.
 const clickBesideSidebar = async (page: import('@playwright/test').Page) => page.mouse.click(((await page.locator('nav.site-sidebar').boundingBox())?.width ?? 0) + 2, 2);
 
+// The "Someone rolled for me" entry.
+async function typeRoll(page: Page, n: number) {
+  await page.getByLabel('Number someone rolled').fill(String(n));
+  await page.getByRole('button', { name: 'Show', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Pick result' })).toBeVisible({ timeout: 20_000 });
+}
+// Pick and Game share a row where they fit, else wrap with nothing off the side; Rules stays on Game's row; the die or wheel starts on the first screen.
+async function expectPickRow(page: Page) {
+  const box = async (l: Locator) => (await l.boundingBox())!;
+  const [pick, game, rules] = [await box(page.getByRole('group', { name: 'Pick' })), await box(page.getByRole('group', { name: 'Game' })), await box(page.getByRole('button', { name: 'Rules', exact: true }))];
+  expect(Math.abs(game.y - rules.y), 'Rules on the Game row').toBeLessThanOrEqual(3);
+  const width = page.viewportSize()!.width;
+  for (const b of [pick, game, rules]) expect(b.x + b.width, 'inside the page').toBeLessThanOrEqual(width);
+  if (width <= 640) expect(pick.height, 'tap target').toBeGreaterThanOrEqual(43);
+  expect((await box(page.locator('.game'))).y, 'the die or wheel starts on the first screen').toBeLessThan(page.viewportSize()!.height * 0.6);
+}
 async function expectOutRowOnScreen(page: import('@playwright/test').Page) {
   const b = (await page.locator('.out-row').boundingBox())!;
   const vh = page.viewportSize()!.height;
@@ -79,6 +98,22 @@ async function openNavMain(page: Page) {
   return main;
 }
 
+/** The visible coffee search box in the nav (the open drawer on a phone, else the sidebar). */
+async function searchBox(page: Page) {
+  const phone = await page.locator('nav.phone-bar').isVisible();
+  if (phone && !(await page.locator('dialog.nav-drawer').isVisible())) await page.locator('button.phone-menu').click();
+  return (phone ? page.locator('dialog.nav-drawer') : page.locator('nav.site-sidebar')).getByRole('combobox');
+}
+/** Runs a search check in light, then dark, each with the shared layout checks while the results are open. */
+async function searchByTheme(page: Page, fn: () => Promise<void>) {
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
+    await fn();
+    await checkLayout(page);
+  }
+}
+
+const opts = (page: Page, name?: RegExp) => page.locator('[role=listbox][aria-label="Coffee results"] [role=option]', name ? { hasText: name } : undefined);
 async function closeNavDrawer(page: Page) {
   if (!(await page.locator('nav.phone-bar').isVisible())) return;
   await page.keyboard.press('Escape');
@@ -86,20 +121,61 @@ async function closeNavDrawer(page: Page) {
 }
 
 interface Seed {
-  slugs: { long: string; linked: string; frozen: string; decaf: string; wide: string; lab: string; labTwo: string; sey: string; skip: string; brew: string; brewNew: string } & Record<GramsKey, string>;
+  shotDay: string;
+  slugs: { long: string; linked: string; frozen: string; decaf: string; wide: string; lab: string; labTwo: string; sey: string; skip: string; brew: string; brewNew: string; shot: string } & Record<GramsKey, string>;
   names: { long: string; everyAction: string } & Record<GramsKey, string>;
   recipes: { bbsKey: string; bbjKey: string; bbfKey: string; recipeId: number };
 }
 // Seeded open coffees with a linked bean, and their bag text (checkLayout rule 6
 // asserts each stays on one line).
-// A stubbed successful Bean Conqueror import (layout states never write).
+// A stubbed successful automatic Bean Conqueror import (layout states never write).
 const stubImport = (page: Page) => page.route('**/account/bean-conqueror?/importBeanConqueror', (route) => route.fulfill({ json: {
   type: 'success', status: 200,
   data: stringify({ success: true, changes: {
-    beans: { new: 0, updated: 0 }, brews: { new: 0, updated: 0 }, waters: { new: 1, updated: 0 },
-    autoLinked: 0, untracked: { total: 2, added: 1 }
-  } })
+    beans: { new: 287, updated: 0 }, brews: { new: 0, updated: 0 }, waters: { new: 1, updated: 0 },
+    autoLinked: 0, untracked: { total: 287, added: 287 }
+  }, auto: { batchId: 7, created: 284, waiting: 3 } })
 } }));
+
+// Export to BQ (#160): the seed account keeps no export, so the page's data is swapped on the way in (client navigation
+// from the Bean Conqueror page). Layout states never write.
+const BQ_ROWS = (id: number, rows: [string, string, string | null, string, boolean?, boolean?][]) =>
+  rows.map(([field, label, from, to, ticked = true, format = false]) => ({ key: `${id}:${field}`, label, from, to, sig: `${field}-1`, ticked, format }));
+const bqView = (stale = false) => ({
+  exportedAt: '2026-12-28T09:14:00', stale,
+  coffees: [
+    { id: 1, slug: 'a', name: 'Halo Beriti', roaster: 'Roaster D', parts: 1, rows: BQ_ROWS(1, [
+      ['coffee_name', 'Name', 'Halo Beritti', 'Halo Beriti'], ['farm', 'Farm', null, 'Halo Beriti'], ['cost', 'Cost', '19', '38', false],
+      ['product_url', 'Product link', null, 'https://roaster-d.example.com/collections/single-origins/products/halo-beriti-washed-ethiopia']]) },
+    { id: 2, slug: 'b', name: 'Burundi Kayanza Frozen Portions From The Long Washing Station Name', roaster: 'The Extraordinarily Long-Named Specialty Roasting Collective', parts: 3, rows: BQ_ROWS(2, [
+      ['roast_level', 'Roast level', '2', 'Medium-Light']]) },
+    { id: 3, slug: 'c', name: 'Kenya Gatomboya', roaster: 'Sey', parts: 1, rows: BQ_ROWS(3, [
+      ['status', 'Archived', 'No', 'Yes'], ['decaf', 'Decaf', 'Yes', 'No', false], ['origin', 'Country', '🇰🇪 Kenya', 'Kenya', false, true]]) }
+  ],
+  newBeans: [
+    { id: 4, slug: 'd', name: 'Kenya Gachatha', roaster: 'Roaster A', key: '4:new', sig: 'new', ticked: true, looksLike: null },
+    { id: 5, slug: 'e', name: 'Rwanda Gitega Natural Anaerobic', roaster: 'Flower Child', key: '5:new', sig: 'new-like', ticked: false, looksLike: 'Rwanda Gitega Natural Anaerobic' },
+    { id: 6, slug: 'f', name: 'Colombia El Paraíso', roaster: 'Heart', key: '6:new', sig: 'new', ticked: true, looksLike: null }
+  ],
+  notes: ["Ethiopia Bensa (Sey) is not exported: its linked bean isn't in the kept BQ export."]
+});
+async function openBqExport(page: Page, view: () => unknown) {
+  await page.route('**/bean-conqueror/export/__data.json*', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    body.nodes.at(-1).data = JSON.parse(stringify({ view: view() }));
+    await route.fulfill({ response, json: body });
+  });
+  await waitReady(page);
+  await page.getByRole('link', { name: 'Export to BQ' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Export to BQ' })).toBeVisible();
+}
+async function checkBothThemes(page: Page) {
+  for (const theme of ['dark', 'light']) {
+    await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
+    await checkLayout(page);
+  }
+}
 
 const GRAMS = { big: '2kg (2kg left)', under: '999g (999g left)', part: '1.5kg (1.1kg left)' };
 type GramsKey = keyof typeof GRAMS;
@@ -133,6 +209,35 @@ const dismissPickOverlay = async (page: Page) => {
 // Pick for me saves through /api/pick; states never write, so the endpoint is stubbed.
 const stubPickApi = (page: Page) => page.route('**/api/pick**', (route) => route.request().method() === 'PUT' ? route.fulfill({ status: 204 }) : route.fulfill({ json: { value: null } }));
 
+const openRules = async (page: Page) => {
+  await page.getByRole('button', { name: 'Rules', exact: true }).click();
+  return page.getByRole('dialog', { name: 'Rules' });
+};
+// Changes the brewers the server sends (inlined in the /pick HTML), for cases the seed has no account for.
+const rewritePickData = (page: Page, from: string, to: string) => page.route((url) => url.pathname === u('/pick'), async (route) => {
+  const response = await route.fetch();
+  await route.fulfill({ response, body: (await response.text()).replaceAll(from, to) });
+});
+const expectNoSideScroll = async (panel: Locator) => expect(await panel.evaluate((e) => e.scrollWidth - e.clientWidth), 'sideways scroll in the panel').toBeLessThanOrEqual(0);
+
+// Most seed coffees have no picture: give the card one the way the template does.
+const givePicture = (card: Locator) => card.evaluate((el) => {
+  if (el.querySelector('img')) return;
+  el.classList.remove('noimg');
+  const img = document.createElement('img'); img.className = 'card-thumb ' + [...el.classList].find((c) => c.startsWith('svelte-')); img.alt = ''; img.style.backgroundColor = '#885';
+    img.src = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="%23885"/></svg>';
+  el.prepend(img);
+});
+// Pairing (#307). The pop-up and the inline card share the card; the held line sits above the game.
+const pickModal = (page: Page) => page.getByRole('dialog', { name: 'Pick result' });
+const heldLine = (page: Page) => page.locator('.held');
+const pickSide = (page: Page, name: string) => page.getByRole('group', { name: 'Pick' }).getByRole('button', { name });
+async function spin(page: Page): Promise<string> {
+  await page.getByRole('button', { name: 'Spin', exact: true }).click();
+  await expect(pickModal(page)).toBeVisible({ timeout: 20_000 });
+  return (await pickModal(page).locator('.name').textContent())!;
+}
+
 interface State {
   name: string;
   path: (s: Seed) => string;
@@ -142,12 +247,65 @@ interface State {
   viewports?: 'all' | 'two';
 }
 
-// The gear edit form's grid (wide dialogs): Save/Cancel fill the cell after the last field, Preview/Discard share their row and
-// Image URL sits on the row above. Measured on the dripper's 11 fields (Brew type and Learn from similar gear? lead the brewer's own fields; Size is alone on the last row beside the buttons, Material and Flow share the Image URL row).
+// The grinder form's burr block: under Kind/Ownership, above the type's fields; across the two field columns on wide dialogs.
+async function expectBurrBlockPlaced(page: Page) {
+  const dlg = page.locator('dialog.trophy-dialog');
+  const bx = async (l: Locator) => (await l.boundingBox())!;
+  const [block, own, type] = [await bx(dlg.locator('.burr-sets')), await bx(dlg.getByLabel('Ownership', { exact: true })), await bx(dlg.getByLabel('Type', { exact: true }))];
+  expect(block.y, 'below Ownership').toBeGreaterThan(own.y + own.height - 1);
+  expect(type.y, 'above Type').toBeGreaterThan(block.y + block.height - 1);
+  if (page.viewportSize()!.width <= 640) return;
+  const [model, cost] = [await bx(dlg.getByLabel('Model', { exact: true })), await bx(dlg.getByLabel('Cost ($)', { exact: true }))];
+  expect(Math.abs(block.x - model.x), 'from the first field column').toBeLessThan(1.5);
+  expect(Math.abs(block.x + block.width - (cost.x + cost.width)), 'to the end of the second').toBeLessThan(1.5);
+}
+
+// A new set's three fields: one row, or on phones type | size then coating across the width.
+async function expectNewSetFields(fresh: Locator) {
+  const bx = async (name: string) => (await fresh.getByLabel(name).boundingBox())!;
+  const [type, size, coat] = [await bx('Burr type'), await bx('Burr size (mm)'), await bx('Burr coating')];
+  await expect(fresh.getByLabel('Burr name')).toHaveCount(0);
+  expect(Math.abs(type.y - size.y), 'type and size share a row').toBeLessThan(2);
+  if (fresh.page().viewportSize()!.width > 640) return expect(Math.abs(coat.y - type.y), 'coating on the same row').toBeLessThan(2);
+  expect(coat.y, 'coating below').toBeGreaterThan(type.y + type.height);
+  expect(Math.abs(coat.x - type.x)).toBeLessThan(1.5);
+  expect(Math.abs(coat.x + coat.width - (size.x + size.width)), 'coating across the width').toBeLessThan(1.5);
+}
+
+// The sticky photo stays in its own rows however far the dialog scrolls: never over Image URL or what is under it (#189).
+async function expectPhotoBounded(page: Page) {
+  const { width, height } = page.viewportSize()!;
+  if (width <= 640 || height <= 500) return; // the photo doesn't stick there
+  const sheet = page.locator('dialog.trophy-dialog .trophy-sheet');
+  let stuck = false;
+  for (let y = 0, done = false; !done; y += 60) {
+    const r = await sheet.evaluate((s, top) => {
+      s.scrollTop = top;
+      const box = (q: string) => s.querySelector(q)!.getBoundingClientRect();
+      return { img: box('.gear-form .photo .trophy-img'), photo: box('.gear-form .photo'), label: box('label[for="gear-image"]'), done: top >= s.scrollHeight - s.clientHeight };
+    }, y);
+    done = r.done;
+    expect(r.img.bottom, `the photo stays above Image URL at scroll ${y}`).toBeLessThanOrEqual(r.label.top + 0.5);
+    stuck ||= r.img.top > r.photo.top + 20;
+  }
+  expect(stuck, 'the photo follows the fields partway').toBe(true);
+  await sheet.evaluate((s) => (s.scrollTop = 0));
+}
+
+// The gear edit form's grid (wide dialogs): Save/Cancel sit in the right column after the last field, Preview/Discard share
+// their row and Image URL sits on the row above. Measured on the V60: Ownership | Size is row 3, and Material | Flow is the
+// last field row, beside Image URL.
 async function expectEditAligned(page: Page) {
   const dlg = page.locator('dialog.trophy-dialog');
   const bx = async (l: Locator) => (await l.boundingBox())!;
-  const [flow, size, mat] = [await bx(dlg.getByLabel('Flow', { exact: true })), await bx(dlg.getByLabel('Size', { exact: true })), await bx(dlg.getByLabel('Material', { exact: true }))];
+  const at = (name: string) => bx(dlg.getByLabel(name, { exact: true }));
+  const [model, cost, own, size, type] = [await at('Model'), await at('Cost ($)'), await at('Ownership'), await at('Size'), await at('Brew type')];
+  expect(Math.abs(own.y - size.y), 'Ownership and Size share a row').toBeLessThan(2);
+  expect(Math.abs(own.x - model.x), 'Ownership under Model').toBeLessThan(1.5);
+  expect(Math.abs(size.x - cost.x), 'Size under Cost').toBeLessThan(1.5);
+  expect(own.y).toBeGreaterThan(model.y + model.height);
+  expect(type.y).toBeGreaterThan(own.y + own.height);
+  const [shape, mat, flow] = [await at('Shape'), await at('Material'), await at('Flow')];
   const [save, cancel] = [await bx(dlg.getByRole('button', { name: 'Save' })), await bx(dlg.getByRole('button', { name: 'Cancel' }))];
   expect(Math.abs(save.x - flow.x), 'Save left = Flow input left').toBeLessThan(1.5);
   expect(Math.abs(cancel.x + cancel.width - (flow.x + flow.width)), 'Cancel right = Flow input right').toBeLessThan(1.5);
@@ -161,13 +319,12 @@ async function expectEditAligned(page: Page) {
   expect(Math.abs(prev.x - url.x)).toBeLessThan(1.5);
   expect(Math.abs(disc.x + disc.width - (url.x + url.width))).toBeLessThan(1.5);
   // Compact: label to input ~4px, field to field ~10-12px, inputs at the site's normal height.
-  expect(size.height).toBeLessThan(42);
-  expect(size.y - mat.y, 'row pitch (label + input + gap)').toBeLessThan(74);
-  const lbl = await bx(dlg.getByText('Size', { exact: true }).first());
-  expect(size.y - (lbl.y + lbl.height), 'label to input').toBeLessThan(7);
+  expect(mat.height).toBeLessThan(42);
+  expect(mat.y - shape.y, 'row pitch (label + input + gap)').toBeLessThan(74);
+  const lbl = await bx(dlg.getByText('Material', { exact: true }).first());
+  expect(mat.y - (lbl.y + lbl.height), 'label to input').toBeLessThan(7);
 }
 
-// Account → Not yet tracked → Link on the bean row containing `text`.
 // A row's action buttons' boxes relative to the row, so scrolling the table
 // doesn't count as moving them.
 function buttonBoxes(scope: Locator) {
@@ -225,6 +382,20 @@ async function expectChipsFit(page: Page, scope = 'main') {
   expect(bad).toEqual([]);
 }
 // Every toggle group names itself with a small label and is a named role=group (the in-tile switch is named by its caption).
+// A shot tip (#190): the chart draws all three lines, and the tip is inside the screen with nothing cut off.
+async function expectShotChart(page: Page) {
+  const tip = page.locator('.cell-tip:popover-open');
+  await expect(tip.getByRole('img', { name: /^Shot chart over \d+s: pressure up to/ })).toBeVisible();
+  await expect(tip.locator('.shot-chart path.line')).toHaveCount(3);
+  await expect(tip).toContainText('Pre-infusion');
+  const out = await tip.evaluate((e) => {
+    const t = e.getBoundingClientRect();
+    const over = [...e.querySelectorAll('.shot-chart, .shot-chart span, .shot-chart li, .tip-rows')].filter((c) => { const r = c.getBoundingClientRect(); return r.left < t.left - 0.5 || r.right > t.right + 0.5 || r.top < t.top - 0.5 || r.bottom > t.bottom + 0.5; }).map((c) => c.textContent);
+    return { over, screen: t.left >= -1 && t.top >= -1 && t.right <= innerWidth + 1 && t.bottom <= innerHeight + 1, box: `${Math.round(t.width)}x${Math.round(t.height)} at ${Math.round(t.top)}` };
+  });
+  expect(out.over, `outside the tip ${out.box}`).toEqual([]);
+  expect(out.screen, `the tip on screen: ${out.box}`).toBe(true);
+}
 async function expectGroupsLabelled(page: Page) {
   const unnamed = await page.locator('.tab-group:not(.rating-switch):not(.filter-columns)').evaluateAll((gs) =>
     gs.filter((g) => !g.closest('dialog,.filter-editor') && !g.parentElement?.matches('.form-field') ||
@@ -253,7 +424,7 @@ async function expectNoEllipsis(page: Page) {
 
 // T4 (ui-rules 29): a signed vs-usual delta shown as text is green from +0.05, red from −0.05, ink between
 // (thin rows too; neutral is never green or red). Checks every board delta, polarity bar value and tagged delta (.delta-text) on the page.
-// Small-sample chips: one line, inside their row and the viewport, and the sub line they sit beside is never cut off.
+// Small-sample chips: one line, inside their row and the viewport, and the sub line they sit beside ellipsizes rather than being cut off.
 async function expectSampleChips(page: Page) {
   const bad = await page.evaluate(() => {
     const out: string[] = [];
@@ -262,7 +433,7 @@ async function expectSampleChips(page: Page) {
       if (c.height > 1.8 * parseFloat(getComputedStyle(chip).fontSize)) out.push('chip wraps');
       if (c.right > row.right + 1 || c.right > innerWidth) out.push('chip overflows its row');
       const sub = chip.closest('.who-line')?.querySelector('small');
-      if (sub && sub.scrollWidth > sub.clientWidth + 1) out.push(`sub line cut off: ${sub.textContent}`);
+      if (sub && sub.scrollWidth > sub.clientWidth + 1 && getComputedStyle(sub).textOverflow !== 'ellipsis') out.push(`sub line cut off: ${sub.textContent}`); // ellipsis + tip (truncTip) is the design
     }
     return out;
   });
@@ -289,9 +460,9 @@ async function expectDeltaInk(page: Page) {
   expect(bad).toEqual([]);
 }
 
-// The Ratings / Brews menu in the sticky bar: opens its popover (a no-op where the pair is inline, as on Overview).
+// The Brews menu in the sticky bar: opens its popover.
 async function openSwitches(page: Page) {
-  const menu = page.locator('.filter-bar').getByRole('button', { name: /^Ratings and brews/ });
+  const menu = page.locator('.filter-bar').getByRole('button', { name: /^Brews:/ });
   if (await menu.count()) await menu.click();
   return menu;
 }
@@ -351,7 +522,7 @@ async function expectStickyBar(page: Page, bar: Locator) {
   expect((await target.boundingBox())!.y).toBeGreaterThanOrEqual(b.y + b.height - 1);
 }
 
-// Leaderboard cards on one grid row (same top) are the same height (an expanded one is exempt). A stacked card
+// Leaderboard cards on one grid row (same top) are the same height (an expanded one is exempt; an empty one stretches like the rest). A stacked card
 // has its own row: it only keeps the Show all footer's space when it has the button (no blank footer, I2).
 async function expectEqualBoardHeights(page: Page) {
   const bands = await page.locator('.board-band').evaluateAll((bands) =>
@@ -438,41 +609,48 @@ function stubSubFill(page: Page, body: object, status = 200) {
   return page.route('**/api/subscriptions/fill-from-url', (route) => route.fulfill({ status, json: body })).then(() => posts);
 }
 
-async function showPicker(page: Page, text: string) {
-  const row = page.locator('.triage-row').filter({ hasText: text }).first();
-  await row.getByRole('button', { name: 'Link', exact: true }).click();
-  await expect(page.getByRole('button', { name: /^Coffee to link/ })).toBeVisible();
-}
-async function openPicker(page: Page, text: string) {
-  await showPicker(page, text);
-  await page.getByRole('button', { name: /^Coffee to link/ }).click();
-  await expect(page.getByRole('listbox')).toBeFocused(); // never the search box (phone keyboard)
-}
-
-// Twins: the meta line stays on one line and "Bag N" is its own line below it,
-// in the closed button and in every Top match option.
-async function expectBagOnOwnLine(page: Page) {
-  const bad = await page.evaluate(() => {
-    const lines = (el: Element) => {
-      const r = document.createRange();
-      r.selectNodeContents(el);
-      return new Set([...r.getClientRects()].filter((x) => x.width > 0).map((x) => Math.round(x.top))).size;
-    };
-    const boxes = [document.querySelector('.lp-btn')!, ...document.querySelectorAll('[role="group"] [role="option"]')]
-      .filter((el) => el.closest('[role="group"]')?.textContent?.startsWith('Top match') ?? true);
-    return boxes.flatMap((box) => {
-      const [meta, twin] = box.querySelectorAll('.lp-m');
-      if (!twin || !/^Added \d{4}-\d\d-\d\d · Bag \d+$/.test(twin.textContent!)) return ['no twin line'];
-      if (lines(meta) !== 1) return [`meta wraps: ${meta.textContent}`];
-      if (twin.getBoundingClientRect().top < meta.getBoundingClientRect().bottom - 1) return ['twin line not below meta'];
-      return [];
-    });
-  });
-  expect(bad).toEqual([]);
-}
-
 // User feedback 2026-10-06: fields that share a row of the coffee form line up.
 // Each .form-grid cell's first input/select (a cell's top = its grid row) must
+// The summary tile row (the /stats tile anatomy): equal widths per row, header / hero value / bar / detail slot level across a row,
+// the 2-line detail slot clamped and inside its tile, little empty space, and tiles never set the page width.
+async function expectTileSlack(page: Page) {
+  const info = await page.evaluate(() => {
+    const px = (e: Element, k: 'marginTop' | 'marginBottom') => parseFloat(getComputedStyle(e)[k]);
+    const tiles = [...document.querySelectorAll<HTMLElement>('.tiles > .tile')].map((t) => {
+      const cs = getComputedStyle(t), kids = [...t.children] as HTMLElement[], r = t.getBoundingClientRect();
+      const inner = t.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+      const fixed = px(kids[0], 'marginBottom') + kids.filter((k) => k.matches('.meter')).reduce((n, k) => n + px(k, 'marginTop') + px(k, 'marginBottom'), 0);
+      const hero = t.querySelector('.tile-main'), detail = t.querySelector('.tile-detail'), meter = t.querySelector('.meter');
+      const slot = (e: Element | null) => (e ? Math.round(e.getBoundingClientRect().top - r.top) : null);
+      return {
+        tile: t.dataset.tile!, y: Math.round(r.top), w: r.width, h: r.height,
+        slack: Math.round(inner - kids.reduce((n, k) => n + k.getBoundingClientRect().height, 0) - fixed),
+        head: Math.round(kids[0].getBoundingClientRect().height), hero: slot(hero), meter: slot(meter), detail: slot(detail),
+        detailH: detail ? detail.getBoundingClientRect().height / parseFloat(getComputedStyle(detail).lineHeight) : null,
+        spill: [...t.querySelectorAll('.glance dd, .glance dd *, .tile-side *, .tile-big')].filter((e) => e.getBoundingClientRect().right > r.right - 4).map((e) => (e.textContent ?? '').trim())
+      };
+    });
+    const wrap = document.querySelector('.coffee-wrap')!.getBoundingClientRect(), tool = document.querySelector('.page-actions')!.getBoundingClientRect();
+    return { tiles, wrap: wrap.width, tool: tool.width, rem: parseFloat(getComputedStyle(document.documentElement).fontSize) };
+  });
+  const rows = new Map<number, typeof info.tiles>();
+  for (const t of info.tiles) rows.set(t.y, [...(rows.get(t.y) ?? []), t]);
+  for (const row of rows.values()) {
+    expect(Math.max(...row.map((t) => t.w)) - Math.min(...row.map((t) => t.w)), `tiles in a row are equal width ${row.map((t) => t.w)}`).toBeLessThanOrEqual(1);
+    for (const k of ['head', 'hero', 'meter', 'detail'] as const) {
+      const vals = row.map((t) => t[k]).filter((v): v is number => v !== null);
+      if (vals.length > 1) expect(Math.max(...vals) - Math.min(...vals), `${k} is level across a row ${vals}`).toBeLessThanOrEqual(1);
+    }
+  }
+  for (const t of info.tiles) {
+    if (t.detailH !== null) expect(t.detailH, `${t.tile}: the detail slot is 2 lines`).toBeCloseTo(2, 0);
+    expect(t.spill, `${t.tile}: nothing runs to or past the tile edge`).toEqual([]);
+    expect(t.slack, `${t.tile} tile: total empty space inside it`).toBeLessThanOrEqual(20);
+  }
+  // Tiles never set the page width: it is the toolbar's (or the 56rem floor) on a desktop.
+  if (page.viewportSize()!.width > 640) expect(Math.abs(info.wrap - Math.max(info.tool, 56 * info.rem)) <= 1 || info.wrap <= page.viewportSize()!.width, 'the page is as wide as the toolbar').toBe(true);
+}
+
 // have the same top as the others in that row (a longer label pushed one down).
 async function expectFieldRowsAligned(page: Page) {
   const rows = await page.locator('form .form-grid').evaluate((grid) => {
@@ -790,6 +968,23 @@ async function expectBarHover(page: Page) {
   expect(await row.evaluate((e) => getComputedStyle(e, '::before').transitionProperty)).toBe('background-color');
 }
 
+// Labelled rows (#298): like tiles together, no row of one, every row's tiles one height and filled edge to edge.
+async function expectGroupedRows(page: Page) {
+  const rows = (title: string) => page.locator('section.chart-panel').filter({ has: page.getByRole('heading', { name: title, exact: true }) }).locator('.stat-row');
+  await expect(page.locator('.row-label')).toHaveText(['Brewing', 'Coffees and roasters', 'Bags', 'Brewing', 'Coffees']);
+  for (const title of ['Totals', 'Averages']) for (const row of await rows(title).all()) {
+    expect(await row.locator('.stat-item').count(), `${title}: tiles in a row`).toBeGreaterThan(1);
+    const hs = await row.locator('.stat-item').evaluateAll((ts) => ts.map((t) => t.getBoundingClientRect().height));
+    expect(Math.max(...hs) - Math.min(...hs), `${title}: one height`).toBeLessThanOrEqual(1);
+    const over = await row.locator('.stat-item').evaluateAll((ts) => ts.filter((t) => {
+      const d = t.querySelector('.stat-unit.insights-delta');
+      return d && d.getBoundingClientRect().bottom > t.querySelector('.stat-caption')!.getBoundingClientRect().top + 1;
+    }).map((t) => t.id));
+    expect(over, `${title}: a change line runs into its caption`).toEqual([]);
+  }
+  await expectStatRowsFull(page);
+}
+
 // UTC calendar days back: never after the insights "today" (local is behind UTC).
 const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
 
@@ -801,6 +996,9 @@ const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString
 async function expectShortEmpty(page: Page) {
   const tall = await page.locator('section.chart-panel:has(> .hl-empty), .board:has(.board-note:not(.fill))').evaluateAll((ps) =>
     ps.filter((p) => {
+      // An empty board stretches to a populated neighbor's row; it is short only when its whole band is empty.
+      const band = p.closest('.board-band');
+      if (band && [...band.querySelectorAll(':scope > .board')].some((b) => !b.querySelector('.board-note'))) return false;
       const note = p.querySelector('.hl-empty, .board-note')!;
       const lines = note.getBoundingClientRect().height / parseFloat(getComputedStyle(note).lineHeight);
       // Nothing blank below the note: the panel ends within its padding of the note's bottom (M4).
@@ -861,24 +1059,6 @@ async function expectSearchRowButtons(page: Page, split33 = false) {
     expect(Math.abs(l.right), 'button line right edge = search box right').toBeLessThanOrEqual(1);
     // Equal widths when the whole row fits one line from 480 up; narrower, a label's own width wins (lines still span).
     if (r.lines.length === 1 && r.wide) expect(Math.max(...l.widths) - Math.min(...l.widths), 'equal widths in a single-line row').toBeLessThanOrEqual(1);
-  }
-}
-
-// The SSR head tags of `path`, read signed out through the request API and parsed in the page, so it holds in dev and prod builds.
-async function previewTags(page: Page, path: string): Promise<Record<string, string>> {
-  const ctx = await request.newContext({ baseURL: new URL(page.url()).origin });
-  try {
-    const res = await ctx.get(path);
-    expect(res.status()).toBe(200);
-    const html = await res.text();
-    return await page.evaluate((h) => {
-      const out: Record<string, string> = {};
-      for (const m of new DOMParser().parseFromString(h, 'text/html').head.querySelectorAll('meta[property], meta[name]'))
-        out[m.getAttribute('property') ?? m.getAttribute('name')!] = m.getAttribute('content') ?? '';
-      return out;
-    }, html);
-  } finally {
-    await ctx.dispose();
   }
 }
 
@@ -1377,6 +1557,165 @@ export const STATES: State[] = [
       await expect(page).toHaveURL(/status=archive(&|$)/);
       expect(page.url()).not.toContain('status=all');
     } },
+  // Coffee search (#294): the nav box, the folded rail's panel, the phone drawer, the coffee page's own box.
+  { name: 'nav-search-results', viewports: 'two', path: () => u('/coffees'),
+    act: async (page) => {
+      const box = await searchBox(page);
+      let n = 0;
+      await searchByTheme(page, async () => {
+        await box.fill('brew guji');
+        await expect(opts(page, /Brew Seed Ethiopia Guji/).first()).toBeVisible();
+        await expect(opts(page).first().locator('mark').first()).toBeVisible();
+        await box.fill('ethiopia');
+        await expect(opts(page)).toHaveCount(8); // the cap
+        n = Number((await page.getByRole('link', { name: /^See all \d+ in Coffees/ }).textContent())!.match(/See all (\d+)/)![1]);
+        expect(n, 'more matches than the cap, so the cap state is real').toBeGreaterThan(8);
+      });
+      await page.getByRole('link', { name: /^See all \d+ in Coffees/ }).click();
+      await expect(page).toHaveURL(/\/coffees\?status=all&q=ethiopia/);
+      await waitReady(page);
+      // The page's own count line ("38 coffees · ..."; the other one, under Sort by, is hidden on the other layout).
+      const counts = await page.locator('.container').getByText(/^\d+ coffees? ·/).evaluateAll((els) => els.filter((e) => (e as HTMLElement).offsetParent).map((e) => Number(e.textContent!.match(/^\d+/)![0])));
+      expect(counts[0], 'See all N equals the list count for the same q').toBe(n);
+    } },
+  { name: 'nav-search-folded-rail', viewports: 'two', path: () => u('/coffees'),
+    act: async (page) => {
+      if (await page.locator('nav.phone-bar').isVisible()) return; // phones have no rail
+      await page.context().addCookies([{ name: 'nav', value: 'collapsed', url: page.url() }]);
+      await reloadReady(page);
+      await searchByTheme(page, async () => {
+        await page.locator('.nav-rail-search').click();
+        const box = page.locator('.rail-pop').getByRole('combobox');
+        await expect(box).toBeFocused(); // desktop rail: the icon click is the request to search
+        await box.fill('brew guji');
+        await expect(page.locator('.rail-pop [role=option]', { hasText: /Brew Seed Ethiopia Guji/ }).first()).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(page.locator('.rail-pop [role=listbox]')).toBeHidden();
+        await page.keyboard.press('Escape'); // second Escape clears the text
+        await expect(box).toHaveValue('');
+        await page.keyboard.press('Escape'); // third closes the panel
+        await expect(page.locator('.rail-pop')).toHaveCount(0);
+        await page.mouse.move(700, 500); // off the icon: its hover tip is not part of this check
+      });
+    } },
+  { name: 'nav-search-phone-drawer', viewports: 'two', path: () => u('/coffees'),
+    act: async (page) => {
+      if (!(await page.locator('nav.phone-bar').isVisible())) return;
+      await searchByTheme(page, async () => {
+        await page.locator('button.phone-menu').click();
+        const dlg = page.locator('dialog.nav-drawer');
+        const box = dlg.getByRole('combobox');
+        await expect(box).toBeVisible();
+        await expect(box, 'opening the drawer must not focus the box (no phone keyboard)').not.toBeFocused();
+        expect((await box.locator('xpath=..').boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
+        await box.fill('brew guji');
+        await expect(dlg.locator('[role=option]', { hasText: /Brew Seed Ethiopia Guji/ }).first()).toBeVisible();
+        await expect(dlg.locator('.nav-panel[data-panel="main"]'), 'results replace the menu list').toBeHidden();
+        await box.fill('');
+        await expect(dlg.locator('.nav-panel[data-panel="main"]')).toBeVisible();
+        await closeNavDrawer(page);
+      });
+    } },
+  { name: 'coffee-page-search', viewports: 'two', path: (s: Seed) => u(`/coffees/${s.slugs.frozen}`),
+    act: async (page) => {
+      const top = page.locator('.detail-top');
+      const back = (await top.locator('.detail-back').boundingBox())!, share = (await top.getByRole('button', { name: 'Share' }).boundingBox())!;
+      const box = top.getByRole('combobox');
+      const b = (await box.boundingBox())!;
+      const vp = page.viewportSize()!;
+      expect(b.x, 'the box is between Back and Share').toBeGreaterThan(back.x + back.width - 1);
+      expect(b.x + b.width).toBeLessThan(share.x + 1);
+      expect(share.x + share.width, 'Share at the far right of the row').toBeGreaterThan((await top.boundingBox())!.x + (await top.boundingBox())!.width - 2);
+      if (vp.width > 640) { const w = (await box.locator('xpath=..').boundingBox())!.width; expect(w, 'desktop: the box is ~340px').toBeGreaterThan(300); expect(w).toBeLessThanOrEqual(341); }
+      await searchByTheme(page, async () => {
+        await box.fill('guji');
+        const opt = opts(page, /Brew Seed Ethiopia Guji/).first();
+        await expect(opt).toBeVisible();
+        const o = (await opt.boundingBox())!;
+        expect(o.x).toBeGreaterThanOrEqual(0);
+        expect(o.x + o.width).toBeLessThanOrEqual(vp.width);
+        await page.keyboard.press('ArrowDown');
+        await expect(box).toHaveAttribute('aria-activedescendant', /.+/);
+        await page.keyboard.press('Escape');
+        await expect(opt).toBeHidden();
+        await page.keyboard.press('Escape');
+        await expect(box).toHaveValue('');
+      });
+    } },
+  { name: 'nav-search-unavailable', viewports: 'two', path: () => u('/coffees'),
+    act: async (page) => {
+      await page.route('**/api/coffees/search', (route) => route.fulfill({ status: 500, body: 'no' }));
+      const box = await searchBox(page);
+      await box.fill('guji');
+      await expect(page.getByText("Search isn't available right now.")).toBeVisible();
+      await expect(opts(page)).toHaveCount(0);
+    } },
+  { name: 'nav-search-other-account', viewports: 'two', path: () => '/users/otheruser/coffees',
+    act: async (page) => {
+      const box = await searchBox(page);
+      await box.fill('zanzibar');
+      const opt = opts(page, /Zanzibar Other Account Lot/);
+      await expect(opt).toBeVisible();
+      await expect(opt).toHaveAttribute('href', /^\/users\/otheruser\/coffees\/.*zanzibar-other-account-lot$/);
+      await box.fill('guji');
+      await expect(page.getByText('No coffees match "guji".')).toBeVisible(); // the owner's coffee is not here
+    } },
+  // Signed in on someone else's pages (#272): the bar says whose, stays pinned, and leads to the same section of yours.
+  { name: 'visiting-bar', path: () => '/users/otheruser/coffees',
+    act: async (page: Page) => {
+      const bar = page.getByRole('region', { name: "Someone else's pages" });
+      await expect(bar).toContainText("You're on otheruser's pages");
+      const back = bar.getByRole('link', { name: 'Back to mine' });
+      const [b, a, h1] = [(await bar.boundingBox())!, (await back.boundingBox())!, (await page.locator('h1').first().boundingBox())!];
+      expect(a.height, '44px Back to mine').toBeGreaterThanOrEqual(44);
+      expect(Math.abs(b.x + b.width - (a.x + a.width) - 16), 'the button sits on the page margin').toBeLessThanOrEqual(1);
+      expect(h1.y, 'the title starts below the bar').toBeGreaterThanOrEqual(b.y + b.height - 1);
+      expect(await page.evaluate(() => parseFloat(document.documentElement.style.scrollPaddingTop || getComputedStyle(document.documentElement).scrollPaddingTop)), 'jumps clear the bar').toBeGreaterThanOrEqual(b.height);
+      await checkLayout(page);
+      // Each account gets its own page component: a reused one keeps what it seeded once (Recipes' note words), to be saved into the wrong account.
+      const mark = () => page.evaluate(() => { document.querySelector('main h1')!.setAttribute('data-hop', ''); });
+      await mark();
+      await back.click();
+      await expect(page).toHaveURL(/\/users\/tester\/coffees/);
+      await expect(bar).toHaveCount(0);
+      await expect(page.locator('main h1')).toBeVisible();
+      await expect(page.locator('main h1[data-hop]'), 'Back to mine: a fresh page').toHaveCount(0);
+      await mark();
+      await page.goBack();
+      await expect(bar).toBeVisible();
+      await expect(page.locator('main h1[data-hop]'), 'browser Back: a fresh page').toHaveCount(0);
+    } },
+  // The page's own box after a client-side hop between accounts (the component is reused): it must search the new account.
+  { name: 'coffee-page-search-account-switch', viewports: 'two', path: (s: Seed) => u(`/coffees/${s.slugs.frozen}`),
+    act: async (page: Page) => {
+      const box = page.locator('.detail-top').getByRole('combobox');
+      await box.focus(); // loads tester's rows first, so stale rows would show if the component kept them
+      await box.fill('guji');
+      await expect(opts(page, /Guji/).first()).toBeVisible();
+      await box.fill('');
+      const slug = (await page.evaluate(async () => (await (await fetch('/users/otheruser/api/coffees/search')).json()).coffees[0].slug)) as string;
+      await page.evaluate((h) => { const a = document.createElement('a'); a.id = 'hop'; a.href = h; a.textContent = 'hop'; document.body.append(a); a.click(); }, `/users/otheruser/coffees/${slug}`);
+      await expect(page).toHaveURL(new RegExp(`/users/otheruser/coffees/${slug}$`));
+      await waitReady(page);
+      const b2 = page.locator('.detail-top').getByRole('combobox');
+      await b2.fill('zanzibar');
+      await expect(opts(page, /Zanzibar Other Account Lot/)).toBeVisible();
+      await b2.fill('guji');
+      await expect(page.getByText('No coffees match "guji".')).toBeVisible();
+    } },
+  // Words in any order match, and one typo is forgiven on a word of 4+ letters; an unrelated coffee stays out.
+  { name: 'coffees-list-word-search', viewports: 'two', path: () => u('/coffees?status=all&view=cards&q=natural%20gitega'),
+    act: async (page) => {
+      const card = (name: string) => page.locator('h2 a[href^="/users/tester/coffees/"]', { hasText: name });
+      await expect(card('Rwanda Gitega Natural')).toBeVisible();
+      await expect(card('Karindundu')).toHaveCount(0);
+      const input = page.locator('.coffees-search-row .search-input');
+      await input.fill('zzzzz'); // hides everything, so the next assertion has to wait for a real re-filter
+      await expect(card('Rwanda Gitega Natural')).toHaveCount(0);
+      await input.fill('gitgea rwanda');
+      await expect(card('Rwanda Gitega Natural')).toBeVisible();
+      await expect(card('Karindundu')).toHaveCount(0);
+    } },
   // /coffees Sort by: one state with the list headers; bare = Urgency, descending, nothing in the URL.
   { name: 'coffees-sort-by', viewports: 'two', path: () => u('/coffees?status=all&view=cards'),
     act: async (page) => {
@@ -1676,106 +2015,96 @@ export const STATES: State[] = [
   { name: 'coffee-edit-overlay', path: (s: Seed) => u(`/coffees/${s.slugs.frozen}`),
     act: async (page: Page) => {
       await page.getByRole('button', { name: 'Edit', exact: true }).click();
-      await expect(page.locator('article.detail')).toBeVisible(); // the page stays behind the overlay
+      await expect(page.locator('article.coffee-page')).toBeVisible(); // the page stays behind the overlay
       await expectOverlayHeader(page);
       await expect(page.getByRole('button', { name: 'Delete this coffee' })).toHaveCount(0);
       await checkLayout(page);
     } },
-  // The status icons sit in their own row above the coffee name (admin), the same four slots in the same order (a toggle swaps
-  // in place, an action that does not apply is disabled), 44px, on screen. Brew now's text is centered in its box like its siblings'.
-  { name: 'coffee-detail-quick-actions', path: (s: Seed) => u(`/coffees/${s.slugs.frozen}`),
+  // The toolbar (admin): Brew now | Open, Freeze, Archive, Delete (all labeled, Delete in red; a toggle swaps in place, an action that
+  // does not apply is disabled) | Edit, Clone, Add coffee | Import into BQ. Phones, an inverted pyramid, 44px: the four status buttons /
+  // Edit, Clone, Add coffee / Import into BQ | Brew now (primary).
+  { name: 'coffee-detail-quick-actions', viewports: 'two', path: (s: Seed) => u(`/coffees/${s.slugs.frozen}`),
     act: async (page: Page) => {
-      const textOffset = (loc: Locator) => loc.evaluate((el) => {
-        const range = document.createRange();
-        range.selectNodeContents(el);
-        const [t, b] = [range.getBoundingClientRect(), el.getBoundingClientRect()];
-        return (t.top + t.bottom) / 2 - (b.top + b.bottom) / 2;
-      });
-      const brew = await textOffset(page.locator('.detail-brew'));
-      for (const sib of ['.detail-clone', '.detail-edit']) {
-        expect(Math.abs(brew - (await textOffset(page.locator(sib)))), `Brew now text offset ${brew} vs ${sib} ${await textOffset(page.locator(sib))}`).toBeLessThanOrEqual(1);
-      }
-      const row = page.locator('.detail-status');
-      const icons = row.locator('.button-icon');
-      await expect(icons).toHaveCount(4);
-      expect((await icons.evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')!.replace(/^Un/, '').replace(/^Thaw$/, 'Freeze')))), 'slots: Delete, Open, Freeze, Archive').toEqual(['Delete', 'Open', 'Freeze', 'Archive']);
-      const vp = page.viewportSize()!;
       const bx = async (l: Locator) => (await l.boundingBox())!;
-      const [icon, back, edit] = [await Promise.all((await icons.all()).map(bx)), await bx(page.locator('.detail-back')), await bx(page.locator('.detail-edit'))];
-      for (const r of icon) {
+      const status = page.locator('.detail-status button');
+      await expect(status).toHaveCount(4);
+      expect((await status.evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')!.replace(/^Un/, '').replace(/^Thaw$/, 'Freeze')))), 'slots: Open, Freeze, Archive, Delete').toEqual(['Open', 'Freeze', 'Archive', 'Delete']);
+      for (const name of ['Open', 'Archive', 'Thaw', 'Delete']) await expect(page.locator('.detail-status').getByRole('button', { name }).first()).toContainText(name); // labels beside the icons
+      const delBtn = status.nth(3);
+      await expect(delBtn, 'Delete is red').toHaveClass(/button-danger/);
+      const [brew, edit, clone, add, imp] = await Promise.all(['.detail-brew', '.detail-edit', '.detail-clone', '.detail-add', '.detail-import'].map((q) => bx(page.locator(q))));
+      const st = await Promise.all((await status.all()).map(bx));
+      const del = st[3];
+      const vp = page.viewportSize()!;
+      for (const r of [brew, edit, clone, add, imp, ...st]) {
         expect(r.x + r.width).toBeLessThanOrEqual(vp.width);
-        expect(r.height).toBeGreaterThanOrEqual(43.5);
-        expect(r.width).toBeGreaterThanOrEqual(43.5);
-        expect(Math.abs(r.width - icon[0].width), 'four equal widths').toBeLessThanOrEqual(1);
-        expect(Math.abs(r.y - icon[0].y), 'one row').toBeLessThanOrEqual(1);
+        if (vp.width <= 640) expect(r.height, '44px on a phone').toBeGreaterThanOrEqual(43.5);
+        else expect(r.height, 'buttons are 40px, not stretched').toBeLessThanOrEqual(46);
       }
-      // In the top action row, never crowding another button: on a shared line at least the normal gap apart, else on their own line.
-      const others = await Promise.all((await page.locator('.detail-actions .detail-right > *, .detail-actions > .detail-back').all()).map(bx));
-      for (const o of others) {
-        const sameLine = Math.min(o.y + o.height, icon[0].y + icon[0].height) - Math.max(o.y, icon[0].y) > 4;
-        if (!sameLine) continue;
-        const gap = o.x >= icon[3].x + icon[3].width - 1 ? o.x - (icon[3].x + icon[3].width) : icon[0].x - (o.x + o.width);
-        expect(gap, 'gap between the status buttons and a neighbour on their line').toBeGreaterThanOrEqual(7);
-      }
-      expect(icon[0].y, 'the row holds the status buttons, not the header').toBeLessThan((await bx(page.locator('.detail-body h1'))).y);
+      const row = (a: { y: number }, b: { y: number }) => Math.abs(a.y - b.y) <= 1;
+      const under = (a: { y: number; height: number }, b: { y: number }) => b.y > a.y + a.height - 1;
       if (vp.width <= 640) {
-        expect(icon[0].y, 'phone: directly under Brew / Add / Clone / Edit').toBeGreaterThan(edit.y + edit.height - 1);
-        expect(icon[0].y - (edit.y + edit.height), 'phone: one gap under them').toBeLessThanOrEqual(14);
-      } else if (icon[0].y < edit.y + edit.height) {
-        expect(icon[0].x, 'desktop: after Back').toBeGreaterThanOrEqual(back.x + back.width + 7);
+        expect(st.every((r) => row(r, st[0])), 'the four status buttons share the first row').toBe(true);
+        expect(row(edit, clone) && row(clone, add), 'Edit | Clone | Add coffee').toBe(true);
+        expect(under(st[0], edit), 'the three under the four').toBe(true);
+        expect(row(imp, brew), 'Import into BQ | Brew now').toBe(true);
+        expect(under(edit, imp), 'the pair under the three').toBe(true);
+        expect(edit.width, 'wider buttons as the rows shrink').toBeGreaterThan(st[0].width);
+        expect(imp.width, 'wider buttons as the rows shrink').toBeGreaterThan(edit.width);
+        await expect(page.locator('.detail-brew'), 'Brew now is the primary (the others are secondary)').not.toHaveClass(/button-secondary/);
+      } else {
+        const all = [brew, ...st, edit, clone, add, imp];
+        expect(Math.max(...all.map((r) => r.y)) - Math.min(...all.map((r) => r.y)), 'one line').toBeLessThanOrEqual(1);
+        expect(del.x, 'Delete ends the status group, before Edit').toBeLessThan(edit.x);
+        expect(del.x, 'Delete is right after Archive').toBeGreaterThan(st[2].x + st[2].width - 1);
+        const iconSizes = await page.locator('.detail-status .icon').evaluateAll((els) => new Set(els.map((e) => Math.round(e.getBoundingClientRect().width))).size);
+        expect(iconSizes, 'one icon size in the status section').toBe(1);
       }
       if (process.env.UI_SHOTS === 'all') await page.screenshot({ path: `.ui-test/screenshots/detail-status-${test.info().project.name}.png` });
       await checkLayout(page);
     } },
-  // Admin: the whole action row (Back, status buttons, Import ... Share) is one line from a 969px row (phone landscape, 1003px
-  // wide, has all of it; a window's row is narrower by the 64px collapsed or 248px expanded sidebar), with the status buttons
-  // icon-sized below a 1093px row and Clone-width from there (where the full row first fits with the normal gap).
+  // Admin, desktop: the whole toolbar stays on one line (no button wraps) from a 1280px window down to where the sidebar leaves 960px;
+  // Brew now sits first with the status buttons after a divider.
   { name: 'coffee-detail-actions-one-line', viewports: 'two', path: (s: Seed) => u(`/coffees/${s.slugs.frozen}`),
     act: async (page: Page) => {
+      if (page.viewportSize()!.width <= 640) return;
+      // The tab order is the visual order.
+      const xs = await page.locator('.page-actions .button').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().left));
+      expect(xs, 'DOM order is left to right').toEqual([...xs].sort((a, b) => a - b));
       await page.emulateMedia({ reducedMotion: 'reduce' }); // the sidebar changes width at 1100px: measure after it, not during its slide
-      for (const [width, height, wide] of [[1003, 333, false], [1100, 800, false], [1280, 800, false], [1400, 800, true]] as const) {
+      for (const [width, height] of [[1280, 800], [1400, 800]] as const) {
         await page.setViewportSize({ width, height });
         await frames(page);
         const m = await page.evaluate(() => {
-          const kids = [...document.querySelectorAll<HTMLElement>('.detail-actions > :not(.detail-right), .detail-right > *')].map((c) => c.getBoundingClientRect());
-          const status = document.querySelector('.detail-status .button-icon')!.getBoundingClientRect();
-          const imp = document.querySelector('.detail-import')!.getBoundingClientRect();
-          const back = document.querySelector('.detail-back')!.getBoundingClientRect();
-          const last = document.querySelectorAll('.detail-status .button-icon')[3].getBoundingClientRect();
-          return { tops: kids.map((k) => k.top), sw: status.width, gap: imp.left - last.right, backGap: status.left - back.right, over: document.documentElement.scrollWidth > innerWidth };
+          const kids = [...document.querySelectorAll<HTMLElement>('.page-actions .button')].map((c) => c.getBoundingClientRect());
+          const wraps = [...document.querySelectorAll<HTMLElement>('.page-actions .button')].filter((b) => b.scrollWidth > b.clientWidth + 1 || b.getBoundingClientRect().height > 46).length;
+          return { tops: kids.map((k) => k.top), wraps, over: document.documentElement.scrollWidth > innerWidth };
         });
-        expect(Math.max(...m.tops) - Math.min(...m.tops), `${width}px: the action row is one line`).toBeLessThanOrEqual(1);
+        expect(Math.max(...m.tops) - Math.min(...m.tops), `${width}px: the toolbar is one line`).toBeLessThanOrEqual(1);
+        expect(m.wraps, `${width}px: no button wraps its label`).toBe(0);
         expect(m.over, `${width}px: no sideways scroll`).toBe(false);
-        expect(m.gap, `${width}px: gap between the status buttons and Import`).toBeGreaterThanOrEqual(7.5);
-        expect(m.backGap, `${width}px: gap after Back`).toBeGreaterThanOrEqual(7.5);
-        expect(wide ? m.sw >= 70 : Math.abs(m.sw - 44) <= 1, `${width}px: status width ${m.sw}`).toBe(true);
       }
-      // Where the row has to wrap (768px), the right-hand buttons stay anchored top right: each line of them ends at the row's
-      // right edge, and Back, the status buttons and the first of them share the first line's top.
-      await page.setViewportSize({ width: 768, height: 800 });
-      await frames(page);
-      const w = await page.evaluate(() => {
-        const box = (e: Element) => { const r = e.getBoundingClientRect(); return { top: r.top, right: r.right, left: r.left }; };
-        const row = box(document.querySelector('.detail-actions')!);
-        return {
-          rowRight: row.right,
-          rows: [...document.querySelectorAll('.detail-right > *')].map(box),
-          left: [box(document.querySelector('.detail-back')!), box(document.querySelector('.detail-status .button-icon')!)]
-        };
-      });
-      const lines = new Map<number, typeof w.rows>();
-      for (const b of w.rows) lines.set(Math.round(b.top), [...(lines.get(Math.round(b.top)) ?? []), b]);
-      expect(lines.size, '768px: the right-hand buttons wrap').toBeGreaterThan(1);
-      for (const b of w.rows) expect(b.right, '768px: inside the row').toBeLessThanOrEqual(w.rowRight + 1);
-      for (const [, l] of lines) expect(Math.abs(Math.max(...l.map((b) => b.right)) - w.rowRight), '768px: each line ends at the row edge').toBeLessThanOrEqual(1);
-      const first = Math.min(...w.rows.map((b) => b.top));
-      for (const b of w.left) expect(Math.abs(b.top - first), '768px: Back and the status buttons share the first line').toBeLessThanOrEqual(1);
+      // Between a phone and the full row (768px, 1003px landscape) the row may wrap: nothing overflows and no divider starts a line.
+      for (const width of [768, 1003]) {
+        await page.setViewportSize({ width, height: 800 });
+        await frames(page);
+        const m = await page.evaluate(() => {
+          const row = document.querySelector('.page-actions')!.getBoundingClientRect();
+          const dividers = [...document.querySelectorAll<HTMLElement>('.page-actions .tb-group, .page-actions .action-row')].filter((e) => parseFloat(getComputedStyle(e).borderLeftWidth) > 0 && e.getBoundingClientRect().height > 0);
+          return {
+            over: document.documentElement.scrollWidth > innerWidth || [...document.querySelectorAll('.page-actions .button')].some((b) => b.getBoundingClientRect().right > row.right + 1),
+            leading: dividers.filter((d) => d.getBoundingClientRect().left < row.left + 30).length
+          };
+        });
+        expect(m.over, `${width}px: nothing overflows`).toBe(false);
+        expect(m.leading, `${width}px: no divider starts a line`).toBe(0);
+      }
     } },
   {
     name: 'coffee-add-modal',
     path: (s) => u(`/coffees/${s.slugs.long}`),
     act: async (page) => {
-      await page.getByRole('button', { name: '+ Add Coffee' }).click();
+      await page.getByRole('button', { name: 'Add coffee', exact: true }).click();
       await expect(page.getByRole('heading', { name: 'Add Coffee' })).toBeVisible();
       await expect(page.locator('.modal #coffee_name')).toHaveValue('');
       await expectOverlayHeader(page); // Save and Cancel: two equal columns across the form's width
@@ -1785,7 +2114,7 @@ export const STATES: State[] = [
     name: 'coffee-added-toast',
     path: (s) => u(`/coffees/${s.slugs.long}`),
     act: async (page, s) => {
-      await page.getByRole('button', { name: '+ Add Coffee' }).click();
+      await page.getByRole('button', { name: 'Add coffee', exact: true }).click();
       await fakeAdd(page, s.slugs.frozen);
       await expect(page.locator('.modal')).toHaveCount(0);
       await expect(page).toHaveURL(new RegExp(u(`/coffees/${s.slugs.long}$`)));
@@ -1794,16 +2123,34 @@ export const STATES: State[] = [
   // Admin edit overlay: the bag's subscription plan; saved through the staged batch; the list's overlay has the same select.
   { name: 'coffees-detail-subscription-select', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.sey}`),
     act: async (page, s) => {
-      await expect(page.locator('.stat', { hasText: 'Subscription' }).getByRole('link')).toHaveText('Sey · 1x250g');
+      await expect(page.locator('[data-tile="bag"] .sub-link')).toHaveText('Sey · 1x250g');
+      // The note lines of Bag and Freshness line up (one baseline).
+      if (page.viewportSize()!.width > 640) {
+        const bottom = async (q: string) => { const b = (await page.locator(q).boundingBox())!; return b.y + b.height; };
+        expect(Math.abs((await bottom('[data-tile="bag"] .tile-detail')) - (await bottom('[data-tile="freshness"] .tile-detail'))), 'detail slots share a baseline').toBeLessThanOrEqual(1);
+        await expectTileSlack(page);
+        // A very long plan name flows after "left of" and clamps at the slot's 2 lines, the tiles keep their equal widths, and it is still a link.
+        const widths = () => page.locator('.tiles > .tile').evaluateAll((ts) => ts.map((t) => Math.round(t.getBoundingClientRect().width)));
+        const before = await widths();
+        const link = page.locator('[data-tile="bag"] .sub-link');
+        await link.evaluate((e) => { e.textContent = 'An extraordinarily long subscription plan name that goes on and on'; });
+        expect(await widths(), 'tile widths do not follow the name').toEqual(before);
+        expect(await page.locator('[data-tile="bag"] .tile-detail').evaluate((e) => e.clientHeight / parseFloat(getComputedStyle(e).lineHeight) < 2.2), 'clamped to 2 lines').toBe(true);
+        await expect(link).toHaveAttribute('href', /\/subscriptions$/);
+      }
       await page.getByRole('button', { name: 'Edit', exact: true }).click();
       const sel = page.getByLabel('Subscription', { exact: true });
       await expect(sel).toBeVisible();
-      // Right under Cost, as a full-width row.
-      const [c, f] = await Promise.all([page.locator('.field-cost').boundingBox(), page.locator('.field-subscription').boundingBox()]);
-      expect(f!.y).toBeGreaterThan(c!.y);
-      expect(f!.y - (c!.y + c!.height)).toBeLessThan(40);
-      const g = await page.locator('.form-grid').boundingBox();
-      expect(Math.abs(f!.width - g!.width)).toBeLessThan(2); // a full-width row: nothing beside it to leave empty
+      // The Bag group's third cell, beside Cost on a desktop, under it and full width on a phone.
+      const [r, f, g] = await Promise.all([page.locator('.field-cost').boundingBox(), page.locator('.field-subscription').boundingBox(), page.locator('.form-grid').boundingBox()]);
+      if (page.viewportSize()!.width > 640) {
+        expect(Math.abs(f!.y - r!.y), 'Subscription shares Cost\'s row').toBeLessThanOrEqual(1);
+        expect(f!.x, 'to its right').toBeGreaterThan(r!.x);
+        expect(Math.abs(f!.width / g!.width - 1 / 3), 'about a third of the width').toBeLessThan(0.05);
+      } else {
+        expect(f!.y, 'under Cost').toBeGreaterThanOrEqual(r!.y + r!.height - 1);
+        expect(Math.abs(f!.width - g!.width), 'full width').toBeLessThan(2);
+      }
       await checkLayout(page);
       await expect(sel.locator('option')).toHaveText([
         'None', 'A Very Long Subscription Service Name That Keeps Going · Explorer Series: Two Rotating Single Origins Every Other Week · 2x250g', 'Ceto · Paused Monthly · 1x250g (paused)', 'Sey · 1x250g']);
@@ -1830,21 +2177,23 @@ export const STATES: State[] = [
   // Add and Clone: the select starts on None; picking a plan fills Cost with price / bags, still editable.
   { name: 'coffees-add-subscription', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.long}`),
     act: async (page) => {
-      for (const open of [() => page.getByRole('button', { name: '+ Add Coffee' }).click(), () => page.locator('.detail-clone').click()]) {
+      for (const open of [() => page.getByRole('button', { name: 'Add coffee', exact: true }).click(), () => page.locator('.detail-clone').click()]) {
         await open();
         const modal = page.locator('.modal');
         const sel = modal.getByLabel('Subscription', { exact: true });
         await expect(sel.locator('option:checked')).toHaveText('None');
-        const [c, f, g] = await Promise.all([modal.locator('.field-cost').boundingBox(), modal.locator('.field-subscription').boundingBox(),
-          modal.locator('.form-grid').boundingBox()]);
-        expect(f!.y).toBeGreaterThan(c!.y);
-        expect(f!.y - (c!.y + c!.height)).toBeLessThan(40);
-        expect(Math.abs(f!.width - g!.width)).toBeLessThan(2);
+        // Amount | Cost | Subscription share the Bag row; a phone stacks them, the plan under the cost.
+        const [c, f] = await Promise.all([modal.locator('.field-cost').boundingBox(), modal.locator('.field-subscription').boundingBox()]);
+        if (page.viewportSize()!.width > 640) { expect(Math.abs(f!.y - c!.y)).toBeLessThanOrEqual(1); expect(f!.x).toBeGreaterThan(c!.x); }
+        else { expect(f!.y).toBeGreaterThan(c!.y); expect(f!.y - (c!.y + c!.height)).toBeLessThan(40); }
         await checkLayout(page);
         const cost = modal.locator('#cost');
         const before = await cost.inputValue();
+        const amount = modal.locator('#amount_g');
+        await amount.fill('340');
         await sel.selectOption({ label: 'A Very Long Subscription Service Name That Keeps Going · Explorer Series: Two Rotating Single Origins Every Other Week · 2x250g' });
         await expect(cost).toHaveValue('22.25');
+        await expect(amount).toHaveValue('250'); // the plan's grams per bag (#289)
         await cost.fill('23');
         await sel.selectOption({ label: 'None' });
         await expect(cost).toHaveValue('23'); // edited after the fill: left alone
@@ -1855,6 +2204,7 @@ export const STATES: State[] = [
         await expect(cost).toHaveValue('22.25');
         await sel.selectOption({ label: 'None' });
         await expect(cost).toHaveValue('23'); // Sey -> Explorer -> None: back to the cost from before the first fill (23)
+        await expect(amount).toHaveValue('340'); // untouched since the fill: back to what was typed
         page.once('dialog', (d) => d.accept()); // typed in it: Cancel asks first
         await modal.getByRole('button', { name: 'Cancel' }).click();
         await expect(modal).toHaveCount(0);
@@ -1868,7 +2218,7 @@ export const STATES: State[] = [
         variants: [], selected: null, notes: ['Filled 4 fields'], restNote: null,
         beanBase: { id: '9', url: 'https://www.loffeelabs.com', fields: ['producer', 'tasting_notes'] }
       } }));
-      await page.getByRole('button', { name: '+ Add Coffee' }).click();
+      await page.getByRole('button', { name: 'Add coffee', exact: true }).click();
       const modal = page.locator('.modal');
       await modal.locator('#product_url').fill('https://example.com/products/lot-7');
       await modal.getByRole('button', { name: 'Fill from page' }).click();
@@ -1880,38 +2230,100 @@ export const STATES: State[] = [
     } },
   { name: 'coffee-detail-like', path: (s) => u(`/coffees/${s.slugs.lab}`),
     act: async (page) => {
-      const panel = page.locator('[data-section="like"]');
-      await expect(panel.getByRole('heading', { name: 'Vs like coffees' })).toBeVisible();
-      await expect(panel).toContainText(/\d+(st|nd|rd|th) of \d+/);
-      await expectGridRowsFull(page, '[data-section="like"] .stat-grid');
+      const tile = page.locator('[data-tile="like"]');
+      await expect(tile.getByRole('heading', { name: 'Vs like coffees' })).toBeVisible();
+      await expect(tile).toContainText(/\d+(st|nd|rd|th) of \d+/);
+      await expect(page.locator('.tiles > .tile'), 'six tiles: two rows of three').toHaveCount(6);
+      const t = await page.locator('.tiles > .tile').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width) }; }));
+      if (page.viewportSize()!.width > 800) {
+        expect(new Set(t.map((r) => r.y)).size, 'two rows').toBe(2);
+        expect(t.slice(0, 3).every((r) => r.y === t[0].y) && t.slice(3).every((r) => r.y === t[3].y), 'three tiles a row').toBe(true);
+        expect(new Set(t.map((r) => r.w)).size, 'equal widths').toBe(1);
+      } else expect(new Set(t.map((r) => r.x)).size, '2 per row on a phone').toBe(2);
+      // Hover shows nothing; "See details" opens a sticky tip with the sentence, Escape closes it.
+      const tip = page.locator('.cell-tip:popover-open');
+      await tile.hover();
+      await expect(tip, 'no hover tip').toHaveCount(0);
+      const btn = tile.getByRole('button', { name: /^See details/ });
+      await btn.click();
+      await expect(tip).toContainText('Compared with');
+      await page.mouse.move(1, 1);
+      await page.waitForTimeout(300);
+      await expect(tip, 'pinned').toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(tip).toHaveCount(0);
+      await btn.click();
+      await page.mouse.click(1, 1);
+      await expect(tip, 'a click outside closes it').toHaveCount(0);
+      const l = (await tile.boundingBox())!;
+      const out = await tile.locator('*').evaluateAll((els, box) => els.filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.right > box.right + 0.5 || r.left < box.left - 0.5); }).map((e) => e.textContent), { left: l.x, right: l.x + l.width });
+      expect(out, 'nothing spills out of the tile').toEqual([]);
+      // Timeline is a full-width card like Origin.
+      const [o, tl] = [(await page.locator('[data-section="origin"]').boundingBox())!, (await page.locator('[data-section="timeline"]').boundingBox())!];
+      expect([Math.round(tl.x), Math.round(tl.width)], 'Timeline spans the page like Origin').toEqual([Math.round(o.x), Math.round(o.width)]);
+      await expect(page.locator('#vs-like-coffees')).toHaveCount(1);
+      // Order: row 1, Origin, Timeline, then row 2 (Favorite grind, Best brew, Vs like coffees).
+      const g = (await page.locator('[data-tile="grind"]').boundingBox())!, first = (await page.locator('[data-tile="glance"]').boundingBox())!;
+      expect(first.y + first.height, 'row 1 above Origin').toBeLessThanOrEqual(o.y + 1);
+      expect(g.y, 'row 2 below Timeline').toBeGreaterThanOrEqual(tl.y + tl.height - 1);
+      expect(g.y - (tl.y + tl.height), 'the same gap as between cards').toBeCloseTo(tl.y - (o.y + o.height), 0);
+      // The sample note is in the site's caution amber (not the muted text color).
+      const note = page.locator('[data-tile="like"] .sample-warn');
+      if (await note.count()) expect(await note.evaluate((e) => getComputedStyle(e).color), 'warning color').not.toBe(await tile.locator('.tile-detail > span').first().evaluate((e) => getComputedStyle(e).color));
     } },
-  { name: 'coffee-heading-links', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.lab}#timing`),
-    act: async (page) => { await expectHeadingLinks(page, ['origin-details', 'bag', 'timing', 'vs-like-coffees'], 'timing'); } },
-  // The coffee page's Origin and Bag sections and the edit form's groups share one order, so a field spotted on the
-  // page sits at about the same place in the form. The seed fills the origin details on brewNew only (Brew Seed Fresh Lot).
+  { name: 'coffee-heading-links', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.lab}#bag`),
+    act: async (page) => { await expectHeadingLinks(page, ['origin-details', 'bag', 'vs-like-coffees'], 'bag'); } },
+  // The coffee page's Origin and Timeline cards and the edit form's groups (the form is re-aligned once the page is final, spec 6R.6). The seed fills the origin details on brewNew only (Brew Seed Fresh Lot).
   { name: 'form groups follow the page', path: (s) => u(`/coffees/${s.slugs.brewNew}`),
     act: async (page) => {
       const texts = (l: Locator) => l.evaluateAll((els) => els.map((e) => e.textContent!.trim()));
-      const sections = await texts(page.locator('.detail-section[data-section] > h2'));
+      const sections = await texts(page.locator('.info-card[data-section] > h2'));
       const pageLabels = (id: string) => texts(page.locator(`[data-section="${id}"] .stat-label`));
-      expect(sections.slice(0, 3)).toEqual(['Origin', 'Bag', 'Timing']);
-      expect(await pageLabels('origin')).toEqual(['Type', 'Origin', 'Region', 'Producer', 'Farm', 'Variety', 'Processing', 'Elevation', 'Harvest', 'Certification', 'Tasting notes']);
-      expect(await pageLabels('bag')).toEqual(['Roast level', 'Amount', 'Cost', 'Cost/gram', 'Subscription', 'Urgency']);
+      expect(sections).toEqual(['Origin', 'Timeline']);
+      expect(await pageLabels('origin'), 'the redesigned page order (spec 6R.4): Processing moved to At a glance').toEqual(['Origin', 'Region', 'Producer', 'Farm', 'Type', 'Variety', 'Elevation', 'Harvest', 'Certification']);
+      expect(await pageLabels('timeline')).toEqual(['Roasted', 'Rest window']);
       await expect(page.locator('[data-section="origin"] .stat', { hasText: 'Elevation' }).locator('.stat-value')).toHaveText('1,900 - 2,100 masl');
       await page.getByRole('button', { name: 'Edit', exact: true }).click();
       const box = (sel: string) => page.locator(sel).first().boundingBox().then((b) => b!);
       const groups = page.locator('.form-grid > .form-group');
-      await expect(groups.locator('> legend')).toHaveText(['Origin', 'Bag', 'Timing']);
-      // Origin: the page's eleven, in its order (Amount (g) is the form's own label for the Bag's Amount).
-      await expect(groups.nth(1).locator('label')).toHaveText(['Type', 'Origin', 'Region', 'Producer', 'Farm', 'Variety', 'Processing', 'Elevation', 'Harvest', 'Certification', 'Tasting notes']);
-      await expect(groups.nth(2).locator('label')).toHaveText(['Roast level', 'Amount (g)', 'Cost', 'Subscription']);
-      await expect(groups.nth(3).locator('label')).toHaveText(['Roast date', 'Min rest', 'Max rest', 'Frozen start date', 'Frozen end date']);
-      await expect(groups.nth(0).locator('label')).toHaveText(['Product page URL', 'Roaster', 'Coffee', 'Decaf', 'Image URL']);
-      // Type: first in Origin, same box as the Origin input beneath it, Blend fills only a blank Origin.
+      const sets = page.locator('.form-grid > fieldset.form-group');
+      await expect(sets.locator('> legend')).toHaveText(['At a glance', 'Bag', 'Freshness', 'Origin', 'Timeline']);
+      // The form mirrors the page (spec 7): the top group is the banner (Tasting notes join it); then the page's tile and card names in page order. Roast date sits in At a glance, the first page section that shows it (Amount (g) is the form's own label for Amount).
+      await expect(groups.nth(0).locator('label')).toHaveText(['Product page URL', 'Roaster', 'Coffee', 'Decaf', 'Tasting notes', 'Image URL']);
+      await expect(sets.nth(0).locator('label')).toHaveText(['Processing', 'Roast level', 'Roast date']);
+      await expect(sets.nth(1).locator('label')).toHaveText(['Amount (g)', 'Cost', 'Subscription']);
+      await expect(sets.nth(2).locator('label')).toHaveText(['Min rest', 'Max rest']);
+      const formOrigin = await texts(sets.nth(3).locator('label'));
+      expect(formOrigin, 'the form Origin group is the page Origin card, in its order').toEqual(await pageLabels('origin'));
+      await expect(sets.nth(4).locator('label')).toHaveText(['Frozen start date', 'Frozen end date']);
+      if (page.viewportSize()!.width >= 1280) {
+        const [pu, dc, ro, cf] = await Promise.all(['#product_url', '#decaf', '#roaster', '#coffee_name'].map(box));
+        const decafLabel = await page.locator('.field-decaf').boundingBox();
+        expect(Math.abs(decafLabel!.x + decafLabel!.width - (pu.x + pu.width)), 'Decaf right edge lines up with the Product URL input').toBeLessThanOrEqual(1);
+        expect(cf.width, 'Coffee wider than Roaster').toBeGreaterThan(ro.width * 1.5);
+        expect(dc.x, 'Decaf after Coffee').toBeGreaterThan(cf.x + cf.width);
+        const fill = await box('.fill-button');
+        expect(fill.y, 'Fill buttons sit below the Product URL input').toBeGreaterThan(pu.y + pu.height - 1);
+      }
+      const [nb, grp] = await Promise.all([box('.field-tasting_notes'), box('.form-group')]);
+      expect(Math.abs(nb.width - grp.width), 'Tasting notes spans the full row').toBeLessThanOrEqual(1);
+      const [pr, rl, rd, am, co, sub, lo, hi, fs, fe] = await Promise.all(['#processing', '#roast_level', '#roast_date', '#amount_g', '#cost', '#subscription_id', '#rest_days_low', '#rest_days_high', '#frozen_start_date', '#frozen_end_date'].map(box));
+      if (page.viewportSize()!.width > 640) {
+        for (const [row, n] of [[[pr, rl, rd], 'At a glance'], [[am, co, sub], 'Bag'], [[lo, hi], 'Freshness'], [[fs, fe], 'Timeline']] as const) {
+          row.forEach((r, i) => {
+            expect(Math.abs(r.y - row[0].y), `${n} fields share a row`).toBeLessThanOrEqual(1);
+            if (i) expect(r.x, `${n} left to right`).toBeGreaterThan(row[i - 1].x);
+          });
+        }
+      } else {
+        for (const [col, n] of [[[pr, rl, rd], 'At a glance'], [[am, co, sub], 'Bag']] as const) {
+          col.forEach((r, i) => { if (i) expect(r.y, `${n} stacks on a phone`).toBeGreaterThan(col[i - 1].y); expect(Math.abs(r.width - col[0].width), `${n} stack shares one width`).toBeLessThanOrEqual(1); });
+        }
+      }
+      // Type sits between Farm and Variety, as tall and wide as a text input (Origin).
       const [t, o] = await Promise.all([box('#blend'), box('#origin')]);
       expect(Math.abs(t.height - o.height), 'Type select as tall as Origin (phones: its 44px tap target)').toBeLessThanOrEqual(t.height >= 44 ? 3 : 1);
       expect(Math.abs(t.width - o.width), 'Type select as wide as Origin').toBeLessThanOrEqual(1);
-      expect(t.y < o.y - 1 || (Math.abs(t.y - o.y) <= 1 && t.x < o.x), 'Type comes first').toBe(true);
       await page.locator('#blend').selectOption('1');
       await expect(page.locator('#origin'), 'a typed Origin stays').not.toHaveValue('Blend');
       await page.locator('#origin').fill('');
@@ -1928,145 +2340,67 @@ export const STATES: State[] = [
       await expect(page.locator('#producer')).toHaveValue('Ana Maria Gutierrez');
       await expect(page.locator('#certification')).toHaveValue('Organic');
       await expect(page.locator('#tasting_notes')).toHaveValue(/^Peach, Jasmine/);
-      // Top to bottom: top group, Origin, Bag, Timing, then the slug.
-      const ys = await Promise.all(['#product_url', '#origin', '#roast_level', '#roast_date', '#slug'].map((q) => box(q).then((b) => b.y)));
+      // Top to bottom: top group, At a glance, Bag, Freshness, Origin, Timeline, then the slug.
+      const ys = await Promise.all(['#product_url', '#processing', '#amount_g', '#rest_days_low', '#origin', '#frozen_start_date', '#slug'].map((q) => box(q).then((b) => b.y)));
       expect(ys, 'groups run top to bottom').toEqual([...ys].sort((x, y) => x - y));
       expect(await page.evaluate(() => !!document.activeElement?.closest('.form-group')), 'no autofocus').toBe(false);
     } },
   { name: 'coffee page with origin details', path: (s) => u(`/coffees/${s.slugs.brewNew}`),
     act: async (page) => {
       const origin = page.locator('[data-section="origin"] .stat');
-      await expect(origin.locator('.stat-label')).toHaveText(['Type', 'Origin', 'Region', 'Producer', 'Farm', 'Variety', 'Processing', 'Elevation', 'Harvest', 'Certification', 'Tasting notes']);
-      await expect(page.locator('[data-section="origin"]').getByRole('link', { name: 'Loffee Labs Bean Base' })).toBeVisible();
+      await expect(origin.locator('.stat-label')).toHaveText(['Origin', 'Region', 'Producer', 'Farm', 'Type', 'Variety', 'Elevation', 'Harvest', 'Certification']);
+      await expect(page.locator('.detail-foot').getByRole('link', { name: 'Loffee Labs Bean Base' })).toBeVisible(); // the credit moved to the footer line
       await expect(origin.filter({ hasText: 'Elevation' }).locator('.stat-value')).toHaveText('1,900 - 2,100 masl');
-      // Directly under the header: no larger gap than between the later sections.
-      const h = await page.locator('.detail-header').boundingBox();
-      const sec = await page.locator('[data-section="origin"]').boundingBox();
-      expect(sec!.y - (h!.y + h!.height), 'gap under the header').toBeLessThan(40);
+      // Every tasting note is a chip in the banner, under the name.
+      await expect(page.locator('.banner .notes li')).toHaveText(['Peach', 'Jasmine', 'Black Tea', 'A Long Run Of Tasting Notes That Must Wrap Inside Its Stat']);
+      const chip = (await page.locator('.banner .notes li').last().boundingBox())!, banner = (await page.locator('.banner').boundingBox())!;
+      expect(chip.x + chip.width, 'chips inside the banner').toBeLessThanOrEqual(banner.x + banner.width + 1);
     } },
   { name: 'stats stay put with no details', path: (s) => u(`/coffees/${s.slugs.long}`),
     act: async (page, s) => {
       const cols = (id: string) => page.locator(`[data-section="${id}"] .stat`).evaluateAll((els) =>
-        els.map((e) => { const r = e.getBoundingClientRect(); return [e.querySelector('.stat-label')!.textContent, Math.round(r.x), Math.round(r.width)]; }));
-      const none = await cols('bag');
-      expect(none.length).toBe(6);
-      expect((await cols('origin')).length, 'no extra stats on a coffee without details (Type, Origin, Processing)').toBe(3);
+        els.map((e) => { const r = e.getBoundingClientRect(); return [e.querySelector('.stat-label')!.textContent, Math.round(r.y - e.closest('section')!.getBoundingClientRect().y)]; }));
+      const none = (await cols('timeline')).slice(0, 2);
+      expect((await cols('origin')).length, 'no extra stats on a coffee without details (Origin, Type)').toBe(2);
       await page.goto(u(`/coffees/${s.slugs.brewNew}`));
-      expect(await cols('bag'), 'the same Bag stats, same columns').toEqual(none);
+      expect((await cols('timeline')).slice(0, 2), 'the same first Timeline stats, same columns').toEqual(none);
     } },
-  // Favorite grind (Timing): one line per grinder, A to Z; wide it fills the last column over both stat rows, narrow it
-  // sits below the grid at full width. Lab Bag 8 has two grinders, El Dorado one, the long-named Lab Bag none rated.
-  { name: 'coffee-favorite-grind', path: (s) => u(`/coffees/${s.slugs.labTwo}`),
-    act: async (page, s) => {
-      const block = page.locator('[data-testid="favorite-grind"]');
-      await expect(block.locator('li')).toHaveText([/^A4Z \(Femobook\)\s*.+\s·\s\d+(\.\d)?(\s·|$)/, /^ZP6 Special\s*.+\s·\s\d+(\.\d)?(\s·|$)/]);
-      const grid = page.locator('.timing-grid');
-      const box = async (t: string) => (await grid.locator('.stat', { hasText: t }).first().boundingBox())!;
-      const [g, b, roast, days, rest, after, before] = [(await grid.boundingBox())!, (await block.boundingBox())!, await box('Roast date'), await box('Days since roast'), await box('Recommended rest'), await box('Drink after'), await box('Drink before')];
-      expect(Math.abs(rest.x - days.x) < 2 && rest.y > days.y, 'Recommended rest under Days since roast').toBe(true);
-      // A row breaks only between its segments, never inside one (at w1280 the seed's names).
-      const broken = await block.locator('.seg').evaluateAll((segs) => segs.filter((e) => e.getBoundingClientRect().height > 1.5 * parseFloat(getComputedStyle(e).lineHeight === 'normal' ? getComputedStyle(e).fontSize : getComputedStyle(e).lineHeight) + 1).map((e) => e.textContent));
-      if (page.viewportSize()!.width >= 1280) expect(broken, 'no segment is broken').toEqual([]);
-      if (b.x > roast.x + 20) {
-        expect(Math.abs(b.y - roast.y), 'block top = first row top').toBeLessThan(2);
-        expect(b.y + b.height, 'block spans both rows').toBeGreaterThanOrEqual(Math.max(rest.y + rest.height, before.y + before.height) - 2);
-        expect(b.x + b.width, 'block reaches the grid right').toBeGreaterThan(g.x + g.width - 2);
-        expect(Math.abs(rest.x - days.x) < 2 && rest.y > days.y, 'Recommended rest under Days since roast').toBe(true);
-        expect(Math.abs(before.x - after.x) < 2 && before.y > after.y, 'Drink before under Drink after').toBe(true);
-        // The columns line up with the Bag grid above (Roast level, Amount, Cost, Cost/gram), the block starting at the 4th.
-        const fx = async (t: string) => (await page.locator('[data-section="bag"] .stat', { hasText: t }).first().boundingBox())!.x;
-        for (const [x, t] of [[roast.x, 'Roast level'], [days.x, 'Amount'], [after.x, 'Cost'], [b.x, 'Cost/gram']] as const)
-          expect(Math.abs(x - (await fx(t))), `Timing column of ${t} lines up with the facts grid`).toBeLessThan(1.5);
-      } else {
-        expect(b.y, 'block below the stats').toBeGreaterThanOrEqual(Math.max(before.y + before.height, rest.y + rest.height) - 1);
-        expect(Math.abs(b.x - g.x) < 2 && Math.abs(b.width - g.width) < 2, 'full width').toBe(true);
+  // Favorite grind and Best brew tiles: the grinder and the dripper each on their own row (the top grinder only), "See details" has every grinder.
+  // Lab Bag 8 has two grinders, El Dorado one, the long-named Lab Bag none rated.
+  { name: 'coffee-favorite-grind', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.labTwo}`),
+    act: async (page) => {
+      const grind = page.locator('[data-tile="grind"]'), best = page.locator('[data-tile="best"]');
+      await expect(grind.locator('.tile-detail > span').first()).toHaveText(/\S/);
+      await expect(best.locator('.tile-detail > span').first()).toContainText(' · ');
+      for (const tile of [grind, best]) {
+        const d = (await tile.locator('.tile-detail').boundingBox())!, t = (await tile.boundingBox())!;
+        expect(d.y + d.height, 'the rows stay inside the tile').toBeLessThanOrEqual(t.y + t.height);
+        expect(await tile.locator('.tile-detail > span').evaluateAll((es) => es.map((e) => e.getBoundingClientRect().height < 1.6 * parseFloat(getComputedStyle(e).lineHeight))), 'each row one line').toEqual([true, true]);
       }
-      // The tip anchors have zero layout effect: the gap from the text to its trailing "·" is the same beside a tip as beside plain text.
-      const gaps = await block.locator('li').first().evaluate((li) => {
-        const rect = (n: Node, i: number, j: number) => { const r = document.createRange(); r.setStart(n, i); r.setEnd(n, j); return r.getBoundingClientRect(); };
-        const segs = [...li.querySelectorAll('.seg')];
-        const texts = (e: Element) => { const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), ns: Node[] = []; for (let n = w.nextNode(); n; n = w.nextNode()) if (n.textContent) ns.push(n); return ns; };
-        const viaTip = (seg: Element) => { const t = seg.querySelector('.text-tip')!, d = [...texts(seg)].pop()!; const r = document.createRange(); r.selectNodeContents(t); return rect(d, d.textContent!.length - 1, d.textContent!.length).left - r.getBoundingClientRect().right; };
-        // A plain segment: the dot is the last glyph, the nbsp before it, the text glyph before that.
-        const plain = () => { const ns = texts(segs[2]);
-          const dot = ns[ns.length - 1], len = dot.textContent!.length, before = len >= 3 ? dot : ns[ns.length - 2];
-          const bl = before.textContent!.length, g = len >= 3 ? bl - 3 : bl - 1;
-          return rect(dot, len - 1, len).left - rect(before, g, g + 1).right; };
-        return [viaTip(segs[0]), viaTip(segs[1]), plain()];
-      });
-      expect(Math.abs(gaps[0] - gaps[2]), `setting gap ${gaps}`).toBeLessThanOrEqual(1);
-      expect(Math.abs(gaps[1] - gaps[2]), `rating gap ${gaps}`).toBeLessThanOrEqual(1);
-      // The dates size to their content: no label or value wraps (a stat is one label line over one value line).
-      const wrapped = await grid.locator('.stat:not(.fave)').evaluateAll((ss) => ss.filter((e) => e.getBoundingClientRect().height > 70).map((e) => e.textContent));
-      expect(wrapped, 'no date wraps').toEqual([]);
-      // The setting and the rating each explain themselves in a help tip (the help cursor); one tip open at a time.
-      const tips = block.locator('li').first().locator('.text-tip'), open = page.locator('.cell-tip:popover-open');
-      await expect(tips).toHaveCount(2);
-      expect(await tips.first().evaluate((e) => getComputedStyle(e).cursor)).toBe('help');
-      await tapOn(tips.first());
-      await expect(open).toHaveCount(1);
-      await expect(open).toContainText('Grind setting of the best-rated brew on this grinder');
-      await expectTipInView(page, open);
-      await tapOn(tips.nth(1));
-      await expect(open).toHaveCount(1);
-      await expect(open).toContainText("out of 10 (Bean Conqueror's scale)");
-      await expectTipInView(page, open);
+      const tip = page.locator('.cell-tip:popover-open');
+      await grind.hover();
+      await expect(tip, 'no hover tip').toHaveCount(0);
+      await grind.getByRole('button', { name: /^See details/ }).click();
+      await expect(tip.locator('.tip-group-title, dt').first()).toBeVisible();
+      await expect(tip).toContainText('A4Z (Femobook)');
+      await expect(tip).toContainText('ZP6 Special');
       await page.keyboard.press('Escape');
-      await tapOn(page.locator('.timing h2'));
-      await expect(open).toHaveCount(0);
-      // The real prod row (A4Z, 1.4.2, 8.5, Alpha Switch · Cafec Abaca): its header and its data line are each one line at w1280.
-      const oneLine = await block.locator('ul').evaluate((ul) => {
-        const li = ul.querySelector('li')!.cloneNode(true) as HTMLElement, segs = li.querySelectorAll('.seg');
-        segs[0].querySelector('.text-tip')!.textContent = '1.4.2';
-        segs[1].querySelector('.text-tip')!.textContent = '8.5';
-        segs[2].textContent = 'Alpha Switch\u00a0·';
-        segs[3].textContent = 'Cafec Abaca';
-        ul.append(li);
-        const one = (e: Element) => { const cs = getComputedStyle(e), lh = parseFloat(cs.lineHeight === 'normal' ? cs.fontSize : cs.lineHeight); return e.getBoundingClientRect().height < 1.5 * lh; };
-        const out = [one(li.querySelector('.g')!), one(li.querySelector('.data')!)];
-        li.remove();
-        return out;
-      });
-      if (page.viewportSize()!.width >= 1280) expect(oneLine, 'header and data line: one line each').toEqual([true, true]);
-      // Any grinder count and name length: six grinders, one with a very long name and dripper, wrap without overflow.
-      await block.locator('ul').evaluate((ul) => {
-        const li = ul.querySelector('li')!;
-        for (let i = 0; i < 4; i++) ul.append(li.cloneNode(true));
-        ul.querySelector('li')!.querySelector('.g')!.textContent = 'The Extraordinarily Long-Named Hand Grinder Collective Edition';
-        const segs = ul.querySelector('li')!.querySelectorAll('.seg');
-        segs[2].textContent = 'An Extraordinarily Long Dripper\u00a0·';
-        segs[3].textContent = 'Name Of Many Words';
-      });
-      // A wrapped data line never starts with "·", and its continuation lines hang in from the first.
-      const lines = await block.locator('.data').evaluateAll((ds) => ds.flatMap((d) => {
-        const out: string[] = [], w = document.createTreeWalker(d, NodeFilter.SHOW_TEXT), left = d.getBoundingClientRect().left;
-        let top = NaN;
-        for (let n = w.nextNode(); n; n = w.nextNode()) {
-          const t = n.textContent!;
-          for (let i = 0; i < t.length; i++) {
-            if (!t[i].trim()) continue;
-            const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + 1);
-            const b = r.getBoundingClientRect();
-            if (Number.isNaN(top)) top = b.top;
-            else if (b.top > top + 4) { top = b.top; if (t[i] === '·') out.push('starts with a dot'); if (b.left < left + 14) out.push(`not indented (${Math.round(b.left - left)}px)`); }
-          }
-        }
-        return out;
-      }));
-      expect(lines, 'wrapped lines').toEqual([]);
-      const bad = await block.evaluate((el) => [...el.querySelectorAll('li, .seg')].filter((n) => n.getBoundingClientRect().right > el.getBoundingClientRect().right + 1).map((n) => n.textContent));
-      expect(bad, 'no overflow').toEqual([]);
-      const gb = await grid.boundingBox();
-      expect((await block.boundingBox())!.x + (await block.boundingBox())!.width).toBeLessThanOrEqual(gb!.x + gb!.width + 1);
+      await expect(tip).toHaveCount(0);
+      await best.getByRole('button', { name: /^See details/ }).click();
+      await expect(tip).toBeVisible();
+      await page.mouse.click(1, 1);
+      await expect(tip).toHaveCount(0);
     } },
   { name: 'coffee-favorite-grind-single', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.linked}`),
     act: async (page) => {
-      await expect(page.locator('[data-testid="favorite-grind"] li')).toHaveText([/^ZP6 Special\s*.+\s·\s\d+(\.\d)?(\s·|$)/]);
+      await expect(page.locator('[data-tile="grind"] .tile-detail > span').first()).toHaveText('ZP6 Special');
+      if (page.viewportSize()!.width > 640) await expectTileSlack(page);
     } },
   { name: 'coffee-favorite-grind-none', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.frozen}`),
     act: async (page) => {
-      await expect(page.locator('[data-testid="favorite-grind"]')).toHaveCount(0);
-      await expect(page.getByText('Recommended rest')).toBeVisible();
+      await expect(page.locator('[data-tile="freshness"] .tile-detail')).toContainText(/Ideal rest \d+–\d+ days/);
+      await expect(page.locator('[data-tile="grind"], [data-tile="best"], [data-tile="like"]'), 'no favorites: no such tiles').toHaveCount(0);
+      await expect(page.locator('.tiles > .tile'), 'three tiles').toHaveCount(3);
     } },
   // Link previews: the coffee page's SSR tags (text from coffeePreview; the coffee card, with the saved photo when there's a local copy).
   { name: 'link-preview-coffee', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.long}`),
@@ -2230,51 +2564,230 @@ export const STATES: State[] = [
         expect((await page.request.get(og)).status()).toBe(200);
       }
     } },
+  // The tile row at every width (1003 and 1100 are between the usual stops): lines whole, little empty space. Lab Bag 8 has a Bag bar, a lab bag none.
+  ...[['labTwo', 'a Bag bar'], ['lab', 'no Bag bar']].map(([k, what]) => ({ name: `coffee-tile-row-${k}`, path: (s: Seed) => u(`/coffees/${(s.slugs as Record<string, string>)[k]}`),
+    act: async (page: Page) => { if (page.viewportSize()!.width > 640) await expectTileSlack(page); void what; } })),
   { name: 'coffee-detail-no-like', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.frozen}`),
-    act: async (page) => expect(page.locator('[data-section="like"]')).toHaveCount(0) },
+    act: async (page) => expect(page.locator('[data-tile="like"]')).toHaveCount(0) },
+  // The redesigned coffee page (#294): banner, toolbar, tiles, two cards, footer line.
+  { name: 'coffee page redesign owner', viewports: 'two', path: (s: Seed) => u(`/coffees/${s.slugs.lab}`),
+    act: async (page: Page) => {
+      const bx = async (q: string) => (await page.locator(q).first().boundingBox())!;
+      const [banner, tool, tiles, origin, bag, foot] = [await bx('.banner'), await bx('.page-actions'), await bx('.tiles'), await bx('[data-section="origin"]'), await bx('[data-section="timeline"]'), await bx('.detail-foot')];
+      const order = [banner, tool, tiles, origin, bag, foot];
+      order.forEach((r, i) => i && expect(r.y, `block ${i} under block ${i - 1}`).toBeGreaterThanOrEqual(order[i - 1].y + order[i - 1].height - 1));
+      if (page.viewportSize()!.width > 640 && await page.locator('.banner-photo').count()) expect(banner.height, 'banner at least 220px on a desktop with a photo').toBeGreaterThanOrEqual(219);
+      if (page.viewportSize()!.width > 640 && !await page.locator('.banner-photo').count()) expect(banner.height, 'no photo: the text sets the height').toBeLessThan(200);
+      await expect(page.locator('.banner h1')).toBeVisible();
+      await expect(page.locator('.tiles > .tile')).toHaveCount(6);
+      // No mid-word breaks in At a glance: no forced breaking, and each value's longest word fits its box (values may wrap by words).
+      const broken = await page.locator('[data-tile="glance"] .glance dd').evaluateAll((els) => els.filter((e) => {
+        const cs = getComputedStyle(e);
+        if (cs.wordBreak === 'break-all' || cs.overflowWrap === 'anywhere') return true;
+        const probe = document.createElement('span');
+        probe.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap;font:' + cs.font;
+        document.body.append(probe);
+        const widest = Math.max(...(e.textContent ?? '').split(/\s+/).map((w) => { probe.textContent = w; return probe.getBoundingClientRect().width; }));
+        probe.remove();
+        return widest > e.clientWidth + 1;
+      }).map((e) => e.textContent));
+      expect(broken, 'At a glance values never break mid-word').toEqual([]);
+      const cols = await page.locator('.tiles > .tile').evaluateAll((els) => new Set(els.map((e) => Math.round(e.getBoundingClientRect().left))).size);
+      expect(cols, 'tiles: two rows of 3 on a wide page, 2 per row on a phone').toBe(page.viewportSize()!.width <= 640 ? 2 : 3);
+      // Banner text inside the banner; the whole photo shown (contain), never cropped.
+      if (page.viewportSize()!.width >= 1280) {
+        const [tb, top] = [await bx('.page-actions'), await bx('.detail-top')];
+        expect(Math.abs(banner.x + banner.width - (tb.x + tb.width)), 'the page is as wide as the toolbar').toBeLessThanOrEqual(1);
+        expect(Math.abs(top.x + top.width - (tb.x + tb.width)), 'the top row spans the same width').toBeLessThanOrEqual(1);
+      }
+      if (page.viewportSize()!.width > 640) await expectTileSlack(page); // an archived lab bag: no Bag bar, no note
+      for (const id of ['origin', 'timeline']) {
+        const rows = await page.locator(`[data-section="${id}"] .stat`).evaluateAll((els) => els.map((e) => [Math.round(e.getBoundingClientRect().top), e.querySelector('.stat-label')!.getBoundingClientRect().top]));
+        const byRow = new Map<number, number[]>();
+        for (const [top, labelTop] of rows) byRow.set(top, [...(byRow.get(top) ?? []), labelTop]);
+        for (const tops of byRow.values()) expect(Math.max(...tops) - Math.min(...tops), `${id}: labels in a row share a top`).toBeLessThanOrEqual(1);
+      }
+      const t = await bx('.banner-text');
+      expect(t.x).toBeGreaterThanOrEqual(banner.x - 1);
+      expect(t.x + t.width).toBeLessThanOrEqual(banner.x + banner.width + 1);
+      expect(t.y + t.height).toBeLessThanOrEqual(banner.y + banner.height + 1);
+      if (await page.locator('.banner-photo').count()) await expect(page.locator('.banner-photo')).toHaveCSS('object-fit', 'contain');
+      // Tile values are large (Lora ~30px desktop).
+      await expect(page.locator('.page-actions').getByRole('button', { name: 'Copy to my account' }), 'no Copy on the owner view').toHaveCount(0);
+      await expect(page.locator('[data-tile="freshness"] .marker'), 'past the end of the bar the marker caps at 100%').toHaveAttribute('style', /left: 100%/);
+      const tabs = await page.locator('.page-actions').evaluate((el) => [...el.querySelectorAll('a, button')].map((e) => e.getAttribute('aria-label') ?? e.textContent!.trim()));
+      expect(tabs.slice(1, 5).map((t) => t.replace(/^Un/, '').replace(/^./, (c) => c.toUpperCase())), 'Brew now, then Open, Freeze, Archive, Delete in the tab order').toEqual(['Open', 'Freeze', 'Archive', 'Delete']);
+      expect(await page.locator('[data-tile="freshness"] .tile-big').evaluate((e) => parseFloat(getComputedStyle(e).fontSize))).toBeGreaterThanOrEqual(26);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scroll').toBe(true);
+      await checkLayout(page);
+      await page.emulateMedia({ colorScheme: 'dark' }); // the layout reads the scheme at mount: reload
+      await page.reload();
+      await waitReady(page);
+      await checkLayout(page);
+    } },
+  { name: 'coffee page redesign visitor', viewports: 'two', path: () => '/users/otheruser/coffees',
+    act: async (page: Page) => {
+      const slug = (await page.evaluate(async () => (await (await fetch('/users/otheruser/api/coffees/search')).json()).coffees[0].slug)) as string;
+      await page.goto(`/users/otheruser/coffees/${slug}`);
+      await waitReady(page);
+      const tool = page.locator('.page-actions');
+      await expect(tool.getByRole('link', { name: 'Brew now' })).toBeVisible();
+      await expect(tool.getByRole('button', { name: 'Import into BQ' })).toBeVisible();
+      await expect(tool.getByRole('button', { name: 'Copy to my account' })).toBeVisible();
+      if (page.viewportSize()!.width <= 640) {
+        const [brew, row] = await Promise.all([tool.getByRole('link', { name: 'Brew now' }).boundingBox(), tool.boundingBox()]);
+        expect(brew!.width, 'phone: Brew now spans the row under Import | Copy').toBeGreaterThan(row!.width - 40);
+        const [imp, copy] = await Promise.all([tool.getByRole('button', { name: 'Import into BQ' }).boundingBox(), tool.getByRole('button', { name: 'Copy to my account' }).boundingBox()]);
+        expect(Math.abs(imp!.y - copy!.y), 'Import | Copy share a row').toBeLessThanOrEqual(1);
+        expect(imp!.x, 'Import into BQ first, then Copy to my account').toBeLessThan(copy!.x);
+        expect(brew!.y, 'Brew now under them').toBeGreaterThan(imp!.y + imp!.height - 1);
+      }
+      for (const n of ['Edit', 'Clone', 'Add coffee', 'Open', 'Freeze', 'Archive', 'Delete']) await expect(tool.getByRole('button', { name: n, exact: true }), n).toHaveCount(0);
+      await checkLayout(page);
+    } },
+  { name: 'coffee page redesign no photo', viewports: 'two', path: (s: Seed) => u(`/coffees/${s.slugs.sey}`),
+    act: async (page: Page) => {
+      const banner = page.locator('.banner');
+      await expect(banner).toHaveClass(/no-photo/);
+      await expect(page.locator('.banner-photo')).toHaveCount(0);
+      const b = (await banner.boundingBox())!, t = (await page.locator('.banner-text').boundingBox())!;
+      expect(t.x + t.width).toBeLessThanOrEqual(b.x + b.width + 1);
+      expect(await banner.evaluate((e) => getComputedStyle(e).backgroundColor), 'a brown tone, not transparent').not.toBe('rgba(0, 0, 0, 0)');
+      await checkLayout(page);
+    } },
+  { name: 'coffee page redesign long name and 20 notes', viewports: 'two', path: (s: Seed) => u(`/coffees/${s.slugs.long}`),
+    act: async (page: Page) => {
+      // At most 2 lines of chips; the rest fold into "+N more", whose tip lists exactly those.
+      await expect(page.locator('.banner .notes li.note')).toHaveCount(20);
+      const more = page.locator('.banner .notes .more button');
+      await expect(more).toBeVisible();
+      const shown = page.locator('.banner .notes li.note:not([hidden])');
+      const nHidden = 20 - (await shown.count());
+      await expect(more).toHaveText(`+${nHidden} more`);
+      const tops = await page.locator('.banner .notes li:not([hidden])').evaluateAll((els) => [...new Set(els.map((e) => (e as HTMLElement).offsetTop))]);
+      expect(tops.length, 'at most 2 lines of chips').toBeLessThanOrEqual(2);
+      expect(await more.evaluate((b) => (b.closest('li') as HTMLElement).offsetTop), '+N more sits on the last line').toBe(tops[tops.length - 1]);
+      await expect(page.locator('.banner .notes'), 'measured').toHaveAttribute('data-fit', '');
+      await more.click();
+      await expect(more).toHaveAttribute('aria-controls', 'notes-more');
+      await expect(page.locator('#notes-more')).toHaveClass(/float-tip/);
+      const tip = page.locator('.float-tip:popover-open');
+      await expect(tip).toContainText('More tasting notes');
+      const listed = await tip.evaluate((e) => e.textContent!);
+      for (const n of await page.locator('.banner .notes li.note[hidden]').allTextContents()) expect(listed, `${n} is in the tip`).toContain(n);
+      await expectTipInView(page, tip);
+      await page.keyboard.press('Escape');
+      await expect(tip).toHaveCount(0);
+      await more.click();
+      await expect(tip).toHaveCount(1);
+      await page.locator('.banner h1').click(); // outside click closes it
+      await expect(tip).toHaveCount(0);
+      const b = (await page.locator('.banner').boundingBox())!;
+      for (const q of ['.banner h1', '.banner-roaster', '.banner .notes']) {
+        const r = (await page.locator(q).boundingBox())!;
+        expect(r.x, `${q} inside the banner`).toBeGreaterThanOrEqual(b.x - 1);
+        expect(r.x + r.width, `${q} inside the banner`).toBeLessThanOrEqual(b.x + b.width + 1);
+        expect(r.y + r.height, `${q} inside the banner`).toBeLessThanOrEqual(b.y + b.height + 1);
+      }
+      if (page.viewportSize()!.width > 640) expect((await page.locator('.banner-text').boundingBox())!.width, 'text at most ~62% of the banner').toBeLessThanOrEqual(b.width * 0.62 + 2);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no sideways scroll').toBe(true);
+      await checkLayout(page);
+      await page.emulateMedia({ colorScheme: 'dark' }); // the layout reads the scheme at mount: reload
+      await page.reload();
+      await waitReady(page);
+      await checkLayout(page);
+    } },
+  // Tiles run At a glance, Bag, Freshness, Favorites. The Bag bar shows grams left (open coffee linked to a bean), else a gray bar.
+  { name: 'coffee page redesign tiles', viewports: 'two', path: (s: Seed) => u(`/coffees/${s.slugs.part}`),
+    act: async (page: Page, s: Seed) => {
+      await expect(page.locator('.tiles .tile-head')).toHaveText(['At a glance', 'Bag', 'Freshness', 'Favorite grind', 'Best brew', 'Vs like coffees'].slice(0, await page.locator('.tiles > .tile').count()));
+      // The subscription is always on line 2 of Bag's detail, after "left of".
+      if (await page.locator('[data-tile="bag"] .sub-line').count()) {
+        const [a, b] = await Promise.all([page.locator('[data-tile="bag"] .bag-left').boundingBox(), page.locator('[data-tile="bag"] .sub-line').boundingBox()]);
+        expect(b!.y, 'the subscription is under the grams-left line').toBeGreaterThan(a!.y + a!.height - 2);
+      }
+      const bar = page.locator('[data-tile="bag"] .meter');
+      await expect(bar, 'a bar of grams left').toBeVisible();
+      await expect(page.locator('[data-tile="bag"] .bag-left')).toHaveText('1.1kg left of 1.5kg');
+      const [track, bagMark] = await Promise.all([bar.boundingBox(), bar.locator('.marker').boundingBox()]);
+      expect(Math.abs((bagMark!.x + bagMark!.width / 2 - track!.x) / track!.width - 1.1 / 1.5), 'the marker is left / bag').toBeLessThan(0.03);
+      expect(await bar.locator('i').evaluateAll((els) => els.map((e) => e.getAttribute('data-tone'))), 'red, yellow, green').toEqual(['red', 'yellow', 'green']);
+      expect(await page.locator('[data-tile="bag"] .tile-big').evaluate((e) => getComputedStyle(e).fontSize), 'same value size').toBe(await page.locator('[data-tile="freshness"] .tile-big').evaluate((e) => getComputedStyle(e).fontSize));
+      // Freshness: segments in order, with a marker inside the bar.
+      const fresh = page.locator('[data-tile="freshness"] .meter');
+      const states = await fresh.locator('i').evaluateAll((els) => els.map((e) => e.getAttribute('data-state')));
+      expect(states, 'segments left to right').toEqual(['Not ready yet', 'Ready to drink now', 'Past peak', 'Far past peak'].filter((x) => states.includes(x)));
+      expect(states.length).toBeGreaterThanOrEqual(3);
+      const [fb, mk] = await Promise.all([fresh.boundingBox(), fresh.locator('.marker').boundingBox()]);
+      expect(mk!.x + mk!.width / 2, 'the marker is inside the bar').toBeGreaterThanOrEqual(fb!.x - 1);
+      expect(mk!.x + mk!.width / 2).toBeLessThanOrEqual(fb!.x + fb!.width + 1);
+      const colors = await fresh.locator('i').evaluateAll((els) => els.map((e) => getComputedStyle(e).backgroundColor));
+      expect(new Set(colors).size, 'each segment has its own color').toBe(colors.length);
+      await expect(page.locator('[data-tile="freshness"] .tile-detail')).toHaveText(/(\d+ days? (until peak window|remaining of peak window|past peak window)|Last day of peak window)$/);
+      await expect(page.locator('[data-tile="freshness"] .urgency'), 'the urgency rating stays, in its color').toContainText(/Urgency (-?\d+|Done)/);
+      await expect(page.locator('[data-tile="freshness"] .tile-detail'), 'sentence case').toContainText(/Ideal rest \d+–\d+ days/);
+      // The marker is in the segment the state word names (no gaps shift the boundaries).
+      const word = (await page.locator('[data-tile="freshness"] .tile-side b').first().textContent())!;
+      const seg = (await fresh.locator(`i[data-state="${word}"]`).boundingBox())!;
+      expect(mk!.x + mk!.width / 2, `the marker sits in the ${word} segment`).toBeGreaterThanOrEqual(seg.x - 1);
+      expect(mk!.x + mk!.width / 2).toBeLessThanOrEqual(seg.x + seg.width + 1);
+      // A coffee without a bean link still has the text and the bar, grayed out and without a marker.
+      await page.goto(u(`/coffees/${s.slugs.sey}`));
+      await waitReady(page);
+      await expect(page.locator('[data-tile="bag"] .meter.disabled')).toHaveCount(1);
+      await expect(page.locator('[data-tile="bag"] .meter .marker')).toHaveCount(0);
+      await expect(page.locator('[data-tile="bag"] .bag-left')).toHaveText(/^— left of \d/);
+      await expect(page.locator('[data-tile="glance"] .glance dt')).toHaveText(['Processing', 'Roast level', 'Roast date']);
+      await expect(page.locator('[data-tile="glance"] .glance .icon'), 'an icon per row').toHaveCount(3);
+      await expect(page.locator('[data-tile="glance"] .roast-meter i'), 'five roast steps').toHaveCount(5);
+      await checkLayout(page);
+    } },
+  // A coffee with neither comparison nor why: three tiles fill the row.
+  { name: 'coffee page redesign no comparison', viewports: 'two', path: (s: Seed) => u(`/coffees/${s.slugs.frozen}`),
+    act: async (page: Page) => {
+      await expect(page.locator('.tiles > .tile')).toHaveCount(3);
+      await expect(page.locator('.tiles-note')).toHaveCount(0);
+      const tiles = await page.locator('.tiles > .tile').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()));
+      const row = (await page.locator('.tiles').boundingBox())!;
+      if (page.viewportSize()!.width > 640) expect(Math.max(...tiles.map((r) => r.right)), 'three tiles fill the row').toBeGreaterThanOrEqual(row.x + row.width - 1);
+      else expect(tiles[2].width, 'phone: the third tile spans the row').toBeGreaterThan(row.width - 2);
+      await checkLayout(page);
+    } },
+  // The section anchors still scroll to their blocks: #bag the Bag tile, #timing the Timeline card.
+  { name: 'coffee page redesign deep links', viewports: 'two', path: (s: Seed) => u(`/coffees/${s.slugs.lab}#bag`),
+    act: async (page: Page, s: Seed) => {
+      await expectAtTop(page, 'bag');
+      for (const id of ['timing', 'vs-like-coffees', 'origin-details']) {
+        await page.goto(u(`/coffees/${s.slugs.lab}#${id}`));
+        await waitReady(page);
+        await expectAtTop(page, id);
+      }
+      expect(await page.evaluate(() => [document.getElementById('timing')!.closest('[data-section]')?.getAttribute('data-section'), document.getElementById('bag')!.closest('[data-tile]')?.getAttribute('data-tile')]), 'timing on the Timeline card, bag on the Bag tile').toEqual(['timeline', 'bag']);
+    } },
   // Gate P4: a coffee with rated brews but no panel says why in one line; the tip has the counts; the link opens
   // the nearest view with a comparison (URL state), which offers Back to defaults.
   { name: 'coffee-detail-like-why', path: (s) => u(`/coffees/${s.slugs.decaf}`),
     act: async (page) => {
-      const line = page.locator('[data-section="like"] .like-none');
-      await expect(line).toContainText('No comparison yet: too few similar decaf coffees to compare with.');
-      const tt = line.locator('.text-tip'), tip = page.locator('.float-tip');
-      if (page.viewportSize()!.width >= 1280) { // desktop: hover opens, leaving closes
-        await tt.hover();
-        await expect(tip).toContainText('Why no comparison');
-        await page.mouse.move(0, 0);
-        await expect(tip).toHaveCount(0);
-      }
-      // The tip opens from the text only (ui-rules 41): the label is inline, so a wrapped sentence's lines are its
-      // boxes (left-aligned with the paragraph), and the empty end of its last line opens nothing.
-      const boxes = await tt.evaluate((e) => [...e.getClientRects()].map((r) => ({ l: r.left, r: r.right, b: r.bottom })));
-      const p = (await line.boundingBox())!;
-      expect(Math.abs(boxes[0].l - p.x), 'label starts at the paragraph edge').toBeLessThanOrEqual(1);
-      // At 360 the sentence wraps (I2), and line 2 starts where line 1 does: left-aligned, not centered.
-      if (page.viewportSize()!.width <= 360) expect(boxes.length, 'the sentence wraps at 360').toBeGreaterThanOrEqual(2);
-      for (const r of boxes) expect(Math.abs(r.l - boxes[0].l)).toBeLessThanOrEqual(1);
-      const last = boxes.at(-1)!;
-      if (last.r < p.x + p.width - 40) {
-        await page.mouse.click(p.x + p.width - 10, last.b - 8);
-        await expect(tip).toHaveCount(0);
-      }
-      await tt.click();
+      const tile = page.locator('[data-tile="like"]'), tip = page.locator('.cell-tip:popover-open');
+      await expect(tile.locator('.tile-big')).toHaveText('—');
+      await expect(tile.locator('.tile-detail')).toContainText('No comparison yet: too few similar decaf coffees to compare with.');
+      await tile.getByRole('button', { name: /^See details/ }).click();
+      await expect(tip).toContainText('No comparison yet: too few similar decaf coffees to compare with.');
       await expect(tip).toContainText('Why no comparison');
       await expect(tip).toContainText('Rated brews');
       await expectTipInView(page, tip);
       await page.keyboard.press('Escape');
-      await tt.focus();
-      await page.keyboard.press('Tab');
-      await page.keyboard.press('Shift+Tab'); // keyboard focus (focus-visible) opens it
-      await expect(tip).toBeVisible();
+      await expect(tip).toHaveCount(0);
     } },
   { name: 'coffee-detail-like-all', viewports: 'two', path: (s) => u(`/coffees/${s.slugs.lab}?ratings=all&dial=all`),
     act: async (page) => {
-      const panel = page.locator('[data-section="like"]');
-      await expect(panel).toContainText('all brews, all ratings.');
-      await panel.getByRole('link', { name: 'Back to defaults' }).click();
+      const tile = page.locator('[data-tile="like"]'), tip = page.locator('.cell-tip:popover-open'), btn = tile.getByRole('button', { name: /^See details/ });
+      await btn.click();
+      await expect(tip.locator('.like-line')).toContainText('all brews, all ratings.');
+      await tip.getByRole('link', { name: 'Back to defaults' }).click();
       await expect(page).toHaveURL(/\/coffees\/[^?]+$/);
-      await expect(panel).toContainText('once dialed, calibrated ratings.');
+      if (!(await tip.count())) await btn.click(); // (the tip may stay open across the link)
+      await expect(tip.locator('.like-line')).toContainText('once dialed, calibrated ratings.');
     } },
   { name: 'coffee-long', path: (s) => u(`/coffees/${s.slugs.long}`) },
   { name: 'coffee-frozen', path: (s) => u(`/coffees/${s.slugs.frozen}`) },
@@ -2282,10 +2795,10 @@ export const STATES: State[] = [
   {
     name: 'coffee-image-fill',
     path: (s) => u(`/coffees/${s.slugs.wide}`),
-    act: (page) => expectContained(page.locator('.detail-media img'), WIDE_FILL)
+    act: (page) => expectContained(page.locator('.banner-photo'), WIDE_FILL)
   },
   {
-    // Credit under the image: host (no www) linking through the go route in a new tab, left edge on the image's.
+    // Credit on the footer line: host (no www) linking through the go route in a new tab, under the cards.
     name: 'coffee-image-credit',
     viewports: 'two',
     path: (s) => u(`/coffees/${s.slugs.wide}`),
@@ -2295,11 +2808,11 @@ export const STATES: State[] = [
       await expect(link).toHaveAttribute('href', u(`/coffees/${s.slugs.wide}/go?to=credit`));
       await expect(link).toHaveAttribute('target', '_blank');
       await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
-      const img = (await page.locator('.detail-media img').boundingBox())!;
+      const foot = (await page.locator('.detail-foot').boundingBox())!;
       const cap = (await page.locator('.image-credit').boundingBox())!;
-      expect(Math.abs(cap.x - img.x)).toBeLessThan(1);
-      expect(cap.y).toBeGreaterThanOrEqual(img.y + img.height);
-      expect(cap.width).toBeLessThanOrEqual(img.width + 1);
+      const bag = (await page.locator('[data-section="timeline"]').boundingBox())!;
+      expect(cap.y, 'under the cards').toBeGreaterThanOrEqual(bag.y + bag.height);
+      expect(cap.x + cap.width, 'inside the footer line').toBeLessThanOrEqual(foot.x + foot.width + 1);
       expect(cap.height).toBeLessThan(60);
     }
   },
@@ -2851,7 +3364,8 @@ export const STATES: State[] = [
     act: async (page) => {
       await expect(page.getByRole('heading', { name: 'Start here' })).toBeVisible();
       await expect(page.getByRole('heading', { name: 'This coffee', exact: true })).toBeVisible();
-      await expect(page.locator('li[id^="brew-"]').first()).toContainText('Best');
+      await expect(page.locator('tbody[id^="brew-"]').first()).toContainText('Best');
+      await expect(page.locator('.mine th')).toHaveText(['Date', 'Temp', 'Rating', 'Recipe']);
       await expect(page.locator('.gt figure > svg')).toBeVisible();
       await expect(page.locator('.gt .crown')).toHaveCount(2); // the Best brew's crown and the legend's
       await expect(page.locator('.steps-card a[href^="/users/tester/recipes/"]').first()).toHaveAttribute('href', /^\/users\/tester\/recipes\/[a-z0-9-]+$/); // the chosen recipe's own page, by name
@@ -3128,15 +3642,15 @@ export const STATES: State[] = [
     }
   })),
   {
-    // Next up tiles carry /coffees' icon set for a backlog coffee, in one row: Open, Import, Edit, Clone (no ⋯ menu, no text button).
+    // Next up tiles carry /coffees' icon set for a backlog coffee, in one row: Open, Share, Edit, Clone (no ⋯ menu, no text button).
     name: 'on-deck-next-up-icons',
     viewports: 'two',
     path: () => u('/on-deck?view=next'),
     act: async (page: Page) => {
       const card = page.locator('.card-wrap').first();
-      const names = ['Open', 'Import into Bean Conqueror', 'Edit', 'Clone'];
+      const names = ['Open', 'Share', 'Edit', 'Clone'];
       const boxes = [];
-      for (const n of names) boxes.push((await card.getByRole(n === 'Open' || false ? 'button' : 'link', { name: n, exact: true }).boundingBox())!);
+      for (const n of names) boxes.push((await card.getByRole(n === 'Open' || n === 'Share' ? 'button' : 'link', { name: n, exact: true }).boundingBox())!);
       for (const b of boxes) expect(Math.abs(b.y - boxes[0].y)).toBeLessThan(2); // one row, in order
       for (let i = 1; i < boxes.length; i++) expect(boxes[i].x).toBeGreaterThan(boxes[i - 1].x);
       const cb = (await card.boundingBox())!;
@@ -3351,6 +3865,35 @@ export const STATES: State[] = [
     path: (s: Seed) => u(`/coffees/${s.slugs.brew}?bq=import`),
     act: async (page: Page) => {
       await expect(page.getByAltText('QR code to import this coffee into Bean Conqueror')).toBeVisible();
+      await expect(page.getByRole('dialog', { name: 'Import into BQ' })).toBeVisible();
+      const dlg = await page.getByRole('dialog').evaluate((el: HTMLElement) => { const c = getComputedStyle(el); return { outline: c.outlineStyle, border: c.borderTopColor }; });
+      expect(dlg.outline, 'no browser outline').toBe('none');
+      expect(dlg.border, 'accent-tinted border').not.toBe('rgba(0, 0, 0, 0)');
+      await expect(page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true })).toHaveCount(1); // only the ✕
+      await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect(page).toHaveURL(/\/coffees\/[^?]+$/); // closing drops ?bq=import
+      // the page's button opens it again; Escape (focus anywhere) and a backdrop click close it too
+      const open = () => page.getByRole('button', { name: 'Import into BQ' }).click();
+      await open();
+      await expect(page.getByRole('dialog')).toBeVisible();
+      await page.locator('body').focus();
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await open();
+      await page.locator('.modal-backdrop').click({ position: { x: 5, y: 5 } });
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+    }
+  },
+  {
+    // Dark theme: the QR sits on a white tile, so a light quiet zone exists there too.
+    name: 'coffee-bq-import-dark',
+    viewports: 'two',
+    path: (s: Seed) => u(`/coffees/${s.slugs.brew}?bq=import`),
+    act: async (page: Page) => {
+      await page.emulateMedia({ colorScheme: 'dark' }); // the layout reads the scheme at mount: reload
+      await reloadReady(page);
+      await expect(page.locator('.bq-qr-tile')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
     }
   },
   {
@@ -3360,21 +3903,33 @@ export const STATES: State[] = [
     viewports: 'all',
     path: (s: Seed) => u(`/coffees/${s.slugs.brewNew}?bq=import`),
     act: async (page: Page) => {
-      const qr = page.locator('img.share-qr');
+      const qr = page.locator('.bq-qr-tile img');
+      // the thumbnail shows only when the page has a photo (no empty square)
+      await expect(page.locator('.bq-thumb')).toHaveCount(await page.locator('.banner-photo').count());
       await expect(qr).toBeVisible();
-      const m = await qr.evaluate((img: HTMLImageElement) => {
-        const r = img.getBoundingClientRect();
-        const panel = img.closest('.chart-panel')!.getBoundingClientRect();
-        return { w: r.width, h: r.height, left: r.left, right: r.right, panelLeft: panel.left, panelRight: panel.right,
+      const m = await page.locator('.bq-import').evaluate((card: HTMLElement) => {
+        const w = (sel: string) => card.querySelector(sel)!.getBoundingClientRect();
+        const img = card.querySelector('.bq-qr-tile img') as HTMLImageElement;
+        return { row: w('.bq-coffee').width, tile: w('.bq-qr-tile').width, btn: w('.bq-open').width, qr: w('.bq-qr-tile img'),
           squares: Number(img.dataset.squares), scrollOk: document.documentElement.scrollWidth <= innerWidth };
       });
-      expect(Math.abs(m.w - m.h), 'square').toBeLessThan(1);
-      expect(m.left, 'inside panel').toBeGreaterThanOrEqual(m.panelLeft - 0.5);
-      expect(m.right, 'inside panel').toBeLessThanOrEqual(m.panelRight + 0.5);
+      expect(Math.abs(m.qr.width - m.qr.height), 'square').toBeLessThan(1);
       expect(m.scrollOk, 'no horizontal scroll').toBe(true);
-      expect(m.squares).toBeGreaterThan(60);
-      const need = m.squares * 3;
-      expect(m.w, '3px per square unless the panel is narrower').toBeGreaterThanOrEqual(Math.min(need, m.panelRight - m.panelLeft - 40) - 1);
+      expect(m.squares).toBeGreaterThan(40);
+      expect(Math.abs(m.row - m.tile), 'row = tile width').toBeLessThanOrEqual(1);
+      expect(Math.abs(m.btn - m.tile), 'button = tile width').toBeLessThanOrEqual(1);
+      expect(m.qr.width / m.squares, '3px per module').toBeGreaterThanOrEqual(3 - 0.01);
+    }
+  },
+  {
+    name: 'coffees-list-share-icon',
+    viewports: 'two',
+    path: () => u('/coffees?view=cards'),
+    act: async (page: Page) => {
+      // a row's own icon Share, not the page's
+      await expect(page.getByRole('button', { name: 'Share', exact: true }).and(page.locator('.button-icon')).first()).toBeVisible();
+      await expect(page.getByRole('link', { name: 'Import into Bean Conqueror' })).toHaveCount(0);
+      await checkLayout(page);
     }
   },
   {
@@ -3382,7 +3937,7 @@ export const STATES: State[] = [
     viewports: 'two',
     path: (s: Seed) => u(`/coffees/${s.slugs.brew}`),
     act: async (page: Page) => {
-      const b = page.locator('.detail-actions').getByRole('link', { name: 'Brew now' });
+      const b = page.locator('.page-actions').getByRole('link', { name: 'Brew now' });
       await expect(b).toHaveAttribute('href', /\/brew$/);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     }
@@ -3412,7 +3967,11 @@ export const STATES: State[] = [
       name: `coffee-grams-${k}`,
       path: (s: Seed) => u(`/coffees/${s.slugs[k]}`),
       act: async (page: Page) => {
-        await expect(page.getByText(GRAMS[k], { exact: true })).toBeVisible();
+        // The Bag tile: the amount, and a bar of what is left (the list shows "2kg (2kg left)"; the tile says it under the bar).
+        const [amount, left] = GRAMS[k].replace(/[()]/g, '').split(' ');
+        await expect(page.locator('[data-tile="bag"] .tile-big')).toHaveText(amount);
+        await expect(page.locator('[data-tile="bag"] .bag-left')).toHaveText(`${left} left of ${amount}`);
+        await expect(page.locator('[data-tile="bag"] .meter i').first()).toHaveAttribute('style', /width: \d+%/);
       }
     }
   ]),
@@ -3692,16 +4251,20 @@ export const STATES: State[] = [
     }
   },
   {
-    // The triage list sits in the Bean Conqueror panel under the upload; the import result links to it.
-    name: 'account-not-tracked',
-    path: () => u('/account/bean-conqueror?untracked=all'),
+    // The bag review (#44): both groups, a no-roaster row with the gift tick, a split bag; light and dark.
+    name: 'bq-review',
+    path: () => u('/account/bean-conqueror/review'),
     act: async (page) => {
-      const h = page.getByRole('heading', { name: /^Not yet tracked \(\d+\)$/ });
-      await expect(h).toHaveAttribute('id', 'not-tracked');
-      await expect(h.locator('xpath=ancestor::section[1]').getByRole('heading', { level: 2 })).toHaveText('Bean matching');
-      await expect(page.locator('.triage-row').filter({ hasText: 'Mountain Water' })).toContainText('Unknown roaster · No roast date');
-      const row = page.locator('.triage-row').filter({ hasText: 'Kenya Kiambu' }).first();
-      for (const name of ['Create', 'Link', 'Dismiss']) await expect(row.getByRole('button', { name, exact: true })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1, name: 'Review your beans' })).toBeVisible();
+      for (const name of [/^Maybe already on your site \(\d+\)$/, /^New coffees \(\d+\)$/]) await expect(page.getByRole('heading', { level: 2, name })).toBeVisible();
+      await expect(page.locator('.bag')).toHaveCount(6);
+      await expect(page.locator('.found')).toContainText('6 bags found · 4 of 6 selected');
+      const decaf = page.locator('.bag').filter({ hasText: 'Mountain Water' });
+      await expect(decaf.getByRole('combobox', { name: /^Roaster for Mountain Water/ })).toBeVisible();
+      await expect(decaf.getByRole('checkbox', { name: /^Gift \(free\): Mountain Water/ })).not.toBeChecked();
+      await expect(decaf.getByRole('checkbox', { name: /^Mountain Water/ })).not.toBeChecked();
+      await expect(page.locator('.bag').filter({ hasText: 'Burundi Kayanza' })).toContainText('Split into 3 for freezing · 140.1g · $30.00');
+      await expect(page.getByRole('button', { name: 'Create 2 coffees, link 2' })).toBeInViewport();
       for (const theme of ['dark', 'light']) {
         await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
         await checkLayout(page);
@@ -3709,52 +4272,267 @@ export const STATES: State[] = [
     }
   },
   {
-    // Capped at 3 rows; "Show N more" opens the rest (?untracked=all) and "Show fewer" goes back, button in the same place.
-    name: 'account-not-tracked-open', path: () => u('/account/bean-conqueror'),
+    // `q` is in the URL and survives a reload; Select all acts on the found rows only and says what it left.
+    name: 'bq-review-search',
+    path: () => u('/account/bean-conqueror/review'),
     act: async (page) => {
-      const rows = page.locator('.triage-row');
-      await expect(rows).toHaveCount(3);
-      const more = page.getByRole('button', { name: /^Show \d+ more$/ });
-      const before = await more.boundingBox();
-      await more.click();
-      await expect(page).toHaveURL(/[?&]untracked=all/);
-      await expect(rows).toHaveCount(5);
-      const fewer = page.getByRole('button', { name: 'Show fewer' });
-      const after = await fewer.boundingBox();
-      expect(Math.abs(after!.width - before!.width)).toBeLessThan(2);
-      expect(Math.abs(after!.height - before!.height)).toBeLessThan(2);
-      await checkLayout(page);
-      await fewer.click();
-      await expect(rows).toHaveCount(3);
-      await expect(page).not.toHaveURL(/untracked/);
+      await page.getByRole('button', { name: 'Deselect all' }).click();
+      await page.getByRole('searchbox', { name: 'Search bags' }).fill('kenya');
+      await expect(page).toHaveURL(/[?&]q=kenya$/);
+      await expect(page.locator('.bag:visible')).toHaveCount(2);
+      await page.getByRole('button', { name: 'Select all', exact: true }).click();
+      await expect(page.locator('.found')).toContainText('1 of 6 selected · 1 needs a look');
+      await reloadReady(page);
+      await expect(page.getByRole('searchbox', { name: 'Search bags' })).toHaveValue('kenya');
+      await expect(page.locator('.bag:visible')).toHaveCount(2);
     }
   },
   {
-    // Deep link with the list open: every row shows; layout only (no column-ratio check).
-    name: 'account-not-tracked-all', path: () => u('/account/bean-conqueror?untracked=all'),
+    name: 'bq-review-none-selected',
+    path: () => u('/account/bean-conqueror/review'),
     act: async (page) => {
-      await expect(page.locator('.triage-row')).toHaveCount(5);
-      await expect(page.getByRole('button', { name: 'Show fewer' })).toBeVisible();
-      await checkLayout(page);
+      await page.getByRole('button', { name: 'Deselect all' }).click();
+      await expect(page.locator('.found')).toContainText('0 of 6 selected');
+      await expect(page.getByRole('button', { name: 'Create coffees' })).toBeDisabled();
     }
   },
   {
-    // Create opens the same CoffeeForm modal, prefilled from the bean; Cancel closes it without saving.
-    name: 'account-not-tracked-create', viewports: 'two',
-    path: () => u('/account/bean-conqueror'),
+    // A second row linked by hand to the coffee a ticked row already has: both say so and submit is blocked.
+    name: 'bq-review-conflict',
+    path: () => u('/account/bean-conqueror/review'),
     act: async (page) => {
-      const row = page.locator('.triage-row').filter({ hasText: 'Rwanda Gitega' }).first();
-      await row.getByRole('button', { name: 'Create', exact: true }).click();
+      const row = page.locator('.bag').filter({ hasText: 'Finca El' });
+      await row.getByRole('combobox', { name: /^What to do with/ }).selectOption('pick');
+      await row.getByRole('button', { name: /^Coffee to link/ }).click();
+      await row.getByRole('searchbox', { name: 'Search coffees' }).fill('Rwanda Gitega');
+      await row.getByRole('option').first().click();
+      await row.getByRole('button', { name: 'Link', exact: true }).click();
+      await expect(page.getByText('Another selected bag links to this coffee')).toHaveCount(2);
+      await expect(page.getByText('Two selected bags link to the same coffee.')).toBeVisible();
+      await expect(page.getByRole('button', { name: /^Create .*link/ })).toBeDisabled();
+      await page.getByRole('button', { name: 'Show it' }).click();
+      await expect(page.locator('.bag').filter({ hasText: 'Another selected bag' }).first()).toBeInViewport();
+    }
+  },
+  {
+    name: 'bq-review-link-picker',
+    path: () => u('/account/bean-conqueror/review'),
+    act: async (page) => {
+      const row = page.locator('.bag').filter({ hasText: 'Kenya Kiambu' }).first();
+      const select = row.getByRole('combobox', { name: /^What to do with/ });
+      const open = row.getByRole('button', { name: /^Coffee to link/ });
+      await select.selectOption('pick');
+      await expect(open).toBeFocused();
+      await row.getByRole('button', { name: 'Cancel' }).click();
+      await expect(select).toBeFocused();
+      await select.selectOption('pick');
+      await open.click();
+      await expect(row.getByRole('listbox')).toBeVisible();
+      await expect(row.getByRole('option').first()).toBeVisible();
+    }
+  },
+  {
+    name: 'bq-review-create-form',
+    path: () => u('/account/bean-conqueror/review'),
+    act: async (page) => {
+      // "Edit first" on a second row before the first answers: only the second opens, and nothing swaps under it.
+      let calls = 0;
+      let release = () => {};
+      await page.route('**/review?/bagPrefill', async (route) => {
+        if (!calls++) await new Promise<void>((done) => (release = done));
+        await route.continue();
+      });
+      await page.getByRole('button', { name: /^Edit first: .*Burundi Kayanza/ }).click();
+      const row = page.locator('.bag').filter({ hasText: 'Rwanda Gitega' });
+      await row.getByRole('combobox', { name: /^What to do with/ }).selectOption('open');
+      await row.getByRole('button', { name: /^Edit first: .*Rwanda Gitega/ }).click();
       const dlg = page.locator('.modal');
+      await expect(dlg.getByLabel('Create as')).toHaveValue('open');
       await expect(dlg.getByRole('heading', { name: /Create coffee from/ })).toBeVisible();
       await expect(dlg.getByLabel('Coffee', { exact: true })).toHaveValue(/Rwanda Gitega/);
-      await checkLayout(page);
-      await dlg.getByRole('button', { name: 'Cancel' }).click();
-      await expect(dlg).toHaveCount(0);
+      const late = page.waitForResponse('**/review?/bagPrefill');
+      release();
+      await (await late).finished();
+      await expect(dlg.getByLabel('Coffee', { exact: true })).toHaveValue(/Rwanda Gitega/);
     }
   },
   {
-    // Data warnings: collapsed above the triage list in the Bean Conqueror panel; opening lists the suspect brews (the seed's grinder brews have no setting).
+    // Export to BQ: both lists, a split bag, a look-alike, the not-exported note; restore steps after Download.
+    name: 'bq-export', viewports: 'two',
+    path: () => u('/account/bean-conqueror'),
+    act: async (page) => {
+      await openBqExport(page, () => bqView());
+      await expect(page.getByRole('heading', { level: 2, name: 'Changes to beans (3)' })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 2, name: 'Not in BQ yet (3)' })).toBeVisible();
+      await expect(page.locator('.built')).toContainText('Restoring replaces everything in BQ');
+      await expect(page.locator('.built')).not.toContainText('over a day old');
+      await expect(page.getByRole('link', { name: 'Import a newer export' })).toHaveClass(/button-secondary/);
+      await expect(page.locator('.coffee').nth(1)).toContainText('Split into 3');
+      const button = page.getByRole('button', { name: 'Download: 5 changes, 2 new beans' });
+      await expect(button).toBeInViewport();
+      if (isPhone(page)) {
+        for (const link of await page.locator('.line a').all()) expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(43.99);
+      }
+      // One column: every change of a coffee starts at the same left edge, each below the last.
+      const at = await page.locator('.coffee').first().locator('.change').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((r) => [r.left, r.top]));
+      expect(new Set(at.map(([left]) => left)).size).toBe(1);
+      expect(at.every(([, top], i) => !i || top > at[i - 1][1])).toBe(true);
+      await checkBothThemes(page);
+      // Formatting-only changes: named, unticked, and ticked or unticked together.
+      await expect(page.locator('.format')).toContainText('1 change is formatting only.');
+      await page.getByRole('button', { name: 'Select these', exact: true }).click();
+      await expect(page.getByRole('checkbox', { name: /^Country/ })).toBeChecked();
+      await expect(page.getByRole('button', { name: 'Download: 6 changes, 2 new beans' })).toBeVisible();
+      // A coffee opens in its own tab, so the ticks and the place in the list stay.
+      const [tab] = await Promise.all([page.waitForEvent('popup'), page.getByRole('link', { name: 'Sey · Kenya Gatomboya' }).click()]);
+      await tab.close();
+      // A click anywhere in a coffee's row, blank space too, highlights that row and only that one.
+      await expect(page.locator('.here')).toContainText('Kenya Gatomboya');
+      await checkBothThemes(page);
+      const first = page.locator('.coffee').first();
+      const box = (await first.boundingBox())!;
+      await first.click({ position: { x: box.width - 6, y: 6 } });
+      await expect(page.locator('.here')).toHaveCount(1);
+      await expect(first).toHaveClass(/here/);
+      await expect(page.getByRole('checkbox', { name: /^Country/ })).toBeChecked();
+      await page.getByRole('button', { name: 'Deselect these' }).click();
+      await expect(button).toBeVisible();
+      let picks: { key: string; ticked: boolean }[] = [];
+      await page.route('**/export?/saveChoices', (route) => {
+        const sent = route.request().postData()!;
+        picks = JSON.parse(sent.slice(sent.indexOf('['), sent.lastIndexOf(']') + 1));
+        return route.fulfill({ json: { type: 'success', status: 200, data: stringify({ changes: 6, newBeans: 2, list: 'abc' }) } });
+      });
+      await page.route('**/export/download*', (route) => route.fulfill({ body: 'zip', headers: { 'Content-Type': 'application/zip', 'Content-Disposition': 'attachment; filename="Beanconqueror.zip"' } }));
+      await page.getByRole('checkbox', { name: /^Cost/ }).check();
+      const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /^Download: 6 changes/ }).click()]);
+      expect(download.url()).toContain('/export/download?list=abc');
+      expect(picks).toHaveLength(11);
+      await expect(page.getByText('Make a fresh export in BQ')).toBeInViewport();
+      await expect(page).toHaveURL(/\/bean-conqueror\/export$/);
+      await checkBothThemes(page);
+    }
+  },
+  {
+    // `q` is in the URL and never clears a tick; Deselect all acts on what the search shows.
+    name: 'bq-export-search', viewports: 'two',
+    path: () => u('/account/bean-conqueror'),
+    act: async (page) => {
+      await openBqExport(page, () => bqView());
+      const search = page.getByRole('searchbox', { name: 'Search coffees' });
+      await search.fill('gitega');
+      await expect(page).toHaveURL(/[?&]q=gitega$/);
+      await expect(page.locator('.coffee:visible')).toHaveCount(0);
+      await expect(page.getByRole('heading', { level: 2, name: 'Not in BQ yet (1)' })).toBeVisible();
+      await page.getByRole('button', { name: 'Select all', exact: true }).click();
+      await expect(page.getByRole('button', { name: 'Download: 5 changes, 3 new beans' })).toBeVisible();
+      await checkBothThemes(page);
+      await expect(page.locator('.format')).toHaveCount(0); // its buttons act on what the search shows
+      await search.fill('sey');
+      await expect(page.locator('.format')).toBeVisible();
+      await page.getByRole('button', { name: 'Deselect all' }).click();
+      await expect(page.getByRole('button', { name: 'Download: 4 changes, 3 new beans' })).toBeVisible();
+      await search.fill('nothing like this');
+      await expect(page.getByText('No coffees match your search.')).toBeVisible();
+      await checkLayout(page);
+      await search.fill('');
+      await expect(page).toHaveURL(/\/export$/);
+      await expect(page.getByRole('button', { name: 'Download: 4 changes, 3 new beans' })).toBeVisible();
+      await page.getByRole('button', { name: 'Deselect all' }).click();
+      await expect(page.getByRole('button', { name: 'Download: 0 changes, 0 new beans' })).toBeDisabled();
+      // Leaving and coming Back keeps the ticks.
+      await page.getByRole('link', { name: 'Import a newer export' }).click();
+      await expect(page.getByRole('heading', { level: 1, name: 'Bean Conqueror' })).toBeVisible();
+      await page.goBack();
+      await expect(page.getByRole('button', { name: 'Download: 0 changes, 0 new beans' })).toBeDisabled();
+    }
+  },
+  {
+    // An export over a day old; a refused save reloads the list, keeps the ticks whose values are the same and says why.
+    name: 'bq-export-stale', viewports: 'two',
+    path: () => u('/account/bean-conqueror'),
+    act: async (page) => {
+      let moved = false;
+      await openBqExport(page, () => {
+        const view = bqView(true);
+        if (moved) Object.assign(view.coffees[0].rows[0], { sig: 'coffee_name-2', to: 'Halo Beriti Lot 2' });
+        return view;
+      });
+      await expect(page.locator('.built')).toContainText('This export is over a day old. Import a newer one first.');
+      await expect(page.getByRole('link', { name: 'Import a newer export' })).not.toHaveClass(/button-secondary/);
+      const name = page.getByRole('checkbox', { name: /^Name/ });
+      const farm = page.getByRole('checkbox', { name: /^Farm/ });
+      await name.uncheck();
+      await farm.uncheck();
+      await page.route('**/export?/saveChoices', (route) => {
+        moved = true;
+        return route.fulfill({ json: { type: 'failure', status: 400, data: stringify({ error: 'Your coffees or your BQ data changed since this list loaded. Check it again, then download.' }) } });
+      });
+      await page.getByRole('button', { name: /^Download/ }).click();
+      await expect(page.getByRole('alert')).toContainText('changed since this list loaded');
+      await expect(name).toBeChecked();
+      await expect(farm).not.toBeChecked();
+      await checkBothThemes(page);
+      await farm.check();
+      await expect(page.getByRole('alert')).toHaveCount(0);
+    }
+  },
+  {
+    name: 'bq-export-empty',
+    path: () => u('/account/bean-conqueror/export'),
+    act: async (page) => {
+      await expect(page.getByText('Import your BQ data first. The site needs your latest export to build this one.')).toBeVisible();
+      await expect(page.getByRole('link', { name: 'Import your BQ data' })).toHaveAttribute('href', u('/account/bean-conqueror#brew-data'));
+      await checkBothThemes(page);
+    }
+  },
+  {
+    name: 'bq-export-none', viewports: 'two',
+    path: () => u('/account/bean-conqueror'),
+    act: async (page) => {
+      await openBqExport(page, () => ({ ...bqView(), coffees: [], newBeans: [], notes: [] }));
+      await expect(page.getByText('BQ already matches the site. There is nothing to export.')).toBeVisible();
+      await expect(page.getByRole('button', { name: /^Download/ })).toHaveCount(0);
+      await checkBothThemes(page);
+    }
+  },
+  {
+    // An export older than the kept one still imports; the result says so and links to Export to BQ.
+    name: 'bq-import-older-export', viewports: 'two',
+    path: () => u('/account/bean-conqueror'),
+    act: async (page) => {
+      await page.route('**/account/bean-conqueror?/importBeanConqueror', (route) => route.fulfill({ json: {
+        type: 'success', status: 200,
+        data: stringify({ success: true, changes: {
+          beans: { new: 0, updated: 2 }, brews: { new: 5, updated: 0 }, waters: { new: 0, updated: 0 },
+          autoLinked: 0, untracked: { total: 0, added: 0 }
+        }, auto: null, kept: 'older' })
+      } }));
+      await page.locator('input[name="file"]').setInputFiles('tests/ui/fixtures/bq-tiny.zip');
+      await page.getByRole('button', { name: 'Import', exact: true }).click();
+      const res = page.locator('.bq-result');
+      await expect(res).toContainText('This export is older than the one kept for Export to BQ, so the newer one stays.');
+      await expect(res.getByRole('link', { name: 'Export to BQ' })).toHaveAttribute('href', u('/account/bean-conqueror/export'));
+      await checkBothThemes(page);
+    }
+  },
+  {
+    // The waiting count is one line in the Bean matching card; Review leads to the list.
+    name: 'account-bean-matching-count',
+    path: () => u('/account/bean-conqueror'),
+    act: async (page) => {
+      const card = page.locator('#bean-matching');
+      const h = card.getByRole('heading', { name: 'Not yet tracked (6)' });
+      await expect(h).toHaveAttribute('id', 'not-tracked');
+      await expect(card.getByRole('link', { name: 'Review', exact: true })).toHaveAttribute('href', u('/account/bean-conqueror/review'));
+      for (const theme of ['dark', 'light']) {
+        await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
+        await checkLayout(page);
+      }
+    }
+  },
+  {
+    // Data warnings: collapsed in the Bean Conqueror panel; opening lists the suspect brews (the seed's grinder brews have no setting).
     name: 'account-data-warnings', viewports: 'two', path: () => u('/account/bean-conqueror'),
     act: async (page) => {
       const summary = page.locator('.warnings > summary');
@@ -3779,72 +4557,10 @@ export const STATES: State[] = [
     }
   },
   {
-    // A failed Link shows its message in the open picker, not (only) at the top of the panel.
-    name: 'account-not-tracked-link-error', viewports: 'two',
-    path: () => u('/account/bean-conqueror?untracked=all'),
-    act: async (page) => {
-      await page.route('**/account/bean-conqueror?/linkBeanConqueror', (route) =>
-        route.fulfill({ json: { type: 'failure', status: 400, data: '[{"error":1},"Stubbed is already linked"]' } }));
-      await showPicker(page, 'Kenya Kiambu');
-      await page.getByRole('button', { name: /^Coffee to link/ }).click();
-      await page.getByRole('option').first().click();
-      const row = page.locator('.triage-row').filter({ hasText: 'Kenya Kiambu' }).first();
-      await row.getByRole('button', { name: 'Link', exact: true }).click();
-      await expect(row.getByRole('alert')).toHaveText('Stubbed is already linked');
-      await checkLayout(page);
-    }
-  },
-  {
-    // Closed, after a keyboard pick (nothing is submitted): ↓ + Enter takes the
-    // second twin; Esc closes without changing it. Focus returns to the button.
-    name: 'account-not-tracked-link-picker', viewports: 'two',
-    path: () => u('/account/bean-conqueror?untracked=all'),
-    act: async (page) => {
-      await openPicker(page, 'Kenya Kiambu');
-      const button = page.getByRole('button', { name: /^Coffee to link/ });
-      await page.keyboard.press('ArrowDown');
-      await page.keyboard.press('Enter');
-      await expect(button).toBeFocused();
-      await expect(button).toHaveAccessibleName(/Bag 2$/);
-      await button.click();
-      await page.keyboard.press('End');
-      await page.keyboard.press('Escape');
-      await expect(page.getByRole('listbox')).toHaveCount(0);
-      await expect(button).toBeFocused();
-      await expect(button).toHaveAccessibleName(/Bag 2$/);
-    }
-  },
-  {
-    name: 'account-not-tracked-link-picker-open',
-    path: () => u('/account/bean-conqueror?untracked=all'),
-    act: async (page) => {
-      await openPicker(page, 'Kenya Kiambu');
-      const top = page.getByRole('group', { name: 'Top match' }).getByRole('option');
-      await expect(top).toHaveCount(2); // the seeded twins
-      await expect(top.first()).toHaveAttribute('aria-selected', 'true');
-      if (page.viewportSize()!.width === 360) await expectBagOnOwnLine(page);
-    }
-  },
-  {
-    name: 'account-not-tracked-link-picker-search', viewports: 'two',
-    path: () => u('/account/bean-conqueror?untracked=all'),
-    act: async (page) => {
-      await openPicker(page, 'Kenya Kiambu');
-      await page.getByRole('searchbox', { name: 'Search coffees' }).fill('ethiopia');
-      await expect(page.getByRole('group', { name: 'Top match' })).toHaveCount(0);
-      await expect(page.getByRole('option').first()).toBeVisible();
-    }
-  },
-  {
-    name: 'account-not-tracked-link-picker-long',
-    path: () => u('/account/bean-conqueror'),
-    act: (page, s) => openPicker(page, s.names.long.slice(0, 20))
-  },
-  {
     name: 'coffee-linked', viewports: 'two',
     path: (s) => u(`/coffees/${s.slugs.linked}`),
     act: async (page) => {
-      await expect(page.getByText(/Bean Conqueror: .* · 8 brews/)).toBeVisible();
+      await expect(page.getByText(/BQ: .* · Brews: 8/)).toBeVisible();
       await expect(page.getByRole('button', { name: 'Unlink', exact: true })).toBeVisible();
     }
   },
@@ -3954,34 +4670,6 @@ export const STATES: State[] = [
     name: 'account-heading-links', viewports: 'two', path: () => u('/account/bean-conqueror#not-tracked'),
     act: async (page) => {
       await expectHeadingLinks(page, ['not-tracked'], 'not-tracked');
-    }
-  },
-  {
-    // The untracked show-all toggle on a #hash URL keeps the hash and scrolls exactly as it does without one.
-    name: 'account-untracked-hash-kept', viewports: 'two', path: () => u('/account/bean-conqueror#flow-data'),
-    act: async (page) => {
-      const more = page.getByRole('button', { name: /^Show \d+ more$/ });
-      const scrollTo = async (y: number) => {
-        await page.mouse.move(page.viewportSize()!.width / 2, page.viewportSize()!.height / 2);
-        await expect.poll(async () => {
-          const dy = Math.round(y - (await page.evaluate(() => scrollY)));
-          if (dy) await page.mouse.wheel(0, dy);
-          return dy;
-        }, { message: 'scrolled back to the start' }).toBe(0);
-      };
-      await gotoReady(page, u('/account/bean-conqueror'));
-      await more.scrollIntoViewIfNeeded();
-      const start = await page.evaluate(() => scrollY);
-      await more.click();
-      await expect(page).toHaveURL(/untracked=all/);
-      await expect(page.locator('.triage-row')).toHaveCount(5);
-      const plain = await page.evaluate(() => scrollY);
-      await gotoReady(page, u('/account/bean-conqueror#flow-data'));
-      await scrollTo(start);
-      await more.click();
-      await expect(page).toHaveURL(/\?untracked=all#flow-data$/);
-      await expect(page.locator('.triage-row')).toHaveCount(5);
-      expect(Math.abs((await page.evaluate(() => scrollY)) - plain)).toBeLessThanOrEqual(2);
     }
   },
   {
@@ -4799,7 +5487,8 @@ export const STATES: State[] = [
           const unitSel = page.getByLabel('Pour amounts in');
           await expect(unitSel).toBeVisible();
           await expect(unitSel).toBeDisabled();
-          expect(Number(await unitSel.evaluate((e) => getComputedStyle(e).opacity))).toBeLessThan(0.9);
+          // The shared disabled look (app.css): dashed muted border, not-allowed cursor, full opacity so the label stays readable.
+          expect(await unitSel.evaluate((e) => { const s = getComputedStyle(e); return [s.borderTopStyle, s.cursor, s.opacity]; })).toEqual(['dashed', 'not-allowed', '1']);
           await page.getByLabel('Equal shares').uncheck();
           await expect(unitSel).toBeEnabled();
           await expect(pours.getByLabel('Grams')).toHaveCount(4);
@@ -5162,7 +5851,9 @@ export const STATES: State[] = [
       const choose = page.locator('.bq-choose');
       const go = page.getByRole('button', { name: 'Import', exact: true });
       await expect(go).toBeDisabled();
-      for (const el of [choose, go]) expect((await el.boundingBox())!.height).toBeGreaterThanOrEqual(43.5); // sub-pixel rounding at DPR 3, as checkLayout allows
+      await expect(page.getByRole('checkbox', { name: 'Review before creating coffees' })).toBeChecked();
+      const review = page.locator('.bq-review label');
+      for (const el of [choose, go, review]) expect((await el.boundingBox())!.height).toBeGreaterThanOrEqual(43.5); // sub-pixel rounding at DPR 3, as checkLayout allows
       await expect(page.locator('input[name="file"]')).toBeAttached();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     }
@@ -5206,23 +5897,54 @@ export const STATES: State[] = [
     }
   },
   {
-    // The summary names what changed and links to the stats and the untracked list. Stubbed (layout states never import).
-    name: 'account-upload-summary', viewports: 'two',
+    // "Review before creating coffees" beside Import: ticked at first, a 44px target, can be unticked without moving Import.
+    name: 'bq-import-review-checkbox',
+    path: () => u('/account/bean-conqueror'),
+    act: async (page) => {
+      const box = page.getByRole('checkbox', { name: 'Review before creating coffees' });
+      const go = page.getByRole('button', { name: 'Import', exact: true });
+      await expect(box).toBeChecked();
+      expect((await page.locator('.bq-review label').boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
+      const before = await go.boundingBox();
+      await box.uncheck();
+      expect(await go.boundingBox()).toEqual(before);
+      for (const theme of ['dark', 'light']) {
+        await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
+        await checkLayout(page);
+      }
+    }
+  },
+  {
+    // An automatic import: what was created, what waits (a link), and a toast whose Undo still works from another page.
+    name: 'bq-import-auto-result', viewports: 'two',
     path: () => u('/account/bean-conqueror'),
     act: async (page) => {
       await stubImport(page);
+      let undone = '';
+      await page.route('**/account/bean-conqueror?/undoBatch', (route) => {
+        undone = route.request().url();
+        return route.fulfill({ json: { type: 'success', status: 200, data: stringify({ removed: 284, unlinked: 0, kept: 0 }) } });
+      });
       await page.locator('input[name="file"]').setInputFiles('tests/ui/fixtures/bq-tiny.zip');
       await page.getByRole('button', { name: 'Import', exact: true }).click();
       const res = page.locator('.bq-result');
-      await expect(res).toBeVisible();
-      await expect(res).toContainText('1 new water');
+      await expect(res).toContainText('284 coffees created');
+      await expect(res).not.toContainText('not tracked');
+      await expect(res.getByRole('link', { name: '3 waiting for review' })).toHaveAttribute('href', u('/account/bean-conqueror/review'));
       await expect(res.getByRole('link', { name: 'See your stats' })).toHaveAttribute('href', u('/stats'));
-      await expect(res.getByRole('link', { name: 'Review untracked beans' })).toHaveAttribute('href', '#not-tracked');
       await expect(page.getByRole('button', { name: 'Import', exact: true })).toBeDisabled(); // form reset
-      await page.evaluate(() => (document.documentElement.dataset.theme = 'dark'));
-      await checkLayout(page);
-      await page.evaluate(() => (document.documentElement.dataset.theme = 'light'));
-      await checkLayout(page);
+      const toast = page.locator('.toast', { hasText: '284 coffees created.' });
+      await expect(toast).toBeVisible();
+      await toast.hover(); // pauses it
+      for (const theme of ['dark', 'light']) {
+        await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
+        await checkLayout(page);
+      }
+      await res.getByRole('link', { name: '3 waiting for review' }).click();
+      await expect(page).toHaveURL(/\/account\/bean-conqueror\/review$/);
+      await toast.getByRole('button', { name: 'Undo' }).click();
+      await expect(page.getByRole('status').filter({ hasText: 'Undone.' })).toBeVisible();
+      expect(undone).toContain(u('/account/bean-conqueror?/undoBatch'));
     }
   },
   {
@@ -5329,11 +6051,11 @@ export const STATES: State[] = [
       // Totals and Averages tiles, with the roasters / bag size / brew temp ones; the last-updated line sits in the period line.
       const labels = (title: string) =>
         page.locator('section.chart-panel').filter({ has: page.getByRole('heading', { name: title }) }).locator('.stat-item .stat-label');
-      await expect(labels('Totals')).toHaveCount(6);
+      await expect(labels('Totals')).toHaveCount(10);
       await expect(labels('Averages')).toHaveCount(8);
-      await expect(labels('Totals').filter({ hasText: 'Roasters' })).toHaveCount(1);
-      await expect(labels('Averages').filter({ hasText: /Avg bag size/i })).toHaveCount(1);
-      await expect(labels('Averages').filter({ hasText: /Avg brew temp/i })).toHaveCount(1);
+      await expect(labels('Totals').filter({ hasText: /roasters/i })).toHaveCount(2);
+      await expect(labels('Averages').filter({ hasText: /Bag size/i })).toHaveCount(1);
+      await expect(labels('Averages').filter({ hasText: /Brew temp/i })).toHaveCount(1);
       await expect(page.locator('.insights-period [data-last-updated]')).toContainText(/^Last updated: \S/);
       // Every click-for-explanation trigger ends with its circled ?.
       expect(await page.locator('.mode-tip-button').count()).toBeGreaterThan(0);
@@ -5349,6 +6071,28 @@ export const STATES: State[] = [
           .locator('.stat-item').first().evaluate((e) => getComputedStyle(e).backgroundColor + getComputedStyle(e).borderColor);
       expect(await box('Totals')).toBe(await box('Averages'));
     }
+  },
+  {
+    // A tile title with a ? is one trigger (#298): the words open the tip, as "Calibrated ratings" does.
+    name: 'insights-totals-title-tip', viewports: 'two', path: () => u('/stats?tab=overview&range=12m'),
+    act: async (page) => {
+      await expect(page.locator('.title-tip')).toHaveText(['New roasters', 'Grams added', 'Bags added']);
+      const title = page.locator('#overview-bags-added .title-tip .tip-text');
+      // The dotted underline shows: the label's overflow must not clip it.
+      expect(await title.evaluate((e) => [getComputedStyle(e).textDecorationStyle, getComputedStyle(e.closest('.stat-label')!).overflowY])).toEqual(['dotted', 'visible']);
+      await title.scrollIntoViewIfNeeded();
+      if (isPhone(page)) await title.click(); else await title.hover();
+      await expect(page.locator('#tip-help-bagsAdded')).toBeVisible();
+      await expect(page.locator('#tip-help-bagsAdded')).toContainText('Counted by roast date.');
+    }
+  },
+  {
+    name: 'insights-totals-rows', path: () => u('/stats?tab=overview&range=12m'),
+    act: (page) => expectGroupedRows(page)
+  },
+  {
+    name: 'insights-totals-rows-compare', path: () => u('/stats?tab=overview&range=1m&compare=1'),
+    act: (page) => expectGroupedRows(page)
   },
   // Right now tiles link to the /coffees list they count, under the page-wide Coffees filter.
   {
@@ -5399,6 +6143,34 @@ export const STATES: State[] = [
       await expectDataTip(page.locator('.cell-tip'));
     }
   },
+  // Chart kinds (#271): an upright chart's plot bottom leaves the 2-line label band (token line height, 2 lines, + 8px tick pad),
+  // and re-measures when the tile crosses a width (no stale layout). Habits' hour chart has no legend, which would shift the bottom.
+  {
+    name: 'chart-kinds-resize', viewports: 'two',
+    path: () => u('/stats?tab=habits'),
+    act: async (page) => {
+      const canvas = page.locator('.insights-charts canvas[data-plot]').first();
+      const band = async () => {
+        await expect.poll(() => canvas.getAttribute('data-plot-bottom')).not.toBeNull();
+        return canvas.evaluate((c: HTMLCanvasElement) => {
+          const lh = parseFloat(getComputedStyle(c.parentElement!.querySelector('.axis-probe')!).lineHeight);
+          // The label size follows the clamp of the chart's own width (--axis-font), not the viewport's; the canvas fills its container.
+          const box = c.parentElement!, px = parseFloat(getComputedStyle(box.querySelector('.axis-probe')!).fontSize);
+          const tile = Math.min(Math.max(0.62 * 16, 0.5 * 16 + 0.009 * box.clientWidth), 0.75 * 16);
+          return { got: c.clientHeight - Number(c.dataset.plotBottom), want: 2 * lh + 8, width: c.clientWidth, fontOff: Math.abs(px - tile), fills: box.clientWidth - c.clientWidth };
+        });
+      };
+      const a = await band();
+      expect(Math.abs(a.got - a.want), `label band ${a.got} vs ${a.want}`).toBeLessThanOrEqual(2);
+      expect(a.fontOff, 'axis font = clamp of the tile width').toBeLessThan(0.2);
+      expect(a.fills, 'canvas fills its container').toBe(0);
+      const vp = page.viewportSize()!;
+      await page.setViewportSize({ width: vp.width < 520 ? 1280 : 360, height: vp.height });
+      await expect.poll(async () => (await band()).width, { message: 'canvas resized' }).not.toBe(a.width);
+      await expect.poll(async () => { const b = await band(); return Math.abs(b.got - b.want); }, { message: 'band follows the new tile' }).toBeLessThanOrEqual(2);
+      await expect.poll(async () => (await band()).fontOff, { message: 'font follows the new tile' }).toBeLessThan(0.2);
+    }
+  },
   // Spend: seven tiles; the Spent ? tip says the date rule. Later panels extend insights-spend-empty and add their own states.
   {
     name: 'insights-spend', path: () => u('/stats?tab=spend&range=12m'),
@@ -5409,7 +6181,7 @@ export const STATES: State[] = [
       await expect(page.locator('#spend-plans-per-month .stat-unit')).toHaveText('this month');
       // Phone tiles: 3 across like Consumption's (2 across made them 229px squares).
       if ((page.viewportSize()?.width ?? 1000) <= 520) for (const t of await page.locator('.stat-item').all()) expect((await t.boundingBox())!.height).toBeLessThan(180);
-      await page.getByRole('button', { name: 'About Spent' }).click();
+      await page.locator('#spend-spent .stat-label .tip-text').click(); // the title itself, not only its ?
       await expectTipInView(page, page.locator('.mode-tip:popover-open'));
       await expect(page.locator('.mode-tip:popover-open')).toContainText('Counted by roast date');
       await expect(page.locator('body')).not.toContainText(/NaN|Infinity|undefined/);
@@ -5495,7 +6267,7 @@ export const STATES: State[] = [
       await pick.selectOption('all');
       await expect(page).toHaveURL(/spendSeries=all/);
       await c.scrollIntoViewIfNeeded();
-      for (const [x, y] of (await chartPoints(c, false)).slice(0, 12)) { if (touch()) await page.touchscreen.tap(x, y); else await page.mouse.move(x, y); if (await tip.waitFor({ timeout: 300 }).then(() => true, () => false)) break; } // a bar
+      for (const [x, y] of (await chartPoints(c)).slice(0, 12)) { if (touch()) await page.touchscreen.tap(x, y); else await page.mouse.move(x, y); if (await tip.waitFor({ timeout: 300 }).then(() => true, () => false)) break; } // a bar
       await expect(tip.locator('.tip-group').nth(0)).toContainText('(current period)');
       await expect(tip.locator('.tip-group').nth(1)).toContainText(/\(\d+ months? prior\)/); // an offset, not "previous 3 months"
       expect(await tip.locator('.tip-mark').count()).toBeGreaterThanOrEqual(4); // a swatch before every series row
@@ -5719,7 +6491,7 @@ export const STATES: State[] = [
       const c = panel.locator('canvas');
       await c.scrollIntoViewIfNeeded();
       const tip = page.locator('.chart-container .cell-tip:popover-open');
-      for (const [x, y] of (await chartPoints(c, false)).slice(0, 12)) { if (touch()) await page.touchscreen.tap(x, y); else await page.mouse.move(x, y); if (await tip.waitFor({ timeout: 300 }).then(() => true, () => false)) break; }
+      for (const [x, y] of (await chartPoints(c)).slice(0, 12)) { if (touch()) await page.touchscreen.tap(x, y); else await page.mouse.move(x, y); if (await tip.waitFor({ timeout: 300 }).then(() => true, () => false)) break; }
       await expect(tip.locator('.tip-group').nth(1)).toContainText(/average per/);
       const colors = await tip.locator('.tip-mark').evaluateAll((ms) => ms.map((m) => getComputedStyle(m).backgroundColor));
       expect(colors.length).toBeGreaterThanOrEqual(4); // two series, now and the average
@@ -5903,7 +6675,7 @@ export const STATES: State[] = [
       await expect(page.locator('.stat-item .stat-label')).toHaveText(
         [...shelf, 'Days left', 'Runs out', 'A day', 'Days left', 'Runs out', 'A day'], { useInnerText: true, ignoreCase: true }
       );
-      await expect(page.getByLabel('Compare', { exact: true })).toHaveCount(0);
+      await expect(page.getByRole('combobox', { name: 'Compare', exact: true })).toBeDisabled(); // greyed, not dropped
       await expect(page.getByLabel('Period', { exact: true })).toBeVisible();
       await expect(page.locator('#onhand-runway-at-your-pace, #onhand-freshness, #onhand-bag-states')).toHaveCount(3);
       await expect(page.locator('[data-section="onhand-bag-states"] canvas')).toHaveCount(1);
@@ -6176,7 +6948,7 @@ export const STATES: State[] = [
   {
     name: 'insights-onhand-tip', viewports: 'two', path: () => u('/stats?tab=onhand'),
     act: async (page) => {
-      await page.getByRole('button', { name: 'About Avg age' }).click();
+      await page.locator('#onhand-avg-age').getByRole('button', { name: 'Avg age' }).click();
       const tip = page.locator('.mode-tip:popover-open');
       await expectTipInView(page, tip);
       await expect(tip).toContainText('Counted by roast date, minus days in the freezer.');
@@ -6329,7 +7101,7 @@ export const STATES: State[] = [
       await expect(rows.filter({ hasText: 'Seed low agitation' })).toHaveCount(1);
       await expect(rows.filter({ hasText: 'No recipe' })).toHaveCount(0); // thin: behind the toggle
       await expect(page.getByRole('button', { name: 'Show 2 more with few brews' })).toBeVisible();
-      await expect(page.getByLabel('Compare', { exact: true })).toHaveCount(0);
+      await expect(page.getByRole('combobox', { name: 'Compare', exact: true })).toBeDisabled(); // greyed, not dropped
       // The small-sample marker has its own fixed column: the delta cells line up with and without one, and the icon is named.
       await page.getByRole('button', { name: /^Show \d+ more/ }).click();
       const items = page.locator('[data-section="pours-recipes"] ul.card > li');
@@ -6684,6 +7456,397 @@ export const STATES: State[] = [
     }
   },
   {
+    // Pick for me, the Brewer side on the D20: the Pick control, the board's Brewer and Brand columns, a typed roll and its card.
+    name: 'pick-brewer-d20', viewports: 'two',
+    path: () => u('/pick?pick=brewer&game=d20'),
+    act: async (page) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      const pick = page.getByRole('group', { name: 'Pick' });
+      await expect(pick.getByRole('button', { name: 'Brewer' })).toHaveAttribute('aria-pressed', 'true');
+      await expectPickRow(page);
+      const rows = page.locator('table.board tbody tr');
+      await expect(rows).toHaveCount(20);
+      await expect(page.locator('table.board').first().locator('th')).toHaveText(['#', 'Brewer', 'Brand']);
+      await expect(page.getByRole('button', { name: 'Use custom coffees' })).toHaveCount(0);
+      await typeRoll(page, 5);
+      const modal = page.getByRole('dialog', { name: 'Pick result' });
+      await expect(modal.getByRole('link', { name: 'Open brewer' })).toHaveAttribute('href', /\/users\/tester\/gear\?card=dripper-/);
+      await expect(modal.getByRole('button', { name: 'Discard' })).toBeVisible();
+      await expect(modal.getByRole('button', { name: 'Brew', exact: true })).toHaveCount(0);
+      await expect(modal.getByRole('button', { name: 'Open coffee' })).toHaveCount(0);
+      await checkLayout(page);
+      // Its share link names the brewer by gear key (`b`, never `c`), and opening it replays that brewer, view only.
+      const name = (await modal.locator('.name').textContent())!;
+      await page.evaluate(() => { navigator.share = async (d) => { (window as unknown as { __url: string }).__url = d!.url!; }; });
+      await modal.getByRole('button', { name: 'Share' }).click();
+      await expect.poll(() => page.evaluate(() => (window as unknown as { __url?: string }).__url ?? '')).toMatch(/\/s\//);
+      const short = await page.evaluate(() => (window as unknown as { __url: string }).__url);
+      const target = new URL((await page.request.get(short, { maxRedirects: 0 })).headers()['location'], page.url());
+      expect([target.searchParams.get('pick'), target.searchParams.get('b')?.startsWith('dripper-'), target.searchParams.get('c')]).toEqual(['brewer', true, null]);
+      await dismissPickOverlay(page);
+      await expect(page).toHaveURL(/\/pick\?pick=brewer&game=d20$/);
+      await gotoReady(page, target.pathname + target.search);
+      await expect(modal.getByRole('button', { name: 'Back to my board' })).toBeVisible({ timeout: 20_000 });
+      await expect(modal.locator('.name')).toHaveText(name);
+      await expect(modal.getByRole('button', { name: 'Discard' })).toHaveCount(0);
+      // The rules speak of brewers, with their own sorts and none of the coffee-only rules.
+      await gotoReady(page, u('/pick?pick=brewer&game=d20'));
+      await page.getByRole('button', { name: 'Rules', exact: true }).click();
+      const rules = page.getByRole('dialog', { name: 'Rules' });
+      await expect(rules.getByLabel('Sort')).toHaveValue('unused-longest');
+      await expect(rules.getByLabel('Repeats (a used brewer stays in play)')).toBeChecked();
+      await expect(rules.getByLabel('Fewer brewers than numbers')).toBeVisible();
+      await expect(rules.getByText(/coffee|decaf|bags/i)).toHaveCount(0);
+      await checkLayout(page);
+      await page.keyboard.press('Escape');
+    }
+  },
+  {
+    // The Brewer wheel: a spin lands a brewer, and nothing navigates.
+    name: 'pick-brewer-wheel', viewports: 'two',
+    path: () => u('/pick?pick=brewer&game=wheel'),
+    act: async (page) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await expectPickRow(page);
+      await page.getByRole('button', { name: 'Spin', exact: true }).click();
+      const modal = page.getByRole('dialog', { name: 'Pick result' });
+      await expect(modal.getByRole('link', { name: 'Open brewer' })).toBeVisible({ timeout: 20_000 });
+      expect(new URL(page.url()).pathname).toBe(u('/pick'));
+    }
+  },
+  {
+    // Each side keeps its own result and out list across the Pick switch; the game carries over.
+    name: 'pick-brewer-switch', viewports: 'two',
+    path: () => u('/pick?game=d20'),
+    act: async (page) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      // By keyboard: the switch remounts the view, and focus stays on the pressed Pick button (a first load takes none).
+      const side = async (name: string) => {
+        const button = page.getByRole('group', { name: 'Pick' }).getByRole('button', { name });
+        await button.press('Enter');
+        await expect(button).toBeFocused();
+      };
+      await expect(page.getByRole('group', { name: 'Pick' }).getByRole('button', { name: 'Coffee' })).not.toBeFocused();
+      // Wrapped onto two rows, the Pick and Game buttons line up in columns.
+      const boxes = (group: string) => page.getByRole('group', { name: group }).getByRole('button').evaluateAll((bs) => bs.map((b) => { const r = b.getBoundingClientRect(); return { x: Math.round(r.x), w: Math.round(r.width), y: Math.round(r.y) }; }));
+      const [picks, games] = [await boxes('Pick'), await boxes('Game')];
+      const rules = (await page.getByRole('button', { name: 'Rules', exact: true }).boundingBox())!;
+      const wheel = (await page.getByRole('group', { name: 'Game' }).getByRole('button', { name: 'Wheel' }).boundingBox())!;
+      for (const k of ['y', 'width', 'height'] as const) expect(Math.abs(rules[k] - wheel[k]), `Rules matches the Game buttons (${k})`).toBeLessThanOrEqual(1);
+      expect(Math.abs(rules.x - wheel.x - wheel.width - 8), 'the same gap').toBeLessThanOrEqual(1);
+      if (picks[0].y !== games[0].y) expect(games.map(({ x, w }) => ({ x, w }))).toEqual(picks.map(({ x, w }) => ({ x, w })));
+      const last = page.locator('.result .name');
+      await typeRoll(page, 5);
+      await dismissPickOverlay(page);
+      await expect(last).toBeVisible();
+      const coffee = (await last.textContent())!;
+      await side('Brewer');
+      await expect(page).toHaveURL(/\/pick\?pick=brewer&game=d20$/);
+      await expect(page.getByText('nothing yet')).toBeVisible();
+      await typeRoll(page, 5);
+      await page.getByRole('dialog', { name: 'Pick result' }).getByRole('button', { name: 'Discard' }).click();
+      await dismissPickOverlay(page);
+      await expect(page.locator('.out-row .badge')).toHaveCount(1);
+      await side('Coffee');
+      await expect(page).toHaveURL(/\/pick\?game=d20$/);
+      await expect(last).toHaveText(coffee);
+      await expect(page.getByText('nothing yet')).toBeVisible();
+      await side('Brewer');
+      await expect(page.locator('.out-row .badge')).toHaveCount(1);
+    }
+  },
+  {
+    // The Brewer side is remembered for an hour; a coffee link never reads it.
+    name: 'pick-brewer-memory', viewports: 'two',
+    path: () => u('/pick?pick=brewer'),
+    act: async (page) => {
+      const pressed = (name: string) => expect(page.getByRole('group', { name: 'Pick' }).getByRole('button', { name })).toHaveAttribute('aria-pressed', 'true');
+      await pressed('Brewer');
+      await expect.poll(() => page.evaluate(() => localStorage.getItem('bean-tracker-pick-kind'))).toContain('brewer');
+      await gotoReady(page, u('/pick'));
+      await pressed('Brewer');
+      await page.evaluate(() => localStorage.setItem('bean-tracker-pick-kind', JSON.stringify({ value: 'brewer', lastUsed: Date.now() - 61 * 60_000 })));
+      await gotoReady(page, u('/pick'));
+      await pressed('Coffee');
+      await page.evaluate(() => localStorage.setItem('bean-tracker-pick-kind', JSON.stringify({ value: 'brewer', lastUsed: Date.now() })));
+      await gotoReady(page, u('/pick?c=1'));
+      await pressed('Coffee');
+      // So does showing a coffee link: a refresh stays on Coffee, though `pick=coffee` has left the address bar.
+      await gotoReady(page, u('/pick?pick=coffee&game=d20'));
+      await expect(page).toHaveURL(/\/pick\?game=d20$/);
+      await reloadReady(page);
+      await pressed('Coffee');
+      // Choosing Coffee ends the hour.
+      await gotoReady(page, u('/pick?pick=brewer'));
+      await page.getByRole('group', { name: 'Pick' }).getByRole('button', { name: 'Coffee' }).click();
+      await gotoReady(page, u('/pick'));
+      await pressed('Coffee');
+    }
+  },
+  {
+    // A brewer link that names nothing here opens a normal page and drops the param.
+    name: 'pick-brewer-foreign-link', viewports: 'two',
+    path: () => u('/pick?pick=brewer&b=dripper-nope'),
+    act: async (page) => {
+      await expect(page.getByRole('group', { name: 'Pick' }).getByRole('button', { name: 'Brewer' })).toHaveAttribute('aria-pressed', 'true');
+      await expect(page).toHaveURL(/\/pick\?pick=brewer$/);
+      await expect(page.getByRole('dialog', { name: 'Pick result' })).toHaveCount(0);
+      await expect(page.locator('table.board tbody tr')).toHaveCount(20);
+    }
+  },
+  {
+    // A brewer first, then a coffee: the held line, then a card naming both, with Brew. An earlier coffee result is not paired.
+    name: 'pick-pair-brewer-first', viewports: 'two',
+    path: () => u('/pick?game=wheel'),
+    act: async (page) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await spin(page);
+      await dismissPickOverlay(page);
+      await pickSide(page, 'Brewer').click();
+      const brewer = await spin(page);
+      await checkLayout(page);
+      await pickModal(page).getByRole('button', { name: 'Pick a coffee' }).click();
+      await expect(pickSide(page, 'Coffee')).toHaveAttribute('aria-pressed', 'true');
+      await expect(pickSide(page, 'Coffee')).toBeFocused();
+      await expect(pickModal(page), 'nothing rolls on its own').toHaveCount(0);
+      await expect(heldLine(page)).toContainText(`Brewing with ${brewer}`);
+      await expect(page).toHaveURL(/\/pick\?pick=coffee&game=wheel&with=dripper-/);
+      const card = page.locator('.result .pick-card');
+      await expect(card.getByText(`Brewing with ${brewer}`)).toHaveCount(0);
+      await expect(card.getByRole('button', { name: 'Pick a brewer' })).toBeVisible();
+      await expectPickRow(page);
+      await checkLayout(page);
+      await spin(page);
+      await expect(pickModal(page).locator('.paired-line')).toHaveText(`Brewing with ${brewer}`);
+      await expect(pickModal(page).getByRole('button', { name: 'Brew', exact: true })).toBeVisible();
+      await expect(pickModal(page).getByRole('button', { name: 'Pick a brewer' })).toHaveCount(0);
+      await checkLayout(page);
+      await dismissPickOverlay(page);
+      await expect(card.locator('.paired-line')).toHaveText(`Brewing with ${brewer}`);
+      await givePicture(card);
+      await expectDenseCardFits(card, 'paired card', isPhone(page), 8); // stacked, it is as tall as its content
+    }
+  },
+  {
+    // The mirror on the D20: a coffee held, then the brewer's card offers Brew.
+    name: 'pick-pair-coffee-first', viewports: 'two',
+    path: () => u('/pick?game=d20'),
+    act: async (page) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await typeRoll(page, 5);
+      const coffee = (await pickModal(page).locator('.name').textContent())!;
+      await checkLayout(page);
+      // Five buttons: Brew and Pick a brewer share the first row, the other three the second; both rows are full, labels fit, Discard is red.
+      const five = await pickModal(page).locator('.buttons').evaluate((g) => {
+        const r = g.getBoundingClientRect();
+        return [...g.children].map((b) => { const x = b.getBoundingClientRect(); return { text: b.textContent, top: Math.round(x.top - r.top), left: Math.round(x.left - r.left), right: Math.round(r.right - x.right), cut: b.scrollWidth > b.clientWidth, red: b.classList.contains('button-danger') }; });
+      });
+      expect(five.map((b) => b.text)).toEqual(['Brew', 'Pick a brewer', 'Open coffee', 'Discard', 'Close']);
+      expect(five.map((b) => b.top === 0), 'two buttons, then three').toEqual([true, true, false, false, false]);
+      expect(new Set(five.slice(2).map((b) => b.top)).size, 'the last three on one row').toBe(1);
+      expect([five[0].left, five[2].left, five[1].right, five[4].right].every((n) => Math.abs(n) <= 1), 'both rows span the card').toBe(true);
+      expect(five.filter((b) => b.cut)).toEqual([]);
+      expect(five.filter((b) => b.red).map((b) => b.text)).toEqual(['Discard']);
+      await pickModal(page).getByRole('button', { name: 'Pick a brewer' }).click();
+      await expect(heldLine(page)).toContainText(`Brewing ${coffee}`);
+      await expect(page).toHaveURL(/\/pick\?pick=brewer&game=d20&with=\d+$/);
+      await expectPickRow(page);
+      await checkLayout(page);
+      await typeRoll(page, 5);
+      await expect(pickModal(page).locator('.paired-line')).toHaveText(`Brewing ${coffee}`);
+      await expect(pickModal(page).getByRole('button', { name: 'Brew', exact: true })).toBeVisible();
+      await expect(pickModal(page).getByRole('link', { name: 'Open brewer' })).toBeVisible();
+      await checkLayout(page);
+      await dismissPickOverlay(page);
+      await expect(page.locator('.result .paired-line')).toHaveText(`Brewing ${coffee}`);
+    }
+  },
+  {
+    // Brewer rules, By type (#307): value chips narrow the pool, unticking a type collapses its rows, and every mode keeps its choices.
+    name: 'pick-brewer-rules-type', viewports: 'two',
+    path: () => u('/pick?pick=brewer&game=d20'),
+    act: async (page) => {
+      const panel = await openRules(page);
+      const count = panel.getByText(/^\d+ of \d+ in play$/);
+      const [, all] = (await count.textContent())!.match(/of (\d+)/)!;
+      await expect(count).toHaveText(`${all} of ${all} in play`);
+      const modes = panel.getByRole('radiogroup', { name: 'Which brewers are in play' });
+      await expect(modes.getByLabel('All', { exact: true })).toBeChecked();
+      await modes.getByRole('radio', { name: 'By type' }).check();
+      for (const name of [/^Drippers \d+$/, /^Machines \d+$/, /^Brewers \d+$/]) await expect(panel.getByRole('checkbox', { name })).toBeChecked();
+      const chip = panel.getByRole('group', { name: 'Drippers shape' }).getByRole('button', { name: /^Conical \d+$/ });
+      await expect(chip).toHaveAttribute('aria-pressed', 'true');
+      await chip.click();
+      await expect(chip).toHaveAttribute('aria-pressed', 'false');
+      await expect(count).not.toHaveText(`${all} of ${all} in play`);
+      const narrowed = (await count.textContent())!;
+      const drippers = panel.getByRole('checkbox', { name: /^Drippers/ });
+      await expect(panel.getByRole('group', { name: 'Material', exact: true }), 'one row for every checked type').toHaveCount(1);
+      await expect(panel.getByRole('group', { name: 'Drippers material' })).toHaveCount(0);
+      await drippers.uncheck();
+      await expect(panel.getByRole('group', { name: 'Drippers shape' })).toHaveCount(0);
+      await drippers.check();
+      await expect(chip).toHaveAttribute('aria-pressed', 'false');
+      await modes.getByLabel('All', { exact: true }).check();
+      await expect(panel.getByRole('group', { name: 'Drippers shape' })).toHaveCount(0);
+      await expect(count).toHaveText(`${all} of ${all} in play`);
+      await modes.getByRole('radio', { name: 'By type' }).check();
+      await expect(chip).toHaveAttribute('aria-pressed', 'false');
+      await expect(count).toHaveText(narrowed);
+      await expectNoSideScroll(panel);
+      await checkLayout(page);
+    }
+  },
+  {
+    // Specific brewers starts empty; archived brewers are listed, with a badge, once included.
+    name: 'pick-brewer-rules-specific', viewports: 'two',
+    path: () => u('/pick?pick=brewer&game=d20'),
+    act: async (page) => {
+      const panel = await openRules(page);
+      await panel.getByRole('radiogroup', { name: 'Which brewers are in play' }).getByLabel('Specific brewers').check();
+      const count = panel.getByText(/^\d+ of \d+ in play$/);
+      await expect(count).toHaveText(/^0 of \d+ in play$/);
+      await expect(page.getByText('No brewers in play. Choose some in Rules.')).toBeAttached();
+      const list = panel.getByRole('group', { name: 'Brewers in play' });
+      await expect(list.getByText('Archived', { exact: true })).toHaveCount(0);
+      const before = await list.getByRole('checkbox').count();
+      await panel.getByLabel('Include archived brewers').check();
+      await expect(list.getByText('Archived', { exact: true }).first()).toBeVisible();
+      await expect(list.getByRole('checkbox')).toHaveCount(before + (await list.getByText('Archived', { exact: true }).count()));
+      await list.getByRole('checkbox').first().check();
+      await expect(count).toHaveText(/^1 of \d+ in play$/);
+      await expectNoSideScroll(panel);
+      await checkLayout(page);
+    }
+  },
+  {
+    // A type with no brewers (the machines moved to Brewers here) can't be ticked; its sticky tip says why and links to Gear.
+    name: 'pick-brewer-rules-empty-type', viewports: 'two',
+    path: () => u('/pick?pick=brewer&game=d20'),
+    act: async (page) => {
+      await rewritePickData(page, 'section:"machines"', 'section:"brewers"');
+      await gotoReady(page, u('/pick?pick=brewer&game=d20'));
+      const panel = await openRules(page);
+      await panel.getByRole('radio', { name: 'By type' }).check();
+      const box = panel.getByRole('checkbox', { name: /^Machines 0$/ });
+      await expect(box).toHaveAttribute('aria-disabled', 'true');
+      await expect(box).not.toBeChecked();
+      const tip = page.locator('.float-tip:popover-open').filter({ hasText: 'No machines found. Gear shows up once a brew uses it.' });
+      const link = tip.getByRole('link', { name: 'See your gear' });
+      const label = panel.locator('label', { hasText: /^\s*Machines 0\s*$/ });
+      if (!isPhone(page)) {
+        await label.hover();
+        await expect(tip).toBeVisible();
+        await link.hover();
+        await expect(tip).toBeVisible();
+        await panel.locator('header h3').hover();
+        await expect(tip).toHaveCount(0);
+      }
+      await (test.info().project.use.hasTouch ? label.tap({ force: true }) : label.click({ force: true })); // force: Playwright waits out aria-disabled
+      await expect(box).not.toBeChecked();
+      await expect(link).toHaveAttribute('href', '/users/tester/gear');
+      await checkLayout(page);
+      await panel.locator('header h3').click();
+      await expect(tip).toHaveCount(0);
+      // Keyboard: the box takes focus, Space changes nothing, Tab reaches the link, Escape closes the tip and leaves the panel open.
+      await panel.getByRole('checkbox', { name: /^Drippers/ }).focus();
+      for (let i = 0; i < 20 && !(await box.evaluate((e) => e === document.activeElement)); i++) await page.keyboard.press('Tab');
+      await expect(box).toBeFocused();
+      await expect(tip).toBeVisible();
+      await page.keyboard.press('Space');
+      await expect(box).not.toBeChecked();
+      await page.keyboard.press('Tab');
+      await expect(link).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(tip).toHaveCount(0);
+      await expect(panel).toBeVisible();
+      // Someone else's page: the link says whose gear it is not.
+      const ctx = await page.context().browser()!.newContext({ viewport: page.viewportSize(), baseURL: new URL(page.url()).origin, storageState: { cookies: [], origins: [] } });
+      try {
+        const other = await ctx.newPage();
+        await rewritePickData(other, 'section:"machines"', 'section:"brewers"');
+        await gotoReady(other, u('/pick?pick=brewer&game=d20'));
+        const theirs = await openRules(other);
+        await theirs.getByRole('radio', { name: 'By type' }).check();
+        await theirs.getByRole('checkbox', { name: /^Machines 0$/ }).focus();
+        await theirs.locator('label', { hasText: /^\s*Machines 0/ }).click({ force: true });
+        await expect(other.getByRole('link', { name: 'See the gear page' })).toBeVisible();
+      } finally {
+        await ctx.close();
+      }
+    }
+  },
+  {
+    // A brewer profile saves and restores the mode and the values switched off.
+    name: 'pick-brewer-rules-profile', viewports: 'two',
+    path: () => u('/pick?pick=brewer&game=d20'),
+    act: async (page) => {
+      await stubPickApi(page);
+      const panel = await openRules(page);
+      await panel.getByRole('radio', { name: 'By type' }).check();
+      const chip = panel.getByRole('group', { name: 'Drippers shape' }).getByRole('button', { name: /^Conical/ });
+      await chip.click();
+      await panel.getByRole('button', { name: 'Save as…' }).click();
+      await panel.getByLabel('Profile name').fill('No cones');
+      await panel.locator('input[aria-label="Profile name"] ~ button').first().click();
+      await expect(panel.getByLabel('Profile', { exact: true })).toHaveValue('No cones');
+      await chip.click();
+      await panel.getByLabel('All', { exact: true }).check();
+      await panel.getByRole('button', { name: 'Revert', exact: true }).click();
+      await expect(panel.getByRole('radio', { name: 'By type' })).toBeChecked();
+      await expect(chip).toHaveAttribute('aria-pressed', 'false');
+    }
+  },
+  {
+    // Switching a value or type off and back on, in another order, leaves a loaded profile unchanged: no Save or Revert.
+    name: 'pick-brewer-rules-profile-order', viewports: 'two',
+    path: () => u('/pick?pick=brewer&game=d20'),
+    act: async (page) => {
+      await stubPickApi(page);
+      const panel = await openRules(page);
+      await panel.getByRole('radio', { name: 'By type' }).check();
+      const chip = (group: string, name: RegExp) => panel.getByRole('group', { name: group, exact: true }).getByRole('button', { name });
+      const [shape, material] = [chip('Drippers shape', /^Conical/), chip('Material', /^Ceramic/)];
+      const [machines, brewers] = [panel.getByRole('checkbox', { name: /^Machines/ }), panel.getByRole('checkbox', { name: /^Brewers/ })];
+      await shape.click();
+      await material.click();
+      await machines.uncheck();
+      await brewers.uncheck();
+      await panel.getByRole('button', { name: 'Save as…' }).click();
+      await panel.getByLabel('Profile name').fill('Order');
+      await panel.locator('input[aria-label="Profile name"] ~ button').first().click();
+      const profile = panel.getByLabel('Profile', { exact: true });
+      await expect(profile).toHaveValue('Order');
+      await profile.selectOption('');
+      await profile.selectOption('Order');
+      const unchanged = async () => {
+        await expect(panel.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+        await expect(panel.getByRole('button', { name: 'Revert', exact: true })).toBeDisabled();
+      };
+      await unchanged();
+      await shape.click();
+      await shape.click();
+      await unchanged();
+      await machines.check();
+      await brewers.check();
+      await brewers.uncheck();
+      await machines.uncheck();
+      await unchanged();
+      // Hand-picked brewers too: untick and tick again.
+      await panel.getByRole('radiogroup', { name: 'Which brewers are in play' }).getByLabel('Specific brewers').check();
+      const picks = panel.getByRole('group', { name: 'Brewers in play' }).getByRole('checkbox');
+      await picks.nth(0).check();
+      await picks.nth(1).check();
+      await panel.getByRole('button', { name: 'Save', exact: true }).click();
+      await unchanged();
+      for (const i of [0, 1]) {
+        await picks.nth(i).uncheck();
+        await picks.nth(i).check();
+        await unchanged();
+      }
+    }
+  },
+  {
     // Pick for me: the D20 by default and first; then the wheel, the rules panel opens and closes, nothing about Pick but the game in the URL.
     name: 'pick-wheel', viewports: 'two',
     path: () => u('/pick'),
@@ -6897,6 +8060,16 @@ export const STATES: State[] = [
       await expect(page.locator('.side .last h3'), 'the inline card has its heading and the rolled number').toHaveText('Your last roll · 7');
       const [hb, cb0, gr] = [(await page.locator('.side .last h3').boundingBox())!, (await page.locator('.result').boundingBox())!, (await page.locator('.game-row').boundingBox())!];
       expect(hb.y + hb.height - 1, 'heading above the card').toBeLessThanOrEqual(cb0.y);
+      // Share sits in the card's top right, clear of the name and the thumbnail
+      const share = page.locator('.result').getByRole('button', { name: 'Share' });
+      const [sb, cb1] = [(await share.boundingBox())!, (await page.locator('.result').boundingBox())!];
+      expect(sb.x + sb.width, 'Share inside the card, right').toBeLessThanOrEqual(cb1.x + cb1.width);
+      expect(sb.y, 'Share inside the card, top').toBeGreaterThanOrEqual(cb1.y);
+      expect(await page.locator('.result .name').count(), 'the card has its name').toBeGreaterThan(0);
+      for (const sel of ['.name', '.card-thumb']) { // a coffee without an image has no thumbnail
+        const o = await page.locator('.result').locator(sel).count() ? await page.locator('.result').locator(sel).first().boundingBox() : null;
+        if (o) expect(sb.x >= o.x + o.width || sb.x + sb.width <= o.x || sb.y >= o.y + o.height || sb.y + sb.height <= o.y, `Share does not overlap ${sel}`).toBe(true);
+      }
       if (await besideGame(page)) {
         expect(hb.y, 'beside the game: the heading sits in the Game row band, not off the page').toBeGreaterThanOrEqual(gr.y - 2);
         const rb = (await page.getByRole('button', { name: 'Rules', exact: true }).boundingBox())!;
@@ -7263,10 +8436,10 @@ export const STATES: State[] = [
       await expect(page.getByRole('button', { name: 'Enter coffees' })).toBeVisible();
       await expect(page.locator('.shared-note')).toHaveText('Playing with your custom coffees and their own rules.');
       const [r1, t1] = [(await reset.boundingBox())!, (await toggle.boundingBox())!];
-      // The note is content: on a phone it takes its own line above the game (an accepted push), beside the Rules button on a desktop (no push).
-      const dy = page.viewportSize()!.width <= 640 ? r1.y - r0.y : 0;
+      // The note is content: it stays in the game's column, beside the Rules button where it fits, else on its own line (an accepted push).
       const note = (await page.locator('.shared-note').boundingBox())!;
-      expect(Math.abs(r1.y - r0.y - dy), 'Reset today moves only by the note row').toBeLessThanOrEqual(2);
+      const dy = Math.abs(r1.y - r0.y) > 2 ? r1.y - r0.y : 0;
+      expect(note.x + note.width, 'the note keeps to the game column').toBeLessThanOrEqual((await page.locator('.game').boundingBox())!.x + 621);
       if (dy) expect(Math.abs(dy - (note.height + 8)), 'the push is the note and its gap').toBeLessThanOrEqual(8);
       expect([r1.x, r1.width, r1.height], 'Reset today keeps its size and column').toEqual([r0.x, r0.width, r0.height]);
       expect([t1.x, t1.width, t1.height].map(Math.round), 'the switch keeps its size and column').toEqual([t0.x, t0.width, t0.height].map(Math.round));
@@ -7342,10 +8515,80 @@ export const STATES: State[] = [
     act: async (page) => {
       await page.evaluate(() => { (window as unknown as { __shared: string[] }).__shared = []; navigator.share = async (d) => { (window as unknown as { __shared: string[] }).__shared.push(d!.url!); }; });
       await page.getByRole('button', { name: 'Share', exact: true }).click();
-      expect(await page.evaluate(() => (window as unknown as { __shared: string[] }).__shared.at(-1)!), 'never carries the custom list').toMatch(/\/pick$/);
+      expect(await page.evaluate(() => (window as unknown as { __shared: string[] }).__shared.at(-1)!), 'never carries the custom list, and says coffee: a share link never follows the remembered side').toMatch(/\/pick\?pick=coffee$/);
       await gotoReady(page, u('/pick?rules=default'));
       await expect(page.getByRole('button', { name: 'Use custom coffees' })).toHaveAttribute('aria-pressed', 'false');
       await expect(page.locator('.shared-note')).toContainText('default rules');
+    }
+  },
+  {
+    // Custom brewers: the coffee side's typed list, for brewers, with its own remembered choice; nothing reaches /api/pick.
+    name: 'pick-custom-brewers', viewports: 'two',
+    path: () => u('/pick?pick=brewer&game=wheel'),
+    act: async (page) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      const puts: string[] = [];
+      page.on('request', (r) => { if (r.method() === 'PUT' && r.url().includes(u('/api/pick'))) puts.push(r.url()); });
+      await page.evaluate(() => localStorage.setItem('pick.custom.list', JSON.stringify(['Kenya AA'])));
+      const toggle = page.getByRole('button', { name: 'Use custom brewers' });
+      await toggle.click();
+      const pop = page.getByRole('dialog', { name: 'Enter brewers' });
+      await expect(pop).toContainText('One brewer per line (commas work too). Saved in this browser only');
+      await pop.getByRole('textbox', { name: 'Brewers, one per line' }).fill('Moka pot, Siphon\nA Very Long Custom Brewer Name That Goes On And On Past Any Sensible Width');
+      await pop.getByRole('button', { name: 'Save' }).click();
+      await expect(page.getByText('Saved 3 brewers.')).toBeVisible();
+      await checkLayout(page);
+      await pop.getByRole('button', { name: 'Close' }).click();
+      await expect(page).toHaveURL(/\/pick\?pick=brewer&game=wheel&brewers=custom$/);
+      await expect(page.getByRole('button', { name: 'Enter brewers' })).toBeVisible();
+      await expect(page.locator('.shared-note')).toHaveText('Playing with your custom brewers and their own rules.');
+      await page.getByRole('button', { name: 'Rules', exact: true }).click();
+      const panel = page.getByRole('dialog', { name: 'Rules' });
+      await expect(panel.getByText('Profiles')).toHaveCount(0);
+      await expect(panel.getByLabel('Sort').locator('option')).toHaveText(['List order', 'Reverse list order', 'A–Z']);
+      await expect(panel.getByLabel('Sort')).toHaveValue('unused-longest');
+      await page.keyboard.press('Escape');
+      await page.getByRole('button', { name: 'Spin', exact: true }).click();
+      const modal = page.getByRole('dialog', { name: 'Pick result' });
+      await expect(modal).toBeVisible({ timeout: 15000 });
+      await expect(modal.locator('.card-thumb.tile')).toBeVisible();
+      await expect(modal.getByText(/^Your list · #\d of 3$/)).toBeVisible();
+      await expect(modal.getByText(/Out today/)).toBeVisible();
+      await expect(modal.getByText(/Brews|Last brewed/)).toHaveCount(0);
+      await expect(modal.getByRole('link', { name: 'Open brewer' })).toHaveCount(0);
+      await checkLayout(page);
+      await modal.getByRole('button', { name: 'Discard' }).click();
+      await dismissPickOverlay(page);
+      await expect(page.locator('.out-row s')).toHaveCount(1);
+      // A long typed name out for today is cut in its badge.
+      await page.evaluate(() => {
+        localStorage.setItem('pick.brewer.custom.list', JSON.stringify(['A Very Long Custom Brewer Name That Goes On And On Past Any Sensible Width']));
+        localStorage.removeItem('pick.brewer.custom.today');
+      });
+      await reloadReady(page);
+      await page.getByRole('button', { name: 'Spin', exact: true }).click();
+      await modal.getByRole('button', { name: 'Discard' }).click();
+      await dismissPickOverlay(page);
+      await expect(page.locator('.out-row .badge s')).toHaveText(/^A Very Long/);
+      await checkLayout(page);
+      // The D20 board has no Brand column.
+      await page.getByRole('group', { name: 'Game' }).getByRole('button', { name: 'D20' }).click();
+      await expect(page.locator('table.board').first().locator('th')).toHaveText(['#', 'Brewer']);
+      // Remembered for brewers only: a bare Brewer link takes it, the coffee side does not, a link with rules does not.
+      await gotoReady(page, u('/pick?pick=brewer&game=wheel'));
+      await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+      await page.getByRole('group', { name: 'Pick' }).getByRole('button', { name: 'Coffee' }).click();
+      await expect(page.getByRole('button', { name: 'Use custom coffees' })).toHaveAttribute('aria-pressed', 'false');
+      await gotoReady(page, u('/pick?pick=brewer&rules=default'));
+      await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+      expect(await page.evaluate(() => localStorage.getItem('pick.custom.list')), 'the coffee list is untouched').toBe('["Kenya AA"]');
+      // Off: the site's brewers are back.
+      await gotoReady(page, u('/pick?pick=brewer&game=d20&brewers=custom'));
+      await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+      expect(puts, 'custom mode never writes to /api/pick').toEqual([]);
+      await toggle.click();
+      await expect(page).toHaveURL(/\/pick\?pick=brewer&game=d20$/);
+      await expect(page.locator('table.board').first().locator('th')).toHaveText(['#', 'Brewer', 'Brand']);
     }
   },
   {
@@ -7716,7 +8959,7 @@ export const STATES: State[] = [
       // Rating: the Ratings menu appears (the rating filters); the line drops the trend legend entry.
       await group.getByRole('button', { name: 'Rating' }).click();
       await expect(page).toHaveURL(/trend=rating/);
-      await expect(page.locator('.filter-bar').getByText(/calibrated ratings/i).first()).toBeVisible();
+      await expect(page.locator('.filter-bar').getByRole('button', { name: /^Brews:/ })).toBeVisible();
       await expect(panel.locator('canvas')).toHaveCount(1);
       // The first button is the Unit again: back to the sticky Unit, `trend` gone from the URL.
       await group.getByRole('button').first().click();
@@ -7812,7 +9055,7 @@ export const STATES: State[] = [
     }
   },
   {
-    // D3: Gear usage over time: Dripper | Grinder and Bars | Lines in the panel header; Water's has Bars | Lines.
+    // D3: Gear usage over time: Brewer | Machine | Grinder and Bars | Lines in the panel header; Water's has Bars | Lines.
     name: 'insights-usage-toggles',
     path: () => u('/stats?tab=gear&gearBy=grinder&gearView=lines'),
     act: async (page) => {
@@ -7831,9 +9074,9 @@ export const STATES: State[] = [
       await expect(page).toHaveURL(/gearBy=grinder/);
       await expect(page).not.toHaveURL(/gearView=/);
       await expect(panel.locator('.stacked')).toBeVisible();
-      await panel.getByRole('button', { name: 'Brewing device', exact: true }).click();
+      await panel.getByRole('button', { name: 'Brewer', exact: true }).click();
       await expect(page).not.toHaveURL(/gearBy=/);
-      await expect(panel.getByRole('button', { name: 'Brewing device', exact: true })).toHaveAttribute('aria-pressed', 'true');
+      await expect(panel.getByRole('button', { name: 'Brewer', exact: true })).toHaveAttribute('aria-pressed', 'true');
     }
   },
   {
@@ -7886,24 +9129,23 @@ export const STATES: State[] = [
   },
   { name: 'insights-ratings-all', path: () => u('/stats?ratings=all') },
   {
-    // Overview: Totals and Averages each carry the Ratings and Brews switches in their header (no in-tile pills);
-    // one URL param each keeps them in sync.
+    // Overview: one Ratings switch in the bar and the Brews menu; the tiles' captions follow them (one URL param each).
     name: 'insights-ratings-switch-sync', viewports: 'two',
     path: () => u('/stats'),
     act: async (page) => {
       await expect(page.locator('.stat-item [role="group"]')).toHaveCount(0);
-      const switches = page.getByRole('group', { name: 'Ratings' });
-      await expect(switches).toHaveCount(2);
-      await switches.first().getByRole('button', { name: 'All ratings', exact: true }).click();
+      await expect(page.locator('.chart-panel-header [role="group"]')).toHaveCount(0); // no per-panel copies
+      const ratings = page.getByRole('group', { name: 'Ratings' });
+      await expect(ratings).toHaveCount(1);
+      expect(await ratings.evaluate((e) => !!e.closest('.filter-bar'))).toBe(true);
+      await ratings.getByRole('button', { name: 'All ratings', exact: true }).click();
       await expect(page).toHaveURL(/ratings=all/);
-      for (const g of await switches.all()) await expect(g.getByRole('button', { name: 'All ratings', exact: true })).toHaveAttribute('aria-pressed', 'true');
-      await expect(page.locator('.mode-tip-button:not([popovertarget="tip-people"])')).toHaveText(['All ratings', 'All ratings']);
-      const brews = page.getByRole('group', { name: 'Brews' });
-      await expect(brews).toHaveCount(2);
-      await brews.last().getByRole('button', { name: 'All brews', exact: true }).click();
+      await expect(ratings.getByRole('button', { name: 'All ratings', exact: true })).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.locator('.mode-tip-button:not([popovertarget="tip-people"], .title-tip, .unlinked-name)')).toHaveText(['All ratings', 'All ratings']);
+      await openSwitches(page);
+      await page.getByRole('group', { name: 'Brews' }).getByRole('button', { name: 'All brews', exact: true }).click();
       await expect(page).toHaveURL(/dial=all/);
-      for (const g of await brews.all()) await expect(g.getByRole('button', { name: 'All brews', exact: true })).toHaveAttribute('aria-pressed', 'true');
-      await expect(page.locator('.mode-tip-button:not([popovertarget="tip-people"])')).toHaveText(['All ratings', 'All brews', 'All ratings', 'All brews']);
+      await expect(page.locator('.mode-tip-button:not([popovertarget="tip-people"], .title-tip, .unlinked-name)')).toHaveText(['All ratings', 'All brews', 'All ratings', 'All brews']);
     }
   },
   ...(['leaderboards', 'habits&measure=rating', 'records', 'sweetspots', 'brewing', 'water', 'gear'] as const).map((t) => ({
@@ -7930,10 +9172,15 @@ export const STATES: State[] = [
       const on = !/^(milestones|insights)$/.test(t);
       const off = /rank=|^(habits|consumption)$/.test(t);
       const bar = page.locator('.filter-bar');
-      await expect(bar.getByRole('button', { name: /^Ratings and brews/ })).toHaveCount(on ? 1 : 0);
-      if (off) await expect(bar.getByRole('button', { name: /^Ratings and brews/ })).toHaveAttribute('aria-disabled', 'true');
-      else if (on) await expect(bar.getByRole('button', { name: /^Ratings and brews/ })).not.toHaveAttribute('aria-disabled');
-      await expect(page.getByRole('group', { name: 'Ratings', exact: true })).toHaveCount(0); // closed: not rendered
+      await expect(bar.getByRole('button', { name: /^Brews:/ })).toHaveCount(1); // always in its cell, disabled where it doesn't apply
+      if (off || !on) await expect(bar.getByRole('button', { name: /^Brews:/ })).toHaveAttribute('aria-disabled', 'true');
+      else if (on) await expect(bar.getByRole('button', { name: /^Brews:/ })).not.toHaveAttribute('aria-disabled');
+      await expect(page.getByRole('group', { name: 'Brews', exact: true })).toHaveCount(0); // closed: not rendered
+      // The page-wide Ratings switch sits in the bar, enabled, on every tab that reads ratings.
+      const ratings = bar.getByRole('group', { name: 'Ratings', exact: true });
+      await expect(ratings).toBeVisible();
+      await expect(ratings.getByRole('button')).toHaveCount(2);
+      await expect(ratings.locator('[aria-disabled="true"]')).toHaveCount(0);
       const { width, height } = page.viewportSize()!;
       // The tab's own controls row (rendered inside the bar) is measured apart: these limits are for the shared controls.
       const h = (await bar.boundingBox())!.height - (await tabRowHeight(bar));
@@ -7956,20 +9203,106 @@ export const STATES: State[] = [
           return rs;
         }, []).map((r) => Math.max(...r) - Math.min(...r));
         return { labels: rows(tops('.form-field > span')),
-          controls: rows(tops('select, .menu-button, .filters-button, .people-switch button')) };
+          controls: rows(tops('select, .menu-button, .filters-button, .people-switch button, .ratings-switch button')) };
       });
       for (const [k, v] of Object.entries(spreads)) expect(Math.max(...v), `${k} level per row`).toBeLessThanOrEqual(1);
       if (!on || off) return;
       await openSwitches(page);
-      for (const name of ['Ratings', 'Brews']) {
+      for (const name of ['Brews']) {
         const g = page.getByRole('group', { name, exact: true });
         await expect(g).toHaveCount(1);
         await expect(g).toBeVisible();
         expect(await g.evaluate((e) => !!e.closest('.filter-bar'))).toBe(true);
       }
       await page.keyboard.press('Escape');
-      await expect(page.getByRole('group', { name: 'Ratings', exact: true })).toHaveCount(0);
+      await expect(page.getByRole('group', { name: 'Brews', exact: true })).toHaveCount(0);
     } })),
+  {
+    // The control bar keeps every shared control in the same box on every tab (user, 2026-12-10): where one doesn't apply it is
+    // disabled with a tip, never dropped, so switching tabs moves nothing. Boxes are relative to the bar.
+    name: 'insights-bar-consistent',
+    path: () => u('/stats'),
+    act: async (page) => {
+      test.slow(); // 15 tabs, each with checkLayout: over 30s on a slow runner
+      const TABS = ['overview', 'leaderboards', 'habits', 'consumption', 'records', 'milestones', 'insights', 'onhand', 'spend', 'sweetspots', 'brewing', 'pours', 'water', 'gear', 'recaps'];
+      const boxes = () => page.locator('.filter-bar').first().evaluate((bar) => {
+        const b = bar.getBoundingClientRect();
+        const pick = (name: string, el: Element | null) => {
+          if (!el) return [name, null] as const;
+          const r = el.getBoundingClientRect();
+          return [name, [r.left - b.left, r.top - b.top, r.width, r.height].map(Math.round)] as const;
+        };
+        return Object.fromEntries([
+          pick('period', bar.querySelector('select[aria-label="Period"]')), pick('ratings', bar.querySelector('[role="group"][aria-label="Ratings"]')),
+          pick('compare', bar.querySelector('select[aria-label="Compare"]')), pick('brews', bar.querySelector('.menu-button')),
+          pick('filters', bar.querySelector('.filters-button')), pick('people', bar.querySelector('[role="group"][aria-label="People"]'))
+        ]);
+      });
+      let base: Awaited<ReturnType<typeof boxes>> | null = null;
+      for (const t of TABS) {
+        await gotoReady(page, u(`/stats?tab=${t}`));
+        await checkLayout(page); // no wrap or overflow, 44px targets, with the disabled controls in place
+        const now = await boxes();
+        for (const [k, v] of Object.entries(now)) expect(v, `${t}: ${k} is on the bar`).not.toBeNull();
+        if (!base) base = now;
+        else for (const [k, v] of Object.entries(now)) {
+          const was = base[k]!;
+          for (let i = 0; i < 4; i++) expect(Math.abs(v![i] - was[i]), `${t}: ${k} box ${['x', 'y', 'w', 'h'][i]} vs overview (${was} / ${v})`).toBeLessThanOrEqual(1);
+        }
+      }
+      // A disabled control says why and changes nothing.
+      await gotoReady(page, u('/stats?tab=recaps'));
+      const url = page.url();
+      const ratings = page.getByRole('group', { name: 'Ratings', exact: true }).getByRole('button', { name: 'All ratings', exact: true });
+      await expect(ratings).toHaveAttribute('aria-disabled', 'true');
+      await ratings.click({ force: true });
+      await expect(page.getByRole('combobox', { name: 'Compare' })).toBeDisabled();
+      const people = page.getByRole('group', { name: 'People', exact: true }).getByRole('button').nth(1);
+      await expect(people).toHaveAttribute('aria-disabled', 'true');
+      await people.click({ force: true });
+      expect(page.url()).toBe(url);
+      await ratings.hover();
+      await expect(page.locator('[popover]:popover-open').filter({ hasText: "Recaps don't use ratings" })).toBeVisible();
+      // A disabled control's button looks disabled (user, 2026-12-10): fill and border differ from the enabled look, label 4.5:1+ on its fill.
+      const look = () => page.evaluate(() => {
+        const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+        const lum = (c: string) => { // color-mix() computes to color(srgb ...): a 1px canvas normalises any form to 0-255
+          ctx.clearRect(0, 0, 1, 1);
+          ctx.fillStyle = c;
+          ctx.fillRect(0, 0, 1, 1);
+          const [r, g, b] = [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3).map((v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; });
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        };
+        const bar = document.querySelector('.filter-bar')!;
+        const q = (sel: string) => bar.querySelector(sel) as HTMLElement;
+        const pick = (el: HTMLElement) => {
+          const c = getComputedStyle(el);
+          const [a, b] = [lum(c.color), lum(c.backgroundColor)].sort((x, y) => y - x);
+          return { bg: c.backgroundColor, border: c.borderTopColor, cursor: c.cursor, contrast: (a + 0.05) / (b + 0.05) };
+        };
+        return {
+          ratings: pick(q('[role="group"][aria-label="Ratings"] button:nth-child(2)')), compare: pick(q('select[aria-label="Compare"]')),
+          brews: pick(q('.menu-button')), people: pick(q('[role="group"][aria-label="People"] button:nth-child(2)'))
+        };
+      });
+      for (const scheme of ['light', 'dark'] as const) {
+        await page.emulateMedia({ colorScheme: scheme });
+        await gotoReady(page, u('/stats?tab=recaps'));
+        const off = await look();
+        await gotoReady(page, u('/stats?tab=overview'));
+        const on = await look();
+        for (const k of ['compare', 'brews', 'people'] as const) {
+          expect(off[k].bg !== on[k].bg || off[k].border !== on[k].border, `${scheme}: disabled ${k} fill or border differs (${off[k].bg} ${off[k].border} vs ${on[k].bg} ${on[k].border})`).toBe(true);
+          expect(off[k].contrast, `${scheme}: disabled ${k} label contrast`).toBeGreaterThanOrEqual(4.5);
+          expect(off[k].cursor, `${scheme}: ${k} cursor`).toBe('not-allowed');
+        }
+        // The Ratings option on Overview is enabled, so its disabled look (Recaps) is compared with the pressed/unpressed pair there.
+        expect(off.ratings.bg !== on.ratings.bg || off.ratings.border !== on.ratings.border, `${scheme}: disabled ratings differs`).toBe(true);
+        expect(off.ratings.contrast, `${scheme}: disabled ratings label contrast`).toBeGreaterThanOrEqual(4.5);
+      }
+      await page.emulateMedia({ colorScheme: null });
+    }
+  },
   {
     // The menu's label tracks the state. Toggling keeps the scroll position (and any content shift is not ours):
     // checked after the navigation settles, ±5 px.
@@ -7981,10 +9314,10 @@ export const STATES: State[] = [
       const phone = isPhone(page) && (await page.locator('.cbar').count()) > 0;
       if (phone) await expandBar(page);
       const block0 = await outerHeight(page, '.cbar-body'); // 0 on desktop (display: contents)
-      const menu = page.locator(phone ? '.cbar.overlay' : '.filter-bar').getByRole('button', { name: /^Ratings and brews/ });
+      const menu = page.locator(phone ? '.cbar.overlay' : '.filter-bar').getByRole('button', { name: /^Brews:/ });
       await expect(menu).toBeInViewport();
-      for (const [name, button, url, label] of [['Brews', 'All brews', /dial=all/, /Calibrated ratings · All brews/], ['Ratings', 'All ratings', /ratings=all/, /All ratings · All brews/]] as const) {
-        await menu.click();
+      for (const [name, button, url, label] of [['Brews', 'All brews', /dial=all/, /^Brews: All brews/], ['Ratings', 'All ratings', /ratings=all/, /^Brews: All brews/]] as const) {
+        if (name === 'Brews') await menu.click();
         await page.getByRole('group', { name, exact: true }).getByRole('button', { name: button, exact: true }).click();
         await expect(page).toHaveURL(url);
         await expect(menu).toHaveAccessibleName(label);
@@ -7995,6 +9328,44 @@ export const STATES: State[] = [
         expect(Math.abs(shift)).toBeLessThanOrEqual(5);
         await page.keyboard.press('Escape');
       }
+    }
+  },
+  {
+    // Under 10 counted rated brews (#188): Overview has no Avg rating tile and its rows still fill their width; Habits does not offer Rating.
+    name: 'insights-sparse-ratings', viewports: 'two',
+    path: () => u(`/stats?range=${DAY(-1)}..${DAY(0)}`),
+    act: async (page) => {
+      await expect(page.locator('#overview-avg-rating')).toHaveCount(0);
+      await expectStatRowsFull(page); // no hole in a row
+      await gotoReady(page, u(`/stats?tab=habits&range=${DAY(-1)}..${DAY(0)}&measure=rating`));
+      await expect(page.getByRole('group', { name: 'Measure' }).getByRole('button', { name: 'Brews' })).toBeVisible();
+      // Rating is never hidden: disabled, its tip says what it needs.
+      const rating = page.getByRole('group', { name: 'Measure' }).getByRole('button', { name: 'Rating' });
+      await expect(rating).toHaveAttribute('aria-disabled', 'true');
+      await rating.click({ force: true });
+      await expect(page.getByRole('group', { name: 'Measure' }).getByRole('button', { name: 'Brews' })).toHaveAttribute('aria-pressed', 'true'); // the click did nothing
+      await rating.hover();
+      await expect(page.locator('[popover]:popover-open').filter({ hasText: /Needs 10 rated brews \(\d+ under Calibrated ratings\)/ })).toBeVisible();
+      await gotoReady(page, u(`/stats?tab=consumption&range=${DAY(-1)}..${DAY(0)}`));
+      await expect(page.getByRole('group', { name: 'Measure' }).getByRole('button', { name: 'Rating' })).toHaveAttribute('aria-disabled', 'true');
+    }
+  },
+  {
+    // Rated brews exist only before the calibration date (#188): Overview keeps the Rated tile and the switch, Avg rating stays gated;
+    // Habits shows Rating disabled under Calibrated (the switch is always live); All enables it.
+    name: 'insights-overview-rated-before-calibration', viewports: 'two',
+    path: () => u('/stats?range=2026-05-01..2026-05-31'),
+    act: async (page) => {
+      await expect(page.locator('#overview-rated')).toBeVisible();
+      await expect(page.locator('#overview-avg-rating')).toHaveCount(0);
+      await expect(page.getByRole('group', { name: 'Ratings' })).toBeVisible();
+      await expectStatRowsFull(page);
+      await gotoReady(page, u('/stats?tab=habits&range=2026-05-01..2026-05-31'));
+      const measure = page.getByRole('group', { name: 'Measure' });
+      await expect(measure.getByRole('button', { name: 'Rating' })).toHaveAttribute('aria-disabled', 'true');
+      await page.getByRole('group', { name: 'Ratings', exact: true }).getByRole('button', { name: 'All ratings', exact: true }).click();
+      await expect(page).toHaveURL(/ratings=all/);
+      await expect(measure.getByRole('button', { name: 'Rating' })).not.toHaveAttribute('aria-disabled', 'true');
     }
   },
   {
@@ -8052,8 +9423,8 @@ export const STATES: State[] = [
       // Trend color: by polarity, Spend rising is bad (red), Brews rising is good (green).
       const delta = (label: RegExp) => page.locator('.stat-item').filter({ has: page.locator('.stat-label', { hasText: label }) }).locator('.insights-delta');
       // A neutral tile (no good direction) goes by direction: up green, down red.
-      const grams = ((await delta(/^Grams$/).textContent()) ?? '').trim()[0];
-      if (grams !== 'N') await expect(delta(/^Grams$/)).toHaveClass(grams === '▲' ? /trend-good/ : /trend-bad/);
+      const grams = ((await delta(/^Grams brewed$/).textContent()) ?? '').trim()[0];
+      if (grams !== 'N') await expect(delta(/^Grams brewed$/)).toHaveClass(grams === '▲' ? /trend-good/ : /trend-bad/);
       const dir = async (label: RegExp) => ((await delta(label).textContent()) ?? '').trim()[0];
       const spend = await dir(/^Spend$/);
       if (spend !== 'N') await expect(delta(/^Spend$/)).toHaveClass(spend === '▲' ? /trend-bad/ : /trend-good/);
@@ -8164,13 +9535,13 @@ export const STATES: State[] = [
       const tile = (label: RegExp) => page.locator('.stat-item').filter({ has: page.locator('.stat-label', { hasText: label }) });
       await expect(tile(/^Brews\s+per person\s*$/).locator('.stat-value')).toHaveText(/^(\d\.\d|\d{2,}[\d,]*)$/);
       await expect(tile(/^Rated\s+(Calibrated|All) ratings\s+per person\s*$/)).toHaveCount(1);
-      await expect(tile(/^Avg dose$/)).toHaveCount(1);
-      await tile(/^Grams\s+per person\s*$/).getByRole('button', { name: 'per person' }).click();
+      await expect(tile(/^Dose$/)).toHaveCount(1);
+      await tile(/^Grams brewed\s+per person\s*$/).getByRole('button', { name: 'per person' }).click();
       await expect(page.locator('.mode-tip:popover-open')).toContainText('even split');
     }
   },
   {
-    // Mouse hover opens a click-for-explanation tip and leaving closes it; a click then keeps it open.
+    // Mouse hover opens a click-for-explanation tip and leaving closes it; a click pins it until a click elsewhere (#269).
     // Touch viewports (no hover) only get the tap path, covered by insights-ratings-tip.
     name: 'insights-tip-hover', viewports: 'two',
     path: () => u('/stats'),
@@ -8189,8 +9560,9 @@ export const STATES: State[] = [
       await btn.hover();
       await btn.click();
       await expect(tip).toBeVisible();
-      await btn.focus();
       await page.mouse.move(2, 2);
+      await expect(tip).toBeVisible();
+      await page.mouse.click(2, 2);
       await expect(tip).toBeHidden();
       await btn.focus();
       await page.keyboard.press('Enter'); // keyboard keeps the toggle
@@ -8250,12 +9622,56 @@ export const STATES: State[] = [
     name: 'insights-leaderboards',
     path: () => u('/stats?tab=leaderboards'),
     act: async (page) => {
-      await expect(page.locator('.board')).toHaveCount(12);
+      await expect(page.locator('.board')).toHaveCount(15); // the seed's espresso brews add Machine, Soup brewer and Basket
       await expectEqualBoardHeights(page);
       await expectBarHover(page);
       await expectSampleChips(page);
     }
   },
+  // The espresso gear boards rank the seed's machines and baskets; the Jump to chips list them.
+  { name: 'leaderboards-espresso', path: () => u('/stats?tab=leaderboards&range=all&rank=brews'),
+    act: async (page) => {
+      for (const b of ['machine', 'basket']) {
+        await expect(page.locator(`[data-board="${b}"]`)).toBeVisible();
+        expect(await page.locator(`[data-board="${b}"] li.board-row:not(.placeholder)`).count()).toBeGreaterThan(0);
+      }
+      await expect(page.locator('[data-board="machine"]')).toContainText('Harbor Twin');
+      await expect(page.locator('[data-board="machine"]')).toContainText('Corvid Duo');
+      await expect(page.locator('[data-board="basket"]')).toContainText('VST 20g');
+    } },
+  // Coffees rated as a whole (a bean rating, no rated brew) rank on the coffee-level boards, with the small print; gear boards never show it.
+  { name: 'insights-board-bean-rated', path: () => u('/stats?tab=leaderboards&range=all&avg=raw'),
+    act: async (page) => {
+      const coffees = page.locator('[data-board="coffees"]');
+      // Note lines start at the same y across the cards of a band row (a card's own note or its hidden copy), and no card has an empty strip.
+      const bad = await page.locator('.board-band').evaluateAll((bands) => bands.flatMap((band) => {
+        const cards = [...band.querySelectorAll<HTMLElement>(':scope > .board')];
+        const rows = new Map<number, HTMLElement[]>();
+        for (const c of cards) { const t = Math.round(c.getBoundingClientRect().top); rows.set(t, [...(rows.get(t) ?? []), c]); }
+        return [...rows.values()].flatMap((row) => {
+          const out: string[] = [];
+          const bodyEnd = (c: HTMLElement) => c.querySelector('.board-body')!.getBoundingClientRect().bottom;
+          const level = Math.max(...row.map(bodyEnd)) - Math.min(...row.map(bodyEnd)) <= 1; // rows end together (some bodies carry an extra line of their own)
+          const tops = row.map((c) => c.querySelector('.notes')?.getBoundingClientRect().top).filter((t) => t !== undefined) as number[];
+          if (level && tops.length > 1 && Math.max(...tops) - Math.min(...tops) > 1.5) out.push(`note tops differ: ${tops.join(',')}`);
+          for (const c of row) {
+            const n = c.querySelector('.notes');
+            if (n && n.getBoundingClientRect().top - bodyEnd(c) > 8) out.push(`${c.dataset.board}: notes not right under the rows`);
+            if (!level || c.classList.contains('timeview') || c.classList.contains('fixed') || (band.classList.contains('has-foot') && !c.querySelector('.board-foot'))) continue;
+            const last = [...c.children].filter((e) => getComputedStyle(e).display !== 'none').at(-1)!;
+            const gap = c.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom - parseFloat(getComputedStyle(c).paddingBottom);
+            if (gap > 6) out.push(`${c.dataset.board}: ${gap.toFixed(0)}px empty strip`);
+          }
+          return out;
+        });
+      }));
+      expect(bad).toEqual([]);
+      await coffees.getByRole('button', { name: /^Show all/ }).click();
+      await expect(coffees).toContainText('Whole Rated Ethiopia Guji');
+      await expectSampleChips(page); // the long-roaster row's sub line ellipsizes, its chip stays whole
+      await expect(coffees.locator('.bean-note')).toHaveText('Includes coffees rated as a whole, not per brew.');
+      await expect(page.locator('[data-board="dripper"] .bean-note, [data-board="dripper"] .who-line:has-text("rated as a whole")')).toHaveCount(0);
+    } },
   { name: 'insights-sample-note', path: () => u('/stats?tab=leaderboards&avg=raw'),
     act: async (page) => {
       const note = page.locator('.sample-note').first();
@@ -8319,6 +9735,9 @@ export const STATES: State[] = [
       for (const c of await page.locator('.bar.clip').all()) expect(await c.evaluate((el) => getComputedStyle(el).clipPath)).toContain('polygon');
       await expect(page.locator('body')).not.toContainText(/Striped:|Few brews|few brews/i);
       await expect(page.locator('.pale, .faded, .few')).toHaveCount(0);
+      // The settle charts (canvas) count their small samples; the plugin hatches and folds them.
+      const settle = page.locator('[data-section^="brewing-settle-"] canvas');
+      if (await settle.count()) expect(await settle.evaluateAll((cs) => cs.reduce((n, c) => n + Number((c as HTMLElement).dataset.smallSamples), 0))).toBeGreaterThan(0);
     } },
   { name: 'insights-sample-habits', viewports: 'two', path: () => u('/stats?tab=habits&measure=rating&range=all'),
     act: async (page) => expect(page.locator('.heat-cell.small-sample-mark').first()).toBeVisible() },
@@ -8327,7 +9746,7 @@ export const STATES: State[] = [
       for (const k of ['dripper', 'water']) {
         const sec = page.locator(`[data-section="brewing-settle-${k}"]`);
         await expect(sec).toBeVisible();
-        expect(await sec.locator('.settle-cols .col').count()).toBeGreaterThanOrEqual(2);
+        expect(Number(await sec.locator('canvas').getAttribute('data-bars'))).toBeGreaterThanOrEqual(2);
         await expect(sec.locator('.chart-note')).not.toContainText('filter not applied');
       }
     } },
@@ -8335,9 +9754,32 @@ export const STATES: State[] = [
     act: async (page) => {
       const sec = page.locator('[data-section="brewing-settle-dripper"]');
       await expect(sec).toBeVisible();
-      expect(await sec.locator('.settle-cols .col').count()).toBeGreaterThanOrEqual(2);
-      await expect(sec.locator('.chart-note')).toContainText('Brewing device filter not applied');
-      await expect(sec.locator('.settle-cols .col').first()).toHaveAttribute('aria-label', /Median settle brew/);
+      expect(Number(await sec.locator('canvas').getAttribute('data-bars'))).toBeGreaterThanOrEqual(2);
+      await expect(sec.locator('.chart-note')).toContainText('Dripper filter not applied');
+      // The tip is reached from the keyboard: one tab stop, an arrow opens the first bar's.
+      await sec.locator('canvas').focus();
+      await page.keyboard.press('ArrowRight');
+      await expect(page.locator('.cell-tip')).toContainText('Median settle brew');
+    } },
+  // #271: a pair of Categories charts flips together: both rows (more than 7 bars on a wide tile) or both upright.
+  { name: 'insights-settle-pair-flip', viewports: 'two', path: () => u('/stats?tab=brewing&range=all'),
+    act: async (page) => {
+      const flips = async () => page.locator('[data-section^="brewing-settle-"] canvas').evaluateAll((cs) =>
+        cs.map((c) => [c.closest('[data-section]')!.getAttribute('data-section')!.slice(17), !('plot' in (c as HTMLElement).dataset)] as const));
+      await expect(page.locator('[data-section="brewing-settle-roast"] canvas')).toBeVisible();
+      await page.waitForTimeout(500); // the draw settles data-plot
+      const f = await flips();
+      for (const [a, b] of [['roast', 'process'], ['dripper', 'water']]) {
+        const x = f.find(([k]) => k === a), y = f.find(([k]) => k === b);
+        if (x && y) expect(x[1], `${a} and ${b} flip together`).toBe(y[1]);
+      }
+      // Pairs whose tallest chart has more than 5 (phone tile) / 7 bars lie in rows; the plots of an upright pair end at one height.
+      for (const [a, b] of [['roast', 'process'], ['dripper', 'water']]) {
+        const cs = await page.locator(`[data-section="brewing-settle-${a}"] canvas, [data-section="brewing-settle-${b}"] canvas`).all();
+        if (cs.length < 2) continue;
+        const bottoms = await Promise.all(cs.map(async (c) => ((await c.getAttribute('data-plot-bottom')) === null ? null : Number(await c.getAttribute('data-plot-bottom')))));
+        if (bottoms.every((x) => x !== null)) expect(Math.abs(bottoms[0]! - bottoms[1]!)).toBeLessThanOrEqual(1);
+      }
     } },
   { name: 'insights-sample-legend', viewports: 'two', path: () => u('/stats?tab=brewing'),
     act: async (page) => {
@@ -8354,6 +9796,20 @@ export const STATES: State[] = [
       await page.locator('[data-section="spots-cards"] .mode-tip-button').first().click();
       await expect(page.locator('.mode-tip:popover-open')).toContainText('Likely / Possible: the gap is 2×+ / 1.5–2× its margin of error (about 95% / 87% sure).');
       await expect(page.locator('.mode-tip:popover-open')).toContainText('Early: ahead or looking tied, but too few bags to call.');
+    } },
+  // The shot chart (#190): in a shot's rating tip on Recent, and in Best brew's "See details". The tip stays on screen, chart and all.
+  { name: 'shot-chart-recent', path: () => u('/stats?tab=overview&recent=50'),
+    act: async (page, s) => {
+      const row = page.locator('section.recent .board-rows').first().locator('.board-row', { hasText: 'Mountain Water Decaf' }).filter({ hasText: s.shotDay });
+      const val = row.locator('.val');
+      await val.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+      if (touch()) await val.tap(); else await val.hover();
+      await expectShotChart(page);
+    } },
+  { name: 'shot-chart-best', path: (s) => `/users/otheruser/coffees/${s.slugs.shot}`,
+    act: async (page) => {
+      await page.locator('[data-tile="best"]').getByRole('button', { name: /^See details/ }).click();
+      await expectShotChart(page);
     } },
   {
     // Overview's Recent panel: last 10 brews (bar = rating on the 10 scale) and last 10 coffees finished.
@@ -8388,12 +9844,11 @@ export const STATES: State[] = [
       await expectBarHover(page);
       // Brew rows lead their sub line with the roaster.
       const subs = await lists.first().locator('small').allTextContents();
-      for (const sub of subs) expect(sub).toMatch(/^(.+ · )?\d{4}-\d{2}-\d{2}( · Link the coffee)?$/);
+      for (const sub of subs) expect(sub).toMatch(/^(.+ · )?\d{4}-\d{2}-\d{2}$/);
       expect(subs.some((sub) => sub.includes(' · '))).toBe(true);
-      // A brew of a BQ bean not linked to a coffee shows the bean and its roaster, and links the owner to the bean triage list (#265).
+      // A brew of a BQ bean not linked to a coffee shows the bean and its roaster; the name opens a tip linking the owner to the review page (#265, #269).
       const bq = lists.first().locator('.board-row', { hasText: 'Rwanda Gitega Natural Anaerobic' }).first();
-      await expect(bq.locator('small')).toContainText(/^Flower Child · .+ · Link the coffee$/);
-      await expect(bq.getByRole('link', { name: 'Link the coffee' })).toHaveAttribute('href', '/users/tester/account/bean-conqueror#not-tracked');
+      await expect(bq.locator('small')).toContainText(/^Flower Child · \d{4}-\d{2}-\d{2}$/);
       const tip = page.locator('[popover]:popover-open');
       const inView = async () => {
         const r = await tip.evaluate((e) => { const b = e.getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom, w: innerWidth, h: innerHeight, clipped: [...e.querySelectorAll('*')].filter((c) => getComputedStyle(c).display !== 'inline' && c.scrollWidth > c.clientWidth + 1).map((c) => `${c.outerHTML.slice(0, 120)} ${c.scrollWidth}>${c.clientWidth}`) }; });
@@ -8403,8 +9858,8 @@ export const STATES: State[] = [
       if (await page.evaluate(() => matchMedia('(hover: hover)').matches)) {
         // One tip per row (on .who: the link's overlay covers its parts), cut when the name or the sub line is.
         const who = panel.locator('.board-row .who');
-        // Unlinked BQ rows are left out: their Link the coffee overlay carries its own tip over the whole row (#265, checked below).
-        const cells = (await who.evaluateAll((els) => els.map((e, i) => ({ i, bq: !!e.querySelector('a[href$="#not-tracked"]'), cut: [...e.children].some((c) => c.scrollWidth > c.clientWidth + 1) })))).filter((c) => !c.bq);
+        // Unlinked BQ rows are left out: their name is its own tip trigger (#269, checked below).
+        const cells = (await who.evaluateAll((els) => els.map((e, i) => ({ i, bq: !!e.querySelector('.unlinked-name'), cut: [...e.children].some((c) => c.scrollWidth > c.clientWidth + 1) })))).filter((c) => !c.bq);
         for (const want of [false, true]) {
           const c = cells.find((x) => x.cut === want);
           if (!c) continue;
@@ -8415,11 +9870,13 @@ export const STATES: State[] = [
           else { await page.waitForTimeout(150); await expect(tip).toHaveCount(0); }
           await page.mouse.move(0, 0);
         }
-        await bq.evaluate((e) => e.scrollIntoView({ block: 'center' }));
-        await bq.locator('.who').hover({ position: { x: 4, y: 4 } });
-        await expect(tip).toContainText("This BQ bean isn't linked to a coffee on the Coffees page.");
-        await page.mouse.move(0, 0);
       }
+      await bq.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+      await bq.locator('.unlinked-name').click();
+      await expect(tip).toContainText("This BQ bean isn't linked to a coffee on the Coffees page.");
+      await expect(tip.getByRole('link', { name: 'Link the coffee' })).toHaveAttribute('href', '/users/tester/account/bean-conqueror/review');
+      await inView();
+      await page.keyboard.press('Escape');
       // Rating tip: hover on desktop, tap on phones; brew details, then a finished coffee's.
       for (const [i, want] of [[0, /Roaster[\s\S]*Brew/], [1, /Roaster[\s\S]*Brews/]] as const) {
         const val = lists.nth(i).locator('.board-row.bar .val').first();
@@ -8475,7 +9932,7 @@ export const STATES: State[] = [
       const foot = panel.locator('.top-foot').first();
       const [less, more] = await Promise.all(['Show less', 'Show more'].map((n) => foot.getByRole('button', { name: n }).boundingBox()));
       expect(less!.x).toBeLessThan(more!.x);
-      const li = panel.locator('.board-rows').first().locator('li');
+      const li = panel.locator('.board-rows').first().locator('.board-row'); // not li: an unlinked name's tip has its own
       const [a, b, c] = await Promise.all([0, 1, 2].map((i) => li.nth(i).boundingBox()));
       if (page.viewportSize()!.width > 640) {
         expect(Math.abs(a!.y - b!.y)).toBeLessThanOrEqual(1);
@@ -8659,7 +10116,7 @@ export const STATES: State[] = [
     act: async (page) => {
       // One jump link per board; a click lands the card's top just under the sticky bar.
       const links = page.locator('.board-jump a');
-      await expect(links).toHaveCount(12);
+      await expect(links).toHaveCount(15);
       await expectChipsInBar(page, links);
       await links.filter({ hasText: 'Origins' }).click();
       await expect(page).toHaveURL(/#leaderboard-origins$/);
@@ -8731,7 +10188,7 @@ export const STATES: State[] = [
   // the cards of its band stay level, whether or not they carry the line.
   { name: 'insights-board-small-note', path: () => u('/stats?tab=leaderboards&range=all'),
     act: async (page) => {
-      const note = page.locator('.board .small-note .real').first();
+      const note = page.locator('.board .small-note').first();
       await expect(note).toHaveText(/^Ranks .+ with 3\+ bags and 10\+ rated brews; \d+ more are hidden\. Show them$/);
       await expectEqualBoardHeights(page);
       // Show them, then the way back in the same spot: the URL returns to what it was, the line stays put (±2px).
@@ -8741,12 +10198,12 @@ export const STATES: State[] = [
       const url0 = new URL(page.url()), y0 = await top();
       await note.getByRole('button', { name: /^Show (them|it)$/ }).click();
       await expect(page).toHaveURL(/avg=adjusted/);
-      await expect(line.locator('.real')).toHaveText(/^Showing all \d+ .+, small samples marked\. Show only 3\+ bags and 10\+ rated brews again$/);
+      await expect(line).toHaveText(/^Showing all \d+ .+, small samples marked\. Show only 3\+ bags and 10\+ rated brews again$/);
       expect(Math.abs((await top()) - y0)).toBeLessThanOrEqual(2);
       await line.getByRole('button', { name: /^Show only .+ again$/ }).click();
       await expect(page).not.toHaveURL(/avg=/);
       expect([...new URL(page.url()).searchParams].sort()).toEqual([...url0.searchParams].sort());
-      await expect(line.locator('.real')).toHaveText(/more (is|are) hidden\. Show (it|them)$/);
+      await expect(line).toHaveText(/more (is|are) hidden\. Show (it|them)$/);
       expect(Math.abs((await top()) - y0)).toBeLessThanOrEqual(2);
     } },
   // Board heads wrap all or none (one row where they fit): children share a top, in List and Over time, Lowest first on and off, for every board.
@@ -8754,7 +10211,7 @@ export const STATES: State[] = [
     name: `insights-board-head-one-row-${low ? 'low' : 'high'}-${time ? 'time' : 'list'}`,
     path: () => u(`/stats?tab=leaderboards&range=all${time ? '&views=process-time,roast-time,water-time,dripper-time,filter-time,grinder-time' : ''}${low ? '&low=roasters,coffees,origins,varieties,producers,process,roast,water,dripper,filter,grinder,caffeine' : ''}`),
     act: async (page: Page) => {
-      await expect(page.locator('.board-head')).toHaveCount(12);
+      await expect(page.locator('.board-head')).toHaveCount(15);
       // One row: the title and every tool are centred on the same line (they're align-items: center, so tops differ by height).
       const mids = await page.locator('.board-head').evaluateAll((heads) => heads.map((h) => {
         const m = [...h.querySelectorAll(':scope > *, .board-tools > *')].filter((c) => c.getBoundingClientRect().width > 0).map((c) => { const r = c.getBoundingClientRect(); return [c.className || c.tagName, Math.round(r.x), Math.round(r.width), r.top + r.height / 2] as const; });
@@ -8769,7 +10226,7 @@ export const STATES: State[] = [
       if (page.viewportSize()!.width >= 1280) expect(wrapped.some(Boolean), `one row at 1280: ${JSON.stringify(mids)}`).toBe(false);
       const stacked = wrapped.filter(Boolean).length;
       // Stacking comes only after the 3 -> 2 column drop: while the last band runs 3 across, no head stacks.
-      const cols = await page.locator('.band-7').evaluate((e) => getComputedStyle(e).gridTemplateColumns.split(' ').length);
+      const cols = await page.locator('.board-band:has([data-board=grinder])').evaluate((e) => getComputedStyle(e).gridTemplateColumns.split(' ').length);
       if (cols === 3) expect(stacked, 'no stacked heads while the boards are 3-up').toBe(0);
       // The Lowest first switch and the List / Over time group keep their x and width when the view flips.
       const rects = () => page.locator('.board').evaluateAll((cards) => Object.fromEntries(cards.flatMap((c) => {
@@ -9013,15 +10470,15 @@ export const STATES: State[] = [
       expect(await lines()).toBe('5');
       await card.getByRole('button', { name: /^Show all/ }).click();
       await expect(page).toHaveURL(/open=dripper/);
-      await expect.poll(lines).toBe('7');
-      await expect(card.locator('.chart-note:not(.small-note)')).toContainText('all 7');
+      await expect.poll(lines).toBe('6'); // the machines left the Dripper board for their own
+      await expect(card.locator('.chart-note:not(.small-note):not(.bean-note):not(.notes *)')).toContainText('all 6');
       expect(await heights()).toEqual(list);
-      // Every line with a gap is dashed across it, the 6th and 7th included (Chart.js's own segment styles, per line).
+      // Every line with a gap is dashed across it, the last two included (Chart.js's own segment styles, per line).
       const dashed = ((await card.locator('canvas').getAttribute('data-dashed-segments')) ?? '').split(',').map(Number);
-      expect(dashed).toHaveLength(7);
+      expect(dashed).toHaveLength(6);
       expect(dashed.slice(-2).every((n) => n >= 1)).toBe(true);
       expect(dashed.filter((n) => n >= 1).length).toBeGreaterThanOrEqual(4);
-      // The plot keeps a readable height under the 7-name legend, and nothing spills out of the card.
+      // The plot keeps a readable height under the 6-name legend, and nothing spills out of the card.
       const fit = await card.evaluate((c) => {
         const b = c.getBoundingClientRect(), p = c.querySelector('.time-chart')!.getBoundingClientRect();
         return { plot: p.height, inside: p.bottom <= b.bottom && p.right <= b.right + 0.5 && c.scrollWidth <= c.clientWidth + 1 };
@@ -9578,7 +11035,7 @@ export const STATES: State[] = [
   { name: 'insights-milestones', path: () => u('/stats?tab=milestones&range=all'),
     act: async (page) => {
       await expect(page.locator('.milestone-feed li').first()).toBeVisible();
-      await expect(page.locator('.people-switch')).toHaveCount(0);
+      await expect(page.locator('.people-switch button[aria-disabled="true"]')).toHaveCount(2); // greyed, not dropped
       await expectGridRowsFull(page, '.milestone-summary');
       await expectGridRowsFull(page, '.next-up');
       await expectGridRowsFull(page, '.milestone-totals');
@@ -9768,14 +11225,18 @@ export const STATES: State[] = [
       await expect(tile.locator('.caption-link')).toHaveAttribute('href', '#milestones-total-brews');
       await below(tile, 40);
     } },
-  { name: 'insights-milestones-firsts', path: () => u('/stats?tab=milestones&range=all&kinds=firsts') },
+  { name: 'insights-milestones-firsts', viewports: 'two', path: () => u('/stats?tab=milestones&range=all&kinds=firsts'),
+    act: async (page) => { // the brewer in a detail line links to its Gear card; titles carry no link (#188)
+      await expect(page.locator('.feed small a[data-gear-link]').first()).toHaveAttribute('href', /\/gear\?card=[a-z]+-/);
+      await expect(page.locator('.ev-title a')).toHaveCount(0);
+    } },
   { name: 'insights-milestones-compare', path: () => u('/stats?tab=milestones&range=1w&compare=1') },
   { name: 'insights-sweetspots', path: () => u('/stats?tab=sweetspots'),
     act: async (page) => {
       await expect(page.locator('.spot-card')).not.toHaveCount(0);
       await expect(page.getByText(/^Matching: \d+ bags, \d+ brews$/)).toBeVisible();
       await expect(page.locator('#spot-temp .hl-value')).not.toHaveText(/NaN|undefined/);
-      await expect(page.getByLabel('Compare')).toHaveCount(0);
+      await expect(page.getByRole('combobox', { name: 'Compare' })).toBeDisabled(); // greyed, not dropped
       // Nothing takes focus on load (the phone keyboard would pop up).
       expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('BODY');
       await expectGridRowsFull(page, '.spot-grid');
@@ -9906,32 +11367,39 @@ export const STATES: State[] = [
       await expect(page.locator('.spot-picker').getByLabel('Process')).toHaveCount(0);
       await expect(page.getByRole('button', { name: 'Reset picker' })).toHaveCount(0);
     } },
-  // Gate P4: Brews until dialed in by roast level and by process, beside each other from 900px; whole group names.
+  // Gate P4: Brews until dialed in by roast level and by process, beside each other from 900px; long group names end in "…", the full name in the tip.
   { name: 'insights-brewing-settle', path: () => u('/stats?tab=brewing&range=all#brewing-settle-roast'),
     act: async (page) => {
       const cards = page.locator('[data-section^="brewing-settle-"]');
       await expect(cards.first()).toBeVisible();
       for (const c of await cards.all()) {
-        const n = await c.locator('.settle-cols .col').count();
-        expect(n).toBeGreaterThanOrEqual(2);
-        await expect(c.locator('.bar-labels span')).toHaveCount(n);
-        // Names are whole: no label is cut.
-        const cut = await c.locator('.bar-labels span').evaluateAll((ss) => ss.filter((x) => x.scrollWidth > x.clientWidth + 1).length);
-        expect(cut).toBe(0);
+        expect(Number(await c.locator('canvas').getAttribute('data-bars'))).toBeGreaterThanOrEqual(2);
       }
       await expectPairsFilled(page, '.lab-grid');
-      // A tap on a bar opens its tip (ui-rules 29, 36): group name and median, then counts; a small group's caveat last.
-      await expectMarkOnly(page, page.locator('.settle-cols .col'), '.bar', page.locator('.float-tip'));
-      await page.locator('.settle-cols .col .bar').first().click();
-      const tip = page.locator('.float-tip');
+      // The keyboard steps through the bars: group name and median, then counts; a small group's caveat last.
+      const first = cards.first().locator('canvas');
+      await first.focus();
+      await page.keyboard.press('ArrowRight');
+      const tip = page.locator('.cell-tip');
       await expect(tip).toBeVisible();
       await expect(tip).toContainText('Median settle brew');
       await expectTipInView(page, tip);
-      const small = page.locator('.settle-cols .col:has(.small-sample-mark)').first();
-      if (await small.count()) {
-        await small.locator('.bar').click();
-        expect(await tip.evaluate((el) => el.lastElementChild!.className)).toBe('tip-block caution');
+      // A small group's tip ends in the shared caution block: step the bars of the first card that has one.
+      const withSmall = page.locator('[data-section^="brewing-settle-"]:has(canvas[data-small-samples]:not([data-small-samples="0"]))').first();
+      if (await withSmall.count()) {
+        const cv = withSmall.locator('canvas');
+        const bars = Number(await cv.getAttribute('data-bars'));
+        await page.keyboard.press('Escape');
+        await cv.focus();
+        let caution = false;
+        for (let i = 0; i < bars && !caution; i++) {
+          await page.keyboard.press('ArrowRight');
+          caution = await tip.evaluate((el) => !!el.querySelector('.tip-block.caution'));
+        }
+        expect(caution, 'a small-sample bar shows the caution in its tip').toBe(true);
       }
+      await page.keyboard.press('Escape');
+      await expect(tip).toHaveCount(0);
     } },
   // Gate P4: "Leaning 20+ g" reads as one phrase in one size; a tier-3 card reads "Not enough data".
   { name: 'insights-sweetspots-words', path: () => u('/stats?tab=sweetspots&range=all'),
@@ -9957,9 +11425,14 @@ export const STATES: State[] = [
         probe.remove();
         return { ink: getComputedStyle(e).color === want, lines: e.querySelector('.text-tip')?.getClientRects().length ?? 1, text: e.textContent };
       }));
-      expect(results.length).toBeGreaterThan(0);
+      // On the narrowest phone every row can go to data-tight 4 (the larger axis labels, #271): then no result line shows at all.
+      const allHidden = await page.locator('.spot-card').evaluateAll((cs) => cs.every((c) => (c as HTMLElement).dataset.tight === '4'));
+      if (!allHidden) expect(results.length).toBeGreaterThan(0);
       for (const r of results) expect(r, r.text!).toMatchObject({ ink: true, lines: 1 });
-      const best = page.locator('.spot-card .evidence .text-tip', { hasText: /vs same bag/ }).first(); // the seed has one at every width
+      // The seed has one at every width. A phone row whose neighbor can't fit even its reserve goes to data-tight 4 together
+      // (plots level, #271), hiding the line; the card's value tip then carries the same text.
+      const card = page.locator('.spot-card').filter({ has: page.locator('.evidence .text-tip', { hasText: /vs same bag/ }) }).first();
+      const best = (await card.evaluate((c) => (c as HTMLElement).dataset.tight === '4')) ? card.locator('.hl-value .text-tip') : card.locator('.evidence .text-tip');
       await best.click();
       const tip = page.locator('.float-tip');
       await expect(tip).toContainText('vs same bag');
@@ -9982,6 +11455,35 @@ export const STATES: State[] = [
       expect(bad, 'tightened cards without a full-text tip on the value').toEqual([]);
     }
   },
+  { name: 'sweetspots-plots-level', path: () => u('/stats?tab=sweetspots'),
+    act: async (page) => {
+      // Cards sharing a row show their plots (and end labels) at the same height whatever text sits under them (#271).
+      await expect(page.locator('.spot-card .cols').first()).toBeVisible();
+      const rows = await page.locator('.spot-card:has(.cols)').evaluateAll((cs) => {
+        const by = new Map<number, number[]>();
+        for (const c of cs) {
+          const r = c.getBoundingClientRect(), b = c.querySelector('.cols')!.getBoundingClientRect().bottom;
+          by.set(Math.round(r.top), [...(by.get(Math.round(r.top)) ?? []), b]);
+        }
+        return [...by.values()];
+      });
+      // Levelling steps only the card holding the row's tallest lines, so desktop cards that fit keep all their lines.
+      if (page.viewportSize()!.width >= 1280) await expect(page.locator('.spot-card[data-tight="4"]')).toHaveCount(0);
+      for (const bottoms of rows) expect(Math.max(...bottoms) - Math.min(...bottoms), `plot bottoms in a row: ${bottoms}`).toBeLessThanOrEqual(1);
+    } },
+  { name: 'gear-usage-toggle-axis', viewports: 'two', path: () => u('/stats?tab=gear&gearView=lines'),
+    act: async (page) => {
+      // Usage over time: the plot's bottom (the x-axis line) sits at the same y in lines and in stacked bars (#271).
+      const panel = page.locator('[data-section="gear-eras"]');
+      const lines = () => panel.locator('canvas').evaluate((c) => c.getBoundingClientRect().top + Number((c as HTMLElement).dataset.plotBottom) - c.closest('[data-section]')!.getBoundingClientRect().top);
+      await expect(panel.locator('canvas')).toBeVisible();
+      await panel.getByRole('button', { name: 'Bars' }).click();
+      await expect(panel.locator('.stacked')).toBeVisible();
+      const bars = await panel.locator('.stacked [data-plot]').evaluate((e) => e.getBoundingClientRect().bottom - e.closest('[data-section]')!.getBoundingClientRect().top);
+      await panel.getByRole('button', { name: 'Lines' }).click();
+      // The line chart tunes its height to the bars' plot (a frame or two), so poll.
+      await expect.poll(async () => Math.abs((await lines()) - bars), { message: `lines plot bottom vs bars ${bars}` }).toBeLessThanOrEqual(1);
+    } },
   { name: 'cursor-rules', viewports: 'two', path: () => u('/stats?tab=habits'),
     act: async (page) => {
       // ui-rules 50: text shows the arrow yet stays selectable; a tip trigger shows help, never the hand; a link the hand.
@@ -10295,7 +11797,7 @@ export const STATES: State[] = [
       await expect(rest.locator('.cell-tip .tip-title').first()).toContainText(' · ');
       await expect(rest.locator('.cell-tip .tip-rows')).toContainText('vs usual');
       await page.locator('.insights-period, h1').first().click();
-      await expect(page.getByLabel('Compare')).toHaveCount(0);
+      await expect(page.getByRole('combobox', { name: 'Compare' })).toBeDisabled(); // greyed, not dropped
       // Nothing takes focus on load (the phone keyboard would pop up).
       expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('BODY');
       // Full rows: two columns ≥ 900 px, Brew time spans both; Dial-in beside Brews until dialed.
@@ -10496,8 +11998,8 @@ export const STATES: State[] = [
     } })),
   { name: 'insights-lab-no-compare', viewports: 'two', path: () => u('/stats?tab=gear&range=12m&compare=1&people=person&grinder=zp6-special'),
     act: async (page) => {
-      await expect(page.getByLabel('Compare')).toHaveCount(0);
-      await expect(page.getByRole('group', { name: 'People' })).toHaveCount(0);
+      await expect(page.getByRole('combobox', { name: 'Compare' })).toBeDisabled(); // greyed, not dropped
+      await expect(page.getByRole('group', { name: 'People' }).getByRole('button').first()).toHaveAttribute('aria-disabled', 'true');
       await pickTab(page, 'overview'); // sticky: both come back on Overview
       await expect(page.getByLabel('Compare')).toHaveValue('1');
       await expect(page).toHaveURL(/compare=1/);
@@ -10506,7 +12008,7 @@ export const STATES: State[] = [
       await pickTab(page, 'gear'); // a second action on the non-lab tab
       // grinder= already matched on Overview: wait for the Gear tab itself before the layout checks.
       await expect(page).toHaveURL(/tab=gear.*grinder=zp6-special/);
-      await expect(page.getByLabel('Compare')).toHaveCount(0);
+      await expect(page.getByRole('combobox', { name: 'Compare' })).toBeDisabled(); // greyed, not dropped
     } },
   { name: 'insights-lab-reset', viewports: 'two', path: () => u('/stats?tab=brewing&tempBy=roast&temp=exact&grinder=zp6-special'),
     act: async (page) => {
@@ -10643,9 +12145,9 @@ export const STATES: State[] = [
       await page.getByRole('button', { name: /^Filters/ }).click();
       const dlg = page.getByRole('dialog', { name: 'Filters' });
       await expect(dlg).toBeVisible();
-      for (const l of ['Brewing device', 'Filter', 'Grinder', 'Water', 'Dose', 'Temp']) await expect(dlg.getByLabel(l, { exact: true })).toBeVisible();
+      for (const l of ['Dripper', 'Filter', 'Grinder', 'Water', 'Dose', 'Temp']) await expect(dlg.getByLabel(l, { exact: true })).toBeVisible();
       expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe('SELECT');
-      await dlg.getByLabel('Brewing device', { exact: true }).selectOption('V60');
+      await dlg.getByLabel('Dripper', { exact: true }).selectOption('V60');
       await dlg.getByLabel('Dose', { exact: true }).selectOption({ label: '15g' });
       const box = (await dlg.boundingBox())!;
       expect(box.y).toBeGreaterThanOrEqual(0);
@@ -10660,18 +12162,18 @@ export const STATES: State[] = [
       await page.locator('.filters-button').click();
       const dlg = page.getByRole('dialog', { name: 'Filters' });
       await expect(dlg).toBeVisible();
-      for (const l of ['Brewing device', 'Filter', 'Grinder', 'Water', 'Dose', 'Temp']) await expect(dlg.getByLabel(l, { exact: true })).toBeVisible();
+      for (const l of ['Dripper', 'Filter', 'Grinder', 'Water', 'Dose', 'Temp']) await expect(dlg.getByLabel(l, { exact: true })).toBeVisible();
     } },
   { name: 'insights-brew-pick-any', viewports: 'two', path: () => u('/stats'),
     act: async (page) => {
       await page.locator('.filters-button').click();
       const dlg = page.getByRole('dialog', { name: 'Filters' });
-      await dlg.getByLabel('Brewing device', { exact: true }).selectOption('V60');
+      await dlg.getByLabel('Dripper', { exact: true }).selectOption('V60');
       await dlg.getByRole('button', { name: 'Apply' }).click();
       await expect(page).toHaveURL(/brewer=V60/);
       await expect(page.locator('.coffee-chips .filter-chip')).toHaveCount(1);
       await page.locator('.filters-button').click();
-      await dlg.getByLabel('Brewing device', { exact: true }).selectOption('');
+      await dlg.getByLabel('Dripper', { exact: true }).selectOption('');
       await dlg.getByRole('button', { name: 'Apply' }).click();
       await expect(page).not.toHaveURL(/brewer=/);
       await expect(page.locator('.coffee-chips .filter-chip')).toHaveCount(0);
@@ -10710,16 +12212,16 @@ export const STATES: State[] = [
   { name: 'insights-brew-overview', path: () => u('/stats?brewer=V60'),
     act: async (page) => {
       const note = (t: RegExp) => page.locator('.chart-panel', { has: page.getByRole('heading', { name: t }) }).locator('.chart-note');
-      await expect(note(/^Totals$/)).toHaveText("Spend and Bags finished count whole bags: the brewing device filter doesn't apply.");
-      await expect(note(/^Consumption$/)).toHaveText("Time to clear counts whole bags: the brewing device filter doesn't apply.");
-      await expect(note(/^Right now$/)).toHaveText("Whole bags: the brewing device filter doesn't apply.");
-      await expect(note(/^Totals$/).locator('strong')).toHaveText('Spend and Bags finished count whole bags:');
+      await expect(note(/^Totals$/)).toHaveText("Grams added, Bags added, Bags finished and Spend count whole bags: the dripper filter doesn't apply.");
+      await expect(note(/^Consumption$/)).toHaveText("Time to clear counts whole bags: the dripper filter doesn't apply.");
+      await expect(note(/^Right now$/)).toHaveText("Whole bags: the dripper filter doesn't apply.");
+      await expect(note(/^Totals$/).locator('strong')).toHaveText('Grams added, Bags added, Bags finished and Spend count whole bags:');
       await expect(note(/^Averages$/)).toHaveCount(0);
-      await expect(page.locator('.chart-panel.recent .chart-note')).toHaveText("Whole bags: the brewing device filter doesn't apply.");
+      await expect(page.locator('.chart-panel.recent .chart-note')).toHaveText("Whole bags: the dripper filter doesn't apply.");
     } },
   { name: 'insights-brew-leaderboards-spend', path: () => u('/stats?tab=leaderboards&rank=spend&brewer=V60'),
     act: async (page) => {
-      await expect(page.locator('.chart-note', { hasText: "Whole bags: the brewing device filter doesn't apply." })).toHaveCount(1);
+      await expect(page.locator('.chart-note', { hasText: "Whole bags: the dripper filter doesn't apply." })).toHaveCount(1);
       await expectEmptyGearCards(page);
     } },
   { name: 'insights-brew-leaderboards', viewports: 'two', path: () => u('/stats?tab=leaderboards&brewer=V60'),
@@ -10734,10 +12236,10 @@ export const STATES: State[] = [
     act: async (page) => { await expect(page.locator('.chart-note', { hasText: 'whole bags' })).toHaveCount(0); } },
   { name: 'insights-brew-consumption', path: () => u('/stats?tab=consumption&brewer=V60'),
     act: async (page) => {
-      const notes = page.locator('.chart-note', { hasText: "the brewing device filter doesn't apply" });
+      const notes = page.locator('.chart-note', { hasText: "the dripper filter doesn't apply" });
       await expect(notes.first()).toBeVisible();
       await expect(page.locator('.chart-panel', { has: page.getByRole('heading', { name: 'Consumption', exact: true }) }).locator('.chart-note'))
-        .toHaveText("Bought, Net, On hand and Days to clear count whole bags: the brewing device filter doesn't apply.");
+        .toHaveText("Bought, Net, On hand and Days to clear count whole bags: the dripper filter doesn't apply.");
       // Bought vs brewed, On hand over time and Time to open; Brewed over time (grams) follows the filter.
       await expect(page.locator('.chart-panel', { has: page.getByRole('heading', { name: 'Brewed over time' }) }).locator('.chart-note')).toHaveCount(1);
       await expect(notes).toHaveCount(4);
@@ -10750,7 +12252,7 @@ export const STATES: State[] = [
     } },
   { name: 'insights-brew-insights', path: () => u('/stats?tab=insights&brewer=V60'),
     act: async (page) => {
-      const notes = page.locator('.chart-note', { hasText: "whole bags: the brewing device filter doesn't apply." });
+      const notes = page.locator('.chart-note', { hasText: "whole bags: the dripper filter doesn't apply." });
       expect(await notes.count()).toBeGreaterThan(0);
     } },
   { name: 'insights-brew-brewing', viewports: 'two', path: () => u('/stats?tab=brewing&water=Lab%20Water%20A'),
@@ -10844,7 +12346,8 @@ export const STATES: State[] = [
     act: async (page) => {
       await expect(page.locator('[data-board="roasters"] .board-note'))
         .toHaveText('No roasters with 3+ bags and 10+ rated brews matching Washed · Light in this period.');
-      await expect(page.locator('.board-note', { hasText: /^No brews/ })).toHaveCount(0);
+      // The gear boards (Machine, Soup brewer, Basket: the seed's espresso brews) are truly empty under Washed · Light.
+      await expect(page.locator('[data-board]:not([data-board=machine]):not([data-board=soupbrewer]):not([data-board=basket]) .board-note', { hasText: /^No brews/ })).toHaveCount(0);
       await expectShortEmpty(page);
     } },
   // Phones (≤480) read "Last 12 mo." in the closed Period select (unclipped); wider widths keep "Last 12 months".
@@ -10860,7 +12363,7 @@ export const STATES: State[] = [
     act: async (page) => {
       if (page.viewportSize()!.width > 640) return;
       for (const tab of ['overview', 'leaderboards', 'records', 'habits', 'consumption', 'milestones', 'sweetspots', 'brewing', 'water', 'insights']) {
-        await page.goto(u(`/stats?tab=${tab}&range=12m&roast=Light&process=Washed`));
+        await gotoReady(page, u(`/stats?tab=${tab}&range=12m&roast=Light&process=Washed`)); // hydrated: the row levelling runs on mount
         await expect(page.locator('.insights-controls')).toBeVisible();
         const gaps: number[] = await page.evaluate(`(${BAR_GAPS})()`);
         expect(gaps.length, tab).toBeGreaterThanOrEqual(2);
@@ -10969,7 +12472,7 @@ export const STATES: State[] = [
       await expect(page.locator('[data-section="water-recipes"] .lab-rows .board-row')).toHaveCount(3);
       await expect(page.locator('[data-section="water-gh"] .bar-row')).toHaveCount(3); // 26, 74, 124 ppm
       await expect(page.locator('#water-minerals-help')).toContainText('Strongly tied to era and roast level');
-      await expect(page.getByLabel('Compare')).toHaveCount(0);
+      await expect(page.getByRole('combobox', { name: 'Compare' })).toBeDisabled(); // greyed, not dropped
       await expect(page.locator('main')).not.toContainText(/NaN|undefined|±null/);
       await expectInnerScroll(page, '.heatmap.diverging .scroll');
       // Nothing takes focus on load (the phone keyboard would pop up).
@@ -11391,7 +12894,9 @@ export const STATES: State[] = [
       await expect(dlg.locator('.trophy-img img')).toHaveCount(0);
       // A few fields: ZP6 shows every field of the edit form (since #84), the two filled ones with values and the rest a dash.
       await page.goto(u('/gear?card=grinder-zp6-special'));
-      await expect(dlg.locator('.specs .stat')).toHaveCount(13);
+      await expect(dlg.locator('.specs .stat')).toHaveCount(14);
+      // The edit form's order: Ownership beside Setting format, after Model and Cost.
+      expect((await dlg.locator('.specs .stat-label').allTextContents()).slice(2, 6)).toEqual(['Model', 'Cost', 'Ownership', 'Setting format']);
       await expect(dlg.locator('.specs .stat', { hasText: 'Burr size' }).locator('.stat-value')).toHaveText('64mm');
       await expect(dlg.locator('.specs .stat', { hasText: 'Brand' }).locator('.stat-value')).toHaveText('Timemore');
       await expect(dlg.locator('.specs .stat', { hasText: 'Burr coating' }).locator('.stat-value')).toHaveText('—');
@@ -11409,6 +12914,8 @@ export const STATES: State[] = [
       await edit.click();
       const form = dlg.locator('form.gear-form');
       for (const f of fieldsFor('dripper')) await expect(form.getByLabel(f.label + (f.unit ? ` (${f.unit})` : f.type === 'money' ? ' ($)' : ''), { exact: true })).toBeVisible();
+      // Ownership | Size is a row of its own under Model | Cost (expectEditAligned); the field pairs below keep theirs.
+      await expect(form.getByLabel('Ownership', { exact: true }).locator('option')).toHaveText(['Owned', 'No longer owned']);
       await expect(form.getByLabel('Cone angle (°)')).toHaveValue('60');
       await expect(form.getByLabel('Brand')).toHaveValue('Hario');
       await expect(form.getByLabel('Cone angle (°)')).toHaveAttribute('inputmode', 'decimal');
@@ -11611,12 +13118,55 @@ export const STATES: State[] = [
       await expect(input('Step size (µm)')).toBeEnabled();
       await input('Adjustment').selectOption('');
       await check('Step size (µm)', 'Motor speed (RPM)', true);
-      // Filter: 8 fields, a full last row (Size, Flow): Save is below Flow.
+      // Filter: 9 fields, a full last row (Flow, Learn from similar gear?): Save is below the right one.
       await page.goto(u('/gear?card=filter-cafec-abaca'));
       await dlg.getByRole('button', { name: 'Edit' }).click();
       for (const n of ['Shape', 'Material', 'Size', 'Flow', 'Learn from similar gear?']) await expect(dlg.getByRole('button', { name: `About ${n}`, exact: true })).toBeVisible();
       await expect(dlg.getByRole('button', { name: /^About / })).toHaveCount(5);
-      await check('Size', 'Flow', true); // Save/Cancel right-aligned on a row of their own, level with Preview
+      await check('Flow', 'Learn from similar gear?', true); // Save/Cancel right-aligned on a row of their own, level with Preview
+    } },
+  // Burr sets (#189): the grinder form, edits staged only (nothing is saved; saved sets are checked in save.spec.ts).
+  { name: 'gear-burrs-stock', path: () => u('/gear?card=grinder-zp6-special'),
+    act: async (page) => {
+      const dlg = page.locator('dialog.trophy-dialog');
+      await dlg.getByRole('button', { name: 'Edit' }).click();
+      const block = dlg.locator('.burr-sets');
+      await expect(block.getByRole('button')).toHaveText(['Name these burrs', 'Add a burr set…']);
+      await expect(block).not.toContainText('Burr sets');
+      await expectBurrBlockPlaced(page);
+    } },
+  { name: 'gear-burrs-add', path: () => u('/gear?card=grinder-zp6-special'),
+    act: async (page) => {
+      const dlg = page.locator('dialog.trophy-dialog');
+      await dlg.getByRole('button', { name: 'Edit' }).click();
+      const block = dlg.locator('.burr-sets');
+      await block.getByRole('button', { name: 'Add a burr set…' }).click();
+      await block.getByLabel('Name', { exact: true }).fill('Example MP 64');
+      await block.getByRole('button', { name: 'Add', exact: true }).click();
+      await expect(block.getByRole('group', { name: 'Example MP 64' }).getByLabel('Burr size (mm)')).toHaveValue('64');
+      await expectNewSetFields(block.getByRole('group', { name: 'Example MP 64' }));
+      await expectBurrBlockPlaced(page);
+    } },
+  { name: 'gear-burrs-sets', path: () => u('/gear?card=grinder-zp6-special'),
+    act: async (page) => {
+      const dlg = page.locator('dialog.trophy-dialog');
+      await dlg.getByRole('button', { name: 'Edit' }).click();
+      const block = dlg.locator('.burr-sets');
+      for (const name of ['Example MP 64', 'Sample Unimodal 64', 'Example Multipurpose Cast Steel 64 Second Edition']) {
+        await block.getByRole('button', { name: 'Add a burr set…' }).click();
+        const pick = block.getByLabel('Name', { exact: true });
+        await pick.fill(name);
+        await pick.press('Enter'); // Enter adds; it never saves the form
+      }
+      await expect(block.locator('.set-row')).toHaveCount(4);
+      await block.getByRole('radio', { name: 'Default: Sample Unimodal 64' }).check();
+      await block.getByRole('radio', { name: 'From' }).check();
+      await expect(block.locator('.history li')).toHaveCount(1);
+      await block.getByRole('button', { name: 'About Burr sets' }).click();
+      await expect(page.locator('#gear-tip-burrSets')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expectBurrBlockPlaced(page);
+      await expectPhotoBounded(page);
     } },
   { name: 'gear-trophy-fill', path: () => u('/gear?card=dripper-v60'),
     act: async (page) => {
@@ -11770,7 +13320,7 @@ export const STATES: State[] = [
       await expect(page.getByRole('heading', { level: 1, name: 'Gear' })).toBeVisible();
       await expect(page.getByRole('link', { name: 'Charts and ratings for your gear on Stats →' })).toHaveAttribute('href', u('/stats?tab=gear'));
       await expect(page.locator('.trophy-grid:not(.retired) .trophy-card').first()).toBeVisible();
-      await expect(page.getByRole('combobox')).toHaveCount(0); // the pick dropdowns are gone
+      await expect(page.locator('main').getByRole('combobox')).toHaveCount(0); // the pick dropdowns are gone (the nav's coffee search is one)
       const toggle = page.locator('button.retired-toggle');
       await expect(toggle).toHaveAttribute('aria-expanded', 'false');
       await toggle.click();
@@ -11816,7 +13366,7 @@ export const STATES: State[] = [
       await dlg.locator('.trophy-top').getByRole('button', { name: 'Edit' }).click();
       const kind = dlg.locator('form.gear-form').getByLabel('Kind', { exact: true });
       await expect(kind).toHaveValue('accessory');
-      await expect(kind.locator('option')).toHaveText(['Filter', 'Accessory']);
+      await expect(kind.locator('option')).toHaveText(['Filter', 'Burr set', 'Accessory']);
       await page.goto(u('/gear?card=filter-abaca'));
       await dlg.locator('.trophy-top').getByRole('button', { name: 'Edit' }).click();
       await expect(dlg.locator('form.gear-form').getByLabel('Kind', { exact: true })).toHaveValue('filter');
@@ -11851,10 +13401,10 @@ export const STATES: State[] = [
       await dlg.locator('.trophy-top').getByRole('button', { name: 'Edit' }).click();
       const kind = dlg.locator('form.gear-form').getByLabel('Kind', { exact: true });
       await expect(kind).toHaveValue('basket');
-      await expect(kind.locator('option')).toHaveText(['Basket', 'Portafilter', 'Tamper', 'Puck screen', 'Filter', 'Accessory']);
+      await expect(kind.locator('option')).toHaveText(['Basket', 'Portafilter', 'Tamper', 'Puck screen', 'Filter', 'Burr set', 'Accessory']);
       await page.goto(u('/gear?card=filter-abaca'));
       await dlg.locator('.trophy-top').getByRole('button', { name: 'Edit' }).click();
-      await expect(dlg.locator('form.gear-form').getByLabel('Kind', { exact: true }).locator('option')).toHaveText(['Filter', 'Accessory']);
+      await expect(dlg.locator('form.gear-form').getByLabel('Kind', { exact: true }).locator('option')).toHaveText(['Filter', 'Burr set', 'Accessory']);
     } },
   // A puck paper is a Filter (no kind of its own): its card sits under Filters and its Kind select, on an espresso brewer, offers all six kinds.
   { name: 'gear-puck-paper-filter', viewports: 'two', path: () => u('/gear?card=filter-puck-paper'),
@@ -11867,7 +13417,7 @@ export const STATES: State[] = [
       await dlg.locator('.trophy-top').getByRole('button', { name: 'Edit' }).click();
       const kind = dlg.locator('form.gear-form').getByLabel('Kind', { exact: true });
       await expect(kind).toHaveValue('filter');
-      await expect(kind.locator('option')).toHaveText(['Basket', 'Portafilter', 'Tamper', 'Puck screen', 'Filter', 'Accessory']);
+      await expect(kind.locator('option')).toHaveText(['Basket', 'Portafilter', 'Tamper', 'Puck screen', 'Filter', 'Burr set', 'Accessory']);
     } },
   { name: 'gear-machine-form', viewports: 'two', path: () => u('/gear?card=dripper-harbor-twin'),
     act: async (page) => {
@@ -11884,6 +13434,9 @@ export const STATES: State[] = [
       const [heating, style] = [(await form.getByLabel('Heating', { exact: true }).boundingBox())!, (await form.getByLabel('Style', { exact: true }).boundingBox())!];
       expect(Math.abs(heating.y - style.y), JSON.stringify([heating, style])).toBeLessThan(2);
       expect(heating.x).toBeLessThan(style.x);
+      const [own, group] = [(await form.getByLabel('Ownership', { exact: true }).boundingBox())!, (await form.getByLabel('Group size (mm)').boundingBox())!];
+      expect(Math.abs(own.y - group.y), 'Ownership | Group size').toBeLessThan(2);
+      expect(own.x).toBeLessThan(group.x);
       await expect(form.getByLabel('Group size (mm)')).toBeVisible();
       await expect(form.locator('datalist#gear-opts-groupSize option')).toHaveCount(5);
       await form.getByLabel('Boiler size (mL)').fill('900');
@@ -12167,7 +13720,7 @@ export const STATES: State[] = [
         if (all > shown) await expect(tip.locator('.tip-note')).toHaveText(`+${all - shown} more`);
         await page.locator('h1').click();
       }
-      await expect(page.getByLabel('Compare')).toHaveCount(0);
+      await expect(page.getByRole('combobox', { name: 'Compare' })).toBeDisabled(); // greyed, not dropped
       await expect(page.locator('main')).not.toContainText(/NaN|undefined|±null/);
       await expectInnerScroll(page, '.heatmap.diverging .scroll');
       expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('BODY');
@@ -13891,11 +15444,8 @@ export const STATES: State[] = [
       await gotoReady(page, u('/stats?tab=records&range=3m'));
       await scrollPastBar(page);
       overlay = await expandBar(page);
-      await overlay.getByRole('button', { name: /^Ratings and brews/ }).click();
-      await page.locator('#switch-menu').getByRole('button', { name: 'All ratings' }).click();
+      await overlay.getByRole('group', { name: 'Ratings', exact: true }).getByRole('button', { name: 'All ratings', exact: true }).click();
       await check(/ratings=all/);
-      await page.keyboard.press('Escape');
-      await expect(page.locator('#switch-menu:popover-open')).toHaveCount(0);
       await check(null);
       await combo('Period').selectOption('custom');
       const dates = page.getByRole('dialog', { name: 'Custom range' });
@@ -14016,13 +15566,13 @@ export const STATES: State[] = [
       expect(await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('.cbar-pull'), [pull.x + pull.width / 2, pull.y + pull.height / 2])).toBe(true);
       if (await tapBackToTop(page)) await expectAtTopFolded(page);
     } },
-  // The Ratings and brews popover opens under its button and closes when the overlay scrolls under it.
+  // The Brews popover opens under its button and closes when the overlay scrolls under it.
   { name: 'insights-cbar-ratings-menu', path: () => u('/stats?tab=records&range=all'),
     act: async (page) => {
       if (!isPhone(page)) return;
       await scrollPastBar(page);
       const overlay = await expandBar(page);
-      const button = overlay.getByRole('button', { name: /^Ratings and brews/ });
+      const button = overlay.getByRole('button', { name: /^Brews:/ });
       await button.click();
       const menu = page.locator('#switch-menu:popover-open');
       await expect(menu).toBeVisible();
@@ -14544,13 +16094,7 @@ for (const width of [1280, 1440]) {
     await expect(page.getByRole('dialog', { name: 'Pick result' }).getByRole('button', { name: 'Close' })).toBeVisible();
     await dismissPickOverlay(page);
     await expect(page.locator('.result .pick-card')).toBeVisible();
-    await page.locator('.result .pick-card').evaluate((el) => { // most seed coffees have no picture: give the card one the way the template does
-      if (el.querySelector('img')) return;
-      el.classList.remove('noimg');
-      const img = document.createElement('img'); img.className = 'card-thumb ' + [...el.classList].find((c) => c.startsWith('svelte-')); img.alt = '';
-      img.src = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="%23885"/></svg>';
-      el.prepend(img);
-    });
+    await givePicture(page.locator('.result .pick-card'));
     await expect(page.locator('.result img').first()).toBeVisible();
     // With a picture (the 360px card): beside the game, as tall as the tray, its detail inside, Out for today and the Game row inside their columns.
     const [card, game, out] = await Promise.all(['.result', '.game', '.out-row'].map((q) => page.locator(q).boundingBox().then((b) => b!)));
@@ -14570,6 +16114,40 @@ for (const width of [1280, 1440]) {
 
 // A non-UTC browser zone: "browser time" renders UTC on the first visit (server), then Tokyo after mount, and stays Tokyo
 // across a client-side navigation (no UTC flash from a Stamp created later).
+// Records and Milestones count brews of a BQ bean with no coffee: the bean's name opens a tip linking the owner to the review page (#269).
+test('insights-unlinked-records-milestones', { tag: ['@stats', '@two'] }, async ({ page }) => {
+  test.slow(); // two long pages, each with a full checkLayout
+  for (const tab of ['records', 'milestones']) {
+    await gotoReady(page, u(`/stats?tab=${tab}&range=all`));
+    const name = page.locator('.unlinked-name').first();
+    await name.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+    await name.focus(); // a wrapped name's box center can fall between its lines
+    await page.keyboard.press('Enter');
+    const tip = page.locator('[popover]:popover-open');
+    await expect(tip).toContainText("This BQ bean isn't linked to a coffee on the Coffees page.");
+    await expect(tip.getByRole('link', { name: 'Link the coffee' })).toHaveAttribute('href', '/users/tester/account/bean-conqueror/review');
+    await page.keyboard.press('Escape');
+    // A mouse click pins the tip the hover opened: it stays when the pointer leaves, until a click elsewhere.
+    if (await page.evaluate(() => matchMedia('(hover: hover)').matches)) {
+      const b = (await name.locator('.tip-text').boundingBox())!;
+      await page.mouse.move(b.x + 4, b.y + b.height / 2);
+      await expect(tip).toHaveCount(1);
+      await page.mouse.click(b.x + 4, b.y + b.height / 2);
+      await page.mouse.move(1, 1);
+      await page.waitForTimeout(400); // past the hover tip's close grace
+      await expect(tip).toHaveCount(1);
+      await page.mouse.click(1, 1);
+      await expect(tip).toHaveCount(0);
+    }
+    // On a one-line row a cut name ends in "…" and keeps its ? in view.
+    for (const n of await page.locator('.unlinked-name.line').all()) {
+      const r = await n.evaluate((e) => ({ icon: e.querySelector('.icon')!.getBoundingClientRect().right, row: e.closest('small, .name, .who')!.getBoundingClientRect().right }));
+      expect(r.icon).toBeLessThanOrEqual(r.row + 1);
+    }
+    await checkLayout(page);
+  }
+});
+
 test.describe('browser in Tokyo', () => {
   const minutesOf = (t: string) => {
     const m = [...t.matchAll(/Last updated: \d{4}-\d\d-\d\d (\d+):(\d\d) (AM|PM)/g)].at(-1); // /account has two; the footer's is last
@@ -14615,6 +16193,30 @@ test.describe('browser in Tokyo', () => {
 // Public cards (signed out) with only a roaster default show it, alt "<roaster> logo".
 test.describe('signed out', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
+  // A visitor's coffee page: the new top row (Back, search, Share) with no edit buttons (the old signed-out grid rules are gone).
+  test('coffee-page-search-visitor', { tag: ['@coffees', '@two'] }, async ({ page }) => {
+    await gotoReady(page, u(`/coffees/${seed().slugs.frozen}`));
+    const top = page.locator('.detail-top');
+    await expect(top.getByRole('combobox')).toBeVisible();
+    await expect(top.getByRole('button', { name: 'Share' })).toBeVisible();
+    await top.getByRole('combobox').fill('guji');
+    await expect(opts(page, /Guji/).first()).toBeVisible();
+    await checkLayout(page);
+  });
+  // Signed out, the redesigned coffee page's toolbar is Brew now and Import into BQ only.
+  test('coffee page redesign signed out', { tag: ['@coffees', '@two'] }, async ({ page }) => {
+    await gotoReady(page, u(`/coffees/${seed().slugs.frozen}`));
+    const tool = page.locator('.page-actions');
+    await expect(tool.getByRole('link', { name: 'Brew now' })).toBeVisible();
+    await expect(tool.getByRole('button', { name: 'Import into BQ' })).toBeVisible();
+    await expect(tool.locator('.button')).toHaveCount(2);
+    if (page.viewportSize()!.width <= 640) {
+      const [imp, brew] = await Promise.all([tool.getByRole('button', { name: 'Import into BQ' }).boundingBox(), tool.getByRole('link', { name: 'Brew now' }).boundingBox()]);
+      expect(Math.abs(imp!.y - brew!.y), 'phone: Import | Brew now share a row').toBeLessThanOrEqual(1);
+      expect(Math.abs(imp!.width - brew!.width), 'equal halves').toBeLessThanOrEqual(2);
+    }
+    await checkLayout(page);
+  });
   test('recaps-404-public', { tag: ['@recaps', '@two'] }, async ({ page }) => {
     const status = async (path: string) => (await page.goto(path))!.status();
     expect(await status(u(`/recaps/${recapYear()}?preview=1`)), 'preview is admin-only').toBe(404);
@@ -14627,14 +16229,14 @@ test.describe('signed out', () => {
     await expect(page.locator('.recap-tile .badge')).toHaveCount(0);
     await checkLayout(page);
   });
-  // A visitor sees an unlinked BQ bean's brew marked Not linked (with its tip), no link to the owner's account page (#265).
+  // A visitor sees an unlinked BQ bean's name open its tip, with no link to the owner's account page (#265, #269).
   test('insights-recent-unlinked-visitor', { tag: ['@stats', '@stats:overview', '@two'] }, async ({ page }) => {
     await gotoReady(page, u('/stats'));
     const bq = page.locator('section.recent .board-rows').first().locator('.board-row', { hasText: 'Rwanda Gitega Natural Anaerobic' }).first();
-    await expect(bq.locator('small')).toContainText(/^Flower Child · .+ · Not linked$/);
-    await expect(bq.getByRole('link', { name: 'Link the coffee' })).toHaveCount(0);
-    await bq.locator('small span').filter({ hasText: 'Not linked' }).click();
-    await expect(page.locator('[popover]:popover-open')).toContainText("This BQ bean isn't linked to a coffee on the Coffees page.");
+    await bq.locator('.unlinked-name').click();
+    const tip = page.locator('[popover]:popover-open');
+    await expect(tip).toContainText("This BQ bean isn't linked to a coffee on the Coffees page.");
+    await expect(tip.getByRole('link', { name: 'Link the coffee' })).toHaveCount(0);
     await checkLayout(page);
   });
   // Signed out, nothing to show: the tab says so and offers Sign in (it never bounces to another tab).
@@ -14747,6 +16349,234 @@ test.describe('signed out', () => {
     } finally {
       await ctx.close();
     }
+  });
+  // Gear not Public: the Brewer side says so, and nothing about the account's brewers is in the page.
+  // Material is free text: a very long value wraps inside its chip.
+  test('pick-brewer-long-value', { tag: ['@pick', '@two'] }, async ({ page }) => {
+    await rewritePickData(page, 'material:"Ceramic"', 'material:"Hand thrown speckled stoneware ceramic with a celadon glaze from a small studio"');
+    await gotoReady(page, u('/pick?pick=brewer&game=d20'));
+    const panel = await openRules(page);
+    await panel.getByRole('radio', { name: 'By type' }).check();
+    const chip = panel.getByRole('button', { name: /^Hand thrown/ });
+    expect((await chip.boundingBox())!.height, 'a tap target on a phone').toBeGreaterThanOrEqual(page.viewportSize()!.width <= 640 ? 43.5 : 35.5);
+    expect(await chip.evaluate((e) => e.scrollWidth - e.clientWidth), 'the text stays inside').toBeLessThanOrEqual(1);
+    await expectNoSideScroll(panel);
+  });
+  test('pick-brewer-private-gear', { tag: ['@pick', '@two'] }, async ({ page }) => {
+    await gotoReady(page, '/users/otheruser/pick?pick=brewer');
+    await expect(page.getByText("This account's gear is private.")).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Pick' }).getByRole('button', { name: 'Brewer' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('group', { name: 'Game' })).toHaveCount(0);
+    expect(await (await page.request.get('/users/otheruser/pick?pick=brewer')).text()).not.toContain('Hushbrewer');
+    await checkLayout(page);
+    // Their own list still plays.
+    await page.getByRole('button', { name: 'Use custom brewers' }).click();
+    const pop = page.getByRole('dialog', { name: 'Enter brewers' });
+    await pop.getByRole('textbox').fill('Moka pot');
+    await pop.getByRole('button', { name: 'Save' }).click();
+    await pop.getByRole('button', { name: 'Close' }).click();
+    await expect(page.getByRole('group', { name: 'Game' })).toBeVisible();
+    await expect(page.getByText("This account's gear is private.")).toHaveCount(0);
+    // Off and on again: the pop-up opens with the saved list.
+    const toggle = page.getByRole('button', { name: 'Use custom brewers' });
+    await toggle.click();
+    await expect(page.getByText("This account's gear is private.")).toBeVisible();
+    await toggle.click();
+    await expect(pop.getByRole('textbox')).toHaveValue('Moka pot');
+    await pop.getByRole('button', { name: 'Close' }).click();
+    await page.getByRole('group', { name: 'Pick' }).getByRole('button', { name: 'Coffee' }).click();
+    await expect(page.getByRole('group', { name: 'Game' })).toBeVisible();
+  });
+  // Each kind remembers its own list choice.
+  test('pick-custom-coffees-leaves-brewers', { tag: ['@pick', '@two'] }, async ({ page }) => {
+    await gotoReady(page, u('/pick?game=d20'));
+    await page.evaluate(() => localStorage.setItem('bean-tracker-on-deck-coffees', JSON.stringify({ value: 'custom', lastUsed: Date.now() })));
+    await gotoReady(page, u('/pick?pick=brewer'));
+    await expect(page.getByRole('button', { name: 'Use custom brewers' })).toHaveAttribute('aria-pressed', 'false');
+    await expect(page).not.toHaveURL(/brewers=custom/);
+  });
+  // A shared custom brewer result goes by name, on the viewer's own list or not.
+  test('pick-shared-custom-brewer', { tag: ['@pick', '@two'] }, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await gotoReady(page, u('/pick?pick=brewer&game=wheel'));
+    await page.evaluate(() => localStorage.setItem('pick.brewer.custom.list', JSON.stringify(['Moka pot', 'Siphon'])));
+    const modal = page.getByRole('dialog', { name: 'Pick result' });
+    for (const [name, place] of [['Siphon', 'Your list · #2 of 2'], ['Nobody Press', 'Brewer shared by another user']]) {
+      await gotoReady(page, u(`/pick?pick=brewer&game=wheel&brewers=custom&name=${encodeURIComponent(name)}`));
+      await expect(modal.locator('.name')).toHaveText(name, { timeout: 20_000 });
+      await expect(modal.getByText(place)).toBeVisible();
+      await expect(modal.getByRole('button', { name: 'Back to my board' })).toBeVisible();
+    }
+  });
+  // Pairing as a visitor, whose today is kept in this browser.
+  const stored = (page: Page, key: string) => page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? 'null'), key);
+  const openWheel = async (page: Page, q = '') => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await gotoReady(page, u(`/pick?game=wheel${q}`));
+  };
+  const spinAndPick = async (page: Page, button: 'Pick a brewer' | 'Pick a coffee') => {
+    const name = await spin(page);
+    await pickModal(page).getByRole('button', { name: button }).click();
+    await expect(heldLine(page)).toBeVisible();
+    return name;
+  };
+  const rx = (s: string) => new RegExp(`^${s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`);
+  for (const first of ['brewer', 'coffee'] as const) {
+    test(`pick-pair-brew-${first}-first`, { tag: ['@pick', '@two'] }, async ({ page }) => {
+      await openWheel(page, `&pick=${first}`);
+      const a = await spinAndPick(page, first === 'brewer' ? 'Pick a coffee' : 'Pick a brewer');
+      const b = await spin(page);
+      const [coffee, brewer] = first === 'brewer' ? [b, a] : [a, b];
+      await pickModal(page).getByRole('button', { name: 'Brew', exact: true }).click();
+      await expect(page).toHaveURL(/\/coffees\/[^/]+\/brew\?dripper=/);
+      expect(new URL(page.url()).searchParams.get('dripper')).toBe(brewer);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      await expect(page.getByRole('button', { name: rx(brewer) }).first()).toHaveAttribute('aria-pressed', 'true');
+      expect(coffee).toBeTruthy();
+      // Both are marked brewed today; with the default rules the brewer stays in play and the coffee goes out.
+      const [c, m] = [await stored(page, 'pick.today'), await stored(page, 'pick.brewer.today')];
+      expect([c.brewed.length, c.out.length, m.brewed.length, m.out.length]).toEqual([1, 1, 1, 0]);
+    });
+  }
+  test('pick-pair-brewer-repeats-off', { tag: ['@pick', '@two'] }, async ({ page }) => {
+    await openWheel(page);
+    await page.evaluate(() => localStorage.setItem('pick.brewer.rules.last', JSON.stringify({ v: 1, repeats: false })));
+    await spinAndPick(page, 'Pick a brewer');
+    await spin(page);
+    await pickModal(page).getByRole('button', { name: 'Brew', exact: true }).click();
+    await expect(page).toHaveURL(/\/brew\?dripper=/);
+    expect((await stored(page, 'pick.brewer.today')).out).toHaveLength(1);
+  });
+  test('pick-pair-held', { tag: ['@pick', '@two'] }, async ({ page }) => {
+    await openWheel(page, '&pick=brewer');
+    const brewer = await spinAndPick(page, 'Pick a coffee');
+    await spin(page);
+    await dismissPickOverlay(page);
+    const line = page.locator('.result .paired-line');
+    await expect(line).toHaveText(`Brewing with ${brewer}`);
+    // A refresh keeps the pair.
+    await reloadReady(page);
+    await expect(heldLine(page)).toContainText(brewer);
+    await expect(line).toHaveText(`Brewing with ${brewer}`);
+    // Rolling again and discarding replace only the second pick.
+    await spin(page);
+    await expect(pickModal(page).locator('.paired-line')).toHaveText(`Brewing with ${brewer}`);
+    await pickModal(page).getByRole('button', { name: 'Discard' }).click();
+    await dismissPickOverlay(page);
+    await expect(heldLine(page)).toContainText(brewer);
+    // A share link never carries the held pick.
+    await page.evaluate(() => { navigator.share = async (d) => { (window as unknown as { __url: string }).__url = d!.url!; }; });
+    await page.locator('.toolbar').getByRole('button', { name: 'Share' }).click();
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __url?: string }).__url ?? '')).toContain('/pick');
+    expect(await page.evaluate(() => (window as unknown as { __url: string }).__url)).not.toMatch(/with|\/s\//);
+    // Remove drops the line and the pair, for good.
+    await heldLine(page).getByRole('button', { name: `Remove ${brewer}` }).click();
+    await expect(heldLine(page)).toHaveCount(0);
+    await expect(line).toHaveCount(0);
+    await expect(page).not.toHaveURL(/with=/);
+    await expect(pickSide(page, 'Coffee')).toBeFocused();
+    await reloadReady(page);
+    await expect(line).toHaveCount(0);
+    // The Pick switch drops the held pick, and holding it again does not bring an old pair back.
+    await spinAndPick(page, 'Pick a brewer');
+    await pickSide(page, 'Coffee').click();
+    await expect(heldLine(page)).toHaveCount(0);
+    await pickSide(page, 'Brewer').click();
+    await expect(heldLine(page)).toHaveCount(0);
+  });
+  test('pick-pair-old-result-unpaired', { tag: ['@pick', '@two'] }, async ({ page }) => {
+    await openWheel(page, '&pick=brewer');
+    await spinAndPick(page, 'Pick a coffee');
+    await spin(page);
+    await dismissPickOverlay(page);
+    await pickSide(page, 'Brewer').click();
+    // The same brewer held again (its card is still there): the coffee rolled before is not part of this hold.
+    await page.locator('.result').getByRole('button', { name: 'Pick a coffee' }).click();
+    await expect(heldLine(page)).toBeVisible();
+    await expect(page.locator('.result .pick-card')).toBeVisible();
+    await expect(page.locator('.result .paired-line')).toHaveCount(0);
+  });
+  test('pick-pair-links', { tag: ['@pick', '@two'] }, async ({ page }) => {
+    await openWheel(page, '&pick=coffee&with=dripper-nope');
+    await expect(page).toHaveURL(/\/pick\?game=wheel$/);
+    await expect(heldLine(page)).toHaveCount(0);
+    // A held name from a link is text, never markup.
+    await openWheel(page, `&withname=${encodeURIComponent('<img src=x onerror=alert(1)>')}`);
+    await expect(heldLine(page)).toContainText('Brewing with <img src=x onerror=alert(1)>');
+    await expect(heldLine(page).locator('img')).toHaveCount(0);
+    // A shared result is view only: no "Pick a ..." button, and no pair.
+    await openWheel(page, '&c=1&withname=Moka');
+    await expect(pickModal(page).getByRole('button', { name: 'Back to my board' })).toBeVisible({ timeout: 20_000 });
+    await expect(pickModal(page).getByRole('button', { name: /^Pick a/ })).toHaveCount(0);
+    await expect(pickModal(page).locator('.paired-line')).toHaveCount(0);
+  });
+  // Custom entries pair too; Brew needs a site coffee, and can't fill in a typed brewer.
+  test('pick-pair-custom', { tag: ['@pick', '@two'] }, async ({ page }) => {
+    await openWheel(page);
+    await page.evaluate(() => {
+      localStorage.setItem('pick.brewer.custom.list', JSON.stringify(['Moka pot']));
+      localStorage.setItem('pick.custom.list', JSON.stringify(['Kenya AA']));
+    });
+    await openWheel(page, '&pick=brewer&brewers=custom');
+    await spinAndPick(page, 'Pick a coffee');
+    await expect(page).toHaveURL(/withname=Moka\+pot/);
+    await spin(page);
+    await expect(pickModal(page).locator('.paired')).toContainText("Brew now won't have Moka pot filled in.");
+    await checkLayout(page);
+    await pickModal(page).getByRole('button', { name: 'Brew', exact: true }).click();
+    await expect(page).toHaveURL(/\/coffees\/[^/]+\/brew$/);
+    expect((await stored(page, 'pick.brewer.custom.today')).brewed).toHaveLength(1);
+    // The other way round: the site coffee held, the typed brewer's card says the same.
+    await page.evaluate(() => localStorage.removeItem('pick.today'));
+    await openWheel(page, '&pick=coffee');
+    await spinAndPick(page, 'Pick a brewer');
+    await expect(page.getByRole('button', { name: 'Use custom brewers' })).toHaveAttribute('aria-pressed', 'true');
+    await spin(page);
+    await expect(pickModal(page).locator('.paired')).toContainText("Brew now won't have Moka pot filled in.");
+    await expect(pickModal(page).getByRole('button', { name: 'Brew', exact: true })).toBeVisible();
+    // A typed coffee has no Brew.
+    await openWheel(page, '&pick=coffee&coffees=custom');
+    await spinAndPick(page, 'Pick a brewer');
+    await spin(page);
+    await expect(pickModal(page).locator('.paired-line')).toHaveText('Brewing Kenya AA');
+    await expect(pickModal(page).getByRole('button', { name: 'Brew', exact: true })).toHaveCount(0);
+    await checkLayout(page);
+  });
+  test('pick-pair-back-after-brew', { tag: ['@pick', '@two'] }, async ({ page }) => {
+    await openWheel(page);
+    await spinAndPick(page, 'Pick a brewer');
+    await spin(page);
+    await pickModal(page).getByRole('button', { name: 'Brew', exact: true }).click();
+    await expect(page).toHaveURL(/\/brew\?dripper=/);
+    await page.goBack();
+    await expect(page.getByRole('group', { name: 'Pick' })).toBeVisible();
+    await expect(page).toHaveURL(/\/pick\?/);
+    await expect(page).not.toHaveURL(/[?&]with(name)?=/);
+    await expect(heldLine(page)).toHaveCount(0);
+  });
+  // A remembered custom list with nothing on it never hides "Pick a …": the other side opens on the account's own.
+  for (const [side, other, key] of [['coffee', 'brewer', 'bean-tracker-pick-brewers'], ['brewer', 'coffee', 'bean-tracker-on-deck-coffees']] as const) {
+    test(`pick-pair-empty-remembered-${other}s`, { tag: ['@pick', '@two'] }, async ({ page }) => {
+      await openWheel(page);
+      await page.evaluate((k) => localStorage.setItem(k, JSON.stringify({ value: 'custom', lastUsed: Date.now() })), key);
+      await openWheel(page, `&pick=${side}`);
+      await spinAndPick(page, `Pick a ${other}`);
+      await expect(pickSide(page, other === 'brewer' ? 'Brewer' : 'Coffee')).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.getByRole('button', { name: `Use custom ${other}s` })).toHaveAttribute('aria-pressed', 'false');
+    });
+  }
+  test('pick-pair-private-gear', { tag: ['@pick', '@two'] }, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await gotoReady(page, '/users/otheruser/pick?game=wheel&with=dripper-hushbrewer');
+    await expect(heldLine(page)).toHaveCount(0);
+    expect(await (await page.request.get('/users/otheruser/pick?with=dripper-hushbrewer')).text()).not.toContain('Hushbrewer');
+    await spin(page);
+    await expect(pickModal(page).getByRole('button', { name: 'Pick a brewer' })).toHaveCount(0);
+    // With a list of their own there are brewers to pick.
+    await page.evaluate(() => localStorage.setItem('pick.brewer.custom.list', JSON.stringify(['Moka pot'])));
+    await reloadReady(page);
+    await spinAndPick(page, 'Pick a brewer');
+    await expect(page.getByRole('button', { name: 'Use custom brewers' })).toHaveAttribute('aria-pressed', 'true');
   });
   test('account-signed-out', async ({ page }) => {
     await page.goto(u('/account'));
@@ -15382,6 +17212,14 @@ test.describe('copy to my account', () => {
     await openPickRules(page);
     await expect(page.getByRole('button', { name: 'Copy to my account' })).toBeVisible();
     await checkLayout(page);
+    // A brewer copy says so, or it would be saved as a coffee profile. Stopped before the server: this visitor is shared.
+    await page.route('**/api/copy', (r) => r.abort());
+    await gotoReady(page, u('/pick?pick=brewer'));
+    await openPickRules(page);
+    await page.getByRole('button', { name: 'Copy to my account' }).click();
+    const sent = page.waitForRequest('**/api/copy');
+    await page.locator('dialog.copy-dialog').getByRole('button', { name: 'Copy', exact: true }).click();
+    expect((await sent).postDataJSON()).toMatchObject({ kind: 'pick', pick: 'brewer' });
   });
   // Signed out, and the account itself (tester, the project's own sign-in): no copy buttons anywhere.
   test('copy-hidden', { tag: ['@coffees'] }, async ({ page, browser }, info) => {

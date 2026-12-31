@@ -22,7 +22,7 @@ export const actions: Actions = {
     if (!p || !account || account.status !== 'active') redirect(303, '/login');
     const form = await event.request.formData();
     const code = String(form.get('code') ?? '');
-    const r = await attemptLogin(resolveClientIp(event.request, event.getClientAddress), async () => verifyCode(db, account, code));
+    const r = await attemptLogin('code', resolveClientIp(event.request, event.getClientAddress), String(account.id), async () => verifyCode(db, account, code));
     if (!r.ok) {
       return r.reason === 'locked' ? fail(429, { error: 'Too many attempts. Try again later.' }) : fail(400, { error: 'That code did not work' });
     }

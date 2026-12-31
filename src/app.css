@@ -18,6 +18,10 @@
   --color-frozen: #2e6f9e;
   --color-decaf: #8f456b;
   --color-skip: #845eb6;
+  --visiting: #c4a1ff; /* the "You're on Sam's pages" bar and its button, both themes (ViewAsBar.svelte) */
+  --visiting-ink: #2e1065;
+  --visiting-button: #f1e8ff;
+  --visiting-button-ink: #2e1065;
   --color-sunflower: #f5c518;
   --color-sunflower-text: #2b211b;
   --color-urgency-low: #16a34a;
@@ -52,7 +56,7 @@
   --chip-ink: #2b211b;
   --chip-text: #a06500; /* the chip's amber as text on the light tip (4.8:1) */
   --color-possible: #2f6b78; /* the Possible badge and its tip block: slate teal, 6.0:1 on white */
-  --slice-line: #2b211b; /* doughnut separators: the light theme's text brown, in both themes */
+  --slice-line: #2b211b; /* the dark bar/swatch outline: the light theme's text brown, in both themes */
   --map-empty: #6b6b6b;
   /* Insights line charts and the lab's recipe/gear colors: categorical slots in fixed order: 7 hues x 2 tones = 14
      slots; slot n = hue n mod 7, tier floor(n/7), the same hue in both themes. The deeper tone is the same hue as
@@ -125,6 +129,17 @@
   --space-4: 1rem;
   --space-5: 1.5rem;
   --space-6: 2rem;
+  /* chart axis labels (see design-system chart rules). Unregistered custom properties, so cqi resolves at the consuming element; they resolve against the chart's container (.chart-container, .spot-chart, Insights .bars and .stacked) and fall back to the viewport only outside one */
+  --axis-font: clamp(0.62rem, 0.5rem + 0.9cqi, 0.75rem);
+  --axis-lh: 1.15;
+  --plot-h: 12rem; /* the Usage stacked bars' plot height (UsageChart reads it too) */
+  --axis-label-h: calc(2 * var(--axis-lh) * var(--axis-font));
+  --row-label-w: clamp(5.25rem, 22cqi, 8rem);
+}
+@media (max-width: 480px) {
+  :root {
+    --plot-h: 10rem;
+  }
 }
 
 @media (prefers-color-scheme: dark) {
@@ -1303,10 +1318,21 @@ table.data-table.coffees-list td.row-form-cell {
   border-color: var(--color-accent);
 }
 
-/* Not actionable but still focusable, so its title (the reason) is reachable. */
-.tab-group button[aria-disabled='true'] {
-  color: var(--color-text-muted);
-  cursor: not-allowed;
+/* Disabled control (design-system.md): the surface and border themselves go muted, the label stays readable (4.5:1+), no hover. One rule for
+   `disabled` and `aria-disabled` (aria-disabled buttons stay focusable, so their tip, the reason, is reachable; an aria-disabled select
+   is taken out of the tab order and shows its tip on hover or tap): segmented options, the Brews menu button and selects, site-wide. */
+:is(.tab-group button, .menu-button, select):is(:disabled, [aria-disabled='true']) {
+  --disabled-bg: color-mix(in srgb, var(--color-text) 12%, var(--color-surface));
+  background: var(--disabled-bg);
+  border-color: color-mix(in srgb, var(--color-text) 26%, var(--color-surface));
+  border-style: dashed;
+  color: color-mix(in srgb, var(--color-text) 72%, var(--disabled-bg));
+  cursor: not-allowed !important; /* beats a label tip's inline help cursor: the tip says why it is off */
+}
+
+/* A disabled option that is the current choice keeps a slightly deeper fill, so the state still reads. */
+.tab-group button[aria-disabled='true'][aria-pressed='true'] {
+  --disabled-bg: color-mix(in srgb, var(--color-text) 22%, var(--color-surface));
 }
 
 @media (hover: hover) {
@@ -1438,127 +1464,32 @@ table.data-table.coffees-list td.row-form-cell {
   }
 }
 
-/* Coffee detail page: Back/Import/Clone/Edit/Share as a flex-wrap row
-   spaced by gap (button margins zeroed), and its stacked blocks (this row,
-   the BQ share panel, the article) all var(--space-4)
-   apart. Desktop puts Back on the left and pushes the rest right, Share
-   last (its DOM position, so tab order matches). */
-.detail-actions {
-  container-type: inline-size;
+/* The page's top row: Back, the coffee search (~340px on desktop, the rest of the line on a phone), Share at the far right. */
+.detail-top {
   display: flex;
-  flex-wrap: wrap;
+  align-items: stretch;
   gap: var(--space-2);
   margin-bottom: var(--space-4);
 }
-
-.detail-actions .button {
+.detail-top .button {
   margin: 0;
+  flex: none;
 }
-
-/* Above phone width the row is Back, the status buttons, then the right-hand buttons as one group that takes the rest of
-   the line. Where they don't all fit (641-1001px) the group wraps inside itself, right-aligned, so Back and the status
-   buttons keep the top left and the others the top right. Phones dissolve the group (display: contents) into the grid below. */
-@media (min-width: 641px) {
-  .detail-actions {
-    flex-wrap: nowrap;
-    align-items: flex-start;
-  }
-  .detail-actions > :not(.detail-right) {
-    flex: none;
-  }
-  .detail-actions > .detail-right {
-    flex: 1 1 0;
-    min-width: 0;
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: var(--space-2);
-  }
-}
-@media (max-width: 640px) {
-  .detail-actions > .detail-right {
-    display: contents;
-  }
-}
-
-.detail-actions ~ .chart-panel {
-  margin-bottom: var(--space-4);
-}
-
-/* The status icons (admin): four equal-width buttons after Back, on the left; the rest of the row stays right-aligned.
-   Icon-sized (44px, a 4px gap) so the whole row still fits one line at phone landscape (1003px: 971px of row vs 969px needed);
-   from a 1093px row, where it fits with Clone-width buttons, 4.5rem. The row's own width decides (a container query), not the
-   window's: the sidebar takes 64 or 248px of it. */
-.detail-status .action-stack {
-  display: grid;
-  grid-template-columns: repeat(4, 44px);
-  gap: 0.25rem;
-}
-@container (min-width: 1093px) {
-  .detail-status .action-stack {
-    grid-template-columns: repeat(4, 4.5rem);
-    gap: var(--space-2);
-  }
-}
-.detail-status .action-row {
-  display: contents;
-}
-.detail-status .button.button-icon {
+.detail-top .coffee-search-slot {
+  display: flex;
+  flex: 0 1 340px;
   min-width: 0;
-  min-height: 44px;
-  margin: 0;
+  margin-right: auto;
 }
-
 @media (max-width: 640px) {
-  /* Labels stay on one line and the row wraps instead when they don't fit
-     side by side. */
-  .detail-actions .button {
-    flex: 1 1 auto;
-    white-space: nowrap;
-  }
-  .detail-actions .button {
-    text-align: center;
-  }
-  /* Phone keeps Share second (Back, Share, Import, Clone, Edit); it's last
-     in the DOM for the desktop order. */
-  .detail-actions > :first-child {
-    order: -2;
-  }
-  .detail-actions .share-button {
-    order: -1;
-  }
-  /* The status buttons: their own full-width row of four equal buttons, last (under Brew now / Add / Clone / Edit). */
-  .detail-actions > .detail-status {
-    order: 1;
-    flex: 1 1 100%;
-  }
-  .detail-status .action-stack {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: var(--space-2);
-  }
-}
-
-/* Phones: Back | Share / Import on its own line / + Add Coffee | Clone | Edit,
-   flex-wrap so each line's buttons share it. Signed out (no Clone/Edit), a
-   grid from 420px so Back and Share split row 1 evenly and Import spans row 2. */
-@media (max-width: 640px) {
-  .detail-actions .detail-import {
-    flex-basis: 100%;
-  }
-}
-@media (min-width: 420px) and (max-width: 640px) {
-  .detail-actions:not(:has(.detail-clone)) {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(max-content, 1fr));
-  }
-  .detail-actions:not(:has(.detail-clone)) .detail-import {
-    grid-column: 1 / -1;
-  }
-}
-@media (max-width: 419px) {
-  /* Signed out: Back and Share equal while their labels fit. */
-  .detail-actions:not(:has(.detail-clone)) :is(.detail-back, .share-button) {
+  .detail-top .coffee-search-slot {
     flex: 1 1 0;
+  }
+  .detail-top .button {
+    min-height: 44px;
+  }
+  .detail-top .button-icon {
+    min-width: 44px;
   }
 }
 
@@ -1586,25 +1517,6 @@ table.data-table.coffees-list td.row-form-cell {
 
 .detail-media {
   min-width: 0;
-}
-
-/* Under the image, left edge aligned with it; a long host wraps rather than widening the column. */
-.image-credit {
-  margin: var(--space-2) 0 0;
-  overflow-wrap: anywhere;
-}
-
-.detail-media-placeholder {
-  width: 100%;
-  aspect-ratio: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 3.5rem;
-  border-radius: var(--radius);
-  border: 1px solid var(--color-border);
-  background: var(--color-surface);
-  box-shadow: var(--shadow);
 }
 
 .detail-header {
@@ -1970,6 +1882,7 @@ div.compact-row .compact-row-sub {
 
 .chart-container {
   position: relative;
+  container-type: inline-size; /* the axis label tokens (--axis-font, --row-label-w) size by this tile, not the viewport */
   height: 320px;
 }
 
@@ -2166,45 +2079,6 @@ html {
   text-decoration: underline;
 }
 
-/* Create/Dismiss should read as one deliberate choice, not "pick whichever
-   is easier to tap" — equal width regardless of the (now-shorter) button
-   text, unlike the min-width-only floor .action-buttons uses everywhere
-   else (Coffees' Edit/Freeze/Archive row, where buttons are deliberately
-   different widths). Grid, not flex: Create is a bare <button> (a direct
-   child of .candidate-actions) but Dismiss is a <button> wrapped in a
-   <form> (needed for its POST action) — flexbox's flex:1 still measured
-   each child's own min-content floor (the form's floor came from its
-   nested button, the bare button's from itself) before distributing grow
-   space, so the two never actually landed on the same width even with
-   identical flex-grow (verified: 171px vs 137px, not the intended
-   50/50). A 2-column grid's 1fr tracks divide the row's width up front,
-   independent of either child's content — both cells are exactly equal
-   regardless of what's inside them. */
-.candidate-actions {
-  display: grid;
-  /* minmax(max-content, 1fr): equal tracks when there is room, but never
-     narrower than the button's own label (it was clipped in a narrow
-     table cell). */
-  grid-template-columns: repeat(3, minmax(max-content, 1fr));
-}
-
-.candidate-actions .button {
-  width: 100%;
-  white-space: nowrap;
-}
-
-/* Link picker: LinkPicker spans the row, Link/Cancel share the row under it.
-   minmax(0, 1fr) keeps a long coffee name from widening the table. */
-.link-picker {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-4); /* picker -> Link/Cancel row: 16px (ui-rules 22) */
-}
-
-.candidate-actions.link-picker-actions {
-  grid-template-columns: 1fr 1fr;
-}
-
 @media (max-width: 640px) {
   .stat-row {
     grid-template-columns: repeat(2, 1fr);
@@ -2247,77 +2121,6 @@ html {
 .chart-panel > h2,
 .chart-panel > h3 {
   margin-bottom: var(--space-3);
-}
-
-/* QR code | hint text | "Open in Bean Conqueror" button, in a row on wide
-   screens. flex-wrap (not a fixed row) so a narrow phone stacks them
-   instead of squeezing three items into too little width. The hint's own
-   max-width keeps it from stretching to fill all the row's leftover
-   space when the button/image are much narrower than the panel. */
-.share-panel {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-  flex-wrap: wrap;
-}
-
-/* Width comes inline: 280px or 3 CSS px per square, whichever is larger, never wider than the
-   panel. Pixelated so scaling keeps square edges sharp for the scanner. */
-.share-qr {
-  aspect-ratio: 1;
-  height: auto;
-  max-width: 100%;
-  image-rendering: pixelated;
-}
-
-/* A nested row, not just two more flex children of .share-panel: centering
-   the hint and button against the tall QR image would vertically
-   center the hint's own 2-line box, putting its FIRST line above the
-   button's text rather than level with it. Isolating this pair into their
-   own row lets align-items apply only between them. */
-.share-panel-text-and-button {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-4);
-  flex-wrap: wrap;
-}
-
-/* .button's own default margin (space-1 top/bottom, for when a button
-   wraps inline in running text) was the actual cause of the button
-   sitting 4px lower than the hint's first line, even under flex-start —
-   measured directly (191px vs 193px box tops), not assumed. The flex
-   gap above already provides spacing, so this margin is pure noise here. */
-.share-panel-text-and-button .button {
-  margin: 0;
-}
-
-.share-panel-hint {
-  max-width: 220px;
-  margin: 0;
-  /* Matches .button's own padding-top so the hint's first line and the
-     button's text — both flex-start-aligned above — land on the same
-     line, rather than the hint sitting flush with the row top while the
-     button's text sits inset by its own padding. */
-  padding-top: var(--space-2);
-}
-
-/* Deliberately visually distinct (warm-tinted, bordered) from the plain
-   .text-muted hint above it — this is the one thing on the page a user
-   could easily miss and get visibly wrong in Bean Conqueror (a half-step
-   roast degree or a cents-precision cost, both of which its share format
-   silently truncates), so it's styled to stand out rather than read as
-   another line of muted help text. */
-.share-panel-callout {
-  margin-top: var(--space-4);
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--color-warm);
-  border-radius: var(--radius);
-  background: color-mix(in srgb, var(--color-warm) 12%, transparent);
-}
-
-.share-panel-callout ul {
-  margin: var(--space-2) 0 0;
-  padding-left: 1.25rem;
 }
 
 .chart-panel-row {
@@ -2893,6 +2696,29 @@ select.quick-filter-select {
     break-after: avoid;
   }
 }
+/* A tip with a shot chart (#190) is tall, and a tip can't scroll: two columns where there is width, three on a short screen. */
+.cell-tip.wide:has(.shot-chart) {
+  max-width: min(28rem, 100vw - 2rem);
+}
+@media (min-width: 40rem) {
+  .cell-tip.wide:has(.shot-chart) {
+    max-width: min(40rem, 100vw - 2rem);
+    columns: 2 16rem;
+    column-gap: var(--space-4);
+  }
+}
+@media (min-width: 40rem) and (max-height: 30rem) {
+  .cell-tip.wide:has(.shot-chart) {
+    max-width: min(56rem, 100vw - 1rem);
+    columns: 3 14rem;
+  }
+}
+.tip-set {
+  break-inside: avoid;
+}
+.tip-set:not(:first-child) > .tip-group {
+  margin-top: 0.5rem;
+}
 .tip-title {
   display: block;
   font-weight: 700;
@@ -3256,6 +3082,26 @@ button .sample-chip {
   max-width: 100%;
   text-decoration: inherit; /* an inline-block would drop the tip's dotted underline */
 }
+/* A long grinder and burr set in a tile's caption wraps to two lines, then is cut (its tip has it whole). The span, not the
+   item: the item's separator dot hangs outside it. A clipped block moves an inline-block's baseline, hence the top
+   alignment. The caption takes the card's width, not its longest name's: without it nothing is cut. */
+.hl-card[data-burrs] .hl-caption {
+  align-self: stretch;
+  min-width: 0;
+}
+.hl-card[data-burrs] .hl-caption .stat-label {
+  min-width: 0;
+}
+.hl-card[data-burrs] .cap-item {
+  vertical-align: top;
+}
+.hl-card[data-burrs] .cap-part {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
 .cap-item::before {
   content: ' · ';
   white-space: pre;
@@ -3432,8 +3278,19 @@ button .sample-chip {
   }
 }
 
-/* Selectable on/off chip: a label around a visually hidden radio or checkbox; accent fill when checked. */
+/* Selectable on/off chip: a label around a visually hidden radio or checkbox, or a button with aria-pressed; accent fill when on. */
 .toggle-chip { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 4.75rem; box-sizing: border-box; height: var(--h, 44px); padding: 0; border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-surface); font-weight: 400; white-space: nowrap; cursor: pointer; }
 .toggle-chip input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
-.toggle-chip:has(input:checked) { background: var(--color-accent); color: var(--color-accent-contrast); border-color: var(--color-accent); }
+.toggle-chip:has(input:checked), .toggle-chip[aria-pressed='true'] { background: var(--color-accent); color: var(--color-accent-contrast); border-color: var(--color-accent); }
 .toggle-chip:has(input:focus-visible) { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+
+/* The floating action island: staged edits' Save all (admin SaveBar) and the bag review's submit. */
+.save-island {
+  display: flex; align-items: center; gap: var(--space-2) var(--space-3);
+  width: fit-content; max-width: 100%; margin: var(--space-5) auto 0; padding: var(--space-2) var(--space-3);
+  background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 999px; box-shadow: var(--shadow-hover);
+}
+/* Sticky, not fixed: it centres in the content column (not the window) and keeps its own room at the end of the page.
+   Pinned above the phone bar (--bar-h exists only there) and the safe area. */
+.save-island.sticks { position: sticky; z-index: 40; bottom: calc(var(--bar-h, env(safe-area-inset-bottom, 0px)) + var(--space-3)); }
+.save-island .button { flex: none; white-space: nowrap; }

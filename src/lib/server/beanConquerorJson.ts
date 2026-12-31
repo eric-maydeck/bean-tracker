@@ -2,6 +2,8 @@
 // Bean Conqueror's regular export (Beanconqueror.zip, JSON) → ParsedBeanConquerorData.
 import JSZip from 'jszip';
 import { STORE_ZONE } from '../localDate.ts';
+import { toTen, type BqScale } from '../rating.ts';
+import { readScale, type RatingKind } from './bqScales.ts';
 import type {
   ParsedBean, ParsedBeanConquerorData, ParsedBeanOrigin, ParsedBrew, ParsedGrinder, ParsedMethod, ParsedWater
 } from './beanconqueror';
@@ -54,7 +56,10 @@ const created = (e: Obj) => {
 const label = (v: unknown) =>
   text(v)?.toLowerCase().split('_').map((w) => w[0].toUpperCase() + w.slice(1)).join(' ') ?? null;
 
-export function parseBeanConquerorJson(files: BeanConquerorJsonFiles): ParsedBeanConquerorData {
+export function parseBeanConquerorJson(
+  files: BeanConquerorJsonFiles,
+  overrides: Partial<Record<RatingKind, BqScale>> = {}
+): ParsedBeanConquerorData {
   const main = obj(files.main);
   if (!Array.isArray(main.BEANS) || !Array.isArray(main.BREWS)) {
     throw new Error("That file doesn't look like a Bean Conqueror export (no BEANS or BREWS in Beanconqueror.json)");
@@ -67,20 +72,26 @@ export function parseBeanConquerorJson(files: BeanConquerorJsonFiles): ParsedBea
     if (!Array.isArray(f)) throw new Error('A Beanconqueror_Beans file is not a list of beans');
     return list(f);
   });
-  // BQ rates on SETTINGS' scale (5 or 10); stored on 10. No usable scale: as written.
-  const scaled = (key: string) => {
-    const scale = num(obj(list(main.SETTINGS)[0])[key]);
+  const allBeans = [...list(main.BEANS), ...extraBeans];
+  const allBrews = [...list(main.BREWS), ...extraBrews];
+  const settings = obj(list(main.SETTINGS)[0]);
+  const read = (kind: RatingKind, entries: Obj[]) =>
+    readScale(settings[`${kind}_rating`], settings[`${kind}_rating_steps`], entries.flatMap((e) => num(e.rating) ?? []));
+  const scales = { bean: read('bean', allBeans), brew: read('brew', allBrews) };
+  // Stored on 10, from the person's scale if set, else the one read.
+  const scaled = (kind: RatingKind) => {
+    const { max } = overrides[kind] ?? scales[kind];
     return (v: unknown) => {
       const r = num(v);
-      return r != null && scale != null && scale > 0 ? Math.min(10, (r * 10) / scale) : r;
+      return r == null ? r : Math.min(10, toTen(r, max));
     };
   };
-  const beanRating = scaled('bean_rating');
-  const brewRating = scaled('brew_rating');
+  const beanRating = scaled('bean');
+  const brewRating = scaled('brew');
 
   const beans: ParsedBean[] = [];
   const beanOrigins: ParsedBeanOrigin[] = [];
-  for (const b of [...list(main.BEANS), ...extraBeans]) {
+  for (const b of allBeans) {
     const id = uuid(b);
     const name = text(b.name);
     if (!id || !name) continue;
@@ -90,7 +101,8 @@ export function parseBeanConquerorJson(files: BeanConquerorJsonFiles): ParsedBea
       customDegreeOfRoast: text(b.roast_custom), blend: label(b.beanMix), weightG: num(b.weight),
       cost: num(b.cost), aromatics: text(b.aromatics), cuppingPoints: text(b.cupping_points),
       decaffeinated: b.decaffeinated === true, url: text(b.url), eanArticleNumber: text(b.ean_article_number),
-      notes: text(b.note), rating: beanRating(b.rating), bcCreatedAt: created(b), bcArchived: b.finished === true
+      notes: text(b.note), rating: beanRating(b.rating), bcCreatedAt: created(b), bcUnix: num(obj(b.config).unix_timestamp), bcArchived: b.finished === true,
+      frozenGroupId: text(b.frozenGroupId), frozenDate: bcRoastDate(b.frozenDate), unfrozenDate: bcRoastDate(b.unfrozenDate)
     });
     list(b.bean_information).forEach((o, i) => {
       const origin = {
@@ -146,7 +158,7 @@ export function parseBeanConquerorJson(files: BeanConquerorJsonFiles): ParsedBea
   const millIds = new Set(grinders.map((g) => g.id));
   const known = (ids: Set<string>, v: unknown) => { const id = text(v); return id && ids.has(id) ? id : null; };
   const waterName = new Map(waters.map((w) => [w.id, w.name]));
-  const brews: ParsedBrew[] = [...list(main.BREWS), ...extraBrews].flatMap((br) => {
+  const brews: ParsedBrew[] = allBrews.flatMap((br) => {
     const bcUuid = uuid(br);
     const bcCreatedAt = created(br);
     if (!bcUuid || !bcCreatedAt) return [];
@@ -185,13 +197,16 @@ export function parseBeanConquerorJson(files: BeanConquerorJsonFiles): ParsedBea
     }];
   });
 
-  return { beans, beanOrigins, methods, grinders, brews, waters };
+  return { beans, beanOrigins, methods, grinders, brews, waters, scales };
 }
 
 // = the deployment's BODY_SIZE_LIMIT; the regular export is ~140 KB.
 export const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
 // The 2026-10-09 export holds 2.5 MB of JSON.
 export const MAX_JSON_BYTES = 50 * 1024 * 1024;
+// All of a zip kept for Export to BQ, unpacked: photos hardly shrink and flow files about tenfold, so
+// this is ten times the upload limit. Its Beanconqueror*.json files stay within MAX_JSON_BYTES.
+export const MAX_KEPT_BYTES = 10 * MAX_UPLOAD_BYTES;
 
 export class BeanConquerorZipError extends Error {}
 
@@ -212,18 +227,21 @@ async function openZip(data: Uint8Array | ArrayBuffer): Promise<JSZip> {
 const declaredSize = (f: JSZip.JSZipObject) =>
   (f as unknown as { _data?: { uncompressedSize?: number } })._data?.uncompressedSize ?? 0;
 
-/** Inflate one entry, failing as soon as the running total in `budget` passes its cap (a zip bomb never fills memory). */
-function inflate(f: JSZip.JSZipObject, budget: { left: number }): Promise<Uint8Array> {
+/**
+ * Inflate one entry, failing as soon as the running total in a budget passes its cap (a zip bomb never fills memory).
+ * `keep` false: only counts.
+ */
+function inflate(f: JSZip.JSZipObject, budgets: { left: number }[], keep = true): Promise<Uint8Array> {
   return new Promise((resolve, reject) => {
     const chunks: Uint8Array[] = [];
     const stream = f.nodeStream('nodebuffer');
     stream
       .on('data', (c: Buffer) => {
-        budget.left -= c.length;
-        if (budget.left < 0) {
+        for (const b of budgets) b.left -= c.length;
+        if (budgets.some((b) => b.left < 0)) {
           stream.pause();
           reject(new BeanConquerorZipError('That export is too large to import'));
-        } else chunks.push(c);
+        } else if (keep) chunks.push(c);
       })
       .on('error', () => reject(new BeanConquerorZipError('Could not read that file as a .zip')))
       .on('end', () => resolve(Buffer.concat(chunks)))
@@ -231,18 +249,48 @@ function inflate(f: JSZip.JSZipObject, budget: { left: number }): Promise<Uint8A
   });
 }
 
+/** The regular zip inside a full export, or null when this isn't one. */
+async function innerZip(zip: JSZip): Promise<Uint8Array | null> {
+  const inner = zip.file(INNER_ZIP)[0];
+  if (!inner) return null;
+  if (declaredSize(inner) > MAX_UPLOAD_BYTES) throw new BeanConquerorZipError('That export is too large to import');
+  return inflate(inner, [{ left: MAX_UPLOAD_BYTES }]);
+}
+
+/**
+ * The bytes to keep: a full export's inner zip, else the input. A main file in a folder is rebuilt at the root,
+ * with that folder's Beanconqueror*.json files and their dates. Throws when the zip unpacks to more than `maxBytes`:
+ * keeping and exporting it inflate every entry, not only the ones the import read.
+ */
+export async function regularZip(data: Uint8Array | ArrayBuffer, { maxBytes = MAX_KEPT_BYTES } = {}): Promise<Uint8Array> {
+  let bytes = new Uint8Array(data);
+  let zip = await openZip(bytes);
+  const inner = await innerZip(zip);
+  if (inner) zip = await openZip((bytes = new Uint8Array(inner)));
+  const all = { left: maxBytes };
+  const json = { left: MAX_JSON_BYTES };
+  for (const f of Object.values(zip.files)) {
+    if (!f.dir) await inflate(f, /(^|\/)Beanconqueror[^/]*\.json$/.test(f.name) ? [all, json] : [all], false);
+  }
+  const main = zip.file(MAIN_FILE)[0];
+  if (!main || zip.file('Beanconqueror.json')) return bytes;
+  const dir = main.name.slice(0, -'Beanconqueror.json'.length);
+  const out = new JSZip();
+  const budget = { left: MAX_JSON_BYTES };
+  for (const f of zip.file(/\.json$/)) {
+    const name = f.name.slice(dir.length);
+    if (f.name.startsWith(dir) && /^Beanconqueror[^/]*\.json$/.test(name)) out.file(name, await inflate(f, [budget]), { date: f.date });
+  }
+  return out.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
+}
+
 export async function readBeanConquerorZip(
   data: Uint8Array | ArrayBuffer,
   { maxJsonBytes = MAX_JSON_BYTES }: { maxJsonBytes?: number } = {}
 ): Promise<BeanConquerorJsonFiles> {
   let zip = await openZip(data);
-  const inner = zip.file(INNER_ZIP)[0];
-  if (inner) {
-    if (declaredSize(inner) > MAX_UPLOAD_BYTES) {
-      throw new BeanConquerorZipError('That export is too large to import');
-    }
-    zip = await openZip(await inflate(inner, { left: MAX_UPLOAD_BYTES }));
-  }
+  const inner = await innerZip(zip);
+  if (inner) zip = await openZip(inner);
   const mainFile = zip.file(MAIN_FILE)[0];
   if (!mainFile) {
     throw new BeanConquerorZipError("That .zip isn't a Bean Conqueror export (no Beanconqueror.json)");
@@ -254,7 +302,7 @@ export async function readBeanConquerorZip(
   }
   const budget = { left: maxJsonBytes };
   const read = async (f: JSZip.JSZipObject): Promise<unknown> => {
-    const json = new TextDecoder().decode(await inflate(f, budget));
+    const json = new TextDecoder().decode(await inflate(f, [budget]));
     try {
       return JSON.parse(json);
     } catch {

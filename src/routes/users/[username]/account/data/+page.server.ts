@@ -24,7 +24,7 @@ export const actions: Actions = {
     const mode = String(f.get('mode') ?? '');
     if (mode !== 'delete' && mode !== 'now') return bad('Choose how to delete your account');
     if (a.passwordHash) {
-      const r = await attemptLogin(resolveClientIp(request, getClientAddress), () => verifyPassword(String(f.get('current') ?? ''), a.passwordHash!));
+      const r = await attemptLogin('password', resolveClientIp(request, getClientAddress), a.username, () => verifyPassword(String(f.get('current') ?? ''), a.passwordHash!));
       if (!r.ok) return r.reason === 'locked' ? fail(429, { del: 'Too many attempts. Try again later.' }) : bad('Password is wrong');
     } else if (!isRecentSignIn(getSharedDb(), locals.sessionId)) return bad(REAUTH_MESSAGE);
     const db = getSharedDb();

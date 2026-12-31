@@ -51,6 +51,12 @@ export const openSteps = (db: DatabaseSync): SetupStep[] => {
   return done ? SETUP_STEPS.filter((s) => !done.includes(s)) : [];
 };
 
+// The next open step after this one (a skipped earlier step is not revisited), null when none.
+export const openAfter = (db: DatabaseSync, step: SetupStep): SetupStep | null =>
+  openSteps(db).find((s) => SETUP_STEPS.indexOf(s) > SETUP_STEPS.indexOf(step)) ?? null;
+
+export const stepUrl = (username: string, step: SetupStep | null): string => `/users/${username}/${step ? `setup?step=${step}` : 'coffees'}`;
+
 export const stepLabel = (s: SetupStep): string => STEP_LABELS[SETUP_STEPS.indexOf(s) + 2];
 
 // "Not now" on the account overview's Finish setting up; the steps stay open, and startSetup clears it.

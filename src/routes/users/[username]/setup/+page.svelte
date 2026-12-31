@@ -10,13 +10,13 @@
   import CoffeeForm from '#lib/components/CoffeeForm.svelte';
   import { representativeOf } from '#lib/timeZones.ts';
   import { DATE_FORMAT_LABEL, type DateFormat } from '#lib/localDate.ts';
-  import { importSummary } from '#lib/importSummary.ts';
+  import BqImportResult from '#lib/components/BqImportResult.svelte';
+  import { reviewQuery } from '#lib/reviewUrl.ts';
 
   let { data, form } = $props();
   const home = $derived(page.data.home);
   const failure = $derived(form && 'error' in form ? String(form.error) : null);
   const pwError = $derived(form && 'pwError' in form ? String(form.pwError) : '');
-  const summary = $derived(form && 'changes' in form && form.changes ? importSummary(form.changes) : null);
 
   // Form state follows the server's values (kept across the steps' own saves).
   let visibility = $state(data.visibility);
@@ -165,15 +165,11 @@
   <div class="chart-panel">
     <h2 class="stat-label">Import from BQ</h2>
     <p class="text-muted">In Bean Conqueror: Settings → Export, then pick Beanconqueror.zip here.</p>
-    <BqZipPicker action="?/import" />
+    <BqZipPicker action="?/import" review={data.reviewFirst} />
     {@render errorLine()}
-    {#if summary}
-      <div role="status">
-        {#if summary.headline}<p>{summary.headline}</p>{/if}
-        {#if summary.lines.length}<ul>{#each summary.lines as line (line)}<li>{line}</li>{/each}</ul>{/if}
-        {#if form && 'changes' in form && form.changes && form.changes.untracked.total > 0}
-          <p><a href="{home}/account/bean-conqueror#bean-matching">Track them on your account page</a></p>
-        {/if}
+    {#if form && 'changes' in form && form.changes}
+      <div class="import-result" role="status">
+        <BqImportResult changes={form.changes} auto={form.auto} kept={form.kept} review="{home}/account/bean-conqueror/review{reviewQuery({ q: '', from: 'setup' })}" />
       </div>
     {/if}
   </div>
@@ -210,6 +206,7 @@
   .row select { max-width: 100%; }
   .form-actions :global(.button) { margin: 0; min-height: 44px; display: inline-flex; align-items: center; }
   .helper { margin-top: var(--space-4); }
+  .import-result { margin-top: var(--space-3); }
   .add summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; gap: var(--space-2); list-style: none; }
   .add summary::-webkit-details-marker { display: none; }
   .add :global(button[type=submit]) { min-height: 44px; }

@@ -33,6 +33,14 @@ export function matchBrand(brand: string, known: string[]): string {
 // Prose cues for option fields that no labeled spec line filled ("its conical shape", "Porcelain", "lack of flow
 // restriction"). The option mentioned first in the title, then the description, wins.
 // ponytail: keyword regexes, not language understanding; add a cue when a real page misses one.
+const BURR_CUES: Record<string, Record<string, RegExp>> = {
+  burrType: { Conical: /\bconical burr/i, Flat: /\bflat burr/i },
+  burrCoating: {
+    DLC: /\bDLC\b/, 'Red Speed': /\bred speed\b/i, 'Silver Knight': /\bsilver knight\b/i,
+    'Titanium (TiN)': /\btitanium nitride\b|\bTiN\b/, 'Hardened steel': /\bhardened steel\b/i, 'Stainless steel': /\bstainless steel burr/i
+  }
+};
+const BURR_NUM_CUES: Record<string, RegExp[]> = { burrSize: [/(\d{2,3})\s*mm\s+(?:conical |flat )?burrs?/gi] };
 const CUES: Partial<Record<GearKind, Record<string, Record<string, RegExp>>>> = {
   dripper: {
     shape: { Conical: /\bconical\b|\bcone[- ]shaped\b/i, 'Flat bottom': /\bflat[- ]bottom/i, Wave: /\bwave\b/i },
@@ -54,22 +62,20 @@ const CUES: Partial<Record<GearKind, Record<string, Record<string, RegExp>>>> = 
   },
   grinder: {
     type: { Hand: /\bhand grinder\b|\bmanual (?:coffee )?grinder\b/i, Electric: /\belectric\b|\bmotor\b/i },
-    burrType: { Conical: /\bconical burr/i, Flat: /\bflat burr/i },
-    burrCoating: {
-      DLC: /\bDLC\b/, 'Red Speed': /\bred speed\b/i, 'Silver Knight': /\bsilver knight\b/i,
-      'Titanium (TiN)': /\btitanium nitride\b|\bTiN\b/, 'Hardened steel': /\bhardened steel\b/i, 'Stainless steel': /\bstainless steel burr/i
-    },
+    ...BURR_CUES,
     adjustment: { Stepless: /\bstepless\b/i, Stepped: /\bstepped\b/i }
-  }
+  },
+  burrs: BURR_CUES
 };
 // Number cues: the first capture group is the value. A V60 is named for its 60° cone.
 const NUM_CUES: Partial<Record<GearKind, Record<string, RegExp[]>>> = {
   // A temperature ("93°C", "200 degrees Fahrenheit") is never an angle.
   dripper: { coneAngle: [/(\d{2,3})\s*(?:°|-?\s*degrees?\b)(?!\s*(?:[CF]\b|celsius|fahrenheit))/gi, /\bV(60)\b/g] },
   grinder: {
-    burrSize: [/(\d{2,3})\s*mm\s+(?:conical |flat )?burrs?/gi],
+    ...BURR_NUM_CUES,
     stepSize: [/(\d+(?:\.\d+)?)\s*(?:µm|μm|microns?)\s*(?:per|\/)\s*(?:click|step)/gi]
-  }
+  },
+  burrs: BURR_NUM_CUES
 };
 
 function proseHit(cues: Record<string, RegExp>, texts: string[]): string | undefined {

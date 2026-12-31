@@ -18,6 +18,7 @@ describe('gear url state', () => {
   });
   it('parses section slugs, old kind keys and espresso cards', () => {
     expect(parseGear(new URLSearchParams('retired=machines,puck-screens'))).toEqual({ retired: ['machines', 'puck-screens'] });
+    expect(parseGear(new URLSearchParams('retired=burr-sets&card=burrs-burr-set-a'))).toEqual({ retired: ['burr-sets'], card: 'burrs-burr-set-a' });
     expect(parseGear(new URLSearchParams('retired=dripper'))).toEqual({ retired: ['machines', 'drippers', 'brewers'] });
     expect(parseGear(new URLSearchParams('retired=Open')).retired).toEqual([...GEAR_SECTIONS]);
     expect(parseGear(new URLSearchParams('card=PuckScreen-IMS-200')).card).toBe('puckscreen-ims-200');
@@ -41,5 +42,11 @@ describe('gear url state', () => {
     expect(statsLink({ kind: 'grinder', key: 'grinder-zp6-special', name: 'ZP6 Special' })).toBe('/stats?grinder=zp6-special');
     expect(statsLink({ kind: 'dripper', key: 'dripper-v60', name: 'V60 02' })).toBe('/stats?brewer=V60+02');
     expect(statsLink({ kind: 'filter', key: 'filter-x', name: 'Abc & D' })).toBe('/stats?filter=Abc+%26+D');
+    // machines, soup brewers and baskets link by the lab's slug; a pour-over dripper still by name
+    expect(statsLink({ kind: 'dripper', key: 'dripper-linea', name: 'Linea', brewType: 'espresso' }, 'linea')).toBe('/stats?machine=linea');
+    expect(statsLink({ kind: 'dripper', key: 'dripper-big', name: 'Big', brewType: 'batch' }, 'big')).toBe('/stats?machine=big');
+    expect(statsLink({ kind: 'dripper', key: 'dripper-ladle', name: 'Ladle', brewType: 'soup' }, 'ladle')).toBe('/stats?soupbrewer=ladle');
+    expect(statsLink({ kind: 'basket', key: 'basket-vst', name: 'VST 18g' }, 'vst-18g')).toBe('/stats?basket=vst-18g');
+    expect(statsLink({ kind: 'dripper', key: 'dripper-v60', name: 'V60', brewType: 'pourover' })).toBe('/stats?brewer=V60');
   });
 });

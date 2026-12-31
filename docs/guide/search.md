@@ -15,7 +15,9 @@ Light one or more stages, each with its count, or press **All**. The list starts
 
 ## Search
 
-Matches the roaster, coffee name, origin, roast level, and the words "decaf" or "caffeinated". It never changes the Show buttons.
+Matches by word, in any order: "gitega natural" finds "Rwanda Gitega Natural". It looks at the roaster, coffee name, origin, region, producer, farm, variety, processing, roast level, tasting notes, and the words "decaf" or "caffeinated". One typo is forgiven on words of 4 letters or more. It never changes the Show buttons.
+
+The same search is in the nav bar (the menu drawer on a phone) and on each coffee page. Its "See all N in Coffees →" link opens this page with your query filled in.
 
 ## Filters
 

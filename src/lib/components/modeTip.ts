@@ -45,10 +45,15 @@ export function tipOut(e: PointerEvent) {
 export function tipClick(e: MouseEvent) {
   const tip = tipOf(e);
   if (!tip) return;
-  // A dialog trigger opens its dialog: the hover tip steps aside. A popover trigger keeps the tip
-  // the hover opened (unless Escape or a click elsewhere already closed it: then the click reopens it).
+  // A dialog trigger opens its dialog: the hover tip steps aside. A popover trigger pins the tip
+  // the hover opened: it stays when the pointer leaves, until a click elsewhere or Escape (#269).
+  // (If Escape or a click elsewhere already closed it, the click reopens it, pinned.)
   if ((e.target as Element).closest('[data-tip]')) tip.hidePopover();
-  else if (tip === hoverTip && tip.matches(':popover-open')) e.preventDefault();
+  else if (tip === hoverTip && tip.matches(':popover-open')) {
+    e.preventDefault();
+    clearTimeout(closing);
+    hoverTip = null;
+  }
 }
 
 // A popover sits in the top layer; put it under its caption button (above

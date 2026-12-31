@@ -48,7 +48,7 @@ export const TRAITS: { id: string; run: (y: YearCtx) => Trait | null }[] = [
     return { value: pct(e.decaf / e.eve), label: 'decaf after 7pm', strength: share(e.decaf / e.eve, 0.5), phrase: 'decaf after dark' };
   } },
   { id: 'gear', run: (y) => {
-    const n = new Set(y.brews.filter((b) => b.brewerType === 'pourover').map((b) => b.dripper).filter((d) => d !== null)).size;
+    const n = new Set(y.brews.map((b) => b.dripper).filter((d) => d !== null)).size;
     return n < 3 ? null : { value: String(n), label: 'brewers', strength: W.gear, ...(n >= 6 && { noun: 'tinkerer' }), phrase: `${n} brewers` };
   } },
   { id: 'temp', run: (y) => {

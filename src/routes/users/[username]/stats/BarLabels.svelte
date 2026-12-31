@@ -12,7 +12,7 @@
 
 <div class="bar-labels" class:full aria-hidden="true" style:--n={series.length}>
   {#each series as p, i (i)}
-    {#if full}<span use:labelTip={p.tip ?? p.label}><b>{barValue(p.value, diverging)}</b>{p.label}</span>
+    {#if full}<span use:labelTip={p.tip ?? p.label}><b>{barValue(p.value, diverging)}</b><i>{p.label}</i></span>
     {:else}<span class:weekend={/^(Sat|Sun)/.test(p.label)}>{p.label[0]}</span>{/if}
   {/each}
 </div>
@@ -32,10 +32,19 @@
     max-width: 100%;
     justify-self: center; /* the text's own width, so only the label opens its tip (ui-rules 50) */
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: 0.62rem;
-    line-height: 1.15;
+    font-size: var(--axis-font);
+    line-height: var(--axis-lh);
+  }
+  /* The name: 2 lines before the ellipsis, always reserving both so every chart's plot bottom lines up. */
+  .bar-labels.full i {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    font-style: normal;
+    min-height: var(--axis-label-h);
   }
   /* Before the phone rule, which makes it inline. */
   .bar-labels.full b {

@@ -1,6 +1,8 @@
 <script lang="ts">
   import Icon from '#lib/components/Icon.svelte';
+  import { labelTip } from '#lib/components/labelTip.ts';
   import { copyText } from '#lib/copyLink.ts';
+  import { showToast } from '#lib/toast.svelte.ts';
 
   // Long, filter-heavy views get a short link (/s/<code>); short ones are
   // shared as-is. Phones get the native share sheet; elsewhere the link is
@@ -10,7 +12,8 @@
   const SHORTEN_OVER = 60;
   // `path`: share this path (+ query) instead of the current one (a recap slide's own link).
   // `disabled`: nothing to share right now, the button holding its place (the pick card's result once it is out for today).
-  let { path: given, disabled = false }: { path?: string; disabled?: boolean } = $props();
+  // `icon`: icon-only button (list rows, tiles) with the label as tooltip and aria-label.
+  let { path: given, disabled = false, icon = false }: { path?: string; disabled?: boolean; icon?: boolean } = $props();
   let copied = $state(false);
   let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -40,6 +43,7 @@
       }
     }
     if ((await copyText(link)) === 'copied') {
+      if (icon) showToast('Link copied'); // the icon form has no label to change (the toast is also what screen readers hear)
       copied = true;
       clearTimeout(timer);
       timer = setTimeout(() => (copied = false), 2000);
@@ -47,10 +51,15 @@
   }
 </script>
 
-<button type="button" class="button button-ghost share-button" {disabled} onclick={share} aria-live="polite">
-  <Icon name="share-network" />
-  {copied ? 'Link copied' : 'Share'}
-</button>
+{#if icon}
+  <!-- "Link copied" is the toast (role=status), so the icon form keeps one fixed name -->
+  <button type="button" class="button button-secondary button-icon" {disabled} onclick={share} use:labelTip={'Share'} aria-label="Share"><Icon name="share-network" /></button>
+{:else}
+  <button type="button" class="button button-ghost share-button" {disabled} onclick={share} aria-live="polite">
+    <Icon name="share-network" />
+    {copied ? 'Link copied' : 'Share'}
+  </button>
+{/if}
 
 <style>
   .share-button {

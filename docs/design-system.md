@@ -32,12 +32,15 @@ cited file, not by copying it elsewhere.
 - Click targets fit their content: a button or link covers its icon, its text and its padding, never stretched empty space. To put one on its own line, use `display: flex; width: fit-content`, not `width: 100%` or `flex-basis: 100%`. Charts and tooltips may be exceptions, where a whole-area hit helps.
 - Desktop select: `.ctl-select` `min-height: 2.25rem`, 0.85rem text (`src/app.css`).
 - Button: `.button` is padding `--space-2` x `--space-4`, accent fill, inverts on hover; variants `.button-secondary`, `.button-danger`, `.button-success`, `.button-ghost`. Icon-only: `.button.button-icon`.
+- Coffee search: `CoffeeSearch.svelte`, one box in four placements (nav, folded-rail panel, phone drawer, coffee page); a results list of up to 8 rows (40px thumbnail on its fill, bold name, muted `roaster · origin · processing`, matches in `<mark>`, the Open / Backlog / Archive badge) and a "See all N in Coffees" footer. Nav and page lists render in the top layer (`popover="manual"`) so no clip cuts them. Matching: `coffeeSearch.ts`; client cache and ranking: `coffeeSearchClient.ts`.
 - Icons: one set, Phosphor regular paths in `src/lib/components/Icon.svelte`. No emoji.
 - Wizard column: `.wizard` caps every sign-up and setup page at 48rem; `.wizard-form` caps a form of text fields at 20rem (`src/app.css`).
 - Notice: `.notice` (with `role="status"`), a tinted block with a left bar for a page-level message such as a closed sign-up (`src/app.css`). Warm by default; `.notice-fresh` (green) and `.notice-urgent` (red) recolor it (`VisibilityControls.svelte`'s live line).
-- Selectable on/off chip: `.toggle-chip`, a label around a visually hidden radio or checkbox, accent fill when checked (`src/app.css`). Examples: `RecipeEditor.svelte` pour lengths, `VisibilityControls.svelte`.
+- Top bar (`ViewAsBar.svelte`): amber while an admin views as someone, lavender on someone else's pages (`--visiting*` in `src/app.css`, the same in both themes). An attention bar is bright, not a muted tint, and its button is a light tint of the bar's own color, never the brown accent and never a very dark fill (user, 2026-12-28, #272). Its height is `--viewas-h`; pinned things and jump links must clear it.
+- Selectable on/off chip: `.toggle-chip`, a label around a visually hidden radio or checkbox (or a `button[aria-pressed]`), accent fill when on (`src/app.css`). Examples: `RecipeEditor.svelte` pour lengths, `VisibilityControls.svelte`.
 - Toggle / segmented switch: `.tab-group` of `button[aria-pressed]`, accent fill when pressed, `aria-disabled` plus a title for an unavailable option (`src/app.css`). Use for 2 to 4 short options; a native `select` for 5+ (`ui-rules.md` rule 32).
 
+- Disabled control: one shared rule in `src/app.css` for `:disabled` and `[aria-disabled='true']` on segmented buttons, the menu button and selects: muted fill, dashed muted border, label at 4.5:1+, `cursor: not-allowed`, no hover. Prefer `aria-disabled` plus a tip (`labelTip`) over native `disabled` where the reason matters (a native disabled control shows no tip on a tap). Never signal disabled by faint text or opacity alone.
 - On/off setting: `Switch` (`src/lib/components/Switch.svelte`), a real `<input type="checkbox" role="switch">` (forms post it, keyboards work) with a 40x24 accent track and a 44px tap target; `label` is its accessible name, `disabled` greys it. Use it for every on/off setting, never a bare checkbox.
 - Settings subpages (Account): `SettingCard` (`src/lib/components/SettingCard.svelte`: surface card, small uppercase muted heading) holding `SettingRow`s (`SettingRow.svelte`: bold label and a one-line muted help on the left, the control on the right; wraps under the text on phones). `child` indents a row under its parent switch and `disabled` greys it until the parent is on. A select row saves on change and toasts with Undo (`account/SettingSelect.svelte`).
 
@@ -53,6 +56,26 @@ cited file, not by copying it elsewhere.
 - Breakpoints: phone is `max-width: 640px` (narrow layout, 44px targets); `max-width: 419px` for the narrowest; `max-height: 450px` is phone landscape (one short row, captions hidden but kept as `aria-label`). `src/app.css`.
 - Test viewports: 360, 390, 480, 768, 1280 wide, phone portrait 480x909, phone landscape 1003x333 (`tests/ui/viewports.ts`).
 
+## Chart types
+
+Every `Chart.svelte` chart picks a `kind` (`src/lib/components/chartKinds.ts`); the kind sets orientation and label rules, so a new chart picks one and gets them for free.
+
+| Kind | For | Orientation | Labels |
+|---|---|---|---|
+| `categories` | Named, unordered things (device, water, process, roast) | Upright up to 7 bars (5 when the tile is under 440px wide); rows above that | Upright: 2 lines, then "…". Rows: fixed label width, "…". Full name in the tooltip. |
+| `ranking` | Top-N lists (On hand) | Always rows | Fixed label width, "…" |
+| `sequence` | Ordered steps (hours, weekdays, brew #, age buckets) | Always upright | 2 lines reserved; crowded labels are skipped, never rotated |
+| `timeline` | Dates (line charts, bars by month) | Always upright | As `sequence`, flat date labels |
+
+- Outside the kinds: `DeltaBars` (above/below-average rows, follow-up #281) and Recaps' SVG charts (`RecapViz.svelte`, single-line labels). The hand-built `StackedBars`, Insights findings bars and Sweet spots minis use the same label tokens (`--axis-font`, `--axis-lh`, `--axis-label-h`, `--row-label-w` in `app.css`, sized by the chart's container).
+- Paired `categories` charts flip together (upright or rows), even when stacked on a phone: never mixed orientations in a pair.
+- Every category axis reserves two label lines (a short label leaves the second blank); longer ones end in "…" and the tooltip has the full text. Row labels have a fixed width, never sized from the data.
+- Two Categories charts in one row flip to rows together.
+- Plot bottoms of charts side by side are level (within 1px) at every viewport; `checkLayout` enforces it (ui-rules 57).
+- Levelling: charts in a row end their plots level by reserving the row's tallest under-chart block. A Findings chart card with no text under its chart (`data-plot-free`, set in `Insights.svelte`) is not levelled: its chart and the value above it grow, capped at 1.5x its row mates' plot, and `checkLayout` skips it. Do not add a caption just to level it.
+- Legends: legend charts in a row stay level; a shorter legend is centred in the band the row's tallest legend sets (spare space above and below it, `legendBand` in `Chart.svelte`). A legend is never clipped: it takes its full height, and a card whose legend needs more than its minimum (Leaderboards' `.time-chart`, 12rem) grows via `--legend-need`; `checkLayout` rule 12 fails a clipped legend (`data-legend-overflow`).
+- A tick label cut to "…" shows its full text as the canvas title on hover (no touch equivalent).
+
 ## Rules
 
 Summarises the numbered rules in `docs/ui-rules.md`.
@@ -60,7 +83,7 @@ Summarises the numbered rules in `docs/ui-rules.md`.
 - One place per action. Do not offer the same control in two spots.
 - One term per concept, used everywhere (for example "Sign in" and "Sign out", never mixed with "Log out").
 - Alike things look alike: menu items share icon and button style; icons come from the one set.
-- Units attach to the number: `30s`, `18g`, `91°C`, `1:16.7`. An initialism such as masl is not a unit: `1,500 masl`.
+- Units attach to the number: `30s`, `18g`, `91°C`, `1:16.7`. An initialism such as masl is not a unit: `1,500 masl`. "bar" is a word and takes a space: `9.8 bar`.
 - Seamless controls: swapping a control or showing other data on a toggle keeps sizes, positions, plot area and axes fixed. Content pushes things down only when it really changes (added text or lines). A swapped button label keeps the button's dimensions.
 - Fill panel space: visible empty space inside a panel that groups tiles or charts is a defect. Add content or change the layout.
 - Data-agnostic layouts: rules key off available width and content, never a known dataset or one screen size. Check thin data and large data, and sizes between the breakpoints.

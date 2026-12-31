@@ -5,16 +5,19 @@ import { usd } from '#lib/money.ts';
 import { mmss } from '#lib/recipes.ts';
 import { BREWER_LABEL, brewerKindLabel, brewerListLabel } from '#lib/insightsUrl.ts';
 import { r1, shotSummary } from '#lib/shotSummary.ts';
-import type { BagFact, BrewFact } from './facts';
+import { coffeeRatings } from '../coffeeRating.ts';
+import { expandFlow, expandPressure } from '../bcFlow';
+import { afterPeak, shotSeries, type ShotSeries } from '../shotCurve';
+import { burrsOf, type BagFact, type BrewFact } from './facts';
 import { mean } from './stats';
 
 // The part of TipBody's Tip these use (server modules don't import .svelte files); assignable to it.
 type TipRow = [string, string] | [string, string, string];
-export type Tip = { wide?: boolean; title: string; groups?: { title: string; rows: TipRow[] }[]; note?: string };
+export type Tip = { wide?: boolean; title: string; groups?: { title: string; rows: TipRow[] }[]; chart?: ShotSeries; note?: string };
 
 // What Recent's rating tips need beyond the facts: text the facts don't carry, read for the shown rows only.
 export type RecentExtra = {
-  brews: Map<number, { notes?: string; recipe?: string }>;
+  brews: Map<number, { notes?: string; recipe?: string; chart?: ShotSeries }>;
   bags: Map<number, { farm?: string; notes?: string }>;
 };
 // `all`: every brew (the tips compare within a coffee whatever the page filters); `dialIn`: dialInIds; `day`: the account's date format.
@@ -23,22 +26,47 @@ export type RecentCtx = {
   extra?: (brewIds: number[], bagIds: number[]) => RecentExtra;
 };
 
-export function recentExtra(db: DatabaseSync, brewIds: number[], bagIds: number[]): RecentExtra {
+// `comments`: the viewer may see coffee comments (canSeeComments); without it no bag has notes.
+export function recentExtra(db: DatabaseSync, brewIds: number[], bagIds: number[], comments: boolean): RecentExtra {
   const marks = (ids: number[]) => ids.map(() => '?').join(',');
   const out: RecentExtra = { brews: new Map(), bags: new Map() };
   if (brewIds.length)
+    // Only a shot has curve facts (pourReadings.ts), so a flow joins for espresso and soup brews alone.
     for (const r of db.prepare(
-      `SELECT b.id, b.notes, rec.name recipe, x.how FROM beanconqueror_brews b
-       LEFT JOIN brew_recipe_matches x ON x.brew_id = b.id LEFT JOIN recipes rec ON rec.id = x.recipe_id WHERE b.id IN (${marks(brewIds)})`
-    ).all(...brewIds) as { id: number; notes: string | null; recipe: string | null; how: string | null }[])
-      out.brews.set(r.id, { notes: r.notes?.trim() || undefined, recipe: r.recipe ? r.recipe + (r.how === 'modified' ? ' (modified)' : '') : undefined });
-  if (bagIds.length)
-    for (const r of db.prepare(
-      `SELECT c.id, c.farm, (SELECT group_concat(trim(notes), char(10)) FROM beanconqueror_beans WHERE coffee_id = c.id AND trim(COALESCE(notes, '')) <> '') notes
-       FROM coffees c WHERE c.id IN (${marks(bagIds)})`
-    ).all(...bagIds) as { id: number; farm: string | null; notes: string | null }[])
-      out.bags.set(r.id, { farm: r.farm?.trim() || undefined, notes: r.notes || undefined });
+      `SELECT b.id, b.notes, rec.name recipe, x.how, f.weights, f.pressure FROM beanconqueror_brews b
+       LEFT JOIN brew_recipe_matches x ON x.brew_id = b.id LEFT JOIN recipes rec ON rec.id = x.recipe_id
+       LEFT JOIN brew_pour_readings pr ON pr.bc_uuid = b.bc_uuid AND pr.curve IS NOT NULL
+       LEFT JOIN beanconqueror_brew_flows f ON f.bc_uuid = pr.bc_uuid WHERE b.id IN (${marks(brewIds)})`
+    ).all(...brewIds) as { id: number; notes: string | null; recipe: string | null; how: string | null; weights: string | null; pressure: string | null }[])
+      out.brews.set(r.id, { notes: r.notes?.trim() || undefined, recipe: r.recipe ? r.recipe + (r.how === 'modified' ? ' (modified)' : '') : undefined, chart: chartOf(r.weights, r.pressure) });
+  if (bagIds.length) {
+    const ratings = comments ? coffeeRatings(db, bagIds) : null;
+    for (const r of db.prepare(`SELECT id, farm FROM coffees WHERE id IN (${marks(bagIds)})`).all(...bagIds) as { id: number; farm: string | null }[])
+      out.bags.set(r.id, { farm: r.farm?.trim() || undefined, notes: ratings?.get(r.id)?.comment?.value });
+  }
   return out;
+}
+
+function chartOf(weights: string | null, pressure: string | null): ShotSeries | undefined {
+  if (!weights) return undefined;
+  try {
+    return shotSeries(expandFlow({ v: 1, stepMs: 50, w: JSON.parse(weights) }).g, pressure ? expandPressure(JSON.parse(pressure)) : null);
+  } catch {
+    return undefined; // an unreadable curve only loses the chart
+  }
+}
+
+// The curve facts as tip rows (#190); a soup's low-pressure start is a soak.
+function curveRows(b: BrewFact): (TipRow | null)[] {
+  const c = b.group === 'filter' ? null : b.curve;
+  if (!c) return [];
+  const n = (x: number) => `${+x.toFixed(1)}`;
+  return [
+    c.peakBar !== null ? ['Peak pressure', `${n(c.peakBar)} bar`] : null,
+    row('After the peak', afterPeak(c)),
+    c.preS !== null && c.preBar !== null ? [b.group === 'soup' ? 'Soak' : 'Pre-infusion', `${Math.round(c.preS)}s at ${n(c.preBar)} bar`] : null,
+    c.avgFlow !== null ? ['Average flow', `${n(c.avgFlow)}g/s`] : null
+  ];
 }
 
 const NOTE_MAX = 200;
@@ -56,7 +84,7 @@ const groups = (...gs: [string, (TipRow | null)[]][]) => gs.map(([title, r]) => 
 const row = (l: string, v: string | number | null | undefined): TipRow | null => (v === null || v === undefined || v === '' ? null : [l, String(v)]);
 const rated = (b: BrewFact) => b.rating !== null && b.rating > 0;
 
-export function brewTip(b: BrewFact, name: string | null, bag: BagFact | undefined, ctx: RecentCtx, x: { notes?: string; recipe?: string } | undefined): Tip {
+export function brewTip(b: BrewFact, name: string | null, bag: BagFact | undefined, ctx: RecentCtx, x: { notes?: string; recipe?: string; chart?: ShotSeries } | undefined): Tip {
   const day = ctx.day ?? ((d: string) => d);
   const same = b.coffeeId === null ? [] : (ctx.all ?? []).filter((o) => o.coffeeId === b.coffeeId);
   const prev = same.filter((o) => rated(o) && o.localTime < b.localTime).at(-1);
@@ -81,6 +109,7 @@ export function brewTip(b: BrewFact, name: string | null, bag: BagFact | undefin
       ]],
       ['Gear', [
         row('Grinder', b.grinder),
+        row('Burrs', burrsOf(b)),
         row('Grind setting', b.grind),
         b.rpm ? ['Grinder RPM', `${Math.round(b.rpm)}`] : null,
         row(brewerKindLabel(b.brewerType), b.dripper),
@@ -97,8 +126,10 @@ export function brewTip(b: BrewFact, name: string | null, bag: BagFact | undefin
         b.brewIndex && same.length ? ['Brew', `${b.brewIndex} of ${same.length}`] : null,
         place && ratedAll.length > 1 ? ['Rank', place === 1 ? `Best of ${ratedAll.length}` : `${ord(place)} best of ${ratedAll.length}`] : null,
         delta !== null ? ['Since previous brew', `${delta > 0 ? '+' : delta < 0 ? '−' : ''}${r1(Math.abs(delta))}`, deltaInk(delta)] : null
-      ]]
+      ]],
+      ['Curve', curveRows(b)] // last: the chart goes under it (TipBody)
     ),
+    chart: b.group === 'filter' ? undefined : x?.chart,
     note: x?.notes ? cutNote(x.notes) : undefined
   };
 }
@@ -130,7 +161,7 @@ export function bagTip(g: BagFact, ctx: RecentCtx, x: { farm?: string; notes?: s
         drippers.length ? [`${brewerWord}s`, drippers.join(', ')] : null
       ]],
       ['Ratings', [
-        g.bagRating ? ['Coffee rating', r1(g.bagRating)] : null,
+        g.bagRating !== null ? ['Coffee rating', r1(g.bagRating)] : null,
         best ? ['Best brew', `${r1(best.rating!)} on ${day(best.localDate)}`] : null,
         rs.length ? ['Average brew', r1(mean(rs.map((o) => o.rating!)))] : null,
         dialed.length && dialed.length < rs.length ? ['Average once dialed in', r1(mean(dialed.map((o) => o.rating!)))] : null

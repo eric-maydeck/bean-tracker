@@ -41,8 +41,9 @@ export async function checkLayout(page: Page): Promise<void> {
     for (const el of chips) {
       // A picker button is a form control, not an action: its meta line may wrap.
       // An expanded compact row shows its full name, wrapped, on purpose.
-      // A Suggest candidate row is content (title, notes), not a label. A text tip (TextTip) is a run of prose. A trophy card's name is content that may wrap.
-      if (el.matches('[aria-haspopup="listbox"], .compact-row[aria-expanded="true"], .suggest-pick, .text-tip, .trophy-toggle')) continue;
+      // A Suggest candidate row is content (title, notes), not a label. A text tip (TextTip) is a run of prose. A trophy card's name is content that may wrap, and so is an unlinked BQ bean's name (its own tip trigger, #269).
+      // A tile caption's tip trigger ("Calibrated ratings ?") is caption text that wraps in a narrow tile like the caption beside it.
+      if (el.matches('[aria-haspopup="listbox"], .compact-row[aria-expanded="true"], .suggest-pick, .text-tip, .trophy-toggle, .unlinked-name, .stat-caption .mode-tip-button')) continue;
       const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
       for (let n = walker.nextNode(); n; n = walker.nextNode()) {
         if (!n.textContent?.trim()) continue;
@@ -134,7 +135,8 @@ export async function checkLayout(page: Page): Promise<void> {
 
     // 7. (ui-rules 14) Every option in a custom picker sits under a visible
     // group header: role="group" labeled by a shown element.
-    for (const el of all('[role="option"]')) {
+    // Exempt: the coffee search's results (`.coffee-search`), one flat list of matches with no groups to head.
+    for (const el of all('[role="option"]:not(.coffee-search *)')) {
       const header = document.getElementById(el.closest('[role="group"]')?.getAttribute('aria-labelledby') ?? '');
       if (!header || !shown(header)) out.push(`option without a group header: ${describe(el)}`);
     }
@@ -166,7 +168,7 @@ export async function checkLayout(page: Page): Promise<void> {
       if (!buttons.length) continue;
       const top = Math.min(...buttons.map((b) => b.getBoundingClientRect().top));
       const box = row.getBoundingClientRect();
-      const scope = row.closest('form, .card, .compact-row-wrap, .triage-row, tr, dialog') ?? document.body;
+      const scope = row.closest('form, .card, .compact-row-wrap, tr, dialog') ?? document.body;
       let above = -Infinity;
       for (const el of scope.querySelectorAll('input, select, textarea, button, .button, img, p, label, h2, h3, .stat-grid, .form-field')) {
         if (row.contains(el) || el.contains(row) || !shown(el)) continue;
@@ -215,6 +217,25 @@ export async function checkLayout(page: Page): Promise<void> {
         if (spill) { out.push(`tile text spills past its tile: "${n.textContent.trim().slice(0, 30)}" in ${describe(tile)}`); break; }
       }
     }
+    // 11. (ui-rules 57) Charts side by side have their plot bottoms (the x-axis) at one y, +-1px. A plot is
+    // any visible [data-plot]; its axis is the canvas top + data-plot-bottom, else its bottom edge. Mates are
+    // plots in different children of the nearest grid/flex ancestor, whose card tops agree (+-1px).
+    const plots = all('[data-plot]').filter((e) => !e.closest('[popover], .cell-tip, [data-plot-free]')); // data-plot-free: a card with no text under its chart may size its plot differently (#271)
+    const axisY = (e: HTMLElement) => e.getBoundingClientRect().top + (e.dataset.plotBottom ? Number(e.dataset.plotBottom) : e.getBoundingClientRect().height);
+    const section = (e: Element) => e.closest<HTMLElement>('[data-section]')?.dataset.section ?? e.closest('.hl-card')?.id ?? describe(e);
+    for (const p of plots) {
+      for (let a = p.parentElement, c: Element = p; a; c = a, a = a.parentElement) {
+        const d = getComputedStyle(a).display;
+        if (d !== 'grid' && d !== 'flex' && d !== 'inline-flex' && d !== 'inline-grid') continue;
+        const top = c.getBoundingClientRect().top;
+        const mates = plots.filter((q) => q !== p && !c.contains(q) && a.contains(q) && Math.abs([...a.children].find((k) => k.contains(q))!.getBoundingClientRect().top - top) <= 1);
+        if (!mates.length) continue;
+        for (const q of mates) if (Math.abs(axisY(p) - axisY(q)) > 1 && p.compareDocumentPosition(q) & Node.DOCUMENT_POSITION_FOLLOWING) out.push(`plots not level: ${section(p)} ${Math.round(axisY(p))} vs ${section(q)} ${Math.round(axisY(q))}`);
+        break;
+      }
+    }
+    // 12. A chart's legend fits inside its canvas (Chart.svelte reports the overflow; it was clipped under the plot's min height).
+    for (const c of all('canvas[data-legend-overflow]')) if (Number(c.dataset.legendOverflow) > 1) out.push(`legend clipped by ${c.dataset.legendOverflow}px: ${section(c)}`);
     return out;
   });
   expect(problems, `layout problems on ${page.url()}:\n${problems.join('\n')}`).toEqual([]);

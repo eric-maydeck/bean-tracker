@@ -3,7 +3,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { schema, sharedTablesSchema } from './schema.ts';
+import { schema, sharedTablesSchema, sharedFactsSchema, factsTriggers } from './schema.ts';
 import { dataDir, getSharedDb, getSetting, setSetting } from './sharedDb.ts';
 import { canonicalZone } from '../displayZone.ts';
 import { STORE_ZONE, setBrewingZone as setProcessZone, setZoneResolver, DATE_FORMATS, DEFAULT_DATE_FORMAT, type DateFormat } from '../localDate.ts';
@@ -79,6 +79,8 @@ export function applySchema(db: DatabaseSync): void {
   ensureColumn(db, 'coffees', 'subscription_id', 'INTEGER REFERENCES subscriptions(id) ON DELETE SET NULL');
   for (const f of COFFEE_ORIGIN_FIELDS) ensureColumn(db, 'coffees', f, 'TEXT');
   ensureColumn(db, 'coffees', 'bean_base_id', 'TEXT');
+  ensureColumn(db, 'coffees', 'rating', 'REAL'); // on 10
+  ensureColumn(db, 'coffees', 'rating_comment', 'TEXT');
   const blendJustAdded = ensureColumn(db, 'coffees', 'blend', 'INTEGER NOT NULL DEFAULT 0'); // legacyFixes marks the one real blend then
   ensureColumn(db, 'subscriptions', 'updated_at', 'TEXT');
   ensureColumn(db, 'subscriptions', 'renewal_day', 'INTEGER');
@@ -94,6 +96,8 @@ export function applySchema(db: DatabaseSync): void {
   ensureColumn(db, 'beanconqueror_brews', 'bc_uuid', 'TEXT');
   ensureColumn(db, 'beanconqueror_grinders', 'has_adjustable_speed', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn(db, 'brew_pour_readings', 'brew_type', 'TEXT'); // NULL rows re-read once at the next run
+  ensureColumn(db, 'brew_pour_readings', 'curve', 'TEXT');
+  ensureColumn(db, 'beanconqueror_brew_flows', 'pressure', 'TEXT');
   // Brews are identified by bc_uuid. The old (bc_created_at, bean) key only
   // identifies legacy xlsx rows (no UUID yet): two real brews share one
   // (same second, same bean), so it can't be unique once both are imported.
@@ -101,8 +105,8 @@ export function applySchema(db: DatabaseSync): void {
     CREATE UNIQUE INDEX IF NOT EXISTS beanconqueror_brews_uuid ON beanconqueror_brews(bc_uuid);
     CREATE UNIQUE INDEX IF NOT EXISTS beanconqueror_brews_legacy_identity
       ON beanconqueror_brews (bc_created_at, COALESCE(bean_id, '')) WHERE bc_uuid IS NULL;`);
-  // Bean Conqueror bean → coffee link (one-to-one). SQLite allows many NULLs
-  // in a unique index. Backfill only the moment the column is added, so a
+  // Bean Conqueror bean → coffee link (one coffee per bean; a coffee has one bag,
+  // which is several beans when BQ froze it in portions). Backfill only the moment the column is added, so a
   // later Unlink survives restarts.
   // Atomic: a crash between the ADD COLUMN and the backfill must not skip it forever.
   db.exec('BEGIN');
@@ -114,7 +118,15 @@ export function applySchema(db: DatabaseSync): void {
       'INTEGER REFERENCES coffees(id) ON DELETE SET NULL'
     );
     if (bcLinkJustAdded) backfillBeanConquerorLinks(db);
-    db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS beanconqueror_beans_coffee ON beanconqueror_beans(coffee_id)`);
+    ensureColumn(db, 'beanconqueror_beans', 'frozen_group_id', 'TEXT');
+    for (const c of ['frozen_date', 'unfrozen_date', 'reviewed_at']) ensureColumn(db, 'beanconqueror_beans', c, 'TEXT');
+    // Was UNIQUE (one bean per coffee). The name stays on purpose: an older release runs
+    // CREATE UNIQUE INDEX IF NOT EXISTS with it, finds it, skips, and still starts after a rollback.
+    const linkIndex = db.prepare(`SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'beanconqueror_beans_coffee'`).get() as
+      | { sql: string }
+      | undefined;
+    if (linkIndex?.sql.includes('UNIQUE')) db.exec('DROP INDEX beanconqueror_beans_coffee');
+    db.exec(`CREATE INDEX IF NOT EXISTS beanconqueror_beans_coffee ON beanconqueror_beans(coffee_id)`);
     db.exec('COMMIT');
   } catch (e) {
     db.exec('ROLLBACK');
@@ -136,6 +148,7 @@ export function applySchema(db: DatabaseSync): void {
         created_at TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (kind, name));
       INSERT INTO main.gear_details SELECT kind, name, fields, image_url, created_at, updated_at FROM gear_details_old;
       DROP TABLE gear_details_old; COMMIT;`);
+    db.exec(factsTriggers(['gear_details'], 'main.')); // the rebuild dropped its facts triggers
   }
   dropColumnIfExists(db, 'subscriptions', 'purchased');
   // Bean Conqueror's default rating is 0, which it shows as "no rating";
@@ -310,7 +323,8 @@ export function createDb(path: string, sharedPath?: string): DatabaseSync {
   if (path === ':memory:') {
     db.exec(`ATTACH ':memory:' AS shared`);
     db.exec(`PRAGMA shared.foreign_keys = ON`);
-    const tmp = sharedTablesSchema.replace(/CREATE TABLE IF NOT EXISTS (\w+)/g, 'CREATE TABLE IF NOT EXISTS shared.$1')
+    const tmp = (sharedTablesSchema + sharedFactsSchema).replace(/CREATE TABLE IF NOT EXISTS (\w+)/g, 'CREATE TABLE IF NOT EXISTS shared.$1')
+      .replace(/CREATE TRIGGER IF NOT EXISTS (\w+)/g, 'CREATE TRIGGER IF NOT EXISTS shared.$1')
       .replace(/INSERT OR IGNORE INTO (\w+)/g, 'INSERT OR IGNORE INTO shared.$1')
       .replace(/CREATE INDEX IF NOT EXISTS (\w+) ON/g, 'CREATE INDEX IF NOT EXISTS shared.$1 ON');
     db.exec(tmp);

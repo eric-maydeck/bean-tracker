@@ -1,7 +1,7 @@
 // src/lib/server/beanConquerorJson.test.ts
 import { describe, it, expect } from 'vitest';
 import {
-  bcTimestamp, bcRoastDate, parseBeanConquerorJson, readBeanConquerorZip, BeanConquerorZipError
+  bcTimestamp, bcRoastDate, parseBeanConquerorJson, readBeanConquerorZip, regularZip, BeanConquerorZipError
 } from './beanConquerorJson';
 import { importBeanConquerorData } from './beanconqueror';
 import { createCoffee } from './coffees';
@@ -48,7 +48,7 @@ describe('parseBeanConquerorJson', () => {
       roastDate: '2024-07-24', roastType: 'Filter', degreeOfRoast: 2, customDegreeOfRoast: null,
       blend: 'Single Origin', weightG: 200, cost: 41.8, aromatics: null, cuppingPoints: null,
       decaffeinated: false, url: null, eanArticleNumber: null, notes: null, rating: 7,
-      bcCreatedAt: '2024-08-15T20:36:39.000Z', bcArchived: true
+      bcCreatedAt: '2024-08-15T20:36:39.000Z', bcUnix: expect.any(Number), bcArchived: true, frozenGroupId: null, frozenDate: null, unfrozenDate: null
     });
     expect(parsed.beanOrigins.find((o) => o.beanId === '03f16a50-741b-442b-acb4-c00e2ab3b622')).toMatchObject({
       componentNumber: 1, country: 'Ethiopia', processing: 'Natural', region: null, percentage: null
@@ -186,6 +186,15 @@ describe('parseBeanConquerorJson', () => {
     expect(parsed.brews).toHaveLength(67);
   });
 
+  it('reads the frozen group id, "" as none', () => {
+    const files = fixtureFiles();
+    const [a, b] = main(files).BEANS;
+    a.frozenGroupId = 'g1';
+    b.frozenGroupId = '';
+    const beans = parseBeanConquerorJson(files).beans;
+    expect(beans.slice(0, 2).map((x) => x.frozenGroupId)).toEqual(['g1', null]);
+  });
+
   it('numbers blend components, skipping empty ones', () => {
     const files = fixtureFiles();
     const bean = main(files).BEANS[0];
@@ -232,6 +241,22 @@ describe('split bean files and rating scales', () => {
   it('keeps ratings as written on a 10 scale or with no SETTINGS', () => {
     expect(read({ SETTINGS: [{ brew_rating: 10 }], BREWS: [entry('r', { rating: 7 })] }).brews[0].rating).toBe(7);
     expect(read({ BREWS: [entry('r', { rating: 4 })] }).brews[0].rating).toBe(4);
+  });
+
+  it('converts by 5, and works a missing scale out of the ratings of every file', () => {
+    expect(read({ SETTINGS: [{ brew_rating: 5 }], BREWS: [entry('r', { rating: 7 })] }).brews[0].rating).toBe(10);
+    const p = read({ BREWS: [entry('r1', { rating: 12 })] }, [entry('r2', { rating: 18 })]);
+    expect(p.brews.map((b) => b.rating)).toEqual([6, 9]);
+    expect(p.scales!.brew).toMatchObject({ max: 20, step: 1, from: 'ratings' });
+  });
+
+  it('converts an overridden kind by the override, still reporting what was read', () => {
+    const p = parseBeanConquerorJson({
+      main: { SETTINGS: [{ bean_rating: 5, brew_rating: 5 }], BEANS: [entry('b', { name: 'B', rating: 4 })], BREWS: [entry('r', { rating: 4 })] },
+      brewFiles: [], beanFiles: []
+    }, { bean: { max: 10, step: 0.5 } });
+    expect([p.beans[0].rating, p.brews[0].rating]).toEqual([4, 8]);
+    expect(p.scales!.bean).toMatchObject({ max: 5, from: 'export' });
   });
 });
 
@@ -329,5 +354,27 @@ describe('readBeanConquerorZip', () => {
     await expect(readBeanConquerorZip(bytes, { maxJsonBytes: 100_000 })).rejects.toThrow(
       new BeanConquerorZipError('That export is too large to import')
     );
+  });
+});
+
+describe('freeze dates', () => {
+  it('freeze dates are parsed and updated on re-import', () => {
+    const db = createDb(':memory:');
+    const files = fixtureFiles();
+    const raw = main(files).BEANS[0];
+    const run = (frozenDate: string, unfrozenDate: string) => {
+      Object.assign(raw, { frozenDate, unfrozenDate });
+      importBeanConquerorData(db, parseBeanConquerorJson(files));
+      return db.prepare(`SELECT frozen_date, unfrozen_date, reviewed_at FROM beanconqueror_beans WHERE id = ?`).get(raw.config.uuid);
+    };
+    expect(run('2026-11-02T08:00:00.000Z', '')).toEqual({ frozen_date: '2026-11-02', unfrozen_date: null, reviewed_at: null });
+    expect(run('2026-11-02T08:00:00.000Z', '2026-11-20')).toEqual({ frozen_date: '2026-11-02', unfrozen_date: '2026-11-20', reviewed_at: null });
+  });
+});
+
+describe('regularZip', () => {
+  it('returns a regular export as it is', async () => {
+    const bytes = await fixtureZip();
+    expect(await regularZip(bytes)).toEqual(bytes);
   });
 });

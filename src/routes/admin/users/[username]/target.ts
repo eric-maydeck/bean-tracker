@@ -1,6 +1,7 @@
 import { error } from '@sveltejs/kit';
 import { findByUsername } from '#lib/server/accounts.ts';
-import { canManage, requireAdmin } from '#lib/server/adminRules.ts';
+import { canManage } from '#lib/server/adminRules.ts';
+import { requireAdmin } from '#lib/server/auth.ts';
 import { getSharedDb } from '#lib/server/sharedDb.ts';
 
 /** Anyone with /admin may VIEW any account that isn't purged. `mode` says what they may do on it. */

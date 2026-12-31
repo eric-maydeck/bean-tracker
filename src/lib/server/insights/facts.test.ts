@@ -1,12 +1,19 @@
 import { describe, it, expect } from 'vitest';
 import { setBrewingZone } from '#lib/localDate.ts';
-import { parseMethod, normalizeRoastLevel, restDays, costPerBrew, seconds, loadFacts, rpmOf, brewerType, accountBrewerWords, accountBrewerFacts, brewerWords, grindKey, grindValue, waitBucket, windowState, groupsOf, byGroup, tempC } from './facts';
+import { parseMethod, normalizeRoastLevel, restDays, costPerBrew, seconds, loadFacts, rpmOf, brewerType, accountBrewerWords, accountBrewerFacts, brewerWords, grindKey, grindValue, waitBucket, windowState, groupsOf, byGroup, tempC, grindOf, burrsOf, burrNames } from './facts';
 import type { BrewFact } from './facts';
 import type { BrewGroup } from '#lib/insightsUrl.ts';
 import { createDb } from '#lib/server/db.ts';
+import { FACT_TABLES } from '#lib/server/schema.ts';
+import { loadPourFacts } from './pours';
+import { gearArchive } from './trophies';
+import { brewYears } from '../recaps/store';
+import { constants } from 'node:sqlite';
 import { setBrewerType } from '#lib/server/brewGear.ts';
+import { saveGrinderBurrs } from '#lib/server/burrs.ts';
 import { createCoffee } from '#lib/server/coffees.ts';
 import { createSubscription } from '#lib/server/subscriptions.ts';
+import { getRatingSettings, saveRatingSettings, type RatingSettings } from '#lib/server/coffeeRating.ts';
 
 // [name, preparation_tools, dripper, filter]: every prod method on 2026-10-09.
 const METHODS: [string, string, string, string][] = [
@@ -225,6 +232,81 @@ describe('loadFacts', () => {
     expect(brews.slice(0, -1).map((b) => b.bqBean)).toEqual([null, null, null]);
   });
 
+  describe('cache (#208)', () => {
+    const version = (db: ReturnType<typeof createDb>) => db.prepare(`SELECT (SELECT n FROM main.facts_version) + (SELECT n FROM shared.facts_version) AS n`).get();
+
+    it('serves the same object until a fact table is written; costs stay separate', () => {
+      const { db } = seed();
+      const a = loadFacts(db);
+      expect(loadFacts(db)).toBe(a);
+      expect(loadFacts(db, true)).not.toBe(a);
+      expect(loadFacts(db, true).brews[0].costPerBrew).toBeNull();
+      const writes = [
+        `UPDATE beanconqueror_brews SET rating = 9`,
+        `UPDATE coffees SET roaster = 'Changed'`,
+        `INSERT INTO main.gear_details (kind, name, created_at, updated_at) VALUES ('grinder', 'G', 'x', 'x')`,
+        `INSERT INTO shared.gear_details (kind, name, created_at, updated_at) VALUES ('grinder', 'S', 'x', 'x')`,
+        `INSERT INTO brew_pour_readings (bc_uuid, detector_version, flow_uploaded_at, pattern, pour_count, bloom_count, swirl_count, low_confidence, immersion, reading, read_at) VALUES ('u1', 3, 'x', 'p', 1, 0, 0, 0, 0, '{}', 'x')`
+      ];
+      for (const sql of writes) {
+        const before = loadFacts(db), v = version(db);
+        db.exec(sql);
+        expect(version(db), sql).not.toEqual(v);
+        expect(loadFacts(db), sql).not.toBe(before);
+      }
+      expect(loadFacts(db).brews[0].rating).toBe(9);
+    });
+
+    it('every fact table, and shared gear details, bumps facts_version on insert, update and delete', () => {
+      const db = createDb(':memory:');
+      const names = (schema: string) => new Set((db.prepare(`SELECT name FROM ${schema}.sqlite_master WHERE type = 'trigger'`).all() as { name: string }[]).map((r) => r.name));
+      const main = names('main'), shared = names('shared');
+      for (const t of FACT_TABLES) for (const op of ['insert', 'update', 'delete']) expect(main.has(`facts_${t}_${op}`), `${t} ${op}`).toBe(true);
+      for (const op of ['insert', 'update', 'delete']) expect(shared.has(`facts_gear_details_${op}`)).toBe(true);
+    });
+
+    it('every table the loaders read is a fact table (missing from FACT_TABLES = stale stats)', () => {
+      const { db } = seed();
+      const read = new Set<string>();
+      db.setAuthorizer((action, table, _col, schema) => {
+        if (action === constants.SQLITE_READ && table && schema !== 'temp') read.add(`${schema}.${table}`);
+        return constants.SQLITE_OK;
+      });
+      try { loadPourFacts(db, loadFacts(db).brews); accountBrewerFacts(db); gearArchive(db); brewYears(db); } finally { db.setAuthorizer(null); }
+      const expected = new Set([...FACT_TABLES.map((t) => `main.${t}`), 'shared.gear_details', 'main.facts_version', 'shared.facts_version']);
+      expect([...read].filter((t) => !expected.has(t))).toEqual([]);
+      expect(read.has('main.beanconqueror_brews')).toBe(true);
+    });
+
+    it('facts read inside a rolled-back transaction are never served later', () => {
+      const { db, coffeeId } = seed();
+      db.exec('BEGIN');
+      db.prepare(`UPDATE coffees SET roaster = 'InTx' WHERE id = ?`).run(coffeeId);
+      loadFacts(db);
+      db.exec('ROLLBACK');
+      db.prepare(`UPDATE coffees SET roaster = 'After' WHERE id = ?`).run(coffeeId);
+      expect(loadFacts(db).bags.find((b) => b.id === coffeeId)!.roaster).toBe('After');
+    });
+
+    it('a brewing-zone change rebuilds the facts', () => {
+      const { db } = seed();
+      const a = loadFacts(db);
+      setBrewingZone('Asia/Tokyo');
+      try { expect(loadFacts(db)).not.toBe(a); } finally { setBrewingZone('America/Denver'); }
+    });
+
+    it('a coffee slice holds exactly that coffee\'s brews and bag', () => {
+      const { db, coffeeId } = seed();
+      const slice = loadFacts(db, false, coffeeId);
+      const ids = (db.prepare(`SELECT b.id FROM beanconqueror_brews b JOIN beanconqueror_beans bean ON bean.id = b.bean_id
+        WHERE bean.coffee_id = ? ORDER BY b.bc_created_at, b.id`).all(coffeeId) as { id: number }[]).map((r) => r.id);
+      expect(slice.brews.map((b) => b.id)).toEqual(ids);
+      expect(slice.bags.map((b) => b.id)).toEqual([coffeeId]);
+      expect(slice.brews.length).toBeGreaterThan(1);
+      expect(slice.brews.map((b) => b.brewIndex)).toEqual(slice.brews.map((_, i) => i + 1));
+    });
+  });
+
   it('accountBrewerFacts: one row per brewer with a brew, override included', () => {
     const { db } = seed();
     db.exec(`INSERT INTO beanconqueror_methods (id, name, preparation_style, imported_at) VALUES ('m8', 'OXO Rapid Brewer', 'ESPRESSO', 'x');
@@ -343,6 +425,19 @@ describe('loadFacts', () => {
     expect(bags.find((b) => b.id === coffeeId)!.bagRating).toBe(4.5);
   });
 
+  it('bagRating is the coffee\'s effective rating, re-read after a setting change (#335)', () => {
+    const { db, coffeeId } = seed();
+    db.prepare(`UPDATE beanconqueror_beans SET rating = 7`).run();
+    db.prepare(`UPDATE coffees SET rating = 9 WHERE id = ?`).run(coffeeId);
+    const bagRating = () => loadFacts(db).bags.find((b) => b.id === coffeeId)!.bagRating;
+    const set = (o: Partial<RatingSettings>) => saveRatingSettings(db, { ...getRatingSettings(db), ...o });
+    expect(bagRating()).toBe(7);
+    set({ siteOn: true });
+    expect(bagRating()).toBe(9);
+    set({ wins: 'bq' });
+    expect(bagRating()).toBe(7);
+  });
+
   it('an empty database has no facts', () => expect(loadFacts(createDb(':memory:'))).toEqual({ brews: [], bags: [] }));
 });
 
@@ -397,5 +492,107 @@ describe('groups', () => {
     const r = byGroup([b('filter'), b('espresso'), b('espresso'), b('espresso'), b('filter')], (bs, g) => [g, bs.length]);
     expect(r).toEqual([{ group: 'espresso', result: ['espresso', 3] }, { group: 'filter', result: ['filter', 2] }]);
     expect(byGroup([], () => 1)).toEqual([]);
+  });
+});
+
+describe('loadFacts coffeeId filter', () => {
+  it('reads only that coffee\'s brews and its bag; unset reads the account', () => {
+    const db = createDb(':memory:');
+    setBrewingZone('America/Denver');
+    const a = createCoffee(db, { roaster: 'A', coffee_name: 'One', origin: 'Kenya', roast_level: 'Light', processing: 'Washed', amount_g: 200, cost: 18, roast_date: '2026-01-01', frozen_start_date: null, frozen_end_date: null, rest_days_low: 5, rest_days_high: 10, image_url: null } as never);
+    const b = createCoffee(db, { roaster: 'B', coffee_name: 'Two', origin: 'Peru', roast_level: 'Light', processing: 'Washed', amount_g: 200, cost: 18, roast_date: '2026-01-01', frozen_start_date: null, frozen_end_date: null, rest_days_low: 5, rest_days_high: 10, image_url: null } as never);
+    const now = '2026-10-09T00:00:00.000Z';
+    db.prepare(`INSERT INTO beanconqueror_beans (id, name, imported_at, coffee_id) VALUES ('x1', 'C', ?, ?), ('x2', 'C', ?, ?)`).run(now, a.id, now, b.id);
+    for (const [at, bean] of [['2026-07-01T08:00:01.000Z', 'x1'], ['2026-07-02T08:00:01.000Z', 'x2'], ['2026-07-03T08:00:01.000Z', 'x1']])
+      db.prepare(`INSERT INTO beanconqueror_brews (bc_created_at, bean_id, ground_coffee_g, rating, imported_at) VALUES (?, ?, 15, 8, ?)`).run(at, bean, now);
+    const one = loadFacts(db, false, a.id);
+    expect(one.brews.map((x) => x.coffeeId)).toEqual([a.id, a.id]);
+    expect(one.bags.map((x) => x.id)).toEqual([a.id]);
+    expect(one.brews.map((x) => x.brewIndex)).toEqual([1, 2]);
+    const all = loadFacts(db);
+    expect(all.brews).toHaveLength(3);
+    expect(all.bags).toHaveLength(2);
+  });
+});
+
+describe('a brew\'s burrs (#189)', () => {
+  it('the ticked sets, else the grinder\'s default on the brew\'s local date, else none', () => {
+    const db = createDb(':memory:');
+    setBrewingZone('America/Denver');
+    db.exec(`INSERT INTO beanconqueror_methods (id, name, imported_at) VALUES ('m', 'V60', 'x');
+      INSERT INTO beanconqueror_grinders (id, name, imported_at) VALUES ('g', 'G', 'x'), ('h', 'H', 'x');
+      INSERT INTO beanconqueror_method_tools (uuid, method_id, name) VALUES ('c', 'm', 'C');
+      INSERT INTO tool_kinds (name, kind, updated_at) VALUES ('C', 'burrs', 'x')`);
+    const add = db.prepare(`INSERT INTO beanconqueror_brews (bc_uuid, bc_created_at, preparation_id, mill_id, imported_at) VALUES (?, ?, 'm', ?, 'x')`);
+    add.run('b1', '2026-03-09T23:30:00.000Z', 'g');
+    add.run('b2', '2026-03-10T08:00:01.000Z', 'g');
+    add.run('b3', '2026-03-10T09:00:01.000Z', 'g');
+    add.run('b4', '2026-03-11T08:00:01.000Z', 'h');
+    db.exec(`INSERT INTO beanconqueror_brew_tools (brew_uuid, tool_uuid) VALUES ('b3', 'c')`);
+    expect(loadFacts(db).brews.map((b) => b.burrs)).toEqual([[], [], ['C'], []]);
+    saveGrinderBurrs(db, 'G', { sets: ['A', 'B'], history: [{ burrs: 'A', from: null }, { burrs: 'B', from: '2026-03-10' }] });
+    expect(loadFacts(db).brews.map((b) => b.burrs)).toEqual([['A'], ['B'], ['C'], []]);
+  });
+});
+
+describe('brewer words with a listed burr (#189)', () => {
+  it('a listed or ticked burr does not rename the dripper', () => {
+    const db = createDb(':memory:');
+    db.exec(`INSERT INTO beanconqueror_methods (id, name, preparation_style, preparation_tools, bc_archived, imported_at) VALUES ('mb', 'V60 - House paper', 'POUR OVER', 'House paper, Burr set A', 1, 'x');
+      INSERT INTO beanconqueror_method_tools (uuid, method_id, name) VALUES ('p', 'mb', 'House paper'), ('br', 'mb', 'Burr set A');
+      INSERT INTO beanconqueror_brews (bc_uuid, bc_created_at, preparation_id, imported_at) VALUES ('u1', '2026-01-01T08:00:01.000Z', 'mb', 'x'), ('u2', '2026-01-02T08:00:01.000Z', 'mb', 'x')`);
+    expect(accountBrewerFacts(db).map((b) => b.dripper)).toEqual(['V60']);
+  });
+});
+
+describe('the grind compare key (#189)', () => {
+  // One brew per entry: the sets ticked on it; null = no grinder.
+  const load = (ticks: (string[] | null)[], dflt: string | null = 'Alpha') => {
+    const db = createDb(':memory:');
+    db.exec(`INSERT INTO beanconqueror_methods (id, name, imported_at) VALUES ('m', 'V60', 'x');
+      INSERT INTO beanconqueror_grinders (id, name, imported_at) VALUES ('g', 'Mill', 'x');
+      INSERT INTO beanconqueror_method_tools (uuid, method_id, name) VALUES ('Alpha', 'm', 'Alpha'), ('Beta', 'm', 'Beta');
+      INSERT INTO tool_kinds (name, kind, updated_at) VALUES ('Alpha', 'burrs', 'x'), ('Beta', 'burrs', 'x')`);
+    if (dflt) saveGrinderBurrs(db, 'Mill', { sets: ['Alpha', 'Beta'], history: [{ burrs: dflt, from: null }] });
+    ticks.forEach((t, i) => {
+      db.prepare(`INSERT INTO beanconqueror_brews (bc_uuid, bc_created_at, preparation_id, mill_id, imported_at) VALUES (?, ?, 'm', ?, 'x')`)
+        .run(`b${i}`, `2026-03-0${i + 1}T08:00:01.000Z`, t && 'g');
+      for (const tool of t ?? []) db.prepare(`INSERT INTO beanconqueror_brew_tools (brew_uuid, tool_uuid) VALUES (?, ?)`).run(`b${i}`, tool);
+    });
+    return loadFacts(db).brews;
+  };
+  const on = (bs: ReturnType<typeof load>) => bs.map(grindOf);
+
+  it('splits a grinder that has used two sets', () => {
+    const bs = load([[], ['Beta']]);
+    expect(on(bs)).toEqual(['Mill, Alpha', 'Mill, Beta']);
+    expect(bs.map(burrsOf)).toEqual(['Alpha', 'Beta']);
+  });
+  it('stock burrs count as a set', () => {
+    const bs = load([[], ['Beta']], null);
+    expect(on(bs)).toEqual(['Mill stock burrs', 'Mill, Beta']);
+    expect(bs.map(burrsOf)).toEqual(['Stock burrs', 'Beta']);
+  });
+  it('one set ever: the grinder alone', () => {
+    const bs = load([[], ['Alpha']]);
+    expect(on(bs)).toEqual(['Mill', 'Mill']);
+    expect(bs.map(burrsOf)).toEqual([null, null]);
+  });
+  it('two sets ticked: in no grind figure', () => {
+    const [b] = load([['Alpha', 'Beta']]);
+    expect([b.grindOn, grindOf(b), burrsOf(b)]).toEqual([null, null, 'Alpha, Beta']);
+  });
+  it('no grinder: neither', () => {
+    const b = load([['Beta'], [], null])[2];
+    expect([grindOf(b), burrsOf(b)]).toEqual([null, null]);
+  });
+  it('burrNames: the sets on the brew; stock burrs only where the grinder is split', () => {
+    expect(load([[], ['Beta'], ['Alpha', 'Beta']], null).map(burrNames)).toEqual([['Mill stock burrs'], ['Beta'], ['Alpha', 'Beta']]);
+    expect(load([[], []], null).map(burrNames)).toEqual([[], []]);
+    expect(load([['Beta'], null], null).map(burrNames)).toEqual([['Beta'], []]);
+  });
+  it('no burr sets: every brew compares under its grinder', () => {
+    const bs = load([[], [], null], null);
+    expect(bs.map((b) => b.grindOn)).toEqual(['Mill', 'Mill', null]);
   });
 });

@@ -1,4 +1,4 @@
-import { findLikelyMatch, type LikelyMatchCandidate } from './beanconqueror';
+import { findLikelyMatch, type LikelyMatchCandidate } from '../bagMatch.ts';
 
 export interface BackfillBean {
   name: string;

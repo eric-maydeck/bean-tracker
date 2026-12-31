@@ -56,7 +56,7 @@ export const actions: Actions = {
     if (!a.totpSecret) return bad('Two-step sign-in is already off');
     if (!canTurnOffTotp(a)) return bad('Remove the password before turning off two-step sign-in');
     const code = String((await request.formData()).get('code') ?? '');
-    const r = await attemptLogin(resolveClientIp(request, getClientAddress), async () => verifyCode(db, a, code));
+    const r = await attemptLogin('code', resolveClientIp(request, getClientAddress), String(a.id), async () => verifyCode(db, a, code));
     if (!r.ok) return r.reason === 'locked' ? fail(429, { sec: 'Too many attempts. Try again later.' }) : bad('That code did not work');
     disableTotp(db, a.id);
     return { secDone: 'Two-step sign-in is off' };

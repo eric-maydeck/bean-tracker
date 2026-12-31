@@ -1,9 +1,9 @@
 import { R } from '#lib/paths.ts';
-import { BOARDS, LIKE_BOARDS, boardAvg, lowFirst, type Avg, type Board, type By, type Caffeine, type Rank, type Ratings, type RowWhy } from '#lib/insightsUrl.ts';
+import { BOARDS, isMachine, isSoupBrewer, LIKE_BOARDS, boardAvg, lowFirst, type Avg, type Board, type By, type Caffeine, type Rank, type Ratings, type RowWhy } from '#lib/insightsUrl.ts';
 import { toParams } from '#lib/coffeeViewState.ts';
 import type { ColumnKey, Filter } from '#lib/coffeeFilters.ts';
 import type { LabFilters } from './lab';
-import { roastLevelLabels, type BrewFact, type BagFact } from './facts';
+import { burrNames, roastLevelLabels, type BrewFact, type BagFact } from './facts';
 import { autoBy, daysBetween, inPeriod, trackedBounds, type Period } from './time';
 import { bucketLabels, bucketTitles, buckets } from './consumption';
 import { ADJUSTED_K, RATINGS_SETTLED_FROM, bagSizes, countsForRating, ratedGroups } from './ratings';
@@ -31,6 +31,7 @@ export interface BoardRow {
   grams?: number;
   move?: number | 'new';
   lowMove?: number | 'new'; // the same under Lowest first (ascending positions, lowFirst's rows)
+  beanRated?: true; // rating ranks: the row includes a coffee scored by its bean rating ("Includes coffees rated as a whole")
   regions?: { label: string; value: number }[]; // origins: the country's top regions (map tip), best first, at most 3
 }
 
@@ -45,9 +46,15 @@ export const BREW_KEY: Record<Board, (b: BrewFact) => string | null> = {
   process: (b) => b.processGroup,
   roast: (b) => b.roastLevel,
   water: (b) => b.water,
-  dripper: (b) => b.dripper,
+  dripper: (b) => (isMachine(b.brewerType) || isSoupBrewer(b.brewerType) ? null : b.dripper),
   filter: (b) => b.filter,
   grinder: (b) => b.grinder,
+  // A brew with two sets ticked ranks on the first; the burrs= filter matches either.
+  burrs: (b) => burrNames(b)[0] ?? null,
+  machine: (b) => (isMachine(b.brewerType) ? b.dripper : null),
+  soupbrewer: (b) => (isSoupBrewer(b.brewerType) ? b.dripper : null),
+  // A shot uses one basket: the board ranks the first ticked; the basket= filter matches any ticked (a mis-tick still filters).
+  basket: (b) => b.tools?.basket?.[0] ?? null,
   varieties: (b) => b.variety?.trim() || null,
   producers: (b) => b.producer?.trim() || null,
   caffeine: (b) => (b.decaf ? 'Decaf' : 'Caffeinated')
@@ -106,9 +113,9 @@ export function pageFilters(f: LabFilters & { caffeine?: Caffeine }, bags: reado
 function decorate(r: BoardRow, board: Board, rank: Rank, bags: readonly BagFact[], sizes: ReadonlyMap<number, number>): BoardRow {
   if (board === 'coffees') {
     const bag = bags.find((b) => b.id === Number(r.key));
-    // One bag each: the one-bag rule, on the bag's size (bagSizes: dial-in brews included).
+    // One bag each: the one-bag rule, on the bag's size (bagSizes: dial-in brews included). A bean-rated row has no brews to call few.
     return {
-      ...r, sample: r.sample && single(sizes.get(Number(r.key)) ?? r.brews, r.brews), label: bag?.name ?? r.label, sub: bag?.roaster,
+      ...r, sample: r.beanRated ? undefined : r.sample && single(sizes.get(Number(r.key)) ?? r.brews, r.brews), label: bag?.name ?? r.label, sub: bag?.roaster,
       ...(bag?.slug ? { href: `${R.coffees}/${bag.slug}` } : {})
     };
   }
@@ -125,6 +132,18 @@ function decorate(r: BoardRow, board: Board, rank: Rank, bags: readonly BagFact[
   return column ? { ...r, href: listHref(column, board === 'roast' ? roastLevelLabels(r.key) : [r.key], statusFor(rank)) } : r;
 }
 
+// Rating ranks on the coffee-level boards (the ones with a BAG_KEY): a bag brewed in the Period with no rated brew at
+// all (any date, either ratings switch) stands in as one brew at its bean rating (1 bag, 1 rated brew, weight bagWeight(1)). Gear boards never get one.
+// ponytail: a bag whose brews were all dropped before the board (Once dialed) has no brew here, so it doesn't fall back.
+function beanBrews(board: Board, brews: readonly BrewFact[], inP: readonly BrewFact[], bags: readonly BagFact[]): BrewFact[] {
+  if (!BAG_KEY[board]) return [];
+  const brewed = new Set(inP.map((b) => b.coffeeId));
+  // "No rated brew at all": any date, any ratings switch (a pre-calibration rating still means the bag was rated per brew).
+  const rated = new Set(brews.filter((b) => (b.rating ?? b.dialRating ?? null) !== null).map((b) => b.coffeeId));
+  return bags.filter((b) => b.bagRating !== null && brewed.has(b.id) && !rated.has(b.id))
+    .map((b) => ({ ...b, id: 0, coffeeId: b.id, rating: b.bagRating, localDate: '9999-12-31', bean: true }) as unknown as BrewFact);
+}
+
 export function leaderboard(
   brews: readonly BrewFact[], bags: readonly BagFact[], p: Period, board: Board, rank: Rank, ratings: Ratings, avg: Avg,
   like = true, // false: callers that only count rows or read keys skip the like lines
@@ -136,7 +155,8 @@ export function leaderboard(
   // Rated, linked brews of the view only (ratings / dial / coffees filter already applied by the caller).
   // Coffees rows carry the line under every rank (gate P4: under like the value already is it).
   const likeRows = () => inP.filter((b) => b.coffeeId !== null && countsForRating(b, ratings) && b.rating! > 0);
-  const sizes = bagSizes(inP, ratings); // from the unfanned brews: a bag's size is its own
+  // From the unfanned brews: a bag's size is its own. Only the Coffees board and the like rank read it.
+  const sizes = board === 'coffees' || rank === 'like' ? bagSizes(inP, ratings) : new Map<number, number>();
   const fanned = boardBrews(board, inP);
   const likes = board === 'coffees' && (rank === 'like' || like) ? likeGaps(likeRows(), false, twinKeys(bags), sizes) : null;
   if (rank === 'spend' || rank === 'ppg') {
@@ -167,8 +187,8 @@ export function leaderboard(
     } else if (rank === 'rating') {
       // Every bag counts, weighted by its brews (ratedGroups); Coffees rows are single bags, shrunk by brews.
       const coffees = board === 'coffees';
-      rows = ratedGroups(fanned, key, ratings, avg, coffees).map((r) => ({
-        key: r.label, label: r.label, bags: r.bags, brews: r.brews,
+      rows = ratedGroups([...fanned, ...boardBrews(board, beanBrews(board, brews, inP, bags))], key, ratings, avg, coffees).map((r) => ({
+        key: r.label, label: r.label, bags: r.bags, brews: r.brews, ...(r.beanRated ? { beanRated: true as const } : {}),
         ...(avg.startsWith('best') ? { value: r.value, best: r.best, atBest: r.atBest, mean: r.mean, sample: r.sample }
           : { value: r.value, sample: r.sample, ...(coffees ? (ADJUSTED_K[avg] > 0 ? { mean: r.mean } : {}) : r.se !== undefined && !ADJUSTED_K[avg] ? { se: r.se } : {}) })
       }));
@@ -232,15 +252,15 @@ export function topRegions(
 
 // Every board for the page. Per person divides brews, grams and spend (an even split, like
 // the overview); rating and $/g don't change (its spend and grams do), and no order changes.
-// `avg`: the URL's Score, undefined = each board's default (boardAvg).
+// `avg`: the URL's Score, undefined = each board's default (boardAvg). `only`: the boards to compute (the rest are absent).
 export function leaderboards(
   brews: readonly BrewFact[], bags: readonly BagFact[], p: Period, prev: Period | null, rank: Rank, ratings: Ratings,
-  avg: Avg | undefined, size = 1
+  avg: Avg | undefined, size = 1, only: readonly Board[] = BOARDS
 ): Record<Board, BoardRow[]> {
   const split = size > 1 && (rank === 'brews' || rank === 'grams' || rank === 'spend');
-  const regions = topRegions(brews, bags, p, rank, ratings, boardAvg('origins', avg));
+  const regions = only.includes('origins') ? topRegions(brews, bags, p, rank, ratings, boardAvg('origins', avg)) : new Map<string, { label: string; value: number }[]>();
   return Object.fromEntries(
-    BOARDS.map((board) => {
+    only.map((board) => {
       const a = boardAvg(board, avg);
       let rows = leaderboard(brews, bags, p, board, rank, ratings, a);
       if (prev) {
@@ -258,18 +278,28 @@ export function leaderboards(
   ) as Record<Board, BoardRow[]>;
 }
 
+// How many rows a board has at avg=raw (no cutoff): under the rating rank its groups with a counted rating, without building the rows.
+function rawCount(brews: readonly BrewFact[], bags: readonly BagFact[], p: Period, board: Board, rank: Rank, ratings: Ratings): number {
+  if (rank !== 'rating') return leaderboard(brews, bags, p, board, rank, ratings, 'raw', false).length;
+  const inP = brews.filter((b) => inPeriod(b.localDate, p)), key = BREW_KEY[board], keys = new Set<string>();
+  for (const b of [...boardBrews(board, inP), ...boardBrews(board, beanBrews(board, brews, inP, bags))]) {
+    const k = b.coffeeId !== null && countsForRating(b, ratings) ? key(b) : null;
+    if (k !== null) keys.add(k);
+  }
+  return keys.size;
+}
+
 // The boards the confident cutoff emptied: rated groups exist, every one under the small-sample rule. Their
 // line says what is missing ("No roasters with 3+ bags and 10+ rated brews ..."), not "No brews".
 // Where the See all note runs, hiddenRows' `cut` is the same list without the extra calls; this is the fallback.
 export function cutBoards(
   boards: Record<Board, BoardRow[]>, brews: readonly BrewFact[], bags: readonly BagFact[], p: Period, rank: Rank, ratings: Ratings, avg: Avg | undefined
 ): Board[] {
-  return BOARDS.filter((b) => b !== 'caffeine' && confident(rank, boardAvg(b, avg)) && !boards[b].length && leaderboard(brews, bags, p, b, rank, ratings, 'raw', false).length);
+  return BOARDS.filter((b) => b !== 'caffeine' && confident(rank, boardAvg(b, avg)) && !boards[b].length && rawCount(brews, bags, p, b, rank, ratings) > 0);
 }
 
 // Per board that shows rows: how many groups its default Score hides (the confident cutoff). Under the default Score they are
 // the rows the board lacks; under another Score the board shows them, and its note offers the way back.
-// ponytail: up to two extra leaderboard() calls per board with rows; memoize if a board gets slow.
 export function smallHidden(
   boards: Record<Board, BoardRow[]>, brews: readonly BrewFact[], bags: readonly BagFact[], p: Period, rank: Rank, ratings: Ratings, avg: Avg | undefined
 ): Partial<Record<Board, number>> {
@@ -277,7 +307,7 @@ export function smallHidden(
   for (const b of BOARDS) {
     const def = boardAvg(b, undefined);
     if (b === 'caffeine' || !boards[b].length || !confident(rank, def)) continue; // caffeine has no cutoff to offer back
-    const all = leaderboard(brews, bags, p, b, rank, ratings, 'raw', false).length;
+    const all = rawCount(brews, bags, p, b, rank, ratings);
     const kept = boardAvg(b, avg) === def ? boards[b].length : leaderboard(brews, bags, p, b, rank, ratings, def, false).length;
     if (all - kept > 0) out[b] = all - kept;
   }
@@ -288,7 +318,6 @@ export function smallHidden(
 // them (each step relaxes one: Score, then Ratings, then Brews). `scored`: the brews the boards were built from;
 // `all`: the brews before Once dialed (brew filters already applied; every board applies every filter, its own dimension included). Boards that gain none are left out. `cut`: cutBoards' list (only the confident
 // cutoff drops rows: every other Score shows every rated group).
-// ponytail: up to 27 leaderboard() calls (3 per board; 18 under like), no like lines; memoize if a board gets slow.
 export function hiddenRows(
   boards: Record<Board, BoardRow[]>, scored: readonly BrewFact[], all: readonly BrewFact[], bags: readonly BagFact[], p: Period, rank: Rank,
   ratings: Ratings
@@ -297,10 +326,9 @@ export function hiddenRows(
   const rows: Partial<Record<Board, number>> = {}, by: Partial<Record<Board, RowWhy[]>> = {}, cut: Board[] = [];
   for (const b of BOARDS) {
     const n0 = boards[b].length;
-    const sc = scored, al = all;
-    const n1 = leaderboard(sc, bags, p, b, rank, ratings, 'raw', false).length;
-    const n2 = leaderboard(sc, bags, p, b, rank, 'all', 'raw', false).length;
-    const n3 = leaderboard(al, bags, p, b, rank, 'all', 'raw', false).length;
+    const n1 = rawCount(scored, bags, p, b, rank, ratings);
+    const n2 = rawCount(scored, bags, p, b, rank, 'all');
+    const n3 = rawCount(all, bags, p, b, rank, 'all');
     if (!n0 && n1) cut.push(b);
     if (n3 > n0) { rows[b] = n3 - n0; by[b] = [n1 > n0 && 'avg', n2 > n1 && 'ratings', n3 > n2 && 'dial'].filter(Boolean) as RowWhy[]; }
   }

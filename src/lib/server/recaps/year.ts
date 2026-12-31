@@ -12,6 +12,7 @@ import { gramsOnHand, loggedGrams } from '#lib/server/insights/overview.ts';
 import { loadPourFacts, type PourFact } from '#lib/server/insights/pours.ts';
 import { inPeriod, type Period } from '#lib/server/insights/time.ts';
 import { gearArchive, trophyCase, type Trophy } from '#lib/server/insights/trophies.ts';
+import { BQ_SCALES_KEY } from '#lib/server/bqScales.ts';
 
 export interface YearCtx {
   year: number; period: Period; today: string; preview: boolean;
@@ -37,8 +38,8 @@ export function loadYear(db: DatabaseSync, year: number, today: string, preview:
     year, period, today, preview, everyBrew, bags, brews, scored,
     prevBrews: everyBrew.filter((b) => b.localDate.startsWith(`${year - 1}-`)),
     pours: loadPourFacts(db, everyBrew),
-    // Accessories and espresso tools stay out of the recap, like the Stats gear panel (#188 handles recaps).
-    trophies: trophyCase(everyBrew, gearArchive(db), today, { period, ratings: 'current', scored }, withoutGearCosts(getGearDetails(db), noCost)).filter((t) => t.kind !== 'accessory' && !isEspressoTool(t.kind)),
+    // Accessories, burr sets and espresso tools stay out of the recap, like the Stats gear panel (#188 handles recaps).
+    trophies: trophyCase(everyBrew, gearArchive(db), today, { period, ratings: 'current', scored }, withoutGearCosts(getGearDetails(db), noCost)).filter((t) => t.kind !== 'accessory' && t.kind !== 'burrs' && !isEspressoTool(t.kind)),
     size: getHouseholdSize(db), db
   };
 }
@@ -58,6 +59,8 @@ export function toGenCtx(y: YearCtx): GenCtx {
 // Part 3's cache key: changes on a brew import, a coffee/gear/recipe/pour edit or a household size change.
 export function dataStamp(db: DatabaseSync): string {
   const one = (sql: string) => JSON.stringify(db.prepare(sql).get());
+  // A BQ scale change rewrites ratings without touching imported_at. Absent when nothing is saved: the stamp is as before.
+  const scales = db.prepare(`SELECT value FROM app_meta WHERE key = ?`).get(BQ_SCALES_KEY) as { value: string } | undefined;
   const parts = [
     one(`SELECT COUNT(*) n, MAX(imported_at) m FROM beanconqueror_brews`),
     one(`SELECT MAX(updated_at) m FROM coffees`),
@@ -65,7 +68,8 @@ export function dataStamp(db: DatabaseSync): string {
     one(`SELECT MAX(updated_at) m FROM recipes`),
     one(`SELECT COUNT(*) n, MAX(read_at) m FROM brew_pour_readings`),
     getHouseholdSize(db),
-    hiddenCosts(db).stats // a cost card is never served once costs are hidden, nor a bare one after they return
+    hiddenCosts(db).stats, // a cost card is never served once costs are hidden, nor a bare one after they return
+    ...(scales ? [scales.value] : [])
   ];
   return createHash('sha1').update(parts.join('|')).digest('hex').slice(0, 10);
 }

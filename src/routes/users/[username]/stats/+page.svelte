@@ -31,6 +31,7 @@
   import HeadingAnchor from '#lib/components/HeadingAnchor.svelte';
   import KindsBar from './KindsBar.svelte';
   import RatingsSwitch from './RatingsSwitch.svelte';
+  import { POOLED_MIN_BREWS } from '#lib/sample.ts';
   import { packSpans } from './rows';
   import Leaderboards, { jumpLinks as boardsLinks } from './Leaderboards.svelte';
   import Habits, { jumpLinks as habitsLinks } from './Habits.svelte';
@@ -65,7 +66,11 @@
   const LOCAL_KEYS = ['open', 'low', 'views', 'chart', 'spendView', 'spendSeries', 'rcSort', 'rcDir', 'rcTop', 'waitBy', 'recipeBy', 'pourThin', 'recipeVs'] as const;
   let local = $state<Pick<InsightsUrlState, (typeof LOCAL_KEYS)[number]> | null>(null);
   const explicit = $derived(local ? { ...data.explicit, ...local } : data.explicit);
-  let s = $derived(withDefaults(explicit));
+  // Habits' Rating measure and Consumption's Rating trend are not offered under 10 counted rated brews: a link to one shows Brews / the Unit.
+  let s = $derived.by(() => {
+    const v = withDefaults(explicit);
+    return data.ratingOn ? v : { ...v, measure: v.measure === 'rating' ? 'brews' : v.measure, trend: v.trend === 'rating' ? undefined : v.trend };
+  });
   provideCoffeeNote(() => coffeeNote({ ...s, caffeine: s.caffeine ?? data.defaultCaffeine }));
   provideChartLink({
     href: (id) => `?${insightsParams({ ...explicit, chart: id })}#${id}`,
@@ -96,11 +101,18 @@
   // Brew filters: one select each, on the tabs that use them (BREW_FILTERS_ON); a chip for every one set, any tab.
   const BREW_OPTIONS = $derived({
     type: data.brewOptions.types, brewer: data.brewOptions.drippers, filter: data.brewOptions.filters, water: data.brewOptions.waters,
+    // shown with one option too: filtering to your only soup brewer still narrows the brews (user, 2026-12-07)
+    machine: data.brewOptions.machines.map((g) => g.slug), soupbrewer: data.brewOptions.soupbrewers.map((g) => g.slug),
+    basket: data.brewOptions.baskets.map((g) => g.slug),
     brewDose: data.brewOptions.doses, brewTemp: data.brewOptions.temps,
-    grinder: data.brewOptions.grinders.length > 1 ? data.brewOptions.grinders.map((g) => g.slug) : [] // one grinder: nothing to pick
+    grinder: data.brewOptions.grinders.map((g) => g.slug), burrs: data.brewOptions.burrs.map((g) => g.slug)
   });
-  // The Grinder's value is a slug; its label is the name.
-  const brewText = (k: BrewFilterKey, v: string) => (k === 'grinder' ? (data.brewOptions.grinders.find((g) => g.slug === v)?.name ?? v) : brewFilterText(k, v));
+  // The Grinder, Burrs, Machine, Soup brewer and Basket values are slugs; the label is the name.
+  const GEAR_NAMES = $derived<Partial<Record<BrewFilterKey, { slug: string; name: string }[]>>>({
+    grinder: data.brewOptions.grinders, burrs: data.brewOptions.burrs, machine: data.brewOptions.machines,
+    soupbrewer: data.brewOptions.soupbrewers, basket: data.brewOptions.baskets
+  });
+  const brewText = (k: BrewFilterKey, v: string) => GEAR_NAMES[k]?.find((g) => g.slug === v)?.name ?? brewFilterText(k, v);
   const brewSelects = $derived(BREW_FILTERS_ON[s.tab].filter((k) => BREW_OPTIONS[k].length));
   const brewChips = $derived(BREW_FILTER_KEYS.filter((k) => s[k]));
   const badgeCount = $derived(coffeeChips.length + brewChips.filter((k) => BREW_FILTERS_ON[s.tab].includes(k)).length);
@@ -316,9 +328,9 @@
     was?: () => string | null; // a neutral line in the delta slot ("was Thu")
     stack?: () => { head: string; tail: string; said: string } | null; // two-line "vs Oct 4:" / "3 brews · 48g" there
     from?: () => string | null; // a ratio tile's previous count ("31 days"): the delta reads "from 31 days (100%)"
-    help?: string; // an explanation in a caption ? popover
+    help?: string; // the title becomes a tip trigger (dotted underline, ?) holding this explanation
     money?: true; // a dollar tile: gone while costs are hidden (lean)
-    row?: string; // tiles sharing a row name sit in their own labelled row (the runway's two paces)
+    row?: string; // tiles sharing a row name sit in their own labelled row (the runway's two paces, Totals and Averages)
   };
   // A stat tile's own anchor, its caption links to it: avgRating on Overview → #overview-avg-rating.
   const panelId = (title: string) => `${s.tab}-${title.toLowerCase().replace(/\s+/g, '-')}`;
@@ -334,24 +346,31 @@
     Date.parse(d) - Date.parse(data.today) < 365 * 86_400_000 ? shortDay(d)
       : new Date(`${d}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
   const outDate = (n: number) => aheadDay(new Date(Date.parse(`${data.today}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10));
-  const lean = (ts: Tile[]) => (data.hideCosts ? ts.filter((t) => !t.money) : ts);
+  // Rating tiles are left out (the row refills) until the period has something to show: any rated brew for Rated, 10 for Averages' Rating.
+  const lean = (ts: Tile[]) => ts.filter((t) => !(data.hideCosts && t.money) && !(t.key === 'avgRating' && data.tiles.avgRating === null) && !(t.key === 'rated' && !data.tiles.rated && !data.ratedAll));
+  // Rows by what they count. Each row keeps 2+ tiles whatever lean() drops, so none is ever alone.
   const TOTALS: Tile[] = [
-    { key: 'brews', split: true, label: 'Brews', fmt: count, up: 'good' },
-    { key: 'roasters', label: 'Roasters', fmt: count },
-    { key: 'grams', split: true, label: 'Grams', fmt: formatGrams },
-    { key: 'spend', money: true, split: true, label: 'Spend', fmt: usd, up: 'bad' },
-    { key: 'bagsFinished', split: true, label: 'Bags finished', fmt: count, up: 'good' },
-    { key: 'rated', split: true, label: 'Rated', fmt: count, ratingSwitch: true, up: 'good' }
+    { key: 'brews', row: 'Brewing', split: true, label: 'Brews', fmt: count, up: 'good' },
+    { key: 'grams', row: 'Brewing', split: true, label: 'Grams brewed', fmt: formatGrams },
+    { key: 'rated', row: 'Brewing', split: true, label: 'Rated', fmt: count, ratingSwitch: true, up: 'good' },
+    { key: 'coffees', row: 'Coffees and roasters', label: 'Unique coffees', fmt: count },
+    { key: 'roasters', row: 'Coffees and roasters', label: 'Roasters', fmt: count },
+    { key: 'newRoasters', row: 'Coffees and roasters', label: 'New roasters', fmt: count, up: 'good', help: 'Counted by first brew.' },
+    { key: 'gramsAdded', row: 'Bags', split: true, label: 'Grams added', fmt: formatGrams, help: 'Counted by roast date.' },
+    { key: 'bagsAdded', row: 'Bags', split: true, label: 'Bags added', fmt: count, help: 'Counted by roast date.' },
+    { key: 'bagsFinished', row: 'Bags', split: true, label: 'Bags finished', fmt: count, up: 'good' },
+    { key: 'spend', row: 'Bags', money: true, split: true, label: 'Spend', fmt: usd, up: 'bad' }
   ];
+  // No "Avg" in these labels: the panel's title says it (user, #298).
   const AVERAGES: Tile[] = [
-    { key: 'avgRating', label: 'Avg rating', fmt: (n) => n.toFixed(1), ratingSwitch: true, up: 'good' },
-    { key: 'costPerBrew', money: true, label: 'Cost per brew', fmt: usd, up: 'bad' },
-    { key: 'brewsPerDay', split: true, label: 'Brews per day', fmt: (n) => n.toFixed(1), up: 'good' },
-    { key: 'avgDose', label: 'Avg dose', fmt: (n) => `${n.toFixed(1)}g` },
-    { key: 'avgRestDays', label: 'Avg rest', fmt: (n) => String(Math.round(n)), suffix: 'days' },
-    { key: 'avgBrewTime', label: 'Avg brew time', fmt: mss },
-    { key: 'avgBagSize', label: 'Avg bag size', fmt: formatGrams },
-    { key: 'avgTempC', label: 'Avg brew temp', fmt: (n) => `${Number(n.toFixed(1))}°C` }
+    { key: 'brewsPerDay', row: 'Brewing', split: true, label: 'Brews per day', fmt: (n) => n.toFixed(1), up: 'good' },
+    { key: 'avgDose', row: 'Brewing', label: 'Dose', fmt: (n) => `${n.toFixed(1)}g` },
+    { key: 'avgBrewTime', row: 'Brewing', label: 'Brew time', fmt: mss },
+    { key: 'avgTempC', row: 'Brewing', label: 'Brew temp', fmt: (n) => `${Number(n.toFixed(1))}°C` },
+    { key: 'avgRating', row: 'Coffees', label: 'Rating', fmt: (n) => n.toFixed(1), ratingSwitch: true, up: 'good' },
+    { key: 'avgRestDays', row: 'Coffees', label: 'Rest', fmt: (n) => String(Math.round(n)), suffix: 'days' },
+    { key: 'avgBagSize', row: 'Coffees', label: 'Bag size', fmt: formatGrams },
+    { key: 'costPerBrew', row: 'Coffees', money: true, label: 'Cost per brew', fmt: usd, up: 'bad' }
   ];
   // Avg dose, brew time and temperature: one line per brew group when the period has several, each with its own change.
   const groupLines = (t: Tile) => {
@@ -396,7 +415,7 @@
     { key: 'avgPpg', label: 'Avg $/g', fmt: (n) => `${usd(n)}/g`, up: 'bad', keepSub: true,
       sub: () => { const f = data.spend?.free ?? 0; return f ? `${f} free bag${f === 1 ? '' : 's'} not in $/g` : null; } },
     { key: 'avgBagCost', label: 'Avg bag cost', fmt: usd, up: 'bad' },
-    { key: 'newRoasters', label: 'New roasters', fmt: count, up: 'good' },
+    { key: 'newRoasters', label: 'New roasters', fmt: count, up: 'good', help: 'Counted by roast date of the first bag.' },
     { key: 'subShare', label: 'Subscription share', fmt: pct },
     { key: 'plansPerMonth', split: true, label: 'Plans per month', fmt: usd, sub: () => 'this month' }
   ]);
@@ -516,7 +535,17 @@
     consumption: 'Applies when the Measure is Rating', habits: 'Applies when the Measure is Rating',
     leaderboards: 'Applies when ranking by Rating or vs like coffees'
   };
-  let menuOff = $derived(ratingsMenu ? undefined : MENU_OFF[s.tab]);
+  // The Rating measure is never hidden: below 10 rated brews it is disabled, its tip saying how many there are (switching to All may enable it).
+  const ratingTip = $derived(data.ratingOn ? undefined : `Needs ${POOLED_MIN_BREWS} rated brews (${data.ratedNow} under ${RATINGS_LABEL[s.ratings]})`);
+  // One page-wide Calibrated / All switch beside Period, on every tab whose views read ratings (not On hand or Recaps).
+  const ratingsOn = $derived(s.tab !== 'onhand' && s.tab !== 'recaps');
+  let menuLive = $derived(ratingsMenu || s.tab === 'overview'); // Overview's tiles read Once dialed too
+  // Every bar control is on every tab, in the same cell; where it doesn't apply it is disabled with a tip saying why (user, 2026-12-10).
+  let menuOff = $derived(menuLive ? undefined : MENU_OFF[s.tab] ?? `${TAB_LABEL[s.tab]} doesn't use Once dialed or All brews`);
+  const plural_ = $derived(s.tab === 'recaps');
+  const NO_RATINGS = $derived(`${TAB_LABEL[s.tab]} ${plural_ ? "don't" : "doesn't"} use ratings`);
+  const NO_COMPARE = $derived(`${TAB_LABEL[s.tab]} ${plural_ ? "don't" : "doesn't"} compare periods`);
+  const NO_PEOPLE = $derived(`${TAB_LABEL[s.tab]} ${plural_ ? 'are' : 'is'} household-level`);
   // The tab's own controls row: Leaderboards, Habits, Consumption, Milestones and Sweet spots.
   let tabBarOn = $derived(
     !!(data.boards || (s.tab === 'habits' && data.habits) || (s.tab === 'consumption' && data.consumptionTab) || (s.tab === 'milestones' && data.milestones) ||
@@ -530,11 +559,12 @@
   // row is full. The menu takes two cells at 3 per row (its label is long); People always two; Dates… a cell, or a row at 2.
   // Compare shows on every tab but the lab and On hand (a snapshot of the shelf has nothing to compare).
   const noCompare = $derived(labTab || s.tab === 'onhand' || s.tab === 'recaps');
-  const peopleOn = $derived(data.householdSize > 1 && s.tab !== 'milestones' && s.tab !== 'recaps' && !labTab);
+  const peopleOn = $derived(data.householdSize > 1); // on every tab; disabled on the household-level ones (peopleApplies)
+  const peopleApplies = $derived(s.tab !== 'milestones' && s.tab !== 'recaps' && !labTab);
   const barCells = (cols: 2 | 3) => packSpans([
-    ['period', 1], ...(isCustom(s.range) ? [['range-dates', 4 - cols]] : []),
-    ...(noCompare ? [] : [['compare', 1], ...(isCustom(s.compare) ? [['compare-dates', 4 - cols]] : [])]),
-    ...(ratingsMenu || menuOff ? [['menu', cols - 1]] : []), ['filters', 1], ...(peopleOn ? [['people', 2]] : [])
+    ['period', 1], ...(isCustom(s.range) ? [['range-dates', 4 - cols]] : []), ['ratings', cols - 1],
+    ['compare', 1], ...(!noCompare && isCustom(s.compare) ? [['compare-dates', 4 - cols]] : []),
+    ['menu', cols - 1], ['filters', 1], ...(peopleOn ? [['people', 2]] : [])
   ] as [string, number][], cols);
   let span2 = $derived(barCells(2));
   let span3 = $derived(barCells(3));
@@ -588,7 +618,7 @@
   );
   // The Jump to chips: each tab's own jumpLinks, in the tab's own branch order (the overview is the fallthrough).
   const jump = $derived.by((): JumpLink[] => {
-    if (data.boards) return boardsLinks(data.boards, data.boardsCut, s.rank, data.brewer.label);
+    if (data.boards) return boardsLinks(data.boards, data.boardsCut, s.rank, data.brewer.dripperLabel, data.gearBoards);
     if (s.tab === 'habits' && data.habits) return habitsLinks(data.habits);
     if (s.tab === 'consumption' && data.consumptionTab) return consumptionLinks(data.consumptionTab, s.trend);
     if (s.tab === 'sweetspots' && data.sweetSpots && data.lab) return [];
@@ -613,7 +643,7 @@
 <PreviewMeta
   preview={insightsPreview({
     tab: s.tab, owner: page.data.site.contactName, tabLabel: TAB_LABEL[s.tab], period: periodLabel, brews: data.tiles.brews, avgRating: data.tiles.avgRating,
-    filters: [...coffeeChips.map(([, v]) => v), ...brewChips.map((k) => brewFilterText(k, s[k]!))],
+    filters: [...coffeeChips.map(([, v]) => v), ...brewChips.map((k) => brewText(k, s[k]!))],
     chart: s.chart, rank: s.rank, low: s.low, perPerson: perPersonOn, boards: data.boards, records: data.records,
     ctx: { data, s, periodLabel, compareLabel, perPerson: perPersonOn },
     line: data.onHand ? `${plural(data.onHand.tiles.bagsWaiting, 'bag')} waiting · ${formatGrams(data.onHand.tiles.gramsWaiting)}${data.hideCosts ? '' : ` · ${usd(data.onHand.tiles.tiedUp)} tied up`}` : !data.spend ? undefined : `Spent ${usd(data.spend.tiles.spent)} · ${plural(data.spend.tiles.bags, 'bag')}${data.spend.tiles.avgPpg === null ? '' : ` · ${usd(data.spend.tiles.avgPpg)}/g avg`}`
@@ -651,14 +681,24 @@
   {#if isCustom(s.range)}
     <button class="button button-ghost" style={cell('range-dates')} aria-label="Period dates" onclick={() => openDates('range')}>Dates…</button>
   {/if}
-  {#if !noCompare}
-  <label class="form-field group-field" style={cell('compare')}>
+  <div class="form-field group-field ratings-field" style={cell('ratings')}>
+    <span>Ratings</span>
+    <div class="tab-group ratings-switch" role="group" aria-label="Ratings">
+      {#each ['current', 'all'] as const as m (m)}
+        <button aria-pressed={s.ratings === m} aria-label={RATINGS_LABEL[m]} aria-disabled={!ratingsOn} use:labelTip={ratingsOn ? { title: RATINGS_LABEL[m], lines: [RATINGS_HELP[m]] } : NO_RATINGS} aria-describedby="ratings-help-{m}"
+          onclick={() => ratingsOn && choose({ ratings: m })}>{m === 'current' ? 'Calibrated' : 'All'}</button>
+      {/each}
+    </div>
+  </div>
+  <label class="form-field group-field" class:off={noCompare} style={cell('compare')} use:labelTip={noCompare ? NO_COMPARE : undefined}>
     <span>Compare</span>
     <select
       class="ctl-select"
       aria-label="Compare"
+      aria-disabled={noCompare}
+      tabindex={noCompare ? -1 : undefined}
       value={custom('compare') ? 'custom' : String(s.compare)}
-      onchange={(e) => pickCompare(e.currentTarget.value)}
+      onchange={(e) => !noCompare && pickCompare(e.currentTarget.value)}
     >
       <option value="0">Off</option>
       {#each data.compareMenus[s.range] as g (g.label)}
@@ -669,14 +709,11 @@
       <optgroup label="Custom"><option value="custom">Custom range…</option></optgroup>
     </select>
   </label>
-  {#if isCustom(s.compare)}
+  {#if !noCompare && isCustom(s.compare)}
     <button class="button button-ghost" style={cell('compare-dates')} aria-label="Compare dates" onclick={() => openDates('compare')}>Dates…</button>
   {/if}
-  {/if}
   <!-- Ratings and Brews, one menu for the tabs where they change most of the page (ui-rules 26/30), in the modes where they apply. -->
-  {#if ratingsMenu || menuOff}
-    <div style={cell('menu')}><RatingsSwitch menu off={menuOff} ratings={s.ratings} dial={s.dial} ratingsHelp={RATINGS_HELP} {choose} /></div>
-  {/if}
+  <div style={cell('menu')}><RatingsSwitch off={menuOff} dial={s.dial} {choose} /></div>
   <div class="form-field group-field filters-field" style={cell('filters')}>
     <span>{FILTERS_LABEL}</span>
     <button class="button button-secondary filters-button" type="button" aria-haspopup="dialog"
@@ -692,9 +729,10 @@
         {#each PEOPLE as m (m)}
           <button
             aria-pressed={s.people === m}
-            use:labelTip={{ title: m === 'person' ? 'Per person' : 'Household', lines: [PEOPLE_HELP[m]] }}
+            aria-disabled={!peopleApplies}
+            use:labelTip={peopleApplies ? { title: m === 'person' ? 'Per person' : 'Household', lines: [PEOPLE_HELP[m]] } : NO_PEOPLE}
             aria-describedby="people-help-{m}"
-            onclick={() => choose({ people: m })}>{m === 'person' ? 'Per person' : 'Household'}</button
+            onclick={() => peopleApplies && choose({ people: m })}>{m === 'person' ? 'Per person' : 'Household'}</button
           >
         {/each}
       </div>
@@ -788,8 +826,8 @@
       </label>
       {#each brewSelects as key (key)}
         <label class="form-field">
-          <span>{brewFilterLabel(key, data.brewer.filterLabel)}</span>
-          <select class="ctl-select" aria-label={brewFilterLabel(key, data.brewer.filterLabel)} value={fdraft[key] ?? ''}
+          <span>{brewFilterLabel(key, data.brewer.dripperLabel)}</span>
+          <select class="ctl-select" aria-label={brewFilterLabel(key, data.brewer.dripperLabel)} value={fdraft[key] ?? ''}
             onchange={(e) => (fdraft[key] = e.currentTarget.value)}>
             <option value="">Any</option>
             {#each BREW_OPTIONS[key] as v (v)}<option value={v}>{brewText(key, v)}</option>{/each}
@@ -814,8 +852,8 @@
     {#if s.avg === 'raw' && s.ratings === 'all' && s.dial === 'all'}
       <p class="chart-note see-all">Showing everything<span class="wide-only">, including low-confidence rows</span>.
         <button type="button" class="filter-clear-all" onclick={() => choose({ avg: undefined, ratings: undefined, dial: undefined })}>Back to defaults</button></p>
-    {:else if hiddenNote(data.hidden, data.brewer.label)}
-      {@const note = hiddenNote(data.hidden, data.brewer.label)!}
+    {:else if hiddenNote(data.hidden, data.brewer.dripperLabel)}
+      {@const note = hiddenNote(data.hidden, data.brewer.dripperLabel)!}
       <p class="chart-note see-all"><span class="wide-only">{note.lead}</span><span class="phone-only">{note.short}</span> <TextTip label="hidden by your settings" tip={note.tip}>hidden<span class="wide-only">{' '}by your settings</span></TextTip>.
         <button type="button" class="filter-clear-all" onclick={() => choose({ avg: 'raw', ratings: 'all', dial: 'all' })}>See all</button></p>
     {/if}
@@ -835,17 +873,10 @@
 
 {#snippet panel(title: string, tiles: Tile[], values: object, deltas: object | null, whole?: string[], after?: Snippet)}
   <section class="chart-panel">
-    {#if tiles.some((t) => t.ratingSwitch)}
-      <div class="chart-panel-header">
-        <HeadingAnchor id={panelId(title)}>{title}</HeadingAnchor>
-        <RatingsSwitch ratings={s.ratings} dial={s.dial} ratingsHelp={RATINGS_HELP} {choose} />
-      </div>
-    {:else}
-      <HeadingAnchor id={panelId(title)}>{title}</HeadingAnchor>
-    {/if}
+    <HeadingAnchor id={panelId(title)}>{title}</HeadingAnchor>
     {#each tiles.some((x) => x.row) ? [...new Set(tiles.map((x) => x.row))].map((r) => ({ row: r, tiles: tiles.filter((x) => x.row === r) })) : [{ row: undefined, tiles }] as g (g.row ?? '')}
     {#if g.row}<h3 class="row-label">{g.row}</h3>{/if}
-    <div class="stat-row fit n{g.tiles.length} {deltas ? 'comparing' : ''}" class:right-now={title === 'Right now'} class:spending={title === 'Spending'} class:on-shelf={title === 'On the shelf'} class:runway-row={!!g.row}>
+    <div class="stat-row fit n{g.tiles.length} {deltas ? 'comparing' : ''}" class:right-now={title === 'Right now'} class:spending={title === 'Spending'} class:on-shelf={title === 'On the shelf'} class:runway-row={title === 'Runway at your pace'} class:grouped={title === 'Totals' || title === 'Averages'}>
       {#each g.tiles as t (t.key)}
         {@const v = (values as Record<string, number | null>)[t.key] ?? null}
         {@const d = (deltas as Record<string, D> | null)?.[t.key]}
@@ -886,8 +917,8 @@
           {/if}
           <div class="stat-caption">
             <span class="stat-label" class:mode-caption={t.ratingSwitch} class:wrap={pp || t.ratingSwitch} class:has-cap={pp || t.ratingSwitch}
-              ><a class="caption-link" href="#{tileId(t.key)}" use:truncTip={t.label}>{t.label}</a>{#if t.help}{' '}<button class="mode-tip-button" popovertarget="tip-help-{t.key}" aria-describedby="tip-help-{t.key}" aria-label="About {t.label}"><Icon name="question" /></button
-                >{/if}{#if pp || t.ratingSwitch}{' '}<span class="cap-block"><span class="cap-list">{#if t.ratingSwitch}<CapItem><button class="mode-tip-button" popovertarget="tip-{t.key}" aria-describedby="tip-{t.key}"
+              >{#if t.help}<button class="mode-tip-button title-tip" popovertarget="tip-help-{t.key}" aria-describedby="tip-help-{t.key}"><span class="tip-text">{t.label}</span><Icon name="question" /></button
+                >{:else}<a class="caption-link" href="#{tileId(t.key)}" use:truncTip={t.label}>{t.label}</a>{/if}{#if pp || t.ratingSwitch}{' '}<span class="cap-block"><span class="cap-list">{#if t.ratingSwitch}<CapItem><button class="mode-tip-button" popovertarget="tip-{t.key}" aria-describedby="tip-{t.key}"
                   ><span class="tip-text">{RATINGS_LABEL[s.ratings]}</span>{#if s.dial !== 'all'}<Icon name="question" />{/if}</button
                 ></CapItem>{#if s.dial === 'all'}<CapItem><button class="mode-tip-button" popovertarget="tip-{t.key}" aria-describedby="tip-{t.key}"
                   ><span class="tip-text">{DIAL_LABEL.all}</span><Icon name="question" /></button
@@ -920,6 +951,7 @@
   <Leaderboards
     {part}
     boards={data.boards}
+    gearBoards={data.gearBoards}
     coverage={data.boardCoverage!}
     cut={data.boardsCut}
     small={data.boardsSmall}
@@ -937,11 +969,11 @@
     {link}
   />
 {:else if s.tab === 'habits' && data.habits}
-  <Habits {part} h={data.habits} measure={s.measure} agg={s.agg} comparing={!!data.previousPeriod} {periodLabel} {compareLabel} {choose}>
+  <Habits {part} h={data.habits} ratingOn={data.ratingOn} {ratingTip} measure={s.measure} agg={s.agg} comparing={!!data.previousPeriod} {periodLabel} {compareLabel} {choose}>
     {#snippet tiles()}{@render panel('Habits', HABITS, data.habits!.tiles, data.habits!.deltas)}{/snippet}
   </Habits>
 {:else if s.tab === 'consumption' && data.consumptionTab}
-  <Consumption {part} {wholeKeys} t={data.consumptionTab} {periodLabel} {compareLabel} {compareDates} unit={s.unit} trend={s.trend} agg={s.agg} offered={data.byMenus[s.range]} {choose} {placeTip}>
+  <Consumption {part} {wholeKeys} t={data.consumptionTab} {periodLabel} {compareLabel} {compareDates} unit={s.unit} trend={s.trend} ratingOn={data.ratingOn} {ratingTip} agg={s.agg} offered={data.byMenus[s.range]} {choose} {placeTip}>
     {#snippet tiles()}{@render panel('Consumption', FLOW, consumptionValues, data.consumptionTab!.deltas, ['Bought', 'Net', 'On hand', 'Days to clear', ...(s.unit === 'bags' ? ['Bags finished'] : [])])}{/snippet}
   </Consumption>
 {:else if s.tab === 'sweetspots' && data.sweetSpots && data.lab}
@@ -989,7 +1021,7 @@
 {:else if s.tab === 'water' && data.water}
   <Water t={data.water} {s} {placeTip} {choose} />
 {:else if s.tab === 'gear' && data.gear}
-  <Gear t={data.gear} panel={data.gearPanel} brewer={data.brewer.label} {s} {placeTip} {choose} />
+  <Gear t={data.gear} panel={data.gearPanel} brewer={data.brewer.label} machines={data.brewOptions.machines.length} {s} {placeTip} {choose} />
 {:else if s.tab === 'onhand' && data.onHand}
   {#snippet runwayChart()}
     <RunwayChart t={data.onHand!} today={data.today} paces={runwayPaces({ range: s.range, periodLabel, runwayDays: data.onHand!.runway.days, allDays: data.onHand!.runwayAll.days })} />
@@ -1008,7 +1040,7 @@
 {:else if data.firstRun && s.tab === 'overview'}
   <FirstRun {home} wizard={data.wizard} />
 {:else}
-  {@render panel('Totals', lean(TOTALS), data.tiles, data.deltas, data.hideCosts ? ['Bags finished'] : ['Spend', 'Bags finished'])}
+  {@render panel('Totals', lean(TOTALS), data.tiles, data.deltas, data.hideCosts ? ['Grams added', 'Bags added', 'Bags finished'] : ['Grams added', 'Bags added', 'Bags finished', 'Spend'])}
   {@render panel('Averages', lean(AVERAGES), data.tiles, data.deltas)}
   {@render panel('Consumption', CONSUMPTION, data.consumption, data.consumptionDeltas, ['Time to clear'])}
   {@render panel('Right now', RIGHT_NOW, data.rightNow, data.rightNowDeltas, [])}
@@ -1086,7 +1118,11 @@
     flex: 1 1 100%;
     min-width: 0;
   }
-  .people-switch button {
+  .form-field.off .ctl-select {
+    pointer-events: none; /* the field's tip gets the hover or tap */
+  }
+  .people-switch button,
+  .ratings-switch button {
     min-height: 2.25rem;
     margin: 0;
     font-size: 0.85rem;
@@ -1096,11 +1132,13 @@
     .insights-controls {
       gap: var(--space-2);
     }
-    .people-switch button {
+    .people-switch button,
+  .ratings-switch button {
       padding-inline: 0.5rem;
     }
     /* The People caption is its help button, so it stays visible: beside the switch, not above it. */
-    .people-field {
+    .people-field,
+    .ratings-field {
       flex-direction: row;
       align-items: center;
       gap: var(--space-2);
@@ -1218,13 +1256,20 @@
   .coffees-note.off {
     visibility: hidden;
   }
-  /* Phone landscape (333px tall): the fields in six columns so the panel fits without scrolling. */
+  /* Phones: three columns, like the controls bar, so every filter fits without scrolling. */
+  @media (max-width: 480px) {
+    .coffees-fields {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: var(--space-2);
+    }
+  }
+  /* Phone landscape (333px tall): the fields in eight columns so the panel fits without scrolling. */
   @media (max-height: 450px) {
     .coffees-dialog {
       width: min(56rem, 100% - 2rem);
     }
     .coffees-fields {
-      grid-template-columns: repeat(6, minmax(0, 1fr));
+      grid-template-columns: repeat(8, minmax(0, 1fr));
     }
   }
   .range-dialog::backdrop {
@@ -1253,7 +1298,8 @@
     .insights-controls > .tab-controls {
       grid-column: 1 / -1;
     }
-    .people-switch button {
+    .people-switch button,
+  .ratings-switch button {
       flex: 1;
       min-height: 44px;
     }
@@ -1296,7 +1342,8 @@
     .insights-controls :global(.menu-button),
     .insights-controls > button,
     .filters-button,
-    .people-switch button {
+    .people-switch button,
+  .ratings-switch button {
       padding-inline: 0.35rem;
       font-size: 0.8rem;
     }
@@ -1316,6 +1363,14 @@
   /* Every caption with a tip button lets the button's 44px tap area overflow. */
   .stat-caption:has(.mode-tip-button) {
     overflow: visible;
+  }
+  /* A title that opens its tip keeps the other titles' look (.caption-link); its label must not clip the dotted underline. */
+  .stat-label:has(.title-tip) {
+    overflow: visible;
+  }
+  .title-tip {
+    color: var(--color-label);
+    font-weight: 700;
   }
   /* A small section label under a panel title: muted, semibold, 0.85rem (the app has no smaller heading class). */
   .row-label {
@@ -1450,6 +1505,15 @@
     gap: 0.4em;
     min-width: 0;
   }
+  :global(.board-row .who .who-line small) {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  :global(.board-row .who .who-line > :not(small)) {
+    flex: none;
+  }
   :global(.board-row .val) {
     font-weight: 600;
     font-variant-numeric: tabular-nums;
@@ -1542,7 +1606,7 @@
     align-content: center;
     justify-content: center;
     row-gap: 1cqw;
-    font-size: max(0.55rem, min(13cqw, calc(165cqw / var(--len, 14)))); /* as large as the longest line fits the tile's width, three lines tall at most */
+    font-size: max(0.55rem, min(13cqw, calc(165cqw * var(--c) / var(--q) / var(--len, 14)))); /* as large as the longest line fits the tile's width (cqw is one square; a stretched tile is --c / --q of it), three lines tall at most */
     font-weight: 600;
     line-height: 1.15;
   }
@@ -1729,7 +1793,7 @@
       border-color: color-mix(in srgb, var(--color-accent) 40%, var(--color-border));
     }
   }
-  /* A caption may wrap to a third line ("Avg rating · Calibrated ratings, All brews" in a 3-up tile): every overview tile
+  /* A caption may wrap to a third line ("Rating · Calibrated ratings, All brews" in a 3-up tile): every overview tile
      is one line taller (ui-rules 44), the first line stays at its fixed top and the rest flow down. */
   .fit {
     --grow-caption: 1rem;
@@ -1857,6 +1921,37 @@
     /* Seven tiles in two columns: the last one is alone on its row, content still one tile wide. */
     .fit.n7 .stat-item:last-child {
       --q: 1;
+    }
+  }
+  /* Totals and Averages: labelled rows of 2 to 4 tiles, each row filled edge to edge at one tile height (--h from --c). */
+  .fit.grouped .stat-item {
+    --c: 3;
+    --q: 3;
+  }
+  .fit.grouped.n4 .stat-item,
+  .fit.grouped.n2 .stat-item {
+    --q: 2;
+  }
+  @container (max-width: 380px) {
+    .fit.grouped .stat-item {
+      --c: 2;
+      --q: 2;
+    }
+    .fit.grouped.n3 .stat-item:last-child {
+      --q: 1;
+    }
+  }
+  @media (min-width: 641px) {
+    .fit.grouped .stat-item {
+      --c: 4;
+    }
+    .fit.grouped.n4 .stat-item {
+      --q: 4;
+    }
+  }
+  @container insights (min-width: 968px) {
+    .fit.grouped .stat-item {
+      --c: 6;
     }
   }
   /* "9 free bags not in $/g" is wider than a 3-up phone tile: wrap it, never cut it off with an ellipsis. */

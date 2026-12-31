@@ -97,12 +97,12 @@ describe('POST /api/shots/upload', () => {
   });
 
   it('locks an IP after repeated bad passwords, without locking others or /login', async () => {
-    for (let i = 0; i < 5; i++) expect((await call(payload(), { auth: basic('bad') })).status).toBe(401);
-    const sixth = await call(payload(), { auth: basic('bad') });
-    expect(sixth.status).toBe(429);
-    expect(await sixth.json()).toEqual({ error: 'Too many failed uploads; try again later' });
+    for (let i = 0; i < 20; i++) expect((await call(payload(), { auth: basic('bad') })).status).toBe(401);
+    const next = await call(payload(), { auth: basic('bad') });
+    expect(next.status).toBe(429);
+    expect(await next.json()).toEqual({ error: 'Too many failed uploads; try again later' });
     expect((await call(payload(), { ip: '2.2.2.2' })).status).toBe(200);
-    expect(isLockedOut('upload:1.1.1.1')).toBe(true);
-    expect(isLockedOut('1.1.1.1')).toBe(false);
+    expect(isLockedOut('upload:ip:1.1.1.1')).toBe(true);
+    expect(isLockedOut('password:ip:1.1.1.1')).toBe(false);
   });
 });

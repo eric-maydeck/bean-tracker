@@ -1,6 +1,7 @@
 import { R } from '#lib/paths.ts';
 import type { DatabaseSync } from 'node:sqlite';
 import { recapYears } from '#lib/recapsUrl.ts';
+import { cached } from '#lib/server/insights/facts.ts';
 import { bcLocalTime } from '#lib/server/insights/time.ts';
 import { createAlert } from '#lib/server/alerts.ts';
 
@@ -22,7 +23,8 @@ export const recapSeen = (db: DatabaseSync, year: number) => get(db, `recap_seen
 export function markRecapSeen(db: DatabaseSync, year: number): void {
   db.prepare(`INSERT OR IGNORE INTO app_meta (key, value) VALUES (?, ?)`).run(`recap_seen_${year}`, '1');
 }
-export function brewYears(db: DatabaseSync): number[] {
+export const brewYears = (db: DatabaseSync): readonly number[] => cached(db, 'brewYears', () => loadBrewYears(db));
+function loadBrewYears(db: DatabaseSync): number[] {
   const rows = db.prepare(`SELECT bc_created_at AS t FROM beanconqueror_brews WHERE bc_created_at IS NOT NULL`).all() as { t: string }[];
   return [...new Set(rows.map((r) => Number(bcLocalTime(r.t).slice(0, 4))).filter(Boolean))].sort((a, b) => a - b);
 }

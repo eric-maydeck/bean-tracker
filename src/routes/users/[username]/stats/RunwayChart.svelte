@@ -22,7 +22,7 @@
 </script>
 
 {#if r}
-  <Chart type="line" labels={r.labels} values={r.series[0].values} datasetLabel={r.series[0].label} series={r.series.slice(1)} legend yMin={0}
+  <Chart type="line" kind="timeline" labels={r.labels} values={r.series[0].values} datasetLabel={r.series[0].label} series={r.series.slice(1)} legend yMin={0}
     format={formatGrams} tickFormat={formatGrams} tipOf={tipOf} height={240} />
   <p class="chart-note">Grams on the shelf, backlog and open bags, if you brew at that pace from today</p>
 {:else}

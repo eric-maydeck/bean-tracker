@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { createDb } from './db';
 import { createCoffee } from './coffees';
 import { favoriteGrind } from './favoriteGrind';
+import { saveGrinderBurrs } from './burrs';
 
 const db = createDb(':memory:');
 let n = 0; // a unique second per brew (the importer's identity index)
@@ -29,8 +30,8 @@ describe('favoriteGrind', () => {
     brew(c, 'gz', '6', 9, '2026-09-04');
     brew(c, 'ga', '1.2', 7, '2026-09-05');
     expect(favoriteGrind(db, c)).toEqual([
-      { grinder: 'A4Z', brews: 1, best: { setting: '1.2', rating: 7, dripper: 'V60', filter: null, date: '2026-09-05' }, other: null },
-      { grinder: 'ZP6', brews: 3, best: { setting: '6', rating: 9, dripper: 'V60', filter: null, date: '2026-09-04' }, other: null }
+      { grinder: 'A4Z', on: 'A4Z', brews: 1, best: { setting: '1.2', rating: 7, dripper: 'V60', filter: null, date: '2026-09-05' }, other: null },
+      { grinder: 'ZP6', on: 'ZP6', brews: 3, best: { setting: '6', rating: 9, dripper: 'V60', filter: null, date: '2026-09-04' }, other: null }
     ]);
   });
 
@@ -44,7 +45,7 @@ describe('favoriteGrind', () => {
     const c = coffee('R2', 'Beta');
     brew(c, 'gz', '5', null, '2026-09-02');
     brew(c, 'gz', '5', 0, '2026-09-03');
-    expect(favoriteGrind(db, c)).toEqual([{ grinder: 'ZP6', brews: 2, best: null, other: null }]);
+    expect(favoriteGrind(db, c)).toEqual([{ grinder: 'ZP6', on: 'ZP6', brews: 2, best: null, other: null }]);
   });
 
   it('shows the same coffee\'s other bag only when strictly higher on that grinder', () => {
@@ -71,5 +72,56 @@ describe('favoriteGrind', () => {
     brew(a, 'gz', '5', null, '2026-09-02');
     brew(b, 'gz', '4', 6, '2026-09-03');
     expect(favoriteGrind(db, a)[0]).toMatchObject({ best: null, other: { setting: '4', rating: 6 } });
+  });
+});
+
+describe('favoriteGrind with burr sets (#189)', () => {
+  // Burly: Alpha until Sep 9, Beta from Sep 10; a brew can also tick both.
+  db.exec(`INSERT INTO beanconqueror_grinders (id, name, imported_at) VALUES ('gb', 'Burly', 'x');
+    INSERT INTO beanconqueror_method_tools (uuid, method_id, name) VALUES ('Alpha', 'v60', 'Alpha'), ('Beta', 'v60', 'Beta');
+    INSERT INTO tool_kinds (name, kind, updated_at) VALUES ('Alpha', 'burrs', 'x'), ('Beta', 'burrs', 'x')`);
+  saveGrinderBurrs(db, 'Burly', { sets: ['Alpha', 'Beta'], history: [{ burrs: 'Alpha', from: null }, { burrs: 'Beta', from: '2026-09-10' }] });
+  const both = (coffeeId: number, rating: number) => {
+    brew(coffeeId, 'gb', '9', rating, '2026-09-05');
+    db.prepare(`UPDATE beanconqueror_brews SET bc_uuid = 'both' || id WHERE id = last_insert_rowid()`).run();
+    db.exec(`INSERT INTO beanconqueror_brew_tools (brew_uuid, tool_uuid) SELECT bc_uuid, t.uuid FROM beanconqueror_brews, (SELECT 'Alpha' uuid UNION SELECT 'Beta') t
+      WHERE beanconqueror_brews.id = (SELECT max(id) FROM beanconqueror_brews)`);
+  };
+  const on = (id: number) => favoriteGrind(db, id).map((g) => g.on);
+
+  it('gives each set its own entry, best and count, higher best first, and rivals only on the same set', () => {
+    const a = coffee('B1', 'Sets');
+    const other = coffee('B1', 'Sets');
+    brew(a, 'gb', '4', 7, '2026-09-02');
+    brew(a, 'gb', '4.5', 8, '2026-09-03');
+    brew(a, 'gb', '6', 9, '2026-09-12');
+    both(a, 10);
+    brew(other, 'gb', '4.2', 8.5, '2026-09-04'); // Alpha, higher than 8
+    brew(other, 'gb', '6.2', 8.9, '2026-09-13'); // Beta, lower than 9 (but higher than Alpha's 8)
+    both(other, 10);
+    expect(favoriteGrind(db, a)).toMatchObject([
+      { grinder: 'Burly', on: 'Burly, Beta', brews: 1, best: { setting: '6', rating: 9 }, other: null },
+      { grinder: 'Burly', on: 'Burly, Alpha', brews: 2, best: { setting: '4.5', rating: 8 }, other: { setting: '4.2', rating: 8.5 } }
+    ]);
+  });
+
+  it('puts an unrated set last and breaks a rating tie by label; grinders still A to Z', () => {
+    const unrated = coffee('B2', 'Unrated');
+    brew(unrated, 'gb', '4', null, '2026-09-02');
+    brew(unrated, 'gb', '6', 5, '2026-09-12');
+    expect(on(unrated)).toEqual(['Burly, Beta', 'Burly, Alpha']);
+    const tie = coffee('B3', 'Tie');
+    brew(tie, 'gb', '6', 8, '2026-09-12');
+    brew(tie, 'gb', '4', 8, '2026-09-02');
+    brew(tie, 'gz', '5', 3, '2026-09-02');
+    brew(tie, 'ga', '1', 2, '2026-09-02');
+    expect(on(tie)).toEqual(['A4Z', 'Burly, Alpha', 'Burly, Beta', 'ZP6']);
+  });
+
+  it('keeps the Unknown grinder entry for a mill with no name', () => {
+    const c = coffee('B4', 'Nameless');
+    db.exec(`INSERT INTO beanconqueror_grinders (id, name, imported_at) VALUES ('nameless', NULL, 'x')`);
+    brew(c, 'nameless', '5', 8, '2026-09-02');
+    expect(favoriteGrind(db, c)).toMatchObject([{ grinder: 'Unknown grinder', on: 'Unknown grinder', brews: 1 }]);
   });
 });

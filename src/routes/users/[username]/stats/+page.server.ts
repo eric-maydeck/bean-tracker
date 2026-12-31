@@ -7,13 +7,13 @@ import { hiddenCosts, withoutGearCosts } from '#lib/server/costHiding.ts';
 import { trophyCase, gearArchive, gearPanel } from '#lib/server/insights/trophies.ts';
 import { recapTiles } from '#lib/server/recaps/recap.ts';
 import { getDb, getDateFormat, getHouseholdSize, getDefaultCaffeine, lastImportedAt } from '#lib/server/db.ts';
-import { loadFacts, brewerWords, groupsOf } from '#lib/server/insights/facts.ts';
+import { loadFacts, brewerWords, groupsOf, burrNames } from '#lib/server/insights/facts.ts';
 import {
   localToday, periodBounds, previousPeriod, comparePeriod, compareFits, trackedDays, daysBetween, byFits, inPeriod, yearsSince, type Period
 } from '#lib/server/insights/time.ts';
 import { RATINGS_SETTLED_FROM, roastMix } from '#lib/server/insights/ratings.ts';
-import { overviewTiles, groupAverages, compareTiles, perPerson, consumption, gramsOnHand, loggedGrams, tileDelta, rightNow, paceDelta, recent, TILE_KIND } from '#lib/server/insights/overview.ts';
-import { boardSeries, cutBoards, fieldCoverage, hiddenRows, leaderboards, pageFilters, smallHidden } from '#lib/server/insights/leaderboards.ts';
+import { overviewTiles, roasterFirsts, groupAverages, compareTiles, perPerson, consumption, gramsOnHand, loggedGrams, tileDelta, rightNow, paceDelta, recent, TILE_KIND } from '#lib/server/insights/overview.ts';
+import { BREW_KEY, boardSeries, cutBoards, fieldCoverage, hiddenRows, leaderboards, pageFilters, smallHidden } from '#lib/server/insights/leaderboards.ts';
 import { habits } from '#lib/server/insights/habits.ts';
 import { consumptionTab } from '#lib/server/insights/consumption.ts';
 import { spendTab } from '#lib/server/insights/spend.ts';
@@ -22,14 +22,16 @@ import { getSubscriptions } from '#lib/server/subscriptions.ts';
 import { recordsTab } from '#lib/server/insights/records.ts';
 import { milestonesTab } from '#lib/server/insights/milestones.ts';
 import { recentExtra } from '#lib/server/insights/recentTips.ts';
+import { canSeeComments } from '#lib/server/coffeeRating.ts';
 import { formatDay, DEFAULT_DATE_FORMAT } from '#lib/localDate.ts';
 import { dialInIds, onceDialed } from '#lib/server/insights/dialed.ts';
 import { insightsTab } from '#lib/server/insights/insightGenerators.ts';
 import { getRoastLevels } from '#lib/server/roastLevels.ts';
 import { loadPourFacts, poursTab } from '#lib/server/insights/pours.ts';
 import { setupIncomplete } from '#lib/server/setup.ts';
-import { labOptions, withDoseBands, matchesBrew, exceptOwn, matchesCoffee, ratedIn, bothCaffeineKinds, sweetSpotsTab, brewingTab, waterTab, gearTab } from '#lib/server/insights/lab.ts';
-import { RANGES, BYS, LAB_TABS, EXACT_PARAM, VIEW_BOARDS, boardAvg, parseInsightsUrl, pourType, withoutCostView, withDefaults, compareOptions, isCustom, ratingsMenuOn, activeBrewFilters } from '#lib/insightsUrl.ts';
+import { enoughRated } from '#lib/sample.ts';
+import { labOptions, withDoseBands, matchesBrew, exceptOwn, matchesCoffee, ratedIn, bothCaffeineKinds, sweetSpotsTab, brewingTab, mostUsedOn, waterTab, gearTab } from '#lib/server/insights/lab.ts';
+import { BOARDS, RANGES, BYS, LAB_TABS, EXACT_PARAM, VIEW_BOARDS, boardAvg, parseInsightsUrl, pourType, withoutCostView, withDefaults, compareOptions, isCustom, ratingsMenuOn, activeBrewFilters } from '#lib/insightsUrl.ts';
 
 // Public, like /stats.
 // Everything is computed from the URL, so toggles just navigate (goto).
@@ -55,15 +57,20 @@ export const load: PageServerLoad = ({ url, locals, params }) => {
   const opts = labOptions(everyBrew, everyBag);
   const parsed = parseInsightsUrl(url.searchParams, years, brewYears, fits, householdSize, fitsBy, today, {
     bags: opts.bags.map((b) => b.slug), roasts: opts.roasts, processes: opts.processes, origins: opts.origins, roasters: opts.roasters,
-    grinders: opts.grinders.map((g) => g.slug),
+    grinders: opts.grinders.map((g) => g.slug), burrs: opts.burrs.map((g) => g.slug), machines: opts.machines.map((g) => g.slug), soupbrewers: opts.soupbrewers.map((g) => g.slug), baskets: opts.baskets.map((g) => g.slug),
     drippers: opts.drippers, filters: opts.filters, waters: opts.waters, doses: opts.doses, temps: opts.temps, types: opts.types
   });
   // Old links (dripper=<name>, Records' brewer=<type>) open under today's names: the address bar says type= / brewer=.
   // 307, not 308: whether brewer=soup is a type depends on the brewer list, so no browser may cache it.
-  const q = url.searchParams, oldBrewer = q.has('dripper') || (q.has('brewer') && !q.has('type') && parsed.type !== undefined);
+  // A brewer=/dripper= name that is now a machine or soup brewer moves to machine= / soupbrewer=.
+  const q = url.searchParams, asked = (q.get('brewer') ?? q.get('dripper'))?.toLowerCase();
+  const isAsked = (g: { slug: string; name: string }) => g.slug === asked || g.name.toLowerCase() === asked;
+  const movedTo = asked && !parsed.brewer ? (['machine', 'soupbrewer'] as const).find((k) => opts[`${k}s`].some(isAsked)) : undefined;
+  const oldBrewer = q.has('dripper') || movedTo !== undefined || (q.has('brewer') && !q.has('type') && parsed.type !== undefined);
   if (oldBrewer) {
     const to = new URLSearchParams(q);
     to.delete('dripper'); to.delete('brewer');
+    if (movedTo) to.set(movedTo, opts[`${movedTo}s`].find(isAsked)!.slug);
     if (parsed.brewer) to.set('brewer', parsed.brewer);
     if (parsed.type) to.set('type', parsed.type);
     redirect(307, at(`/users/${params.username}`, `${R.stats}?${to}`));
@@ -79,7 +86,6 @@ export const load: PageServerLoad = ({ url, locals, params }) => {
   // The Recaps group's flag (recapsTab) comes from the root layout; tab=recaps itself always renders (an empty state says why).
   const canEdit = !!locals?.canEdit, canSeePrivate = !!locals?.canSeePrivate;
   const lab = (LAB_TABS as readonly string[]).includes(s.tab) ? opts : null;
-  const grinder = lab ? (lab.grinders.find((g) => g.slug === s.grinder) ?? lab.grinders[0])?.name ?? null : null;
   const period = periodBounds(s.range, today);
   // Once dialed (dialed.ts): rating views get the brews with each bag's dial-in ratings nulled; positions are
   // over the whole history, so this runs before any Period. Dial-in views, Milestones and counts use `brews`.
@@ -94,9 +100,14 @@ export const load: PageServerLoad = ({ url, locals, params }) => {
     : caffeine === 'all' ? everyBrew : everyBrew.map((b) => (b.decaf ? { ...b, rating: null } : b));
   // The brew filters narrow brews after the coffee filters and after `dialIn`, so a brew keeps its
   // whole-bag position. `whole` is what whole-bag figures read (on hand, time to clear, Net, What-if, settle).
-  // The URL carries the grinder as a slug; brews carry its name.
+  // The URL carries gear as slugs; brews carry names.
   const bf = activeBrewFilters(s);
-  if (bf.grinder) bf.grinder = opts.grinders.find((g) => g.slug === bf.grinder)!.name; // the parser kept only listed slugs
+  for (const [k, list] of [['grinder', opts.grinders], ['burrs', opts.burrs], ['machine', opts.machines], ['soupbrewer', opts.soupbrewers], ['basket', opts.baskets]] as const)
+    if (bf[k]) bf[k] = list.find((g) => g.slug === bf[k])!.name; // the parser kept only listed slugs
+  // The burr set the grind charts show (all time, no other filter): the most rated of the Burrs and Grinder picks,
+  // else of the most used grinder.
+  const grinder = lab && (lab.grinders.find((g) => g.slug === s.grinder) ?? (bf.burrs ? undefined : lab.grinders[0]))?.name;
+  const grindOn = lab ? mostUsedOn(everyBrew.filter((b) => (!grinder || b.grinder === grinder) && (!bf.burrs || burrNames(b).includes(bf.burrs)))) : null;
   const whole = pool.filter(matches);
   // The Brew group switch: the groups in the period under the other brew filters (the Dose filter belongs to one group). The
   // pick, else the group with most brews. A Dose band of another group is dropped.
@@ -119,9 +130,8 @@ export const load: PageServerLoad = ({ url, locals, params }) => {
   // The parser already dropped a compare this range doesn't offer.
   const prev = comparePeriod(s.range, period, s.compare, dataStart, today);
   // Leaderboards only on its tab; the overview tiles are cheap and always computed.
-  const boards = s.tab === 'leaderboards' ? leaderboards(scored, bags, period, prev, s.rank, s.ratings, explicit.avg, size) : null;
-  // ponytail: a second full leaderboards() pass only to take its caffeine board; narrow it to one board if it gets slow.
-  if (boards) boards.caffeine = leaderboards(cafBrews, cafBags, period, prev, s.rank, s.ratings, explicit.avg, size).caffeine;
+  const boards = s.tab === 'leaderboards' ? leaderboards(scored, bags, period, prev, s.rank, s.ratings, explicit.avg, size, BOARDS.filter((b) => b !== 'caffeine')) : null;
+  if (boards) boards.caffeine = leaderboards(cafBrews, cafBags, period, prev, s.rank, s.ratings, explicit.avg, size, ['caffeine']).caffeine;
   // One kind with rated brews would only be an overall-ratings card: the board is left out of the page (user, 2026-11-05).
   // Done on the returned copy so the cut/hidden bookkeeping below still sees the board as computed.
   const pageBoards = boards && !bothCaffeineKinds(cafBrews, period, s.ratings) ? { ...boards, caffeine: [] } : boards;
@@ -133,14 +143,15 @@ export const load: PageServerLoad = ({ url, locals, params }) => {
     delete c.spend; delete c.costPerBrew;
     return c as T;
   };
-  const tiles = noMoney(perPerson(overviewTiles(scored, bags, period, s.ratings, today, dataStart), size));
+  const firsts = roasterFirsts(everyBrew);
+  const tiles = noMoney(perPerson(overviewTiles(scored, bags, period, s.ratings, today, dataStart, firsts), size));
   const days = (w: Period) => trackedDays(w, dataStart, today);
   // Same-length compares (a number) pace only when a window is partly tracked: calendar-month
   // windows differ by a day or two, which isn't worth a "vs … at that pace" on every total.
   const untracked = (w: Period) => days(w) < daysBetween(w.start!, w.end) + 1;
   const pace = typeof s.compare !== 'number' || (!!prev && (untracked(period) || untracked(prev)));
   const cmp = prev && compareTiles(
-    tiles, perPerson(overviewTiles(scored, bags, prev, s.ratings, prev.end, dataStart), size), days(period), days(prev), pace
+    tiles, perPerson(overviewTiles(scored, bags, prev, s.ratings, prev.end, dataStart, firsts), size), days(period), days(prev), pace
   );
   const groupAvgs = groupAverages(scored, period);
   const groupAvgsPrev = groupAvgs && prev ? groupAverages(scored, prev, 1) : null;
@@ -175,6 +186,13 @@ export const load: PageServerLoad = ({ url, locals, params }) => {
       poursData = null;
     }
   }
+  // Habits' Rating measure and Consumption's Rating trend need 10 counted rated brews; below that the view isn't offered
+  // and a link to it shows the Brews / Unit view.
+  const ratedNow = ratedIn(scored, period, s.ratings).length;
+  const ratingOn = enoughRated(ratedNow);
+  // Overview keeps its Rated tile while any rated brew exists under All.
+  const ratedAll = rated(scored, 'all');
+  if (!ratingOn) { if (s.measure === 'rating') s.measure = 'brews'; if (s.trend === 'rating') delete s.trend; }
   const onHandData = s.tab === 'onhand' ? onHandTab(whole, bags, { period, size, dataStart, today, filters: pageFilters({ ...coffees, caffeine }, everyBag) }) : null;
   if (onHandData && hideCosts) for (const k of ['tiedUp', 'avgBagCost']) delete (onHandData.tiles as Record<string, unknown>)[k];
   return {
@@ -183,11 +201,16 @@ export const load: PageServerLoad = ({ url, locals, params }) => {
     lastImportedAt: lastImportedAt(db),
     hideCosts,
     explicit,
+    ratingOn,
+    ratedNow,
+    ratedAll,
     defaultCaffeine,
     // What applied on this tab, and the pickers' values (from the unfiltered data, every tab).
     brewFilters: bf,
-    brewOptions: { types: opts.types, grinders: opts.grinders, drippers: opts.drippers, filters: opts.filters, waters: opts.waters, doses: opts.dosesBy[group] ?? [], dosesBy: opts.dosesBy, temps: opts.temps },
+    brewOptions: { types: opts.types, grinders: opts.grinders, burrs: opts.burrs, machines: opts.machines, soupbrewers: opts.soupbrewers, baskets: opts.baskets, drippers: opts.drippers, filters: opts.filters, waters: opts.waters, doses: opts.dosesBy[group] ?? [], dosesBy: opts.dosesBy, temps: opts.temps },
     groups, group,
+    // The Dripper, Burrs, Machine, Soup brewer and Basket boards a person has any brew for (every brew, whatever the filters).
+    gearBoards: (['dripper', 'burrs', 'machine', 'soupbrewer', 'basket'] as const).filter((b) => everyBrew.some((x) => BREW_KEY[b](x))),
     coffeeFilters: pageFilters({ ...coffees, caffeine }, everyBag),
     householdSize,
     years,
@@ -228,7 +251,7 @@ export const load: PageServerLoad = ({ url, locals, params }) => {
       : null,
     records: s.tab === 'records' ? recordsTab(scored, bags, { group, noCost: hideCosts, unscored: brews, wholeUnscored: whole, whole: wholeScored, period, prev, ratings: s.ratings, size, today }) : null,
     milestones:
-      s.tab === 'milestones' ? milestonesTab(brews, bags, { period, prev, ratings: s.ratings, kinds: s.kinds, today }) : null,
+      s.tab === 'milestones' ? milestonesTab(brews, bags, { period, prev, ratings: s.ratings, kinds: s.kinds, today, gearKeys: new Map(trophyCase(everyBrew, gearArchive(db), today).map((t) => [`${t.kind}\0${t.name}`, t.key])) }) : null,
     insights:
       s.tab === 'insights'
         ? insightsTab(
@@ -266,12 +289,12 @@ export const load: PageServerLoad = ({ url, locals, params }) => {
     roastMix: ratingsMenuOn(s) && s.rank !== 'like' ? roastMix(scored.filter((b) => inPeriod(b.localDate, period)), s.ratings) : null,
     lab,
     coffeeOptions: { roasts: opts.roasts, processes: opts.processes, origins: opts.origins, roasters: opts.roasters },
-    grinder,
+    grindOn,
     sweetSpots: s.tab === 'sweetspots'
-      ? sweetSpotsTab(scored, bags, { ...labCtx, group: groups.length >= 2 ? group : undefined, grinder, filters: coffees, all: (s.dial === 'all' ? pool : onceDialed(pool, dialIn)).filter(matchesBrew(bf)) })
+      ? sweetSpotsTab(scored, bags, { ...labCtx, group: groups.length >= 2 ? group : undefined, grindOn, filters: coffees, all: (s.dial === 'all' ? pool : onceDialed(pool, dialIn)).filter(matchesBrew(bf)) })
       : null,
     brewing: s.tab === 'brewing'
-      ? brewingTab(scored, { ...labCtx, group, all: brews, whole, bags, brewFilters: bf, grinder, exact: Object.fromEntries(Object.entries(EXACT_PARAM).map(([v, k]) => [v, s[k] === 'exact'])),
+      ? brewingTab(scored, { ...labCtx, group, all: brews, whole, bags, brewFilters: bf, grindOn, exact: Object.fromEntries(Object.entries(EXACT_PARAM).map(([v, k]) => [v, s[k] === 'exact'])),
           by: { temp: s.tempBy, ratio: s.ratioBy, dose: s.doseBy, time: s.timeBy, bloom: s.bloomBy, grind: s.grindBy } })
       : null,
     pours: poursData,
@@ -286,7 +309,7 @@ export const load: PageServerLoad = ({ url, locals, params }) => {
     gearPanel: s.tab === 'gear' ? gearPanel(trophyCase(everyBrew, gearArchive(db), today, { ratings: 'current', scored: onceDialed(everyBrew, dialIn) }, withoutGearCosts(getGearDetails(db), hideCosts))) : null,
     recaps: s.tab === 'recaps' && (locals?.target?.visible.has('recaps') ?? true) ? recapTiles(db, today, canSeePrivate, period) : null,
     // The last-brews and finished-bags lists show every coffee and its rating, whatever the Caffeine filter says.
-    recent: s.tab === 'overview' ? recent(ownBrews, cafBags, 50, { all: everyBrew, dialIn, day: (d) => formatDay(d, canEdit ? getDateFormat(db) : DEFAULT_DATE_FORMAT), extra: (b, g) => recentExtra(db, b, g) }) : null,
+    recent: s.tab === 'overview' ? recent(ownBrews, cafBags, 50, { all: everyBrew, dialIn, day: (d) => formatDay(d, canEdit ? getDateFormat(db) : DEFAULT_DATE_FORMAT), extra: (b, g) => recentExtra(db, b, g, canSeeComments(db, { canSeePrivate, visible: locals?.target?.visible })) }) : null,
     rightNow: now,
     firstRun: canEdit && everyBrew.length === 0, // no brews at all, whatever the period
     wizard: setupIncomplete(db),

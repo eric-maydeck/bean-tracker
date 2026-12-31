@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { canManage, canChangeRole, requireAdmin } from './adminRules.ts';
+import { canManage, canChangeRole } from './adminRules.ts';
+import { requireAdmin } from './auth.ts';
 import type { Role } from './accounts.ts';
 
 const roles: Role[] = ['owner', 'admin', 'user'];

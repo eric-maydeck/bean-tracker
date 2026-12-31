@@ -1,6 +1,7 @@
 import { scrypt, scryptSync, randomBytes, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { error } from '@sveltejs/kit';
+import type { SessionAccount } from './sessions.ts';
 
 const SCRYPT_KEYLEN = 64;
 const scryptAsync = promisify(scrypt) as (pw: string, salt: string, keylen: number) => Promise<Buffer>;
@@ -29,6 +30,14 @@ export function requireOwner(locals: Pick<App.Locals, 'canEdit'>): void {
   if (!locals.canEdit) {
     error(401, 'Unauthorized');
   }
+}
+
+/** Every /admin action and endpoint calls this (form actions don't run layout loads). 404 hides /admin from everyone else. */
+export function requireAdmin(locals: App.Locals): SessionAccount {
+  const a = locals.account;
+  if (locals.actingAdmin) error(404); // while viewing as someone, /admin is closed: the account is the target's
+  if (a?.role !== 'owner' && a?.role !== 'admin') error(404);
+  return a;
 }
 
 // Where to go after signing in: a same-site path only (never an open redirect),

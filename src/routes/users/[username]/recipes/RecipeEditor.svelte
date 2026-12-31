@@ -386,7 +386,6 @@
   .radd :global(.button) { height: var(--h); padding-block: 0; }
   .fld-err { color: var(--color-urgent); font-size: 0.75rem; }
   .toggles { display: grid; gap: 0; }
-  select:disabled { opacity: 0.5; cursor: not-allowed; }
   .editor :global(.form-field input:not([type='checkbox'])), .editor :global(.form-field select) { height: var(--h); min-height: var(--h); box-sizing: border-box; }
   .trigger { display: grid; gap: var(--space-1); }
   .rest { display: contents; }

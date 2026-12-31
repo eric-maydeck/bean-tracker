@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import fixture from './fixtures/bq-export-main.json';
 import { bcRoastDate } from './beanConquerorJson.ts';
 import { coffeeBeanUuid } from './bqBeanUuid.ts';
+import { zipOf } from './fixtures/beanconqueror/fixture.ts';
+import { mockEspressoExport } from './fixtures/beanconqueror/mockEspresso.ts';
 import {
-  NEW_BEAN_TEMPLATE, applyPatchPlan, bqDateFromLocal, buildPatchPlan, comparePatched, convertToTools, setBrewSpeeds,
-  verifyTools, type PatchCoffee, type PatchPlan, type ToolPlan
+  NEW_BEAN_TEMPLATE, applyPatchPlan, bqDateFromLocal, buildPatchPlan, comparePatched, convertToTools, readBqExport,
+  rewriteZip, setBrewSpeeds, verifyTools, type PatchCoffee, type PatchPlan, type ToolPlan
 } from './bqPatch.ts';
 
 const m = fixture as Record<string, unknown>;
@@ -86,6 +88,62 @@ describe('applyPatchPlan', () => {
   });
 });
 
+describe('readBqExport', () => {
+  type Bean = { name: string; url: string; config: { uuid: string } };
+  const { zipFiles } = mockEspressoExport({ size: 'small' }); // 210 beans, 100 per file
+  const file = (n: string) => JSON.parse(zipFiles[n]);
+
+  it('reads every beans file, and writes each bean back to its own file with new beans last', async () => {
+    const x = await readBqExport(await zipOf(zipFiles));
+    expect(x.main.BEANS).toHaveLength(210);
+    expect(x.brewFiles.map((f) => f.length)).toEqual([100, 100, 30]);
+    const [inMain, inFirst, inLast] = [
+      file('Beanconqueror.json').BEANS[5], file('Beanconqueror_Beans_1.json')[7], file('Beanconqueror_Beans_2.json')[9]
+    ] as Bean[];
+    const set = { url: 'https://x.test' };
+    const { main } = applyPatchPlan(x.main, {
+      beans: [inMain, inFirst, inLast].map((b) => ({ uuid: b.config.uuid, set })),
+      newBeans: [{ name: 'New', config: { uuid: 'new' } }]
+    });
+    const out = x.entries(main) as Map<string, { BEANS: Bean[] } & Bean[]>;
+    expect([...out.keys()]).toEqual(['Beanconqueror.json', 'Beanconqueror_Beans_1.json', 'Beanconqueror_Beans_2.json']);
+    const [m0, b1, b2] = [out.get('Beanconqueror.json')!.BEANS, out.get('Beanconqueror_Beans_1.json')!, out.get('Beanconqueror_Beans_2.json')!];
+    expect([m0.length, b1.length, b2.length]).toEqual([100, 100, 11]);
+    expect([m0[5], b1[7], b2[9]]).toEqual([{ ...inMain, ...set }, { ...inFirst, ...set }, { ...inLast, ...set }]);
+    expect(b2[10].name).toBe('New');
+  });
+
+  it('an unchanged split export writes back identical JSON', async () => {
+    const x = await readBqExport(await zipOf(zipFiles));
+    for (const [n, v] of x.entries(applyPatchPlan(x.main, empty).main)) expect(JSON.stringify(v)).toBe(zipFiles[n]);
+  });
+
+  it('an export that is not split only rewrites the main file, new beans included', async () => {
+    const x = await readBqExport(await zipOf({ 'Beanconqueror.json': JSON.stringify(m) }));
+    const { main } = applyPatchPlan(x.main, { beans: [], newBeans: [{ name: 'New', config: { uuid: 'new' } }] });
+    expect([...x.entries(main)]).toEqual([['Beanconqueror.json', main]]);
+  });
+
+  it('orders the files by number, not by name or zip order', async () => {
+    const bean = (n: number) => ({ config: { uuid: `b${n}` } });
+    const names = [10, 2, 1, 3, 4, 5, 6, 7, 8, 9].map((n) => [`Beanconqueror_Beans_${n}.json`, JSON.stringify([bean(n)])]);
+    const x = await readBqExport(await zipOf({ ...Object.fromEntries(names), 'Beanconqueror.json': JSON.stringify({ BEANS: [bean(0)], BREWS: [] }) }));
+    expect(x.main.BEANS).toEqual(Array.from({ length: 11 }, (_, n) => bean(n)));
+  });
+});
+
+describe('rewriteZip', () => {
+  it('replaces only the named entries and keeps every emoji whole', async () => {
+    for (const pad of ['', 'x']) { // one of the two puts a flag across JSZip's chunk edge
+      const name = pad + '🇪🇹'.repeat(40_000);
+      const { zip } = await readBqExport(await zipOf({ 'Beanconqueror.json': '{}', 'other.txt': 'as is' }));
+      const x = await readBqExport(await rewriteZip(zip, new Map([['Beanconqueror.json', { name }]])));
+      expect(x.main.name === name).toBe(true);
+      expect(await x.zip.files['other.txt'].async('string')).toBe('as is');
+    }
+  });
+});
+
 describe('comparePatched', () => {
   it('returns [] for equal data (key order ignored)', () => {
     const reordered = { ...m, BREWS: [...(m.BREWS as object[])].reverse() };
@@ -129,6 +187,25 @@ const plan = (c: Partial<PatchCoffee>, b = bean('u1'), keep = {}) =>
   buildPatchPlan([site(c)], mainOf(b), keep);
 
 describe('buildPatchPlan', () => {
+  it('a coffee with several portions patches each, but never the per-portion amounts, status or freeze dates', () => {
+    const c = {
+      product_url: 'https://example.com/x', amount_g: 250, cost: 20, status: 'archive',
+      frozen_start_date: '2026-03-01', frozen_end_date: '2026-04-01', farm: 'F'
+    };
+    const r = buildPatchPlan([site(c), site({ ...c, bean_uuid: 'u2' })], mainOf(bean('u1'), bean('u2')), {});
+    expect(r.unexpected).toEqual([]);
+    expect(r.plan.beans).toEqual(['u1', 'u2'].map((uuid) => ({ uuid, set: { url: 'https://example.com/x' }, origin: { farm: 'F' } })));
+    expect(r.untouchedBeans).toEqual([]);
+  });
+
+  it('skips a portion missing from the export while another of the coffee is in it', () => {
+    const two = [site({ bean_uuid: 'gone' }), site({ bean_uuid: 'u1', amount_g: 250 })];
+    const r = buildPatchPlan(two, mainOf(bean('u1')), {});
+    expect(r.unexpected).toEqual([]);
+    expect(r.plan.beans).toEqual([]);
+    expect(buildPatchPlan(two, mainOf(), {}).unexpected).toHaveLength(2);
+  });
+
   it('site blank writes nothing', () => {
     const r = plan({}, bean('u1', { url: 'x', cost: 5, bean_information: [{ country: 'Peru' }] }));
     expect(r.plan.beans).toEqual([]);
@@ -149,6 +226,10 @@ describe('buildPatchPlan', () => {
   it('cost and weight below 0.005 are noise', () => {
     const r = plan({ cost: 20.001, amount_g: 250 }, bean('u1', { cost: 20, weight: 250.004 }));
     expect(r.plan.beans).toEqual([]);
+  });
+
+  it('a decimal bag weight survives as a plain number', () => {
+    expect(plan({ amount_g: 62.5 }).plan.beans[0].set).toEqual({ weight: 62.5 });
   });
 
   it('keep stops a field', () => {

@@ -1,7 +1,6 @@
 import { R } from '#lib/paths.ts';
 import type { ReadParams } from './pageUrlState';
-// /coffees/<slug>?bq=import opens the page with its Bean Conqueror import panel showing.
-export const bqImportHref = (slug: string) => `${R.coffees}/${slug}?bq=import`;
+// /coffees/<slug>?bq=import opens the page with its Bean Conqueror import overlay up.
 export const bqImportRequested = (p: ReadParams) => p.get('bq') === 'import';
 
 // /coffees/<slug>?edit=1 opens the page already in its top Edit mode (On Deck's tile menu); the page strips it once used.

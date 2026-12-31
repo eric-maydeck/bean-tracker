@@ -1,4 +1,5 @@
 <script lang="ts" module>
+  import { truncTip } from '#lib/components/labelTip.ts';
   import { sortDirLabel, sortDirTip } from '#lib/sortDirLabels.ts';
   import { LIKE_BOARDS, type Board, type Rank } from '#lib/insightsUrl.ts';
   import type { PageData } from './$types';
@@ -6,11 +7,13 @@
   import { boardTitle } from './chartLink';
 
   type Rows = NonNullable<PageData['boards']>;
-  const BANDS: Board[][] = [['roasters', 'coffees'], ['origins'], ['varieties', 'producers'], ['process', 'roast', 'water', 'dripper', 'filter', 'grinder', 'caffeine']];
-  export function jumpLinks(boards: Rows, cut: Board[], rank: Rank, brewer: string): JumpLink[] {
+  const BANDS: Board[][] = [['roasters', 'coffees'], ['origins'], ['varieties', 'producers'], ['process', 'roast', 'water', 'dripper', 'filter', 'grinder', 'burrs', 'machine', 'soupbrewer', 'basket', 'caffeine']];
+  // Dripper, Burrs, Machine, Soup brewer and Basket show only for a person who has that gear (data.gearBoards).
+  const shown = (b: Board, gearBoards: Board[]) => !(['dripper', 'burrs', 'machine', 'soupbrewer', 'basket'] as Board[]).includes(b) || gearBoards.includes(b);
+  export function jumpLinks(boards: Rows, cut: Board[], rank: Rank, brewer: string, gearBoards: Board[]): JumpLink[] {
     // A whole tab with nothing to rank is one empty panel: no chips.
     if (!cut.length && BANDS.flat().every((b) => !boards[b].length)) return [];
-    return BANDS.flat().filter((b) => (rank !== 'like' || LIKE_BOARDS.includes(b)) && (b !== 'caffeine' || boards.caffeine.length)).map((b) => [`leaderboard-${b}`, boardTitle(b, brewer)] as const);
+    return BANDS.flat().filter((b) => (rank !== 'like' || LIKE_BOARDS.includes(b)) && shown(b, gearBoards) && (b !== 'caffeine' || boards.caffeine.length)).map((b) => [`leaderboard-${b}`, boardTitle(b, brewer)] as const);
   }
 </script>
 
@@ -44,11 +47,11 @@
   import { deltaColor, deltaInk, likeGap } from '#lib/components/deltaColor.ts';
 
   let {
-    boards, coverage, wholeKeys, cut, small, rank, avg, open, low, views, series, comparing, perPerson, placeTip, choose, link, part
+    boards, gearBoards, coverage, wholeKeys, cut, small, rank, avg, open, low, views, series, comparing, perPerson, placeTip, choose, link, part
   }: {
     part?: 'bar'; // 'bar': only the Rank by / Score controls (rendered inside the sticky bar), else the boards
     // avg: the URL's Score; undefined = each board's default (boardAvg).
-    boards: Rows; coverage: PageData['boardCoverage'] & {}; wholeKeys: BrewFilterKey[]; cut: Board[]; small: Partial<Record<Board, number>>; rank: Rank; avg: Avg | undefined; open: Board[]; low: Board[]; comparing: boolean; perPerson: boolean;
+    boards: Rows; gearBoards: Board[]; coverage: PageData['boardCoverage'] & {}; wholeKeys: BrewFilterKey[]; cut: Board[]; small: Partial<Record<Board, number>>; rank: Rank; avg: Avg | undefined; open: Board[]; low: Board[]; comparing: boolean; perPerson: boolean;
     placeTip: (e: ToggleEvent) => void; choose: (c: InsightsUrlState) => void;
     // views: the small boards' Over time pick, `wide` when expanded (URL; absent = List); series: Over time's lines (server,
     // only boards on it).
@@ -83,10 +86,11 @@
   // `whole`: the board's money format (ui-rules 46: one per list).
   const fmt = (v: number, whole?: boolean) => boardValue(v, rank, perPerson, whole);
   type Row = Rows[Board][number];
-  const detail = (r: Row, costWhole?: boolean) =>
+  const detail = (r: Row, costWhole?: boolean, b?: Board) =>
     [
       r.sub,
-      ...(avg?.startsWith('best') && rank === 'rating' && r.atBest
+      ...(b === 'coffees' && r.beanRated ? ['rated as a whole'] // one bean rating, no brews to count
+        : avg?.startsWith('best') && rank === 'rating' && r.atBest
         ? [`${plural(r.atBest, 'brew')} at ${r.best?.toFixed(1)}`, plural(r.bags, 'bag')]
         : rank === 'ppg' && r.cost !== undefined
           ? [plural(r.bags, 'bag'), usd(r.cost, costWhole), formatGrams(r.grams!)]
@@ -157,7 +161,7 @@
   // Rating boards whose rows differ by less than their noise (withinNoise), named in one line under the boards.
   const noisy = $derived(rank === 'rating' ? BANDS.flat().filter((b) => b !== 'caffeine' && withinNoise(boards[b])) : []);
   const names = (bs: Board[]) => {
-    const xs = bs.map((b) => boardNoun(b, page.data.brewer.label));
+    const xs = bs.map((b) => boardNoun(b, page.data.brewer.dripperLabel));
     const s = xs.length < 2 ? xs[0] : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`;
     return s[0].toUpperCase() + s.slice(1);
   };
@@ -173,18 +177,26 @@
   const roomy = new MediaQuery('min-width: 641px');
   const need = (b: Board) => `${b === 'coffees' ? `${BAG_MIN_BREWS}+ rated brews` : `${POOLED_MIN_BAGS}+ bags and ${POOLED_MIN_BREWS}+ rated brews`}`;
   const boardEmpty = (b: Board) =>
-    cut.includes(b) ? `No ${boardNoun(b, page.data.brewer.label)} with ${need(b)} in this period.` : emptyText();
+    cut.includes(b) ? `No ${boardNoun(b, page.data.brewer.dripperLabel)} with ${need(b)} in this period.` : emptyText();
   // A board the confident cutoff trimmed (some rows left): one line under the rows saying what it ranks and how many are hidden,
   // with the way to show them (a Score that keeps every group, each with its Low confidence chip). Every card of a band
   // reserves the band's longest such line, so the cards stay level.
   const SHOW_ALL_AVG: Avg = 'adjusted';
   // Under the board's default Score the line offers the hidden groups; under another one it says all are shown and offers the way back.
   const showingAll = (b: Board) => boardAvg(b, avg) !== boardAvg(b, undefined);
-  const smallLine = (b: Board) => showingAll(b) ? allShownLine(boardNoun(b, page.data.brewer.label), need(b), boards[b].length) : hiddenLine(boardNoun(b, page.data.brewer.label), need(b), small[b] ?? 0);
-  const smallText = (b: Board) => (small[b] ? smallLine(b).lead + smallLine(b).show : '');
-  const bandNote = (b: Board) => {
-    const band = BANDS.find((x) => x.includes(b))!;
-    return band.map(smallText).reduce((a, t) => (t.length > a.length ? t : a), '');
+  const smallLine = (b: Board) => showingAll(b) ? allShownLine(boardNoun(b, page.data.brewer.dripperLabel), need(b), boards[b].length) : hiddenLine(boardNoun(b, page.data.brewer.dripperLabel), need(b), small[b] ?? 0);
+  const BEAN_NOTE = 'Includes coffees rated as a whole, not per brew.';
+  const hasSmallNote = (b: Board) => !!small[b] && boards[b].length > 0 && !unranked(b) && b !== 'caffeine';
+  const notesOf = (b: Board) => [hasSmallNote(b) ? smallLine(b).lead + smallLine(b).show : '', boards[b].some((r) => r.beanRated) ? BEAN_NOTE : ''].filter(Boolean);
+  // The note lines to reserve under a card, per layout: the fullest set (most lines, then most text) among the cards that
+  // share its visual row when the band has `cols` columns (cards in order; Caffeinated vs. decaf has its own row at 2). A row where no card
+  // shows a note reserves nothing. Which layout shows is CSS: .twin-2 / .twin-3 (a band of 2 or 6 to 11 cards; 1 column otherwise).
+  const twinNotes = (b: Board, cards: Board[], cols: 2 | 3) => {
+    const flow = cards.filter((x) => cols === 3 || x !== 'caffeine');
+    const at = flow.indexOf(b);
+    if (at < 0) return [];
+    const row = flow.slice(at - (at % cols), at - (at % cols) + cols).map(notesOf);
+    return row.reduce((a, n) => (n.length > a.length || (n.length === a.length && n.join('').length > a.join('').length) ? n : a), [] as string[]);
   };
   const emptyLine = useEmptyLine();
 </script>
@@ -214,12 +226,11 @@
   <div class="mode-tip" id="tip-rank" popover onbeforetoggle={placeTip}>
     <TipBody tip={{ title: 'Rank by', lines: ranks.map((r) => `${setting(RANK_LABEL[r])}: ${RANK_HELP[r][0].toLowerCase()}${RANK_HELP[r].slice(1)}`) }} />
   </div>
-  {#if rank === 'rating'}
     <div class="mode-tip" id="tip-score" popover onbeforetoggle={placeTip}><TipBody tip={{ title: 'Score', lines: ['How each score is worked out.', 'Click for the full explanation.'] }} /></div>
-    <div class="form-field">
+    <div class="form-field" class:off={rank !== 'rating'} use:labelTip={rank === 'rating' ? undefined : 'Applies when ranking by Rating'}>
       <span><button class="mode-tip-button" aria-haspopup="dialog" data-tip="tip-score" onclick={() => help?.showModal()}><span class="tip-text">Score</span><Icon name="question" /></button></span>
       <!-- Default (no avg param): each board's own Score (boardAvg); any other pick applies to every board. -->
-      <select aria-label="Score" value={avg ?? ''} onchange={(e) => choose({ avg: (e.currentTarget.value || undefined) as Avg | undefined })}>
+      <select aria-label="Score" aria-disabled={rank !== 'rating'} tabindex={rank === 'rating' ? undefined : -1} value={avg ?? ''} onchange={(e) => rank === 'rating' && choose({ avg: (e.currentTarget.value || undefined) as Avg | undefined })}>
         <option value="" title={DEFAULT_HELP}>Default</option>
         <optgroup label="Average">
           {#each ['raw', 'min3', 'k2', 'adjusted'] as const as a (a)}<option value={a} title={AVG_HELP[a]}>{AVG_LABEL[a]}</option>{/each}
@@ -229,7 +240,6 @@
         </optgroup>
       </select>
     </div>
-  {/if}
 </div>
 
 <dialog
@@ -261,7 +271,7 @@
 </dialog>
 {/snippet}
 
-{#snippet board(b: Board)}
+{#snippet board(b: Board, cards: Board[])}
   {@const rows = boards[b]}
   {@const size = SIZE(b)}
   {@const isOpen = open.includes(b)}
@@ -269,6 +279,8 @@
   {@const whole = (rank === 'spend' || rank === 'ppg') && wholeUsd(rows.map((r) => r.value))}
   {@const costWhole = rank === 'ppg' && wholeUsd(rows.map((r) => r.cost))}
   {@const fixed = b === 'caffeine'}
+  {@const ownBean = rows.some((r) => r.beanRated)}
+  {@const ownNotes = [hasSmallNote(b), ownBean].filter(Boolean)}
   {@const isLow = low.includes(b) && !fixed}
   {@const bv = boardView(rows, series?.[b], { board: b, low, open, views, rank })}
   {@const ordered = bv.ordered}
@@ -279,12 +291,12 @@
   <!-- rank=like: a zero-centred bar, scaled to the board's largest |gap| (signed values, ui gate P4). -->
   {@const span = Math.max(...rows.map((r) => Math.abs(r.value)), 1e-9)}
   {@const { switchable, pick, view } = bv}
-  <!-- Caffeine is always Over time, in a fixed-height chart, and spans its row (CSS): no List, Lowest first or Expand. -->
+  <!-- Caffeine is always Over time: no List, Lowest first or Expand. Alone in its row its chart is 200px; beside other cards it is as tall as they are (CSS). -->
   {@const wide = pick === 'wide'}
   <section class="chart-panel board" class:fill={unranked(b)} class:open={isOpen} class:timeview={view === 'time'} class:fixed class:wide data-board={b} style:--rows={size}
     data-lines={view === 'time' ? (isOpen ? pool.length : Math.min(size, pool.length)) : undefined}>
     <div class="board-head">
-      <HeadingAnchor id="leaderboard-{b}">{boardTitle(b, page.data.brewer?.label)}</HeadingAnchor>
+      <HeadingAnchor id="leaderboard-{b}">{boardTitle(b, page.data.brewer?.dripperLabel)}</HeadingAnchor>
       <div class="board-tools">
         <!-- First in the tools, one box pressed or not; gone (the head keeps its height) where there is nothing to order. -->
         {#if rows.length && !unranked(b) && !fixed}
@@ -294,7 +306,7 @@
         {#if switchable}
           <div class="form-field group-field">
             <span class="sr-only">Shown as</span>
-            <div class="tab-group tab-group-compact" role="group" aria-label="{boardTitle(b, page.data.brewer?.label)} shown as">
+            <div class="tab-group tab-group-compact" role="group" aria-label="{boardTitle(b, page.data.brewer?.dripperLabel)} shown as">
               {#each VIEWS as [v, label] (v)}<button aria-pressed={view === v} onclick={() => setView(b, v === 'list' ? undefined : (pick ?? 'time'))}>{label}</button>{/each}
             </div>
           </div>
@@ -324,10 +336,10 @@
                  Only where the band has columns to span (CSS hides it on a phone). -->
             {#if !fixed}<button class="icon-button expand" aria-label={wide ? 'Shrink chart' : 'Expand chart'} aria-pressed={wide} use:labelTip={wide ? 'Shrink chart' : 'Expand chart'}
               onclick={() => setView(b, wide ? 'time' : 'wide')}><Icon name={wide ? 'arrows-in-simple' : 'arrows-out-simple'} /></button>{/if}
-            <Chart type="line" padTop={roomy.current && !fixed ? 36 : 0} labels={sr.labels} values={lines[0].values} datasetLabel={lines[0].label}
-              series={lines.slice(1)} legend dashGaps integer={rank === 'brews'} format={(v) => fmt(v)} height={fixed ? 200 : 'fill'} />
+            <Chart type="line" kind="timeline" padTop={roomy.current && !fixed ? 36 : 0} labels={sr.labels} values={lines[0].values} datasetLabel={lines[0].label}
+              series={lines.slice(1)} legend dashGaps integer={rank === 'brews'} format={(v) => fmt(v)} height="fill" />
           </div>
-          <p class="chart-note">{RANK_LABEL[rank]} per {sr.by}, {lines.length === pool.length ? (lines.length > 1 ? `all ${lines.length} ` : '') : `${isLow ? 'lowest' : 'top'} ${lines.length} `}{boardNoun(b, page.data.brewer.label)}{#if lines.some((l) => gappy(l.values))}{' · '}Dashed: {sr.by}s with no data{/if}{#if fixed && ordered.some((r) => r.sample?.small)}{' · '}Few brews: {ordered.filter((r) => r.sample?.small).map((r) => r.label).join(', ')}{/if}</p>
+          <p class="chart-note">{RANK_LABEL[rank]} per {sr.by}, {lines.length === pool.length ? (lines.length > 1 ? `all ${lines.length} ` : '') : `${isLow ? 'lowest' : 'top'} ${lines.length} `}{boardNoun(b, page.data.brewer.dripperLabel)}{#if lines.some((l) => gappy(l.values))}{' · '}Dashed: {sr.by}s with no data{/if}{#if fixed && ordered.some((r) => r.sample?.small)}{' · '}Few brews: {ordered.filter((r) => r.sample?.small).map((r) => r.label).join(', ')}{/if}</p>
         {:else}<p class="board-note">{emptyLine('No data in this period.')}</p>{/if}
       {:else}
         <ol class="board-rows" class:diverge={rank === 'like'}>
@@ -344,7 +356,7 @@
                 {#snippet who()}{#if b === 'coffees'}<CoffeeName name={r.label} />{:else}{r.label}{/if}{/snippet}
                 {#if r.href && linkable(page.data.visible, r.href)}<a href={link(r.href)}>{@render who()}</a>{:else}<span class="name">{@render who()}</span>{/if}
 
-                <span class="who-line"><small>{detail(r, costWhole)}</small>{#if r.sample?.small}<SampleNote s={r.sample} />{/if}</span>
+                <span class="who-line"><small use:truncTip>{detail(r, costWhole, b)}</small>{#if r.sample?.small}<SampleNote s={r.sample} />{/if}</span>
                 <!-- Under rank=like the value already is this gap. -->
                 {#if r.like && rank !== 'like'}<LikeLine like={r.like} />{/if}
               </span>
@@ -360,10 +372,17 @@
       {/if}
       {#if isLow && !unranked(b) && ordered.length < rows.length}<p class="chart-note">Groups with one bag are left out.</p>{/if}
     </div>
-    {#if bandNote(b) && rows.length && !unranked(b) && !fixed}
-      <!-- The hidden twin holds the band's longest line, so a card without the note (or with a shorter one) is as tall. -->
-      <p class="chart-note small-note"><span class="twin" aria-hidden="true">{bandNote(b)}</span>
-        {#if small[b]}<span class="real">{smallLine(b).lead}<button class="link-like" onclick={() => choose({ avg: showingAll(b) ? undefined : rank === 'like' ? 'raw' : SHOW_ALL_AVG })}>{smallLine(b).show}</button></span>{/if}</p>
+    <!-- Notes sit right under the rows, so a band's note lines start at the same y (rows are level). Each card takes its own height;
+         the hidden twin is the band's fullest set of note lines as they are now (nothing for an expanded state that isn't showing),
+         so no card has an empty strip. A stacked band needs none (CSS). -->
+    {#if ownNotes.length || twinNotes(b, cards, 2).length || twinNotes(b, cards, 3).length}
+      <div class="notes">
+        <div class="notes-real">
+          {#if hasSmallNote(b)}<p class="chart-note small-note">{smallLine(b).lead}<button class="link-like" onclick={() => choose({ avg: showingAll(b) ? undefined : rank === 'like' ? 'raw' : SHOW_ALL_AVG })}>{smallLine(b).show}</button></p>{/if}
+          {#if ownBean}<p class="chart-note bean-note">{BEAN_NOTE}</p>{/if}
+        </div>
+        {#each [2, 3] as const as cols (cols)}<div class="notes-twin twin-{cols}" aria-hidden="true">{#each twinNotes(b, cards, cols) as t, i (i)}<p class="chart-note">{t}</p>{/each}</div>{/each}
+      </div>
     {/if}
     <!-- The footer exists only for a Show all button. A band with one reserves that space in its other cards (.has-foot,
          CSS), so cards are level by their own content, not by stretching: a card that opens can't resize the others. -->
@@ -384,10 +403,10 @@
 {:else}
   <!-- Under like only coffees and roasters rank; the rest are left out, with one line saying so (no empty cards). -->
   {#each BANDS as full, i (i)}
-    {@const band = full.filter((b) => (rank !== 'like' || LIKE_BOARDS.includes(b)) && (b !== 'caffeine' || boards.caffeine.length))}
+    {@const band = full.filter((b) => (rank !== 'like' || LIKE_BOARDS.includes(b)) && shown(b, gearBoards) && (b !== 'caffeine' || boards.caffeine.length))}
     {#if band.length}
       <div class="board-band band-{band.length}" class:has-like={rank !== 'like' && band.some((b) => boards[b].some((r) => r.like))} class:has-foot={footed(band)}>
-        {#each band as b (b)}{@render board(b)}{/each}
+        {#each band as b (b)}{@render board(b, band)}{/each}
       </div>
     {/if}
   {/each}
@@ -416,6 +435,10 @@
     min-height: 0;
     font-size: inherit;
     line-height: inherit;
+  }
+  /* A control that doesn't apply keeps its place, greyed; the field carries the tip. */
+  .rank-bar .form-field.off select {
+    pointer-events: none;
   }
   .rank-bar select {
     min-height: 2.25rem;
@@ -451,7 +474,11 @@
   @media (min-width: 641px) {
     .band-2,
     .band-6,
-    .band-7 {
+    .band-7,
+    .band-8,
+    .band-9,
+    .band-10,
+    .band-11 {
       --cols: 2;
     }
   }
@@ -460,16 +487,38 @@
      or 1-up can't fit either (see the stacking rules at .board-head). */
   @container insights (min-width: 996px) {
     .band-6,
-    .band-7 {
+    .band-7,
+    .band-8,
+    .band-9,
+    .band-10,
+    .band-11 {
       --cols: 3;
+    }
+    /* 3-up (the 6-to-11-board band only): a last card alone in its row spans all three, one of two spans two (3n+1 / 3n+2). */
+    :is(.band-6, .band-7, .band-8, .band-9, .band-10, .band-11) > .board:last-child:nth-child(odd):not(.wide) {
+      grid-column: auto;
+    }
+    :is(.band-6, .band-7, .band-8, .band-9, .band-10, .band-11) > .board:last-child:nth-child(3n + 1):not(.wide) {
+      grid-column: 1 / -1;
+    }
+    :is(.band-6, .band-7, .band-8, .band-9, .band-10, .band-11) > .board:last-child:nth-child(3n + 2):not(.wide) {
+      grid-column: span 2;
     }
   }
   .board {
     margin: 0;
   }
-  /* Seven boards leave a lone last card at 2 or 3 columns: it takes the whole row. */
+  /* 2-up: a lone last card (odd count) takes the whole row. The 3-up rules in the container query above override it. */
   @media (min-width: 641px) {
-    .band-7 > .board:last-child {
+    .board-band > .board:last-child:nth-child(odd) {
+      grid-column: 1 / -1;
+    }
+  }
+  /* Below 3-up, Caffeinated vs. decaf (a 200px chart there) takes its own row, so it never sits beside a
+     taller list; the card before it then follows the lone-last-card rule. */
+  @container insights (max-width: 995.98px) {
+    .board-band > .board.fixed,
+    .board-band > .board:nth-child(odd):has(+ .board.fixed:last-child) {
       grid-column: 1 / -1;
     }
   }
@@ -596,7 +645,7 @@
   /* The row rules (.board-rows, .board-row, .rank, .who, .val) are :global() in +page.svelte,
      shared with the lab tabs. */
   /* The per-bag note keeps the band's row height; an empty board is one short line (gate 3), its panel
-     top-aligned so the band's taller boards don't stretch it. */
+     stretched to the row like every board. */
   .board-note {
     margin: 0;
     padding: var(--space-4) 0;
@@ -607,15 +656,8 @@
     text-align: center;
     color: var(--color-text-muted);
   }
-  /* Under spend/ppg the gear and water boards are empty cards as tall as a populated board. */
-  .board.fill:has(.board-note) {
-    align-self: stretch;
-  }
   .board-note.fill {
     min-height: calc(var(--rows) * var(--row-h));
-  }
-  .board:has(.board-note) {
-    align-self: start;
   }
   .board-note {
     display: grid;
@@ -661,9 +703,9 @@
   .time-chart {
     position: relative;
     flex: 1 1 0;
-    min-height: 12rem;
+    min-height: max(12rem, var(--legend-need, 0px)); /* Chart.svelte sets --legend-need: a long legend grows the card rather than clip */
   }
-  /* Caffeine: the chart's own height, not the List's (it has no List). */
+  /* Caffeine alone in its row: the chart's own height, not the List's (it has no List). */
   .fixed .board-body.time {
     min-height: 0;
   }
@@ -675,18 +717,53 @@
     flex: none;
     height: 200px;
   }
+  /* 3-up it shares its row (unless it is the lone last card, 3n+1): the same head, body and footer space as the cards beside it. */
+  @container insights (min-width: 996px) {
+    .fixed:not(:nth-child(3n + 1)) .board-body.time {
+      min-height: calc(var(--rows) * var(--row-h));
+    }
+    .fixed:not(:nth-child(3n + 1)) .board-head {
+      min-height: 2.25rem;
+    }
+    .fixed:not(:nth-child(3n + 1)) .time-chart {
+      flex: 1 1 0;
+      height: auto;
+    }
+    .has-foot > .fixed:not(:nth-child(3n + 1))::after {
+      content: '';
+      display: block;
+      height: 2.75rem;
+    }
+  }
   .time-chart :global(.chart-container) {
     position: absolute;
     inset: 0;
   }
-  .small-note {
+  /* The real lines and a hidden twin (the fullest note lines of the cards in this visual row) share a cell: the card is as tall as
+     the row needs. Which twin applies follows the band's columns (see the band-N rules above): 2-up from 641px, 3-up from a
+     996px container for 6 to 11 cards; a single column needs none. */
+  .notes {
     display: grid;
   }
-  .small-note > * {
+  .notes > * {
     grid-area: 1 / 1;
   }
-  .small-note .twin {
+  .notes-twin {
+    display: none;
     visibility: hidden;
+  }
+  @media (min-width: 641px) {
+    :is(.band-2, .band-6, .band-7, .band-8, .band-9, .band-10, .band-11) .twin-2 {
+      display: block;
+    }
+  }
+  @container insights (min-width: 996px) {
+    :is(.band-6, .band-7, .band-8, .band-9, .band-10, .band-11) .twin-2 {
+      display: none;
+    }
+    :is(.band-6, .band-7, .band-8, .band-9, .band-10, .band-11) .twin-3 {
+      display: block;
+    }
   }
   .link-like {
     all: unset;
@@ -706,7 +783,7 @@
     outline: 2px solid var(--color-accent);
     outline-offset: 2px;
   }
-  /* Caffeine spans its own row: nothing to level with. */
+  /* Caffeine alone in its row has nothing to level with; 3-up it gets the same space (the .fixed rules above). */
   .has-foot > .board:not(.fixed):not(:has(.board-foot))::after {
     content: '';
     display: block;

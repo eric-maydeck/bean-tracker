@@ -139,7 +139,8 @@ export function splitProducerFarm(
 }
 
 export function standardizeField(field: StdField, value: string | null, site?: string | null): Std {
-  const v = value?.trim() ?? '';
+  let v = value?.trim() ?? '';
+  if (field === 'origin') v = v.replace(/\p{RI}{2}/gu, '').trim(); // BQ writes "<flag> Ethiopia"
   if (!v || PLACEHOLDER.test(v)) return { value: null };
   let r: Std;
   switch (field) {

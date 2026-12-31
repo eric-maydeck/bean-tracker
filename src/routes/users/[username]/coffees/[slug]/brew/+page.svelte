@@ -7,6 +7,7 @@
   import { page } from '$app/state';
   import { originWithFlag } from '#lib/countryFlags.ts';
   import { formatDate } from '#lib/formatDate.ts';
+  import { formatGrams } from '#lib/grams.ts';
   import type { BrewRow } from '#lib/server/brewNow/load.ts';
   import type { Setting } from '#lib/server/brewNow/suggest.ts';
   import { brewNowParams } from './brewNowUrl';
@@ -49,6 +50,7 @@
     { key: 'filter', label: 'Filter', main: data.options.filters, other: data.options.otherFilters, cur: data.gear.filter },
     { key: 'recipe', label: 'Recipe', main: data.recipes.filter((r: { fits: boolean }) => r.fits).map((r: { slug: string }) => r.slug), other: [] as string[], cur: data.recipe?.slug ?? null }
   ] as const);
+  const shownPicks = $derived(data.gearHidden ? picks.filter((p) => p.key === 'recipe') : picks); // a visitor who may not see the gear has none to pick
   const nameOf = (key: string, o: string) => (key === 'recipe' ? data.recipes.find((r: { slug: string }) => r.slug === o)?.name ?? data.recipe?.name ?? o : o); // recipe options are slugs
   const pick = (key: string, o: string) => (key === 'recipe' ? { recipe: o } : { [key]: o, ...dripperFirst(key) });
   const CHIP_MAX = 3, CHIP_LEN = 22;
@@ -96,24 +98,17 @@
   const gearText = (b: BrewRow) => [b.dripper, b.filter].filter(Boolean).join(' · ');
 </script>
 
+<!-- One line per grinder. No longer owned: its setting is history, not something to dial in. -->
+{#snippet grinderLine(g: { grinder: string; grind: string; gone: boolean })}
+  <li><span>{g.grinder}:</span> <strong>{g.grind}</strong>{#if g.gone}<span class="badge badge-warm">No longer owned, for reference only</span>{/if}</li>
+{/snippet}
+
 <svelte:document onclick={(e) => { const t = e.target as Element; if (pop && !t.closest('.bn-trig, .bn-tip')) pop = null; if (menu && !t.closest('.pk2-menu-wrap')) menu = null; }} onkeydown={(e) => e.key === 'Escape' && ((pop = null), (menu = null), (confirmOpen = false))} />
 <svelte:head><title>Brew now - {c.coffeeName}</title></svelte:head>
 
-{#snippet brewLine(b: BrewRow, withCoffee: boolean)}
-  <span class="date">{formatDate(b.localTime)}</span>
-  {#if withCoffee}{#if b.slug}<a href="{home}/coffees/{b.slug}">{b.coffeeName}</a>{:else}<span>{b.coffeeName}</span>{/if}{/if}
-  {#if b.grinder || b.grind}<span>{[b.grinder, b.grind].filter(Boolean).join(' ')}</span>{/if}
-  {#if b.tempC}<span>{b.tempC}°C</span>{/if}
-  {#if gearText(b)}<span>{gearText(b)}</span>{/if}
-  {#if b.recipeName}<span>{b.recipeName}</span>{/if}
-  {#if b.rating !== null}<span class="rate">{b.rating}</span>{/if}
-  {#if b.best}<span class="badge badge-fresh">Best</span>{/if}
-  {#if b.notes}<span class="note">{b.notes}</span>{/if}
-{/snippet}
-
 {#snippet evidenceList(list: BrewRow[])}
   <div class="ev-scroll">
-    <ul class="ev">
+    <ul class="ev" class:nogear={data.gearHidden}>
       {#each list as b (b.id)}
         {@const grinder = [b.grind, b.grinder].filter(Boolean).join(' · ') || 'No grinder'} <!-- setting first: a cut cell hides the grinder name, not the setting -->
         {@const gear = gearText(b) || `No ${data.brewer.label.toLowerCase()}`}
@@ -121,9 +116,9 @@
           <div class="ev-line">
             <span class="c date">{formatDate(b.localTime)}</span>
             <span class="c" use:cutTip={b.coffeeName}>{#if b.slug}<a href="{home}/coffees/{b.slug}">{b.coffeeName}</a>{:else}{b.coffeeName}{/if}</span>
-            <span class="c" use:cutTip={grinder}>{grinder}</span>
+            {#if !data.gearHidden}<span class="c" use:cutTip={grinder}>{grinder}</span>{/if}
             <span class="c">{b.tempC ? `${b.tempC}°C` : 'No temp'}</span>
-            <span class="c" use:cutTip={gear}>{gear}</span>
+            {#if !data.gearHidden}<span class="c" use:cutTip={gear}>{gear}</span>{/if}
             <span class="c" class:muted={!b.recipeName} use:cutTip={b.recipeName ?? 'Not using saved recipe'}>{#if b.recipeName && b.recipeSlug}<a href={at(home, recipeHref(b.recipeSlug))}>{b.recipeName}</a>{:else}{b.recipeName ?? 'Not using saved recipe'}{/if}</span>
             <span class="c ev-r">{#if b.best}<span class="badge badge-fresh">Best</span>{/if} <strong>{b.rating ?? '–'}</strong></span>
           </div>
@@ -138,13 +133,24 @@
   {#if data.thisCoffee.length}
     <section class="bn-card" aria-labelledby="this-coffee-text">
       <HeadingAnchor id="this-coffee">This coffee</HeadingAnchor>
-      <div class="split">
+      <div class="split" class:solo={data.gearHidden}>
         <GrindTrend brews={asc} grinder={data.gear.grinder} summary={data.thisCoffeeSummary} />
-        <ul class="brews">
-          {#each data.thisCoffee as b (b.id)}
-            <li id="brew-{b.id}" class:best={b.best}>{@render brewLine(b, false)}</li>
+        <table class="mine">
+          <thead><tr><th>Date</th><th>Temp</th><th>Rating</th><th>Recipe</th></tr></thead>
+          {#each data.thisCoffee as b (b.id)} <!-- one tbody per brew: its gear and note take their own lines under it -->
+            {@const gear = [[b.grinder, b.grind].filter(Boolean).join(' '), gearText(b)].filter(Boolean).join(' · ')}
+            <tbody id="brew-{b.id}" class:best={b.best}>
+              <tr>
+                <td class="date">{formatDate(b.localTime)}</td>
+                <td>{b.tempC ? `${b.tempC}°C` : '–'}</td>
+                <td class="rate">{b.rating ?? '–'}</td>
+                <td>{b.recipeName ?? '–'}{#if b.best}<span class="badge badge-fresh">Best</span>{/if}</td>
+              </tr>
+              {#if gear}<tr><td colspan="4">{gear}</td></tr>{/if}
+              {#if b.notes}<tr><td colspan="4" class="note">{b.notes}</td></tr>{/if}
+            </tbody>
           {/each}
-        </ul>
+        </table>
       </div>
     </section>
   {/if}
@@ -190,7 +196,7 @@
       <h2 class="hero-name">{c.coffeeName}</h2>
       <dl class="facts">
         {#if c.roastDate}<dt>Roasted</dt><dd>{formatDate(c.roastDate)}{c.restDays !== null ? ` (${c.restDays}d ago)` : ''}</dd>{/if}
-        {#if c.gramsLeft !== null}<dt>Left</dt><dd>{c.gramsLeft}g</dd>{/if}
+        {#if c.gramsLeft !== null}<dt>Left</dt><dd>{formatGrams(c.gramsLeft)}</dd>{/if}
         {#if c.processing}<dt>Process</dt><dd>{c.processing}</dd>{/if}
         {#if c.origin}<dt>Origin</dt><dd>{originWithFlag(c.origin)}</dd>{/if}
         {#if c.roastLevel}<dt>Roast</dt><dd>{c.roastLevel}</dd>{/if}
@@ -198,8 +204,9 @@
     </div>
   </section>
 
-  <section class="bn-card pk2" aria-label="Gear, dose and ratio">
-    {#each picks as p (p.key)}
+  <section class="bn-card pk2" aria-label={data.gearHidden ? 'Recipe, dose and ratio' : 'Gear, dose and ratio'}>
+    {#if data.gearHidden}<p class="muted pk2-private">This account's gear is private, so grinders, brewers, filters and grind settings aren't shown.</p>{/if}
+    {#each shownPicks as p (p.key)}
       {@const sp = split(p)}
       {@const restPick = !!p.cur && sp.rest.includes(p.cur)}
       <div class="pk2-row">
@@ -280,7 +287,7 @@
               {#if r.source === 'recipe'}<span class="badge badge-neutral rowconf">From the recipe</span>
               {:else}<span class="badge rowconf {BADGE[r.confidence]}">{CONFIDENCE_LABEL[r.confidence]}</span>{/if}
             {:else}
-              <span class="none">{r.reason}</span>
+              <span class="none">{r.setting === 'grind' && data.gearHidden ? 'Private, like the rest of the gear' : r.reason}</span>
             {/if}
           </div>
           {#if r.value !== null}
@@ -295,13 +302,14 @@
           {/if}
           {#if r.reference?.length}
             <ul class="ref">
-              {#each r.reference as x (x.grinder)}<li>{x.grinder}: {x.grind}</li>{/each}
+              {#each r.reference as x (x.grinder)}{@render grinderLine(x)}{/each}
             </ul>
           {/if}
           {#if r.setting === 'grind' && data.suggestion.otherGrinders.length}
-            <p class="others"><strong>On your other grinders</strong>
-              {#each data.suggestion.otherGrinders as g (g.grinder)}<span>{g.grinder} {g.grind}</span>{/each}
-            </p>
+            <p class="others">On your other grinders</p>
+            <ul class="ref">
+              {#each data.suggestion.otherGrinders as g (g.grinder)}{@render grinderLine(g)}{/each}
+            </ul>
           {/if}
           {#if open}
             <div class="evidence">
@@ -398,7 +406,7 @@
               {#if m.brewId !== null}<a href="#brew-{m.brewId}">Brew</a>{/if}
               {#if m.rating !== null}<span class="rate">{m.rating}</span>{/if}
               {#each m.diffs as d (d.setting)}
-                <span>{LABEL[d.setting]}: {d.suggested ?? 'none'} → {d.actual ?? 'none'}</span>
+                <span>{LABEL[d.setting]}: {data.gearHidden && d.setting === 'grind' ? 'differed (private)' : `${d.suggested ?? 'none'} → ${d.actual ?? 'none'}`}</span>
               {:else}<span>Followed the suggestion</span>{/each}
             {/if}
           </li>
@@ -462,6 +470,8 @@
     font: inherit; font-size: 0.9rem; white-space: nowrap; text-decoration: underline; cursor: pointer; }
   .why-plain { margin: 0; color: var(--color-text-muted); font-size: 0.9rem; padding: var(--space-1) 0; }
   .ref { color: var(--color-text-muted); font-size: 0.9rem; }
+  .ref li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--space-2); padding: var(--space-1) 0; }
+  .ref strong { color: var(--color-text); }
   .evidence { margin-top: var(--space-2); background: var(--color-bg); border-radius: var(--radius); padding: var(--space-2) var(--space-3); }
   .brews li.best { font-weight: 600; }
   .date { color: var(--color-text-muted); }
@@ -475,11 +485,10 @@
   .foot { margin: var(--space-3) 0 0; color: var(--color-text-muted); font-size: 0.9rem; }
   .foot.host { margin-top: 0; }
   .split { display: grid; gap: var(--space-4); }
-  @media (min-width: 700px) { .split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; } }
+  @media (min-width: 700px) { .split:not(.solo) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; } }
   .muted { color: var(--color-text-muted); }
   .rowconf { margin-left: auto; }
-  .others { margin: var(--space-1) 0 0; font-size: 0.9rem; color: var(--color-text-muted); display: flex; flex-wrap: wrap; gap: 0 var(--space-3); }
-  .others strong { color: var(--color-text); font-weight: 600; }
+  .others { margin: var(--space-2) 0 0; font-size: 0.9rem; font-weight: 600; }
   .basis { background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit; text-decoration: underline dotted; text-underline-offset: 2px; cursor: pointer; min-height: 44px; }
   .bn-tip { pointer-events: auto; display: flex; flex-direction: column; gap: var(--space-2); }
   .bn-tip :global(a.tip-link), .bn-tip button.tip-link { align-self: flex-start; color: var(--color-accent); }
@@ -529,11 +538,22 @@
   .pk2-sug { max-width: 100%; white-space: normal; text-align: left; font-weight: 700; }
   .rsteps li > span:last-child::first-letter { text-transform: uppercase; } /* sentences; display only, the stored text stays as written */
   .pk2-none { align-self: center; }
+  .pk2-private { margin: 0; }
   #bn-open-title .line { display: block; }
   #bn-open-title .line + .line { margin-top: 1.25rem; }
   .facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-1) var(--space-4); margin: 0; }
   .brews li { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); padding: var(--space-2) 0; border-top: 1px solid var(--color-border); font-size: 0.9rem; }
   .brews li:first-child { border-top: 0; }
+  .mine { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+  .mine th, .mine td { padding: 0 var(--space-3) 0 0; text-align: left; vertical-align: baseline; }
+  .mine th { padding-bottom: var(--space-2); color: var(--color-text-muted); font-weight: 600; }
+  .mine :is(th, td):last-child { width: 100%; padding-right: 0; } /* the recipe takes the spare width, so the others stay close together */
+  .mine .date { white-space: nowrap; }
+  .mine tbody { border-top: 1px solid var(--color-border); }
+  .mine tbody tr:first-child td { padding-top: var(--space-2); }
+  .mine tbody tr:last-child td { padding-bottom: var(--space-2); }
+  .mine .best td { font-weight: 600; }
+  .mine .badge { margin-left: var(--space-2); }
   .syn { margin: 0 0 var(--space-2); font-size: 0.9rem; }
   .ev-label { margin: 0; font-size: 0.85rem; font-weight: 600; }
   .ev-scroll { overflow-x: auto; }
@@ -542,6 +562,8 @@
   .ev .note { margin: 0; }
   /* One set of tracks for every row, so columns line up whatever the values; cut text gets the site's tip. */
   .ev-line { display: grid; grid-template-columns: 6rem minmax(0, 1.4fr) minmax(0, 1.2fr) 3.4rem minmax(0, 1.4fr) minmax(0, 1.2fr) 5rem; column-gap: var(--space-3); align-items: baseline; }
+  .ev.nogear { min-width: 32rem; }
+  .nogear .ev-line { grid-template-columns: 6rem minmax(0, 1.4fr) 3.4rem minmax(0, 1.2fr) 5rem; }
   .ev-line .c { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ev-line .muted { color: var(--color-text-muted); }
   .ev-r { text-align: right; }
