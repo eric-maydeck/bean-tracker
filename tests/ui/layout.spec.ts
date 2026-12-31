@@ -17757,7 +17757,6 @@ test.describe('rating tile', () => {
     await checkLayout(page);
   });
 
-  // The same rating and comment as a group in the coffee form (#335).
   // Brew now reads every rating on the brew scale in use (#335): the plot's labels, the list, marks and similar coffees.
   test('rating-brew-now', { tag: ['@coffees', '@two'] }, async ({ page }, info) => {
     const a = await ratingAccount(page, 'brewnow', info, { scale: '10', shownOn: 'site' });
@@ -17791,6 +17790,7 @@ test.describe('rating tile', () => {
     db.close();
   });
 
+  // The same rating and comment as a group in the coffee form (#335).
   test.describe('rating in the coffee form', () => {
     const modal = (page: Page) => page.locator('.modal');
     const box = (page: Page) => page.getByRole('spinbutton', { name: 'Your rating, 1-10' });
