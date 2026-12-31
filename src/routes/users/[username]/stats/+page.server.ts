@@ -22,6 +22,7 @@ import { getSubscriptions } from '#lib/server/subscriptions.ts';
 import { recordsTab } from '#lib/server/insights/records.ts';
 import { milestonesTab } from '#lib/server/insights/milestones.ts';
 import { recentExtra } from '#lib/server/insights/recentTips.ts';
+import { canSeeComments } from '#lib/server/coffeeRating.ts';
 import { formatDay, DEFAULT_DATE_FORMAT } from '#lib/localDate.ts';
 import { dialInIds, onceDialed } from '#lib/server/insights/dialed.ts';
 import { insightsTab } from '#lib/server/insights/insightGenerators.ts';
@@ -308,7 +309,7 @@ export const load: PageServerLoad = ({ url, locals, params }) => {
     gearPanel: s.tab === 'gear' ? gearPanel(trophyCase(everyBrew, gearArchive(db), today, { ratings: 'current', scored: onceDialed(everyBrew, dialIn) }, withoutGearCosts(getGearDetails(db), hideCosts))) : null,
     recaps: s.tab === 'recaps' && (locals?.target?.visible.has('recaps') ?? true) ? recapTiles(db, today, canSeePrivate, period) : null,
     // The last-brews and finished-bags lists show every coffee and its rating, whatever the Caffeine filter says.
-    recent: s.tab === 'overview' ? recent(ownBrews, cafBags, 50, { all: everyBrew, dialIn, day: (d) => formatDay(d, canEdit ? getDateFormat(db) : DEFAULT_DATE_FORMAT), extra: (b, g) => recentExtra(db, b, g) }) : null,
+    recent: s.tab === 'overview' ? recent(ownBrews, cafBags, 50, { all: everyBrew, dialIn, day: (d) => formatDay(d, canEdit ? getDateFormat(db) : DEFAULT_DATE_FORMAT), extra: (b, g) => recentExtra(db, b, g, canSeeComments(db, { canSeePrivate, visible: locals?.target?.visible })) }) : null,
     rightNow: now,
     firstRun: canEdit && everyBrew.length === 0, // no brews at all, whatever the period
     wizard: setupIncomplete(db),

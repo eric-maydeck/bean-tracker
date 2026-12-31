@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { brewGroup } from '#lib/insightsUrl.ts';
 import { recent } from './overview';
-import { brewTip, cutNote, recentExtra } from './recentTips';
+import { bagTip, brewTip, cutNote, recentExtra } from './recentTips';
+import { getRatingSettings, saveRatingSettings } from '#lib/server/coffeeRating.ts';
 import { loadFacts } from './facts';
 import { createDb } from '#lib/server/db.ts';
 import { createCoffee } from '#lib/server/coffees.ts';
@@ -30,8 +31,29 @@ describe('recentExtra', () => {
       db.prepare(`INSERT INTO beanconqueror_beans (id, name, notes, imported_at, coffee_id) VALUES (?, 'x', 'stone fruit', 'x', ?)`).run(bean, id);
       db.prepare(`INSERT INTO beanconqueror_brews (bc_created_at, bean_id, imported_at) VALUES (?, ?, 'x')`).run(`2026-09-0${bean[1]}T08:00:00.000Z`, bean);
     }
-    expect(recentExtra(db, [], [id]).bags.get(id)!.notes).toBe('stone fruit');
+    expect(recentExtra(db, [], [id], true).bags.get(id)!.notes).toBe('stone fruit');
     expect(loadFacts(db).brews.map((b) => b.brewIndex)).toEqual([1, 2]);
+  });
+});
+
+describe("a coffee's comment and rating in the finished-coffee tip (#335)", () => {
+  it('notes is the winning comment, and absent for a viewer who may not see comments', () => {
+    const db = createDb(':memory:');
+    const { id } = createCoffee(db, {
+      roaster: 'Sey', coffee_name: 'Kiambu', origin: null, roast_level: null, processing: null, amount_g: 250, cost: null,
+      roast_date: null, frozen_start_date: null, frozen_end_date: null, rest_days_low: null, rest_days_high: null, image_url: null
+    });
+    db.prepare(`INSERT INTO beanconqueror_beans (id, name, notes, imported_at, coffee_id) VALUES ('b', 'x', 'from bq', 'x', ?)`).run(id);
+    db.prepare(`UPDATE coffees SET rating_comment = 'from site' WHERE id = ?`).run(id);
+    const notes = (comments: boolean) => recentExtra(db, [], [id], comments).bags.get(id)!.notes;
+    expect([notes(true), notes(false)]).toEqual(['from bq', undefined]);
+    saveRatingSettings(db, { ...getRatingSettings(db), siteOn: true });
+    expect([notes(true), notes(false)]).toEqual(['from site', undefined]);
+  });
+
+  it('shows a real 0', () => {
+    expect(rows(bagTip(bag({ bagRating: 0 }), {}, undefined))['Coffee rating']).toBe('0.0');
+    expect(rows(bagTip(bag({}), {}, undefined))['Coffee rating']).toBeUndefined();
   });
 });
 

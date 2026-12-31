@@ -15,6 +15,9 @@ export type Rated = { coffeeId: number | null; rating: number | null; localDate:
 export const onScale = (b: Pick<Rated, 'localDate'>, ratings: Ratings): boolean => ratings === 'all' || b.localDate >= RATINGS_SETTLED_FROM;
 export const countsForRating = (b: Rated, ratings: Ratings): boolean => b.rating !== null && onScale(b, ratings);
 
+// A stand-in row's 0 is the coffee's own rating, a real score (coffeeRating.ts); a brew's 0 is "not entered".
+const isScore = (r: number | null, b: Rated): boolean => r !== null && (r > 0 || !!b.bean);
+
 // Each bag's size: its rated brews under the Ratings setting, dial-in ones included (Once dialed keeps a dial-in
 // brew's rating as `dialRating`), so the dial-in skip never knocks a bag under the one-bag rule (user ruling
 // 2026-10-17, threshold audit: counting after the skip turned 31 bags of 4–5 brews into "small" ones).
@@ -22,7 +25,7 @@ export function bagSizes(brews: readonly Rated[], ratings: Ratings): Map<number,
   const n = new Map<number, number>();
   for (const b of brews) {
     const r = b.rating ?? b.dialRating ?? null;
-    if (b.coffeeId !== null && r !== null && r > 0 && onScale(b, ratings)) n.set(b.coffeeId, (n.get(b.coffeeId) ?? 0) + 1);
+    if (b.coffeeId !== null && isScore(r, b) && onScale(b, ratings)) n.set(b.coffeeId, (n.get(b.coffeeId) ?? 0) + 1);
   }
   return n;
 }
@@ -76,7 +79,7 @@ export function ratedGroups<T extends Rated>(
     const label = key(b);
     if (label === null || b.coffeeId === null) continue;
     const r = b.rating ?? b.dialRating ?? null;
-    if (r !== null && r > 0 && onScale(b, ratings)) size.set(label, (size.get(label) ?? 0) + 1);
+    if (isScore(r, b) && onScale(b, ratings)) size.set(label, (size.get(label) ?? 0) + 1);
     if (!countsForRating(b, ratings)) continue;
     const k = `${label}\u0000${b.coffeeId}`;
     const p = perBag.get(k) ?? { label, sum: 0, n: 0, bean: !!b.bean };
