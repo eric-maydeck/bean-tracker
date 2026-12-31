@@ -35,6 +35,9 @@ export const roastParam = (shown: number): string => String(shown);
 
 export type RoastNames = { degrees: number; shown: number; name: string }[];
 
+/** What people read for a roast param: the account's name of that level, else the value as it is (an unknown one). */
+export const roastName = (param: string, names: RoastNames): string => names.find((n) => roastParam(n.degrees) === param)?.name ?? param;
+
 /** A link's roast value (number, own name or default name) as the number of the step it shows as. */
 export function parseRoastParam(raw: string, names: RoastNames): string | null {
   const t = raw.trim().toLowerCase();

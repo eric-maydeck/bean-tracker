@@ -27,6 +27,7 @@
   // number typed is unambiguous. Chips keep the plain short/full name.
   const editorLabel = (c: Column) => (c.unit ? `${c.label} (${c.unit})` : c.label);
   import type { CoffeeWithComputed } from '#lib/server/urgency.ts';
+  import { roastName, type RoastNames } from '#lib/roastLevels.ts';
 
   let {
     coffees,
@@ -35,7 +36,8 @@
     onapply,
     onclose,
     plans = [],
-    hideCosts = false
+    hideCosts = false,
+    roastNames = []
   }: {
     coffees: CoffeeWithComputed[]; // current status tab: source of the "Is any of" list
     filters: Filter[]; // active filters: picking a column that has one reopens it
@@ -44,7 +46,10 @@
     onclose: () => void; // Cancel, Esc, click-out: nothing applied
     plans?: PlanOption[];
     hideCosts?: boolean;
+    roastNames?: RoastNames;
   } = $props();
+
+  const valueLabel = (v: string | null) => (v === null ? '(none)' : key === 'roast_level' ? roastName(v, roastNames) : v);
 
   const GROUPS: [string, ColumnKind[]][] = [
     ['Text', ['text']],
@@ -117,7 +122,7 @@
     const saved = existing(key);
     const q = search.toLowerCase();
     return valueCounts(coffees, key, saved?.mode === 'any' ? saved.values : []).filter((v) =>
-      (v.value ?? '(none)').toLowerCase().includes(q)
+      valueLabel(v.value).toLowerCase().includes(q)
     );
   });
 
@@ -330,7 +335,7 @@
           {#each shown as v (v.value)}
             <label class="filter-value">
               <input type="checkbox" checked={values.includes(v.value)} onchange={() => toggle(v.value)} />
-              <span>{v.value ?? '(none)'}</span>
+              <span>{valueLabel(v.value)}</span>
               <span class="filter-value-count">{v.count}</span>
             </label>
           {:else}

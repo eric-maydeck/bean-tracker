@@ -54,7 +54,7 @@ describe('waiting links', () => {
   ];
   const coffees = specs.map((s) => row({ id: s.id, roast_date: d(s.age), rest_days_low: s.low, rest_days_high: s.high, roaster: s.id === 1 ? 'Alpha' : 'Beta', origin: s.id === 1 ? 'Kenya' : null }));
   const bags = specs.map((s) => ({ id: s.id, status: 'backlog', purchaseDate: d(s.age), restLow: s.low, restHigh: s.high, amountG: 100, cost: null, roaster: s.id === 1 ? 'Alpha' : 'Beta', name: 'n', slug: null,
-    processing: 'Washed', origin: s.id === 1 ? 'Kenya' : null, processGroup: 'Washed', roastLevel: null, decaf: false, firstBrew: null, lastBrew: null, bagRating: null, subscriptionId: null }) as BagFact);
+    processing: 'Washed', origin: s.id === 1 ? 'Kenya' : null, processGroup: 'Washed', roastLevel: null, roastShown: null, roastDegrees: null, decaf: false, firstBrew: null, lastBrew: null, bagRating: null, subscriptionId: null }) as BagFact);
   const shown = (href: string) => {
     const st = fromParams(new URL(href, 'http://x').searchParams);
     return applyFilters(coffees.map((r) => withComputedFields(r, parseDate(today))), st.filters).map((r) => r.id).sort();
@@ -84,7 +84,7 @@ describe('age links', () => {
   ];
   const coffees = specs.map((s) => row({ id: s.id, status: s.status ?? 'backlog', roast_date: d(s.age), rest_days_low: s.low, rest_days_high: s.high, frozen_start_date: s.fs ? d(s.fs) : null, frozen_end_date: s.fe ? d(s.fe) : null }));
   const bags = specs.map((s) => ({ id: s.id, status: s.status ?? 'backlog', purchaseDate: d(s.age), restLow: s.low, restHigh: s.high, frozenStart: s.fs ? d(s.fs) : null, frozenEnd: s.fe ? d(s.fe) : null, amountG: 100, cost: null, roaster: 'R', name: 'n', slug: null,
-    processing: 'Washed', origin: null, processGroup: 'Washed', roastLevel: null, decaf: false, firstBrew: null, lastBrew: null, bagRating: null, subscriptionId: null }) as BagFact);
+    processing: 'Washed', origin: null, processGroup: 'Washed', roastLevel: null, roastShown: null, roastDegrees: null, decaf: false, firstBrew: null, lastBrew: null, bagRating: null, subscriptionId: null }) as BagFact);
   const shown = (href: string) => {
     const st = fromParams(new URL(href, 'http://x').searchParams);
     const status = st.status ?? ['backlog'];

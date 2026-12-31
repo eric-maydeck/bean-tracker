@@ -3,7 +3,7 @@ import { BOARDS, isMachine, isSoupBrewer, LIKE_BOARDS, boardAvg, lowFirst, type 
 import { toParams } from '#lib/coffeeViewState.ts';
 import type { ColumnKey, Filter } from '#lib/coffeeFilters.ts';
 import type { LabFilters } from './lab';
-import { burrNames, roastLevelLabels, type BrewFact, type BagFact } from './facts';
+import { burrNames, roastKeyOf, type BrewFact, type BagFact } from './facts';
 import { autoBy, daysBetween, inPeriod, trackedBounds, type Period } from './time';
 import { bucketLabels, bucketTitles, buckets } from './consumption';
 import { ADJUSTED_K, RATINGS_SETTLED_FROM, bagSizes, countsForRating, ratedGroups } from './ratings';
@@ -102,7 +102,7 @@ export const processLabels = (bags: readonly BagFact[], group: string): (string 
 // Insights' page-wide Coffees filter (and Caffeine) as /coffees filters; default and 'all' add nothing.
 export function pageFilters(f: LabFilters & { caffeine?: Caffeine }, bags: readonly BagFact[]): Filter[] {
   const out: Filter[] = [];
-  if (f.roast) out.push({ column: 'roast_level', mode: 'any', values: roastLevelLabels(f.roast) });
+  if (f.roast) out.push({ column: 'roast_level', mode: 'any', values: [f.roast] });
   if (f.process) out.push({ column: 'processing', mode: 'any', values: processLabels(bags, f.process) });
   if (f.origin) out.push({ column: 'origin', mode: 'any', values: [f.origin] });
   if (f.roaster) out.push({ column: 'roaster', mode: 'any', values: [f.roaster] });
@@ -128,8 +128,9 @@ function decorate(r: BoardRow, board: Board, rank: Rank, bags: readonly BagFact[
     return labels.length ? { ...r, href: listHref('variety', labels, statusFor(rank)) } : r;
   }
   const column = FILTER_COLUMN[board];
-  // Bags stored under an alias label (Light/Med) normalize to this row, so link them too.
-  return column ? { ...r, href: listHref(column, board === 'roast' ? roastLevelLabels(r.key) : [r.key], statusFor(rank)) } : r;
+  // The roast board's rows are names; its link carries the number, so it survives a rename.
+  const value = board === 'roast' ? roastKeyOf(bags, r.key) : r.key;
+  return column && value !== null ? { ...r, href: listHref(column, [value], statusFor(rank)) } : r;
 }
 
 // Rating ranks on the coffee-level boards (the ones with a BAG_KEY): a bag brewed in the Period with no rated brew at

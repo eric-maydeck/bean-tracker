@@ -86,7 +86,7 @@
   // history back to this page reports the URL it was first loaded with,
   // not the one we rewrote since -- reading that would put stale state
   // back in the URL.
-  let explicit = $state<CoffeeViewState>(withoutCostView(withoutStalePlans(fromParams(currentParams(page.url), knownValues()), data.plans), data.hideCosts));
+  let explicit = $state<CoffeeViewState>(withoutCostView(withoutStalePlans(fromParams(currentParams(page.url), knownValues(), data.roastNames), data.plans), data.hideCosts));
   // Writing the URL/storage waits until the remembered state has been read,
   // so a bare URL can't overwrite it with the empty initial state.
   let viewStateLoaded = $state(false);
@@ -382,9 +382,9 @@
   afterNavigate(({ shallow, type }) => {
     if (shallow && type === 'goto') return;
     widthView = defaultViewForWidth(window.innerWidth);
-    const fromUrl = withoutCostView(withoutStalePlans(fromParams(currentParams(page.url), knownValues()), data.plans), data.hideCosts);
+    const fromUrl = withoutCostView(withoutStalePlans(fromParams(currentParams(page.url), knownValues(), data.roastNames), data.plans), data.hideCosts);
     try {
-      const saved = withoutCostView(withoutStalePlans(loadViewState(localStorage.getItem(VIEW_STORAGE_KEY), Date.now()), data.plans), data.hideCosts);
+      const saved = withoutCostView(withoutStalePlans(loadViewState(localStorage.getItem(VIEW_STORAGE_KEY), Date.now(), data.roastNames), data.plans), data.hideCosts);
       explicit = isUntouched(fromUrl) ? saved : fromUrl;
       // A linked ?status=all keeps the remembered All-off restore.
       if (explicit.status?.[0] === 'all' && saved.prev) explicit.prev = saved.prev;
@@ -532,7 +532,7 @@
 <svelte:head>
   <title>Bean Tracker - Coffees</title>
 </svelte:head>
-<PreviewMeta preview={coffeesPreview({ count: sortedCoffees.length, grams: visibleTotalGrams, status: lit, query, chips: explicit.filters.map((f) => previewChip(f, data.plans)) })} />
+<PreviewMeta preview={coffeesPreview({ count: sortedCoffees.length, grams: visibleTotalGrams, status: lit, query, chips: explicit.filters.map((f) => previewChip(f, data.plans, data.roastNames)) })} />
 
 {#snippet brewButton(coffee: CoffeeRow)}
   {#if coffee.status === 'backlog' && data.canEdit}
@@ -668,7 +668,7 @@
 
 <div class="search-row coffees-search-row" class:editing={editAll}>
   <input class="search-input" placeholder="Search roaster, coffee, origin, notes…" bind:value={explicit.query} />
-  <FilterBar bind:filters={explicit.filters} coffees={source} plans={data.plans} hideCosts={data.hideCosts} />
+  <FilterBar bind:filters={explicit.filters} coffees={source} plans={data.plans} hideCosts={data.hideCosts} roastNames={data.roastNames} />
   <button class="button button-secondary" type="button" onclick={refresh}>Refresh</button>
   <button class="button button-secondary" type="button" onclick={reset}>Reset</button>
   {#if data.canEdit}

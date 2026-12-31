@@ -1,6 +1,7 @@
 // Coffees page filters: pure logic, no Svelte. The components in
 // src/lib/components/Filter*.svelte stay thin; everything testable is here.
 import type { CoffeeWithComputed } from './server/urgency';
+import { roastName, roastParam, type RoastNames } from './roastLevels';
 
 export type ColumnKey =
   | 'roaster'
@@ -171,8 +172,9 @@ export function isFrozen(c: Pick<CoffeeWithComputed, 'frozen_start_date' | 'froz
   return Boolean(c.frozen_start_date && !c.frozen_end_date);
 }
 
-// '' is treated like null: both are "(none)".
+// '' is treated like null: both are "(none)". A roast level is the number of the step it shows as (names only label it).
 export function textValue(c: CoffeeWithComputed, key: ColumnKey): string | null {
+  if (key === 'roast_level') return c.roast_shown === null ? null : roastParam(c.roast_shown);
   return c[key as TextKey] || null;
 }
 
@@ -217,7 +219,7 @@ function matches(c: CoffeeWithComputed, f: Filter): boolean {
     case 'any':
       return f.values.includes(textValue(c, f.column));
     case 'contains': {
-      const v = textValue(c, f.column);
+      const v = f.column === 'roast_level' ? c.roast_level : textValue(c, f.column);
       return v !== null && v.toLowerCase().includes(f.text.toLowerCase());
     }
     case 'bool':
@@ -274,10 +276,12 @@ export function valueCounts(
     const v = textValue(c, key);
     counts.set(v, (counts.get(v) ?? 0) + 1);
   }
+  // Roast numbers order by beans ("2" < "2.5"), not as text.
+  const numeric = key === 'roast_level';
   return [...counts]
     .map(([value, count]) => ({ value, count }))
     .sort((x, y) =>
-      x.value === null ? 1 : y.value === null ? -1 : x.value.localeCompare(y.value, undefined, { sensitivity: 'base' })
+      x.value === null ? 1 : y.value === null ? -1 : x.value.localeCompare(y.value, undefined, { sensitivity: 'base', numeric })
     );
 }
 
@@ -343,11 +347,12 @@ function num(key: ColumnKey, typed: string): string {
   return `${Math.round(v)}`; // urgency: whole number
 }
 
-const valueNames = (values: (string | null)[]) => values.map((v) => v ?? '(none)');
+const valueNames = (f: { column: ColumnKey; values: (string | null)[] }, roastNames: RoastNames) =>
+  f.values.map((v) => (v === null ? '(none)' : f.column === 'roast_level' ? roastName(v, roastNames) : v));
 
 // A preview line names a quick filter by its value alone ("Not frozen"); the value says it all.
-export const previewChip = (f: Filter, plans?: readonly PlanOption[]): string =>
-  f.mode === 'bool' ? quickFilterSegment(f.column as QuickFilterKey, f.value).label : chipLabel(f, plans);
+export const previewChip = (f: Filter, plans?: readonly PlanOption[], roastNames?: RoastNames): string =>
+  f.mode === 'bool' ? quickFilterSegment(f.column as QuickFilterKey, f.value).label : chipLabel(f, plans, roastNames);
 
 export const PLAN_ANY = 'Any plan';
 export const PLAN_NONE = 'No plan';
@@ -355,19 +360,19 @@ export const PLAN_NONE = 'No plan';
 export const planName = (v: PlanValue, plans: readonly PlanOption[] = []): string =>
   v === 'any' ? PLAN_ANY : v === 'none' ? PLAN_NONE : (plans.find((p) => p.id === v)?.label ?? 'Plan');
 
-export function chipLabel(f: Filter, plans?: readonly PlanOption[]): string {
+export function chipLabel(f: Filter, plans?: readonly PlanOption[], roastNames: RoastNames = []): string {
   if (f.mode === 'plan') return `${column(f.column).short}: ${planName(f.value, plans)}`;
   if (f.mode === 'bool') {
     const qf = quickFilter(f.column as QuickFilterKey);
     return `${qf.chipLabel ?? qf.switchLabel}: ${quickFilterSegment(f.column as QuickFilterKey, f.value).label}`;
   }
-  return `${column(f.column).short}: ${chipValue(f)}`;
+  return `${column(f.column).short}: ${chipValue(f, roastNames)}`;
 }
 
-function chipValue(f: Exclude<Filter, { mode: 'bool' | 'plan' }>): string {
+function chipValue(f: Exclude<Filter, { mode: 'bool' | 'plan' }>, roastNames: RoastNames): string {
   switch (f.mode) {
     case 'any': {
-      const names = valueNames(f.values);
+      const names = valueNames(f, roastNames);
       return names.slice(0, 2).join(', ') + (names.length > 2 ? ` +${names.length - 2}` : '');
     }
     case 'contains':
@@ -394,13 +399,13 @@ const NUMBER_OP_WORDS: Record<Op, string> = {
   between: 'between'
 };
 
-export function chipTitle(f: Filter, plans?: readonly PlanOption[]): string {
+export function chipTitle(f: Filter, plans?: readonly PlanOption[], roastNames: RoastNames = []): string {
   if (f.mode === 'plan') return `Subscription: ${planName(f.value, plans)}`;
   if (f.mode === 'bool') return quickFilterSegment(f.column as QuickFilterKey, f.value).chipTitle!;
   const name = column(f.column).label;
   switch (f.mode) {
     case 'any':
-      return `${name} is any of ${valueNames(f.values).join(', ')}`;
+      return `${name} is any of ${valueNames(f, roastNames).join(', ')}`;
     case 'contains':
       return `${name} contains "${f.text}"`;
     case 'includes':
