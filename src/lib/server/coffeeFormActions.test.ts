@@ -149,6 +149,17 @@ describe('Edit first', () => {
     expect(row(form)).toMatchObject({ variety: 'gesha', farm: 'La Loma', origin: expect.stringMatching(/colombia/i) });
   });
 
+  it.each(['up', 'keep'] as const)('saved unchanged keeps the exact roast number (half steps %s)', (half) => {
+    const db = richDb();
+    saveRoastLevels(db, new Map(), half);
+    db.prepare(`UPDATE beanconqueror_beans SET custom_degree_of_roast = NULL, degree_of_roast = 1.5`).run();
+    const out = bagPrefill(db, formData({ id: 'r1', stage: 'open', roaster: 'Fennel' })) as { prefill: Record<string, unknown> };
+    // The form's picker lists the prefilled level from roast_shown when it isn't a whole step.
+    expect(out.prefill).toMatchObject({ roast_degrees: 1.5, roast_shown: half === 'up' ? 2 : 1.5 });
+    expect(handleCoffeeCreateAndLink(db, posted(out.prefill, 'open'))).toMatchObject({ success: true });
+    expect(row(db)).toMatchObject({ roast_degrees: 1.5 });
+  });
+
   it('keeps what the person typed over what BQ has', () => {
     const db = richDb();
     handleCoffeeCreateAndLink(db, formData({ ...validFields, coffee_name: 'Rich Bag', beanconqueror_id: 'r1', origin: 'Kenya' }));

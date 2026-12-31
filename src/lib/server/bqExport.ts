@@ -9,7 +9,7 @@ import { counts, type ExportCoffee, type ExportNew, type ExportView, type Pick }
 import { getBrewingZone } from './db.ts';
 import { hiddenCosts } from './costHiding.ts';
 import { readKept } from './keptExport.ts';
-import { getRoastLevels } from './roastLevels.ts';
+import { getRoastNames } from './roastLevels.ts';
 import { bcRoastDate } from './beanConquerorJson.ts';
 import { coffeeBeanUuid, madeSince } from './bqBeanUuid.ts';
 import {
@@ -116,8 +116,8 @@ async function load(db: DatabaseSync, id: number): Promise<Loaded | null> {
   const bq = await readBqExport(kept.zip);
   const beans = new Map((bq.main.BEANS as Rec[]).map((b): [string, Rec] => [uuidOf(b), b]));
   const coffees = db.prepare(
-    `SELECT c.*, rl.degrees_of_roast, NULL AS bean_uuid, NULL AS photo
-     FROM coffees c LEFT JOIN roast_levels rl ON rl.roast_level = c.roast_level
+    `SELECT c.*, rn.name AS roast_level, c.roast_degrees AS degrees_of_roast, NULL AS bean_uuid, NULL AS photo
+     FROM coffees c LEFT JOIN roast_names rn ON rn.degrees = c.roast_degrees
      ORDER BY c.roaster COLLATE NOCASE, c.coffee_name COLLATE NOCASE, c.id`
   ).all() as unknown as ExportedCoffee[];
   const linksOf = new Map<number, string[]>();
@@ -140,8 +140,8 @@ async function load(db: DatabaseSync, id: number): Promise<Loaded | null> {
     const ticked = unwanted ? false : saved?.sig === choice ? saved.ticked === 1 : def;
     return { coffeeId, field, key, sig, choice, def, unwanted, ticked };
   };
-  const levels = getRoastLevels(db);
-  const levelName = (degrees: unknown) => levels.find((l) => Math.abs(l.degrees_of_roast - (degrees as number)) < 0.005)?.roast_level;
+  const names = getRoastNames(db);
+  const levelName = (degrees: unknown) => names.find((n) => Math.abs(n.degrees - (degrees as number)) < 0.005)?.name;
 
   const out: Loaded = { exportedAt: kept.exportedAt, bq, coffees: [], added: [], notes: [] };
   for (const coffee of coffees) {
@@ -172,9 +172,6 @@ async function load(db: DatabaseSync, id: number): Promise<Loaded | null> {
         continue;
       }
     }
-    if (coffee.roast_level && coffee.degrees_of_roast == null) {
-      out.notes.push(`${label} has a roast level with no degree, so the roast level isn't exported.`);
-    }
     if (!links.length) {
       const match = looksLike(coffee, unlinked)[0];
       const choice = match ? 'new-like' : 'new';
@@ -195,14 +192,22 @@ async function load(db: DatabaseSync, id: number): Promise<Loaded | null> {
       const def = byDefault(column, site, changed);
       const sig = hash([site, parts.map((p) => plain(column.kind, read(p, column))), def]);
       const from = plain(column.kind, read(changed[0], column));
-      const level = column.field === 'roast_level';
       const value = column.kind === 'date' ? dateValue(site) : fieldValue(column.kind, site);
+      let shownFrom = show(column, from);
+      let to = show(column, typeof site === 'string' ? site.trim() : (site as number | boolean))!;
+      if (column.field === 'roast_level') {
+        const name = from === null ? undefined : levelName(from);
+        // With half steps rounded two numbers share a name, so both sides then say their number.
+        const same = name === coffee.roast_level;
+        shownFrom = same ? `${name} (${from})` : (name ?? shownFrom);
+        to = same ? `${name} (${site})` : coffee.roast_level!;
+      }
       rows.push({
         ...item(coffee.id, column.field, sig, def),
         format: formatOnly(column, site, changed),
         label: LABELS[column.field],
-        from: (level && from !== null && levelName(from)) || show(column, from),
-        to: level ? coffee.roast_level! : show(column, typeof site === 'string' ? site.trim() : (site as number | boolean))!,
+        from: shownFrom,
+        to,
         writes: changed.map((p) => ({ uuid: uuidOf(p), column, value }))
       });
     }
