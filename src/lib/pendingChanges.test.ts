@@ -291,6 +291,12 @@ describe('the roast level a staged form opened with (#349)', () => {
     expect(clonePrefill(merged)).toMatchObject({ roast_level: 'Northern', roast_degrees: 1.5, roast_shown: 2 });
   });
 
+  it('the visible level wins over an earlier staged pick when set back', () => {
+    const staged = mergeStagedCoffee(coffee, { roast_level: 'Medium', opened_roast_level: 'Northern' });
+    const merged = mergeStagedCoffee(staged, { roast_level: 'Northern', opened_roast_level: 'Northern' });
+    expect(clonePrefill(merged)).toMatchObject({ roast_level: 'Northern', roast_degrees: 1.5, roast_shown: 2 });
+  });
+
   it('a clone of a changed pick does not carry the old number', () => {
     const merged = mergeStagedCoffee(coffee, { roast_level: 'Medium', opened_roast_level: 'Northern' });
     expect(merged.roast_level).toBe('Medium');

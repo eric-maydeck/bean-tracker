@@ -76,7 +76,7 @@ export function mergeStagedCoffee(coffee: CoffeeRow, pendingFields: Record<strin
     ...coffee,
     ...pendingFields,
     // A level the staged form did not change follows a later rename.
-    ...(opened !== undefined && level?.toLowerCase() === opened.toLowerCase() && { roast_level: coffee.roast_level }),
+    ...(opened !== undefined && level?.toLowerCase() === opened.toLowerCase() && { roast_level: ownRoastLevel(coffee) }),
     own_roast_level: ownRoastLevel(coffee),
     // FormData omits an unchecked checkbox entirely and represents a
     // checked one as the string "on" — convert back to the 0/1 integer

@@ -2497,3 +2497,48 @@ test('a clone of a coffee that shows rounded keeps its exact number (#349)', { t
     run(`UPDATE coffees SET roast_level = ?, roast_degrees = ? WHERE coffee_name = ?`, before.roast_level, before.roast_degrees, NAME);
   }
 });
+
+test('an open row form posts the level its untouched select shows, across a data reload (#349)', { tag: '@coffees' }, async ({ page }) => {
+  const run = (sql: string, ...args: (string | number | null)[]) => {
+    const db = new DatabaseSync(uiDbPath('main'), { timeout: 5000 });
+    try { db.prepare(sql).run(...args); } finally { db.close(); }
+  };
+  const before = read(`SELECT roast_level, roast_degrees, cost FROM coffees WHERE coffee_name = ?`, NAME)() as
+    { roast_level: string; roast_degrees: number; cost: number };
+  let cost = 40;
+  try {
+    for (const v of VIEWPORTS.filter((x) => TWO_VIEWPORTS.includes(x.name))) {
+      await page.setViewportSize(v.viewport);
+      for (const c of [
+        { reload: true, pick: null, degrees: 2.5 },
+        { reload: false, pick: null, degrees: 2.5 },
+        { reload: true, pick: 'Medium', degrees: 4 }
+      ]) {
+        run(`DELETE FROM app_meta WHERE key = 'roast_half_steps'`);
+        run(`UPDATE coffees SET roast_level = 'Light', roast_degrees = 2.5 WHERE coffee_name = ?`, NAME);
+        await gotoReady(page, u('/coffees?status=all&view=cards'));
+        await page.getByRole('button', { name: 'Edit', exact: true }).first().click(); // the toolbar's
+        await page.locator('.card').filter({ hasText: NAME }).getByRole('button', { name: 'Edit', exact: true }).click();
+        const form = page.locator('.card form').filter({ has: page.locator('#roast_level') });
+        const select = form.locator('#roast_level');
+        await expect(select).toHaveValue('Light');
+        if (c.pick) await select.selectOption(c.pick);
+        // Another tab switches to Round up: 2.5 now shows as the next whole step.
+        run(`INSERT INTO app_meta (key, value) VALUES ('roast_half_steps', 'up')`);
+        if (c.reload) {
+          await page.getByRole('button', { name: 'Refresh', exact: true }).click();
+          await expect(page.locator('.refresh-toast')).toHaveText('Updated');
+          await expect(select).toHaveValue(c.pick ?? 'Light/Medium');
+        }
+        await form.locator('#cost').fill(String(++cost));
+        await page.getByRole('button', { name: 'Save changes' }).click();
+        await expect.poll(read(`SELECT roast_degrees, cost FROM coffees WHERE coffee_name = ?`, NAME))
+          .toEqual({ roast_degrees: c.degrees, cost });
+      }
+    }
+  } finally {
+    run(`DELETE FROM app_meta WHERE key = 'roast_half_steps'`);
+    run(`UPDATE coffees SET roast_level = ?, roast_degrees = ?, cost = ? WHERE coffee_name = ?`,
+      before.roast_level, before.roast_degrees, before.cost, NAME);
+  }
+});

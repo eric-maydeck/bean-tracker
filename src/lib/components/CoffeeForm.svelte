@@ -2,7 +2,7 @@
   import { page } from '$app/state';
   import { usd } from '#lib/money.ts';
   import { amountAfterPlanChange, costAfterPlanChange, type CostMemo, type SubscriptionOption } from '#lib/planBagCost.ts';
-  import { onMount, tick, untrack } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import ImageSuggest from './ImageSuggest.svelte';
   import BeanBaseSearch, { CREDIT_URL } from './BeanBaseSearch.svelte';
   import type { BeanCard } from '#lib/server/beanBase.ts';
@@ -113,14 +113,13 @@
   let slugLocked = $state(true);
   const initialSlug = coffee?.slug ?? '';
 
-  // The level name the form opened with, posted so that a rename or a half-step switch made meanwhile is not read as a
-  // new pick. Taken again only when the coffee itself is saved (by any path): a rename leaves updated_at alone.
-  // savedAt passes on only a changed value, so a reload of the same row leaves the level as taken.
-  const savedAt = $derived(coffee?.updated_at);
-  const openedLevel = $derived.by(() => {
-    void savedAt;
-    return untrack(() => ownRoastLevel(coffee) ?? prefill?.roast_level ?? '');
-  });
+  // The level name the untouched select shows, posted so that a rename or a half-step switch made meanwhile is not read
+  // as a new pick. It follows the data as the select does, so a reload moves both.
+  const openedLevel = $derived(ownRoastLevel(coffee) ?? prefill?.roast_level ?? '');
+  // A level picked here (by hand or a fill) stays selected when a data reload moves the coffee's own.
+  const currentLevel = $derived(coffee?.roast_level ?? prefill?.roast_level);
+  let pickedLevel = $state<string | null>(null);
+  const keepPick = (value: string) => (pickedLevel = value === currentLevel ? null : value);
 
   type FillVariant = { label: string; grams: number | null; costUsd: number | null; originalPrice: string | null };
 
@@ -223,6 +222,7 @@
   function setField(name: string, value: string | number) {
     const el = formEl.elements.namedItem(name);
     if (el instanceof HTMLInputElement || el instanceof HTMLSelectElement) el.value = String(value);
+    if (name === 'roast_level') keepPick(String(value));
     if (name === 'roaster' || name === 'image_url' || name === 'coffee_name') syncImageFields();
   }
 
@@ -343,6 +343,7 @@
   );
 
   function roastLevelChanged() {
+    keepPick(fieldValue('roast_level'));
     const level = pickedRoast(levelOptions, fieldValue('roast_level'), coffee ?? prefill);
     offerRest(suggestRest(fieldValue('roaster').trim() || null, level, restHistory));
   }
@@ -528,6 +529,7 @@
       if (result.type === 'success') {
         // The form may stay open and reset: whatever it holds next is unchecked again.
         lastChecked = cloned ? captureFields() : {};
+        pickedLevel = null;
         onsuccess?.();
       }
     };
@@ -782,10 +784,14 @@
       <select id="roast_level" name="roast_level" onchange={roastLevelChanged}>
         <option value="">—</option>
         {#each levelOptions as level (level.roast_level)}
-          <option value={level.roast_level} selected={(coffee?.roast_level ?? prefill?.roast_level) === level.roast_level}>
+          <option value={level.roast_level} selected={(pickedLevel ?? currentLevel) === level.roast_level}>
             {level.roast_level}
           </option>
         {/each}
+        <!-- Renamed away since it was picked: keep it showing, so the save says so instead of clearing the level. -->
+        {#if pickedLevel && !levelOptions.some((l) => l.roast_level === pickedLevel)}
+          <option value={pickedLevel} selected>{pickedLevel}</option>
+        {/if}
       </select>
     </div>
 
