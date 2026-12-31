@@ -30,7 +30,7 @@ Top to bottom:
 
 ## Ratings
 
-The **Rating** tile shows the coffee's ratings out of their scale (8.5/10), each with a colored label for where it came from (**Site** or **BQ**), side by side when there are both, and two lines of the comment (click or tap a longer one to read it all). Visitors see it when **Show coffee ratings on coffee pages** is on ([Ratings settings](how-account-settings.md#ratings)). Comments are private unless that page makes them public.
+The **Rating** tile shows the coffee's ratings out of their scale (8.5/10), in brown for the site's and blue for BQ's with the name under it, side by side when there are both, and two lines of the comment (click or tap a longer one to read it all). Visitors see it when **Show coffee ratings on coffee pages** is on ([Ratings settings](how-account-settings.md#ratings)). Comments are private unless that page makes them public.
 
 With site ratings on, press **Rate** or **Edit** on your own coffee's tile to open the rating window. A coffee with no rating and no comment has no tile: give its first rating with the page's **Edit** ([Rate a coffee](how-edit-coffee.md#rate-a-coffee)).
 

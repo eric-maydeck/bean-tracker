@@ -88,9 +88,9 @@
   </div>
   <div class="tile-main scores">
     {#each scores as { from, score } (from)}
-      <span class="score">
+      <span class="score" class:bq={from === 'BQ'}>
         <span class="tile-big">{score!.text}<small>/{score!.max}</small></span>
-        <span class="score-from" class:bq={from === 'BQ'}>{from}</span>
+        <span class="score-from">{scores.length > 1 ? from : `${from} rating`}</span>
       </span>
     {:else}
       <span class="score"><span class="tile-big" aria-hidden="true">—</span><span class="none">Not rated yet</span></span>
@@ -140,11 +140,12 @@
 <style>
   .see-details { min-width: 44px; text-align: right; } /* "Edit" alone is narrower than a tap target */
   .tile-big small { font-size: 0.9rem; font-weight: 400; color: var(--color-text-muted); }
-  /* Equal ratings side by side, each with its source in that source's color; two that don't fit (a long scale on a phone) wrap. */
+  /* Equal ratings side by side, each number and source in that source's color; two that don't fit (a long scale on a phone) wrap. */
   .tile.tile .scores.scores { flex-flow: row wrap; align-items: flex-start; gap: 0 var(--space-4); padding-bottom: 0.4rem; } /* doubled: beats the page's stacked tiles */
-  .score { display: flex; flex-direction: column; align-items: flex-start; }
-  .score-from { padding: 0.1rem 0.5rem; border-radius: 999px; background: var(--color-accent); color: var(--color-accent-contrast); font-size: 0.75rem; font-weight: 600; line-height: 1.3; }
-  .score-from.bq { background: var(--color-possible); }
+  .score { display: flex; flex-direction: column; --from: var(--color-accent); }
+  .score.bq { --from: var(--color-bq); }
+  .score > :not(.none) { color: var(--from); }
+  .score-from { font-size: 0.85rem; font-weight: 600; line-height: 1.3; }
   @container (min-width: 641px) { .tile.tile .scores.scores { padding-top: 0.16rem; } } /* the row's other numbers are centered in 2.7rem */
   /* A phone's half-width tile: two ratings still share a line. */
   @container (max-width: 640px) {

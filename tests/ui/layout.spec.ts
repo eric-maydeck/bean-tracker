@@ -17394,8 +17394,15 @@ test.describe('account ratings', () => {
     await expect(page.getByLabel('What 0 means')).toBeEnabled();
     await expect(page.getByText('above the maximum you set (5)')).toBeVisible();
     await expect(page.getByLabel('BQ brew maximum')).toHaveValue('10');
-    const widths = await page.locator('#rating-wins, #rating-shown').evaluateAll((els) => els.map((e) => [e.getBoundingClientRect().width, e.scrollWidth - e.clientWidth]));
-    expect(widths[0], 'one width, nothing cut').toEqual(widths[1]);
+    // Each picker spans a scale's two boxes, and still fits its longest option.
+    const spans = await page.locator('#with-bq').evaluate((card) => {
+      const span = (els: Element[]) => { const r = els.map((e) => e.getBoundingClientRect()); return [Math.round(r[0].left), Math.round(r.at(-1)!.right)]; };
+      const pickers = [...card.querySelectorAll<HTMLSelectElement>('#rating-wins, #rating-shown')];
+      const fits = pickers.map((e) => { const free = e.cloneNode(true) as HTMLElement; free.removeAttribute('id'); free.style.width = 'auto'; e.after(free); const ok = free.getBoundingClientRect().width <= e.getBoundingClientRect().width; free.remove(); return ok; });
+      return { fits, spans: [...pickers.map((e) => span([e])), ...[...card.querySelectorAll('.nums')].map((n) => span([...n.querySelectorAll('input, select')]))] };
+    });
+    expect(spans.fits).toEqual([true, true]);
+    for (const s of spans.spans) expect(s, 'pickers and scale boxes line up').toEqual(spans.spans[0]);
     await shot(page, info, 'account-ratings-bq');
     const fields = () => page.locator('#with-bq .nums label').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().x)));
     const xs = await fields();
@@ -17535,7 +17542,7 @@ test.describe('rating tile', () => {
     await expect(tile(page).locator('.score')).toHaveText([/^8\.5\/10\s*Site$/, /^8\/10\s*BQ$/]);
     const [site, bq] = await tile(page).locator('.score').evaluateAll((els) => els.map((e) => {
       const big = e.querySelector('.tile-big')!, from = getComputedStyle(e.querySelector('.score-from')!);
-      return { y: big.getBoundingClientRect().y, size: getComputedStyle(big).fontSize, color: from.backgroundColor };
+      return { y: big.getBoundingClientRect().y, size: getComputedStyle(big).fontSize, color: from.color };
     }));
     expect([bq.y, bq.size], 'equal, side by side').toEqual([site.y, site.size]);
     expect(bq.color, 'a color for each source').not.toBe(site.color);
@@ -17556,7 +17563,7 @@ test.describe('rating tile', () => {
     }
 
     await gotoReady(page, a.coffee('bq'));
-    await expect(tile(page).locator('.score')).toHaveText([/^7\/10\s*BQ$/]);
+    await expect(tile(page).locator('.score')).toHaveText([/^7\/10\s*BQ rating$/]); // alone, it says so in full
     await expect(tile(page).locator('.tile-detail')).toHaveText('No comment yet');
     await expect(tile(page).getByRole('button', { name: 'Rate', exact: true })).toBeVisible();
     await expectTilesAligned(page);
@@ -17678,7 +17685,7 @@ test.describe('rating tile', () => {
     await dlg.getByRole('button', { name: 'Save' }).click();
     await expect(toast('0 means no rating on your scale.')).toBeVisible();
     await expect(toast('0 means no rating').getByRole('button', { name: 'Undo' })).toHaveCount(0);
-    await expect(tile(page).locator('.score-from')).toHaveText(['BQ']);
+    await expect(tile(page).locator('.score-from')).toHaveText(['BQ rating']);
 
     // Something typed: Escape, the backdrop and Cancel ask first.
     await rate();
@@ -17735,7 +17742,7 @@ test.describe('rating tile', () => {
     await dialog(page).getByRole('button', { name: 'Remove rating' }).click();
     await expect(dialog(page)).toHaveCount(0);
     await expect(toast('Rating removed.')).toBeVisible();
-    await expect(tile(page).locator('.score')).toHaveText([/^8\/10\s*BQ$/]); // only BQ's is left
+    await expect(tile(page).locator('.score')).toHaveText([/^8\/10\s*BQ rating$/]); // only BQ's is left
     expect(stored()).toEqual({ rating: null, comment: COMMENT });
     await toast('Rating removed.').getByRole('button', { name: 'Undo' }).click();
     await expect(tile(page).locator('.tile-big')).toHaveText(['8.5/10', '8/10']);
@@ -17922,7 +17929,7 @@ test.describe('rating tile', () => {
       await box(page).fill('7.5');
       await modal(page).getByRole('button', { name: 'Save', exact: true }).click();
       await expect(modal(page)).toHaveCount(0);
-      await expect(tile(page).locator('.score')).toHaveText([/^7\.5\/10\s*Site$/]);
+      await expect(tile(page).locator('.score')).toHaveText([/^7\.5\/10\s*Site rating$/]);
       await gotoReady(page, a.coffee('both'));
 
       // Clone starts blank.

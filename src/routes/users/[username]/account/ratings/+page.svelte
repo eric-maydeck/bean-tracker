@@ -127,7 +127,7 @@
 
   {#if data.hasBq}
     <SettingCard title="With Bean Conqueror" id="with-bq">
-      <SettingRow label="When a coffee has both" help={v.siteOn ? 'Which rating Stats counts, and which comment a coffee shows.' : OFF} for="rating-wins" disabled={!v.siteOn}>
+      <SettingRow label="When a coffee has both" help={v.siteOn ? 'Which rating Stats counts, and which comment a coffee shows.' : OFF} for="rating-wins" stack disabled={!v.siteOn}>
         <select class="ctl-select" id="rating-wins" bind:value={v.wins} disabled={!v.siteOn}>
           <option value="site">Use the site's</option>
           <option value="bq">Use BQ's</option>
@@ -177,7 +177,10 @@
 </form>
 
 <style>
-  #rating-wins, #rating-shown { width: 13rem; } /* one width for the card's two pickers */
+  /* The BQ card: a picker is as wide as a scale's two boxes together. */
+  form { --box: 5.25rem; } /* the least that fits "Each on its own scale" */
+  [data-scale] .nums :is(input, select) { width: var(--box); }
+  #rating-wins, #rating-shown { width: calc(2 * var(--box) + var(--space-2)); }
   .nums { --h: 2.25rem; display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: flex-end; gap: var(--space-2); }
   .nums label { display: flex; flex-direction: column; font-size: 0.8rem; color: var(--color-text-muted); }
   .nums input { box-sizing: border-box; width: 5rem; height: var(--h); }
@@ -186,13 +189,15 @@
   .nums .toggle-chip { font: inherit; font-size: 0.85rem; }
   /* One width for either button, held empty too, so the fields line up across the two rows. */
   .aside, .aside button { width: 8.5rem; }
+  .aside { order: -1; } /* the boxes stay at the row's edge, under the pickers */
   .nums .toggle-chip:not([aria-pressed='true']) { color: var(--color-text); }
   .above { margin: 0; padding: 0 var(--space-4) var(--space-3); color: var(--chip-text); }
   p.err { white-space: normal; max-width: 100%; border-radius: var(--radius); padding: 0.3rem 0.8rem; margin: 0 var(--space-4) var(--space-3); }
   p.err.under { margin-left: calc(var(--space-4) + var(--space-6)); } /* under its indented row */
   form > p.err { margin-inline: 0; }
   @media (max-width: 640px) {
+    form { --box: 6rem; } /* larger text there */
     .nums { --h: 44px; justify-content: flex-start; }
-    .aside { width: auto; }
+    .aside { width: auto; order: 0; }
   }
 </style>

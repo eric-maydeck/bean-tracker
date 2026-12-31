@@ -55,6 +55,7 @@
   --chip: #f2b84b; /* the Low confidence chip and corner fold; ink 9.4:1 on it */
   --chip-ink: #2b211b;
   --chip-text: #a06500; /* the chip's amber as text on the light tip (4.8:1) */
+  --color-bq: #41618c; /* what comes from BQ: the slate blue of its site, 6.3:1 on white */
   --color-possible: #2f6b78; /* the Possible badge and its tip block: slate teal, 6.0:1 on white */
   --slice-line: #2b211b; /* the dark bar/swatch outline: the light theme's text brown, in both themes */
   --map-empty: #6b6b6b;
@@ -187,6 +188,7 @@
     --bar-hover-alpha: 32%; /* ink text 7.2:1 */
     --chip-ink: #1c1712; /* 9.6:1 on --chip, same amber */
     --chip-text: #f2b84b; /* 9.0:1 on the dark tip */
+    --color-bq: #9ab4d8;
     --color-possible: #86bcc6; /* 7.7:1 on the dark tip */
     --slice-line: #2b211b;
     --map-empty: #3a3a3a;
@@ -287,6 +289,7 @@
   --bar-hover-alpha: 32%;
   --chip-ink: #1c1712;
   --chip-text: #f2b84b;
+  --color-bq: #9ab4d8;
   --color-possible: #86bcc6;
   --slice-line: #2b211b;
   --map-empty: #3a3a3a;
