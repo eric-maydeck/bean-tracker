@@ -408,6 +408,7 @@ CREATE TABLE IF NOT EXISTS brew_now_marks (
   grinder TEXT,
   dripper TEXT,
   filter TEXT,
+  burrs TEXT, -- the picked burr set; '' = stock, NULL = not stored
   suggestion TEXT NOT NULL,
   brew_id INTEGER REFERENCES beanconqueror_brews(id) ON DELETE SET NULL,
   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','linked','skipped','expired'))

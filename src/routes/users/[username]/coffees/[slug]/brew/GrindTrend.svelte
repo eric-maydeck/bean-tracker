@@ -2,16 +2,19 @@
   import { page } from '$app/state';
   import { formatDate } from '#lib/formatDate.ts';
   import type { BrewRow } from '#lib/server/brewNow/load.ts';
+  import type { Gear } from '#lib/server/brewNow/suggest.ts';
+  import { grinderLabel, onBurrs } from '#lib/grindOn.ts';
   import FloatTip from '#lib/components/FloatTip.svelte';
   import TipBody from '#lib/components/TipBody.svelte';
 
-  // Plain dot plot of this coffee's rated brews on the chosen grinder: grind setting on x, rating on y. The Best brew is
+  // Plain dot plot of this coffee's rated brews on the chosen grinder and burrs: grind setting on x, rating on y. The Best brew is
   // a crowned green dot. Hovering, focusing or tapping a dot opens the site's tip (FloatTip + TipBody); clicking
   // one flashes its row in the list (scrolling only when that row is off screen). No time encoding.
-  let { brews, grinder, summary = [] }: { brews: BrewRow[]; grinder: string | null; summary?: string[] } = $props();
+  let { brews, gear, summary = [] }: { brews: BrewRow[]; gear: Gear; summary?: string[] } = $props();
 
   const W = 340, H = 170, L = 30, R = 16, T = 14, B = 28;
-  const pts = $derived(brews.filter((b) => b.grinder === grinder && b.grindNum !== null && b.rating !== null));
+  const pts = $derived(brews.filter((b) => (gear.grinder === null ? b.grinder === null : onBurrs(b, gear)) && b.grindNum !== null && b.rating !== null));
+  const on = $derived(pts.length ? grinderLabel(pts[0], gear) : null); // every dot is on the same grinder and burrs
   const gl = $derived(Math.min(...pts.map((p) => p.grindNum!))), gh = $derived(Math.max(...pts.map((p) => p.grindNum!)));
   const rl = $derived(Math.floor(Math.min(...pts.map((p) => p.rating!))) - 1), rh = $derived(Math.ceil(Math.max(...pts.map((p) => p.rating!))) + 1); // padded so no dot sits on an axis
   const x = (v: number) => (gh === gl ? (L + W - R) / 2 : L + 14 + ((v - gl) / (gh - gl)) * (W - L - R - 28));
@@ -44,8 +47,8 @@
 <div class="gt">
   {#if pts.length >= 2}
     <figure>
-      <figcaption>Rating by grind on {grinder}</figcaption>
-      <svg viewBox="0 0 {W} {H}" role="img" aria-label="Rating against grind setting for each rated brew on {grinder}">
+      <figcaption>Rating by grind on {on}</figcaption>
+      <svg viewBox="0 0 {W} {H}" role="img" aria-label="Rating against grind setting for each rated brew on {on}">
         <line x1={L} x2={L} y1={T} y2={H - B} class="axis" />
         <line x1={L} x2={W - R} y1={H - B} y2={H - B} class="axis" />
         <text x={L - 5} y={y(rh) + 4} class="tick" text-anchor="end">{rh}</text>
