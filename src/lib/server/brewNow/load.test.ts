@@ -4,7 +4,8 @@ import { OWN_DATA_ONLY } from '#lib/gear.ts';
 import { createDb } from '../db';
 import { createCoffee } from '../coffees';
 import { saveGearDetails, setOwned } from '../gearDetails';
-import { loadBrewRows, loadGearClass, gearOptions, gearDefaults, coffeeGearDefaults, coffeeDetails, type BrewRow } from './load';
+import { saveGrinderBurrs } from '../burrs';
+import { loadBrewRows, withoutGear, loadGearClass, gearOptions, gearDefaults, coffeeGearDefaults, coffeeDetails, type BrewRow } from './load';
 
 const db = createDb(':memory:');
 
@@ -66,6 +67,58 @@ describe('loadBrewRows', () => {
     expect(rows[1].grindNum).toBeNull();
     expect(rows[2].grindNum).toBeNull();
     expect([rows[2].grinderArchived, rows[2].grinderGone]).toEqual([true, false]); // archived, still owned
+  });
+});
+
+describe('burrs on brew rows', () => {
+  // brews: ticked set A, nothing ticked before the default's day, nothing ticked after it
+  const seeded = () => {
+    const d = createDb(':memory:');
+    d.exec(`INSERT INTO coffees (id, roaster, coffee_name, slug, created_at, updated_at) VALUES (1, 'r', 'c', 's', 'x', 'x');
+      INSERT INTO beanconqueror_beans (id, name, imported_at, coffee_id) VALUES ('b', 'c', 'x', 1);
+      INSERT INTO beanconqueror_grinders (id, name, imported_at) VALUES ('g', 'ZP6', 'x');
+      INSERT INTO beanconqueror_methods (id, name, imported_at) VALUES ('m', 'Machine', 'x');
+      INSERT INTO beanconqueror_method_tools (uuid, method_id, name) VALUES ('t', 'm', 'Set A');
+      INSERT INTO beanconqueror_brews (bc_created_at, bean_id, preparation_id, mill_id, bc_uuid, imported_at) VALUES
+        ('2026-09-01T08:00:00.000Z', 'b', 'm', 'g', 'u1', 'x'), ('2026-09-02T08:00:00.000Z', 'b', 'm', 'g', 'u2', 'x'),
+        ('2026-09-10T08:00:00.000Z', 'b', 'm', 'g', 'u3', 'x');
+      INSERT INTO beanconqueror_brew_tools (brew_uuid, tool_uuid) VALUES ('u1', 't');
+      INSERT INTO tool_kinds (name, kind, updated_at) VALUES ('Set A', 'burrs', 'x');`);
+    saveGrinderBurrs(d, 'ZP6', { sets: ['Set A', 'Set B'], history: [{ burrs: null, from: null }, { burrs: 'Set B', from: '2026-09-05' }] });
+    return d;
+  };
+
+  it('carries the ticked set, else the default on the day, and the grind name; withoutGear blanks both', () => {
+    const rows = loadBrewRows(seeded());
+    expect(rows.map((r) => [r.burrs, r.grindOn])).toEqual([[['Set A'], 'ZP6, Set A'], [[], 'ZP6 stock burrs'], [['Set B'], 'ZP6, Set B']]);
+    expect(withoutGear(rows).map((r) => [r.burrs, r.grindOn])).toEqual([[[], null], [[], null], [[], null]]);
+  });
+
+  it('a set no longer owned makes its brews gone, not archived', () => {
+    const d = seeded();
+    setOwned(d, 'burrs', 'Set A', false);
+    expect(loadBrewRows(d).map((r) => [r.grinderGone, r.grinderArchived])).toEqual([[true, false], [false, false], [false, false]]);
+  });
+
+  // Only Set A has brews, so grindOn would be the bare grinder name.
+  const onlyA = () => {
+    const d = seeded();
+    d.exec(`DELETE FROM beanconqueror_brews WHERE bc_uuid <> 'u1'`);
+    setOwned(d, 'burrs', 'Set A', false);
+    return d;
+  };
+  it('names a gone set even when it is the only one brewed, unless the grinder is gone too', () => {
+    const d = onlyA();
+    expect(loadBrewRows(d)[0]).toMatchObject({ grindOn: 'ZP6, Set A', grinderGone: true });
+    setOwned(d, 'grinder', 'ZP6', false);
+    expect(loadBrewRows(d)[0]).toMatchObject({ grindOn: 'ZP6', grinderGone: true });
+  });
+  it("doesn't let a gone set bring back a grinder archived in BQ", () => {
+    const d = onlyA();
+    d.exec(`UPDATE beanconqueror_grinders SET bc_archived = 1`);
+    expect(loadBrewRows(d)[0]).toMatchObject({ grinderArchived: true, grinderGone: false });
+    setOwned(d, 'grinder', 'ZP6', false);
+    expect(loadBrewRows(d)[0].grinderGone).toBe(true);
   });
 });
 

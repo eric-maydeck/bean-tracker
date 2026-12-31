@@ -39,6 +39,7 @@ export default defineConfig({
   },
   webServer: [{
     // Fresh seed every run; never reuse a server (it could be on a real DB).
+    // --bypass-lock: Vite allows one dev server per checkout; this run starts two, beside any preview, each with its own DATA_DIR.
     // UI_BUILD=prod: a production build (adapter-node assumes https without ORIGIN, failing CSRF).
     command: `${rmDir('.ui-test/main')} && npx vite-node --config scripts/vite-node.config.mjs scripts/ui-seed.ts .ui-test/main && ${
       process.env.UI_BUILD === 'prod'

@@ -1454,7 +1454,7 @@ test("brew now: a grinder no longer owned stays in the lists of other grinders' 
     disown('grinder', 'A4Z (Femobook)');
     for (const size of PHONE_AND_DESKTOP) {
       await page.setViewportSize(size);
-      for (const [query, list] of [['', '.others + .ref li'], ['?grinder=Comandante%20C40%20MK4', '.rowhead + .ref li']]) {
+      for (const [query, list] of [['', '.others + .ref li'], ['?grinder=Comandante%20C40%20MK4', '.others + .ref li']]) {
         await gotoReady(page, u(`/coffees/${slugs.brew}/brew${query}`));
         await expect(page.locator(list, { hasText: 'A4Z' })).toContainText('No longer owned, for reference only');
         await expect(page.locator(list, { hasText: 'No longer owned' })).toHaveCount(1);
@@ -1798,6 +1798,106 @@ test('burr sets: the Burrs board, and a set card\'s link to its stats', { tag: '
       await expect(page.locator('.filter-chip', { hasText: MP })).toBeVisible();
     }
   } finally { burrClean(); }
+});
+
+test('burr sets: brew now picks the burrs', { tag: '@brew' }, async ({ page }) => {
+  const { slugs } = JSON.parse(await readFile('.ui-test/seed.json', 'utf8')) as { slugs: { brew: string } };
+  const MILL = 'A4Z (Femobook)'; // the seeded Brew now coffee's usual grinder
+  const burrs = page.getByRole('group', { name: 'Burrs' }), grinder = page.getByRole('group', { name: 'Grinder' });
+  const grind = page.locator('section.start .rows > li').first();
+  const chip = (name: string) => burrs.getByRole('button', { name, exact: true });
+  const noMarks = () => burrDb((db) => db.exec(`DELETE FROM brew_now_marks`));
+  const pickLong = async () => {
+    await burrs.getByRole('button', { name: 'Other', exact: true }).click();
+    const menu = page.getByRole('menu', { name: 'Other burrs', exact: true });
+    await expect(menu).toBeInViewport({ ratio: 1 });
+    expect(await menu.evaluate((e) => e.scrollWidth - e.clientWidth), 'the long name wraps in the menu').toBeLessThanOrEqual(0);
+    await menu.getByRole('menuitem', { name: LONG_SET }).click();
+  };
+  try {
+    for (const { viewport } of VIEWPORTS.filter((v) => TWO_VIEWPORTS.includes(v.name))) {
+      await page.setViewportSize(viewport);
+      burrClean();
+      noMarks();
+      addSet(LONG_SET, {}, MILL);
+      addSet(MP, {}, MILL);
+      const url = u(`/coffees/${slugs.brew}/brew`);
+      await gotoReady(page, url);
+      await expect(grinder.getByRole('button', { name: MILL, exact: true })).toHaveAttribute('aria-pressed', 'true');
+      await expect(chip('Stock burrs')).toHaveAttribute('aria-pressed', 'true');
+      // Directly after Grinder, and in line with it.
+      const inLine = async () => {
+        const rows = await page.locator('.pk2-row').evaluateAll((els) => els.slice(0, 2).map((e) => [
+          e.querySelector('.pk2-label')!.textContent!.trim(), e.querySelector('.pk2-label')!.getBoundingClientRect().left, e.querySelector('.pk2-chip')!.getBoundingClientRect().left] as const));
+        expect(rows.map((r) => r[0])).toEqual(['Grinder', 'Burrs']);
+        expect(rows[1].slice(1)).toEqual(rows[0].slice(1));
+      };
+      await inLine();
+      const start = await grind.innerText();
+
+      await pickLong();
+      await expect(page).toHaveURL(/[?&]burrs=Example\+Multipurpose/);
+      await expect(grind).toContainText('No data on these burrs yet');
+      await expect(grind.locator('.others')).toHaveText('On your other burrs and grinders');
+      await expect(grind.locator('.others + .ref li', { hasText: `${MILL} stock burrs` })).toHaveCount(1);
+      await expect(grind.locator('.ref')).toHaveCount(1); // one list: each setting once
+      const names = (await grind.locator('.ref li').allInnerTexts()).map((t) => t.split(':')[0]);
+      expect(new Set(names).size).toBe(names.length);
+      await inLine();
+      await checkLayout(page);
+      if (viewport.width < 500) { // cut on a phone, whole in the tip
+        const drop = burrs.locator('.pk2-drop'), tip = page.locator('.cell-tip', { hasText: LONG_SET });
+        await drop.hover();
+        await expect(tip).toBeVisible();
+        await page.mouse.move(1, 1);
+        await expect(tip).toHaveCount(0);
+        await drop.tap(); // opens the menu, and pins no tip over it
+        const menu = page.getByRole('menu', { name: 'Other burrs', exact: true });
+        await expect(menu).toBeVisible();
+        await page.mouse.move(1, 1);
+        await expect(tip).toHaveCount(0);
+        await page.keyboard.press('Escape');
+        await expect(menu).toHaveCount(0);
+        await chip('Stock burrs').focus(); // keyboard focus on the cut button shows the name too
+        await page.keyboard.press('Tab');
+        await expect(drop).toBeFocused();
+        await expect(tip).toBeVisible();
+        await page.keyboard.press('Escape');
+      }
+
+      await chip('Stock burrs').click();
+      await expect(page).toHaveURL(url);
+      await expect(grind).toHaveText(start, { useInnerText: true });
+
+      await chip(MP).click();
+      await expect(page).toHaveURL(/[?&]burrs=Example\+MP\+64/);
+      await reloadReady(page);
+      await expect(chip(MP)).toHaveAttribute('aria-pressed', 'true');
+      await page.locator('.bn > p a').click();
+      await page.waitForURL(u(`/coffees/${slugs.brew}`));
+      await page.goBack();
+      await expect(chip(MP)).toHaveAttribute('aria-pressed', 'true');
+      await expect(page).toHaveURL(/[?&]burrs=Example\+MP\+64/);
+
+      // Past tries say why a grind isn't compared.
+      burrDb((db) => {
+        const brew = db.prepare(`SELECT b.id, c.id AS coffee, g.name AS grinder FROM beanconqueror_brews b JOIN beanconqueror_beans n ON n.id = b.bean_id
+          JOIN coffees c ON c.id = n.coffee_id JOIN beanconqueror_grinders g ON g.id = b.mill_id WHERE c.slug = ? AND b.grind_setting <> '' LIMIT 2`).all(slugs.brew);
+        for (const [i, mark] of [[brew[0].grinder!, MP], ['Elsewhere', null]].entries())
+          db.prepare(`INSERT INTO brew_now_marks (coffee_id, marked_at, marked_local, grinder, burrs, suggestion, brew_id, status) VALUES (?, 'x', ?, ?, ?, '{"grind":"5"}', ?, 'linked')`)
+            .run(brew[i].coffee!, `2026-01-0${i + 1}T08:00`, mark[0], mark[1], brew[i].id!);
+      });
+      await reloadReady(page);
+      for (const why of ['Grind: on other burrs', 'Grind: on another grinder']) await expect(page.locator('.marks li', { hasText: why })).toHaveCount(1);
+      await expect(page.locator('.marks')).not.toContainText('Followed the suggestion');
+      await checkLayout(page);
+
+      await grinder.locator('button[aria-pressed="false"]:not(.pk2-drop)').first().click();
+      await expect(page).toHaveURL(/[?&]grinder=/);
+      await expect(page).not.toHaveURL(/burrs=/);
+      await expect(burrs).toHaveCount(0);
+    }
+  } finally { noMarks(); burrClean(); }
 });
 
 // Layout with saved sets: here, not in layout.spec.ts, because it needs rows in the DB that other states must not see.

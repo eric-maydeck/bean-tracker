@@ -3,6 +3,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 
 import { getDb } from '#lib/server/db.ts';
 import { createCoffee } from '#lib/server/coffees.ts';
+import { saveGrinderBurrs } from '#lib/server/burrs.ts';
 import { addMark, deleteMark, linkMarks, marksFor, biasLine, type MarkView } from './outcome';
 import type { Suggestion } from './suggest';
 
@@ -147,5 +148,106 @@ describe('biasLine', () => {
     const t = ['94°C', '95°C'] as [string, string];
     expect(biasLine([m(['5.5', '5.0'], t), m(['5.5', '4.5'], t), m(null, null), m(['5.5', '5.1'], t)]))
       .toBe('Last 4 tries: lower grind setting than suggested 3\u00d7, temp +0.8 \u00b0C on average');
+  });
+});
+
+describe('grind across grinders and burr sets', () => {
+  db.exec(`INSERT OR IGNORE INTO beanconqueror_grinders (id, name, imported_at) VALUES ('g2', 'A4Z', 'x')`);
+  let n = 0;
+  // A brew with burr sets ticked on it, on either grinder.
+  const on = (sets: string[], o: { mill?: string; grind?: string | null; temp?: number; at?: string } = {}) => {
+    const uuid = `u${++n}`;
+    const id = brew(a, o.at ?? '2026-10-20T09:30:00.000Z', '6.0', o.temp ?? 94);
+    db.prepare(`UPDATE beanconqueror_brews SET bc_uuid = ?, mill_id = ?, grind_setting = ? WHERE id = ?`).run(uuid, o.mill ?? 'g1', o.grind === undefined ? '6.0' : o.grind, id);
+    for (const set of sets) {
+      db.prepare(`INSERT OR IGNORE INTO beanconqueror_method_tools (uuid, method_id, name) VALUES (?, 'm1', ?)`).run(set, set);
+      db.prepare(`INSERT OR IGNORE INTO tool_kinds (name, kind, updated_at) VALUES (?, 'burrs', 'x')`).run(set);
+      db.prepare(`INSERT INTO beanconqueror_brew_tools (brew_uuid, tool_uuid) VALUES (?, ?)`).run(uuid, set);
+    }
+    return id;
+  };
+  const marked = (burrs: string | null, storeBurrs = true, suggestion = sug, at = '2026-10-20T14:00:00Z') =>
+    addMark(db, { coffeeId: a.id, gear: { ...gear, burrs }, storeBurrs, suggestion, now: new Date(at) });
+  const tried = () => { link(); return marksFor(db, a.id)[0]; };
+  const settings = (m: MarkView) => m.diffs.map((d) => d.setting);
+
+  it.each([
+    ['another grinder', ['Set A'], 'g2', 'grinder'],
+    ['other burrs', ['Set B'], 'g1', 'burrs'],
+    ['two sets ticked', ['Set A', 'Set B'], 'g1', 'burrs'],
+    ['stock burrs', [], 'g1', 'burrs']
+  ])('leaves the grind out for a brew on %s, and still compares the rest', (_, sets, mill, why) => {
+    marked('Set A');
+    const id = on(sets, { mill, temp: 96 });
+    const m = tried();
+    expect(m).toMatchObject({ status: 'linked', brewId: id, grindOther: why });
+    expect(settings(m)).toEqual(['temp']);
+    expect(m.gear).toEqual(gear); // the set's name stays in the database
+  });
+  it('compares the same set, and stock against stock, as before', () => {
+    marked('Set A');
+    on(['Set A']);
+    expect(tried()).toMatchObject({ diffs: [{ setting: 'grind', suggested: '5.5', actual: '6.0' }] });
+    expect(tried().grindOther).toBeUndefined();
+    db.exec(`DELETE FROM brew_now_marks; DELETE FROM beanconqueror_brews`);
+    marked(null);
+    on([]);
+    expect(settings(tried())).toEqual(['grind']);
+    expect(tried().grindOther).toBeUndefined();
+  });
+  it('checks the grinder only for a mark with no burrs stored', () => {
+    marked('Set A', false);
+    on(['Set B']);
+    expect(settings(tried())).toEqual(['grind']);
+    expect(tried().grindOther).toBeUndefined();
+    db.exec(`DELETE FROM brew_now_marks; DELETE FROM beanconqueror_brews`);
+    marked('Set A', false);
+    on(['Set A'], { mill: 'g2' });
+    expect(tried().grindOther).toBe('grinder');
+  });
+  it('still compares a try on stock once the stock burrs are named, and after that is undone', () => {
+    const history = (burrs: string[]) => saveGrinderBurrs(db, 'ZP6', { sets: burrs, history: burrs.map((b) => ({ burrs: b, from: null })) });
+    marked(null);
+    on([]);
+    try {
+      history(['Set N']);
+      expect(settings(tried())).toEqual(['grind']);
+      expect(tried().grindOther).toBeUndefined();
+      expect(db.prepare(`SELECT burrs FROM brew_now_marks`).get()!.burrs).toBe(''); // read, not rewritten
+    } finally { history([]); }
+    expect(settings(tried())).toEqual(['grind']);
+    expect(tried().grindOther).toBeUndefined();
+    db.exec(`DELETE FROM brew_now_marks; DELETE FROM beanconqueror_brews`);
+    marked(null);
+    on(['Set B']); // stock still listed
+    expect(tried().grindOther).toBe('burrs');
+  });
+  it("stores a set's name, '' for stock, null when there was nothing to pick", () => {
+    marked('Set A');
+    marked(null);
+    marked(null, false);
+    expect(db.prepare(`SELECT burrs FROM brew_now_marks ORDER BY id`).all().map((r) => r.burrs)).toEqual(['Set A', '', null]);
+  });
+  it('has nothing to compare when the suggestion or the brew has no grind', () => {
+    const noGrind = { ...sug, rows: [row('grind', null), row('temp', '94°C')] } as unknown as Suggestion;
+    marked('Set A', true, noGrind);
+    on(['Set B'], { mill: 'g2' });
+    expect(tried().diffs[0]).toEqual({ setting: 'grind', suggested: null, actual: '6.0' });
+    expect(tried().grindOther).toBeUndefined();
+    db.exec(`DELETE FROM brew_now_marks; DELETE FROM beanconqueror_brews`);
+    marked('Set A');
+    on(['Set B'], { grind: null });
+    expect(tried().diffs[0]).toEqual({ setting: 'grind', suggested: '5.5', actual: null });
+    expect(tried().grindOther).toBeUndefined();
+  });
+  it('keeps another grinder\'s setting out of the last-tries line', () => {
+    marked('Set A', true, sug, '2026-10-18T14:00:00Z');
+    on(['Set A'], { at: '2026-10-18T09:30:00.000Z' });
+    marked('Set A', true, sug, '2026-10-19T14:00:00Z');
+    on(['Set A'], { at: '2026-10-19T09:30:00.000Z' });
+    marked('Set A');
+    on(['Set A'], { mill: 'g2', grind: '1.0' }); // would read as "lower", hiding the two "higher"
+    link(new Date('2026-10-20T15:00:00Z'));
+    expect(biasLine(marksFor(db, a.id))).toBe('Last 3 tries: higher grind setting than suggested 2×');
   });
 });
