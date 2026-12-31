@@ -2,6 +2,8 @@ import type { DatabaseSync } from 'node:sqlite';
 import { localDateTime } from '#lib/localDate.ts';
 import { bcLocalTime } from '../insights/time';
 import { onBurrs } from '#lib/grindOn.ts';
+import { stockListed } from '#lib/burrHistory.ts';
+import { loadGrinderBurrs } from '../burrs';
 import { loadBrewRows, type BrewRow } from './load';
 import { lin, fmtRatio, type Gear, type Setting, type Suggestion } from './suggest';
 
@@ -78,9 +80,14 @@ const actualOf = (b: BrewRow): Values => ({
 });
 
 // A grind setting means nothing on another grinder or other burrs: why the two can't be compared, if they can't.
-function grindOtherOf(mark: { grinder: string | null; burrs: string | null }, brew: BrewRow): MarkView['grindOther'] {
+function grindOtherOf(mark: { grinder: string | null; burrs: string | null }, brew: BrewRow, grinders: ReturnType<typeof loadGrinderBurrs>): MarkView['grindOther'] {
   if (brew.grinder !== mark.grinder) return 'grinder';
-  if (mark.burrs !== null && !onBurrs(brew, { grinder: mark.grinder, burrs: mark.burrs || null })) return 'burrs';
+  if (mark.burrs === null) return;
+  // '' = marked on stock. Stock since named (or taken off): those brews now count under the set covering the earliest days.
+  // ponytail: wrong if stock came after a named set; the mark would have to store which period it meant.
+  const history = mark.burrs ? undefined : grinders.get(mark.grinder!)?.history;
+  const burrs = history && !stockListed(history) ? history[0].burrs : mark.burrs || null;
+  if (!onBurrs(brew, { grinder: mark.grinder, burrs })) return 'burrs';
 }
 
 export function marksFor(db: DatabaseSync, coffeeId: number, noCost = false): MarkView[] {
@@ -88,10 +95,11 @@ export function marksFor(db: DatabaseSync, coffeeId: number, noCost = false): Ma
     WHERE coffee_id = ? ORDER BY marked_local DESC, id DESC LIMIT 5`).all(coffeeId) as unknown as
     { id: number; marked_local: string; grinder: string | null; dripper: string | null; filter: string | null; burrs: string | null; suggestion: string; brew_id: number | null; status: MarkView['status'] }[];
   const linked = marks.some((m) => m.brew_id !== null) ? new Map(loadBrewRows(db, noCost).filter((r) => r.coffeeId === coffeeId).map((r) => [r.id, r])) : new Map<number, BrewRow>();
+  const grinders = loadGrinderBurrs(db);
   return marks.map((m) => {
     const brew = m.brew_id === null ? undefined : linked.get(m.brew_id);
     const suggested = JSON.parse(m.suggestion) as Values, actual = brew ? actualOf(brew) : null;
-    const grindOther = brew && suggested.grind && actual?.grind ? grindOtherOf(m, brew) : undefined;
+    const grindOther = brew && suggested.grind && actual?.grind ? grindOtherOf(m, brew, grinders) : undefined;
     return {
       id: m.id, markedLocal: m.marked_local, status: m.status === 'linked' && !brew ? 'pending' : m.status, // R11: brew gone
  gear: { grinder: m.grinder, dripper: m.dripper, filter: m.filter },

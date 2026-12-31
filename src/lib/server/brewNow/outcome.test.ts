@@ -3,6 +3,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 
 import { getDb } from '#lib/server/db.ts';
 import { createCoffee } from '#lib/server/coffees.ts';
+import { saveGrinderBurrs } from '#lib/server/burrs.ts';
 import { addMark, deleteMark, linkMarks, marksFor, biasLine, type MarkView } from './outcome';
 import type { Suggestion } from './suggest';
 
@@ -203,6 +204,23 @@ describe('grind across grinders and burr sets', () => {
     marked('Set A', false);
     on(['Set A'], { mill: 'g2' });
     expect(tried().grindOther).toBe('grinder');
+  });
+  it('still compares a try on stock once the stock burrs are named, and after that is undone', () => {
+    const history = (burrs: string[]) => saveGrinderBurrs(db, 'ZP6', { sets: burrs, history: burrs.map((b) => ({ burrs: b, from: null })) });
+    marked(null);
+    on([]);
+    try {
+      history(['Set N']);
+      expect(settings(tried())).toEqual(['grind']);
+      expect(tried().grindOther).toBeUndefined();
+      expect(db.prepare(`SELECT burrs FROM brew_now_marks`).get()!.burrs).toBe(''); // read, not rewritten
+    } finally { history([]); }
+    expect(settings(tried())).toEqual(['grind']);
+    expect(tried().grindOther).toBeUndefined();
+    db.exec(`DELETE FROM brew_now_marks; DELETE FROM beanconqueror_brews`);
+    marked(null);
+    on(['Set B']); // stock still listed
+    expect(tried().grindOther).toBe('burrs');
   });
   it("stores a set's name, '' for stock, null when there was nothing to pick", () => {
     marked('Set A');

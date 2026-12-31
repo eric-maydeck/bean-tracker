@@ -99,6 +99,27 @@ describe('burrs on brew rows', () => {
     setOwned(d, 'burrs', 'Set A', false);
     expect(loadBrewRows(d).map((r) => [r.grinderGone, r.grinderArchived])).toEqual([[true, false], [false, false], [false, false]]);
   });
+
+  // Only Set A has brews, so grindOn would be the bare grinder name.
+  const onlyA = () => {
+    const d = seeded();
+    d.exec(`DELETE FROM beanconqueror_brews WHERE bc_uuid <> 'u1'`);
+    setOwned(d, 'burrs', 'Set A', false);
+    return d;
+  };
+  it('names a gone set even when it is the only one brewed, unless the grinder is gone too', () => {
+    const d = onlyA();
+    expect(loadBrewRows(d)[0]).toMatchObject({ grindOn: 'ZP6, Set A', grinderGone: true });
+    setOwned(d, 'grinder', 'ZP6', false);
+    expect(loadBrewRows(d)[0]).toMatchObject({ grindOn: 'ZP6', grinderGone: true });
+  });
+  it("doesn't let a gone set bring back a grinder archived in BQ", () => {
+    const d = onlyA();
+    d.exec(`UPDATE beanconqueror_grinders SET bc_archived = 1`);
+    expect(loadBrewRows(d)[0]).toMatchObject({ grinderArchived: true, grinderGone: false });
+    setOwned(d, 'grinder', 'ZP6', false);
+    expect(loadBrewRows(d)[0].grinderGone).toBe(true);
+  });
 });
 
 describe('gear no longer owned', () => {

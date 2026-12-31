@@ -7,6 +7,7 @@ import { localToday } from '../localToday';
 import { getGearDetails, loadDisowned, ownKey } from '../gearDetails';
 import { OWN_DATA_ONLY } from '#lib/gear.ts';
 import { recipeSlugs } from '#lib/recipeSlug.ts';
+import { burrLabel } from '#lib/grindOn.ts';
 import { listRecipes } from '../recipes';
 
 // recipeSlug: the /recipes/<slug> path part, from the one server-side slug source (recipeSlugs).
@@ -75,6 +76,7 @@ export function loadBrewRows(db: DatabaseSync, noCost = false): BrewRow[] {
     const { dripper, filter } = gearOfRow(r, kinds); // not spread: its tools and filter list would reach the page
     const localTime = bcLocalTime(r.at);
     const grind = r.grind?.trim() || null;
+    const grinderOff = gone('grinder', r.grinder), setOff = burrs.length === 1 && gone('burrs', burrs[0]);
     return {
       id: r.id, coffeeId: r.coffee_id, slug: r.slug ?? '', roaster: r.roaster, coffeeName: r.coffee_name, origin: r.origin,
       processGroup: processGroup(r.processing), roastLevel: normalizeRoastLevel(r.roast_level), localTime,
@@ -82,8 +84,9 @@ export function loadBrewRows(db: DatabaseSync, noCost = false): BrewRow[] {
       grinder: r.grinder, grind, grindNum: grindValue(grind), dripper, filter,
       tempC: pos(r.temp), dose: pos(r.dose), waterG: pos(r.water_g), water: r.water,
       recipeId: r.recipe_id, recipeName: r.recipe_name, recipeSlug: r.recipe_id === null ? null : slugs.get(r.recipe_id) ?? null, rating: pos(r.rating), best: r.best === 1, notes: r.notes?.trim() || null,
-      decaf: r.decaf === 1, grinderArchived: r.grinder_archived === 1 || gone('grinder', r.grinder), grinderGone: gone('grinder', r.grinder) || (burrs.length === 1 && gone('burrs', burrs[0])),
-      burrs, grindOn,
+      decaf: r.decaf === 1, grinderArchived: r.grinder_archived === 1 || grinderOff, grinderGone: grinderOff || (setOff && r.grinder_archived !== 1), // a gone set doesn't bring back a BQ-archived grinder
+      // A gone set is named even when it's the only one brewed: the grinder itself is still owned.
+      burrs, grindOn: setOff && !grinderOff && r.grinder ? burrLabel(r.grinder, burrs[0]) : grindOn,
       dripperArchived: r.method_archived === 1 || gone('dripper', dripper), filterArchived: r.method_archived === 1 || gone('filter', filter)
     };
   });

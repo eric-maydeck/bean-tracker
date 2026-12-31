@@ -66,8 +66,13 @@
   };
   let menu = $state<{ key: string; flip: boolean } | null>(null);
   const openMenu = (key: string, el: Element) => (menu = menu?.key === key ? null : { key, flip: el.getBoundingClientRect().left > innerWidth / 2 });
+  // With no grind value the row's reference list already holds the other settings: one list, not both.
+  const others = $derived.by(() => {
+    const reference = data.suggestion.rows.find((r: { setting: string }) => r.setting === 'grind')?.reference;
+    return reference?.length ? reference : data.suggestion.otherGrinders;
+  });
   // The other-grinders list also holds the picked grinder's other sets, named after it.
-  const otherBurrs = $derived(!!data.gear.grinder && data.suggestion.otherGrinders.some((g: { grinder: string }) =>
+  const otherBurrs = $derived(!!data.gear.grinder && others.some((g: { grinder: string }) =>
     g.grinder === burrLabel(data.gear.grinder!, null) || g.grinder.startsWith(`${data.gear.grinder}, `)));
   const fmtRatio = (n: number) => `1:${Math.round(n * 10) / 10}`;
   // "enough for 3 more brews" opens the plan for the rest of the bag.
@@ -307,15 +312,10 @@
                 <button type="button" class="why" aria-expanded={open} onclick={() => go({ why: open ? null : r.setting })}>{open ? 'Hide brews' : 'Show brews'}</button>
               {/if}
           {/if}
-          {#if r.reference?.length}
-            <ul class="ref">
-              {#each r.reference as x (x.grinder)}{@render grinderLine(x)}{/each}
-            </ul>
-          {/if}
-          {#if r.setting === 'grind' && data.suggestion.otherGrinders.length}
+          {#if r.setting === 'grind' && others.length}
             <p class="others">On your other {otherBurrs ? 'burrs and grinders' : 'grinders'}</p>
             <ul class="ref">
-              {#each data.suggestion.otherGrinders as g (g.grinder)}{@render grinderLine(g)}{/each}
+              {#each others as g (g.grinder)}{@render grinderLine(g)}{/each}
             </ul>
           {/if}
           {#if open}

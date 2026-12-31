@@ -1454,7 +1454,7 @@ test("brew now: a grinder no longer owned stays in the lists of other grinders' 
     disown('grinder', 'A4Z (Femobook)');
     for (const size of PHONE_AND_DESKTOP) {
       await page.setViewportSize(size);
-      for (const [query, list] of [['', '.others + .ref li'], ['?grinder=Comandante%20C40%20MK4', '.rowhead + .ref li']]) {
+      for (const [query, list] of [['', '.others + .ref li'], ['?grinder=Comandante%20C40%20MK4', '.others + .ref li']]) {
         await gotoReady(page, u(`/coffees/${slugs.brew}/brew${query}`));
         await expect(page.locator(list, { hasText: 'A4Z' })).toContainText('No longer owned, for reference only');
         await expect(page.locator(list, { hasText: 'No longer owned' })).toHaveCount(1);
@@ -1840,6 +1840,9 @@ test('burr sets: brew now picks the burrs', { tag: '@brew' }, async ({ page }) =
       await expect(grind).toContainText('No data on these burrs yet');
       await expect(grind.locator('.others')).toHaveText('On your other burrs and grinders');
       await expect(grind.locator('.others + .ref li', { hasText: `${MILL} stock burrs` })).toHaveCount(1);
+      await expect(grind.locator('.ref')).toHaveCount(1); // one list: each setting once
+      const names = (await grind.locator('.ref li').allInnerTexts()).map((t) => t.split(':')[0]);
+      expect(new Set(names).size).toBe(names.length);
       await inLine();
       await checkLayout(page);
       if (viewport.width < 500) { // cut on a phone, whole in the tip
