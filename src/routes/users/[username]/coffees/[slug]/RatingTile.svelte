@@ -1,0 +1,125 @@
+<script lang="ts">
+  // The coffee page's Rating tile and its window (#335). The tile uses the second tile row's classes, styled in +page.svelte.
+  import RatingInput from '#lib/components/RatingInput.svelte';
+  import { labelTip } from '#lib/components/labelTip.ts';
+  import { postAction } from '#lib/postAction.ts';
+  import { COMMENT_MAX, scaleKey } from '#lib/rating.ts';
+  import { showToast } from '#lib/toast.svelte.ts';
+  import { refreshTracked } from '#lib/urlState.ts';
+  import type { PageData } from './$types';
+
+  let { rating, url }: { rating: NonNullable<PageData['rating']>; url: string } = $props();
+
+  const SOURCE = { site: 'Site', bq: 'BQ' } as const;
+  const rated = $derived(!!rating.form?.value);
+  const tip = $derived(rating.comment ? { title: '', lines: rating.comment.split('\n'), wide: true } : null);
+
+  let dlg = $state<HTMLDialogElement>();
+  let open = $state(false);
+  let value = $state('');
+  let comment = $state('');
+  let inputError = $state<string | null>(null);
+  let failed = $state('');
+  let busy = $state(false);
+
+  function openWindow() {
+    value = rating.form!.value;
+    comment = rating.form!.comment;
+    inputError = null;
+    failed = '';
+    open = true;
+  }
+  $effect(() => {
+    if (open && dlg && !dlg.open) {
+      dlg.showModal();
+      dlg.querySelector<HTMLElement>('h2')?.focus(); // not the box: a phone keyboard must not pop up on open
+    }
+  });
+
+  // "4" typed over "4.0" is no change.
+  const sameNumber = (a: string, b: string) => a === b || (a !== '' && b !== '' && Number(a) === Number(b));
+  const changed = $derived(!!rating.form && (!sameNumber(value, rating.form.value) || comment.trim() !== rating.form.comment));
+
+  async function send(fields: Record<string, string>) {
+    busy = true;
+    failed = '';
+    const at = url; // the Undo must reach this coffee from whatever page it is pressed on
+    try {
+      await postAction(`${at}?/rate`, { ...fields, scale: scaleKey(rating.form!.scale) }, async (data) => {
+        const { before, after } = data as Record<'before' | 'after', { rating: number | null; comment: string | null }>;
+        dlg?.close();
+        const undo = () => postAction(`${at}?/restoreRating`, { before: JSON.stringify(before), after: JSON.stringify(after) })
+          .catch((e: Error) => { throw new Error((e.cause as string) ?? e.message); });
+        showToast(before.rating !== null && after.rating === null ? 'Rating removed.' : 'Rating saved.',
+          before.rating !== after.rating || before.comment !== after.comment ? { undo } : {});
+        await refreshTracked();
+      });
+    } catch (e) {
+      failed = ((e as Error).cause as string) ?? 'Could not save. Check your connection and try again.';
+    }
+    busy = false;
+  }
+  let pressedBackdrop = false;
+</script>
+
+<div class="tile" data-tile="rating">
+  <div class="tile-headrow">
+    <span class="stat-label tile-head">Rating</span>
+    {#if rating.form}
+      <button type="button" class="see-details" aria-haspopup="dialog" aria-label={rated ? 'Edit rating' : undefined} onclick={openWindow}>{rated ? 'Edit' : 'Rate'}</button>
+    {/if}
+  </div>
+  <div class="tile-main">
+    <span class="tile-big">{#if rating.main}{rating.main.text}<small>/{rating.main.max}</small>{:else}—{/if}</span>
+    <span class="tile-side">
+      {#if rating.main}
+        <span class="ell">{SOURCE[rating.main.source]}</span>
+        {#if rating.other}<span class="ell">{SOURCE[rating.other.source]}: <b>{rating.other.text}</b>/{rating.other.max}</span>{/if}
+      {:else}
+        <span class="ell">Not rated yet</span>
+      {/if}
+    </span>
+  </div>
+  <div class="tile-detail" use:labelTip={tip}>{rating.comment}</div>
+</div>
+
+{#if open && rating.form}
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions (Escape closes a modal dialog by itself) -->
+  <dialog class="rating-dialog" aria-labelledby="rating-title" bind:this={dlg} onclose={() => (open = false)} onpointerdown={(e) => (pressedBackdrop = e.target === dlg)} onclick={(e) => e.target === dlg && pressedBackdrop && dlg?.close()}>
+    <!-- the padding is on the body, so a press on the dialog itself is the backdrop -->
+    <div class="body">
+      <h2 id="rating-title" tabindex="-1">Rating</h2>
+      <RatingInput scale={rating.form.scale} bind:value bind:error={inputError} />
+      <div class="form-field">
+        <label for="rating-comment">Comment</label>
+        <textarea id="rating-comment" rows="4" maxlength={COMMENT_MAX} bind:value={comment}></textarea>
+        {#if comment.length >= 1900}<span class="text-muted count">{comment.length.toLocaleString('en-US')} / {COMMENT_MAX.toLocaleString('en-US')}</span>{/if}
+      </div>
+      {#if rating.otherComment}<p class="text-muted note">{rating.otherComment === 'bq' ? 'BQ also has notes' : 'You also have a comment here'}</p>{/if}
+      {#if rating.hiddenFromVisitors}<p class="text-muted note">Visitors don't see this</p>{/if}
+      {#if failed}<p class="badge badge-urgent failed" role="alert">{failed}</p>{/if}
+      <div class="dlg-buttons" data-button-row>
+        <button type="button" class="button button-success button-solid" disabled={busy || !!inputError || !changed} onclick={() => send({ rating: value, comment })}>Save</button>
+        <button type="button" class="button button-ghost" onclick={() => dlg?.close()}>Cancel</button>
+        {#if rated}<button type="button" class="button button-danger button-ghost" disabled={busy} onclick={() => send({ rating: '' })}>Remove rating</button>{/if}
+      </div>
+    </div>
+  </dialog>
+{/if}
+
+<style>
+  .see-details { min-width: 44px; text-align: right; } /* "Edit" alone is narrower than a tap target */
+  .tile-big small { font-size: 0.9rem; font-weight: 400; color: var(--color-text-muted); }
+  .rating-dialog { width: min(28rem, 100% - 2rem); border: 1px solid var(--color-border); border-radius: var(--radius); background: var(--color-surface); color: inherit; padding: 0; }
+  .rating-dialog::backdrop { background: rgb(0 0 0 / 0.45); }
+  .body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); padding: var(--space-4); }
+  h2 { padding: 0; border: 0; margin: 0; font-size: 1.1rem; }
+  h2:focus { outline: none; }
+  .form-field, .note { margin: 0; }
+  .note { font-size: 0.85rem; }
+  .count { align-self: flex-end; font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+  textarea { resize: vertical; }
+  .failed { justify-self: start; margin: 0; white-space: normal; }
+  .dlg-buttons { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: var(--space-2); }
+  .dlg-buttons .button { margin: 0; min-height: 44px; }
+</style>

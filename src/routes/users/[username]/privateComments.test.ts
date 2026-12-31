@@ -82,6 +82,20 @@ describe.each([false, true])('a visitor never gets a private comment or BQ bean 
   });
 });
 
+describe('the coffee page rating tile shows a comment to those allowed', () => {
+  afterEach(() => set({ siteOn: false, commentsPublic: false }));
+  const load = async () => sent(await coffee(event(`coffees/${slugs.open}`, { slug: slugs.open })));
+
+  it('a visitor gets the rating, and the comment only once comments are public', async () => {
+    set({ siteOn: true });
+    expect(await load()).toContain('"main":{"text":"8.5"');
+    expect(await load()).not.toContain('PRIVATE-');
+    set({ siteOn: true, commentsPublic: true });
+    expect(await load()).toContain('"comment":"PRIVATE-COMMENT"');
+    expect(await load()).not.toContain('PRIVATE-BQ'); // the second comment stays the owner's
+  });
+});
+
 describe('the finished-coffee tip in Stats shows comments to those allowed', () => {
   afterEach(() => set({ siteOn: false, commentsPublic: false }));
   const load = async (as: typeof locals) => sent(await stats({ ...(event('stats') as object), locals: as } as never));

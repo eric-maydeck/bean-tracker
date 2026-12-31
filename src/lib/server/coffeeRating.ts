@@ -1,6 +1,6 @@
 // The account's rating settings, and the one place that says what a coffee's rating and comment are.
 import type { DatabaseSync } from 'node:sqlite';
-import { customScaleError, isOnScale, ratingInputValue, SCALE_PRESETS, scaleKey, toTen, type BqScale, type Scale } from '../rating.ts';
+import { COMMENT_MAX, customScaleError, isOnScale, ratingInputValue, SCALE_PRESETS, scaleKey, toTen, type BqScale, type Scale } from '../rating.ts';
 import { getBqScales, setBqScale, type RatingKind } from './bqScales.ts';
 
 export type RatingSettings = {
@@ -150,8 +150,6 @@ export function rawRatings(db: DatabaseSync, ids?: number[]): Map<number, RawRat
     .all(...(ids ? [JSON.stringify(ids)] : [])) as ({ id: number } & RawRating)[];
   return new Map(rows.map(({ id, rating, comment }) => [id, { rating, comment }]));
 }
-
-const COMMENT_MAX = 2000;
 
 /** What a posted rating and comment should be stored as; a field not posted keeps the stored value. */
 export function parseRatingInput(

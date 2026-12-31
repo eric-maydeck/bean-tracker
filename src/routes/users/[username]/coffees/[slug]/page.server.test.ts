@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { setBrewingZone } from '#lib/localDate.ts';
 import { isRedirect, isActionFailure } from '@sveltejs/kit';
 
@@ -8,6 +8,7 @@ import { isRedirect, isActionFailure } from '@sveltejs/kit';
 
 import { getDb, setDefaultCaffeine } from '#lib/server/db.ts';
 import { setCostHiding } from '#lib/server/costHiding.ts';
+import { getRatingSettings, saveRatingSettings, type RatingSettings } from '#lib/server/coffeeRating.ts';
 import { saveGrinderBurrs } from '#lib/server/burrs.ts';
 import { createCoffee, updateCoffee, getRedirectSlug, type NewCoffeeInput } from '#lib/server/coffees.ts';
 import { load, actions } from './+page.server';
@@ -307,5 +308,131 @@ describe('coffee page when Gear is private', () => {
       expect(owner).toContain(n);
       expect(visitor).not.toContain(n);
     }
+  });
+});
+
+describe('coffee page rating tile (#335)', () => {
+  const settings = (o: Partial<RatingSettings>) =>
+    saveRatingSettings(getDb(), { ...getRatingSettings(getDb()), siteOn: false, scale: '10', showOnPages: null, commentsPublic: false, wins: 'site', ...o });
+  afterEach(() => settings({ scale: null }));
+
+  let n = 0;
+  function rated(site: number | null, bq: number | null, comment: string | null = null, bqNote: string | null = null) {
+    const db = getDb();
+    const c = createCoffee(db, sampleInput({ coffee_name: `Rated ${++n}` }));
+    db.prepare(`UPDATE coffees SET rating = ?, rating_comment = ? WHERE id = ?`).run(site, comment, c.id);
+    if (bq !== null || bqNote !== null)
+      db.prepare(`INSERT INTO beanconqueror_beans (id, name, rating, notes, imported_at, coffee_id) VALUES (?, 'B', ?, ?, 'x', ?)`).run(`rt${n}`, bq, bqNote, c.id);
+    return c;
+  }
+  const owner = { canEdit: true, canSeePrivate: true };
+  const visitor = { canEdit: false, canSeePrivate: false, target: { id: 1, visible: new Set(['coffees']) } };
+  const tile = (slug: string, locals: object = visitor) =>
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (load({ params: { slug }, url: new URL('http://x/'), setHeaders: () => {}, locals } as never) as any).rating;
+  const post = (slug: string, fields: Record<string, string>, locals: object = owner) => {
+    const body = new FormData();
+    for (const [k, v] of Object.entries(fields)) body.append(k, v);
+    return { params: { slug }, locals, request: new Request('http://x/', { method: 'POST', body }) } as never;
+  };
+  const stored = (id: number) => ({ ...getDb().prepare(`SELECT rating, rating_comment AS comment FROM coffees WHERE id = ?`).get(id) });
+
+  it.each([
+    ['off, site and BQ: BQ', false, 'site', 9, 7, 'bq 7', null],
+    ['off, site only: none', false, 'site', 9, null, null, null],
+    ['on, site only: site', true, 'site', 9, null, 'site 9', null],
+    ['on, BQ only: BQ', true, 'site', null, 7, 'bq 7', null],
+    ['on, both, site wins', true, 'site', 9, 7, 'site 9', 'bq 7'],
+    ['on, both, BQ wins', true, 'bq', 9, 7, 'bq 7', 'site 9']
+  ] as const)('%s', (_, siteOn, wins, site, bq, main, other) => {
+    settings({ siteOn, wins, showOnPages: true });
+    const t = tile(rated(site, bq).slug);
+    const text = (p: { source: string; text: string; max: number } | null | undefined) => (p ? `${p.source} ${p.text}` : null);
+    expect([text(t?.main), text(t?.other)]).toEqual([main, other]);
+    if (t) expect(t.main.max).toBe(10);
+  });
+
+  it('a visitor gets nothing with ratings not shown on pages, and unset follows site ratings', () => {
+    const { slug } = rated(9, 7);
+    expect(tile(slug)).toBeNull(); // unset, site off
+    settings({ siteOn: true });
+    expect(tile(slug)).toMatchObject({ main: { text: '9' }, form: null, hiddenFromVisitors: false });
+    settings({ siteOn: true, showOnPages: false });
+    expect(tile(slug)).toBeNull();
+    expect(tile(slug, owner)).toMatchObject({ main: { text: '9' }, hiddenFromVisitors: true });
+    settings({ showOnPages: false });
+    expect(tile(slug, owner)).toBeNull(); // nothing to show and no way to rate
+    settings({ showOnPages: true });
+    expect(tile(slug, owner)).toMatchObject({ main: { source: 'bq' }, form: null });
+  });
+
+  it('an unrated coffee has a tile for the owner only', () => {
+    const { slug } = rated(null, null);
+    settings({ siteOn: true });
+    expect(tile(slug)).toBeNull();
+    expect(tile(slug, owner)).toEqual({
+      main: null, other: null, comment: null, otherComment: null, hiddenFromVisitors: false,
+      form: { scale: { min: 1, max: 10, step: 0.5 }, zeroIsScore: false, value: '', comment: '' }
+    });
+  });
+
+  it('a visitor never gets the form, the hidden comment or a private one', () => {
+    const { slug } = rated(8.37, 7, 'MINE', 'THEIRS');
+    settings({ siteOn: true });
+    const hidden = tile(slug);
+    expect(hidden).toMatchObject({ comment: null, otherComment: null, form: null });
+    expect(JSON.stringify(hidden)).not.toMatch(/MINE|THEIRS|8\.37/);
+    settings({ siteOn: true, commentsPublic: true });
+    expect(tile(slug)).toMatchObject({ comment: 'MINE', otherComment: null, form: null });
+    expect(JSON.stringify(tile(slug))).not.toContain('THEIRS');
+    expect(tile(slug, owner)).toMatchObject({ comment: 'MINE', otherComment: 'bq', form: { value: '8.5', comment: 'MINE' } });
+    settings({ siteOn: true, wins: 'bq' });
+    expect(tile(slug, owner)).toMatchObject({ comment: 'THEIRS', otherComment: 'site' });
+  });
+
+  it('rate and restoreRating refuse a visitor', async () => {
+    const { id, slug } = rated(9, null, 'keep');
+    settings({ siteOn: true });
+    const fields = { rating: '5', comment: 'no', scale: '1-10-0.5', before: '{"rating":1,"comment":null}', after: '{"rating":9,"comment":"keep"}' };
+    await expect(async () => actions.rate(post(slug, fields, visitor))).rejects.toMatchObject({ status: 401 });
+    await expect(async () => actions.restoreRating(post(slug, fields, visitor))).rejects.toMatchObject({ status: 401 });
+    expect(stored(id)).toEqual({ rating: 9, comment: 'keep' });
+  });
+
+  it('rate saves and returns before and after; restoreRating puts before back once', async () => {
+    const { id, slug } = rated(8.37, null, 'old');
+    settings({ siteOn: true });
+    const saved = await actions.rate(post(slug, { rating: '7', comment: 'new', scale: '1-10-0.5' }));
+    expect(saved).toEqual({ before: { rating: 8.37, comment: 'old' }, after: { rating: 7, comment: 'new' } });
+    const undo = { before: JSON.stringify({ rating: 8.37, comment: 'old' }), after: JSON.stringify({ rating: 7, comment: 'new' }) };
+    expect(await actions.restoreRating(post(slug, undo))).toEqual({ success: true });
+    expect(stored(id)).toEqual({ rating: 8.37, comment: 'old' });
+    const again = await actions.restoreRating(post(slug, undo));
+    expect(again).toMatchObject({ status: 409, data: { error: "This rating changed since, so it can't be undone." } });
+  });
+
+  it('posting an empty rating alone removes it and keeps the comment', async () => {
+    const { id, slug } = rated(9, null, 'keep');
+    settings({ siteOn: true });
+    await actions.rate(post(slug, { rating: '', scale: '1-10-0.5' }));
+    expect(stored(id)).toEqual({ rating: null, comment: 'keep' });
+  });
+
+  it('rate refuses what the form cannot store', async () => {
+    const { id, slug } = rated(9, null);
+    settings({ siteOn: true });
+    expect(await actions.rate(post(slug, { rating: '4.2', scale: '1-10-0.5' }))).toMatchObject({ status: 400, data: { error: 'Use 1 to 10 in steps of 0.5.' } });
+    expect(await actions.rate(post(slug, { rating: '4', scale: '1-5-0.25' }))).toMatchObject({ status: 400 });
+    expect(stored(id)).toEqual({ rating: 9, comment: null });
+  });
+
+  it.each([
+    'nonsense', 'null', '{"rating":11,"comment":null}', '{"rating":-1,"comment":null}', '{"rating":"9","comment":null}',
+    '{"comment":null}', '{"rating":5,"comment":3}', JSON.stringify({ rating: 5, comment: 'x'.repeat(2001) })
+  ])('restoreRating refuses a posted before of %s', async (before) => {
+    const { id, slug } = rated(9, null);
+    const r = await actions.restoreRating(post(slug, { before, after: '{"rating":9,"comment":null}' }));
+    expect(r).toMatchObject({ status: 400 });
+    expect(stored(id)).toEqual({ rating: 9, comment: null });
   });
 });

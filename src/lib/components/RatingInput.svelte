@@ -18,20 +18,25 @@
   const current = $derived(value === '' ? snapToScale((scale.min + scale.max) / 2, scale) : Number(value));
   // A number box reports unreadable text as '', which must not pass as "unrated".
   let unreadable = $state(false);
+  // The message waits until the box is left or Enter is pressed ("4.2" is on the way to "4.25"); `error` doesn't wait.
+  let typing = $state(false);
   const problem = $derived(
     unreadable || (value !== '' && !isOnScale(Number(value), scale))
       ? `Use ${scale.min} to ${scale.max} in steps of ${scale.step}.`
       : null
   );
+  const message = $derived(typing ? null : problem);
   $effect(() => {
     error = problem;
   });
 
   function typed(e: Event & { currentTarget: HTMLInputElement }) {
+    typing = true;
     unreadable = e.currentTarget.validity.badInput;
     value = e.currentTarget.value;
   }
   function pick(el: HTMLInputElement, v: number) {
+    typing = false;
     unreadable = false;
     value = el.value = String(snapToScale(v, scale));
   }
@@ -46,12 +51,17 @@
     const next = dir > 0 ? Math.floor(steps + 1e-6) + 1 : Math.ceil(steps - 1e-6) - 1;
     pick(e.currentTarget, scale.min + next * scale.step);
   }
+  // In the box only Up and Down may step: Left and Right move the caret.
+  function boxKeys(e: KeyboardEvent & { currentTarget: HTMLInputElement }) {
+    if (e.key === 'Enter') typing = false;
+    else if (!onGrid && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) arrows(e);
+  }
 </script>
 
 <div class="form-field group-field">
   <label for={id}>{label}</label>
   <div class="rating-row">
-    <input {id} {name} type="number" inputmode="decimal" min={scale.min} max={scale.max} step={onGrid ? scale.step : 'any'} {value} oninput={typed} onkeydown={onGrid ? undefined : arrows} aria-invalid={problem !== null} aria-describedby={problem ? `${id}-error` : undefined} />
+    <input {id} {name} type="number" inputmode="decimal" min={scale.min} max={scale.max} step={onGrid ? scale.step : 'any'} {value} oninput={typed} onblur={() => (typing = false)} onkeydown={boxKeys} aria-invalid={message !== null} aria-describedby={message ? `${id}-error` : undefined} />
     <div class="tick-slider rating-slider" class:unrated={value === ''}>
       <input type="range" min={scale.min} max={scale.max} step="any" aria-label="{label}, slider" aria-valuetext={value === '' ? 'Not rated' : `${value} of ${scale.max}`} value={current} oninput={(e) => pick(e.currentTarget, +e.currentTarget.value)} onclick={(e) => value === '' && pick(e.currentTarget, current)} onkeydown={arrows} />
       <div class="ticks" aria-hidden="true">
@@ -62,7 +72,7 @@
       </div>
     </div>
   </div>
-  {#if problem}<p id="{id}-error" class="badge badge-urgent rating-error" role="alert">{problem}</p>{/if}
+  {#if message}<p id="{id}-error" class="badge badge-urgent rating-error" role="alert">{message}</p>{/if}
 </div>
 
 <style>
