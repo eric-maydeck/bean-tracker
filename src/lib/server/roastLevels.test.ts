@@ -201,20 +201,16 @@ describe('saveRoastLevels', () => {
 });
 
 describe('getRoastCard', () => {
-  it('counts coffees at the step they show as', () => {
+  it('counts coffees at their exact step, whatever the mode', () => {
     const db = createDb(':memory:');
     add(db, 'Nordic Light', 1.5);
     add(db, 'Nordic', 2);
     add(db, null);
-    const counts = () => getRoastCard(db).levels.map((l) => l.coffees);
-    expect(counts()).toEqual([0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0]);
-    save(db, [], 'up');
-    expect(getRoastCard(db)).toMatchObject({ half: 'up' });
-    expect(counts()).toEqual([0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0]);
-    save(db, [], 'down');
-    expect(counts()).toEqual([0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0]);
-    save(db, [], 'keep');
-    expect(counts()).toEqual([0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0]);
+    for (const half of ['on', 'up', 'down', 'keep'] as const) {
+      save(db, [], half);
+      expect(getRoastCard(db).half).toBe(half);
+      expect(getRoastCard(db).levels.map((l) => l.coffees)).toEqual([0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0]);
+    }
   });
 });
 

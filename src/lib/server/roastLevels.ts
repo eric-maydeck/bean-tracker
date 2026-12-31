@@ -26,11 +26,11 @@ export function getRoastNames(db: DatabaseSync): RoastNames {
   return db.prepare(`SELECT degrees, shown, name FROM roast_names ORDER BY degrees`).all() as unknown as RoastNames;
 }
 
-/** The settings card: stored names, and how many coffees show as each step. */
+/** The settings card: stored names, and how many coffees sit on each exact step (the card totals by mode itself). */
 export function getRoastCard(db: DatabaseSync): { half: HalfSteps; levels: { degrees: number; name: string; coffees: number }[] } {
   const counts = new Map(
-    (db.prepare(`SELECT n.shown AS step, COUNT(*) AS n FROM coffees c JOIN roast_names n ON n.degrees = c.roast_degrees GROUP BY n.shown`)
-      .all() as { step: number; n: number }[]).map((r) => [r.step, r.n])
+    (db.prepare(`SELECT roast_degrees AS step, COUNT(*) AS n FROM coffees GROUP BY roast_degrees`)
+      .all() as { step: number | null; n: number }[]).map((r) => [r.step, r.n])
   );
   return {
     half: getHalfSteps(db),
