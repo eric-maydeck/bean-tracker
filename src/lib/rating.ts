@@ -86,7 +86,7 @@ export function sliderMarks(s: Scale): { small: number[]; labeled: number[] } {
 		const n = Math.floor(steps / limit) + 1;
 		return Array.from({ length: Math.floor(steps / n) + 1 }, (_, k) => clean(min + k * n * step));
 	};
-	const gap = (max - min) / 12 - EPS;
+	const gap = ((max - min) / 12) * (1 - EPS);
 	const labeled = [min, ...every(6).filter((v) => v - min >= gap && max - v >= gap), max];
 	return { small: every(21).filter((v) => !labeled.includes(v)), labeled };
 }

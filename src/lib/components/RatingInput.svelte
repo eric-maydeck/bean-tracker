@@ -12,6 +12,8 @@
   const id = $props.id();
   const marks = $derived(sliderMarks(scale));
   const at = (v: number) => `${((v - scale.min) / (scale.max - scale.min)) * 100}%`;
+  // A maximum off the step grid (matched to BQ) is off the native steps too, so the box can't use them.
+  const onGrid = $derived(isOnScale(scale.max, { ...scale, max: Infinity }));
   // What the slider shows: the typed number, or the middle while unrated.
   const current = $derived(value === '' ? snapToScale((scale.min + scale.max) / 2, scale) : Number(value));
   // A number box reports unreadable text as '', which must not pass as "unrated".
@@ -38,6 +40,8 @@
     const dir = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
     if (!dir) return;
     e.preventDefault();
+    // The first press while unrated picks the value the thumb already sits on.
+    if (value === '') return pick(e.currentTarget, current);
     const steps = (current - scale.min) / scale.step;
     const next = dir > 0 ? Math.floor(steps + 1e-6) + 1 : Math.ceil(steps - 1e-6) - 1;
     pick(e.currentTarget, scale.min + next * scale.step);
@@ -47,9 +51,9 @@
 <div class="form-field group-field">
   <label for={id}>{label}</label>
   <div class="rating-row">
-    <input {id} {name} type="number" inputmode="decimal" min={scale.min} max={scale.max} step="any" {value} oninput={typed} aria-invalid={problem !== null} />
+    <input {id} {name} type="number" inputmode="decimal" min={scale.min} max={scale.max} step={onGrid ? scale.step : 'any'} {value} oninput={typed} onkeydown={onGrid ? undefined : arrows} aria-invalid={problem !== null} aria-describedby={problem ? `${id}-error` : undefined} />
     <div class="tick-slider rating-slider" class:unrated={value === ''}>
-      <input type="range" min={scale.min} max={scale.max} step="any" aria-label="Rating slider" aria-valuetext={value === '' ? 'Not rated' : `${value} of ${scale.max}`} value={current} oninput={(e) => pick(e.currentTarget, +e.currentTarget.value)} onkeydown={arrows} />
+      <input type="range" min={scale.min} max={scale.max} step="any" aria-label="{label}, slider" aria-valuetext={value === '' ? 'Not rated' : `${value} of ${scale.max}`} value={current} oninput={(e) => pick(e.currentTarget, +e.currentTarget.value)} onclick={(e) => value === '' && pick(e.currentTarget, current)} onkeydown={arrows} />
       <div class="ticks" aria-hidden="true">
         {#each marks.small as v (v)}<span class="tick" style:left={at(v)}></span>{/each}
         {#each marks.labeled as v (v)}
@@ -58,7 +62,7 @@
       </div>
     </div>
   </div>
-  {#if problem}<p class="badge badge-urgent rating-error" role="alert">{problem}</p>{/if}
+  {#if problem}<p id="{id}-error" class="badge badge-urgent rating-error" role="alert">{problem}</p>{/if}
 </div>
 
 <style>
@@ -86,7 +90,7 @@
   .unrated input[type='range'] {
     opacity: 0.45;
   }
-  .ticks {
+  .rating-slider .ticks {
     margin-top: -8px;
   }
 </style>

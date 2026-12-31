@@ -3336,22 +3336,22 @@ button .sample-chip {
   border-radius: 50%;
   background: var(--color-accent);
 }
-.ticks {
+.tick-slider .ticks {
   position: relative;
   height: 1.6rem;
   margin: 0 calc(var(--thumb) / 2);
 }
-.tick {
+.tick-slider .tick {
   position: absolute;
   top: 0;
   width: 1px;
   height: 5px;
   background: var(--color-text-muted);
 }
-.tick-major {
+.tick-slider .tick-major {
   height: 9px;
 }
-.tick-label {
+.tick-slider .tick-label {
   position: absolute;
   top: 11px;
   left: 0;

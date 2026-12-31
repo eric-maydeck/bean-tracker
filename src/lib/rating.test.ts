@@ -151,6 +151,12 @@ describe('slider marks', () => {
 		expect(m.labeled).toEqual([0, 200, 400, 600, 800, 1000]);
 	});
 
+	it('never marks a tiny scale twice', () => {
+		const { small, labeled } = sliderMarks(scale(0, 0.00001, 0.000001));
+		const all = [...small, ...labeled];
+		expect(new Set(all).size).toBe(all.length);
+	});
+
 	it('only marks real ratings', () => {
 		for (const s of [...Object.values(SCALE_PRESETS), scale(0, 5, 0.75), scale(0.1, 0.8, 0.1)]) {
 			const { small, labeled } = sliderMarks(s);
