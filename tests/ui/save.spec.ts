@@ -1843,8 +1843,23 @@ test('burr sets: brew now picks the burrs', { tag: '@brew' }, async ({ page }) =
       await inLine();
       await checkLayout(page);
       if (viewport.width < 500) { // cut on a phone, whole in the tip
-        await burrs.locator('.pk2-drop span').hover();
-        await expect(page.locator('.cell-tip', { hasText: LONG_SET })).toBeVisible();
+        const drop = burrs.locator('.pk2-drop'), tip = page.locator('.cell-tip', { hasText: LONG_SET });
+        await drop.hover();
+        await expect(tip).toBeVisible();
+        await page.mouse.move(1, 1);
+        await expect(tip).toHaveCount(0);
+        await drop.tap(); // opens the menu, and pins no tip over it
+        const menu = page.getByRole('menu', { name: 'Other burrs', exact: true });
+        await expect(menu).toBeVisible();
+        await page.mouse.move(1, 1);
+        await expect(tip).toHaveCount(0);
+        await page.keyboard.press('Escape');
+        await expect(menu).toHaveCount(0);
+        await chip('Stock burrs').focus(); // keyboard focus on the cut button shows the name too
+        await page.keyboard.press('Tab');
+        await expect(drop).toBeFocused();
+        await expect(tip).toBeVisible();
+        await page.keyboard.press('Escape');
       }
 
       await chip('Stock burrs').click();

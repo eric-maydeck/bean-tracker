@@ -96,8 +96,9 @@ export const load: PageServerLoad = ({ params, url, setHeaders, locals }) => {
   const fitNote = recipe && !fitsDripper(recipe, gear.dripper)
     ? `Saved for the ${recipe.drippers.join(' or ')}${gear.dripper ? `; you picked the ${gear.dripper}` : ''}.` : null;
   // A grind that differed is still listed, without its settings.
+  // With gear hidden, why the grind went uncompared stays vague too: 'burrs' would say they were swapped.
   const marks = marksFor(db, coffee.id, noCost).map((m) => (!hideGear ? m : { ...m, gear: { grinder: null, dripper: null, filter: null },
-    diffs: m.diffs.map((d) => (d.setting === 'grind' ? { ...d, suggested: null, actual: null } : d)) }));
+    ...(m.grindOther && { grindOther: 'grinder' as const }), diffs: m.diffs.map((d) => (d.setting === 'grind' ? { ...d, suggested: null, actual: null } : d)) }));
   const roaster = coffee.roaster.trim().toLowerCase();
   const mine = [...own].reverse(); // rows are oldest first
   // R9: brew notes are private; strip them server-side for anyone not signed in.

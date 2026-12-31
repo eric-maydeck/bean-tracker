@@ -440,6 +440,18 @@ describe('burr sets', () => {
     await post({ grinder: 'Solo', burrs: 'Made Up' });
     expect(stored()).toBeNull();
   });
+  it("doesn't tell a visitor who may not see the gear that the burrs were swapped", async () => {
+    db.exec(`DELETE FROM brew_now_marks`);
+    const { id } = db.prepare(`SELECT id FROM beanconqueror_brews WHERE bc_uuid = 'burr4'`).get() as { id: number }; // on set B
+    db.prepare(`INSERT INTO brew_now_marks (coffee_id, marked_at, marked_local, grinder, burrs, suggestion, brew_id, status)
+      VALUES (?, 'x', ?, 'Twin', 'Invented Set A', '{"grind":"3.0"}', ?, 'linked')`).run(coffee.id, `${today}T00:00`, id);
+    expect((await run(slug())).marks[0].grindOther).toBe('burrs');
+    const d = await noGear(slug());
+    expect(d.marks[0].grindOther).toBe('grinder');
+    expect(d.marks[0].diffs.map((x: { setting: string }) => x.setting)).not.toContain('grind');
+    expect(JSON.stringify(d.marks)).not.toContain('"burrs"');
+    expect(JSON.stringify(d)).not.toContain('Invented Set');
+  });
   it('gives a visitor who may not see the gear no burr name anywhere, marks included', async () => {
     const d = await noGear(slug(), '?grinder=Twin&burrs=Invented+Set+A');
     expect(d.marks.length).toBeGreaterThan(0);

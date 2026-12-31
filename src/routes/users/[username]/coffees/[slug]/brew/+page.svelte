@@ -228,8 +228,8 @@
           {/each}
           {#if sp.rest.length}
             <span class="pk2-menu-wrap">
-              <button type="button" class="pk2-chip pk2-drop" aria-pressed={restPick} aria-haspopup="menu" aria-expanded={menu?.key === p.key}
-                onclick={(e) => openMenu(p.key, e.currentTarget)}><span class="pk2-cut" use:truncTip>{restPick ? nameOf(p.key, p.cur!) : 'Other'}</span> <Icon name="caret-down" /></button>
+              <button type="button" class="pk2-chip pk2-drop" use:truncTip aria-pressed={restPick} aria-haspopup="menu" aria-expanded={menu?.key === p.key}
+                onclick={(e) => openMenu(p.key, e.currentTarget)}><span class="pk2-cut">{restPick ? nameOf(p.key, p.cur!) : 'Other'}</span> <Icon name="caret-down" /></button>
               {#if menu?.key === p.key}
                 <ul class="pk2-menu" class:flip={menu.flip} role="menu" aria-label={p.key === 'burrs' ? 'Other burrs' : `Other ${p.label.toLowerCase()}s`}>
                   {#each sp.rest as o (o)}
@@ -530,7 +530,7 @@
   .pk2-menu { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; margin: 0; padding: var(--space-1); list-style: none; width: max-content; min-width: 12rem; max-width: min(20rem, calc(100vw - 2 * var(--space-4)));
     max-height: 50vh; overflow-y: auto; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius); box-shadow: var(--shadow-hover); }
   .pk2-menu.flip { left: auto; right: 0; }
-  .pk2-item { display: block; width: 100%; min-height: 44px; padding: 0 var(--space-3); border: 0; border-radius: calc(var(--radius) - 2px); background: none; color: var(--color-text); font: inherit; text-align: left; cursor: pointer; }
+  .pk2-item { display: block; width: 100%; min-height: 44px; padding: var(--space-1) var(--space-3); border: 0; border-radius: calc(var(--radius) - 2px); background: none; color: var(--color-text); font: inherit; text-align: left; cursor: pointer; }
   .pk2-item[aria-current='true'] { background: color-mix(in srgb, var(--color-accent) 14%, var(--color-surface)); font-weight: 600; }
   @media (hover: hover) { .pk2-item:hover { background: color-mix(in srgb, var(--color-accent) 12%, var(--color-surface)); } }
   .tiplabel { background: none; border: 0; padding: 0; font: inherit; text-align: left; cursor: help; text-decoration: underline dotted; text-underline-offset: 2px; min-height: 44px; }
