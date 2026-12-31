@@ -19,7 +19,7 @@ export function readScale(max: unknown, step: unknown, ratings: number[]): ReadS
   };
 }
 
-const KEY = 'bq_rating_scales';
+export const BQ_SCALES_KEY = 'bq_rating_scales';
 type Saved = Partial<Record<RatingKind, { read: ReadScale; set?: BqScale }>>;
 
 const isScale = (v: BqScale | undefined): boolean =>
@@ -27,7 +27,7 @@ const isScale = (v: BqScale | undefined): boolean =>
 
 // Anything saved in another shape is dropped: every reader and the parser go through here.
 function saved(db: DatabaseSync): Saved {
-  const row = db.prepare(`SELECT value FROM app_meta WHERE key = ?`).get(KEY) as { value: string } | undefined;
+  const row = db.prepare(`SELECT value FROM app_meta WHERE key = ?`).get(BQ_SCALES_KEY) as { value: string } | undefined;
   let value: Saved | null = null;
   try {
     value = row ? JSON.parse(row.value) : null;
@@ -44,7 +44,7 @@ function saved(db: DatabaseSync): Saved {
 
 const save = (db: DatabaseSync, v: Saved) =>
   db.prepare(`INSERT INTO app_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`)
-    .run(KEY, JSON.stringify(v));
+    .run(BQ_SCALES_KEY, JSON.stringify(v));
 
 // An account that imported before scales were saved, or never imported.
 const UNREAD: BqScale = { max: RATING_MAX, step: 0.5 };
@@ -71,7 +71,10 @@ export function saveReadScales(db: DatabaseSync, scales: Record<RatingKind, Read
   save(db, { bean: { ...all.bean, read: scales.bean }, brew: { ...all.brew, read: scales.brew } });
 }
 
-/** Sets (or with null removes) an override, rescaling that kind's stored ratings. Returns why not, or null. */
+/**
+ * Sets (or with null removes) an override, rescaling that kind's stored ratings. Returns why not, or null.
+ * No transaction of its own: the caller owns it, and rolls back when a message comes back.
+ */
 export function setBqScale(db: DatabaseSync, kind: RatingKind, scale: BqScale | null): string | null {
   const all = saved(db);
   const current = all[kind];
@@ -89,15 +92,8 @@ export function setBqScale(db: DatabaseSync, kind: RatingKind, scale: BqScale | 
     const highest = +fromTen(top ?? 0, from).toFixed(2);
     if (highest > scale.max) return `Your highest ${kind} rating is ${highest}, so the maximum can't be below that.`;
   }
-  db.exec('BEGIN');
-  try {
-    // Capped like the parser's conversion: removing an override can leave a rating above BQ's maximum.
-    if (from !== to) db.prepare(`UPDATE ${table} SET rating = MIN(?, rating * ? / ?)`).run(RATING_MAX, from, to);
-    save(db, { ...all, [kind]: { read: current.read, set: scale ? { max: scale.max, step: scale.step } : undefined } });
-    db.exec('COMMIT');
-  } catch (err) {
-    db.exec('ROLLBACK');
-    throw err;
-  }
+  // Capped like the parser's conversion: removing an override can leave a rating above BQ's maximum.
+  if (from !== to) db.prepare(`UPDATE ${table} SET rating = MIN(?, rating * ? / ?)`).run(RATING_MAX, from, to);
+  save(db, { ...all, [kind]: { read: current.read, set: scale ? { max: scale.max, step: scale.step } : undefined } });
   return null;
 }

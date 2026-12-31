@@ -53,16 +53,19 @@ const event = (path: string, params: Record<string, string> = {}) =>
 // Maps and Sets would stringify to {} and hide what they hold.
 const sent = (data: unknown) => JSON.stringify(data, (_k, v) => (v instanceof Map || v instanceof Set ? [...v] : v));
 
-async function check(data: unknown, expected = 'Coffee open') {
+const set = (o: Partial<RatingSettings>) => saveRatingSettings(getDb(), { ...getRatingSettings(getDb()), ...o });
+
+async function check(data: unknown, expected = 'Coffee open', rating: 'absent' | 'shown' = 'absent') {
   const text = sent(await data);
   expect(text).toContain(expected); // the coffees are really in there
   // Every private text in the fixtures starts with PRIVATE-.
   expect(text).not.toContain('PRIVATE-');
   expect(text).not.toContain('rating_comment');
-  expect(text).not.toContain('8.37');
+  if (rating === 'absent') expect(text).not.toContain('8.37');
 }
 
-describe('a visitor never gets a private comment or BQ bean notes', () => {
+describe.each([false, true])('a visitor never gets a private comment or BQ bean notes (site ratings %s)', (siteOn) => {
+  beforeAll(() => set({ siteOn, commentsPublic: false }));
   it('coffees list', () => check(coffees(event('coffees'))));
   it.each(STATUSES)('coffee page (%s)', (s) => check(coffee(event(`coffees/${slugs[s]}`, { slug: slugs[s] })), `Coffee ${s}`));
   it.each(STATUSES)('brew page (%s)', (s) => check(brew(event(`coffees/${slugs[s]}/brew`, { slug: slugs[s] })), `Coffee ${s}`));
@@ -72,7 +75,7 @@ describe('a visitor never gets a private comment or BQ bean notes', () => {
   it('on deck', () => check(onDeck(event('on-deck'))));
   it('pick', () => check(pick(event('pick'))));
   it('search endpoint', async () => check((await search()).json()));
-  it('stats overview', () => check(stats(event('stats')), 'Coffee archive'));
+  it('stats overview', () => check(stats(event('stats')), 'Coffee archive', siteOn ? 'shown' : 'absent'));
   it('go only redirects', async () => {
     await expect(Promise.resolve(go(event(`coffees/${slugs.open}/go?to=product`, { slug: slugs.open })))).rejects
       .toMatchObject({ status: 303, location: `/users/x/coffees/${slugs.open}?leave=product` });
@@ -80,7 +83,6 @@ describe('a visitor never gets a private comment or BQ bean notes', () => {
 });
 
 describe('the finished-coffee tip in Stats shows comments to those allowed', () => {
-  const set = (o: Partial<RatingSettings>) => saveRatingSettings(getDb(), { ...getRatingSettings(getDb()), ...o });
   afterEach(() => set({ siteOn: false, commentsPublic: false }));
   const load = async (as: typeof locals) => sent(await stats({ ...(event('stats') as object), locals: as } as never));
   const both = (text: string) => ['PRIVATE-COMMENT', 'PRIVATE-BQ-ONLY'].map((c) => text.includes(c));

@@ -194,8 +194,10 @@ describe('conventions', () => {
 
   // A whole coffees row carries the private rating comment: a new reader must strip it (unrated in coffees.ts) before listing it here.
   it('every column of coffees is selected only in the listed files (#335)', () => {
-    const re = /\bSELECT\s+(?:\*|c\.\*)[^`;]*?\bFROM\s+(?:main\.)?coffees\b/i;
+    const re = /\bSELECT\s+(?:[^`;]*?,\s*)?(?:\*|c\.\*)[^`;]*?\bFROM\s+(?:main\.)?coffees\b/i;
     expect(re.test('SELECT c.*, 1 FROM coffees c')).toBe(true);
+    expect(re.test('SELECT ri.image_url, c.* FROM coffees c')).toBe(true);
+    expect(re.test('SELECT id, COUNT(*) FROM coffees')).toBe(false);
     expect(re.test("SELECT * FROM bq_batches WHERE kind = 'coffees'")).toBe(false);
     const allowed: Record<string, string> = {
       'src/lib/server/accountData.ts': 'the owner\'s own download',

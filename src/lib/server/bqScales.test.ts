@@ -99,6 +99,19 @@ describe('saved BQ scales', () => {
     expect(stored(db)).toEqual({ bean: 4, brew: 4 });
   });
 
+  it('leaves the transaction to the caller, who rolls back a refusal', () => {
+    const db = createDb(':memory:');
+    run(db, 8);
+    const before = getBqScales(db);
+    db.exec('BEGIN');
+    expect(setBqScale(db, 'bean', { max: 10, step: 0.25 })).toBeNull();
+    expect(setBqScale(db, 'bean', { max: 20, step: 1 })).toBeNull();
+    expect(setBqScale(db, 'brew', { max: 5, step: 1 })).toEqual(expect.any(String));
+    db.exec('ROLLBACK');
+    expect(stored(db)).toEqual({ bean: 8, brew: 8 });
+    expect(getBqScales(db)).toEqual(before);
+  });
+
   it('reads malformed saved JSON as nothing read', () => {
     const db = createDb(':memory:');
     db.prepare(`INSERT INTO app_meta (key, value) VALUES ('bq_rating_scales', '{nope')`).run();
