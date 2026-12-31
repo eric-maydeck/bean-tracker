@@ -16356,7 +16356,8 @@ test.describe('signed out', () => {
   test('stats-gear-tab-private', { tag: ['@stats', '@two'] }, async ({ page }) => {
     await gotoReady(page, gearless('gear'));
     await expect(page.getByText("This account's gear is private.")).toBeVisible();
-    await expect(page.locator('svg.viz, .stat-row')).toHaveCount(0);
+    await expect(page.locator('canvas, .delta-bars, .stat-row')).toHaveCount(0);
+    await expect(page.locator('a.nav-row[href*="tab=gear"]'), 'Gear stays in the Stats menu').toHaveCount(1); // in the DOM, the menu may be shut
     await expect(page.locator('.board-jump')).toHaveCount(0);
     expect(await (await page.request.get(gearless('gear'))).text()).not.toContain('Hush');
     await checkLayout(page);
@@ -16404,7 +16405,7 @@ test.describe('signed out', () => {
     await expect(page.locator('#brewing-temp')).toBeVisible();
     await expect(page.locator('#brewing-grind, #brewing-drift, #brewing-settle-dripper')).toHaveCount(0);
     await expect(page.locator('.board-jump a').filter({ hasText: /grind/i })).toHaveCount(0);
-    expect(await page.locator('.chart-panel').evaluateAll((ps) => ps.filter((p) => !p.querySelector('svg, .hl-empty, .delta-bars')).length), 'empty panels').toBe(0);
+    expect(await page.locator('.chart-panel').evaluateAll((ps) => ps.filter((p) => !p.querySelector('canvas, .delta-bars, .heatmap, ul.win, .hl-empty')).length), 'empty panels').toBe(0);
     await checkLayout(page);
   });
   test('stats-boards-private-gear', { tag: ['@stats', '@two'] }, async ({ page }) => {

@@ -1250,13 +1250,34 @@ describe('gear private', () => {
     expect(run(q, shut).pours).toEqual(theirs);
   });
 
-  it('no gear records or brew-variables insight; first espresso brew stays', () => {
+  it('a brewer= naming a private machine is ignored like a made-up one', () => {
     seedGear();
-    const keys = (locals: object) => (run('?tab=records&range=all&dial=all&ratings=all&group=filter', locals).records.sections as { tiles: { key: string }[] }[]).flatMap((s) => s.tiles.map((r) => r.key));
-    const gearKey = /^(gearTour|grindFine:|grindCoarse:)/;
-    expect(keys(owner).some((k) => gearKey.test(k))).toBe(true);
-    expect(keys(shut).filter((k) => gearKey.test(k))).toEqual([]);
-    expect(text(run('?tab=insights&range=all', shut).insights)).not.toContain('variablesmyth');
+    const q = (v: string) => `?tab=leaderboards&range=all&brewer=${v}`;
+    const theirs = at(q('Leakmachine'), shut);
+    expect(theirs).toEqual(at(q('nope'), shut));
+    expect(text(theirs)).not.toContain('leakmachine');
+    expect(at(q('Leakmachine'), open)).toMatchObject({ status: 307, location: expect.stringContaining('machine=leakmachine') }); // public Gear: it moves to machine=
+  });
+
+  it('the owner gets the gear records, insight, panel and boards; a visitor gets none; first espresso brew stays', () => {
+    seedGear();
+    const keys = (locals: object) => (run('?tab=records&range=all&dial=all&ratings=all&group=filter', locals).records.sections as { tiles: { key: string }[] }[]).flatMap((s) => s.tiles.map((r) => r.key.split(':')[0]));
+    for (const key of ['gearTour', 'grindFine', 'grindCoarse']) {
+      expect(keys(owner), key).toContain(key);
+      expect(keys(shut), key).not.toContain(key);
+    }
+    const insights = (locals: object) => text(run('?tab=insights&range=all', locals).insights);
+    expect(insights(owner)).toContain('variablesmyth');
+    expect(insights(shut)).not.toContain('variablesmyth');
+    expect(run('?tab=gear&range=all', owner).gearPanel).not.toBeNull();
+    expect(run('?tab=gear&range=all', shut).gearPanel).toBeNull();
+    const boards = (locals: object) => run('?tab=leaderboards&range=all&dial=all&ratings=all', locals);
+    const theirs = boards(shut), mine = boards(owner);
+    for (const b of ['dripper', 'filter', 'grinder', 'burrs', 'machine', 'soupbrewer', 'basket']) {
+      expect(mine.boards[b], b).not.toHaveLength(0);
+      expect(theirs.boards[b], b).toHaveLength(0);
+    }
+    expect(theirs.gearBoards).toEqual([]);
     expect(text(run('?tab=milestones&range=all', shut).milestones)).toContain('first espresso brew');
   });
 });
