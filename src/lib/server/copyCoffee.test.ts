@@ -44,6 +44,17 @@ describe('copyCoffee', () => {
     expect(asSource(() => getCoffeeBySlug(getDb(), slug))!.status).toBe('archive');
   });
 
+  it('leaves the rating and comment behind', () => {
+    const slug = asSource(() => {
+      const made = createCoffee(getDb(), base({ coffee_name: 'Rated' }));
+      getDb().prepare(`UPDATE coffees SET rating = 8.5, rating_comment = 'PRIVATE-COMMENT' WHERE id = ?`).run(made.id);
+      return made.slug;
+    });
+    const out = copy(slug) as { href: string };
+    const stored = asViewer(() => getDb().prepare(`SELECT rating, rating_comment FROM coffees WHERE slug = ?`).get(out.href.split('/').pop()!));
+    expect(stored).toEqual({ rating: null, rating_comment: null });
+  });
+
   it('hidden costs stay hidden', () => {
     const slug = asSource(() => {
       setCostHiding(getDb(), { all: true, backlog: true, stats: false });

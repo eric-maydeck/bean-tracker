@@ -14,7 +14,7 @@ Long names on a chart end in "…"; hover or tap a bar to see the full name.
 
 ## Summary
 
-- [Overview](/stats?tab=overview): the headline numbers, and your most recent brews and finished coffees. A recent brew whose BQ bean isn't linked to a coffee yet shows the bean's name and roaster from BQ; click the name for a **Link the coffee** link to [Not yet tracked](how-link-coffees.md).
+- [Overview](/stats?tab=overview): the headline numbers, and your most recent brews and finished coffees. A recent brew whose BQ bean isn't linked to a coffee yet shows the bean's name and roaster from BQ; click the name for a **Link the coffee** link to [Not yet tracked](how-link-coffees.md). The rating of an espresso or soup brew with [uploaded flow data](how-upload-flow.md) opens a tip with its curve figures and a chart of pressure, flow and weight against time.
 - [On hand](/stats?tab=onhand): what is in the cupboard and how long it will last.
 - [Leaderboards](/stats?tab=leaderboards): your top coffees, roasters and more.
 
@@ -66,7 +66,7 @@ Once a burr set has brews, **Filters** offers **Burrs** right after **Grinder** 
 
 Some rating figures need **10 rated brews** in the view (under your Ratings setting) and are left out below that: the Rating tile under Averages, Records' top brews, the rating milestones, and the Rating view on Habits and Consumption. On Habits and Consumption the Rating option is always there: below 10 rated brews it is greyed out, and its tip says how many you have under the current Ratings setting (switch to **All** if that has enough). The Rated tile stays while you have any rated brew under **All** ratings. Leaderboard boards keep their own minimums.
 
-On the coffee-level boards (Coffees, Roasters, Origins, Process, Roast, Varieties, Producers, Caffeine), a coffee you rated as a whole in Bean Conqueror but never per brew still counts: it scores once at that rating, as one bag and one rated brew, and the board says "Includes coffees rated as a whole, not per brew." A coffee with any rated brew, on any date, is scored by its brews only, and gear boards never use the whole-coffee rating.
+On the coffee-level boards (Coffees, Roasters, Origins, Process, Roast, Varieties, Producers, Caffeine), a coffee you rated as a whole (in Bean Conqueror or on this site) but never per brew still counts: it scores once at that rating, as one bag and one rated brew, and the board says "Includes coffees rated as a whole, not per brew." A coffee with any rated brew, on any date, is scored by its brews only, and gear boards never use the whole-coffee rating.
 
 ## Recaps
 

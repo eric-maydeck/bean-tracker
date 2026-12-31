@@ -359,7 +359,7 @@
         {/each}
       </ul>
     {:else}
-      <p class="text-muted">No repeated structures yet: brews with flow data show up here once {data.minGroup} share a structure.</p>
+      <p class="text-muted">No repeated structures yet: brews with flow data show up here once {data.minGroup} share a structure.<br /><a href="/help/how-upload-flow">How to upload flow data</a></p>
     {/if}
     {#if data.smallGroups > 0}
       <p class="text-muted">{n(data.smallGroups, 'other structure', 'other structures')} with fewer than {data.minGroup} brews</p>

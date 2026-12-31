@@ -5,7 +5,8 @@ import { BagBatchError } from './bagBatch';
 import { linkBeanConquerorBean } from './beanConquerorLinks';
 import { createCoffee } from './coffees';
 import { bagZip } from './fixtures/beanconqueror/zipBags';
-import { fixtureZip } from './fixtures/beanconqueror/fixture';
+import { fixtureZip, zipOf } from './fixtures/beanconqueror/fixture';
+import { setBqScale } from './bqScales';
 import { MAX_UPLOAD_BYTES } from './beanConquerorJson';
 
 vi.mock('./brewNow/outcome', () => ({ linkMarks: vi.fn(() => 0) }));
@@ -31,6 +32,16 @@ describe('bqUpload', () => {
   it('imports a real export', async () => {
     const r = await bqUpload(getDb(), file(await fixtureZip()), { actor: 'sam' });
     expect(r).toMatchObject({ ok: true, changes: { beans: { new: 10 } } });
+  });
+  it('converts by the saved scale override', async () => {
+    const db = createDb(':memory:');
+    const zip = await zipOf({ 'Beanconqueror.json': JSON.stringify({
+      SETTINGS: [{ bean_rating: 10 }], BEANS: [{ config: { uuid: 'b', unix_timestamp: 1 }, name: 'B', rating: 4 }], BREWS: []
+    }) });
+    await upload(db, file(zip));
+    setBqScale(db, 'bean', { max: 5, step: 0.5 });
+    await upload(db, file(zip));
+    expect(all(db, `SELECT rating FROM beanconqueror_beans`)).toEqual([{ rating: 8 }]);
   });
 });
 

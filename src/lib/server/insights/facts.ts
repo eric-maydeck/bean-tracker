@@ -7,6 +7,8 @@ import { localDate as toLocalDate, brewingZone } from '#lib/localDate.ts';
 import type { GearValues, ToolKind } from '#lib/gear.ts';
 import { gearOfRow, loadBrewTypeOverrides, loadToolKinds, toolColumns } from '../brewGear';
 import { brewBurrs, loadGrinderBurrs } from '../burrs';
+import { coffeeRatings } from '../coffeeRating.ts';
+import type { CurveFacts } from '../shotCurve';
 
 // Method names are "Dripper - Filter".
 
@@ -202,6 +204,7 @@ export interface BrewFact {
   doseBand?: string | null; // the Dose filter's band slug for this brew's group (withDoseBands); unset = the fixed bands
   tempC: number | null; // brew_temperature, °C; null when not entered
   brewIndex: number; // 1-based position within its bag, by time; 0 when no bag
+  curve?: CurveFacts | null; // espresso and soup with an uploaded flow (optional: test factories omit it)
   bqBean?: { name: string; roaster: string | null } | null; // the BQ bean, only when it isn't linked to a coffee (Recent shows it)
 }
 export interface BagFact {
@@ -228,7 +231,7 @@ export interface BagFact {
   openedDate?: string | null; // local date the bag was opened (moved to open), when recorded
   firstBrew: string | null; // local dates
   lastBrew: string | null;
-  bagRating: number | null; // the linked Bean Conqueror bean's rating (> 0), else null
+  bagRating: number | null; // the coffee's rating (coffeeRating.ts; can be a real 0), else null
   subscriptionId: number | null; // the plan this bag came from, when linked
 }
 
@@ -242,13 +245,13 @@ interface BrewRow {
   cost: number | null; amount_g: number | null; water_amount_g: number | null; grind_setting: string | null; style: string | null;
   brew_temperature: number | null; grind_speed_rpm: number | null; has_adjustable_speed: number | null; gear_fields: string | null;
   beverage_quantity: number | null; first_drip_time: string | null; profile: string | null; tds_percent: number | null; extraction_yield_percent: number | null;
-  bean_name: string | null; bean_roaster: string | null;
+  bean_name: string | null; bean_roaster: string | null; curve: string | null;
 }
 
 interface BagRow {
   id: number; status: BagFact['status']; roaster: string; coffee_name: string; slug: string | null; origin: string | null; producer: string | null; variety: string | null; region: string | null; processing: string | null;
   roast_level: string | null; decaf: number; roast_date: string | null; cost: number | null; amount_g: number | null;
-  frozen_start_date: string | null; frozen_end_date: string | null; bag_rating: number | null;
+  frozen_start_date: string | null; frozen_end_date: string | null;
   rest_days_low: number | null; rest_days_high: number | null; opened_date: string | null; subscription_id: number | null;
 }
 
@@ -274,7 +277,7 @@ function buildFacts(db: DatabaseSync, noCost: boolean): { brews: BrewFact[]; bag
               b.water_amount_g, b.grind_setting, b.notes, m.preparation_style AS style,
               b.grind_speed_rpm, g.has_adjustable_speed, gd.fields AS gear_fields,
               b.beverage_quantity, b.first_drip_time, b.profile, b.tds_percent, b.extraction_yield_percent,
-              bean.name AS bean_name, bean.roaster AS bean_roaster
+              bean.name AS bean_name, bean.roaster AS bean_roaster, pr.curve
        FROM beanconqueror_brews b
        LEFT JOIN beanconqueror_beans bean ON bean.id = b.bean_id
        LEFT JOIN coffees c ON c.id = bean.coffee_id
@@ -282,6 +285,7 @@ function buildFacts(db: DatabaseSync, noCost: boolean): { brews: BrewFact[]; bag
        LEFT JOIN beanconqueror_grinders g ON g.id = b.mill_id
        LEFT JOIN gear_details gd ON gd.kind = 'grinder' AND gd.name = g.name
        LEFT JOIN beanconqueror_waters w ON w.id = b.water_id
+       LEFT JOIN brew_pour_readings pr ON pr.bc_uuid = b.bc_uuid
        ORDER BY b.bc_created_at, b.id`
     )
     .all() as unknown as BrewRow[];
@@ -348,6 +352,7 @@ function buildFacts(db: DatabaseSync, noCost: boolean): { brews: BrewFact[]; bag
       bloomSeconds: shot ? null : seconds(r.bloom_time),
       hasNote: !!r.notes?.trim(),
       tempC: tempC(r.brew_temperature),
+      curve: r.curve ? JSON.parse(r.curve) : null,
       bqBean: r.coffee_id === null && r.bean_name ? { name: r.bean_name, roaster: r.bean_roaster?.trim() || null } : null,
       brewIndex: 0
     };
@@ -378,8 +383,9 @@ function buildFacts(db: DatabaseSync, noCost: boolean): { brews: BrewFact[]; bag
 
   const bagRows = db
     .prepare(`SELECT id, status, roaster, coffee_name, slug, origin, producer, variety, region, processing, roast_level, decaf, roast_date, cost, amount_g, frozen_start_date, frozen_end_date,
-            rest_days_low, rest_days_high, opened_date, subscription_id, (SELECT MAX(rating) FROM beanconqueror_beans WHERE coffee_id = coffees.id AND rating > 0) AS bag_rating FROM coffees`)
+            rest_days_low, rest_days_high, opened_date, subscription_id FROM coffees`)
     .all() as unknown as BagRow[];
+  const ratings = coffeeRatings(db);
   const bags = bagRows.map((r): BagFact => ({
     id: r.id,
     status: r.status,
@@ -404,7 +410,7 @@ function buildFacts(db: DatabaseSync, noCost: boolean): { brews: BrewFact[]; bag
     openedDate: r.opened_date && toLocalDate(r.opened_date),
     firstBrew: span.get(r.id)?.first ?? null,
     lastBrew: span.get(r.id)?.last ?? null,
-    bagRating: r.bag_rating,
+    bagRating: ratings.get(r.id)?.rating?.value ?? null,
     subscriptionId: r.subscription_id
   }));
 

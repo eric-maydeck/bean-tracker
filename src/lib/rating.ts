@@ -1,2 +1,67 @@
+import { signed } from '#lib/components/deltaColor.ts';
+
 // Bean Conqueror's rating scale is 0-10; it may become per-account later.
 export const RATING_MAX = 10;
+
+// Ratings are stored on 10 at full precision; a scale's minimum never affects conversion.
+export type Scale = { min: number; max: number; step: number };
+export type BqScale = { max: number; step: number };
+
+export const SCALE_PRESETS: { '10': Scale; '5': Scale; '100': Scale } = {
+	'10': { min: 1, max: 10, step: 0.5 },
+	'5': { min: 1, max: 5, step: 0.25 },
+	'100': { min: 1, max: 100, step: 1 }
+};
+
+export const BQ_STEPS = [1, 0.75, 0.5, 0.25, 0.1] as const;
+
+// How far off a whole number of steps still counts as on it (float noise).
+const EPS = 1e-6;
+const clean = (x: number) => +x.toFixed(10);
+
+export const toTen = (value: number, max: number): number => (value * RATING_MAX) / max;
+export const fromTen = (stored: number, max: number): number => (stored * max) / RATING_MAX;
+
+/** Valid ratings are the minimum plus whole steps, and always the maximum. */
+export function isOnScale(value: number, { min, max, step }: Scale): boolean {
+	const steps = (value - min) / step;
+	if (Math.abs(value - max) / step <= EPS) return true;
+	return value < max && steps > -EPS && Math.abs(steps - Math.round(steps)) <= EPS;
+}
+
+export function snapToScale(value: number, { min, max, step }: Scale): number {
+	const v = Math.min(max, Math.max(min, value));
+	const below = min + Math.floor((v - min) / step) * step;
+	const above = Math.min(max, below + step);
+	return clean(above - v <= v - below + EPS * step ? above : below);
+}
+
+export function customScaleError({ min, max, step }: Scale): string | null {
+	if (![min, max, step].every(Number.isFinite)) return 'Minimum, maximum and step must all be numbers.';
+	if (min < 0) return 'The minimum must be 0 or more.';
+	if (max <= min) return 'The maximum must be above the minimum.';
+	if (max > 1000) return 'The maximum can be at most 1,000.';
+	if (step <= 0) return 'The step must be above 0.';
+	const steps = (max - min) / step;
+	if (steps > 10000 + EPS) return 'That step is too small: a scale can have at most 10,000 steps.';
+	if (steps < 1 - EPS || Math.abs(steps - Math.round(steps)) > EPS) return 'The step must divide the range exactly.';
+	return null;
+}
+
+/** A site rating, rounded to the step of the scale it is shown on. A real 0 stays 0; above 0 never shows as 0. */
+export function siteRatingText(stored: number, s: Scale): string {
+	if (stored === 0) return '0';
+	return String(snapToScale(fromTen(stored, s.max), s) || s.step);
+}
+
+/** A BQ rating (bean or brew) is not rounded to a step. */
+export const bqRatingText = (stored: number, max: number): string =>
+	String(+fromTen(stored, max).toFixed(max <= 10 ? 2 : 1));
+
+const averageDecimals = (max: number) => (max <= 5 ? 2 : max < 100 ? 1 : 0);
+
+export const averageText = (stored: number, max: number): string =>
+	fromTen(stored, max).toFixed(averageDecimals(max));
+
+/** Signed like the site's other gaps: a true minus, and no sign on a gap that rounds to 0. */
+export const gapText = (gap: number, max: number): string => signed(fromTen(gap, max), averageDecimals(max));

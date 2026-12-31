@@ -53,6 +53,30 @@ test('first-run empty states show next steps to the account', async ({ page }) =
   }
 });
 
+// Empty pages that a guide page can fix link to it, for the account only.
+const GUIDE_LINKS = [
+  { path: u('/gear'), name: 'How to import your BQ brews', href: '/help/how-import-bq' },
+  { path: u('/recipes'), name: 'How to upload flow data', href: '/help/how-upload-flow' }
+];
+
+test('empty Gear and Recipes link to the guide for the account', async ({ page }) => {
+  await signIn(page, EMPTY_RECOVERY);
+  for (const { path, name, href } of GUIDE_LINKS) {
+    await page.goto(path, { waitUntil: 'load' });
+    await waitReady(page);
+    await expect(page.getByRole('link', { name }), path).toHaveAttribute('href', href);
+    await checkLayout(page);
+  }
+});
+
+test('empty Gear and Recipes show a visitor no guide link', async ({ page }) => {
+  for (const { path, name } of GUIDE_LINKS) {
+    await page.goto(path, { waitUntil: 'load' });
+    await waitReady(page);
+    await expect(page.getByRole('link', { name }), path).toHaveCount(0);
+  }
+});
+
 test('first-run empty states stay hidden from a visitor', async ({ page }) => {
   for (const path of FIRST_RUN_PAGES) {
     await page.goto(path, { waitUntil: 'load' });

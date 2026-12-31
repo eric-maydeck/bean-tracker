@@ -12,6 +12,8 @@ function walk(dir: string, match: (f: string) => boolean): string[] {
   });
 }
 
+const srcFiles = () => walk('src', (f) => /\.(ts|svelte)$/.test(f) && !/\.test\.ts$/.test(f));
+
 /** `file:line` of every non-comment line in tests/ui matching `re`. */
 function uiTestHits(re: RegExp): string[] {
   return walk('tests/ui', (f) => f.endsWith('.ts')).flatMap((f) =>
@@ -172,5 +174,38 @@ describe('conventions', () => {
       return [...text.matchAll(write)].map((m) => `${f}:${text.slice(0, m.index).split('\n').length} ${m[0]}`);
     });
     expect(hits).toEqual([]);
+  });
+
+  // A coffee's rating is the site's or BQ's by the account's settings (coffeeRating.ts), so nothing else reads BQ's (#335).
+  it("only coffeeRating.ts and the import side read a bean's rating", () => {
+    const reads = (sql: string) => {
+      const alias = /\bbeanconqueror_beans\s+(?:AS\s+)?(\w+)/i.exec(sql)?.[1];
+      return /\bSELECT\b(?:(?!\bFROM\b)[^])*?(?<![.\w])rating\b(?:(?!\bFROM\b)[^])*?\bFROM\s+beanconqueror_beans\b/i.test(sql) ||
+        /\bbeanconqueror_beans\.rating\b/i.test(sql) || (!!alias && new RegExp(`\\b${alias}\\.rating\\b`, 'i').test(sql));
+    };
+    expect(reads('(SELECT MAX(rating) FROM beanconqueror_beans WHERE coffee_id = coffees.id AND rating > 0) AS bag_rating')).toBe(true);
+    expect(reads('SELECT c.id, bn.rating FROM coffees c JOIN beanconqueror_beans bn ON bn.coffee_id = c.id')).toBe(true);
+    expect(reads('SELECT b.rating FROM beanconqueror_brews b JOIN beanconqueror_beans bean ON bean.id = b.bean_id')).toBe(false);
+    const allowed = ['coffeeRating.ts', 'bqScales.ts', 'beanconqueror.ts', 'db.ts', 'schema.ts'];
+    const hits = srcFiles().filter((f) => !allowed.some((n) => f.endsWith('/' + n)) &&
+      (readFileSync(f, 'utf8').replace(/^\s*\/\/.*$/gm, '').match(/`[^`]*`|'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"/g) ?? []).some(reads));
+    expect(hits).toEqual([]);
+  });
+
+  // A whole coffees row carries the private rating comment: a new reader must strip it (unrated in coffees.ts) before listing it here.
+  it('every column of coffees is selected only in the listed files (#335)', () => {
+    const re = /\bSELECT\s+(?:[^`;]*?,\s*)?(?:\*|c\.\*)[^`;]*?\bFROM\s+(?:main\.)?coffees\b/i;
+    expect(re.test('SELECT c.*, 1 FROM coffees c')).toBe(true);
+    expect(re.test('SELECT ri.image_url, c.* FROM coffees c')).toBe(true);
+    expect(re.test('SELECT id, COUNT(*) FROM coffees')).toBe(false);
+    expect(re.test("SELECT * FROM bq_batches WHERE kind = 'coffees'")).toBe(false);
+    const allowed: Record<string, string> = {
+      'src/lib/server/accountData.ts': 'the owner\'s own download',
+      'src/lib/server/beanconqueror.ts': 'import matching, server-side',
+      'src/lib/server/bqExport.ts': 'the owner\'s BQ export',
+      'src/lib/server/coffees.ts': 'strips rating and comment from every row it returns',
+      'src/lib/server/standards.ts': 'name clean-up, server-side'
+    };
+    expect(srcFiles().filter((f) => re.test(readFileSync(f, 'utf8')) && !(f in allowed))).toEqual([]);
   });
 });

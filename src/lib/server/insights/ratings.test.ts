@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { countsForRating, ratedGroups, roastMix, type Rated } from './ratings';
+import { bagSizes, countsForRating, ratedGroups, roastMix, type Rated } from './ratings';
 
 type B = Rated & { g: string };
 const b = (g: string, coffeeId: number, rating: number | null, localDate = '2026-07-01'): B => ({ g, coffeeId, rating, localDate });
@@ -163,5 +163,16 @@ describe('roastMix', () => {
     const early = pair(0.7).map((b) => ({ ...b, localDate: '2026-05-01' }));
     expect(roastMix(early, 'current')).toBeNull();
     expect(roastMix(early.map((b) => ({ ...b, coffeeId: null })), 'all')).toBeNull();
+  });
+});
+
+describe('a coffee rated a real 0 (#335)', () => {
+  const zero = (bean?: boolean): Rated => ({ coffeeId: 1, rating: 0, localDate: '2026-09-01', bean });
+  it('counts for the bean stand-in row, not for a brew', () => {
+    expect(bagSizes([zero(true)], 'all').get(1)).toBe(1);
+    expect(bagSizes([zero()], 'all').get(1)).toBeUndefined();
+    const sample = (r: Rated) => ratedGroups([r], () => 'x', 'all', 'raw')[0].sample;
+    expect(sample(zero(true))).toEqual(sample({ ...zero(true), rating: 5 }));
+    expect(sample(zero())).not.toEqual(sample(zero(true)));
   });
 });

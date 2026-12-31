@@ -52,6 +52,8 @@ CREATE TABLE IF NOT EXISTS coffees (
   certification TEXT,
   tasting_notes TEXT,
   bean_base_id TEXT,
+  rating REAL, -- on 10; NULL = unrated
+  rating_comment TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
@@ -344,6 +346,7 @@ CREATE TABLE IF NOT EXISTS beanconqueror_brew_flows (
   step_ms INTEGER NOT NULL,
   points INTEGER NOT NULL,
   weights TEXT NOT NULL,      -- JSON array, CompactFlow.w
+  pressure TEXT,              -- JSON array, CompactFlow.p; NULL without a pressure sensor (#190)
   uploaded_at TEXT NOT NULL
 );
 
@@ -368,6 +371,7 @@ CREATE TABLE IF NOT EXISTS brew_pour_readings (
   low_confidence INTEGER NOT NULL,
   immersion INTEGER NOT NULL,
   reading TEXT NOT NULL,            -- JSON PourReading
+  curve TEXT,                       -- JSON CurveFacts, espresso and soup only (#190)
   read_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_pour_readings_key ON brew_pour_readings(structure_key);

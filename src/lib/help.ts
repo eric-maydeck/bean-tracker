@@ -79,9 +79,10 @@ export function neighbours(guides: Guide[], slug: string): { prev?: { slug: stri
   return i < 0 ? {} : { prev: pick(o[i - 1]), next: pick(o[i + 1]) };
 }
 
-// Index first, then the pages in the order the index lists them.
+// Index first, then the pages in the order the index lists them. A page linked twice counts at its last link: the lists come after the intro.
 export function navOrder(guides: Guide[]): Guide[] {
   const index = guides.find((g) => g.slug === 'index');
   const listed = guideLinks(index?.body ?? '').flatMap((h) => GUIDE_LINK.exec(h)?.[1] ?? []);
-  return [...(index ? [index] : []), ...listed.flatMap((s) => guides.find((g) => g.slug === s) ?? [])];
+  const once = listed.filter((s, i) => listed.lastIndexOf(s) === i);
+  return [...(index ? [index] : []), ...once.flatMap((s) => guides.find((g) => g.slug === s) ?? [])];
 }
