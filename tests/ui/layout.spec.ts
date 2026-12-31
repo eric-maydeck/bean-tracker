@@ -4864,6 +4864,7 @@ export const STATES: State[] = [
       await expect(save).toBeDisabled();
       await name('2 beans').fill('');
       await expect(cancel).toBeEnabled();
+      await expect(cancel).toHaveClass(/button-danger/); // red, as every discard beside a green Save (ui-rules 24)
       const row = await card.locator('.rl-actions .button').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
       expect(new Set(row).size, 'buttons share one line').toBe(1);
     }
