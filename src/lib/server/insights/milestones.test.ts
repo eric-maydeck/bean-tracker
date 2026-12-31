@@ -30,6 +30,11 @@ describe('machine and basket titles (#188)', () => {
     const ev = t([at('2026-02-01', { tools: { basket: ['IMS 18g', 'VST 20g'] } } as Partial<BrewFact>), at('2026-02-02', { tools: { basket: ['IMS 18g'] } } as Partial<BrewFact>)]);
     expect(ev.filter(([k]) => k.startsWith('first:basket'))).toEqual([['first:basket:IMS 18g', 'First brew with basket: IMS 18g']]);
   });
+  it('first brew with each burr set, none for stock burrs (#189)', () => {
+    const ev = t([at('2026-02-01', { grinder: 'Mill', burrs: [], grindOn: 'Mill stock burrs' }), at('2026-02-02', { grinder: 'Mill', burrs: ['Set A'] }), at('2026-02-03', { grinder: 'Mill', burrs: ['Set A'] })]);
+    expect(ev.filter(([k]) => k.startsWith('first:burrs'))).toEqual([['first:burrs:Set A', 'First brew with burrs: Set A']]);
+    expect(ev.findIndex(([k]) => k.startsWith('first:burrs'))).toBeGreaterThan(ev.findIndex(([k]) => k.startsWith('first:grinder')));
+  });
   it('milestonesTab gives every brew-based detail its brewer card key; bag-based details have none', () => {
     const bs = daily(100, { brewerType: 'espresso', brewer: 'Linea', dripper: 'Linea', water: 'RO' } as Partial<BrewFact>);
     const gearKeys = new Map([['dripper\0Linea', 'dripper-linea']]);

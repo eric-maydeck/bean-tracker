@@ -33,11 +33,13 @@ describe('trophyCase', () => {
     expect(cards.find((t) => t.kind === 'accessory')).toMatchObject({ key: 'accessory-switch-base', name: 'Switch base', brews: 1, tool: true });
     expect(gearPanel(cards)!.map((c) => c.kind)).not.toContain('accessory');
   });
-  it('burr sets get their own card; no Stats gear panel entry or stats link (#189)', () => {
+  it('burr sets get their own card; no Stats gear panel entry; a stats link only once the lab lists it (#189)', () => {
     const cards = trophyCase([brew({ dripper: 'V60', burrs: ['Burr set A'], tools: { burrs: ['Burr set A'] } })], { ...none, tools: new Set(['Burr set A']) }, T);
     expect(cards.find((t) => t.kind === 'burrs')).toMatchObject({ key: 'burrs-burr-set-a', tool: true, kindOptions: ['filter', 'burrs', 'accessory'] });
     expect(gearPanel(cards)!.map((c) => c.kind)).toEqual(['dripper']);
-    expect(statsLinks(cards, { grinders: [], machines: [], soupbrewers: [], baskets: [] } as never)['burrs-burr-set-a']).toBeUndefined();
+    const lab = (burrs: { slug: string; name: string }[]) => ({ grinders: [], burrs, machines: [], soupbrewers: [], baskets: [] }) as never;
+    expect(statsLinks(cards, lab([]))['burrs-burr-set-a']).toBeUndefined();
+    expect(statsLinks(cards, lab([{ slug: 'burr-set-a-2', name: 'Burr set A' }]))['burrs-burr-set-a']).toBe('/stats?burrs=burr-set-a-2'); // by name, the lab's slug
   });
   it('gear names that slug alike still get unique keys (a duplicate key crashes the Gear tab)', () => {
     const xs = ['Cafec Abaca', 'Cafec Abaca+', 'cafec abaca', 'Cafec-Abaca'].map((filter) => brew({ dripper: 'V60', filter }));
@@ -318,7 +320,7 @@ describe('burr set cards (#189)', () => {
     expect(c).toMatchObject({ kind: 'burrs', brews: 0, rating: null, best: null, favorite: null, favoriteKind: null, firstUsed: null,
       lastUsed: null, added: null, retired: false, tool: false, removable: true, usedOn: ['Mill A', 'Mill B'] });
     expect(c.kindOptions).toEqual([]);
-    expect(statsLinks([c], { grinders: [], machines: [], soupbrewers: [], baskets: [] } as never)).toEqual({});
+    expect(statsLinks([c], { grinders: [], burrs: [], machines: [], soupbrewers: [], baskets: [] } as never)).toEqual({});
     expect(gearPanel([c])).toBeNull();
   });
   it('an unused set: added from BQ, else its details row; retired when archived or no longer owned', () => {
