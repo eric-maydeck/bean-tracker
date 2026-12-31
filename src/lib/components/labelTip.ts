@@ -26,7 +26,7 @@ function makeTip(node: HTMLElement, label: Label, follow: boolean) {
     at = { x: p.clientX, y: p.clientY };
   };
   let pinned = false;
-  const passive = !node.matches('a[href], button:not([aria-disabled="true"]), input, select, [role="button"]');
+  const passive = !node.matches('a[href], button:not([aria-disabled="true"]), input, select:not([aria-disabled="true"]), [role="button"]');
   if (passive && label) node.style.cursor = 'help';
   const acts = (e: Event) => {
     const hit = (e.target as Element | null)?.closest('a[href], button, input, select, textarea, [role="button"]');
