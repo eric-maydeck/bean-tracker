@@ -3294,3 +3294,70 @@ button .sample-chip {
    Pinned above the phone bar (--bar-h exists only there) and the safe area. */
 .save-island.sticks { position: sticky; z-index: 40; bottom: calc(var(--bar-h, env(safe-area-inset-bottom, 0px)) + var(--space-3)); }
 .save-island .button { flex: none; white-space: nowrap; }
+
+/* Slider with a scale: the thumb is a fixed width so ticks can follow its travel
+   (centre runs from half a thumb in from each end). */
+.tick-slider {
+  --thumb: 24px;
+  margin-bottom: 0;
+}
+.tick-slider input[type='range'] {
+  appearance: none;
+  width: 100%;
+  height: var(--thumb);
+  margin: 0;
+  padding: 0;
+  background: transparent;
+}
+.tick-slider input[type='range']::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--color-border);
+}
+.tick-slider input[type='range']::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--color-border);
+}
+.tick-slider input[type='range']::-webkit-slider-thumb {
+  appearance: none;
+  width: var(--thumb);
+  height: var(--thumb);
+  margin-top: calc((4px - var(--thumb)) / 2);
+  border: 0;
+  border-radius: 50%;
+  background: var(--color-accent);
+}
+.tick-slider input[type='range']::-moz-range-thumb {
+  width: var(--thumb);
+  height: var(--thumb);
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 50%;
+  background: var(--color-accent);
+}
+.tick-slider .ticks {
+  position: relative;
+  height: 1.6rem;
+  margin: 0 calc(var(--thumb) / 2);
+}
+.tick-slider .tick {
+  position: absolute;
+  top: 0;
+  width: 1px;
+  height: 5px;
+  background: var(--color-text-muted);
+}
+.tick-slider .tick-major {
+  height: 9px;
+}
+.tick-slider .tick-label {
+  position: absolute;
+  top: 11px;
+  left: 0;
+  transform: translateX(-50%);
+  font-size: 0.65rem;
+  line-height: 1;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}

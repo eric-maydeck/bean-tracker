@@ -75,3 +75,28 @@ export const averageText = (stored: number, max: number): string =>
 
 /** Signed like the site's other gaps: a true minus, and no sign on a gap that rounds to 0. */
 export const gapText = (gap: number, max: number): string => signed(fromTen(gap, max), averageDecimals(max));
+
+/** Slider notches: short ones at a round interval, long numbered ones at a wider one. */
+export function sliderMarks(s: Scale): { small: number[]; labeled: number[] } {
+	const { min, max, step } = s;
+	// An endless maximum keeps a maximum that is off the step grid from counting as a round mark.
+	const onGrid = (v: number) => isOnScale(v, { min, max: Infinity, step });
+	const every = (limit: number): number[] => {
+		const intervals = [step];
+		for (let p = 10 ** Math.floor(Math.log10(step)); p <= max; p *= 10)
+			intervals.push(...[p, 2 * p, 5 * p].filter((i) => i > step));
+		for (const i of intervals) {
+			const first = Math.ceil(min / i - EPS);
+			const count = Math.floor(max / i + EPS) - first + 1;
+			if (count < 2 || count > limit) continue;
+			const marks = Array.from({ length: count }, (_, n) => clean((first + n) * i));
+			if (marks.every(onGrid)) return marks;
+		}
+		const steps = Math.floor((max - min) / step + EPS);
+		const n = Math.floor(steps / limit) + 1;
+		return Array.from({ length: Math.floor(steps / n) + 1 }, (_, k) => clean(min + k * n * step));
+	};
+	const gap = ((max - min) / 12) * (1 - EPS);
+	const labeled = [min, ...every(6).filter((v) => v - min >= gap && max - v >= gap), max];
+	return { small: every(21).filter((v) => !labeled.includes(v)), labeled };
+}
