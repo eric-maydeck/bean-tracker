@@ -715,9 +715,26 @@ describe('ratings and comments (#339)', () => {
     link(c, 'p1', 'p2');
     const part = (u: string, note: string, rating = 0) => bq(u, { frozenGroupId: 'g', note, rating });
     await keep([part('p1', 'one', 4), part('p2', 'two')], DATE, FIVE);
-    ratings({ sendRating: 'blank', sendComment: 'append' });
+    ratings({ sendRating: 'always', sendComment: 'append' });
     expect((await view()).coffees[0].rows.map((r) => r.key)).toEqual([`${c}:rating`, `${c}:comment`]);
     expect(await builtBeans()).toEqual([part('p1', 'one\n\ngood', 4), part('p2', 'two\n\ngood', 4)]);
+  });
+
+  it('split bag: a rating on any part means BQ has one; a replacement lists everything it overwrites', async () => {
+    const c = coffee({ rating: 8, rating_comment: 'good' });
+    link(c, 'p1', 'p2', 'p3');
+    const part = (u: string, note: string, rating = 0) => bq(u, { frozenGroupId: 'g', note, rating });
+    await keep([part('p1', ''), part('p2', 'two', 3), part('p3', 'three', 2)], DATE, FIVE);
+    ratings({ sendRating: 'blank', sendZero: 'both' });
+    expect(await rows()).toEqual([]);
+    set(c, { rating: 0 });
+    expect(await rows()).toEqual([]);
+    set(c, { rating: 8 });
+    ratings({ sendRating: 'always', sendComment: 'replace' });
+    expect(await rows()).toEqual([['Rating', '3, 2', '4'], ['Notes', 'two\n\nthree', 'good']]);
+    await keep([part('p1', ''), part('p2', 'two'), part('p3', 'three')], DATE, FIVE);
+    ratings({ sendRating: 'blank' });
+    expect((await builtBeans()).map((b) => b.rating)).toEqual([4, 4, 4]);
   });
 
   it('a new bean gets them too, and an older list is stale', async () => {

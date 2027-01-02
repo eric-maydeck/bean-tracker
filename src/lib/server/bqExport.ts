@@ -107,7 +107,7 @@ const below = (text: string, chunk: string) =>
   !chunk || hasLines(text, chunk) ? text : text.trim() ? `${text.trimEnd()}\n\n${chunk}` : chunk;
 const bqRating = (bean: Rec) => Number(bean.rating) || 0; // 0 is BQ's "unrated"
 
-/** Null with site ratings off. Per coffee: what to write onto a bean (null leaves it alone). */
+/** Null with site ratings off. Per coffee: what to write onto a bean (null leaves it alone). `rated`: BQ has a rating on any of its bags. */
 function ratingWriter(db: DatabaseSync, main: Rec) {
   const s = getRatingSettings(db);
   if (!s.siteOn) return null;
@@ -127,8 +127,8 @@ function ratingWriter(db: DatabaseSync, main: Rec) {
     const converted = rating !== null && Math.abs(rating / scale.max - Number(mine) / site.max) > 1e-9;
     return {
       here: converted ? ` (${mine} out of ${site.max} here)` : '',
-      next: (bean: Rec): { rating: number | null; note: string | null } => {
-        const eligible = s.sendRating === 'always' || (s.sendRating === 'blank' && !bqRating(bean));
+      next: (bean: Rec, rated: boolean): { rating: number | null; note: string | null } => {
+        const eligible = s.sendRating === 'always' || (s.sendRating === 'blank' && !rated);
         const current = String(bean.note ?? '');
         let note = s.sendComment === 'append' ? below(current, text)
           : s.sendComment === 'replace' && text ? text : current;
@@ -230,7 +230,7 @@ async function load(db: DatabaseSync, id: number): Promise<Loaded | null> {
       // A new bean's choice holds through edits, but a list made before one is stale.
       const values = [coffee.roaster, ...FIELDS.map((f) => f.get(coffee)), ...ORIGIN.map(([f]) => coffee[f as keyof PatchCoffee])];
       // A new bean is a blank one, so it gets them by the same rules.
-      const extra = Object.fromEntries(Object.entries(send?.next({}) ?? {}).filter(([, v]) => v !== null));
+      const extra = Object.fromEntries(Object.entries(send?.next({}, false) ?? {}).filter(([, v]) => v !== null));
       out.added.push({
         ...item(coffee.id, 'new', choice, !match, `${choice}:${hash([...values, extra])}`),
         coffee, uuid, extra, looksLike: match ? String(match.name) : null
@@ -269,19 +269,22 @@ async function load(db: DatabaseSync, id: number): Promise<Loaded | null> {
       });
     }
     if (send) {
-      const next = parts.map((p) => send.next(p));
+      const next = parts.map((p) => send.next(p, parts.some(bqRating)));
       for (const [field, key, label, site] of [
         ['rating', 'rating', 'Rating', coffee.rating], ['comment', 'note', 'Notes', coffee.rating_comment]
       ] as const) {
         const writes = parts.flatMap((p, i) => (next[i][key] === null ? [] : [{ uuid: uuidOf(p), column: { key }, value: next[i][key] }]));
         if (!writes.length) continue;
-        const first = parts.find((p) => uuidOf(p) === writes[0].uuid)!;
+        const changed = writes.map((w) => beans.get(w.uuid)!);
+        // One value over different ones: list every one it replaces. Notes added below keep theirs, so the first will do.
+        const shown = new Set(writes.map((w) => w.value)).size === 1 ? changed : changed.slice(0, 1);
+        const olds = shown.filter((p) => (key === 'rating' ? bqRating(p) : lines(p.note))).map((p) => String(p[key]));
         const sig = hash([site, parts.map((p) => p[key] ?? null), next.map((n) => n[key])]);
         rows.push({
           ...item(coffee.id, field, sig, true),
           format: false,
           label,
-          from: (key === 'rating' ? bqRating(first) : lines(first.note)) ? String(first[key]) : null,
+          from: [...new Set(olds)].join(key === 'rating' ? ', ' : '\n\n') || null,
           to: `${writes[0].value}${key === 'rating' ? send.here : ''}`,
           writes
         });

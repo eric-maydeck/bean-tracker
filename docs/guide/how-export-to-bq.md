@@ -58,7 +58,7 @@ With **Hide cost data** on, a cost change is listed without its prices. Tasting 
 
 Your own ratings and comments can go back to BQ. All three settings are under **With Bean Conqueror** on [Ratings](/account/ratings), need **Rate coffees on the site** on, and start off:
 
-- **Send ratings to BQ:** **Don't send** (the default), **Only when BQ has none** (a rating of 0 in BQ is none) or **Always, replacing BQ's**.
+- **Send ratings to BQ:** **Don't send** (the default), **Only when BQ has none** (a rating of 0 in BQ is none; a split bag with a rating on any part has one) or **Always, replacing BQ's**.
 - **A rating of 0:** BQ reads 0 as no rating, so for a real score of 0 choose **Don't send it** (the default), **BQ's lowest rating**, **Only a note** or **Lowest rating and a note**. The note reads "Rated 0 out of 10 on Bean Tracker.", with your own highest rating.
 - **Send comments to BQ:** **Don't send** (the default), **Add below BQ's notes** or **Replace BQ's notes**.
 
