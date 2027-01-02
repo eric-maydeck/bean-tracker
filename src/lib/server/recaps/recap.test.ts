@@ -1,4 +1,4 @@
-import { afterAll, describe, it, expect, beforeAll, vi } from 'vitest';
+import { describe, it, expect, beforeAll, vi } from 'vitest';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -7,6 +7,9 @@ import { localToday } from '#lib/server/localToday.ts';
 import { isKnownSlide, recap, recapTiles } from './recap';
 import { freezeIds, frozenIds } from './store';
 import { seedBrewers } from './testFixtures';
+
+// The seed brews in June, so a run early in the year would have none yet.
+vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-15T12:00:00Z') });
 
 function seed(db: ReturnType<typeof createDb>, years: number[]) {
   const now = '2026-10-09T00:00:00.000Z';
@@ -128,9 +131,6 @@ describe('frozen ids gaining facts', () => {
 });
 
 describe('route load', () => {
-  // The seed brews in June, so a run early in the year would have none yet.
-  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-15T12:00:00Z') });
-  afterAll(() => { vi.useRealTimers(); });
   const cur = Number(localToday().slice(0, 4));
   let load: (a: unknown) => unknown;
   beforeAll(async () => {

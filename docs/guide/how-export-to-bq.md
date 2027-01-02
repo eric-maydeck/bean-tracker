@@ -66,7 +66,7 @@ The list then has a **Rating** and a **Notes** change. Text added to BQ's notes 
 
 A rating is put on BQ's bean scale and rounded to its step, and one above 0 never rounds down to 0. When that changes it, the list says what you have here, such as "4.25 (8.7 out of 10 here)".
 
-With **Add below BQ's notes**, a comment you edit here is added again below the old one.
+With **Add below BQ's notes**, a comment you edit here is added again below the old one. The note for a rating of 0 is added again too if you change your highest rating.
 
 ### Choose and download
 
