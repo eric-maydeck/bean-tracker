@@ -62,7 +62,7 @@ Your own ratings and comments can go back to BQ. All three settings are under **
 - **A rating of 0:** BQ reads 0 as no rating, so for a real score of 0 choose **Don't send it** (the default), **BQ's lowest rating**, **Only a note** or **Lowest rating and a note**. The note reads "Rated 0 out of 10 on Bean Tracker.", with your own highest rating.
 - **Send comments to BQ:** **Don't send** (the default), **Add below BQ's notes** or **Replace BQ's notes**.
 
-The list then has a **Rating** and a **Notes** change. Only ratings and comments entered on this site are sent, whichever of the two the site is set to show. A bag split for freezing gets them on every part.
+The list then has a **Rating** and a **Notes** change. Text added to BQ's notes shows in green under what is there already. Only ratings and comments entered on this site are sent, whichever of the two the site is set to show. A bag split for freezing gets them on every part.
 
 A rating is put on BQ's bean scale and rounded to its step, and one above 0 never rounds down to 0. When that changes it, the list says what you have here, such as "4.25 (8.7 out of 10 here)".
 

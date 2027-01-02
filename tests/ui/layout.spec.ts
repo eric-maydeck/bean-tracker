@@ -4516,12 +4516,22 @@ export const STATES: State[] = [
       await openBqExport(page, () => ({
         ...bqView(), newBeans: [], notes: [],
         coffees: [{ id: 1, slug: 'a', name: 'Halo Beriti', roaster: 'Roaster D', parts: 1, rows: BQ_ROWS(1, [
-          ['rating', 'Rating', null, '4.25 (8.7 out of 10 here)'], ['comment', 'Notes', old, `${old}\n\n${comment}`]]) }]
+          ['rating', 'Rating', null, '4.25 (8.7 out of 10 here)'], ['comment', 'Notes', old, `${old}\n\n${comment}`]]) },
+          { id: 2, slug: 'b', name: 'Luna', roaster: 'Roaster E', parts: 1, rows: BQ_ROWS(2, [['comment', 'Notes', 'Second bag.', 'Opens up as it cools.']]) },
+          { id: 3, slug: 'c', name: 'Sol', roaster: 'Roaster F', parts: 1, rows: BQ_ROWS(3, [['comment', 'Notes', null, 'Nutty.']]) }]
       }));
-      await expect(page.getByRole('button', { name: 'Download: 2 changes, 0 new beans' })).toBeVisible();
-      // Old notes, then the arrow and the new ones on lines of their own.
-      const notes = page.locator('.what .notes');
-      expect(await notes.innerText()).toContain('three pours.\n→ Bought at the market.\nBloom');
+      await expect(page.getByRole('button', { name: 'Download: 4 changes, 0 new beans' })).toBeVisible();
+      // The old notes once, then only the added text, bold and green.
+      const notes = page.locator('.what .notes').first();
+      expect(await notes.innerText()).toBe(`${old}\n\n${comment}`);
+      const added = notes.locator('strong');
+      expect((await added.innerText()).trim()).toBe(comment);
+      // Replaced notes: old, then the arrow and the new ones on lines of their own, not green.
+      const replaced = page.locator('.what .notes').nth(1);
+      expect(await replaced.innerText()).toBe('Second bag.\n→ Opens up as it cools.');
+      await expect(replaced.locator('.added')).toHaveCount(0);
+      await expect(page.locator('.what .notes').nth(2).locator('.added')).toHaveText('Nutty.');
+      expect(await added.evaluate((e) => getComputedStyle(e).color)).not.toBe(await replaced.locator('strong').evaluate((e) => getComputedStyle(e).color));
       expect((await notes.boundingBox())!.height).toBeGreaterThan(120);
       await checkBothThemes(page);
     }
