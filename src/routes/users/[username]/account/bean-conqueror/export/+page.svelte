@@ -52,6 +52,12 @@
     return () => { el.removeEventListener('click', mark); el.removeEventListener('focusin', mark); };
   };
 
+  // Notes that only grow show the old text once, then what is added under it. Null: they are replaced.
+  const added = (from: string | null, to: string) => {
+    const old = from?.trimEnd() ?? '';
+    return !old ? to : to.startsWith(`${old}\n`) ? to.slice(old.length) : null;
+  };
+
   let busy = $state(false);
   // Before that a tap would post the plain form, without the ticks.
   let mounted = $state(false);
@@ -120,10 +126,12 @@
             </div>
             <ul class="changes" aria-label="Changes to {c.name}">
               {#each c.rows as r (r.key)}
+                {@const notes = r.key.endsWith(':comment')}
+                {@const more = notes ? added(r.from, r.to) : null}
                 <li>
                   <label class="change">
                     <span class="tick"><input type="checkbox" checked={isOn(r)} onchange={(e) => set(r, e.currentTarget.checked)} /></span>
-                    <span class="what"><span class="text-muted">{r.label}</span> <span>{r.from ?? '(blank)'} → <strong>{r.to}</strong>{#if r.format}<span class="badge badge-warm">Formatting only</span>{/if}</span></span>
+                    <span class="what"><span class="text-muted">{r.label}</span> <span class:notes>{#if more !== null}{r.from?.trimEnd() ?? '(blank) → '}<strong class="added">{more}</strong>{:else}{r.from ?? '(blank)'}{notes ? '\n→ ' : ' → '}<strong>{r.to}</strong>{/if}{#if r.format}<span class="badge badge-warm">Formatting only</span>{/if}</span></span>
                   </label>
                 </li>
               {/each}
@@ -229,6 +237,8 @@
   .tick { display: flex; flex: none; justify-content: center; align-items: center; width: 44px; height: 44px; margin: 0; cursor: pointer; }
   .tick input { width: 1.15rem; height: 1.15rem; margin: 0; flex: none; accent-color: var(--color-accent); }
   .what { display: grid; grid-template-columns: 9rem minmax(0, 1fr); align-items: baseline; gap: 0 var(--space-3); min-width: 0; align-self: center; padding: var(--space-1) 0; }
+  .notes { white-space: pre-wrap; } /* BQ notes and comments keep their line breaks */
+  .added { color: color-mix(in srgb, var(--div-high-ink) 85%, var(--color-text)); } /* 4.5:1 on a highlighted row too */
   .new > li { display: flex; align-items: flex-start; contain-intrinsic-size: auto 4rem; }
   .new > li[hidden] { display: none; }
   .bean { flex: 1; min-width: 0; }

@@ -10,7 +10,8 @@ type Db = ReturnType<typeof createDb>;
 
 const DEFAULTS: RatingSettings = {
   siteOn: false, scale: null, custom: null, zeroIsScore: false,
-  showOnPages: null, commentsPublic: false, wins: 'site', shownOn: 'bq'
+  showOnPages: null, commentsPublic: false, wins: 'site', shownOn: 'bq',
+  sendRating: 'off', sendComment: 'off', sendZero: 'skip'
 };
 
 const set = (db: Db, s: Partial<RatingSettings>) => saveRatingSettings(db, { ...DEFAULTS, ...s });
@@ -42,7 +43,8 @@ describe('rating settings', () => {
     expect(getRatingSettings(db)).toEqual(DEFAULTS);
     const s: RatingSettings = {
       siteOn: true, scale: 'custom', custom: { min: 0, max: 6, step: 0.5 }, zeroIsScore: true,
-      showOnPages: false, commentsPublic: true, wins: 'bq', shownOn: 'own'
+      showOnPages: false, commentsPublic: true, wins: 'bq', shownOn: 'own',
+      sendRating: 'blank', sendComment: 'append', sendZero: 'both'
     };
     saveRatingSettings(db, s);
     expect(getRatingSettings(db)).toEqual(s);
@@ -56,12 +58,14 @@ describe('rating settings', () => {
 
   it.each([
     ['siteOn', 'yes'], ['scale', '7'], ['custom', { min: 0, max: 5, step: 3 }], ['custom', { min: 0, max: '5', step: 1 }],
-    ['custom', 4], ['zeroIsScore', 1], ['showOnPages', 'no'], ['commentsPublic', 'true'], ['wins', 'me'], ['shownOn', null]
+    ['custom', 4], ['zeroIsScore', 1], ['showOnPages', 'no'], ['commentsPublic', 'true'], ['wins', 'me'], ['shownOn', null],
+    ['sendRating', 'yes'], ['sendComment', true], ['sendZero', 0]
   ] as const)('falls back for a bad %s of %j alone', (key, bad) => {
     const db = createDb(':memory:');
     const good: RatingSettings = {
       siteOn: true, scale: '5', custom: { min: 0, max: 6, step: 0.5 }, zeroIsScore: true,
-      showOnPages: true, commentsPublic: true, wins: 'bq', shownOn: 'site'
+      showOnPages: true, commentsPublic: true, wins: 'bq', shownOn: 'site',
+      sendRating: 'always', sendComment: 'replace', sendZero: 'note'
     };
     raw(db, JSON.stringify({ ...good, [key]: bad }));
     expect(getRatingSettings(db)).toEqual({ ...good, [key]: DEFAULTS[key] });

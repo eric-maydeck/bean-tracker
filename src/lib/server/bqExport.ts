@@ -12,6 +12,9 @@ import { readKept } from './keptExport.ts';
 import { getRoastNames, ROAST_JOIN } from './roastLevels.ts';
 import { bcRoastDate } from './beanConquerorJson.ts';
 import { coffeeBeanUuid, madeSince } from './bqBeanUuid.ts';
+import { siteRatingText } from '../rating.ts';
+import { getRatingSettings, ratingScales, type RawRating } from './coffeeRating.ts';
+import { bqScaleOverrides, readScale } from './bqScales.ts';
 import {
   applyPatchPlan, bqBlank, fieldValue, FIELDS, looksLike, newBean, ORIGIN, PER_PORTION, readBqExport, rewriteZip, same,
   type BeanOriginPatch, type BeanPatch, type Kind, type PatchCoffee, type PatchPlan
@@ -95,12 +98,57 @@ const listOf = (picks: Pick[]) => hash(picks.map((p) => [p.key, p.sig, p.ticked]
 const dateValue = (day: unknown) => `${day as string}T10:00:00.000Z`;
 const DATES = FIELDS.filter((f) => f.kind === 'date');
 
-type Write = { uuid: string; column: Column; value: unknown };
+// ---- The site's rating and comment, written back (#339) ----
+
+const lines = (t: unknown) => String(t ?? '').replace(/\r\n?/g, '\n').trim();
+const hasLines = (text: string, chunk: string) => `\n${lines(text)}\n`.includes(`\n${chunk}\n`);
+// `chunk` under a blank line, unless it is blank or there already as whole lines.
+const below = (text: string, chunk: string) =>
+  !chunk || hasLines(text, chunk) ? text : text.trim() ? `${text.trimEnd()}\n\n${chunk}` : chunk;
+const bqRating = (bean: Rec) => Number(bean.rating) || 0; // 0 is BQ's "unrated"
+
+/** Null with site ratings off. Per coffee: what to write onto a bean (null leaves it alone). `rated`: BQ has a rating on any of its bags. */
+function ratingWriter(db: DatabaseSync, main: Rec) {
+  const s = getRatingSettings(db);
+  if (!s.siteOn) return null;
+  const site = ratingScales(db, s).site;
+  // The kept export's own scale, not the saved one: an old account has none saved.
+  const settings = (main.SETTINGS as Rec[] | undefined)?.[0];
+  const scale = bqScaleOverrides(db).bean
+    ?? readScale(settings?.bean_rating, settings?.bean_rating_steps, (main.BEANS as Rec[]).map(bqRating));
+  return ({ rating: raw, comment }: RawRating) => {
+    const stored = raw === 0 && !(s.zeroIsScore && site.min === 0) ? null : raw;
+    const rating = stored === null || s.sendRating === 'off' ? null
+      : stored > 0 ? Number(siteRatingText(stored, { min: 0, ...scale }))
+      : s.sendZero === 'lowest' || s.sendZero === 'both' ? scale.step : null;
+    const zeroLine = stored === 0 && (s.sendZero === 'note' || s.sendZero === 'both') ? `Rated 0 out of ${site.max} on Bean Tracker.` : '';
+    const text = lines(comment);
+    const mine = stored === null ? '' : siteRatingText(stored, site);
+    const converted = rating !== null && Math.abs(rating / scale.max - Number(mine) / site.max) > 1e-9;
+    return {
+      here: converted ? ` (${mine} out of ${site.max} here)` : '',
+      next: (bean: Rec, rated: boolean): { rating: number | null; note: string | null } => {
+        const eligible = s.sendRating === 'always' || (s.sendRating === 'blank' && !rated);
+        const current = String(bean.note ?? '');
+        let note = s.sendComment === 'append' ? below(current, text)
+          : s.sendComment === 'replace' && text ? text : current;
+        // Replacing must not drop the line once the bean has its rating, or the next export would take it out.
+        if (eligible || (s.sendComment === 'replace' && hasLines(current, zeroLine))) note = below(note, zeroLine);
+        return {
+          rating: eligible && rating !== null && Math.abs(bqRating(bean) - rating) > 1e-6 ? rating : null,
+          note: lines(note) === lines(current) ? null : note
+        };
+      }
+    };
+  };
+}
+
+type Write = { uuid: string; column: { key: string; origin?: true }; value: unknown };
 // sig: what the page sends back; choice: what a saved tick holds for. unwanted: a new coffee the person unticked before.
 type Item = { coffeeId: number; field: string; key: string; sig: string; choice: string; def: boolean; ticked: boolean; unwanted: boolean };
 type Change = Item & { format: boolean; label: string; from: string | null; to: string; writes: Write[] };
-type Addition = Item & { coffee: ExportedCoffee; uuid: string; looksLike: string | null };
-type ExportedCoffee = PatchCoffee & { slug: string; created_at: string };
+type Addition = Item & { coffee: ExportedCoffee; uuid: string; looksLike: string | null; extra: Rec };
+type ExportedCoffee = PatchCoffee & { slug: string; created_at: string; rating: number | null; rating_comment: string | null };
 type Loaded = {
   exportedAt: string;
   bq: Awaited<ReturnType<typeof readBqExport>>;
@@ -143,6 +191,9 @@ async function load(db: DatabaseSync, id: number): Promise<Loaded | null> {
   const names = getRoastNames(db);
   const levelName = (degrees: unknown) => names.find((n) => Math.abs(n.degrees - (degrees as number)) < 0.005)?.name;
 
+  const writer = ratingWriter(db, bq.main);
+  const sendBack = (c: ExportedCoffee) => writer?.({ rating: c.rating, comment: c.rating_comment });
+
   const out: Loaded = { exportedAt: kept.exportedAt, bq, coffees: [], added: [], notes: [] };
   for (const coffee of coffees) {
     const label = `${coffee.coffee_name} (${coffee.roaster})`;
@@ -172,12 +223,18 @@ async function load(db: DatabaseSync, id: number): Promise<Loaded | null> {
         continue;
       }
     }
+    const send = sendBack(coffee);
     if (!links.length) {
       const match = looksLike(coffee, unlinked)[0];
       const choice = match ? 'new-like' : 'new';
       // A new bean's choice holds through edits, but a list made before one is stale.
       const values = [coffee.roaster, ...FIELDS.map((f) => f.get(coffee)), ...ORIGIN.map(([f]) => coffee[f as keyof PatchCoffee])];
-      out.added.push({ ...item(coffee.id, 'new', choice, !match, `${choice}:${hash(values)}`), coffee, uuid, looksLike: match ? String(match.name) : null });
+      // A new bean is a blank one, so it gets them by the same rules.
+      const extra = Object.fromEntries(Object.entries(send?.next({}, false) ?? {}).filter(([, v]) => v !== null));
+      out.added.push({
+        ...item(coffee.id, 'new', choice, !match, `${choice}:${hash([...values, extra])}`),
+        coffee, uuid, extra, looksLike: match ? String(match.name) : null
+      });
       continue;
     }
     // BQ splits a frozen bag's totals over its parts, so they are never written back onto one.
@@ -210,6 +267,28 @@ async function load(db: DatabaseSync, id: number): Promise<Loaded | null> {
         to,
         writes: changed.map((p) => ({ uuid: uuidOf(p), column, value }))
       });
+    }
+    if (send) {
+      const next = parts.map((p) => send.next(p, parts.some(bqRating)));
+      for (const [field, key, label, site] of [
+        ['rating', 'rating', 'Rating', coffee.rating], ['comment', 'note', 'Notes', coffee.rating_comment]
+      ] as const) {
+        const writes = parts.flatMap((p, i) => (next[i][key] === null ? [] : [{ uuid: uuidOf(p), column: { key }, value: next[i][key] }]));
+        if (!writes.length) continue;
+        const changed = writes.map((w) => beans.get(w.uuid)!);
+        // One value over different ones: list every one it replaces. Notes added below keep theirs, so the first will do.
+        const shown = new Set(writes.map((w) => w.value)).size === 1 ? changed : changed.slice(0, 1);
+        const olds = shown.filter((p) => (key === 'rating' ? bqRating(p) : lines(p.note))).map((p) => String(p[key]));
+        const sig = hash([site, parts.map((p) => p[key] ?? null), next.map((n) => n[key])]);
+        rows.push({
+          ...item(coffee.id, field, sig, true),
+          format: false,
+          label,
+          from: [...new Set(olds)].join(key === 'rating' ? ', ' : '\n\n') || null,
+          to: `${writes[0].value}${key === 'rating' ? send.here : ''}`,
+          writes
+        });
+      }
     }
     if (rows.length) out.coffees.push({ coffee, parts: parts.length, rows });
   }
@@ -295,8 +374,8 @@ export async function buildExport(
     }
   }
   const now = Math.floor(Date.now() / 1000);
-  const added = l.added.filter((a) => a.ticked).map(({ coffee, uuid }) => {
-    const bean = newBean(coffee, now);
+  const added = l.added.filter((a) => a.ticked).map(({ coffee, uuid, extra }) => {
+    const bean = Object.assign(newBean(coffee, now), extra);
     (bean.config as Rec).uuid = uuid;
     for (const f of DATES) if (f.get(coffee)) bean[f.key] = dateValue(f.get(coffee));
     return bean;

@@ -21,6 +21,7 @@
     return {
       siteOn: s.siteOn, scale: s.scale, min: String(custom.min), max: String(custom.max), step: String(custom.step),
       zeroIsScore: s.zeroIsScore, showOnPages: s.showOnPages, commentsPublic: s.commentsPublic, wins: s.wins, shownOn: s.shownOn,
+      sendRating: s.sendRating, sendComment: s.sendComment, sendZero: s.sendZero,
       bean: own('bean'), brew: own('brew')
     };
   }
@@ -41,6 +42,7 @@
       ...(scale === 'custom' ? [['min', String(c!.min)], ['max', String(c!.max)], ['step', String(c!.step)]] as [string, string][] : []),
       ['zero', x.zeroIsScore ? 'score' : 'unrated'], ['showOnPages', String(x.showOnPages ?? '')],
       ['comments', x.commentsPublic ? 'public' : 'private'], ['wins', x.wins], ['shownOn', x.shownOn],
+      ['sendRating', x.sendRating], ['sendComment', x.sendComment], ['sendZero', x.sendZero],
       ...KINDS.flatMap((k): [string, string][] => {
         const { max, step, useBq } = x[k];
         const { inUse } = data.bq[k];
@@ -63,6 +65,13 @@
   const example = $derived(!customError && site.max > 0 && site.step > 0 ? `A coffee rated 8.5 out of 10 shows as ${siteRatingText(8.5, site)}` : '');
   const anyAside = $derived(KINDS.some((k) => data.bq[k].suggestFive || data.bq[k].source === 'you'));
   const showOnPages = $derived(v.showOnPages ?? v.siteOn);
+  // Why "A rating of 0" is disabled, or null.
+  const zeroOff = $derived(
+    !v.siteOn ? OFF
+    : v.sendRating === 'off' ? 'Only when ratings are sent to BQ.'
+    : !(v.zeroIsScore && site.min === 0) ? 'Only when 0 is a real score.'
+    : null
+  );
   // Without BQ data a comment only shows with site ratings on.
   const commentsOff = $derived(!v.siteOn && !data.hasBq);
 
@@ -128,16 +137,38 @@
   {#if data.hasBq}
     <SettingCard title="With Bean Conqueror" id="with-bq">
       <SettingRow label="When a coffee has both" help={v.siteOn ? 'Which rating Stats counts, and which comment a coffee shows.' : OFF} for="rating-wins" stack disabled={!v.siteOn}>
-        <select class="ctl-select" id="rating-wins" bind:value={v.wins} disabled={!v.siteOn}>
+        <select class="ctl-select pick" id="rating-wins" bind:value={v.wins} disabled={!v.siteOn}>
           <option value="site">Use the site's</option>
           <option value="bq">Use BQ's</option>
         </select>
       </SettingRow>
       <SettingRow label="Ratings are shown on" help={v.siteOn ? 'You always enter a rating on your own scale.' : OFF} for="rating-shown" stack disabled={!v.siteOn}>
-        <select class="ctl-select" id="rating-shown" bind:value={v.shownOn} disabled={!v.siteOn}>
+        <select class="ctl-select pick" id="rating-shown" bind:value={v.shownOn} disabled={!v.siteOn}>
           <option value="bq">BQ's scale</option>
           <option value="site">Your scale</option>
           <option value="own">Each on its own scale</option>
+        </select>
+      </SettingRow>
+      <SettingRow label="Send ratings to BQ" help={v.siteOn ? 'Export to BQ writes your rating to the bean.' : OFF} for="rating-send" stack disabled={!v.siteOn}>
+        <select class="ctl-select pick" id="rating-send" bind:value={v.sendRating} disabled={!v.siteOn}>
+          <option value="off">Don't send</option>
+          <option value="blank">Only when BQ has none</option>
+          <option value="always">Always, replacing BQ's</option>
+        </select>
+      </SettingRow>
+      <SettingRow label="A rating of 0" help={zeroOff ?? 'BQ reads 0 as no rating.'} for="rating-send-zero" child stack disabled={!!zeroOff}>
+        <select class="ctl-select pick" id="rating-send-zero" bind:value={v.sendZero} disabled={!!zeroOff}>
+          <option value="skip">Don't send it</option>
+          <option value="lowest">BQ's lowest rating</option>
+          <option value="note">Only a note</option>
+          <option value="both">Lowest rating and a note</option>
+        </select>
+      </SettingRow>
+      <SettingRow label="Send comments to BQ" help={v.siteOn ? "Export to BQ writes your comment to the bean's notes." : OFF} for="rating-send-comment" stack disabled={!v.siteOn}>
+        <select class="ctl-select pick" id="rating-send-comment" bind:value={v.sendComment} disabled={!v.siteOn}>
+          <option value="off">Don't send</option>
+          <option value="append">Add below BQ's notes</option>
+          <option value="replace">Replace BQ's notes</option>
         </select>
       </SettingRow>
       {#each KINDS as k (k)}
@@ -178,9 +209,9 @@
 
 <style>
   /* The BQ card: a picker is as wide as a scale's two boxes together. */
-  form { --box: 5.25rem; } /* the least that fits "Each on its own scale" */
+  form { --box: 6rem; } /* the least that fits "Lowest rating and a note" */
   [data-scale] .nums :is(input, select) { width: var(--box); }
-  #rating-wins, #rating-shown { width: calc(2 * var(--box) + var(--space-2)); }
+  .pick { width: calc(2 * var(--box) + var(--space-2)); }
   .nums { --h: 2.25rem; display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: flex-end; gap: var(--space-2); }
   .nums label { display: flex; flex-direction: column; font-size: 0.8rem; color: var(--color-text-muted); }
   .nums input { box-sizing: border-box; width: 5rem; height: var(--h); }
@@ -196,7 +227,7 @@
   p.err.under { margin-left: calc(var(--space-4) + var(--space-6)); } /* under its indented row */
   form > p.err { margin-inline: 0; }
   @media (max-width: 640px) {
-    form { --box: 6rem; } /* larger text there */
+    form { --box: 6.8rem; } /* larger text there */
     .nums { --h: 44px; justify-content: flex-start; }
     .aside { width: auto; order: 0; }
   }

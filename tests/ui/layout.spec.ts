@@ -4507,6 +4507,36 @@ export const STATES: State[] = [
     }
   },
   {
+    // The site's rating and comment going back (#339): a converted rating, and long notes on several lines.
+    name: 'bq-export-ratings', viewports: 'two',
+    path: () => u('/account/bean-conqueror'),
+    act: async (page) => {
+      const old = 'Bought at the market.\nBloom 45s, then three pours.';
+      const comment = `Peach and black tea, best around day 20.\n\n${'A long honeyed finish that keeps going as the cup cools. '.repeat(6).trim()}\n${'x'.repeat(80)}`;
+      await openBqExport(page, () => ({
+        ...bqView(), newBeans: [], notes: [],
+        coffees: [{ id: 1, slug: 'a', name: 'Halo Beriti', roaster: 'Roaster D', parts: 1, rows: BQ_ROWS(1, [
+          ['rating', 'Rating', null, '4.25 (8.7 out of 10 here)'], ['comment', 'Notes', old, `${old}\n\n${comment}`]]) },
+          { id: 2, slug: 'b', name: 'Luna', roaster: 'Roaster E', parts: 1, rows: BQ_ROWS(2, [['comment', 'Notes', 'Second bag.', 'Opens up as it cools.']]) },
+          { id: 3, slug: 'c', name: 'Sol', roaster: 'Roaster F', parts: 1, rows: BQ_ROWS(3, [['comment', 'Notes', null, 'Nutty.']]) }]
+      }));
+      await expect(page.getByRole('button', { name: 'Download: 4 changes, 0 new beans' })).toBeVisible();
+      // The old notes once, then only the added text, bold and green.
+      const notes = page.locator('.what .notes').first();
+      expect(await notes.innerText()).toBe(`${old}\n\n${comment}`);
+      const added = notes.locator('strong');
+      expect((await added.innerText()).trim()).toBe(comment);
+      // Replaced notes: old, then the arrow and the new ones on lines of their own, not green.
+      const replaced = page.locator('.what .notes').nth(1);
+      expect(await replaced.innerText()).toBe('Second bag.\n→ Opens up as it cools.');
+      await expect(replaced.locator('.added')).toHaveCount(0);
+      await expect(page.locator('.what .notes').nth(2).locator('.added')).toHaveText('Nutty.');
+      expect(await added.evaluate((e) => getComputedStyle(e).color)).not.toBe(await replaced.locator('strong').evaluate((e) => getComputedStyle(e).color));
+      expect((await notes.boundingBox())!.height).toBeGreaterThan(120);
+      await checkBothThemes(page);
+    }
+  },
+  {
     name: 'bq-export-empty',
     path: () => u('/account/bean-conqueror/export'),
     act: async (page) => {
@@ -17563,7 +17593,7 @@ test.describe('copy to my account', () => {
 // Account > Ratings (#335). The page's data is swapped on the way in (client navigation from the overview), so each state
 // gets the BQ data it needs; nothing is saved.
 test.describe('account ratings', () => {
-  const settings = { siteOn: false, scale: null, custom: null, zeroIsScore: false, showOnPages: null, commentsPublic: false, wins: 'site', shownOn: 'bq' };
+  const settings = { siteOn: false, scale: null, custom: null, zeroIsScore: false, showOnPages: null, commentsPublic: false, wins: 'site', shownOn: 'bq', sendRating: 'off', sendComment: 'off', sendZero: 'skip' };
   const bq = (source: string, max = 10, step = 0.5, suggestFive = false) => ({ inUse: { max, step }, source, suggestFive, aboveMax: null });
   const none = { settings, hasBq: false, bq: { bean: bq('unread'), brew: bq('unread') }, bqOwn: {}, aboveMax: { bean: [], brew: [] } };
   const withBq = {
@@ -17646,12 +17676,35 @@ test.describe('account ratings', () => {
     // Each picker spans a scale's two boxes, and still fits its longest option.
     const spans = await page.locator('#with-bq').evaluate((card) => {
       const span = (els: Element[]) => { const r = els.map((e) => e.getBoundingClientRect()); return [Math.round(r[0].left), Math.round(r.at(-1)!.right)]; };
-      const pickers = [...card.querySelectorAll<HTMLSelectElement>('#rating-wins, #rating-shown')];
-      const fits = pickers.map((e) => { const free = e.cloneNode(true) as HTMLElement; free.removeAttribute('id'); free.style.width = 'auto'; e.after(free); const ok = free.getBoundingClientRect().width <= e.getBoundingClientRect().width; free.remove(); return ok; });
+      const pickers = [...card.querySelectorAll<HTMLSelectElement>('select[id^="rating-"]')];
+      // A select's own width holds its longest option, so no label is cut off whichever is picked.
+      const fits = pickers.map((e) => {
+        const have = e.getBoundingClientRect().width;
+        e.style.cssText = 'width: auto; max-width: none; flex: none';
+        const over = e.getBoundingClientRect().width - have;
+        e.removeAttribute('style');
+        return Math.max(0, Math.ceil(over - 0.1));
+      });
       return { fits, spans: [...pickers.map((e) => span([e])), ...[...card.querySelectorAll('.nums')].map((n) => span([...n.querySelectorAll('input, select')]))] };
     });
-    expect(spans.fits).toEqual([true, true]);
-    for (const s of spans.spans) expect(s, 'pickers and scale boxes line up').toEqual(spans.spans[0]);
+    expect(spans.fits, 'px each picker is short of its longest option').toEqual([0, 0, 0, 0, 0]);
+    // A stacked child row is indented on phones, so its picker (the fourth) matches in width only.
+    const width = ([left, right]: number[]) => right - left;
+    for (const [i, s] of spans.spans.entries()) {
+      if (i === 3 && isPhone(page)) expect(Math.abs(width(s) - width(spans.spans[0])), 'the child picker is as wide').toBeLessThanOrEqual(1);
+      else expect(s, 'pickers and scale boxes line up').toEqual(spans.spans[0]);
+    }
+    // Sending a 0 (#339) needs ratings sent and 0 as a real score.
+    const zero = page.getByLabel('A rating of 0');
+    await expect(zero).toBeDisabled();
+    await expect(page.getByText('Only when ratings are sent to BQ.')).toBeVisible();
+    await page.getByLabel('Send ratings to BQ').selectOption('always');
+    await expect(page.getByText('Only when 0 is a real score.')).toBeVisible();
+    await page.getByLabel('What 0 means').selectOption('score');
+    await expect(zero).toBeEnabled();
+    await zero.selectOption('both');
+    await page.getByLabel('Send comments to BQ').selectOption('append');
+    await expect(page.locator('input[name="sendZero"]')).toHaveValue('both');
     await shot(page, info, 'account-ratings-bq');
     const fields = () => page.locator('#with-bq .nums label').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().x)));
     const xs = await fields();

@@ -8,6 +8,8 @@ vi.mock('node:fs', async (orig) => { const a = await orig<typeof import('node:fs
 import { cardFontSize, cardPng, cardSvg, cardsRoot, cachedCard, linePath, pickTicks, valueSizes } from './card';
 import { seedBrewers } from './testFixtures';
 
+// The seed brews in June, so a run early in the year would have none yet.
+vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-15T12:00:00Z') });
 const cur = Number(localToday().slice(0, 4));
 
 describe('card', () => {

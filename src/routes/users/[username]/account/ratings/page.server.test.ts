@@ -14,7 +14,8 @@ const loadAs = (canEdit: boolean, account: unknown) => load({ params: { username
 type Data = { settings: ReturnType<typeof getRatingSettings>; hasBq: boolean; bq: Record<'bean' | 'brew', { inUse: { max: number; step: number }; source: string }> };
 const data = () => loadAs(true, acct()) as unknown as Data;
 
-const FIELDS = { siteOn: 'true', scale: '100', zero: 'unrated', showOnPages: '', comments: 'private', wins: 'site', shownOn: 'bq' };
+const FIELDS = { siteOn: 'true', scale: '100', zero: 'unrated', showOnPages: '', comments: 'private', wins: 'site', shownOn: 'bq',
+  sendRating: 'off', sendComment: 'off', sendZero: 'skip' };
 const save = async (fields: Record<string, string | undefined> = {}, canEdit = true, actingAdmin: object | null = null) => {
   const body = new FormData();
   for (const [k, v] of Object.entries({ ...FIELDS, ...fields })) if (v !== undefined) body.append(k, v);
@@ -61,11 +62,13 @@ describe('save', () => {
   it('round-trips every field', async () => {
     imported();
     expect(await save({
-      scale: 'custom', min: '0', max: '6', step: '0.5', zero: 'score', showOnPages: 'false', comments: 'public', wins: 'bq', shownOn: 'own'
+      scale: 'custom', min: '0', max: '6', step: '0.5', zero: 'score', showOnPages: 'false', comments: 'public', wins: 'bq', shownOn: 'own',
+      sendRating: 'always', sendComment: 'replace', sendZero: 'both'
     })).toEqual({ ratingsSaved: true });
     expect(data().settings).toEqual({
       siteOn: true, scale: 'custom', custom: { min: 0, max: 6, step: 0.5 }, zeroIsScore: true,
-      showOnPages: false, commentsPublic: true, wins: 'bq', shownOn: 'own'
+      showOnPages: false, commentsPublic: true, wins: 'bq', shownOn: 'own',
+      sendRating: 'always', sendComment: 'replace', sendZero: 'both'
     });
     await save({ showOnPages: 'true' });
     expect(data().settings).toMatchObject({ scale: '100', custom: { min: 0, max: 6, step: 0.5 }, showOnPages: true }); // custom kept
@@ -90,7 +93,7 @@ describe('save', () => {
     for (const k of Object.keys(FIELDS)) expect(await refused({ [k]: undefined })).toMatch(/Reload the page/);
     for (const bad of [
       { siteOn: 'yes' }, { scale: '7' }, { zero: 'x' }, { showOnPages: 'x' }, { comments: 'x' }, { wins: 'x' }, { shownOn: 'x' },
-      { beanScale: 'x' }
+      { beanScale: 'x' }, { sendRating: 'x' }, { sendComment: 'x' }, { sendZero: 'x' }
     ]) expect(await refused(bad)).toMatch(/Reload the page/);
     expect(await refused({ scale: 'custom' })).toBe('Minimum, maximum and step must all be numbers.');
     expect(await refused({ scale: 'custom', min: '', max: '5', step: '1' })).toBe('Minimum, maximum and step must all be numbers.');

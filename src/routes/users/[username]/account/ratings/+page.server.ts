@@ -50,7 +50,10 @@ export const actions: Actions = {
       showOnPages: one<boolean | null>('showOnPages', { '': null, true: true, false: false }),
       commentsPublic: one('comments', { public: true, private: false }),
       wins: one<RatingSettings['wins']>('wins', { site: 'site', bq: 'bq' }),
-      shownOn: one<RatingSettings['shownOn']>('shownOn', { bq: 'bq', site: 'site', own: 'own' })
+      shownOn: one<RatingSettings['shownOn']>('shownOn', { bq: 'bq', site: 'site', own: 'own' }),
+      sendRating: one<RatingSettings['sendRating']>('sendRating', { off: 'off', blank: 'blank', always: 'always' }),
+      sendComment: one<RatingSettings['sendComment']>('sendComment', { off: 'off', append: 'append', replace: 'replace' }),
+      sendZero: one<RatingSettings['sendZero']>('sendZero', { skip: 'skip', lowest: 'lowest', note: 'note', both: 'both' })
     };
     // A BQ scale not posted is left alone: before any import even "Use BQ's" is refused.
     const bq: Partial<Record<RatingKind, BqScale | null>> = {};
